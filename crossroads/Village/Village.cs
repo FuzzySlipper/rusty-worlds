@@ -26,7 +26,7 @@ internal sealed record VillageSave(PeopleSave People, GroundSave Ground);
 /// <summary>Everyone, who holds which post, their hours, and what has happened, all at the time of the clock.</summary>
 internal sealed record PeopleSave(LedgerState<Changes, string> Ledger, IReadOnlyList<PostEntry> Posts, HoursSave Hours, long Happened, IReadOnlyList<Happening> Happenings)
 {
-    /// <summary>How many blows of each have met someone, by name. The next one's dice go by it.</summary>
+    /// <summary>How many blows of each have met someone, by name, for those here and those the ledger keeps something about. The next one's dice go by it.</summary>
     public IReadOnlyDictionary<string, int> Blows { get; init; } = new Dictionary<string, int>();
 }
 
@@ -231,7 +231,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             Standing standing = Roster.StandingOf(who);
             Roster.TryGet(who, out Actor? actor);
             Doing doing = actor!.Get<Doing>();
-            yield return $"{NameOf(who)} {standing.Feet} {standing.Yaw:R} {standing.Fate} {Roster.PresenceOf(who)} {doing.Now} {doing.Attack?.Name} {doing.Into:R}";
+            yield return $"{NameOf(who)} {standing.Feet} {standing.Yaw:R} {standing.Fate} {Roster.PresenceOf(who)} {doing.Now} {doing.Attack?.Name} {doing.Into:R} {doing.At} {actor.Get<Stride>().Memory} {actor.Get<Stride>().Refuge}";
         }
         foreach (Shot shot in Strikes.Shots.ToArray()) yield return shot.ToString();
     }
@@ -667,6 +667,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 
     public void Unmake(ActorId who, Actor actor)
     {
+        // The count of their blows is worth keeping only with something else about them. Whoever is as they were to begin with
+        // counts from the start again, and the dead count no more.
+        if (Ledger.FateOf(who) is Fate.Dead or Fate.Removed || Read(who, actor, Ledger.OriginOf(who)) is null && Ledger.NotesOf(who) is null) blows.Remove(NameOf(who));
         packs.Close(actor.Get<Container>());
         pursuit.Forget(who.Value);
     }
@@ -838,7 +841,8 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         if (attack.Speed > 0) shotSomeone.Add(who);
         string by = NameOf(who);
         int number = blows.GetValueOrDefault(by);
-        blows[by] = number + 1;
+        // Of someone who has gone and left an arrow in the air there is nothing to count on for.
+        if (Roster.PresenceOf(who) != Presence.Away) blows[by] = number + 1;
         if (ruleset.Hurts(attack.Name, KindOf(Ledger.OriginOf(met)), by, number) is double amount) return new Blow(amount, attack.Name, who);
         Tell("miss", met, NameOf(who), attack.Speed > 0 ? "arrow" : attack.Name);
         return null;

@@ -80,15 +80,15 @@ A fight in words says nothing about whether the fight is too fast for a person.
 
 ## Again, exactly
 
-**Every game writes itself down:** the scene, the seed, the versions and each command. That file is a script, and playing it gives the same game again.
+**Every game writes itself down:** the scene, the seed, the versions and each command. That file is a script, and playing it gives the same game again. Each command is in the file before it is played, so when a game breaks, the last line is what broke it.
 
 - **A script can say what should be true:** `expect folk-3 hurt`, `expect hour 15`, `expect not wolf-1`, `expect told guard goes down`, `expect came stuck`. That turns a bug report into a test. Only what the player knows can be expected.
 - **It keeps your notes and marks,** and refused commands only as comments.
-- **It can be left and gone on with** anywhere, also in the middle of a fight, and the rest comes out the same as without stopping. The script is the save for that: it plays itself up to there, much faster than real time.
-- **The game's own save is another matter.** It doesn't keep a blow that is half done, or whose turn it is to step in, and no planned game needs it to. So a fight goes on from it, but not to the same end. `reload` tries it: what a save does keep has to be the same afterwards, and the same script gives the same game with a `reload` in it.
-- **So dice go by something that is saved,** such as this wolf's fourteenth bite, and never by how many steps have run. Otherwise one more step of waiting changes every roll after it.
-- **Each command can add a short fingerprint of the whole world.** When two runs differ, that finds the first command where they did.
-- **It is promised on one version and one kind of machine.** After a change a script may go differently, and its `expect` lines say whether that matters.
+- **It can be left and gone on with** anywhere, also in the middle of a fight, and the rest comes out the same as without stopping. The script is the save for that: it plays itself up to there. On a very busy machine that took about three seconds for each minute of play in the village, and up to sixteen for a minute of fighting.
+- **The game's own save is another matter.** It doesn't keep a blow that is half done, or whose turn it is to step in, and no planned game needs it to. So a fight goes on from it, but not to the same end. `reload` tries it: what a save does keep has to be the same afterwards, and the same script gives the same game with a `reload` in it. It tells you what was under way and is lost, such as an arrow in the air or a raider's blow.
+- **So dice go by something that is saved,** such as this wolf's fourteenth bite, and never by how many steps have run. Otherwise one more step of waiting changes every roll after it. Each question has a roll of its own, whether it hits and how much, so a die added later doesn't change the others.
+- **It never goes another way in silence.** Every ten commands, and when it is left, a game adds a short fingerprint of the whole world to its script. If the world comes out another one when the script is played again, you are told between which commands. With `--marks` there is a fingerprint after every command, and that finds the very one.
+- **It is promised on one version and one kind of machine.** A script of another version says so when it is opened. It may go differently, and its `expect` lines say whether that matters.
 
 **So nothing may depend on how fast the machine is, or on whether anyone is watching.** Every step has the same length. Slow work is rationed by how much of it there is, never by milliseconds. Work done on the side comes in at a fixed moment, and the world waits if it isn't ready. This would be a rule for everything in Worlds. Its code keeps to it today.
 

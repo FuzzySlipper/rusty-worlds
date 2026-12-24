@@ -26,6 +26,9 @@ internal sealed class Stage : ITypedGame, IDisposable
     private Going? going;
     private bool listens;
 
+    // What there is to say of what was asked for last, beside what happened.
+    private string? outcome;
+
     internal Stage(IEngineContext engine, PlayerTuning tuning, string first)
     {
         this.engine = engine;
@@ -72,8 +75,12 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         Func<IEngineContext, PlayTime, IScene> kept = Scene.Kept() ?? throw new InvalidOperationException($"The {Name} has no save.");
         SightState seen = Sight.Read();
+        // Whatever goes on in this moment has no place in a save, and whoever goes on from one should know that.
+        List<string> lost = [.. Play.UnderWay];
+        foreach (ref readonly Thing thing in Sight.InView) if (Scene.Strikes(thing.Id)) lost.Add($"{thing.Name}'s attack");
         Begin(Name, kept);
         Sight.Restore(seen);
+        outcome = $"You go on from the save. {(lost.Count == 0 ? "Nothing that you know of was under way" : $"This was under way, and is lost: {string.Join(", ", lost)}")}.";
     }
 
     private void Begin(string name, Func<IEngineContext, PlayTime, IScene> make)
@@ -87,7 +94,11 @@ internal sealed class Stage : ITypedGame, IDisposable
     internal void Reset() => Start(Name);
 
     /// <summary>The one way for the player to do anything, whether a key, a typed word or a test asks.</summary>
-    internal Refusal? Ask(Asked asked) => Refused = Actions.Ask(asked);
+    internal Refusal? Ask(Asked asked)
+    {
+        outcome = null;
+        return Refused = Actions.Ask(asked);
+    }
 
     /// <summary>What the player holds down now, and where they look. Given at every update, whether or not the world goes on.</summary>
     internal void Hold(FpsInputFrame frame)
@@ -173,7 +184,8 @@ internal sealed class Stage : ITypedGame, IDisposable
         Play.Stop();
     }
 
-    string ITypedGame.Everything() => $"{Name} {Player.Everything} {Scene.Everything()}";
+    string? ITypedGame.Outcome => outcome;
+    string ITypedGame.Everything() => $"{Name} {Played:R} {Paused} {Play.Waits} {Play.ByHand} {held.Movement} {holding} {going?.State} {Player.Everything} {Scene.Everything()}";
 
     /// <summary>Whether the world runs, waits or is held, and by what, in a few words.</summary>
     internal string TimeInWords => Play switch
@@ -267,7 +279,7 @@ internal sealed class Stage : ITypedGame, IDisposable
             Plain = true, On = ActsOn.AChoice, NeedsOne = true, Choices = () => SceneList.All.Select(scene => scene.Name),
         },
         new("restart", "Begins this scene again.", _ => Reset()) { Plain = true },
-        new("reload", "Saves the game and goes on from the save, as if you had left and come back. A blow under way is lost.", _ => Reload())
+        new("reload", "Saves the game and goes on from the save, as if you had left and come back. It says what was under way and is lost.", _ => Reload())
         {
             Plain = true, Refuses = _ => Scene.Kept() is null ? new(RefusalKind.AgainstTheRules, "This scene has no save. Its script brings it back.") : null,
         },

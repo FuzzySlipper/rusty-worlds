@@ -137,7 +137,7 @@ public sealed class TypingTests
             Stopwatch waited = Stopwatch.StartNew();
             while (File.Exists(Path.Combine(folder, $"crossroads-{Environment.UserName}", "2.sock")) && waited.Elapsed.TotalSeconds < 60) Thread.Sleep(50);
             Assert.InRange(waited.Elapsed.TotalSeconds, 2, 59);
-            Assert.Contains("No game 2 is open. Its script is ", Run("2", "look"));
+            Assert.Contains("No game 2 is open. Closed by itself, because nobody had typed for 0.05 minutes. Its script is ", Run("2", "look"));
         }
         finally
         {

@@ -89,21 +89,14 @@ internal sealed class MortalRules(int seed) : IRuleset
 
     public double? Hurts(string weapon, string kind, string by, int number)
     {
-        Random dice = new(Of(by, number));
         int armour = kind switch { "guard" => 9, "player" => 7, "raider" => 6, _ => 3 };
-        if (dice.Next(1, 21) + 6 < armour) return null;
+        if (Roll("hits", 20) + 6 < armour) return null;
         (int count, int sides) = weapon switch { "sword" => (2, 6), "hammer" => (1, 8), "bow" => (1, 10), "teeth" => (1, 6), _ => (1, 2) };
         double sum = 0;
-        for (int i = 0; i < count; i++) sum += dice.Next(1, sides + 1);
+        for (int i = 1; i <= count; i++) sum += Roll($"harm {i}", sides);
         return sum;
-    }
 
-    /// <summary>A seed of its own for each blow, so that one more or less by somebody else changes nothing for this one.</summary>
-    private int Of(string by, int number)
-    {
-        uint mixed = 2166136261;
-        foreach (char letter in $"{seed} {by} {number}") mixed = (mixed ^ letter) * 16777619;
-        return (int)(mixed ^ mixed >> 15);
+        int Roll(string asked, int of) => Dice.Roll(seed, by, number, asked, of);
     }
 
     public bool Protects(ActorOrigin origin) => false;

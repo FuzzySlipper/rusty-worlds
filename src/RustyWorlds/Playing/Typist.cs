@@ -36,8 +36,11 @@ public interface ITypedGame
     /// <summary>Calls off whatever goes on by itself because the player asked for it: a walk, or time let pass by hand.</summary>
     void Stop();
 
-    /// <summary>Everything there is to the world as it stands, to the last digit, for its mark.</summary>
+    /// <summary>Everything there is to the world as it stands, to the last digit, for its mark. Whatever decides what comes next belongs in it, such as a pause or how long until the next blow.</summary>
     string Everything();
+
+    /// <summary>What there is to say of what was asked for last, beside what happened, or null.</summary>
+    string? Outcome => null;
 }
 
 /// <summary>
@@ -54,6 +57,9 @@ public sealed class Typist
     /// <summary>How near someone is within reach, and for how long something has to have been over to be new again.</summary>
     private const float Reach = 1.5f;
     private const double Again = 5;
+
+    /// <summary>After so many commands the script has the world's mark, even when nobody has asked for marks.</summary>
+    private const int MarkAfter = 10;
 
     private readonly ITypedGame game;
     private readonly List<Fact> facts = [];
@@ -72,14 +78,17 @@ public sealed class Typist
     private string came = "";
     private double took, atMost;
     private long told;
-    private int marks;
+    private int marks, unmarked;
     // Whether the last line had the game do something, whether they have only just come into a scene, where nothing is new, and
     // whether something cut the command short.
     private bool acted, arriving, cut;
 
-    public Typist(ITypedGame game)
+    /// <param name="game">What is played.</param>
+    /// <param name="heading">What the script begins with, as comments, such as the versions it is played on.</param>
+    public Typist(ITypedGame game, params string[] heading)
     {
         this.game = game;
+        script.AddRange(heading);
         (sight, ground) = (game.Sight, new SeenGround(game.Sight, game.Grid));
         Arrive();
         answer = new Answer("", Stand());
@@ -88,7 +97,10 @@ public sealed class Typist
     /// <summary>Whether what was asked for still goes on.</summary>
     public bool UnderWay { get; private set; }
 
-    /// <summary>Whether each answer gives the world's mark, and the script checks it.</summary>
+    /// <summary>
+    /// Whether each answer gives the world's mark, and the script has them all. Otherwise it has one every ten commands, so that
+    /// a game which later goes another way is always found out.
+    /// </summary>
     public bool Marks { get; set; }
 
     /// <summary>The game as a script: each command so far, with notes, marks and expectations. Playing them again gives the same game.</summary>
@@ -127,8 +139,8 @@ public sealed class Typist
         if (Aside(words) is Answer aside)
         {
             answer = aside;
-            // To look changes nothing, and the marks are written again as the game goes.
-            if (words[0].ToLowerInvariant() is "note" or "mark" or "expect" || words[0] == "=" && !Marks) script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
+            // To look changes nothing, and the world's marks are written afresh as this game goes.
+            if (words[0].ToLowerInvariant() is "note" or "mark" or "expect") script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
             return;
         }
         Asked asked = Asked.Read(line)!.Value;
@@ -184,10 +196,23 @@ public sealed class Typist
         if (Marks && whole is { Refused: null, Asked: not "" } && whole.Asked[0] is not ('#' or '='))
         {
             whole = whole with { Print = Print() };
-            if (whole is { Holds: null, Map: null, About: null, Commands: null }) script.Add($"= {whole.Print}");
+            if (whole is { Holds: null, Map: null, About: null, Commands: null }) Seal(whole.Print);
         }
+        else if (acted && ++unmarked >= MarkAfter) Seal(Print());
         happened.Clear();
         return whole;
+    }
+
+    /// <summary>Ends the script with the world's mark as it is now, unless it has it already. For when the game is left.</summary>
+    public void Seal()
+    {
+        if (!UnderWay && unmarked > 0) Seal(Print());
+    }
+
+    private void Seal(string print)
+    {
+        script.Add($"= {print}");
+        unmarked = 0;
     }
 
     /// <summary>Whether what was asked for goes on, and whether something new ends it.</summary>
@@ -312,7 +337,7 @@ public sealed class Typist
         float moved = Off(game.Feet, began);
         Going going = game.Going;
         if (what == "hold") return moved < .2f ? "You get nowhere: something is in the way." : Number($"You walk {moved:0.0} m.");
-        if (what != "go") return whole.Happened.Count == 0 && game.Actions.Find(what) is { Plain: false } ? "Done." : null;
+        if (what != "go") return game.Outcome ?? (whole.Happened.Count == 0 && game.Actions.Find(what) is { Plain: false } ? "Done." : null);
         string end = going.To ?? "the end of it", left = Number($"{going.Left:0.0}");
         return Number($"You walk {going.Walked:0.0} m. ") + going.State switch
         {

@@ -68,6 +68,9 @@ public sealed class PlayTime
         }
     }
 
+    /// <summary>Everything the player did that is still under way, by name, in the order in which it was said to take time.</summary>
+    public IEnumerable<string> UnderWay => takes.Where(taking => taking.IsSo()).Select(taking => taking.Name);
+
     /// <summary>What keeps the player from beginning anything else, or null when they can act. Their arrow may still be in the air then.</summary>
     public string? BusyWith
     {

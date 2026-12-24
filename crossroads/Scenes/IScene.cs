@@ -55,6 +55,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Everything there is to the scene but the player's body, to the last digit, so that two games can be told apart.</summary>
     string Everything() => Observe()?.ToJsonString() ?? "";
 
+    /// <summary>Whether someone is in the middle of an attack, which no save keeps.</summary>
+    bool Strikes(string id) => false;
+
     /// <summary>Makes the scene again from what its own save has of it, or null when it has none.</summary>
     Func<IEngineContext, PlayTime, IScene>? Kept() => null;
 

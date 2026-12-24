@@ -17,6 +17,9 @@ internal sealed class Creature(ulong id, Vector3 feet, BodySize body, float? fli
     internal WalkKind Walking { get; set; }
     internal float UntilStrike { get; set; }
 
+    /// <summary>Its turn among those striking the player, if it takes one.</summary>
+    internal MeleeTurn? Turn { get; set; }
+
     internal Walker Walker => new(Id, Feet, Yaw, Body);
 }
 
@@ -25,6 +28,9 @@ internal interface IMover
 {
     void Move(Creature creature, in WalkStep step, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles);
     void MoveOrigin(Vector3 by);
+
+    /// <summary>What it keeps of a body, to the last digit.</summary>
+    string Of(Creature creature);
 }
 
 /// <summary>Puts each creature where its step ends, but for a step nothing has checked, which only a body that collides may take.</summary>
@@ -34,6 +40,7 @@ internal sealed class Placing : IMover
         (creature.Feet, creature.Yaw) = (step.Kind == WalkKind.Straight ? creature.Feet : step.Feet, step.Yaw);
 
     public void MoveOrigin(Vector3 by) { }
+    public string Of(Creature creature) => "";
 }
 
 /// <summary>
@@ -72,6 +79,8 @@ internal sealed class Pushing(IEngineContext engine, SpatialSession session, flo
     {
         foreach (ulong id in bodies.Keys) bodies[id] = (bodies[id].Motion, bodies[id].Centre + by);
     }
+
+    public string Of(Creature creature) => bodies.TryGetValue(creature.Id, out (CharacterMotion Motion, Vector3 Centre) body) ? $"{body.Centre} {body.Motion.ControlledVelocity} {body.Motion.ExternalVelocity} {body.Motion.Grounded}" : "";
 
     private CharacterControllerConfig Config(BodySize body)
     {

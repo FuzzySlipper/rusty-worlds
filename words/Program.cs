@@ -47,8 +47,10 @@ Console.Error.WriteLine($"""
       scripts/play.sh here [scene]      plays here, a line at a time
       scripts/play.sh run FILE...       plays scripts, and says what isn't as they expect
 
-    With --json every answer is data. With --alone MINUTES a game closes itself after that long alone. With --marks each command adds a mark of the whole world, and a script that has
-    them says where another game first went differently. With --log FILE every answer is also kept as data.
+    Every game writes itself down as a script while it is played. Every ten commands it adds a mark of the whole world, and going on
+    from a script says so when the world comes out another one. With --marks there is a mark after each command, to find the first
+    that differs. With --json every answer is data. With --alone MINUTES a game closes itself after that long alone. With --log FILE
+    every answer is also kept as data.
     The scenes: {string.Join(", ", SceneList.All.Select(one => one.Name))}.
     """);
 return 2;
@@ -67,13 +69,19 @@ static string Scene(string name) => SceneList.Has(name) ? name
 
 int Here(string scene)
 {
-    using Table table = new(marks, log);
-    Console.WriteLine(table.Say($"start {scene}", json));
+    string name = ScriptFile.Claim(Open.Folder);
+    using ScriptFile script = ScriptFile.Open(Open.Folder, name);
+    using Table table = new(marks, log, script);
+    Console.WriteLine(from is null ? table.Say($"start {scene}", json) : table.GoOn(File.ReadLines(from)));
     while (Console.ReadLine() is string line)
     {
         if (line.Trim() is "close" or "quit") break;
         if (line.Trim().Length > 0) Console.WriteLine(table.Say(line, json));
     }
+    table.Leave();
+    script.Remark("Closed by whoever played it.");
+    // Said beside the answers, so that they stay whole for a program that reads them.
+    Console.Error.WriteLine(Open.After(name));
     return 0;
 }
 
@@ -82,15 +90,11 @@ bool Run(string file)
 {
     using Table table = new(marks, log);
     Stopwatch took = Stopwatch.StartNew();
-    int number = 0, wrong = 0;
-    foreach (string line in File.ReadLines(file))
+    int wrong = 0;
+    foreach ((string said, bool isWrong) in table.Play(File.ReadLines(file)))
     {
-        number++;
-        if (line.Trim() is "" or ['#', ..]) continue;
-        if (Table.Fault(table.Do(line)) is not string fault) continue;
-        Console.WriteLine($"{file}:{number}: {line}\n  {fault}");
-        // After the first command that went differently every mark differs.
-        if (++wrong > 0 && line.StartsWith('=')) break;
+        Console.WriteLine($"{file}: {said}");
+        if (isWrong) wrong++;
     }
     Console.WriteLine($"{file}: {(wrong == 0 ? "as expected" : "NOT as expected")}, {table.Played:0.0} s of play in {took.Elapsed.TotalSeconds:0.00} s.");
     return wrong == 0;

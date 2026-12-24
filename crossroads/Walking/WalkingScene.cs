@@ -105,7 +105,7 @@ internal sealed class WalkingScene : IScene
                 new Quarry(Player, playerFeet, PlayerBody.Radius, Noticed: true, InSight: clear, across),
                 new PursuitOrder(PursuitMove.Chase, Reach) { TakesTurn = true },
                 new Gait(Pace * seconds, seconds, Grids, 4096, step) { Height = creature.Flies });
-            creature.Walking = next.Walk.Kind;
+            (creature.Walking, creature.Turn) = (next.Walk.Kind, next.Turn);
             creature.UntilStrike = MathF.Max(0, creature.UntilStrike - seconds);
             if (next.StrikeDue && creature.UntilStrike == 0)
             {
@@ -210,6 +210,8 @@ internal sealed class WalkingScene : IScene
             ["feet"] = new JsonArray(creature.Feet.X - origin.X, creature.Feet.Y - origin.Y, creature.Feet.Z - origin.Z),
         })]),
     };
+
+    public string Everything() => $"{step} {door.Shut} {flood.Risen} {Strikes} {string.Join('\n', pack.Select(one => $"{one.Feet} {one.Yaw:R} {one.Walking} {one.UntilStrike:R} {one.Turn} {one.Memory} {mover.Of(one)}"))}";
 
     public void Dispose() => world.Dispose();
 

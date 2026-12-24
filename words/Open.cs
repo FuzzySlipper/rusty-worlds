@@ -14,9 +14,12 @@ internal static class Open
     /// <summary>For how many minutes a game waits for the next line, unless it was told how long.</summary>
     internal const double LeftAlone = 15;
     private static readonly TimeSpan ToOpen = TimeSpan.FromSeconds(30);
-    private static string Folder => Path.Combine(Path.GetTempPath(), $"crossroads-{Environment.UserName}");
+    internal static string Folder => Path.Combine(Path.GetTempPath(), $"crossroads-{Environment.UserName}");
     private static string SocketOf(string name) => Path.Combine(Folder, $"{name}.sock");
-    internal static string ScriptOf(string name) => Path.Combine(Folder, $"{name}.txt");
+    internal static string ScriptOf(string name) => ScriptFile.In(Folder, name);
+
+    /// <summary>What is said of a game that is over: where its script is, and how to go on from it.</summary>
+    internal static string After(string name) => $"Its script is {ScriptOf(name)}. To go on from there: open --from {ScriptOf(name)}";
 
     /// <summary>Opens a game in the background and answers with its name once it listens.</summary>
     /// <param name="scene">Which scene.</param>
@@ -27,10 +30,7 @@ internal static class Open
     internal static string Begin(string scene, string? from, bool marks, string? log, double alone)
     {
         if (from is not null && !File.Exists(from)) throw new InvalidOperationException($"There is no script {from}.");
-        Directory.CreateDirectory(Folder);
-        int number = 1;
-        while (File.Exists(SocketOf(number.ToString())) || File.Exists(ScriptOf(number.ToString()))) number++;
-        string name = number.ToString();
+        string name = ScriptFile.Claim(Folder);
         ProcessStartInfo start = new(Environment.ProcessPath!) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet") start.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
         foreach (string word in (string[])["serve", name, scene, from is null ? "" : Path.GetFullPath(from), marks ? "marks" : "", log is null ? "" : Path.GetFullPath(log), $"{alone}"]) start.ArgumentList.Add(word);
@@ -38,7 +38,8 @@ internal static class Open
         Stopwatch waited = Stopwatch.StartNew();
         while (!File.Exists(SocketOf(name)))
         {
-            if (process.HasExited || waited.Elapsed > ToOpen) throw new InvalidOperationException($"The game didn't open. {(process.HasExited ? process.StandardError.ReadToEnd() : "")}");
+            // To play a long script again takes as long as it takes.
+            if (process.HasExited || from is null && waited.Elapsed > ToOpen) throw new InvalidOperationException($"Game {name} didn't open. {(process.HasExited ? process.StandardError.ReadToEnd() : "")}");
             Thread.Sleep(5);
         }
         return name;
@@ -47,7 +48,7 @@ internal static class Open
     /// <summary>Types a line in an open game, and returns what it answers.</summary>
     internal static string Type(string name, string line, bool json)
     {
-        if (!File.Exists(SocketOf(name))) throw new InvalidOperationException($"No game {name} is open.{(File.Exists(ScriptOf(name)) ? $" Its script is {ScriptOf(name)}." : "")}");
+        if (!File.Exists(SocketOf(name))) throw new InvalidOperationException($"No game {name} is open.{(File.Exists(ScriptOf(name)) ? $" {Ended(name)}{After(name)}" : "")}");
         using Socket socket = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         try
         {
@@ -56,21 +57,25 @@ internal static class Open
         catch (SocketException)
         {
             File.Delete(SocketOf(name));
-            throw new InvalidOperationException($"Game {name} ended without closing. Its script is {ScriptOf(name)}.");
+            throw new InvalidOperationException($"Game {name} broke without a word, and the last line of its script is what it broke at. {After(name)}");
         }
         using NetworkStream stream = new(socket);
         stream.Write(Encoding.UTF8.GetBytes($"{(json ? "json" : "words")} {line.ReplaceLineEndings(" ")}\n"));
         socket.Shutdown(SocketShutdown.Send);
         using StreamReader reader = new(stream, Encoding.UTF8);
-        return reader.ReadToEnd();
+        string answer = reader.ReadToEnd();
+        return answer.Length > 0 ? answer : throw new InvalidOperationException($"Game {name} broke at that line, which is the last one of its script. {After(name)}");
     }
+
+    /// <summary>Why a game that was open isn't any more, as it wrote down itself.</summary>
+    private static string Ended(string name) => File.ReadLines(ScriptOf(name)).LastOrDefault() is string last && last.StartsWith("# Closed", StringComparison.Ordinal) ? $"{last[2..]} " : "";
 
     /// <summary>The background program: one game, and one line at a time.</summary>
     internal static void Serve(string name, string scene, string? from, bool marks, string? log, double alone)
     {
-        using Table table = new(marks, log);
+        using ScriptFile script = ScriptFile.Open(Folder, name);
+        using Table table = new(marks, log, script);
         string first = from is null ? table.Say($"start {scene}", json: false) : table.GoOn(File.ReadLines(from));
-        File.WriteAllText(ScriptOf(name), table.Script);
         using Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         // It is there under another name until it listens, so nobody finds it too early.
         string socket = SocketOf(name), early = socket + ".new";
@@ -78,6 +83,7 @@ internal static class Open
         listener.Bind(new UnixDomainSocketEndPoint(early));
         listener.Listen(8);
         File.Move(early, socket);
+        string? why = null;
         try
         {
             while (listener.Poll(TimeSpan.FromMinutes(alone), SelectMode.SelectRead))
@@ -88,9 +94,18 @@ internal static class Open
                 string[] asked = (reader.ReadLine() ?? "").Split(' ', 2);
                 if (asked.Length < 2) continue;
                 bool close = asked[1] == "close";
-                string answer = close ? $"Game {name} is closed. Its script is {ScriptOf(name)}." : asked[1] == "first" ? first : table.Say(asked[1], asked[0] == "json");
-                // Written after every line, so that a game that breaks leaves the way to break it again.
-                File.WriteAllText(ScriptOf(name), table.Script);
+                string answer;
+                try
+                {
+                    if (close) table.Leave();
+                    answer = close ? $"Game {name} is closed. {After(name)}" : asked[1] == "first" ? first : table.Say(asked[1], asked[0] == "json");
+                }
+                catch (Exception broken)
+                {
+                    // The game is no longer to be trusted, and its script has the line at its end.
+                    (answer, close, why) = ($"The game broke at that line, which is the last one of its script: {broken.Message} {After(name)}", true, "Closed, because it broke at the line above.");
+                    script.Remark(broken.ToString().ReplaceLineEndings("\n# "));
+                }
                 try
                 {
                     stream.Write(Encoding.UTF8.GetBytes(answer));
@@ -99,43 +114,17 @@ internal static class Open
                 {
                     // Whoever asked has gone. The game stays.
                 }
-                if (close) return;
+                if (!close) continue;
+                why ??= "Closed by whoever played it.";
+                return;
             }
+            table.Leave();
+            why = $"Closed by itself, because nobody had typed for {alone:0.##} minutes.";
         }
         finally
         {
+            script.Remark(why ?? "Closed, because the program itself broke.");
             File.Delete(socket);
         }
     }
-}
-
-/// <summary>One game and what is written down of it.</summary>
-internal sealed class Table(bool marks, string? log) : IDisposable
-{
-    private readonly Game game = new(marks);
-    internal string Script => game.Script;
-    internal double Played => game.Played;
-
-    internal Answer Do(string line)
-    {
-        Answer answer = game.Do(line);
-        // The fuller log: every answer has what the player knew and what was on offer, and so the choice after it is explained.
-        if (log is not null) File.AppendAllText(log, AnswerWords.Json(answer) + "\n");
-        return answer;
-    }
-
-    /// <summary>Plays a script to its end and says how things are then, and first what in it wasn't as it says.</summary>
-    internal string GoOn(IEnumerable<string> lines)
-    {
-        string faults = "";
-        foreach (string line in lines)
-            if (line.Trim() is not ("" or ['#', ..]) && Fault(Do(line)) is string fault) faults += $"{line}\n  {fault}\n";
-        return faults + Say("look", json: false);
-    }
-
-    /// <summary>What was wrong with a line of a script: it was refused, or something isn't as expected. Null when nothing was.</summary>
-    internal static string? Fault(Answer answer) => answer.Refused is Refusal refused ? refused.Why : answer.Holds == false ? answer.Came : null;
-
-    internal string Say(string line, bool json) => json ? AnswerWords.Json(Do(line)) : AnswerWords.Of(Do(line));
-    public void Dispose() => game.Dispose();
 }

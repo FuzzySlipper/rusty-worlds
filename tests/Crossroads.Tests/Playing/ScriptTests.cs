@@ -2,6 +2,7 @@ using System.Text.Json;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Village;
+using Crossroads.Walking;
 using Crossroads.Words;
 using Rusty.Engine.Testing;
 using RustyWorlds.Playing;
@@ -26,7 +27,7 @@ public sealed class ScriptTests
         Assert.Contains(lines, line => line.StartsWith("expect "));
         string[] written = Play(lines, marks: true);
         Assert.True(written.Count(line => line.StartsWith("= ")) >= lines.Count(line => !line.StartsWith("expect ")), string.Join('\n', written));
-        Assert.Equal(written, Play(written, marks: false));
+        Assert.Equal(written, Play(written, marks: true));
     }
 
     /// <summary>One game is left in the middle, and another goes on from the script it left behind. Half way through the raid is a fight.</summary>
@@ -38,8 +39,8 @@ public sealed class ScriptTests
         string[] half = Play(lines[..(lines.Length / 2)], marks: true);
         Assert.Equal(whole[..half.Length], half);
         using Game game = new(marks: true);
-        foreach (string line in Lines(string.Join('\n', half)).Where(line => !line.StartsWith("= ")).Concat(lines[(lines.Length / 2)..])) Hold(game, line);
-        Assert.Equal(whole, Lines(game.Script));
+        foreach (string line in half.Where(line => !line.StartsWith("= ")).Concat(lines[(lines.Length / 2)..])) Hold(game, line);
+        Assert.Equal(whole, Lines(game));
     }
 
     /// <summary>What a save of the village has is the same after going on from it, in the middle of a fight too, and so is what follows from it, twice.</summary>
@@ -90,6 +91,20 @@ public sealed class ScriptTests
         }
     }
 
+    /// <summary>What goes on in the moment has no place in a save. Whoever goes on from one is told what that was, as far as they saw it.</summary>
+    [Fact]
+    public void A_reload_says_what_it_lost()
+    {
+        using Game game = new();
+        Hold(game, "start raid");
+        Assert.Equal("You go on from the save. Nothing that you know of was under way.", Reload());
+        Hold(game, "go keeper");
+        string[] lost = [.. Enumerable.Range(0, 30).Select(_ => { Hold(game, "wait 0.2"); return Reload(); }).Where(came => came.Contains("is lost"))];
+        Assert.Contains(lost, came => came.StartsWith("You go on from the save. This was under way, and is lost: raider-") && came.EndsWith("'s attack."));
+
+        string Reload() => game.Do("reload").Came!;
+    }
+
     /// <summary>Dice go by whose blow it is and how many they have struck, so a load changes no roll and neither does somebody else's blow.</summary>
     [Fact]
     public void Each_ones_dice_are_their_own_and_go_by_their_blows()
@@ -105,17 +120,59 @@ public sealed class ScriptTests
         Assert.InRange(Enumerable.Range(0, 400).Count(number => rules.Hurts("sword", "guard", "raider-1", number) is null), 25, 60);
     }
 
+    /// <summary>One die more for a sword leaves the first one, and whether the blow hits, as they were.</summary>
+    [Fact]
+    public void Every_question_about_a_blow_has_a_roll_of_its_own()
+    {
+        MortalRules rules = new(seed: 7);
+        List<double> second = [];
+        for (int number = 0; number < 600; number++)
+        {
+            double? bite = rules.Hurts("teeth", "guard", "raider-1", number), cut = rules.Hurts("sword", "guard", "raider-1", number);
+            Assert.Equal(bite is null, cut is null);
+            if (cut - bite is double other) second.Add(other);
+        }
+        Assert.All(Enumerable.Range(1, 6), face => Assert.InRange(second.Count(shown => shown == face), 60, 120));
+    }
+
+    /// <summary>What decides the next step is in the mark, also when nobody sees it: a pause, or how long until a beast can strike again.</summary>
+    [Fact]
+    public void The_worlds_mark_goes_by_everything_that_decides_what_comes_next()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            using Stage stage = new(engine, new PlayerTuning(), "walking-pushed");
+            for (int i = 0; i < 30; i++) stage.Step(1f / 60);
+            Assert.Equal(Mark(), Mark());
+            HashSet<string> marks = [Mark()];
+            stage.Paused = true;
+            Assert.True(marks.Add(Mark()));
+            stage.Paused = false;
+            Assert.False(marks.Add(Mark()));
+            stage.Play.Waits = true;
+            Assert.True(marks.Add(Mark()));
+            stage.Play.Waits = false;
+            ((WalkingScene)stage.Scene).Pack[2].UntilStrike = .5f;
+            Assert.True(marks.Add(Mark()));
+
+            string Mark() => ((ITypedGame)stage).Everything();
+        });
+    }
+
     internal static string[] Script(string scene) => Lines(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "scripts", $"{scene}.txt")));
 
     /// <summary>The lines of a script that aren't comments.</summary>
     internal static string[] Lines(string script) => [.. script.Split('\n', StringSplitOptions.TrimEntries).Where(line => line is not ("" or ['#', ..]))];
+
+    private static string[] Lines(Game game) => Lines(string.Join('\n', game.Script));
 
     /// <summary>Plays a script in a game of its own, in which everything has to be as it says, and returns the one that game writes.</summary>
     private static string[] Play(string[] lines, bool marks)
     {
         using Game game = new(marks);
         foreach (string line in lines) Hold(game, line);
-        return Lines(game.Script);
+        return Lines(game);
     }
 
     private static void Hold(Game game, string line)
