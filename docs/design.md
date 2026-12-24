@@ -1,0 +1,208 @@
+# Rusty Worlds design
+
+This is the agreed design. It says how Worlds is meant to work, not how much of
+it exists: Den project `rusty-worlds` holds the tasks and their state.
+
+## What it is for
+
+Generic problems used to be found and fixed inside a game. Two things went wrong:
+
+- **The work sat beside the wrong tests.** Fixing how a crowd passes a door in
+  Dagger meant working next to a suite that takes over half an hour, nearly all
+  of it about Daggerfall.
+- **The other game got a copy.** Copies change as soon as they land, so every
+  later fix had to be carried across by hand.
+
+Worlds moves that work to one place with a small scene and quick tests, and the
+games depend on the result.
+
+## Who owns what
+
+| Layer | Owns | Example: a pack at a shut door |
+| --- | --- | --- |
+| Rusty Engine | Route search, grid derivation, link checks, rendering, input, inventory and stat storage, persistence | No route passes through solid collision |
+| Rusty Worlds | Behaviour built on that | The pack waits, keeps apart, and goes through when the door opens |
+| Game | Content, rules, tuning, world, saves, look | Which doors exist, who may open them, how fast a rat runs |
+
+Games keep calling the Engine directly. Worlds never wraps it: a second copy of
+an Engine type is one more thing to change at every Engine move. Something the
+Engine lacks is asked for there, not worked around here.
+
+## What belongs here
+
+A system can live in Worlds when a planned project will use it. That is a
+judgement, not a rule to be satisfied.
+
+Where shared behaviour would contradict what a game intends, the game must be
+able to change or replace it. So:
+
+- a system takes its rules and tuning from the game, as typed inputs;
+- a game can replace one part with its own class without copying the rest;
+- Worlds has no option that only one game would set. A rule like that is passed
+  in by the game, or stays in the game.
+
+When code moves here from a game, that game switches to the Worlds version and
+its old copy is deleted, unless it deliberately keeps its own behaviour.
+
+## How a system is shaped
+
+- **Plain C# owners with explicit inputs.** The game constructs a system, hands
+  it what it needs and calls it from its own update. Worlds has no loop,
+  scheduler, registry or session.
+- **Small inputs.** A system asks for the few facts it uses, not for a whole
+  actor, door or item class. That is what lets two games with different actor
+  models share it.
+- **State that can be read and restored.** Each game composes its own save.
+  Worlds writes no files and has no save format.
+- **Nothing allocated per actor per step.** Cost is measured with many actors
+  when a system arrives and when it changes.
+
+## Repository layout
+
+| Path | Holds |
+| --- | --- |
+| `src/RustyWorlds` | The systems. May use the Engine's stats, inventory, entity and spatial services |
+| `src/RustyWorlds.Presentation` | Anything that draws. Systems never reference it |
+| `src/ui` | Shared TypeScript controls |
+| `crossroads/` | The reference game and its content |
+| `tests/` | Quick tests over the real Engine, without a window |
+
+Both assemblies and the TypeScript ship in one package, so there is one version
+to move.
+
+## Crossroads
+
+Crossroads is a small playable place that shows every Worlds system at work. It
+is a separate product on the public API, so whatever it can do, a game can do.
+
+- **Scenes have names.** Each starts from a known state, can be reset, and runs
+  either headless in a test or in a window to look at.
+- **It grows only with the systems.** A scene arrives with the system that needs
+  it. It has no story, no art programme and no content of its own beyond what a
+  scene requires.
+- **It overrides something in each system**, which proves that a game can.
+- **First person** comes from `rusty-fptester`, the existing small reference for
+  movement and held actions.
+
+A failure found in a game is brought here by its facts: the collision, the
+bodies and where they stand, their goals, the grids, and what changed in what
+order. If it can't be shown without the game's own world, it probably belongs in
+the game.
+
+## The package and its versions
+
+- **One package, `RustyWorlds`,** built against one exact Engine version.
+  Every Engine move needs a new Worlds release, even if nothing in Worlds
+  changed. A library built against another version can start and then fail with
+  a missing method, so NU1608 is an error in every consumer.
+- **Versions count upwards** (`0.1.7`, `0.1.8`). Commit hashes don't sort, and
+  NuGet compares versions to decide what is a downgrade.
+- **Releases are files on GitHub,** each with its SHA-256 and the Engine version
+  it was built for. They are public and need no login.
+- **A game pins three lines** in `Directory.Build.props`: the Engine version,
+  the Worlds version and the Worlds hash. If the package isn't in the machine's
+  cache, the game's own restore downloads and checks it. There is no separate
+  install step.
+- **The TypeScript travels in the package.** A build target copies it into an
+  ignored folder in the game's UI source, and the game compiles it with its own
+  code. Every way of building or testing the UI goes through that copy.
+
+### Moving versions
+
+One update step writes the Engine and Worlds versions into Crossroads and every
+game together, in one commit for each repository. Nothing else moves them.
+
+Engine versions are chosen, not followed: many are published each day. For an
+urgent Engine fix, the last good Worlds is released again on the new Engine
+version with nothing else in it, so a problem in current Worlds work never holds
+the fix back.
+
+### Working on Worlds and a game together
+
+A game can be pointed at a local Worlds checkout with an explicit switch. Edits
+then show up under `rusty dev` as the game's own do. The switch is never
+committed: checks and reviews refuse a local path, and nothing looks for a
+neighbouring checkout by itself. Building against a local Engine needs local
+Worlds source as well, because the packaged one was built for another Engine.
+
+## Checks
+
+| Check | When | What |
+| --- | --- | --- |
+| The case at hand | While working | One named test or scene |
+| Default check | Every push, on GitHub's machines | Build, all quick tests, UI tests, and a build of Crossroads from the package rather than the source. Under five minutes, no game data |
+| Rendered check | Every push, not waited for | A few frames of Crossroads through `rusty dev`, because builds and logic tests can pass while something is drawn backwards |
+| Roll-down | Each version move | Each game builds and runs its few named cases for the systems it uses |
+| The game's full run | On that game's own schedule | Whatever the named cases missed |
+
+Nobody waits for the last one. What it finds becomes a fix here or in the game,
+depending on whose behaviour is wrong.
+
+## The first systems
+
+### Walking
+
+One walker finds its way over a grid the Engine derived, waits at a shut door,
+keeps its body out of other bodies, chases a target and takes its turn in melee.
+
+- **What a walker is:** an id, where its feet are, which way it faces, its body
+  size, and whether it is down. Nothing else is needed, so Dagger's actors,
+  Wandering's creatures and Wandering's townspeople can all be walkers without
+  sharing an actor class.
+- **Worlds says where the next step goes; the game takes the step.** Dagger puts
+  the walker there. Wandering's creatures are pushed there as physical bodies.
+  Falling, sliding and floor height stay with whoever moves the body.
+- **A step or a whole route.** Dagger asks for each step. Wandering plans a route
+  and follows it. Both are offered.
+- **One derived grid class.** The game gives it a grid id, a box, a body size and
+  the point its walkers aim for. A game may keep several, one for each body size
+  or space.
+- **One owner of a grid's blocked and costly cells.** Doors, deep water, fords
+  and sealed doorways each contribute their part, and the owner publishes them
+  together. The Engine replaces the whole set each time, so two writers would
+  erase each other.
+- **Policies the game can replace:** what to do when no route exists (wait, or go
+  as near as possible), whether bodies keep apart and which ones count, how many
+  may attack at once, and how waiting ones stand.
+
+Strike contact, stealth hearing, wandering about town and daily schedules stay in
+the games.
+
+### Containers
+
+Items move between a pack and anything that holds items: a corpse, a chest, a
+wagon, a sled, an outpost's store.
+
+- **The Engine stores the items,** and one Engine edit moves them, so nothing is
+  lost or copied half-way. Both sides must be in the same Engine inventory store.
+- **The game says how much fits.** Weight, slots and stack sizes are its rules.
+- **The game says what happens when not everything fits:** refuse the whole move,
+  as Dagger does, or move what fits and say how much, as Wandering does.
+- **A move can span several stacks** on either side. The game can choose which
+  slots fill or empty first, and gets the result back for its own message.
+- **Unique items are optional.** A game whose items are all stacks needs no item
+  identities.
+- **Contents are read and restored as plain values.** Each game saves them its
+  own way.
+
+Loot tables, item generation and who may take what stay in the games.
+
+### Shared controls
+
+`range`, `cycler`, `stepper`, `scrollbar`, `select-list` and `tooltip`: the small
+page controls that exist because the game window's page engine lacks them. Each
+keeps to its own element, takes its labels and styling from the game, and works
+with a controller.
+
+### Timed effects
+
+An effect has a source, a strength and time left, and undoes exactly what it did
+when it ends, is replaced or is cancelled. The game chooses whether time is
+counted in rounds or seconds and what a second dose does: replace, extend, or
+keep the longer.
+
+### Not decided
+
+How characters improve. Dagger has its skills; Wandering's mix of growth through
+use and winter breakthroughs is still being designed. Growth through use may turn
+out to be shared.
