@@ -46,7 +46,7 @@ public sealed class DealingsTests
         Assert.Equal(Passing.Over, hours.Rest(8));
         Assert.Equal(lay + 9 * Hour, hours.Now, 6);
         Assert.Equal([23 * Hour, 24 * Hour], play.Village.Happenings.Where(one => one.What == "story").Select(one => one.At));
-        Assert.Contains(play.Village.Happenings, one => one.Said == "You slept for 8 hours.");
+        Assert.Contains(play.Village.Happenings, one => VillageWords.Say(one) == "You slept for 8 hours.");
         Assert.Equal(1, hours.Dealings.Nights);
     }, hour: 22);
 
@@ -75,11 +75,11 @@ public sealed class DealingsTests
         Assert.Equal(atOnce.Select(one => one.Said), watched.Select(one => one.Said));
         Assert.All(atOnce.Zip(watched), pair => Assert.Equal(pair.First.At, pair.Second.At, 3));
         // Four hours there, three of learning, and four back.
-        Assert.Contains("You have learned something in 3 hours.", atOnce.Select(one => one.Said));
+        Assert.Contains("The lesson in the town is over, after 3 hours.", atOnce.Select(one => one.Said));
         Assert.Contains("You are home again after 8 hours on the road.", atOnce.Select(one => one.Said));
         Assert.Equal(11 * Hour, atOnce.Single(one => one.Said.StartsWith("You are home")).At - atOnce.Single(one => one.Said.StartsWith("You set out")).At, 3);
 
-        static List<(string, double)> Told(VillagePlay play) => [.. play.Village.Happenings.Select(one => (one.Said, one.At))];
+        static List<(string, double)> Told(VillagePlay play) => [.. play.Village.Happenings.Select(one => (VillageWords.Say(one), one.At))];
     }
 
     /// <summary>However the time passed, the keeper is at her stall by day and in the inn at night as soon as anyone sees the village again.</summary>
@@ -146,7 +146,7 @@ public sealed class DealingsTests
         Assert.Equal(inTime, hours.Dealings.Kept);
         Assert.Equal(coins + (inTime ? 5UL : 0), Count(play, village.Player, "coin"));
         Assert.Equal(inTime ? 0UL : 2, Count(play, village.Player, "venison"));
-        Assert.Single(village.Happenings, one => one.What == "errand" && one.Said.StartsWith("The keeper takes") == inTime && !one.Said.StartsWith("The keeper asks"));
+        Assert.Single(village.Happenings, one => one.What == "errand" && one.Why == (inTime ? "kept" : "too late"));
     }, hour: 22);
 
     [Fact]

@@ -89,8 +89,8 @@ internal sealed class YardGame : ITypedGame
         striking -= Seconds;
         Played += Seconds;
         Each(Played);
-        Yard.Eyes = Eyes;
-        Sight.Look(Eyes, Played);
+        (Yard.Eyes, Yard.Forward) = (Eyes, Facing.Forward(Yaw));
+        Sight.Look(Yard.Gaze, Played);
         Time.Passed(Seconds);
         Typist.Stepped(Seconds);
         return true;

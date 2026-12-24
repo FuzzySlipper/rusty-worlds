@@ -25,7 +25,7 @@ public sealed record Map(IReadOnlyList<string> Rows, IReadOnlyDictionary<string,
 /// <param name="grid">The grid they walk by.</param>
 public sealed class SeenGround(Sight sight, WalkGrid grid)
 {
-    /// <summary>How far they see ground, in how many directions, and how far they have to have moved to see anything new.</summary>
+    /// <summary>How far they see ground at most, in how many directions, and how far they have to have moved to see anything new.</summary>
     private const float Far = 40, Moved = .5f;
     private const int Ways = 180;
 
@@ -56,25 +56,27 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
     {
         if (lookedFrom is Vector3 before && Vector3.DistanceSquared(before, sight.Eyes) < Moved * Moved && doors == sight.Ground.Revision) return;
         (lookedFrom, doors) = (sight.Eyes, sight.Ground.Revision);
+        float far = MathF.Min(Far, sight.Rules.Farthest);
         for (int i = 0; i < Ways; i++)
         {
             (float sin, float cos) = MathF.SinCos(i * MathF.Tau / Ways);
             Vector3 way = new(sin, 0, cos);
-            float clear = sight.Ground.Clear(sight.Eyes, sight.Eyes + way * Far, out Vector3 facing);
+            // What stops their feet is a wall on the map, also when they can look through it and see the ground behind.
+            float clear = sight.Rules.Clear(sight.Ground, sight.Eyes, sight.Eyes + way * far), solid = sight.Ground.Clear(sight.Eyes, sight.Eyes + way * far, out Vector3 facing);
             SeenSquare last = SquareOf(sight.Eyes);
-            for (float far = 0; far < clear; far += .5f)
+            for (float along = 0; along < clear; along += .5f)
             {
-                SeenSquare square = SquareOf(sight.Eyes + way * far);
+                SeenSquare square = SquareOf(sight.Eyes + way * along);
                 if (square == last) continue;
                 if (grid.Covers(Middle(square, feet.Y))) seen.Add(square);
                 // They see through where a wall was, if it was a door and is open now.
                 if (Between(last, square) is SeenWall gone && walls.Contains(gone) && !Stands(gone)) walls.Remove(gone);
                 last = square;
             }
-            if (facing.X == 0 && facing.Z == 0) continue;
+            if (solid > clear + .01f || facing.X == 0 && facing.Z == 0) continue;
             bool north = MathF.Abs(facing.Z) > MathF.Abs(facing.X);
             // A little way into what they see, and from there the nearest line between two squares.
-            Vector3 at = sight.Eyes + way * clear, inside = at - facing * .2f;
+            Vector3 at = sight.Eyes + way * solid, inside = at - facing * .2f;
             SeenWall wall = north ? new(SquareOf(at with { Z = MathF.Round(inside.Z) + .5f }), true) : new(SquareOf(at with { X = MathF.Round(inside.X) + .5f }), false);
             if (!walls.Contains(wall) && Stands(wall)) walls.Add(wall);
         }

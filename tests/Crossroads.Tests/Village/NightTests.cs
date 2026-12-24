@@ -27,11 +27,11 @@ public sealed class NightTests
         JsonObject facts = VillageFacts.Of(play.Village);
         Assert.Equal("day 2, 03:00", (string?)facts["time"]);
         Assert.Equal("wolf", (string?)facts["rest"]!["stoppedBy"]);
-        Assert.Equal("wolf-1 is at your camp.", (string?)facts["rest"]!["why"]);
+        Assert.Equal("A wolf is at your camp.", (string?)facts["rest"]!["why"]);
         Assert.Equal((lay + 8 * Hour - 27 * Hour) / Hour, (double)facts["rest"]!["hoursLeft"]!, 3);
         // What was due before has happened, and nothing later has.
-        Assert.Contains(play.Village.Happenings, one => one is { Said: "It begins to rain.", At: 25 * Hour });
-        Assert.DoesNotContain(play.Village.Happenings, one => one.Said == "The rain stops.");
+        Assert.Contains(play.Village.Happenings, one => one is { What: "weather", Why: "rain", At: 25 * Hour });
+        Assert.DoesNotContain(play.Village.Happenings, one => one is { What: "weather", Why: "dry" });
 
         // It is there at once, without a step, because a world that waits for the player takes none.
         Assert.InRange(Vector3.Distance(play.Village.Roster.StandingOf(play.Village.Of("wolf-1")).Feet, Camp), 1, 10);
@@ -152,12 +152,12 @@ public sealed class NightTests
         play.Village.Controls.Press("shoot");
         play.Step(180);
         Happening[] shots = [.. play.Village.Happenings.Where(one => one.Number > before && one.What is "hit" or "miss" && one.By == "player")];
-        Assert.Equal(["Your arrow is stopped by the counter.", "You hit keeper with bow for 30%.", "Your arrow flies on and meets nobody."], shots.Select(one => one.Said));
-        Assert.Equal(["the counter", "bow", "too far"], shots.Select(one => one.Why));
+        Assert.Equal(["Your arrow meets nobody, and is stopped by the counter.", "You hit keeper with bow for 30%.", "Your arrow flies on and meets nobody."], shots.Select(VillageWords.Say));
+        Assert.Equal([("arrow", "the counter"), ("bow", null), ("arrow", "too far")], shots.Select(one => (one.With, one.Why)));
         Assert.True(shots[0].At < shots[1].At && shots[1].At < shots[2].At);
         // The numbers go on after a save.
         play.SaveAndLoad();
-        play.Village.Tell("test", "Something else.");
+        play.Village.Tell("poison");
         Assert.Equal(shots[2].Number, play.Village.Happenings[^2].Number);
         Assert.Equal(shots[2].Number + 1, play.Village.Happenings[^1].Number);
     });
@@ -215,6 +215,6 @@ public sealed class NightTests
         Assert.NotNull(play.Village.Hours.Clock.Passage);
         play.Go(Camp + new Vector3(0, 0, 14));
         Assert.Null(play.Village.Hours.Clock.Passage);
-        Assert.Contains(play.Village.Happenings, one => one.Said == "You slept for 5 of 8 hours.");
+        Assert.Contains(play.Village.Happenings, one => VillageWords.Say(one) == "You slept for 5 of 8 hours.");
     }, hour: 22);
 }

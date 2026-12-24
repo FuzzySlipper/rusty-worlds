@@ -36,13 +36,16 @@ internal sealed class Holdings
     /// <summary>What came of the last thing done.</summary>
     internal string Outcome { get; private set; } = "";
 
+    /// <summary>Why some of what was meant to go over then stayed where it was, or null when all of it went.</summary>
+    internal string? Rest { get; private set; }
+
     internal Saved Save() => new(Read(Pack), Read(Chest), Read(Corpse));
 
     /// <summary>The next stack out of the chest, whole and paid for, or everything the pack can take from the corpse.</summary>
-    internal void Take(Container from) => Outcome = Taking(from, really: true).Said;
+    internal void Take(Container from) => (_, Outcome, Rest) = Taking(from, really: true);
 
     /// <summary>Two apples from the pack, as the chest's rule or the corpse's has it.</summary>
-    internal void Stow(Container to) => Outcome = Stowing(to, really: true).Said;
+    internal void Stow(Container to) => (_, Outcome, Rest) = Stowing(to, really: true);
 
     /// <summary>Why nothing at all would change hands, or null. It is tried in an edit that is then thrown away, so nothing changes.</summary>
     internal string? WhyNotTake(Container from) => WhyNot(Taking(from, really: false));
@@ -52,12 +55,12 @@ internal sealed class Holdings
     internal ContainerMove Move(Container from, Container to, ItemDefinition item, ulong quantity, WhenFull whenFull, ulong price = 0)
     {
         ContainerMove move = Moving(from, to, item, quantity, whenFull, price, really: true, out Dealt dealt);
-        Outcome = dealt.Said;
+        (_, Outcome, Rest) = dealt;
         return move;
     }
 
-    /// <summary>What came of a deal, or would have, and whether anything changes hands.</summary>
-    private readonly record struct Dealt(bool Goes, string Said);
+    /// <summary>What came of a deal, or would have: whether anything changes hands, and why the rest doesn't.</summary>
+    private readonly record struct Dealt(bool Goes, string Said, string? Rest = null);
 
     private Dealt Taking(Container from, bool really)
     {
@@ -70,7 +73,7 @@ internal sealed class Holdings
         using ContainerEdit edit = containers.Edit();
         ContainerMove move = edit.MoveAll(from, Pack, WhenFull.MoveWhatFits);
         if (really) edit.Publish();
-        return new(move.Moved > 0, move.Wanted == 0 ? "There is nothing on the corpse." : Say(move));
+        return new(move.Moved > 0, move.Wanted == 0 ? "There is nothing on the corpse." : Say(move, Pack), StaysBehind(move));
     }
 
     private Dealt Stowing(Container to, bool really)
@@ -85,18 +88,25 @@ internal sealed class Holdings
         ContainerMove move = edit.Move(from, to, item.Id, quantity, whenFull);
         bool paid = price == 0 || edit.Refusal != ContainerStop.None || edit.Use(Pack, Goods.Coin.Id, price * move.Moved);
         if (really) edit.Publish();
-        dealt = new(paid && move.Moved > 0, paid ? Say(move) : $"That costs {price * move.Moved} coins.");
+        dealt = new(paid && move.Moved > 0, paid ? Say(move, to) : $"That costs {price * move.Moved} coins, and you haven't got them.", StaysBehind(move));
         return move;
     }
 
     private static string? WhyNot(Dealt dealt) => dealt.Goes ? null : dealt.Said;
 
-    private static string Say(ContainerMove move) => (move.Moved == move.Wanted ? $"Moved {move.Moved}." : $"Moved {move.Moved} of {move.Wanted}.") + move.Stop switch
+    private string Say(ContainerMove move, Container to) =>
+        move.Moved == move.Wanted ? $"Moved {move.Moved}." : move.Moved > 0 ? $"Moved {move.Moved} of {move.Wanted} things. {StaysBehind(move)}" : $"{(to == Pack ? "You can take nothing more" : "Nothing more goes in")}: {move.Stop switch
+        {
+            ContainerStop.Limit => "it is too heavy",
+            ContainerStop.Slots => "there is no space",
+            _ => "there is none left",
+        }}.";
+
+    private static string? StaysBehind(ContainerMove move) => move.Moved == move.Wanted ? null : move.Stop switch
     {
-        ContainerStop.Limit => " It is too heavy.",
-        ContainerStop.Slots => " There is no space.",
-        ContainerStop.SourceShort => " There are no more.",
-        _ => "",
+        ContainerStop.Limit => "The rest is too heavy.",
+        ContainerStop.Slots => "There is no space for the rest.",
+        _ => "There are no more.",
     };
 
     private void Restore(Container container, SavedContainer saved, ulong? weight)

@@ -14,7 +14,7 @@ public sealed class ContainersSceneTests
 
     [Theory]
     [InlineData(-27, "chest", "Moved 4.")]
-    [InlineData(27, "corpse", "Moved 9 of 11. It is too heavy.")]
+    [InlineData(27, "corpse", "Moved 9 of 11 things. The rest is too heavy.")]
     public void Walking_up_to_a_container_lets_the_player_take_from_it(double turn, string expected, string outcome)
     {
         using EngineTestHost host = EngineTestHost.Create();

@@ -70,15 +70,16 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
         if (Misput(action, asked) is string form) return new(RefusalKind.NoSuchCommand, form) { Meant = [action.Form] };
         if (asked.To is string word)
         {
-            string? meant = action.Choices?.Invoke().FirstOrDefault(choice => choice.Equals(word, StringComparison.OrdinalIgnoreCase));
-            Refusal? unclear = meant is not null ? null : action.On == ActsOn.AChoice ? Choose(action, word, out meant) : Point(action, word, out meant, out at);
+            string? id = null, meant = action.Choices?.Invoke().FirstOrDefault(choice => choice.Equals(word, StringComparison.OrdinalIgnoreCase));
+            Refusal? unclear = meant is not null ? null : action.On == ActsOn.AChoice ? Choose(action, word, out meant) : Point(action, word, out meant, out id, out at);
             if (unclear is not null) return unclear;
-            asked = asked with { To = meant };
+            asked = asked with { To = meant, Id = id };
         }
         else if (action.Nearest)
         {
             if (AtHand(action) is not string nearest) return action.Refuses?.Invoke(asked) ?? new(RefusalKind.TooFar, $"To {action.Name} you have to {(action.Reach is float near ? $"be within {near:0.#} m of" : "see")} someone or something.") { Meant = Names(action) };
-            asked = asked with { To = nearest };
+            sight.Knows(nearest, out Sighting beside);
+            asked = asked with { To = nearest, Id = beside.Thing.Id };
         }
         return action.Refuses?.Invoke(asked);
     }
@@ -108,9 +109,9 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     }
 
     /// <summary>What the player means by a word among what they see or know, and whether this can be done to it from here.</summary>
-    private Refusal? Point(PlayerAction action, string word, out string? meant, out Vector3? at)
+    private Refusal? Point(PlayerAction action, string word, out string? meant, out string? id, out Vector3? at)
     {
-        (meant, at) = (null, null);
+        (meant, id, at) = (null, null, null);
         look?.Invoke();
         IReadOnlyList<string> known = Sight.Meant(word, sight.Known.Select(one => one.Thing.Name));
         // Of several of a kind, the one in view is meant.
@@ -122,7 +123,7 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
         if (action.Fits?.Invoke(one.Thing) == false) return new(RefusalKind.AgainstTheRules, $"You can't {action.Name} {found[0]}.") { Meant = [.. For(one.Thing).Select(other => other.Name)] };
         if (action.Reach is float reach && Off(one.Thing) is float off && off > reach)
             return new(RefusalKind.TooFar, $"{found[0]} is {off:0.#} m away, and to {action.Name} you have to be within {reach:0.#} m.");
-        meant = found[0];
+        (meant, id) = (found[0], one.Thing.Id);
         if (action.On == ActsOn.WhatIsSeen) at = one.Thing.Middle;
         return null;
     }

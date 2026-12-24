@@ -58,7 +58,7 @@ public sealed class ActionsTests
         Yard yard = (Yard)sight.Rules;
         yard.Things.RemoveAll(thing => thing.Name == "wolf-2");
         yard.Eyes = new(-4, 1.65f, 5);
-        sight.Look(yard.Eyes, 2);
+        sight.Look(yard.Gaze, 2);
         Assert.Null(actions.Ask(new("strike", "wolf")));
         Assert.Null(actions.Ask(new("deal", "keeper")));
         Assert.Equal(["strike wolf-1", "deal keeper"], done);
@@ -75,14 +75,14 @@ public sealed class ActionsTests
         yard.Put("wolf-1", new(-4, 0, 1.5f));
         yard.Put("keeper", new(-4, 0, -.6f));
         yard.Put("guard", new(-4, 0, 6));
-        sight.Look(yard.Eyes, 2);
+        sight.Look(yard.Gaze, 2);
         Refusal refusal = actions.Ask(new("greet"))!;
         Assert.Equal((RefusalKind.TooFar, "guard"), (refusal.Kind, string.Join(' ', refusal.Meant)));
         Assert.Null(actions.AtHand(actions.Find("greet")!));
 
         yard.Put("guard", new(-4, 0, 3));
         yard.Put("folk-1", new(-4, 0, 3.2f));
-        sight.Look(yard.Eyes, 3);
+        sight.Look(yard.Gaze, 3);
         Assert.Equal("guard", actions.AtHand(actions.Find("greet")!));
         Assert.Null(actions.Ask(new("greet")));
         Assert.Equal(["greet guard"], done);
@@ -114,9 +114,9 @@ public sealed class ActionsTests
         yard.Put("wolf-3", new(3, 0, 4));
         yard.Put("keeper", new(-4, 0, 4));
         Sight sight = new(yard, new WalkGround(bed.Engine.Spatial, bed.Session));
-        sight.Look(yard.Eyes, 0);
+        sight.Look(yard.Gaze, 0);
         yard.Put("wolf-3", new(-6, 0, -4));
-        sight.Look(yard.Eyes, 1);
+        sight.Look(yard.Gaze, 1);
         Actions actions = new(sight, point => turned = point);
         actions.Add(new("strike", "Strikes.", Do) { On = ActsOn.WhatIsSeen, Fits = thing => thing.Kind == ThingKind.Someone });
         actions.Add(new("deal", "Deals.", Do) { On = ActsOn.WhatIsSeen, NeedsOne = true, Reach = 1.8f, Fits = thing => thing.Name == "keeper" });

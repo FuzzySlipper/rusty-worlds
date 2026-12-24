@@ -46,16 +46,16 @@ Every command has the same plain form: what to do, to whom or what, and how much
 - **Doors, stairs, exits and openings you have seen are places to go,** like people and things. In Tales, models that could only say "north 10" kept catching on corners and lost track of where they had been.
 - **You can go only to what you have seen.** Asking for someone you don't know about is refused. If you don't see them now, you go to where you last saw them, and are told if they have gone.
 - **`go` only steers.** It asks Worlds for a route and holds the stick that way. If you get less than 20 cm further in a second, it stops and says you are stuck, and that is worth reporting. Where Worlds knows no way, such as over a cliff or under water, it says so and you steer by hand. `go north` ends where you can't see further, or where the floor ends.
-- **Names stay.** `wolf-1` is the same wolf all game, whoever else comes into view.
+- **Names are given on first sight, and stay.** The first wolf you see is `wolf-1` all game, also after a save, whoever else comes into view. So a number never tells you how many there are that you haven't seen. The keeper and the inn's door have names of their own.
 - **A refusal costs nothing, and says why and of which kind.** The kinds are: no such command, nothing here by that name, which one do you mean, too far away, against the rules, not ready yet, and a question is waiting. The first three are faults of the words, and the rest belong to the game.
 - **Some actions are left out on purpose,** such as the volume. They are on a written list, so nothing is missing by accident.
 - **Some things are aimed at a spot without a name,** such as digging, placing a wall or finding a hold to climb. Words are clumsy for those. Crossroads has none yet, so this page doesn't settle it.
 
 ## Being told
 
-- **Only what the player could see or hear.** Nobody is listed through a wall. One piece of code answers that, and it is built first, because knowing when to stop depends on it too. Worlds checks the line of sight, and each game adds what else hides things: darkness, fog, leaves.
-- **You see all round you,** because turning round takes no time. Whether you saw something is settled in the moment it happens, so nobody can look back later at what went on behind them.
-- **What you only hear has no name.** "You hear a blow, 12 m to the north", and not whose it was. When you see one side of a fight, the other is "someone".
+- **Only what the player could see or hear.** Nobody is listed through a wall. One piece of code answers that, and it is built first, because knowing when to stop depends on it too. Worlds checks the line of sight, and each game says what else hides things, such as darkness or leaves, how far one can see, and what one sees through although it stops one's feet, such as a fence.
+- **You see all round you,** because turning round takes no time, and the words say what is behind you. A game can hide what is behind you if it wants to. Whether you saw something is settled in the moment it happens, so nobody can look back later at what went on behind them.
+- **What you only hear has no name.** "You hear a blow, 12 m to the north", and not whose it was. When you see one side of a fight, the other is "someone". The game says only what happened, to whom and by whom. The sentence is made last, from what you know of that, so it can't say more.
 - **Where things are, in a way you can walk by:** "wolf-1, ahead to the left, 8 m, north-east". The map from above shows only ground you have seen, a metre to each mark, and a wall is on it however thin it is. In Tales nothing helped models explore as much as that map.
 - **What you can do with what is near:** "keeper: 0.8 m, ahead, north-east [strike, shoot, deal]". Nothing is offered that would be refused. If the keeper asks you to choose, the choices are listed.
 - **What is under way.** For yourself, how long until you can act again. For others only what shows: a wolf has been drawing back to leap for a third of a second, but not when it will.

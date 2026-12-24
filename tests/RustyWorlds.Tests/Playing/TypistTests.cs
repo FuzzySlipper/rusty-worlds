@@ -57,7 +57,7 @@ public sealed class TypistTests
         {
             double at = (played - from) % 1;
             Wolf(game, new(1, 0, 5), attacks: played - from > 1 && at < .3);
-            if (played - from > 1 && at is >= .3 and < .3 + YardGame.Seconds) game.Yard.All.Add(new Happening(0, 0, "bite", "wolf-1 bites you.") { Who = "player", By = "wolf-1", Hurts = true });
+            if (played - from > 1 && at is >= .3 and < .3 + YardGame.Seconds) game.Yard.All.Add(new Happening(0, 0, "bite") { Who = "player", By = "wolf-1", Hurts = true });
         };
         Assert.Equal([AlertKind.Attack, AlertKind.Hurt, AlertKind.Attack, AlertKind.Hurt], Enumerable.Range(0, 4).Select(_ => game.Type("wait 5").New.Single().Kind));
         Assert.InRange(game.Played - from, 2.25, 2.4);
@@ -177,7 +177,7 @@ public sealed class TypistTests
     {
         game.Yard.Put("folk-1", new(3, 0, 4.8f));
         Wolf(game, new(5, 0, -4));
-        game.Yard.All.Add(new Happening(0, 0, "bell", "The bell rings."));
+        game.Yard.All.Add(new Happening(0, 0, "bell"));
         game.Type("go west 1");
         // To look about or be refused something changes nothing of what came of the last command.
         game.Type("look");

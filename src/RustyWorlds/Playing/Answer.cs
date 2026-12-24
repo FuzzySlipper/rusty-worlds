@@ -81,9 +81,13 @@ public sealed record Told(long Number, double At, string What, string Said)
     /// <summary>How long after the command was given, in seconds of play.</summary>
     public double After { get; init; }
 
+    /// <summary>To whom, by whom, with what, for what reason, and how much of how much, as far as it has any of these.</summary>
     public string? Who { get; init; }
     public string? By { get; init; }
+    public string? With { get; init; }
     public string? Why { get; init; }
+    public double? Much { get; init; }
+    public double? Of { get; init; }
 
     /// <summary>For something only heard: which way and how far off.</summary>
     public Bearing? Heard { get; init; }

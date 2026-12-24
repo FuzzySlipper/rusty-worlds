@@ -108,7 +108,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         Scene.Step(seconds, Player.Feet);
         Played += seconds;
         if (holding is { } on) holding = on.Left - seconds < seconds * .001 ? null : on with { Left = on.Left - seconds };
-        if (Typist is not null || listens || going is { UnderWay: true }) Sight.Look(Player.Eyes, Played);
+        if (Typist is not null || listens || going is { UnderWay: true }) Sight.Look(Player.Gaze, Played);
         Play.Passed(seconds);
         listens &= Play.ByHand;
         Typist?.Stepped(seconds);
@@ -149,7 +149,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     internal bool LetPassUntilNews(double atMost)
     {
         // Until something the player notices, or they would be told of what happens behind a wall.
-        Sight.Look(Player.Eyes, Played);
+        Sight.Look(Player.Gaze, Played);
         long before = Sight.Noticed;
         return listens = Play.LetPass(atMost, () => Sight.Noticed != before);
     }
@@ -216,7 +216,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         play.Takes("a jump or a fall", () => player.InTheAir, canAct: true);
         Sight sight = new(scene, scene.Ground);
         // Whoever types has looked already, after the last step.
-        Actions actions = new(sight, player.LookAt, () => { if (Typist is null) sight.Look(player.Eyes, Played); });
+        Actions actions = new(sight, player.LookAt, () => { if (Typist is null) sight.Look(player.Gaze, Played); });
         scene.Offer(actions);
         foreach (PlayerAction action in Everywhere()) actions.Add(action);
         return (name, scene, player, play, sight, actions, [.. Scenes.Keys.Everywhere, .. scene.Keys]);

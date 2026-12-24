@@ -2,24 +2,33 @@ using System.Numerics;
 
 namespace RustyWorlds.Playing;
 
-/// <summary>One thing that happened in a scene, whether or not the player could know of it.</summary>
+/// <summary>
+/// One thing that happened in a scene, whether or not the player could know of it. It has no sentence, because that would say
+/// more than the player may know: <see cref="ISightRules.Say"/> makes one from what is left once <see cref="Sight"/> has taken
+/// out whoever they don't see.
+/// </summary>
 /// <param name="Number">Counts up by one and never comes again, also after a save, so that a reader can tell new from old.</param>
 /// <param name="At">When, by the game's clock.</param>
 /// <param name="What">Of what kind it is, in a word: "hit", "death", "weather".</param>
-/// <param name="Said">The whole of it in words, with names as <see cref="Thing.Name"/> has them.</param>
-public sealed record Happening(long Number, double At, string What, string Said)
+public sealed record Happening(long Number, double At, string What)
 {
     /// <summary>
-    /// Whom it happened to, and who did it, by name. One that names nobody, such as rain, is for anyone to know.
+    /// Whom it happened to, and who did it, by <see cref="Thing.Id"/>. Nothing else here may name anybody, because nothing else
+    /// is checked. One that has neither, such as rain, is for anyone to know.
     /// </summary>
     public string? Who { get; init; }
     public string? By { get; init; }
 
+    /// <summary>What with, and for what reason, each in a word or two of the game's own.</summary>
+    public string? With { get; init; }
+    public string? Why { get; init; }
+
+    /// <summary>How much, and out of how much, in whatever this kind counts in.</summary>
+    public double? Much { get; init; }
+    public double? Of { get; init; }
+
     /// <summary>Whether it hurt whoever it happened to.</summary>
     public bool Hurts { get; init; }
-
-    /// <summary>What with, or for what reason.</summary>
-    public string? Why { get; init; }
 
     /// <summary>What someone near hears of it who doesn't see it, such as "a blow", where that was, and how far off it can be heard.</summary>
     public string? Sound { get; init; }
@@ -29,11 +38,13 @@ public sealed record Happening(long Number, double At, string What, string Said)
 
 /// <summary>Something that happened, as far as the player noticed it.</summary>
 /// <param name="Happening">
-/// What they know of it. Its number counts what the player has noticed, so that a gap never tells of something they missed.
-/// Anyone they didn't see is "someone" in the words and left out of the rest, and of what was only heard there is just the sound.
+/// What they know of it, with names as they know them. Anyone they didn't see is <see cref="Sight.Someone"/>, and of what was
+/// only heard there is just the sound. Its number counts what the player has noticed, so that a gap never tells of something
+/// they missed.
 /// </param>
+/// <param name="Said">The same in a sentence.</param>
 /// <param name="Heard">Which way and how far off it was, for something only heard.</param>
-public readonly record struct Noticed(Happening Happening, Vector3? Heard);
+public readonly record struct Noticed(Happening Happening, string Said, Vector3? Heard);
 
 /// <summary>What has happened in a scene, numbered as it happens. It keeps the last of it, for whoever reads a little later.</summary>
 /// <param name="kept">How many it keeps.</param>

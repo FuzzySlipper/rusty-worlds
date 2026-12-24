@@ -15,7 +15,7 @@ namespace Crossroads.Containers;
 /// </summary>
 internal sealed class ContainersScene : IScene
 {
-    private const string Chest = "chest", Corpse = "corpse";
+    private const string Chest = "chest", Corpse = "corpse", Take = "take", Coin = "coin";
     private const float Reach = 2, HalfSize = 5;
 
     private static readonly Color Wall = new(.55f, .56f, .52f, 1);
@@ -69,19 +69,20 @@ internal sealed class ContainersScene : IScene
     /// <summary>Both are done to whatever is at hand, or to one of the two by name, if it is at hand.</summary>
     public void Offer(Actions actions)
     {
-        actions.Add(OnOne("take", "Takes the next stack out of the chest for a coin each, or all you can carry off the corpse.", holdings.Take, holdings.WhyNotTake));
+        actions.Add(OnOne(Take, "Takes the next stack out of the chest for a coin each, or all you can carry off the corpse.", holdings.Take, holdings.WhyNotTake));
         actions.Add(OnOne("stow", "Puts two apples in.", holdings.Stow, holdings.WhyNotStow));
 
         PlayerAction OnOne(string name, string says, Action<Container> does, Func<Container, string?> whyNot) => new(name, says, _ =>
         {
             Dictionary<string, long> had = Counted(holdings.Save().Pack);
             does(near!);
-            happenings.Add(new Happening(0, played, name, $"{Changed(had, Counted(holdings.Save().Pack))} {holdings.Outcome}"));
+            Dictionary<string, long> has = Counted(holdings.Save().Pack), got = Less(has, had), gave = Less(had, has);
+            happenings.Add(new Happening(0, played, name) { With = List(name == Take ? got : gave), Much = name == Take && gave.Count > 0 ? gave[Coin] : null, Why = holdings.Rest });
             Show();
         })
         {
             On = ActsOn.WhatIsSeen,
-            Fits = thing => thing.Name is Chest or Corpse,
+            Fits = thing => thing.Id is Chest or Corpse,
             Refuses = asked => near is null || asked.To is string one && one != Near ? new(RefusalKind.TooFar, $"Walk up to the {asked.To ?? "chest or the corpse"} first.")
                 : whyNot(near) is string why ? new(RefusalKind.AgainstTheRules, why) : null,
         };
@@ -95,9 +96,11 @@ internal sealed class ContainersScene : IScene
         things.Add(new Thing(Corpse, ThingKind.Something, CorpseAt, new(.95f, .3f)));
     }
 
-    public void Describe(string name, List<Fact> facts) => facts.Add(Holds("holds", "holds", name == Chest ? holdings.Save().Chest : holdings.Save().Corpse));
+    public void Describe(string id, List<Fact> facts) => facts.Add(Holds("holds", "holds", id == Chest ? holdings.Save().Chest : holdings.Save().Corpse));
     public void Here(List<Fact> facts) => facts.Add(Holds("pack", "you carry", holdings.Save().Pack));
     public void HappenedSince(long number, List<Happening> into) => happenings.Since(number, into);
+    public string Say(Happening known) =>
+        (known.What == Take ? $"You get {known.With}{(known.Much is double coins ? $" and give {coins} coin" : "")}." : $"You put in {known.With}.") + (known.Why is string rest ? $" {rest}" : "");
     public long Happened => happenings.Count;
     private static Fact Holds(string name, string words, SavedContainer held)
     {
@@ -116,20 +119,9 @@ internal sealed class ContainersScene : IScene
         void Add(string what, long many) => all[what] = all.GetValueOrDefault(what) + many;
     }
 
-    private static string Changed(Dictionary<string, long> had, Dictionary<string, long> has)
-    {
-        Dictionary<string, long> got = Less(has, had), gave = Less(had, has);
-        return (got.Count, gave.Count) switch
-        {
-            (0, 0) => "Nothing changes hands.",
-            (_, 0) => $"You get {List(got)}.",
-            (0, _) => $"You give {List(gave)}.",
-            _ => $"You get {List(got)} and give {List(gave)}.",
-        };
-
-        static Dictionary<string, long> Less(Dictionary<string, long> one, Dictionary<string, long> other) =>
-            one.Select(each => (each.Key, Many: each.Value - other.GetValueOrDefault(each.Key))).Where(each => each.Many > 0).ToDictionary(each => each.Key, each => each.Many);
-    }
+    /// <summary>What there is in one that isn't in the other.</summary>
+    private static Dictionary<string, long> Less(Dictionary<string, long> one, Dictionary<string, long> other) =>
+        one.Select(each => (each.Key, Many: each.Value - other.GetValueOrDefault(each.Key))).Where(each => each.Many > 0).ToDictionary(each => each.Key, each => each.Many);
 
     private static string List(Dictionary<string, long> things) => string.Join(", ", things.Select(thing => $"{thing.Value} {thing.Key}"));
 

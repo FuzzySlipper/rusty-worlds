@@ -176,7 +176,7 @@ public sealed class KeysAndWordsTests
         // A step's length from it, on the side from which the player came.
         void StandBy(string name)
         {
-            stage.Sight.Look(stage.Player.Eyes, 0);
+            stage.Sight.Look(stage.Player.Gaze, 0);
             Assert.True(stage.Sight.Knows(name, out Sighting there), $"They never saw the {name}.");
             Vector3 way = stage.Player.Feet - there.Thing.Feet with { Y = 0 };
             stage.Player.Place(there.Thing.Feet with { Y = .05f } + Vector3.Normalize(way) * (there.Thing.Body.Radius + .8f), 0);

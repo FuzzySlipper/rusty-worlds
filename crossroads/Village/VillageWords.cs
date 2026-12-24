@@ -13,35 +13,25 @@ internal static class VillageWords
     private static readonly BodySize Lying = new(.3f, .3f);
 
     /// <summary>What stays where it is. The counter is what can be seen of the stall from the street.</summary>
-    private static readonly Thing[] Places =
+    internal static readonly Thing[] Places =
     [
         new(InnDoor, ThingKind.Place, VillageMap.Inn, new(.6f, 2.1f)),
         new(Gateway, ThingKind.Place, VillageMap.Gateway, new(1.2f, 2.4f)),
         new("stall", ThingKind.Place, VillageMap.Stall + new Vector3(0, 0, 1.2f), new(1.2f, 1)),
     ];
 
-    internal static void About(Village village, List<Thing> things)
-    {
-        things.AddRange(Places);
-        foreach (ActorId who in village.Roster.Here)
+    /// <summary>Whoever of the village is here, for <see cref="RosterThings"/>. Only three have a name of their own.</summary>
+    internal static RosterThings Everyone(Village village) => new(village.Ledger, village.Roster, village.Player, Lying, (who, actor) =>
+        new Thing(village.NameOf(who), ThingKind.Someone, default, default)
         {
-            if (who == village.Player || !village.Roster.TryGet(who, out Actor? actor) || actor.Has<OutOfSight>()) continue;
-            Standing standing = village.Roster.StandingOf(who);
-            bool up = standing.Fate == Fate.Alive;
-            things.Add(new Thing(village.NameOf(who), standing)
-            {
-                Body = up ? standing.Body : Lying,
-                Hostile = up && village.IsEnemy(who),
-                InCompany = village.Ledger.WhereaboutsOf(who)?.With == village.Player,
-                Attacks = up && Drawing(actor) is not null && actor.Get<Doing>().At == village.Player,
-            });
-        }
-    }
+            Sort = actor.Get<Trade>().Kind is "guard" or "keeper" or "cousin" ? null : actor.Get<Trade>().Kind,
+            Hostile = village.IsEnemy(who),
+        });
 
     /// <summary>What anyone who sees them can tell. The window shows it too, by their colour, how they lie and the bar over the wounded.</summary>
-    internal static void Describe(Village village, string name, List<Fact> facts)
+    internal static void Describe(Village village, string id, List<Fact> facts)
     {
-        if (village.Called(name) is not ActorId who || !village.Roster.TryGet(who, out Actor? actor)) return;
+        if (village.Called(id) is not ActorId who || !village.Roster.TryGet(who, out Actor? actor)) return;
         Fate fate = village.Ledger.FateOf(who);
         facts.Add(new Fact("fate", fate.ToString().ToLowerInvariant(), fate switch { Fate.Down => "lies there beaten", Fate.Dead => "dead", _ => "" }));
         if (fate == Fate.Dead) return;
@@ -50,7 +40,7 @@ internal static class VillageWords
         facts.Add(new Fact("hurt", health < 1, ""));
         if (village.IsEnemy(who)) facts.Add(new Fact("feeling", "hostile", ""));
         else if (village.Ledger.WhereaboutsOf(who)?.With == village.Player) facts.Add(new Fact("feeling", "with you", "with you"));
-        if (Drawing(actor) is float into) facts.Add(new Fact("drawing", Math.Round(into, 2), $"has been drawing back to strike for {into:0.0} s"));
+        if (RosterThings.DrawsBack(actor) is float into) facts.Add(new Fact("drawing", Math.Round(into, 2), $"has been drawing back to strike for {into:0.0} s"));
     }
 
     /// <summary>What the player knows of themselves, the hour and the weather.</summary>
@@ -73,12 +63,71 @@ internal static class VillageWords
         facts.Add(new Fact("pack", pack, $"you carry {pack}"));
         if (hours.Dealings.RoomUntil is double room) facts.Add(new Fact("room", Math.Round((room - now) / Hours.Hour, 1), $"your room at the inn is paid until {VillageFacts.TimeOf(room)}"));
         if (hours.Dealings.ErrandUntil is double errand)
-            facts.Add(new Fact("errand", Math.Round((errand - now) / Hours.Hour, 1), $"the keeper wants {Dealings.Wanted} venison by {VillageFacts.TimeOf(errand)}"));
+            facts.Add(new Fact("errand", Math.Round((errand - now) / Hours.Hour, 1), $"{Dealings.Wanted} venison are wanted at the stall by {VillageFacts.TimeOf(errand)}, for {Dealings.Pays} coins"));
         if (hours.Clock.Passage is { } waits) facts.Add(new Fact("broken-off", waits.Doing, $"you can go back to your {waits.Doing}"));
 
         void State(string name, bool so) => facts.Add(new Fact(name, so, so ? $"you are {name}" : ""));
     }
 
-    /// <summary>For how long someone has been drawing back to strike or shoot, or null when they aren't.</summary>
-    private static float? Drawing(Actor actor) => actor.TryGet(out Doing? doing) && doing.Attack is Attack attack && doing.Into < attack.WindUp ? doing.Into : null;
+    /// <summary>
+    /// Everything that can happen in the village, by its kind, and the sentence for it. A sentence is made from what the happening
+    /// says and from nothing else, so that it can tell no more than the player knows. Whatever isn't here can't be told of.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, Func<Happening, string>> Sentences { get; } = new Dictionary<string, Func<Happening, string>>
+    {
+        ["weather"] = one => one.Why == "rain" ? "It begins to rain." : "The rain stops.",
+        ["cold"] = one => one.Why == "cold" ? "You are wet and cold." : "You are warm again.",
+        ["hunger"] = _ => "You are starving.",
+        ["meal"] = one => $"You eat an {one.With}.",
+        ["poison"] = _ => "The bite has stopped festering.",
+        ["hit"] = one => one.By is string by ? $"{Subject(by)} {(by == Player ? "hit" : "hits")} {Object(one.Who)} with {one.With} for {one.Much:0%}." : $"{one.With} hurts {Object(one.Who)} for {one.Much:0%}.",
+        ["miss"] = one => $"{Whose(one.By)} {one.With} " + (one.Who is string who ? $"goes wide of {Object(who)}." : one.Why switch
+        {
+            null => "meets nobody.",
+            "too far" => "flies on and meets nobody.",
+            string stopped => $"meets nobody, and is stopped by {stopped}.",
+        }),
+        ["down"] = one => Does(one.Who, "go down", "goes down"),
+        ["up"] = one => Does(one.Who, "get up", "gets up"),
+        ["death"] = one => Does(one.Who, "die", "dies"),
+        ["search"] = one => $"You search {one.Who} and {(one.With == "nothing" ? "find nothing" : $"take {one.With}")}.",
+        ["help"] = one => $"You give {one.Who} a hand{(one.Why == "up" ? "" : ", but they still can't get up")}.",
+        ["peace"] = one => $"{one.Who} makes peace with you.",
+        ["company"] = one => $"{one.Who} comes with you.",
+        ["parting"] = one => $"{one.Who} leaves you and goes home.",
+        ["post"] = one => $"{one.Who ?? "Nobody"} keeps the {one.With} now.",
+        ["stock"] = _ => "There are fresh apples at the stall.",
+        ["errand"] = one => one.Why switch
+        {
+            "asked" => $"{(one.By is null or Sight.Someone ? "You are asked" : $"{one.By} asks you")} for {Dealings.Wanted} {one.With} by noon of {VillageFacts.TimeOf(one.Much!.Value).Split(',')[0]}. Come to the stall with it, and you get {Dealings.Pays} coins.",
+            "kept" => $"You hand over the {one.With} at the stall, and get {Dealings.Pays} coins.",
+            _ => $"It is too late now for the {one.With} that was wanted at the stall.",
+        },
+        ["rent"] = one => one.Much is double until ? $"The room at the inn is yours until {VillageFacts.TimeOf(until)}." : "Your room at the inn is no longer paid for.",
+        ["journey"] = one => one.Why switch { "begins" => "You set out for the town.", "given up" => "You turn back.", _ => $"You are home again after {Long(one)} on the road." },
+        ["town"] = _ => "You come to the town, and a lesson there begins.",
+        ["lesson"] = one => $"The lesson in the town is over, after {Long(one)}.",
+        ["story"] = one => one.Why == "begins" ? "A storyteller at the inn keeps you up." : "The story is over.",
+        ["rest"] = one => $"You {one.With switch { Hours.Sleep => "slept", Hours.Rests => "rested", _ => "lay there" }} for {Long(one)}.",
+        ["wolf"] = one => $"{one.By} comes upon your camp.",
+        ["stopped"] = one => $"Your {one.With} is broken off{(one.Much is null ? "" : $", with {Long(one)} left")}: {one.Why switch
+        {
+            "wolf" => $"{one.By} is at your camp",
+            "cold" => "you are wet and cold",
+            "hunger" => "your stomach is empty",
+            "rent" => "the room is no longer yours",
+            "dead" => "you die",
+            _ => "you go down",
+        }}.",
+        ["refused"] = one => one.Why!,
+    };
+
+    private const string Player = "player";
+
+    internal static string Say(Happening one) => Sentences[one.What](one);
+    private static string Subject(string? name) => name == Player ? "You" : name!;
+    private static string Object(string? name) => name == Player ? "you" : name!;
+    private static string Whose(string? name) => name == Player ? "Your" : $"{name}'s";
+    private static string Does(string? name, string you, string they) => $"{Subject(name)} {(name == Player ? you : they)}.";
+    private static string Long(Happening one) => $"{one.Much / Hours.Hour:0.#}{(one.Of is double of ? $" of {of / Hours.Hour:0.#}" : "")} hours";
 }

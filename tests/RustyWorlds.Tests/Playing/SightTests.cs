@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using RustyWorlds.Playing;
 using RustyWorlds.Tests.Walking;
 using RustyWorlds.Walking;
@@ -15,20 +16,52 @@ internal sealed class Yard : ISightRules
     internal Happenings All { get; } = new(8);
     internal bool Dark { get; set; }
 
+    /// <summary>What a game may decide for itself: that nobody sees what is behind them, how far they see, and what they see through.</summary>
+    internal bool OnlyAhead { get; set; }
+    internal bool LowWallIsAFence { get; set; }
+    public float Farthest { get; set; } = float.PositiveInfinity;
+
+    /// <summary>How often it was asked how far a look gets.</summary>
+    internal int Looks { get; private set; }
+
     public string Self => "player";
     internal Vector3 Eyes { get; set; } = new(3, 1.65f, 6);
+    internal Vector3 Forward { get; set; } = -Vector3.UnitZ;
+    internal Gaze Gaze => new(Eyes, Forward);
+
     public void About(List<Thing> things) => things.AddRange(Things);
-    public bool Hides(Vector3 eyes, in Thing thing) => Dark && Vector3.Distance(eyes, thing.Middle) > 4;
+    public bool Hides(in Gaze from, in Thing thing) => Dark && Vector3.Distance(from.Eyes, thing.Middle) > 4 || OnlyAhead && from.Behind(thing.Middle);
     public void HappenedSince(long number, List<Happening> happenings) => All.Since(number, happenings);
 
-    internal void Put(string name, Vector3 feet, BodySize? body = null, ThingKind kind = ThingKind.Someone)
+    public float Clear(WalkGround ground, Vector3 eyes, Vector3 point)
     {
-        Things.RemoveAll(thing => thing.Name == name);
-        Things.Add(new Thing(name, kind, feet, body ?? Bed.Person));
+        Looks++;
+        float clear = ground.Clear(eyes, point), length = Vector3.Distance(eyes, point);
+        Vector3 way = (point - eyes) / length, stopped = eyes + way * clear;
+        // The low wall reaches from 3 to 3.4, and the look goes on from its other side.
+        if (!LowWallIsAFence || clear >= length || stopped is not { X: >= 4, Z: > 2.9f and < 3.5f } || way.Z == 0) return clear;
+        float beyond = clear + .5f / MathF.Abs(way.Z);
+        return beyond >= length ? length : beyond + ground.Clear(eyes + way * beyond, point);
     }
 
-    internal void Tell(string what, string said, string? who = null, string? by = null, string? sound = null, Vector3 where = default) =>
-        All.Add(new Happening(0, 0, what, said) { Who = who, By = by, Sound = sound, Where = where, Carries = 12 });
+    public string Say(Happening known) => known.What switch
+    {
+        "rain" => known.Why == "begins" ? "It begins to rain." : "The rain stops.",
+        "hit" => $"{known.By} hits {known.Who} with {known.With}.",
+        "bite" => $"{known.By} bites you.",
+        "bell" => "The bell rings.",
+        _ => $"{known.Who} goes in.",
+    };
+
+    /// <summary>Puts something by that name into the yard, or, with a sort, something without a name.</summary>
+    internal void Put(string id, Vector3 feet, BodySize? body = null, ThingKind kind = ThingKind.Someone, string? sort = null)
+    {
+        Things.RemoveAll(thing => thing.Id == id);
+        Things.Add(new Thing(id, kind, feet, body ?? Bed.Person) { Sort = sort });
+    }
+
+    internal void Tell(string what, string? who = null, string? by = null, string? with = null, string? why = null, string? sound = null, Vector3 where = default) =>
+        All.Add(new Happening(0, 0, what) { Who = who, By = by, With = with, Why = why, Sound = sound, Where = where, Carries = 12 });
 }
 
 public sealed class SightTests
@@ -39,19 +72,19 @@ public sealed class SightTests
     public void Someone_behind_a_wall_is_unknown_until_they_come_out_and_then_remembered_where_they_were_last_seen() => Play((yard, sight, _) =>
     {
         yard.Put("wolf-1", Behind);
-        sight.Look(yard.Eyes, 1);
+        sight.Look(yard.Gaze, 1);
         Assert.Empty(Seen(sight));
         Assert.Empty(sight.Known);
 
         yard.Put("wolf-1", Beside);
-        sight.Look(yard.Eyes, 2);
+        sight.Look(yard.Gaze, 2);
         Assert.Equal(["wolf-1"], Seen(sight));
         Assert.True(sight.Came("wolf-1"));
-        sight.Look(yard.Eyes, 3);
+        sight.Look(yard.Gaze, 3);
         Assert.False(sight.Came("wolf-1"));
 
         yard.Put("wolf-1", Behind);
-        sight.Look(yard.Eyes, 4);
+        sight.Look(yard.Gaze, 4);
         Assert.Empty(Seen(sight));
         Assert.True(sight.Knows("wolf-1", out Sighting last));
         Assert.Equal((false, 3d, Beside), (last.InView, last.SeenAt, last.Thing.Feet));
@@ -63,13 +96,13 @@ public sealed class SightTests
         yard.Eyes = new(0, 1.65f, 5);
         yard.Put("door", new(0, 0, 0), new(.7f, 2.4f), ThingKind.Place);
         yard.Put("wolf-1", new(0, 0, -5));
-        sight.Look(yard.Eyes, 0);
+        sight.Look(yard.Gaze, 0);
         Assert.Equal(["door", "wolf-1"], Seen(sight));
         doors.Set(1, shut: true);
-        sight.Look(yard.Eyes, 1);
+        sight.Look(yard.Gaze, 1);
         Assert.Equal(["door"], Seen(sight));
         yard.Eyes = new(0, 1.65f, -7);
-        sight.Look(yard.Eyes, 2);
+        sight.Look(yard.Gaze, 2);
         Assert.Equal(["door", "wolf-1"], Seen(sight));
     });
 
@@ -78,10 +111,10 @@ public sealed class SightTests
     {
         yard.Eyes = new(5.5f, 1.65f, 6);
         yard.Put("guard", new(5.5f, 0, 2.4f));
-        sight.Look(yard.Eyes, 0);
+        sight.Look(yard.Gaze, 0);
         Assert.Equal(["guard"], Seen(sight));
         yard.Put("guard", new(5.5f, 0, 2.4f), Yard.Lying);
-        sight.Look(yard.Eyes, 1);
+        sight.Look(yard.Gaze, 1);
         Assert.Empty(Seen(sight));
     });
 
@@ -91,10 +124,10 @@ public sealed class SightTests
         yard.Put("wolf-1", Beside);
         yard.Put("wolf-2", new(-6, 0, 4));
         yard.Dark = true;
-        sight.Look(yard.Eyes, 0);
+        sight.Look(yard.Gaze, 0);
         Assert.Equal(["wolf-1"], Seen(sight));
         yard.Dark = false;
-        sight.Look(yard.Eyes, 1);
+        sight.Look(yard.Gaze, 1);
         Assert.Equal(["wolf-1", "wolf-2"], Seen(sight));
     });
 
@@ -104,18 +137,20 @@ public sealed class SightTests
         yard.Put("guard", Beside);
         yard.Put("folk-1", Behind);
         yard.Put("wolf-1", Behind);
-        yard.Tell("weather", "It begins to rain.");
-        yard.Tell("hit", "wolf-1 hits player with teeth.", "player", "wolf-1");
-        yard.Tell("hit", "wolf-1 hits folk-1 with teeth.", "folk-1", "wolf-1", "a blow", Behind);
-        yard.Tell("hit", "wolf-1 hits folk-1 with teeth.", "folk-1", "wolf-1", "a blow", Behind - Vector3.UnitZ * 9);
-        yard.Tell("hit", "guard hits wolf-1 with a sword.", "wolf-1", "guard");
-        sight.Look(yard.Eyes, 0);
+        yard.Tell("rain", why: "begins");
+        yard.Tell("hit", "player", "wolf-1", "teeth");
+        yard.Tell("hit", "folk-1", "wolf-1", "teeth", sound: "a blow", where: Behind);
+        yard.Tell("hit", "folk-1", "wolf-1", "teeth", sound: "a blow", where: Behind - Vector3.UnitZ * 9);
+        yard.Tell("hit", "wolf-1", "guard", "a sword");
+        sight.Look(yard.Gaze, 0);
         Assert.Equal([(1L, "It begins to rain."), (2, "Someone hits player with teeth."), (3, "You hear a blow."), (4, "guard hits someone with a sword.")],
-            sight.News.Select(news => (news.Happening.Number, news.Happening.Said)));
-        Assert.Equal([null, null, null, "guard"], sight.News.Select(news => news.Happening.By));
+            sight.News.Select(news => (news.Happening.Number, news.Said)));
+        Assert.Equal([null, Sight.Someone, null, "guard"], sight.News.Select(news => news.Happening.By));
+        // Of what was only heard there is nothing but the sound.
+        Assert.Equal(new Happening(3, 0, "sound") { Sound = "a blow" }, sight.News[2].Happening);
         Vector3 heard = Assert.Single(sight.News, news => news.Heard is not null).Heard!.Value;
         Assert.True(heard is { X: 0, Z: < 0 }, $"{heard}");
-        sight.Look(yard.Eyes, 1);
+        sight.Look(yard.Gaze, 1);
         Assert.Empty(sight.News);
     });
 
@@ -123,33 +158,107 @@ public sealed class SightTests
     public void Whoever_leaves_by_what_happens_is_still_the_one_it_happened_to() => Play((yard, sight, _) =>
     {
         yard.Put("folk-1", Beside);
-        sight.Look(yard.Eyes, 0);
+        sight.Look(yard.Gaze, 0);
         yard.Things.Clear();
-        yard.Tell("away", "folk-1 goes in.", "folk-1");
-        sight.Look(yard.Eyes, 1);
-        Assert.Equal("folk-1 goes in.", Assert.Single(sight.News).Happening.Said);
+        yard.Tell("away", "folk-1");
+        sight.Look(yard.Gaze, 1);
+        Assert.Equal("folk-1 goes in.", Assert.Single(sight.News).Said);
     });
 
     [Fact]
     public void After_a_save_nothing_seen_is_new_and_nothing_told_is_told_again() => Play((yard, sight, doors) =>
     {
         yard.Put("wolf-1", Beside);
-        yard.Tell("weather", "It begins to rain.");
-        sight.Look(yard.Eyes, 1);
+        yard.Tell("rain", why: "begins");
+        sight.Look(yard.Gaze, 1);
         SightState saved = sight.Read();
         yard.Put("wolf-1", Behind);
-        sight.Look(yard.Eyes, 2);
+        sight.Look(yard.Gaze, 2);
 
         Sight loaded = new(yard, sight.Ground);
         loaded.Restore(saved);
         yard.Put("wolf-1", Beside);
-        yard.Tell("weather", "The rain stops.");
-        loaded.Look(yard.Eyes, 2);
+        yard.Tell("rain", why: "ends");
+        loaded.Look(yard.Gaze, 2);
         Assert.False(loaded.Came("wolf-1"));
-        Assert.Equal((2L, "The rain stops."), loaded.News.Select(news => (news.Happening.Number, news.Happening.Said)).Single());
+        Assert.Equal((2L, "The rain stops."), loaded.News.Select(news => (news.Happening.Number, news.Said)).Single());
         yard.Put("wolf-1", Behind);
-        loaded.Look(yard.Eyes, 3);
+        loaded.Look(yard.Gaze, 3);
         Assert.Equal((false, 2d), (loaded.Known.Single().InView, loaded.Known.Single().SeenAt));
+    });
+
+    /// <summary>The game tells its wolves apart by numbers of its own, which say that there are others. The player counts those they have seen.</summary>
+    [Fact]
+    public void What_has_no_name_is_given_one_on_first_sight_and_keeps_it_through_a_save() => Play((yard, sight, _) =>
+    {
+        yard.Put("w40", Behind, sort: "wolf");
+        yard.Put("w41", Beside, sort: "wolf");
+        yard.Put("keeper", new(-1, 0, 5));
+        yard.Tell("hit", "w41", "w40", "teeth");
+        sight.Look(yard.Gaze, 0);
+        Assert.Equal(["keeper", "wolf-1"], Seen(sight));
+        Assert.Equal("Someone hits wolf-1 with teeth.", Assert.Single(sight.News).Said);
+        yard.Put("w41", Behind, sort: "wolf");
+        yard.Put("w40", Beside, sort: "wolf");
+        sight.Look(yard.Gaze, 1);
+        Assert.Equal(["keeper", "wolf-2"], Seen(sight));
+
+        // By way of its text, as a game would keep it.
+        JsonSerializerOptions plain = new() { IncludeFields = true };
+        Sight loaded = new(yard, sight.Ground);
+        loaded.Restore(JsonSerializer.Deserialize<SightState>(JsonSerializer.Serialize(sight.Read(), plain), plain)!);
+        yard.Put("w41", Beside + Vector3.UnitX, sort: "wolf");
+        yard.Put("w42", Beside - Vector3.UnitX, sort: "wolf");
+        loaded.Look(yard.Gaze, 2);
+        Assert.Equal([("keeper", "keeper"), ("w40", "wolf-2"), ("w41", "wolf-1"), ("w42", "wolf-3")], loaded.InView.ToArray().Select(thing => (thing.Id, thing.Name)).OrderBy(one => one.Id));
+    });
+
+    [Fact]
+    public void A_game_can_hide_what_is_behind_the_player_and_end_the_view_at_some_distance() => Play((yard, sight, _) =>
+    {
+        yard.Put("wolf-1", yard.Eyes with { Y = 0 } + Vector3.UnitZ * 2);
+        yard.Put("wolf-2", Beside);
+        yard.OnlyAhead = true;
+        sight.Look(yard.Gaze, 0);
+        Assert.Equal(["wolf-2"], Seen(sight));
+        yard.Forward = Vector3.UnitZ;
+        sight.Look(yard.Gaze, 1);
+        Assert.Equal(["wolf-1"], Seen(sight));
+        // It lies where they look, and too far off to tell that it has gone.
+        yard.Things.Clear();
+        yard.Farthest = 1;
+        sight.Look(yard.Gaze, 2);
+        Assert.False(sight.Missing(sight.Known.First(one => one.Thing.Name == "wolf-1")));
+        yard.Farthest = 2;
+        sight.Look(yard.Gaze, 3);
+        Assert.True(sight.Missing(sight.Known.First(one => one.Thing.Name == "wolf-1")));
+    });
+
+    [Fact]
+    public void A_game_can_let_the_player_see_through_what_stops_their_feet() => Play((yard, sight, _) =>
+    {
+        yard.Eyes = new(5.5f, 1.65f, 6);
+        yard.Put("guard", new(5.5f, 0, 2.4f), Yard.Lying);
+        sight.Look(yard.Gaze, 0);
+        Assert.Empty(Seen(sight));
+        yard.LowWallIsAFence = true;
+        sight.Look(yard.Gaze, 1);
+        Assert.Equal(["guard"], Seen(sight));
+    });
+
+    /// <summary>What a look costs goes by how many things there are, and is counted: two lines to each at the most, and nothing new in memory.</summary>
+    [Fact]
+    public void A_look_at_a_hundred_things_casts_two_lines_for_each_and_allocates_nothing() => Play((yard, sight, _) =>
+    {
+        for (int i = 0; i < 100; i++) yard.Put($"w{i}", new(i % 14 - 6.5f, 0, i / 14 * 1.7f - 5.5f), sort: "wolf");
+        for (int i = 0; i < 3; i++) sight.Look(yard.Gaze, i);
+        (int looks, long bytes) = (yard.Looks, GC.GetAllocatedBytesForCurrentThread());
+        for (int i = 0; i < 60; i++) sight.Look(yard.Gaze, i);
+        bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+        looks = (yard.Looks - looks) / 60;
+        Assert.InRange(sight.InView.Length, 40, 99);
+        Assert.InRange(looks, 100, 200);
+        Assert.Equal(0, bytes);
     });
 
     [Fact]
@@ -157,7 +266,7 @@ public sealed class SightTests
     {
         yard.Put("wolf", Beside);
         yard.Things.Add(yard.Things[0]);
-        Assert.Contains("wolf", Assert.Throws<InvalidOperationException>(() => sight.Look(yard.Eyes, 0)).Message);
+        Assert.Contains("wolf", Assert.Throws<InvalidOperationException>(() => sight.Look(yard.Gaze, 0)).Message);
     });
 
     [Theory]

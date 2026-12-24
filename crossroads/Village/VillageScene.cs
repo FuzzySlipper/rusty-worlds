@@ -23,6 +23,7 @@ internal sealed class VillageScene : IScene
     private static readonly Color Dead = new(.22f, .20f, .20f, 1), Striking = new(.95f, .85f, .55f, 1), Skin = new(.80f, .62f, .48f, 1), Arrow = new(.85f, .80f, .65f, 1), Health = new(.35f, .72f, .30f, 1), Low = new(.80f, .25f, .18f, 1);
 
     private readonly BoxWorld world;
+    private readonly RosterThings everyone;
     private Vector3 looking = -Vector3.UnitZ;
 
     // Whether a key for an attack went down since the last step.
@@ -35,6 +36,7 @@ internal sealed class VillageScene : IScene
     {
         world = new BoxWorld(engine, VillageMap.Boxes);
         Village = new Village(engine, Session, ruleset, play, saved);
+        everyone = VillageWords.Everyone(Village);
         if (saved is null && raiders > 0) Village.Raid(raiders);
         play.Takes("your attack", () => pressed || Village.Attacking);
         play.Takes("your arrow", () => Village.ArrowFlies, canAct: true);
@@ -98,10 +100,10 @@ internal sealed class VillageScene : IScene
         Hours hours = Village.Hours;
         actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead.", Village.Sword));
         actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead.", Village.Bow));
-        actions.Add(new("deal", "Deals with whoever is at hand: searches a body, helps someone up, makes peace, asks them along, or parts from them.", asked => Village.Deal(Village.Called(asked.To!)!.Value))
+        actions.Add(new("deal", "Deals with whoever is at hand: searches a body, helps someone up, makes peace, asks them along, or parts from them.", asked => Village.Deal(Village.Called(asked.Id!)!.Value))
         {
             On = ActsOn.WhatIsSeen,
-            Fits = thing => Village.Called(thing.Name) is ActorId who && Village.DealsWith(who),
+            Fits = thing => Village.Called(thing.Id) is ActorId who && Village.DealsWith(who),
             Reach = Village.ArmsLength,
             Nearest = true,
             Refuses = _ => Cant,
@@ -138,10 +140,16 @@ internal sealed class VillageScene : IScene
     private Refusal? Cant => Rules(Held);
     private static Refusal? Rules(string? why) => why is null ? null : new(RefusalKind.AgainstTheRules, why);
 
-    public void About(List<Thing> things) => VillageWords.About(Village, things);
-    public void Describe(string name, List<Fact> facts) => VillageWords.Describe(Village, name, facts);
+    public void About(List<Thing> things)
+    {
+        things.AddRange(VillageWords.Places);
+        everyone.About(things);
+    }
+
+    public void Describe(string id, List<Fact> facts) => VillageWords.Describe(Village, id, facts);
     public void Here(List<Fact> facts) => VillageWords.Here(Village, facts);
     public void HappenedSince(long number, List<Happening> happenings) => Village.HappenedSince(number, happenings);
+    public string Say(Happening known) => VillageWords.Say(known);
 
     public void Publish()
     {

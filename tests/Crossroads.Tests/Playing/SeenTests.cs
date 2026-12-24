@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.RegularExpressions;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
@@ -42,10 +43,10 @@ public sealed class SeenTests
                 {
                     stage.Step(new(step % 300 < 100 ? new Vector2(0, 1) : default, false, false, false, false, false, false, Vector2.Zero, Vector2.Zero), Step);
                     if (!looks) continue;
-                    stage.Sight.Look(stage.Player.Eyes, stage.Played);
+                    stage.Sight.Look(stage.Player.Gaze, stage.Played);
                     string[] names = [.. stage.Sight.Known.Select(one => one.Thing.Name)];
                     Assert.Empty(seen.Split(' ', StringSplitOptions.RemoveEmptyEntries).Except(names));
-                    foreach (Thing thing in stage.Sight.InView) stage.Scene.Describe(thing.Name, facts);
+                    foreach (Thing thing in stage.Sight.InView) stage.Scene.Describe(thing.Id, facts);
                     stage.Scene.Here(facts);
                 }
                 all = Window.All(stage);
@@ -74,23 +75,50 @@ public sealed class SeenTests
                 stage.Player.Place(new(8, .02f, -2), 0);
             }
             stage.Step(default, Step);
-            stage.Sight.Look(stage.Player.Eyes, stage.Played);
+            stage.Sight.Look(stage.Player.Gaze, stage.Played);
             string[] wild = [.. village.Roster.Here.Select(village.NameOf).Where(name => name.StartsWith("wolf") || name.StartsWith("deer"))];
             foreach (string name in wild)
             {
-                if (stage.Sight.Sees(name)) seen.Add(name);
+                bool sees = stage.Sight.InView.ToArray().Any(thing => thing.Id == name);
                 Vector3 feet = village.Roster.StandingOf(village.Called(name)!.Value).Feet, eyes = stage.Player.Eyes;
                 if (eyes.Z < 0) continue;
                 float through = eyes.X + (feet.X - eyes.X) * (eyes.Z / (eyes.Z - feet.Z));
                 if (feet.Z > -1 || through is > -2.5f and < 2.5f) continue;
                 hidden++;
-                Assert.False(stage.Sight.Sees(name), $"{name} at {feet} is seen from {eyes} through the wall.");
+                Assert.False(sees, $"{name} at {feet} is seen from {eyes} through the wall.");
             }
+            foreach (Thing thing in stage.Sight.InView) seen.Add(thing.Name);
             foreach (Noticed noticed in stage.Sight.News)
-                foreach (string name in wild)
-                    if (noticed.Happening.Said.Contains(name)) Assert.Contains(name, seen);
+                foreach (Match name in Regex.Matches(noticed.Said, @"\b(wolf|deer)-\d+")) Assert.Contains(name.Value, seen);
         }
         Assert.Contains(seen, name => name.StartsWith("wolf"));
+    });
+
+    /// <summary>
+    /// The scene tells its raiders and its deer apart by numbers of its own. The player's go by when they first saw each, so that
+    /// a number never says how many there are that they haven't seen. Going on from a save changes none.
+    /// </summary>
+    [Theory]
+    [InlineData("raid", "raider", "go keeper", "wait 3", "wait 3", "wait 3")]
+    [InlineData("village", "deer", "go gateway", "go north 6", "go north 12", "wait 5")]
+    public void Whoever_has_no_name_is_numbered_as_the_player_first_sees_them(string scene, string sort, params string[] lines) => Play(scene, stage =>
+    {
+        stage.Play.Waits = true;
+        stage.Typist = new Typist(stage);
+        foreach (string line in lines)
+        {
+            Assert.Null(stage.Typist.Do(line, () => stage.Step(Step)).Refused);
+            (string Id, string Name)[] known = Known();
+            Assert.Equal(Enumerable.Range(1, known.Length).Select(number => $"{sort}-{number}"), known.Select(one => one.Name));
+            Assert.Null(stage.Ask(new("reload")));
+            Assert.Equal(known, Known());
+        }
+        Assert.InRange(Known().Length, 3, 6);
+        // The raiders come in by the gate in the scene's own order. The deer on the moor don't.
+        Assert.Equal(sort == "deer", Known().Any(one => one.Id != one.Name));
+        Assert.Contains(stage.Sight.Known, one => one.Thing is { Name: "keeper", Id: "keeper" });
+
+        (string Id, string Name)[] Known() => [.. stage.Sight.Known.Where(one => one.Thing.Sort == sort).Select(one => (one.Thing.Id, one.Thing.Name))];
     });
 
     /// <summary>The den's door is shut and the beasts are behind it, so there is nothing to be seen of them until it opens.</summary>
@@ -99,14 +127,14 @@ public sealed class SeenTests
     {
         Assert.Equal("corridor door", Seen());
         Assert.Null(stage.Ask(new("door")));
-        Assert.Equal("beast-2 beast-5 corridor door", Seen());
+        Assert.Equal("beast-1 beast-2 corridor door", Seen());
         Assert.Null(stage.Ask(new("door")));
         Assert.Equal("corridor door", Seen());
 
         string Seen()
         {
             stage.Step(default, Step);
-            stage.Sight.Look(stage.Player.Eyes, 0);
+            stage.Sight.Look(stage.Player.Gaze, 0);
             return string.Join(' ', stage.Sight.InView.ToArray().Select(thing => thing.Name).Order());
         }
     });

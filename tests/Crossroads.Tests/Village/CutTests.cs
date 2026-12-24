@@ -59,7 +59,7 @@ public sealed class CutTests
         evening = With(evening, evening.People.Hours with { Dealings = evening.People.Hours.Dealings with { RoomUntil = 26.5 * Hour, Asked = true, ErrandUntil = 36 * Hour } });
         List<Moment> whole = Live(play, evening, AtTheInn, _ => double.PositiveInfinity, _ => false);
         string all = string.Join('\n', whole.Select(moment => moment.Told));
-        foreach (string part in (string[])["storyteller", "story is over", "no longer paid for", "fresh apples", "waited long enough", "come to the town", "learned something in 3 hours", "begins to rain", "eat an apple", "home again"])
+        foreach (string part in (string[])["storyteller", "story is over", "no longer paid for", "fresh apples", "It is too late now for the venison", "come to the town", "the town is over, after 3 hours", "begins to rain", "eat an apple", "home again"])
             Assert.Contains(part, all);
         Dealings came = play.Village.Hours.Dealings;
         Assert.Equal((1, 2, 2, false), (came.Nights, came.Lessons, came.Journeys, came.Kept));
@@ -181,7 +181,7 @@ public sealed class CutTests
 
         void Note()
         {
-            foreach (Happening one in play.Village.Happenings.Where(one => one.Number > told)) moments.Add(new Moment(one.At, one.Said));
+            foreach (Happening one in play.Village.Happenings.Where(one => one.Number > told)) moments.Add(new Moment(one.At, VillageWords.Say(one)));
             told = play.Village.Happenings[^1].Number;
         }
     }

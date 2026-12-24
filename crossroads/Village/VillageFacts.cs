@@ -86,7 +86,7 @@ internal static class VillageFacts
         ["who"] = one.Who,
         ["by"] = one.By,
         ["why"] = one.Why,
-        ["said"] = one.Said,
+        ["said"] = VillageWords.Say(one),
     };
 
     private static JsonObject Who(Village village, ActorId who)

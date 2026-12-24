@@ -152,7 +152,7 @@ public sealed class Typist
         else
         {
             // Some of it happens at once.
-            sight.Look(game.Eyes, game.Played);
+            sight.Look(new Gaze(game.Eyes, Facing.Forward(game.Yaw)), game.Played);
             Notice();
         }
         UnderWay = acted = true;
@@ -222,7 +222,7 @@ public sealed class Typist
         stood.Clear();
         said.Clear();
         feet = began = game.Feet;
-        sight.Look(game.Eyes, game.Played);
+        sight.Look(new Gaze(game.Eyes, Facing.Forward(game.Yaw)), game.Played);
         Notice();
         news.Clear();
     }
@@ -235,11 +235,11 @@ public sealed class Typist
         foreach (Noticed one in sight.News)
         {
             Happening what = one.Happening;
-            happened.Add(new Told(++told, what.At, what.What, what.Said)
+            happened.Add(new Told(++told, what.At, what.What, one.Said)
             {
-                After = Math.Round(took, 2), Who = what.Who, By = what.By, Why = what.Why, Heard = one.Heard is Vector3 from ? Bearing.Of(from, game.Yaw) : null,
+                After = Math.Round(took, 2), Who = what.Who, By = what.By, With = what.With, Why = what.Why, Much = what.Much, Of = what.Of, Heard = one.Heard is Vector3 from ? Bearing.Of(from, game.Yaw) : null,
             });
-            said.Add(what.Said);
+            said.Add(one.Said);
             hurt |= what.Hurts && what.Who == sight.Rules.Self;
         }
         if (hurt && !news.Exists(one => one.Kind == AlertKind.Hurt)) news.Add(new Alert(AlertKind.Hurt, null, "You are hurt."));
@@ -297,7 +297,7 @@ public sealed class Typist
     {
         Thing thing = one.Thing;
         List<Fact> shows = [];
-        if (one.InView) sight.Rules.Describe(thing.Name, shows);
+        if (one.InView) sight.Rules.Describe(thing.Id, shows);
         string[] can = one.InView ? [.. game.Actions.For(thing).Where(action => action.On == ActsOn.WhatIsSeen && game.Actions.WouldRefuse(new Asked(action.Name, thing.Name)) is null).Select(action => action.Name)] : [];
         return new Shown(thing.Name, thing.Kind, Bearing.Of(thing.Feet - game.Feet, game.Yaw, thing.Body.Radius), shows, can)
         {

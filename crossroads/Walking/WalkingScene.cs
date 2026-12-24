@@ -110,7 +110,7 @@ internal sealed class WalkingScene : IScene
             if (next.StrikeDue && creature.UntilStrike == 0)
             {
                 Strikes++;
-                happenings.Add(new Happening(0, played, "hit", $"{creature.Name} strikes you.") { Who = "player", By = creature.Name, Hurts = true });
+                happenings.Add(new Happening(0, played, "hit") { Who = "player", By = creature.Name, Hurts = true });
                 creature.UntilStrike = StrikeSeconds;
             }
             mover.Move(creature, next.Walk, seconds, Obstacles);
@@ -141,14 +141,14 @@ internal sealed class WalkingScene : IScene
         Vector3 middle = (door.Leaf.Min + door.Leaf.Max) / 2;
         things.Add(new Thing("door", ThingKind.Place, middle with { Y = door.Leaf.Min.Y }, new(.6f, Hall.DoorHeight)));
         things.Add(new Thing("corridor", ThingKind.Place, origin + new Vector3(0, 0, Hall.CorridorEnd), new(.6f, 2)));
-        foreach (Creature creature in pack) things.Add(new Thing(creature.Name, ThingKind.Someone, creature.Feet, creature.Body) { Hostile = true });
+        foreach (Creature creature in pack) things.Add(new Thing(creature.Name, ThingKind.Someone, creature.Feet, creature.Body) { Sort = creature.Flies is null ? "beast" : "bat", Hostile = true });
     }
 
-    public void Describe(string name, List<Fact> facts)
+    public void Describe(string id, List<Fact> facts)
     {
-        if (name == "door") facts.Add(new Fact("door", door.Shut ? "shut" : "open", door.Shut ? "shut" : "open"));
-        else if (name == "corridor") facts.Add(new Fact("flooded", flood.Risen, flood.Risen ? "flooded" : ""));
-        else if (Array.Find(pack, creature => creature.Name == name) is Creature creature)
+        if (id == "door") facts.Add(new Fact("door", door.Shut ? "shut" : "open", door.Shut ? "shut" : "open"));
+        else if (id == "corridor") facts.Add(new Fact("flooded", flood.Risen, flood.Risen ? "flooded" : ""));
+        else if (Array.Find(pack, creature => creature.Name == id) is Creature creature)
         {
             facts.Add(new Fact("feeling", "hostile", ""));
             if (creature.Flies is not null) facts.Add(new Fact("flies", true, "flies"));
@@ -157,6 +157,7 @@ internal sealed class WalkingScene : IScene
 
     public void Here(List<Fact> facts) => facts.Add(new Fact("struck", Strikes, $"you have been struck {Strikes} times"));
     public void HappenedSince(long number, List<Happening> into) => happenings.Since(number, into);
+    public string Say(Happening known) => $"{known.By} strikes you.";
     public long Happened => happenings.Count;
 
     /// <summary>Derives the grid again from the walls as they stand, whatever the door and the flood are doing.</summary>

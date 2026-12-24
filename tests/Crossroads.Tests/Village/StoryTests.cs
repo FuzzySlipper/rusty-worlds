@@ -42,7 +42,7 @@ public sealed class StoryTests
 
         // Peace, and she comes along. The wound is what it was, but for what time has mended.
         play.Village.Deal(keeper);
-        Assert.Equal("keeper makes peace.", play.Village.Outcome);
+        Assert.Equal("keeper makes peace with you.", play.Village.Outcome);
         (double wound, double at) = (play.Missing(keeper), play.Village.Roster.Now);
         double hurt = play.Missing(player);
         play.Step(120);

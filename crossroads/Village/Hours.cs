@@ -59,6 +59,9 @@ internal sealed class Hours : ITimeRules
     internal bool NoFood { get; set; }
     internal double? PoisonedUntil { get; private set; }
 
+    // The wolf that has come upon the camp, for as long as it takes to say what broke the sleep.
+    private string? prowls;
+
     internal Dealings Dealings { get; private set; }
 
     /// <summary>Whether the player is on the way to the town or in it, and it goes on by itself while they watch.</summary>
@@ -88,12 +91,12 @@ internal sealed class Hours : ITimeRules
         new Due("weather", () => Sky.NextChange(weatherTold), at =>
         {
             weatherTold = at;
-            village.Tell("weather", Sky.Raining(at) ? "It begins to rain." : "The rain stops.");
+            village.Tell("weather", why: Sky.Raining(at) ? "rain" : "dry");
         }),
         new Due("poison", () => PoisonedUntil, _ =>
         {
             PoisonedUntil = null;
-            village.Tell("poison", "The bite has stopped festering.", village.Player);
+            village.Tell("poison", village.Player);
         }),
         soaks,
         new Steady("wet", stretch => Wet = Wet.Pass(stretch, (Roofed ? -.5 : Sky.Raining(stretch.From) ? .5 : -.25) / Hour)),
@@ -104,7 +107,7 @@ internal sealed class Hours : ITimeRules
         new Due("empty stomach", () => Hungry ? null : Fed.Reaches(0, Now, FedRate), _ =>
         {
             Hungry = true;
-            village.Tell("hunger", "You are starving.", village.Player);
+            village.Tell("hunger", village.Player);
             Clock.Interrupt("hunger", "Your stomach is empty.");
         }),
         new Due("getting up", () => village.NextUp, village.GetUp),
@@ -112,11 +115,11 @@ internal sealed class Hours : ITimeRules
         {
             bool slept = InTheRoom && Clock.Doing is Sleep or Story;
             Dealings = Dealings with { RoomUntil = null };
-            village.Tell("rent", "Your room at the inn is no longer paid for.", village.Player);
+            village.Tell("rent", village.Player);
             if (slept) Clock.Interrupt("rent", "The room is no longer yours.");
         }),
         // Before anyone looks whether it is done: what comes at the deadline comes too late.
-        new Due("the errand's deadline", () => Dealings.ErrandUntil, _ => EndErrand(kept: false, "The keeper has waited long enough for her venison.")),
+        new Due("the errand's deadline", () => Dealings.ErrandUntil, _ => EndErrand(kept: false)),
         new Due("the town", () => Dealings.BeenInTown ? null : Dealings.Road?.Reaches(Dealings.ToTown, Now, RoadRate(Now)), _ => Arrive()),
         new Due("home", () => Dealings.Road?.Reaches(2 * Dealings.ToTown, Now, RoadRate(Now)), _ =>
         {
@@ -151,13 +154,13 @@ internal sealed class Hours : ITimeRules
         if (!Cold && Chill >= .5)
         {
             Cold = true;
-            village.Tell("cold", "You are wet and cold.", village.Player);
+            village.Tell("cold", village.Player, why: "cold");
             Clock.Interrupt("cold", "You are wet and cold.");
         }
         else if (Cold && Chill < .25)
         {
             Cold = false;
-            village.Tell("cold", "You are warm again.", village.Player);
+            village.Tell("cold", village.Player, why: "warm");
         }
     }
 
@@ -169,7 +172,7 @@ internal sealed class Hours : ITimeRules
         NoFood = !village.EatOne();
         if (NoFood) return;
         (Fed, Hungry) = (Fed.Set(Now, Fed.At(Now) + .4), false);
-        village.Tell("meal", "You eat an apple.", village.Player);
+        village.Tell("meal", village.Player, with: "apple");
     }
 
     /// <summary>A bite festers for some hours from now.</summary>
@@ -179,15 +182,16 @@ internal sealed class Hours : ITimeRules
     private void Prowl(double at)
     {
         if (Clock.Doing != Sleep || !VillageMap.Night(at) || !Dice.Falls("wolf", at, onceIn: 5) || village.Prowler() is not string wolf) return;
-        village.Tell("wolf", $"{wolf} comes upon your camp.", village.Player, wolf);
-        Clock.Interrupt("wolf", $"{wolf} is at your camp.");
+        prowls = wolf;
+        village.Tell("wolf", village.Player, wolf);
+        Clock.Interrupt("wolf", "A wolf is at your camp.");
     }
 
     /// <summary>In the town at last. The lesson passes by itself, and the way home begins when it is over.</summary>
     private void Arrive()
     {
         Dealings = Dealings with { BeenInTown = true };
-        village.Tell("town", "You come to the town, and find someone to teach you.", village.Player);
+        village.Tell("town", village.Player);
         Clock.Begin(Lesson, 3 * Hour);
     }
 
@@ -195,7 +199,7 @@ internal sealed class Hours : ITimeRules
     private void TellStory()
     {
         if (!InTheRoom || Clock.Doing != Sleep) return;
-        village.Tell("story", "A storyteller at the inn keeps you up.", village.Player);
+        village.Tell("story", village.Player, why: "begins");
         Clock.Begin(Story, Hour);
     }
 
@@ -210,18 +214,18 @@ internal sealed class Hours : ITimeRules
         {
             // By noon of the day after tomorrow.
             Dealings = Dealings with { Asked = true, ErrandUntil = (Math.Floor(Now / VillageMap.Day) + 2) * VillageMap.Day + 12 * Hour };
-            village.Tell("errand", $"The keeper asks you for {Dealings.Wanted} venison by noon of {VillageFacts.TimeOf(Dealings.ErrandUntil.Value).Split(',')[0]}.", village.Player);
+            village.Tell("errand", village.Player, village.NameOf(village.Keeper), "venison", "asked", Dealings.ErrandUntil);
             return true;
         }
         if (Dealings.ErrandUntil is null || !VillageMap.AtTheStall(Feet) || !village.Deliver("venison", Dealings.Wanted, Dealings.Pays)) return false;
-        EndErrand(kept: true, $"The keeper takes the venison and gives you {Dealings.Pays} coins.");
+        EndErrand(kept: true);
         return true;
     }
 
-    private void EndErrand(bool kept, string said)
+    private void EndErrand(bool kept)
     {
         Dealings = Dealings with { ErrandUntil = null, Kept = kept };
-        village.Tell("errand", said, village.Player);
+        village.Tell("errand", village.Player, with: "venison", why: kept ? "kept" : "too late");
     }
 
     // What the player can do with their time.
@@ -239,7 +243,7 @@ internal sealed class Hours : ITimeRules
         }
         village.Pay(1);
         Dealings = Dealings with { RoomUntil = Math.Max(Now, Dealings.RoomUntil ?? 0) + VillageMap.Day };
-        village.Tell("rent", $"The room at the inn is yours until {VillageFacts.TimeOf(Dealings.RoomUntil.Value)}.", village.Player);
+        village.Tell("rent", village.Player, much: Dealings.RoomUntil);
     }
 
     /// <summary>
@@ -252,7 +256,7 @@ internal sealed class Hours : ITimeRules
         GiveUp();
         Dealings = Dealings with { Road = new Level(0, Now, Most: 2 * Dealings.ToTown), BeenInTown = false };
         LaidAt = Feet;
-        village.Tell("journey", "You set out for the town.", village.Player);
+        village.Tell("journey", village.Player, why: "begins");
         Clock.Begin(Journey);
         return Pass(piece);
     }
@@ -290,7 +294,8 @@ internal sealed class Hours : ITimeRules
     private void Stopped(Passage stopped)
     {
         if (Clock is not { Doing: not null, StoppedBy: Interruption by }) return;
-        village.Tell("stopped", $"Your {stopped.Doing} is broken off{(stopped.Left is double left ? $", with {left / Hour:0.#} hours left" : "")}: {by.Why}", village.Player, by.By, by.Why);
+        string why = by.By != "you" ? by.By : village.Ledger.FateOf(village.Player) == Fate.Dead ? "dead" : "down";
+        village.Tell("stopped", village.Player, why == "wolf" ? prowls : null, stopped.Doing, why, stopped.Left);
     }
 
     /// <summary>What was broken off is over for good.</summary>
@@ -338,7 +343,7 @@ internal sealed class Hours : ITimeRules
 
     private Passing Refuse(string why)
     {
-        village.Tell("refused", why, village.Player);
+        village.Tell("refused", village.Player, why: why);
         return Passing.Held;
     }
 
@@ -353,24 +358,24 @@ internal sealed class Hours : ITimeRules
     /// <summary>What happens once, however the time was cut or broken.</summary>
     private void Ended(Passage passage)
     {
-        string hours = $"{passage.Passed / Hour:0.#}{(passage is { GivenUp: true, Length: double length } ? $" of {length / Hour:0.#}" : "")} hours";
+        double? whole = passage.GivenUp ? passage.Length : null;
         switch (passage.Doing)
         {
             case Journey:
                 Dealings = Dealings with { Road = null, BeenInTown = false, Journeys = Dealings.Journeys + (passage.GivenUp ? 0 : 1) };
-                village.Tell("journey", passage.GivenUp ? "You turn back." : $"You are home again after {hours} on the road.", village.Player);
+                village.Tell("journey", village.Player, why: passage.GivenUp ? "given up" : "over", much: passage.Passed);
                 break;
             case Lesson:
                 if (passage.GivenUp) break;
                 Dealings = Dealings with { Lessons = Dealings.Lessons + 1 };
-                village.Tell("lesson", $"You have learned something in {hours}.", village.Player);
+                village.Tell("lesson", village.Player, much: passage.Passed);
                 break;
             case Story:
-                village.Tell("story", "The story is over.", village.Player);
+                village.Tell("story", village.Player, why: "over");
                 break;
             default:
                 if (passage is { Doing: Sleep, GivenUp: false, Passed: >= 6 * Hour }) Dealings = Dealings with { Nights = Dealings.Nights + 1 };
-                village.Tell("rest", $"You {passage.Doing switch { Sleep => "slept", Rests => "rested", _ => "lay there" }} for {hours}.", village.Player);
+                village.Tell("rest", village.Player, with: passage.Doing, much: passage.Passed, of: whole);
                 break;
         }
         Clock.Look();

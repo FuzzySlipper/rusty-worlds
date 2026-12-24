@@ -9,6 +9,12 @@ namespace RustyWorlds.Playing;
 public readonly record struct Asked(string Do, string? To = null, double? Much = null)
 {
     /// <summary>
+    /// Which thing <see cref="To"/> means, by <see cref="Thing.Id"/>. Whoever asks says a name, and <see cref="Actions"/> fills this
+    /// in for whoever does it.
+    /// </summary>
+    public string? Id { get; internal init; }
+
+    /// <summary>
     /// What a typed line asks for, or null for an empty one: the action first, a number for how much, and whatever else there is
     /// for whom or what. "go inn door" means the inn-door.
     /// </summary>

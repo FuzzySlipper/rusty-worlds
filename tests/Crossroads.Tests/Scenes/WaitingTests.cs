@@ -167,7 +167,7 @@ public sealed class WaitingTests
             // It was a fight: blows fell, somebody went down, and the player was hit and shot an arrow.
             Crossroads.Village.Village village = ((VillageScene)stage.Scene).Village;
             Assert.Contains(village.Happenings, one => one is { What: "hit", Who: "player" });
-            Assert.Contains(village.Happenings, one => one.Said.StartsWith("Your arrow"));
+            Assert.Contains(village.Happenings, one => one is { What: "miss", By: "player", With: "arrow" });
             Assert.Contains(village.Happenings, one => one is { What: "down" });
         });
         return stood;
@@ -225,7 +225,7 @@ public sealed class WaitingTests
         stage.Play.Waits = true;
         Live(stage, default, 600);
         stage.Ask(new("rest"));
-        Assert.Contains(village.Happenings, one => one.Said is "You slept for 6 hours.");
+        Assert.Contains(village.Happenings, one => VillageWords.Say(one) == "You slept for 6 hours.");
         Assert.Equal(0, Live(stage, default, 600));
         village.Hours.SetOut(0);
         Assert.Equal("The world waits, but for the way to the town.", stage.TimeInWords);

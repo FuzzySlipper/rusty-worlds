@@ -4,10 +4,19 @@ using RustyWorlds.Walking;
 
 namespace RustyWorlds.Playing;
 
+/// <summary>Where someone looks from, and which way they face.</summary>
+/// <param name="Eyes">Where their eyes are.</param>
+/// <param name="Forward">Which way they face. How long it is doesn't matter.</param>
+public readonly record struct Gaze(Vector3 Eyes, Vector3 Forward)
+{
+    /// <summary>Whether a point is behind them, more than a quarter turn away across the floor.</summary>
+    public bool Behind(Vector3 point) => (point.X - Eyes.X) * Forward.X + (point.Z - Eyes.Z) * Forward.Z < 0;
+}
+
 /// <summary>What a scene says of itself, for whoever plays it without seeing it. It says what is so. <see cref="Sight"/> works out what of that the player knows.</summary>
 public interface ISightRules
 {
-    /// <summary>The player's own name in what happens.</summary>
+    /// <summary>The player's own <see cref="Thing.Id"/> in what happens, and what they are called in it.</summary>
     string Self { get; }
 
     /// <summary>
@@ -16,17 +25,33 @@ public interface ISightRules
     /// </summary>
     void About(List<Thing> things);
 
-    /// <summary>Whether something other than a wall or a shut door hides it from there: darkness, fog, leaves.</summary>
-    bool Hides(Vector3 eyes, in Thing thing) => false;
+    /// <summary>How far the player can make anything out, in metres. A game with fog or darkness says less.</summary>
+    float Farthest => float.PositiveInfinity;
 
-    /// <summary>Adds what shows of one of them to whoever sees it. It is asked only of what is in view, when the player is told.</summary>
-    void Describe(string name, List<Fact> facts) { }
+    /// <summary>
+    /// How far a look gets from the eyes toward a point: all the way when nothing stops it. Left alone, whatever stops a walker
+    /// stops it too, walls and shut doors. A game with fences, windows or low counters lets it through them here.
+    /// </summary>
+    float Clear(WalkGround ground, Vector3 eyes, Vector3 point) => ground.Clear(eyes, point);
+
+    /// <summary>Whether something is hidden from the player although nothing stands before it: by darkness, leaves, or because it is behind them.</summary>
+    bool Hides(in Gaze from, in Thing thing) => false;
+
+    /// <summary>Adds what shows of one of them, by <see cref="Thing.Id"/>, to whoever sees it. It is asked only of what is in view, when the player is told.</summary>
+    void Describe(string id, List<Fact> facts) { }
 
     /// <summary>Adds what the player knows of themselves and of the scene as a whole: how they are, the hour, the weather.</summary>
     void Here(List<Fact> facts) { }
 
     /// <summary>Adds what has happened after the one with this number, in order.</summary>
     void HappenedSince(long number, List<Happening> happenings) { }
+
+    /// <summary>
+    /// Puts something that happened in a sentence. It is given what the player knows of it: whoever they see by the name they have
+    /// for them, whoever they don't as <see cref="Sight.Someone"/>, and themselves as <see cref="Self"/>. The sentence is made from
+    /// that alone, and asks the scene for nothing more.
+    /// </summary>
+    string Say(Happening known) => $"{known.What}.";
 }
 
 /// <summary>Something the player sees now or has seen before.</summary>
@@ -41,16 +66,22 @@ public sealed record SightState(IReadOnlyList<Sighting> Known, long Read, long N
 /// <summary>
 /// What the player can see and hear, and the only place that decides it. Whatever tells a player who doesn't see the picture
 /// what is about, or stops because something came into view, asks here.
-/// <para>They see all round them, since turning takes no time, and as far as nothing solid stands between. What they have
-/// seen they remember, where they last saw it. It costs nothing until someone asks it to look.</para>
+/// <para>Unless the scene says otherwise they see all round them, since turning takes no time, and as far as nothing solid
+/// stands between. What they have seen they remember, where they last saw it, and by the name it was given then. It costs
+/// nothing until someone asks it to look.</para>
 /// </summary>
 /// <param name="rules">What the scene says of itself.</param>
 /// <param name="ground">What stands between two points: the scene's walls, and its shut doors if it was given them.</param>
 public sealed class Sight(ISightRules rules, WalkGround ground)
 {
+    /// <summary>What anyone is called in what the player is told, when they don't see who it is.</summary>
+    public const string Someone = "someone";
+
     private readonly List<Thing> about = [], view = [];
     private readonly HashSet<string> before = new(StringComparer.Ordinal), now = new(StringComparer.Ordinal);
+    // What they know, by the name they have for it, and those names by what it is.
     private readonly Dictionary<string, Sighting> known = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> names = new(StringComparer.Ordinal);
     private readonly List<Happening> happened = [];
     private readonly List<Noticed> noticed = [];
     private long read, count;
@@ -58,8 +89,9 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     public ISightRules Rules => rules;
     public WalkGround Ground => ground;
 
-    /// <summary>Where the player looked from last.</summary>
-    public Vector3 Eyes { get; private set; }
+    /// <summary>Where the player looked from last, and which way they faced.</summary>
+    public Gaze From { get; private set; }
+    public Vector3 Eyes => From.Eyes;
 
     /// <summary>What is in view, as of the last look.</summary>
     public ReadOnlySpan<Thing> InView => CollectionsMarshal.AsSpan(view);
@@ -80,34 +112,50 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     public bool Knows(string name, out Sighting sighting) => known.TryGetValue(name, out sighting);
 
     /// <summary>Whether they see the spot where they last saw something, and it isn't there any more.</summary>
-    public bool Missing(in Sighting last) => !last.InView && Clear(Eyes, last.Thing) && !rules.Hides(Eyes, last.Thing);
+    public bool Missing(in Sighting last) => !last.InView && Shows(last.Thing);
 
     /// <summary>
     /// Looks about and listens. While someone plays in words it is called after every step, because what is behind a wall in the
     /// next one may have been seen in this one. It changes nothing in the game.
     /// </summary>
-    /// <param name="eyes">Where the player's eyes are.</param>
+    /// <param name="from">Where the player's eyes are, and which way they face.</param>
     /// <param name="at">The time, however the caller counts it, that what is seen now is marked with.</param>
-    public void Look(Vector3 eyes, double at)
+    public void Look(in Gaze from, double at)
     {
-        Eyes = eyes;
+        From = from;
         about.Clear();
         view.Clear();
         noticed.Clear();
         before.Clear();
-        before.UnionWith(now);
+        // One by one, since taking over the whole set would allocate at every look.
+        foreach (string name in now) before.Add(name);
         now.Clear();
         rules.About(about);
-        foreach (ref readonly Thing thing in CollectionsMarshal.AsSpan(about))
+        foreach (ref readonly Thing one in CollectionsMarshal.AsSpan(about))
         {
-            if (!Clear(eyes, thing) || rules.Hides(eyes, thing)) continue;
-            if (!now.Add(thing.Name)) throw new InvalidOperationException($"Two things here are called '{thing.Name}'. Each needs a name of its own.");
+            if (!Shows(one)) continue;
+            Thing thing = one with { Name = NameFor(one) };
+            if (!now.Add(thing.Name)) throw new InvalidOperationException($"Two things here are '{thing.Id}' or called '{thing.Name}'. Each needs an identity and a name of its own.");
             view.Add(thing);
             known[thing.Name] = new Sighting(thing, true, at);
         }
         foreach (string gone in before)
             if (!now.Contains(gone) && known.TryGetValue(gone, out Sighting last)) known[gone] = last with { InView = false };
-        Listen(eyes);
+        Listen();
+    }
+
+    /// <summary>What the player calls something: by its own name, or else by its sort and the next number, for good.</summary>
+    private string NameFor(in Thing thing)
+    {
+        if (names.TryGetValue(thing.Id, out string? name)) return name;
+        name = thing.Name;
+        if (!thing.HasName)
+        {
+            int number = 1;
+            foreach (Sighting other in known.Values) if (other.Thing.Sort == thing.Sort) number++;
+            while (known.ContainsKey(name = $"{thing.Sort}-{number}")) number++;
+        }
+        return names[thing.Id] = name;
     }
 
     /// <summary>
@@ -131,57 +179,48 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     public void Restore(SightState state)
     {
         known.Clear();
+        names.Clear();
         now.Clear();
         foreach (Sighting sighting in state.Known)
         {
             known.Add(sighting.Thing.Name, sighting);
+            names.Add(sighting.Thing.Id, sighting.Thing.Name);
             if (sighting.InView) now.Add(sighting.Thing.Name);
         }
         (read, count) = (state.Read, state.Noticed);
     }
 
-    /// <summary>Whether nothing solid stands before a thing's middle, or before its top, for one who looks over a low wall.</summary>
-    private bool Clear(Vector3 eyes, in Thing thing) =>
-        Reaches(eyes, thing.Middle, thing.Body.Radius) || Reaches(eyes, thing.Feet + Vector3.UnitY * (thing.Body.Height * .95f), thing.Body.Radius);
+    /// <summary>Whether the player sees a thing from where they are: its middle, or its top for one who looks over a low wall.</summary>
+    private bool Shows(in Thing thing) => Vector3.Distance(Eyes, thing.Middle) - thing.Body.Radius <= rules.Farthest
+        && (Reaches(thing.Middle, thing.Body.Radius) || Reaches(thing.Feet + Vector3.UnitY * (thing.Body.Height * .95f), thing.Body.Radius)) && !rules.Hides(From, thing);
 
     /// <summary>A look ends at the outside of a thing: what is solid itself, or stands in a wall, would otherwise hide itself.</summary>
-    private bool Reaches(Vector3 eyes, Vector3 point, float radius)
+    private bool Reaches(Vector3 point, float radius)
     {
-        Vector3 way = point - eyes;
-        float far = way.Length();
-        return far <= radius || !ground.Blocked(eyes, point - way * (radius / far));
+        Vector3 way = point - Eyes;
+        float length = way.Length(), far = length - radius;
+        return far <= 0 || rules.Clear(ground, Eyes, Eyes + way * (far / length)) >= far - 1e-4f;
     }
 
-    private void Listen(Vector3 eyes)
+    private void Listen()
     {
         happened.Clear();
         rules.HappenedSince(read, happened);
         foreach (Happening one in happened)
         {
             read = one.Number;
-            bool who = Aware(one.Who), by = Aware(one.By);
-            if (one.Who is null && one.By is null || who || by)
-                noticed.Add(new Noticed(one with { Number = ++count, Said = Unnamed(Unnamed(one.Said, one.Who, who), one.By, by), Who = who ? one.Who : null, By = by ? one.By : null }, null));
-            else if (one.Sound is string sound && Vector3.Distance(eyes, one.Where) <= one.Carries)
-                noticed.Add(new Noticed(new Happening(++count, one.At, "sound", $"You hear {sound}."), one.Where - eyes));
+            string? who = Called(one.Who), by = Called(one.By);
+            if (who is null && by is null || who is not (null or Someone) || by is not (null or Someone))
+            {
+                Happening told = one with { Number = ++count, Who = who, By = by };
+                string said = rules.Say(told);
+                noticed.Add(new Noticed(told, said.StartsWith(Someone, StringComparison.Ordinal) ? $"S{said.AsSpan(1)}" : said, null));
+            }
+            else if (one.Sound is string sound && Vector3.Distance(Eyes, one.Where) <= one.Carries)
+                noticed.Add(new Noticed(new Happening(++count, one.At, "sound") { Sound = sound }, $"You hear {sound}.", one.Where - Eyes));
         }
 
         // Whoever was in view a moment ago may have left by what happened.
-        bool Aware(string? name) => name is not null && (name == rules.Self || now.Contains(name) || before.Contains(name));
-    }
-
-    /// <summary>Puts "someone" for a name wherever it stands as a word, unless the player knows who it is.</summary>
-    private static string Unnamed(string said, string? name, bool known)
-    {
-        if (name is null || known) return said;
-        for (int at = said.IndexOf(name, StringComparison.Ordinal); at >= 0; at = said.IndexOf(name, at + 1, StringComparison.Ordinal))
-        {
-            int end = at + name.Length;
-            if (at > 0 && InName(said[at - 1]) || end < said.Length && InName(said[end])) continue;
-            said = string.Concat(said.AsSpan(0, at), at == 0 ? "Someone" : "someone", said.AsSpan(end));
-        }
-        return said;
-
-        static bool InName(char letter) => char.IsLetterOrDigit(letter) || letter == '-';
+        string? Called(string? id) => id is null || id == rules.Self ? id : names.TryGetValue(id, out string? name) && (now.Contains(name) || before.Contains(name)) ? name : Someone;
     }
 }

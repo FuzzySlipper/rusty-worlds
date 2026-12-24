@@ -36,7 +36,7 @@ public sealed class HoldingsTests
         // And it is still a chest with no space for an apple.
         holdings.Stow(holdings.Chest);
         Assert.Equal(file, JsonSerializer.Serialize(holdings.Save()));
-        Assert.Equal("Moved 0 of 2. There is no space.", holdings.Outcome);
+        Assert.Equal("Nothing more goes in: there is no space.", holdings.Outcome);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class HoldingsTests
     {
         holdings.Take(holdings.Corpse);
 
-        Assert.Equal("Moved 9 of 11. It is too heavy.", holdings.Outcome);
+        Assert.Equal("Moved 9 of 11 things. The rest is too heavy.", holdings.Outcome);
         Assert.Equal([new("d", "torch", 1, 60)], holdings.Save().Corpse.Stacks);
         Assert.Equal([new(100, "lantern", 40)], holdings.Save().Corpse.Items);
         AssertNothingLost();
@@ -91,7 +91,7 @@ public sealed class HoldingsTests
         ContainerMove move = holdings.Move(holdings.Chest, holdings.Pack, Goods.Torch, 1, WhenFull.RefuseAll, price: 2);
 
         Assert.Equal(1UL, move.Moved);
-        Assert.Equal("That costs 2 coins.", holdings.Outcome);
+        Assert.Equal("That costs 2 coins, and you haven't got them.", holdings.Outcome);
         AssertHeld(paid);
     }
 
@@ -102,7 +102,7 @@ public sealed class HoldingsTests
         Assert.Equal([new("a", "apple", 3), new("b", "coin", 4), new("c", "torch", 2, 25), new("d", "torch", 2, 60)], holdings.Save().Corpse.Stacks);
 
         holdings.Stow(holdings.Corpse);
-        Assert.Equal("Moved 1 of 2. It is too heavy.", holdings.Outcome);
+        Assert.Equal("Moved 1 of 2 things. The rest is too heavy.", holdings.Outcome);
 
         holdings = new Holdings(Saved.Start with { Pack = new SavedContainer([], []) });
         holdings.Take(holdings.Corpse);

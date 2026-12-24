@@ -17,17 +17,31 @@ public enum ThingKind
 }
 
 /// <summary>One thing in a scene that the player might notice, in the scene's coordinates.</summary>
-/// <param name="Name">
-/// The game's name for it in one word, such as "wolf-1". Nothing else here has it, and it stays the same all game, whoever
-/// else turns up.
+/// <param name="Id">
+/// Which one it is, in the game's own way of telling them apart. Nothing else here has it, and it stays the same all game. The
+/// player is never told it, unless it is also the thing's name.
 /// </param>
 /// <param name="Kind">What it is.</param>
 /// <param name="Feet">The bottom of its middle.</param>
 /// <param name="Body">The room it takes. A door in a wall reaches out of the wall on both sides, so that it can be seen from there.</param>
-public readonly record struct Thing(string Name, ThingKind Kind, Vector3 Feet, BodySize Body)
+public readonly record struct Thing(string Id, ThingKind Kind, Vector3 Feet, BodySize Body)
 {
-    /// <summary>Someone here as the roster has them.</summary>
-    public Thing(string name, in Standing standing) : this(name, ThingKind.Someone, standing.Feet, standing.Body) { }
+    private readonly string? name;
+
+    /// <summary>
+    /// What sort of thing it is in a word, such as "wolf", for one of many without a name of its own. The first of them that the
+    /// player sees is wolf-1 to them from then on.
+    /// </summary>
+    public string? Sort { get; init; }
+
+    /// <summary>
+    /// What it is called, in one word. A scene gives a name only to what has one of its own. Without either a name or a sort the
+    /// name is <see cref="Id"/>. Whatever <see cref="Sight"/> hands on is called what the player calls it.
+    /// </summary>
+    public string Name { get => name ?? Sort ?? Id; init => name = value; }
+
+    /// <summary>Whether it has a name that no other thing has.</summary>
+    internal bool HasName => name is not null || Sort is null;
 
     /// <summary>Whether they are up and would harm the player.</summary>
     public bool Hostile { get; init; }

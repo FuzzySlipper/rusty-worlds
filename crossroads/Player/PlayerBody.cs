@@ -1,6 +1,7 @@
 using System.Numerics;
 using Rusty.Engine;
 using Rusty.Engine.Input;
+using RustyWorlds.Playing;
 
 namespace Crossroads.Player;
 
@@ -56,6 +57,7 @@ internal sealed class PlayerBody : IDisposable
     internal Vector3 Position { get; private set; }
     internal Vector3 Feet => Position - Vector3.UnitY * (tuning.Height / 2);
     internal Vector3 Eyes => Feet + Vector3.UnitY * tuning.EyeHeight;
+    internal Gaze Gaze => new(Eyes, Forward);
     internal bool Grounded => motion.Grounded;
 
     /// <summary>Whether the body has yet to come to rest across the floor.</summary>
