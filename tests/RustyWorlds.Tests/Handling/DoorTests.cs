@@ -233,6 +233,24 @@ public sealed class DoorTests
         Assert.Equal(["door"], game.Things.Read().Select(state => state.Id));
     });
 
+    /// <summary>Dagger #11413: a lock can have a very large number for a name. It is tried, picked and saved like any other.</summary>
+    [Fact]
+    public void A_lock_with_a_very_large_number_for_a_name_can_be_picked() => Play((_, game) =>
+    {
+        const string id = "18446744073709551615";
+        House house = new(game) { Locked = true };
+        KeyLock its = house.Locks.Of(id);
+        Assert.True(game.Add(id, default, Leaf, 0, Door(game), its));
+        its.Failed(game.Player, Picks, 12.5);
+        IReadOnlyList<ThingState> saved = game.Things.Read();
+        its.Turn(locked: false);
+        Assert.Null(WhyNot(game, game.Player, thing: id));
+        game.Things.Restore(saved);
+        Assert.Equal("Locked. They open at eight.", WhyNot(game, game.Player, thing: id));
+        Assert.False(its.IsWorthTrying(game.Player, Picks, 12.5));
+        Assert.True(its.IsWorthTrying(game.Player, Picks, 12.6));
+    });
+
     /// <summary>A door into a house that is loaded separately is two things. Its lock can be asked and turned from either side while the other isn't here.</summary>
     [Fact]
     public void A_lock_is_kept_once_while_either_side_of_the_door_is_away() => Play((_, game) =>
