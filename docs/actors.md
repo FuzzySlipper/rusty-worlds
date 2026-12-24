@@ -2,7 +2,7 @@
 
 A proposal from the Worlds lead, 2026-12-24, for Patch to read. Both game leads and the planner have looked for holes in it, and what they found is worked in. Nothing here is built, and neither game changes until Patch agrees. Two questions for him are at [the end](#for-patch-to-decide).
 
-**The idea:** the player, an enemy, a deer, a shopkeeper and a hired sword are all the same kind of thing, an actor. Anything that works on one works on all of them. They differ in the parts they are made of and the mind that drives them.
+**The idea:** the player, an enemy, a deer, a shopkeeper and a hired sword are all the same kind of thing, an actor. Anything that works on one works on all of them. They differ in the parts they are made of and the mind that drives them. Rusty Tales already works this way, and several rules here come from [what it learned](https://github.com/FuzzySlipper/rusty-tales/blob/main/docs/characters.md).
 
 ## Why
 
@@ -32,13 +32,15 @@ A place has posts, such as its ruler, its shopkeeper and the guard at the west g
 
 ### Parts
 
+A missing part is something that actor doesn't do. A shopkeeper without health can't be hurt. Code asks for the part, never for the kind of person: if it has to know whether someone is a monster, a part is missing.
+
 | Part | Comes from |
 | --- | --- |
 | Health and other numbers, effects, pack, worn gear | The Engine, today |
 | Position, facing, movement | The Engine, today |
 | Body: its size, and whether it walks, flies, swims, crawls, hangs or is rooted | Worlds |
-| Side: whom it fights beside | Worlds; the sides themselves are the game's |
-| Who may hurt it: anyone, no one, or ask the game at that moment | Worlds |
+| Side, and what it holds against particular others, which comes first | Worlds; the sides themselves are the game's |
+| Who may hurt it, if it has health: anyone, or ask the game at that moment | Worlds |
 | What it is doing now: standing, walking, striking, falling | Worlds |
 | Mind: what it wants to do next | Worlds has the place for it and some minds; games add theirs |
 | Group: its herd, pack or fight, and what they share, such as a leader, an alarm, or whose turn it is to strike | Worlds has turns in melee; the rest is the game's |
@@ -54,9 +56,11 @@ Two questions are kept apart, because someone can die where you can't see it:
 | Question | Answers |
 | --- | --- |
 | Are they here? | Awake: taking part in every step. Asleep: here, perhaps in view, but costing nothing each step. Away: at most a line in the ledger. |
-| What became of them? | Alive, dead, or removed for good. |
+| What became of them? | Alive, down, dead, or removed for good. Down is beaten but not dead, and healing ends it. The game says which one it means to have no health left. |
 
-A dead guard can be here or away. The ledger remembers the death, the place and what is left in their pack. The game decides whether there is a body to search when you get there.
+A dead guard can be here or away. The ledger remembers the death, the place and what is left in their pack. The game decides whether there is a body to search when you get there. Once a body is cleared away, someone made on the spot is forgotten, but someone in particular stays dead.
+
+**Only one thing says where someone is.** The first of these that applies: the player's company, if they travel with it; whatever is directing them; their body, if they are here; the ledger. A caravan or a war can direct someone who is away. It decides only where they go. Their wounds and belongings stay their own, and it hands them back before you arrive.
 
 Being here is decided for each actor, not for a whole place, because a neighbouring town can be in view.
 
@@ -68,7 +72,7 @@ Being here is decided for each actor, not for a whole place, because a neighbour
 4. **One position: where the body really is,** including which way it is turned, in the place's own coordinates. Those stay put when the scene's origin moves. The floor beneath is worked out only for finding a way, because some of Wandering's creatures live on ceilings.
 5. **Pictures and sounds follow the actor.** How it is drawn never decides how it fights. A drawn body may lend its shape so that blows land where they look like they land.
 6. **A jump in time is told to everyone here,** awake or asleep: how long it was, and what time it is now. Parts catch up with nobody there to be hurt by it, and each remembers how far it has been worked out, so no stretch of time counts twice. Then the mind may say where the actor would be by now. A shopkeeper woken at ten at night is at home. Each game says what runs on: Dagger pauses a poison on someone you leave behind, and that stays so.
-7. **Ties are told.** Whatever is bound to an actor is told when it falls asleep, dies or leaves, and the game says whether it ends. A held player is freed and a stolen light comes back, but a mage's spell on you keeps running when you walk away.
+7. **Ties are told.** Whatever is bound to an actor is told when it falls asleep, dies or leaves, while the actor can still be read. The game says whether the tie ends, and what happens to the things they carried. A held player is freed and a stolen light comes back, but a mage's spell on you keeps running when you walk away.
 
 ## The player
 
@@ -134,6 +138,7 @@ Neither game switches before these work there, with a player, a hunter, a herd, 
 - **Anyone can be driven.** The guard is handed to the player's controls, uses their own weapon, and is handed back with a shot in the air. No key stays held down, nobody strikes twice, and the shot is still the guard's. It is a developer's test, not a feature for either game.
 - **Time counts once.** A creature needs ten minutes to recover. You leave, four pass, something happens to it, you save and load, three more pass, and you return. It needs three more.
 - **Parts can be swapped while awake.** The guard gets a new mind and a new body, and the next step uses only the new ones.
+- **One shopkeeper's whole story.** She keeps a stall, is attacked, fights back, makes peace, joins you and later leaves. She is one person throughout, with the same wounds and the same hammer. It has to work under two sets of rules that share nothing, one like Dagger's and one like Wandering's.
 - **A post changes hands.** The shopkeeper is taken away, someone stands in, and the first one comes back.
 
 ## Left out
@@ -146,6 +151,6 @@ Neither game switches before these work there, with a player, a hunter, a herd, 
 ## For Patch to decide
 
 1. **In Wandering, does a wounded animal stay wounded if you leave and come back?** Today it doesn't; only deaths are kept. Dagger already keeps wounds, with no limit, and would stay as it is. *Suggested: yes, until it has healed over a few days.*
-2. **In Wandering, can townspeople be hurt, or creatures fight each other?** This would make both easy. Both happen in Dagger and would stay. *Suggested: neither for now. Only the grazing animals change.*
+2. **In Wandering, can townspeople be hurt, or creatures fight each other?** This would make both easy. Both happen in Dagger and would stay. *Suggested: neither for now. Townspeople simply have no health, and only the grazing animals change.*
 
 Old saves would end once in each game, when it switches. Both games' own rules already allow that.
