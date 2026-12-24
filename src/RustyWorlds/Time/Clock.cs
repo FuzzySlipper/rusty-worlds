@@ -44,6 +44,15 @@ public sealed class Clock
     // What the time that passes at this moment belongs to. One begun at this moment comes after it.
     private Passage? going;
 
+    // How many passages wait below the one that was taken up, and go on only when they are taken up themselves.
+    private int below;
+
+    // Whether someone has said that whatever looks again should.
+    private bool asked;
+
+    // Whoever is being told of a stretch.
+    private Steady? told;
+
     /// <param name="rules">What the game decides about time.</param>
     /// <param name="list">Everything that follows the clock, in the order in which it happens at one moment.</param>
     /// <param name="now">The time to begin at.</param>
@@ -65,9 +74,7 @@ public sealed class Clock
         foreach (Every each in dated.OfType<Every>()) if (double.IsNaN(each.Reached)) each.Reached = saved.Now;
         foreach (Steady each in steady) Now = Math.Max(Now, each.Reached);
         foreach (Every each in dated.OfType<Every>()) Now = Math.Max(Now, each.Reached);
-        foreach (PassageState passage in saved.Passages) passages.Add(new Passage(this, Passage, passage));
-        // Unless it had been stopped, what the clock has missed was time of what was passing.
-        if (StoppedBy is null) Passage?.Missed();
+        foreach (PassageState passage in saved.Passages) passages.Add(new Passage(this, passage.Inside ? Passage : null, passage));
     }
 
     /// <summary>World time, in the game's own unit.</summary>
@@ -79,7 +86,9 @@ public sealed class Clock
     /// <summary>How much world time goes by in a second of play.</summary>
     public double Pace { get; set; } = 1;
 
-    /// <summary>What is passing or was stopped, the innermost first to go on, or null in ordinary play.</summary>
+    /// <summary>
+    /// What <see cref="Pass"/> would take up: what is passing, or was stopped, or was begun last. Null when there is nothing.
+    /// </summary>
     public Passage? Passage => passages.Count > 0 ? passages[^1] : null;
 
     /// <summary>What the player is doing in the time that passes at this moment. Null in ordinary play, and when no time passes.</summary>
@@ -89,7 +98,8 @@ public sealed class Clock
     public Interruption? StoppedBy { get; private set; }
 
     /// <summary>
-    /// One step of play. Returns whether the world went on: if it is held, nothing else of the step should happen either.
+    /// One step of play. Returns whether the world went on: if it is held, nothing else of the step should happen either. A
+    /// step ends early at a moment that holds the world or begins something that takes time at once.
     /// </summary>
     public bool Step(double seconds)
     {
@@ -99,9 +109,22 @@ public sealed class Clock
         moving = true;
         try
         {
+            // Whoever plays on between two pieces sees the world again.
+            if (Passage is { Waits: false } halfway)
+            {
+                halfway.Wait();
+                foreach (AtAStop each in stops) each.Stop(halfway);
+            }
             Played += seconds;
             double until = Now + seconds * Pace;
-            while (Reach(until, matters: false)) { }
+            int waiting = passages.Count;
+            while (Reach(until, matters: false))
+            {
+                while (Tidy()) { }
+                if (rules.HeldBy is null && passages.Count <= waiting) continue;
+                if (Now < until) Played -= (until - Now) / Pace;
+                break;
+            }
         }
         finally
         {
@@ -111,10 +134,11 @@ public sealed class Clock
     }
 
     /// <summary>
-    /// Something begins that takes time at once. It passes when <see cref="Pass"/> is said. Begun while another passes or is
-    /// stopped, it is inside that one: it comes first, and then the other goes on with all that it had left.
-    /// <para>What happens at a moment may begin one too. It passes once everything at that moment has happened, so whatever
-    /// is to follow it belongs in <see cref="AtTheEnd"/>.</para>
+    /// Something begins that takes time at once. It passes when <see cref="Pass"/> is said, and what was stopped or not yet
+    /// over before it goes on waiting until it is taken up itself.
+    /// <para>What happens at a moment while time passes at once may begin one too, and that is inside the one that is passing.
+    /// It passes by itself once everything at that moment has happened, and then the other goes on with all that it had left.
+    /// So whatever is to follow it belongs in <see cref="AtTheEnd"/>.</para>
     /// </summary>
     /// <param name="doing">What the player does in it, by the game's word for it.</param>
     /// <param name="length">How long it takes, or null when it ends only by <see cref="Time.Passage.Finish"/>.</param>
@@ -122,14 +146,16 @@ public sealed class Clock
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(doing);
         if (length is double.NaN or double.PositiveInfinity or < 0) throw new ArgumentOutOfRangeException(nameof(length));
-        Passage passage = new(this, Passage, new PassageState(doing, Now, length, 0, Now));
+        RefuseSteady();
+        Passage?.Wait();
+        Passage passage = new(this, going is null ? null : Passage, new PassageState(doing, Now, length));
         passages.Add(passage);
         return passage;
     }
 
     /// <summary>
-    /// Has a piece of what was begun pass, or all of it. It stops earlier when something wants the player. Said again, it goes
-    /// on from there.
+    /// Has a piece of what was begun last pass, or all of it. It stops earlier when something wants the player or holds the
+    /// world. Said again, it goes on from there, and once it is over, with what was stopped before it.
     /// </summary>
     /// <param name="piece">How much is to pass, whatever it is divided among. Left out, all of it.</param>
     public Passing Pass(double piece = double.PositiveInfinity)
@@ -140,31 +166,36 @@ public sealed class Clock
         if (rules.HeldBy is not null) return Passing.Held;
         moving = true;
         StoppedBy = null;
+        below = passages.FindLastIndex(static passage => passage.Within is null);
         try
         {
             double until = Now + piece;
-            while (passages.Count > 0)
+            while (true)
             {
-                Passage top = passages[^1];
-                double end = top.Ends ?? double.PositiveInfinity;
-                if (top.Closed || end <= Now && Settled)
+                bool over = passages.Count <= below;
+                going = over ? null : passages[^1];
+                if (over || Settled)
                 {
-                    End(top);
-                    continue;
+                    if (Tidy()) continue;
+                    if (going is null) return Passing.Over;
+                    if (going.Ends <= Now)
+                    {
+                        End(going);
+                        continue;
+                    }
+                    if (StoppedBy is not null || rules.HeldBy is not null)
+                    {
+                        going.Wait();
+                        foreach (AtAStop each in stops) each.Stop(going);
+                        return StoppedBy is null ? Passing.Held : Passing.Stopped;
+                    }
+                    if (Now >= until) return Passing.GoesOn;
                 }
-                if (StoppedBy is not null)
-                {
-                    foreach (AtAStop each in stops) each.Stop(top);
-                    return Passing.Stopped;
-                }
-                if (Now >= until && Settled) return Passing.GoesOn;
-                top.GoOn();
-                going = top;
-                bool reachesEnd = until >= top.Ends - piece * Nearly || double.IsInfinity(piece);
-                Reach(reachesEnd ? top.Ends ?? double.PositiveInfinity : until, reachesEnd);
-                top.Wait();
+                going!.GoOn();
+                double end = going.Ends ?? double.PositiveInfinity;
+                bool reachesEnd = until >= end - piece * Nearly || double.IsInfinity(piece);
+                Reach(reachesEnd ? end : until, reachesEnd);
             }
-            return Passing.Over;
         }
         finally
         {
@@ -175,11 +206,12 @@ public sealed class Clock
     /// <summary>
     /// Asks for the player. If the game lets it, what is passing stops once everything at this moment has happened. In ordinary
     /// play there is nothing to stop. Returns whether it stops something.
-    /// <para>Ask from what is due or looks again. Something steady is told of a stretch wherever it was cut, and doesn't know the
-    /// moment, so it should name that as <see cref="Due"/>.</para>
+    /// <para>Something steady can't ask, because it is told of a stretch wherever that was cut and doesn't know the moment. It
+    /// names that as <see cref="Due"/>.</para>
     /// </summary>
     public bool Interrupt(string by, string why)
     {
+        RefuseSteady();
         Interruption asks = new(by, why);
         if (going is null || !rules.MayStop(asks, going)) return false;
         StoppedBy ??= asks;
@@ -188,12 +220,16 @@ public sealed class Clock
 
     /// <summary>
     /// Say so when something other than time has changed what is waited for, such as that you have arrived somewhere. Whatever
-    /// looks again is asked.
+    /// looks again is asked: at once, or while time passes as soon as everything at this moment has happened.
     /// </summary>
     public void Look()
     {
-        // While time passes they are asked in any case, once everything has happened.
-        if (moving) return;
+        RefuseSteady();
+        if (moving)
+        {
+            asked = true;
+            return;
+        }
         moving = true;
         try
         {
@@ -216,7 +252,8 @@ public sealed class Clock
     {
         int first = passages.IndexOf(passage);
         if (first < 0) return;
-        for (int i = first; i < passages.Count; i++) passages[i].Close(givenUp || i > first);
+        RefuseSteady();
+        for (int i = first; i < passages.Count && (i == first || passages[i].Within is not null); i++) passages[i].Close(givenUp || i > first);
         if (moving) return;
         moving = true;
         Leave();
@@ -259,7 +296,9 @@ public sealed class Clock
         foreach (Steady each in steady)
         {
             if (each.Reached >= to) continue;
+            told = each;
             each.Pass(new Stretch(each.Reached, to, Doing));
+            told = null;
             each.Reached = to;
         }
         Now = Math.Max(Now, to);
@@ -287,32 +326,51 @@ public sealed class Clock
     {
         for (int many = 0; ; many++)
         {
+            asked = false;
             LooksAgain? did = null;
-            foreach (LooksAgain each in looks) if (each.Look(moment)) did = each;
+            foreach (LooksAgain each in looks) if (each.Look(moment) || asked) (did, asked) = (each, false);
             if (did is null) return;
             if (many > MostAtOnce) throw new InvalidOperationException($"'{did.Name}' does something every time it looks, so {moment} never ends.");
             Happen(moment);
         }
     }
 
+    /// <summary>
+    /// Whatever the present moment has left behind: something was given up or finished, or whatever looks again is to be asked.
+    /// Returns whether there was anything, since that may lead to more.
+    /// </summary>
+    private bool Tidy()
+    {
+        if (passages.FindLast(static passage => passage.Closed) is Passage closed)
+        {
+            End(closed);
+            return true;
+        }
+        if (!asked) return false;
+        Happen(Now);
+        AskAgain(Now);
+        return true;
+    }
+
     private void End(Passage passage)
     {
         passage.Wait();
-        passages.RemoveAt(passages.Count - 1);
-        going = Passage;
+        int place = passages.IndexOf(passage);
+        passages.RemoveAt(place);
+        if (place < below) below--;
+        if (going == passage) going = passage.Within;
         // Within another the time goes on at once, and nobody sees the world yet.
-        if (passages.Count == 0) foreach (AtAStop each in stops) each.Stop(passage);
+        if (passage.Within is null) foreach (AtAStop each in stops) each.Stop(passage);
         foreach (AtTheEnd each in ends) each.End(passage);
     }
 
-    /// <summary>Time has come to rest. Whatever was given up or finished outside <see cref="Pass"/> ends here.</summary>
+    /// <summary>Time has come to rest.</summary>
     private void Leave()
     {
-        going = null;
-        Passage?.Wait();
+        (going, told, below) = (null, null, 0);
         try
         {
-            while (Passage is { Closed: true } over) End(over);
+            while (Tidy()) { }
         }
         finally
         {
@@ -323,5 +381,10 @@ public sealed class Clock
     private void RefuseInside()
     {
         if (moving) throw new InvalidOperationException("Time is passing already. Begin what takes more of it: it passes once everything at this moment has happened.");
+    }
+
+    private void RefuseSteady()
+    {
+        if (told is not null) throw new InvalidOperationException($"'{told.Name}' is told of a stretch wherever time was cut, so it can't say that something happens now. Name the moment as something due, or go in steps.");
     }
 }

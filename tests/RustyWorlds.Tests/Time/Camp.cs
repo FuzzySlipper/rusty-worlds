@@ -38,6 +38,10 @@ internal sealed class Camp : ITimeRules
     /// <summary>What a test has happen at a moment besides, and what waits for more than time.</summary>
     internal Action<double>? OnVisit { get; set; }
     internal Func<double, bool> Looks { get; set; } = _ => false;
+    internal Action<Passage>? OnEnd { get; set; }
+
+    /// <summary>How often the player was about to see the camp again.</summary>
+    internal int Stops { get; private set; }
 
     /// <summary>Everything that happened, with the time on the clock.</summary>
     internal List<string> Told { get; }
@@ -64,10 +68,12 @@ internal sealed class Camp : ITimeRules
         }),
         new Every("hour", 1, _ => Tell("an hour strikes")),
         new LooksAgain("errand", at => Looks(at)),
+        new AtAStop("camp", _ => Stops++),
         new AtTheEnd("morning", passage =>
         {
             if (passage is { Doing: "sleep", GivenUp: false }) Mornings++;
             Tell($"{passage.Doing} ends after {passage.Passed:0.######}");
+            OnEnd?.Invoke(passage);
         }),
     ];
 
@@ -82,7 +88,7 @@ internal sealed class Camp : ITimeRules
     internal Camp SaveAndLoad((Level Wounds, double At)? apart = null)
     {
         CampSave save = new(Clock.Read(), PoisonUntil, apart?.Wounds ?? Wounds, Wet, Food, starving, VisitorAt, Mornings, apart?.At ?? Clock.Now, [.. Told]);
-        return new Camp(JsonSerializer.Deserialize<CampSave>(JsonSerializer.Serialize(save, Plain), Plain)) { Looks = Looks, OnVisit = OnVisit, MayStop = MayStop };
+        return new Camp(JsonSerializer.Deserialize<CampSave>(JsonSerializer.Serialize(save, Plain), Plain)) { Looks = Looks, OnVisit = OnVisit, OnEnd = OnEnd, MayStop = MayStop };
     }
 
     /// <summary>The world as it is, to the last digit, for one run to be held against another.</summary>

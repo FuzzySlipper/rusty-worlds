@@ -95,8 +95,8 @@ public sealed class Turns(string name, Func<double, double?> after) : Follower(n
 /// <summary>
 /// Something that grows or fades: hunger, healing, wet ground. It is told of every stretch of time, and those may be cut
 /// anywhere, so it may go only by what holds all through the stretch. What feeds on something else that is growing, such as a
-/// chill on wetness, goes in steps instead (<see cref="Every"/>), and what matters when it gets somewhere is also
-/// <see cref="Due"/> then.
+/// chill on wetness, goes in steps instead (<see cref="Every"/>). What matters when it gets somewhere is also
+/// <see cref="Due"/> then: from here nobody can ask for the player, or begin or end anything.
 /// </summary>
 /// <param name="name">The game's word for it.</param>
 /// <param name="passes">
@@ -126,8 +126,8 @@ public sealed class LooksAgain(string name, Func<double, bool> looks) : Follower
 }
 
 /// <summary>
-/// Something to be done whenever the player is about to see the world again: when a passage has stopped partway, and when the
-/// last of it is over. People are set where their day has taken them here.
+/// Something to be done whenever the player is about to see the world again: when a passage has stopped partway or play goes on
+/// between two pieces of it, and when the last of it is over. People are set where their day has taken them here.
 /// </summary>
 /// <param name="name">The game's word for it.</param>
 /// <param name="stops">Is told, with the passage that stopped or is over.</param>
