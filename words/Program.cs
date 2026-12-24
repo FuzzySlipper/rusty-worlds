@@ -7,11 +7,21 @@ using RustyWorlds.Playing;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 List<string> words = [.. args];
 bool json = words.Remove("--json"), marks = words.Remove("--marks");
-string? log = Option("--log"), from = Option("--from"), alone = Option("--alone");
+bool developer = words.Remove("--developer"), noPictures = words.Remove("--no-pictures");
+string? log = Option("--log"), from = Option("--from"), alone = Option("--alone"), at = Option("--at"), until = Option("--until"), fast = Option("--fast"), then = Option("--then"), pictures = Option("--pictures");
 try
 {
+    if (developer && at is null) throw new InvalidOperationException("Only a game in a window (--at) takes developer commands.");
     switch (words)
     {
+        case ["open", ..] when words.Count <= 2 && at is not null:
+            if (from is not null || marks || log is not null || alone is not null) throw new InvalidOperationException("A window can't be opened with --from, --marks, --log or --alone. To play a script in it: scripts/play.sh watch FILE --at ADDRESS");
+            string typing = InWindow.Begin(at, developer);
+            Console.WriteLine(json ? Open.About(typing, "open") : $"You type in the window at {at} as game {typing}, and the world there waits meanwhile: 'scripts/play.sh {typing} help'.{(developer ? " Developer commands are allowed." : "")}");
+            Console.WriteLine(Open.Type(typing, words.Count == 2 ? $"start {Scene(words[1])}" : "look", json));
+            return 0;
+        case ["watch", string file]:
+            return InWindow.Watch(file, at ?? throw new InvalidOperationException("Say which window it plays in: --at ADDRESS, as 'rusty dev' printed it."), Pace(), noPictures ? null : pictures ?? Open.Folder) ? 0 : 1;
         case ["open", ..] when words.Count <= 2:
             string scene = Scene(words.ElementAtOrDefault(1) ?? "village"), opened = Open.Begin(scene, from, marks, log, alone is null ? Open.LeftAlone : double.Parse(alone));
             Console.WriteLine(json ? Open.About(opened, "open") : $"Game {opened} is open: type a line with 'scripts/play.sh {opened} help'. It closes itself when nobody has typed for {alone ?? $"{Open.LeftAlone}"} minutes.");
@@ -32,7 +42,7 @@ try
             return 0;
     }
 }
-catch (InvalidOperationException problem)
+catch (Exception problem) when (problem is InvalidOperationException or FormatException or FileNotFoundException or DirectoryNotFoundException)
 {
     Console.Error.WriteLine(problem.Message);
     return 1;
@@ -47,6 +57,15 @@ Console.Error.WriteLine($"""
       scripts/play.sh close 1           closes it and says where its script is
       scripts/play.sh here [scene]      plays here, a line at a time
       scripts/play.sh run FILE...       plays scripts, and says what isn't as they expect
+
+    In a window that is open ('rusty dev --live-debug' says its address), so that somebody can look on:
+      scripts/play.sh watch FILE --at ADDRESS   plays a script there, fast up to its last mark and then in real time, and saves a
+                                        picture of each mark and of whatever isn't as expected
+          --until "mark 2"              goes fast up to another moment: a mark, a line's number, start or end
+          --fast 20 --then 0.5          so many times as fast before it, and so fast after it (1 is real time, and the most)
+          --pictures FOLDER             puts the pictures there. --no-pictures takes none
+      scripts/play.sh open [scene] --at ADDRESS types in that window, like in any other game. With --developer it takes developer
+                                        commands too, and the script says so
 
     Every game writes itself down as a script while it is played. Every ten commands it adds a mark of the whole world, and going on
     from a script says so when the world comes out another one. With --marks there is a mark after each command, to find the first
@@ -68,6 +87,12 @@ string? Option(string name)
 
 static string Scene(string name) => SceneList.Has(name) ? name
     : throw new InvalidOperationException($"There is no scene '{name}'. The scenes are {string.Join(", ", SceneList.All.Select(one => one.Name))}.");
+
+ScriptPace Pace()
+{
+    ScriptPace pace = new();
+    return pace with { Until = until, Fast = fast is null ? pace.Fast : int.Parse(fast), Then = then is null ? pace.Then : double.Parse(then) };
+}
 
 int Here(string scene)
 {

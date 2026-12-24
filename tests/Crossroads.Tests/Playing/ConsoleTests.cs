@@ -31,18 +31,28 @@ public sealed class ConsoleTests
         Quick(stage =>
         {
             foreach (string line in lines) stage.Typist!.Do(line, () => stage.Step(Step));
+            stage.Typist!.Seal();
             (quick, end) = ([.. stage.Typist!.Script.Skip(1)], ((ITypedGame)stage).Everything());
         });
         InTheWindow((product, window) =>
         {
-            int turn = 0;
+            // Whatever the player did here before has no part in it.
+            Type(product, window, "world runs");
+            // Closing it ends that part of the script with a mark, so that the next one is ten commands from here.
+            product.Console.Close();
+            product.Console.Open();
+            product.Stage.Play.Waits = false;
+            window.Update(20);
+            int before = product.Console.Script.Count, turn = 0;
             window.Uneven = () => (uint)(turn++ * 7 % 5);
-            product.Console.Play([Heading.Now.Line, .. lines], new ScriptPace { Fast = 7, Until = $"{lines.Length / 2}" });
+            product.Console.Play([Heading.Now.Line, .. quick], new ScriptPace { Fast = 7, Until = $"{lines.Length / 2}" });
             Until(product, window, () => product.Console.Since(long.MaxValue).Script is null);
             Assert.Equal("The script is over, and everything was as it says.", product.Console.Since(0).Entries[^1].Says);
             Assert.Equal(end, ((ITypedGame)product.Stage).Everything());
-            // The window began in a scene of its own, and from there on it wrote the very same script, marks of the world included.
-            Assert.Equal(["start room", "! by hand 0", .. quick], product.Console.Script.Skip(1));
+            // From there on the window wrote the very same script, marks of the world included.
+            product.Console.Close();
+            Assert.StartsWith("! by hand 0.3", product.Console.Script[before]);
+            Assert.Equal(quick, product.Console.Script.Skip(before + 1));
         });
     }
 
@@ -177,6 +187,35 @@ public sealed class ConsoleTests
         Assert.Equal("The script is over, and everything was as it says.", product.Console.Since(0).Entries[^1].Says);
     });
 
+    /// <summary>Also a script that has the world run moves nothing at its marks, and has the same end as without a window.</summary>
+    [Fact]
+    public void A_script_that_has_the_world_run_still_rests_at_its_marks()
+    {
+        string[] script = ["start village", "world runs", "wait 0.5", "mark", "expect dragon", "wait 1"];
+        string end = "";
+        Quick(stage =>
+        {
+            foreach (string line in script) stage.Typist!.Do(line, () => stage.Step(Step));
+            end = ((ITypedGame)stage).Everything();
+        });
+        InTheWindow((product, window) =>
+        {
+            product.Console.Play(script, new ScriptPace { RestsAtMarks = true });
+            foreach (int line in (int[])[4, 5])
+            {
+                Until(product, window, () => product.Console.Since(0).Script!.Rests is not null);
+                Assert.Equal(line, product.Console.Since(0).Script!.Line);
+                string stood = All(product);
+                window.Update(30);
+                Assert.Equal(stood, All(product));
+                product.Console.GoOn();
+            }
+            Until(product, window, () => product.Console.Since(0).Script is null);
+            Assert.Equal(new ScriptEnd(Whole: true, Wrong: 1), product.Console.Since(0).Ended);
+            Assert.Equal(end, ((ITypedGame)product.Stage).Everything());
+        });
+    }
+
     /// <summary>The dead can still look, and are told why nothing else can be done. A script rests at the first thing it can't do any more.</summary>
     [Fact]
     public void Whoever_dies_with_the_line_open_is_told_and_can_begin_again() => InTheWindow((product, window) =>
@@ -275,7 +314,7 @@ public sealed class ConsoleTests
     private static ProductInputEvent Key(KeyboardControl key, InputEdge edge) => new() { Kind = InputEventKind.Key, Keyboard = key, Edge = edge };
     private static string All(CrossroadsProduct product) => $"{product.Stage.Name} {((ITypedGame)product.Stage).Everything()}";
 
-    private static void Quick(Action<Stage> play)
+    internal static void Quick(Action<Stage> play)
     {
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
@@ -287,7 +326,7 @@ public sealed class ConsoleTests
         });
     }
 
-    private static void InTheWindow(Action<CrossroadsProduct, Window> play)
+    internal static void InTheWindow(Action<CrossroadsProduct, Window> play)
     {
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>

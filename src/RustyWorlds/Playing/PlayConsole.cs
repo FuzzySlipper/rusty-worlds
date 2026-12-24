@@ -40,6 +40,7 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
     private ScriptPace pace = new();
     private int slowFrom, marks, said;
     private string? rests;
+    private ScriptEnd? ended;
     private bool first;
     private long last;
 
@@ -87,6 +88,11 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         Stop();
         Inside(typist!.Leave);
         Settle();
+        if (typist.Unsealed)
+        {
+            NoteHand();
+            typist.Seal();
+        }
         Remember();
         IsOpen = AtTheLine = false;
         typist.Tells = null;
@@ -151,7 +157,10 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         typist!.Write($"! developer {line.Trim()}");
     }
 
-    /// <summary>Plays a script from its first line, beginning with the next update.</summary>
+    /// <summary>
+    /// Plays a script from its first line, beginning with the next update. It begins with a world that waits, and leaves the world
+    /// running only if the script itself has it run.
+    /// </summary>
     /// <param name="script">Its lines.</param>
     /// <param name="how">How fast, and where it rests.</param>
     public void Play(IEnumerable<string> script, ScriptPace how)
@@ -166,7 +175,9 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         Stop();
         Inside(typist!.Leave);
         Settle();
-        (run, pace, slowFrom, marks, said, rests, first) = (next, how, from, 0, 0, null, true);
+        // A game without a window begins with a world that waits, whatever the player has chosen here.
+        game.Time.Waits = true;
+        (run, pace, slowFrom, marks, said, rests, first, ended) = (next, how, from, 0, 0, null, true, null);
         Add(EntryKind.Script, $"A script of {next.Lines.Count(line => line is not ("" or ['#', ..]))} lines begins.");
     }
 
@@ -225,7 +236,7 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         int from = entries.FindIndex(entry => entry.Number > number);
         return new ConsoleState(IsOpen, AtTheLine, last, from < 0 ? [] : [.. entries.Skip(from)])
         {
-            Doing = typist?.Doing, Waits = game.Time.Waits, HeldBy = Inside(() => game.Time.HeldBy), Busy = game.Time.BusyWith, Loads = game.Loads,
+            Doing = typist?.Doing, Waits = game.Time.Waits, HeldBy = Inside(() => game.Time.HeldBy), Busy = game.Time.BusyWith, Loads = game.Loads, Played = game.Played, Ended = ended,
             Script = run is null ? null : new ScriptState(run.Number, run.Line, run.Lines.Count, Speed * Slower)
             {
                 Rests = rests, Mark = rests is not null && IsMark(run.Line) ? marks : null, Wrong = run.Remarks.Count(one => one.Wrong),
@@ -241,7 +252,8 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
     {
         if (game.Time == time) return;
         time = game.Time;
-        time.Holds("the console", () => IsOpen && !inside && (AtTheLine || run is not null) && game.Time.Waits && !typist!.UnderWay);
+        // While a script plays, nothing moves between its lines even if the script has the world run: without a window nothing does either.
+        time.Holds("the console", () => IsOpen && !inside && !typist!.UnderWay && (run is not null || AtTheLine && game.Time.Waits));
         time.Changes("a script played slowly", () => Slower);
     }
 
@@ -264,7 +276,7 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
             {
                 int wrong = run.Remarks.Count(one => one.Wrong);
                 Remarks();
-                LeaveScript(wrong == 0 ? "The script is over, and everything was as it says." : $"The script is over. {wrong} {(wrong == 1 ? "thing wasn't" : "things weren't")} as it says.", wrong > 0);
+                LeaveScript(wrong == 0 ? "The script is over, and everything was as it says." : $"The script is over. {wrong} {(wrong == 1 ? "thing wasn't" : "things weren't")} as it says.", whole: true);
                 break;
             }
         }
@@ -337,11 +349,12 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         else if (to is not null) Add(EntryKind.Answer, "", null, to);
     }
 
-    private void LeaveScript(string why, bool wrong = false)
+    private void LeaveScript(string why, bool whole = false)
     {
         if (run is null) return;
+        ended = new ScriptEnd(whole, run.Remarks.Count(one => one.Wrong));
         (run, rests) = (null, null);
-        Add(EntryKind.Script, why, wrong ? true : null);
+        Add(EntryKind.Script, why, whole && ended.Wrong > 0 ? true : null);
     }
 
     /// <summary>

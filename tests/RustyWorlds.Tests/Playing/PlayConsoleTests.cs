@@ -139,6 +139,28 @@ public sealed class PlayConsoleTests
         Assert.DoesNotContain(console.Since(now.Last).Entries, entry => entry.Kind == EntryKind.Told);
     }, new(0, 0, 4));
 
+    /// <summary>Whoever plays the script later can tell whether it came out the same, and what was done by hand before it was closed is in it.</summary>
+    [Fact]
+    public void Closing_it_ends_the_script_with_a_mark_of_the_world() => Play((game, console) =>
+    {
+        console.Type("wait 0.1");
+        Go(game, console);
+        console.Close();
+        Assert.StartsWith("= ", console.Script[^1]);
+        int lines = console.Script.Count;
+        console.Open();
+        console.Close();
+        Assert.Equal(lines, console.Script.Count);
+        console.Type("wait 0.2");
+        Go(game, console);
+        console.AtTheLine = false;
+        game.Ask(new("strike", "folk-1"));
+        console.Go(60, game.Step);
+        console.Close();
+        Assert.Equal(["wait 0.2", "! by hand 0.5"], console.Script.Skip(lines).SkipLast(1));
+        Assert.StartsWith("= ", console.Script[^1]);
+    }, new(0, 0, 4.8f));
+
     /// <summary>Nobody can look back later at what went on while nobody read, not even at what was in plain view.</summary>
     [Fact]
     public void What_happened_while_it_was_closed_is_not_told() => Play((game, console) =>

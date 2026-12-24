@@ -65,6 +65,11 @@ public sealed record ScriptState(int Line, string Says, int Of, double Speed)
     public int Wrong { get; init; }
 }
 
+/// <summary>How a script ended.</summary>
+/// <param name="Whole">Whether it was played to its last line.</param>
+/// <param name="Wrong">How many things weren't as it says up to there.</param>
+public sealed record ScriptEnd(bool Whole, int Wrong);
+
 /// <summary>How the console stands, and what is new in it.</summary>
 /// <param name="Open">Whether it is open.</param>
 /// <param name="AtTheLine">Whether the keys belong to the line and not to the game.</param>
@@ -81,5 +86,10 @@ public sealed record ConsoleState(bool Open, bool AtTheLine, long Last, IReadOnl
     public string? Busy { get; init; }
     public bool Loads { get; init; }
 
+    /// <summary>How many seconds have been played in this scene, which is how one can tell from outside that anything goes on.</summary>
+    public double Played { get; init; }
+
+    /// <summary>The script that is played now, or null, and then how the last one ended.</summary>
     public ScriptState? Script { get; init; }
+    public ScriptEnd? Ended { get; init; }
 }

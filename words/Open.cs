@@ -31,7 +31,7 @@ internal static class Open
     /// The program that plays, which every checkout has its own of. Each line says which one sends it, so that a wrong number
     /// can't land in a game that somebody opened from another checkout.
     /// </summary>
-    private static string Here => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+    internal static string Here => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
 
     /// <summary>A game that has been opened or closed, as data.</summary>
     internal static string About(string name, string now) => JsonSerializer.Serialize(new { game = name, now, script = ScriptOf(name) });
@@ -63,6 +63,7 @@ internal static class Open
     /// <summary>Types a line in an open game, and returns what it answers.</summary>
     internal static string Type(string name, string line, bool json)
     {
+        if (InWindow.Has(name)) return InWindow.Type(name, line, json);
         if (!File.Exists(SocketOf(name))) throw new InvalidOperationException($"No game {name} is open.{(File.Exists(ScriptOf(name)) ? $" {Ended(name)}{After(name)}" : " To open one: scripts/play.sh open")}");
         using Socket socket = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         try
@@ -83,6 +84,9 @@ internal static class Open
         if (came == Failed) throw new InvalidOperationException(answer);
         return came == Fine ? answer : throw new InvalidOperationException($"Game {name} broke at that line, which is the last one of its script. {After(name)}");
     }
+
+    /// <summary>What whoever types in a game of another checkout is told.</summary>
+    internal static string NotYours(string name, string from, string sender) => $"That game isn't yours. Game {name} was opened from {from}, and you type from {sender}. Nothing was done.";
 
     /// <summary>Why a game that was open isn't any more, as it wrote down itself.</summary>
     private static string Ended(string name) => File.ReadLines(ScriptOf(name)).LastOrDefault() is string last && last.StartsWith("# Closed", StringComparison.Ordinal) ? $"{last[2..]} " : "";
@@ -113,7 +117,7 @@ internal static class Open
                 if (asked.Length < 2) continue;
                 if (sender != Here)
                 {
-                    Send(stream, Failed, $"That game isn't yours. Game {name} was opened from {Here}, and you type from {sender}. Nothing was done.");
+                    Send(stream, Failed, NotYours(name, Here, $"{sender}"));
                     continue;
                 }
                 bool close = asked[1] == "close", json = asked[0] == "json";

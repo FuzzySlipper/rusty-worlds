@@ -17,6 +17,15 @@ scripts/play.sh run FILE           plays a script and says what isn't as it expe
 scripts/play.sh open --from FILE   goes on from where a script ends
 ```
 
+In a window that somebody has open, so that they can look on:
+
+```
+scripts/play.sh watch FILE --at ADDRESS      plays a script there and saves a picture for each mark
+scripts/play.sh open village --at ADDRESS    types in that window, and says its number like any other game
+```
+
+The address is the one `rusty dev --live-debug` prints. Without `--live-debug` a window takes nothing from outside.
+
 Games opened from any checkout are numbered together, and a game takes lines only from the checkout that opened it. `scripts/play.sh` alone lists the rest. Each scene has a script of its own in `words/scripts`, and the check plays them all.
 
 ## Why
@@ -105,7 +114,9 @@ If you ask for it, a game also keeps a fuller log for later study: each time wha
 | Speed | As fast as it goes | As fast as you like to watch |
 | Graphics card | No | Yes |
 
-They take the same commands, and a test types every one of them in both and compares the answers. A script from a quick game can be played in the window, going fast to the moment that matters and then slowly. That moment is the last mark, unless you name another or a line. It goes slowly from the command before the mark on, because you mark something after you have seen it. **At each mark it can rest for a picture,** so a model that plays without seeing can still show you where to look. It also rests at anything that isn't as the script says, until you let it go on.
+They take the same commands, and a test types every one of them in both and compares the answers. A script from a quick game can be played in the window, going fast to the moment that matters and then slowly. That moment is the last mark, unless you name another or a line. It goes slowly from the command before the mark on, because you mark something after you have seen it. **At each mark it rests for a picture,** so a model that plays without seeing can still show you where to look. It also rests at anything that isn't as the script says, until you let it go on. `scripts/play.sh watch` takes a picture there too, and lets it go on by itself. The pictures show the world, without the words and buttons on the page.
+
+A script begins with a world that waits, as every quick game does, whatever you had chosen in the window. While it plays, nothing moves between its lines.
 
 Going fast is several ordinary steps where there would be one. So a script ends the same at any pace, and on a slow machine too.
 
@@ -113,7 +124,7 @@ A quick game stays open between commands and closes itself after a quarter of an
 
 ## The line in the window
 
-You open it with a key and type the same commands. What it does is built and tested, and developer commands can already work it from outside. The page with the line, and the key, come next.
+You open it with a key and type the same commands. What it does is built and tested, and [a script or an agent](#playing) can already use it from outside. The page with the line, and the key, come next.
 
 It should be a better console than either game has today. Both open the Engine's, with the key left of the 1. That one already completes a command and remembers the last ones, but it knows only developer commands. It completes their names and not what comes after them, and the player's own actions aren't in it. In Dagger you stop the game separately while you type.
 
@@ -135,6 +146,8 @@ What happens to it when the game does something else:
 | Another scene begins by a key or a tool | It stays open. What you typed ends, and says why | It ends, and says at which line |
 | You die | It stays open, and the world stands. You can look, and `start`, `restart` and `reload`. Anything else is refused with the reason | It rests at the first thing that can't be done |
 | You type something, or give a developer command | | It ends, and says at which line. `look`, `map` and `help` don't end it |
+
+**Whoever types from outside gets no developer commands,** unless whoever opened the window for them asked for it with `--developer`. In a script that is played they are only told, never given.
 
 Developer commands stay out of a blind game, above all the ones that put you somewhere. They can make trouble that play never could.
 

@@ -310,6 +310,9 @@ public sealed class Typist
         return whole;
     }
 
+    /// <summary>Whether anything was done since the script last had a mark of the world.</summary>
+    internal bool Unsealed => unmarked > 0;
+
     /// <summary>Ends the script with the world's mark as it is now, unless it has it already. For when the game is left.</summary>
     public void Seal()
     {
