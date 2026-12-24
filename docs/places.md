@@ -142,7 +142,7 @@ Walking into a joined place isn't felt at all. Asking where you are and what it 
 
 - **Loading the ground and drawing the far distance.** The Engine and the games do that.
 - **A place that moves, such as a ship under sail.** That needs the same design as riding.
-- **Locks, opening hours and who may enter.** The game answers the question; the design for things you can use will cover the door itself.
+- **Locks, opening hours and who may enter.** The game answers the question; [things you can use](things.md) covers the door itself.
 - **Maps of places,** and what the player has discovered.
 
 ## What Patch has decided

@@ -34,6 +34,7 @@
     "plan": "planned",
     "piece": "using",
     "core": "Taking a thing, or opening a chest or a body, with the same key. Whether it comes to you by itself is the game's choice.",
+    "design": "docs/things.md",
     "reason": "Wandering plans stores and caches that can be opened, and Dagger does all of it today. Whether a find comes to you by itself is a choice each game makes.",
     "startFrom": "dagger",
     "needs": [

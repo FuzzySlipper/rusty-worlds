@@ -35,6 +35,7 @@
     "plan": "planned",
     "piece": "using",
     "core": "One list of what can be pointed at here: doors, people, loose things and boats alike. Choosing among them stays in the Engine.",
+    "design": "docs/things.md",
     "reason": "Dagger has one list of what can be pointed at, and in Wandering boats and dungeons each have a rule of their own. Choosing among them, reach and sight stay with the Engine.",
     "startFrom": "dagger",
     "needs": [

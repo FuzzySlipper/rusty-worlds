@@ -26,6 +26,7 @@
     "plan": "planned",
     "piece": "using",
     "core": "Whose a thing, a container or a place is: a person's, a household's, a shop's or yours. Anyone can ask, the player and the people of a town alike, and it changes hands with a gift, a sale or a theft.",
+    "design": "docs/things.md",
     "reason": "Patch wants it even if Wandering never has stealing, because people with lives of their own need things of their own. Dagger only tells yours from not yours, so Worlds makes it new. What follows from taking someone's things stays with each game.",
     "startFrom": "neither",
     "needs": [
