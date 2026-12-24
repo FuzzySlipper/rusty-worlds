@@ -35,6 +35,8 @@ public sealed class ShutDoors(IDoors doors) : IGridCells
     /// <summary>How far under a door's foot its floor may lie, in metres. Floors of other storeys stay open.</summary>
     private const float FootSlack = .5f;
 
+    // Each grid's cells as last handed in, which say what these doors close there.
+    private readonly Dictionary<ulong, GridCells> closed = [];
     private SpatialEntityCollider[] shut = [];
     private ulong? shutAt;
 
@@ -56,6 +58,7 @@ public sealed class ShutDoors(IDoors doors) : IGridCells
 
     public void AddTo(GridCells cells)
     {
+        closed[cells.GridId] = cells;
         Vector3 room = new(cells.Radius, 0f, cells.Radius);
         foreach (Door door in doors.All)
         {
@@ -77,6 +80,24 @@ public sealed class ShutDoors(IDoors doors) : IGridCells
                         if (support.StandingY >= door.Min.Y - FootSlack && support.StandingY < door.Max.Y) cells.Block(support.Cell);
                 }
         }
+    }
+
+    /// <summary>
+    /// Open ground straight out from the nearest shut door to a point whose cell only these doors close, on the point's side
+    /// of it. None when anything else closes the cell or one on the way.
+    /// </summary>
+    internal Vector3? OpenBeside(ulong grid, BodySize body, Vector3 point)
+    {
+        if (!closed.TryGetValue(grid, out GridCells? cells)) return null;
+        Vector3 off = default;
+        float nearest = float.MaxValue;
+        foreach (ref readonly SpatialEntityCollider leaf in Colliders.Span)
+        {
+            if (point.Y >= leaf.Max.Y || point.Y + body.Height <= leaf.Min.Y) continue;
+            Vector3 from = (point - Vector3.Clamp(point, leaf.Min, leaf.Max)) with { Y = 0f };
+            if (from.LengthSquared() < nearest) (off, nearest) = (from, from.LengthSquared());
+        }
+        return nearest is > 0f and < float.MaxValue ? cells.Past(point, off / MathF.Sqrt(nearest)) : null;
     }
 
     /// <summary>

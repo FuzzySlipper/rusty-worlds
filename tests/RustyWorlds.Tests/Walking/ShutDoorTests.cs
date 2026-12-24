@@ -127,9 +127,7 @@ public sealed class ShutDoorTests
                 Vector3 target = new(0, 0, leaf.Max.Z + back);
                 Figures pack = new([.. Enumerable.Range(0, turns ? 4 : 1).Select(i => new Figure((ulong)i + 1, new(i - 1.5f, 0, 5), Bed.Person))]);
                 Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { KeepApart = new BodiesApart(pack, new()), Backoff = new(8, 64) });
-                ulong[] grids = [1];
-                Pursuit pursuit = new(ways, turns ? new MeleeCircle(new(Slots: 3, Gap: .1f, WaitMargin: .6f, Approach: 2, KeepPace: .75f, PatienceSeconds: 4),
-                    (quarry, place, radius) => ways.Reaches(quarry.Feet, place, new(radius, Bed.Person.Height), grids)) : null);
+                Pursuit pursuit = Taking(ways, turns);
                 PursuitMemory[] memories = new PursuitMemory[pack.Count];
                 int[] struck = new int[pack.Count];
                 for (ulong step = 1; step <= 400; step++)
@@ -139,7 +137,7 @@ public sealed class ShutDoorTests
                         float distance = Figures.Planar(figure.Feet - target);
                         PursuitMove now = distance <= 1 ? move : PursuitMove.Chase;
                         PursuitStep next = pursuit.Step(figure.Walker, ref memories[i], new Quarry(100, target, .3f, Noticed: true, InSight: true, distance),
-                            new PursuitOrder(now, 1.2f) { TakesTurn = turns, Aside = .5f, Side = step % 200 < 100 ? 1 : -1 }, new Gait(Stride, Seconds, grids, 4096, step));
+                            new PursuitOrder(now, 1.2f) { TakesTurn = turns, Aside = .5f, Side = step % 200 < 100 ? 1 : -1 }, new Gait(Stride, Seconds, [1], 4096, step));
                         if (next.StrikeDue) struck[i]++;
                         // One in reach strikes; to circle, it comes nearer than that.
                         if (move == PursuitMove.Strafe && now == PursuitMove.Chase && next.StrikeDue)
@@ -152,25 +150,59 @@ public sealed class ShutDoorTests
     });
 
     [Theory]
-    [InlineData(.25)]
-    [InlineData(.5)]
-    [InlineData(.8)]
-    public void One_after_someone_right_against_the_far_side_of_a_shut_door_comes_up_to_it_and_waits(double cell) => Bed.Run(Wall, bed =>
+    [InlineData(.25, false)]
+    [InlineData(.5, false)]
+    [InlineData(.8, false)]
+    [InlineData(.25, true)]
+    [InlineData(.8, true)]
+    public void Someone_right_against_the_far_side_of_a_shut_door_draws_attackers_up_to_it_and_no_further(double cell, bool pushed) => Bed.Run(Wall, bed =>
     {
         Door leaf = Leaf(.1f);
         ShutDoors shut = new(new TestDoors(leaf));
         bed.Grid(1, Min, Max, cell, shut);
-        Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { Backoff = new(8, 64) });
-        Figure figure = new(1, new(.3f, 0, 5), Bed.Person);
-        WalkStep next = default;
-        for (ulong step = 1; step <= 300; step++)
+        Vector3 target = new(0, 0, leaf.Min.Z - .31f);
+        Figures pack = new([.. Enumerable.Range(0, 4).Select(i => new Figure((ulong)i + 1, new(i - 1.5f, 0, 5), Bed.Person))]);
+        Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { KeepApart = new BodiesApart(pack, new()), Backoff = new(8, 64) });
+        Pursuit pursuit = Taking(ways, turns: true);
+        PursuitMemory[] memories = new PursuitMemory[pack.Count];
+        for (ulong step = 1; step <= 400; step++)
+            for (int i = 0; i < pack.Count; i++)
+            {
+                Figure figure = pack.All[i];
+                bool clear = !ways.Ground.Blocked(figure.Feet + Vector3.UnitY, target + Vector3.UnitY);
+                PursuitStep next = pursuit.Step(figure.Walker, ref memories[i], new Quarry(100, target, .3f, Noticed: true, clear, Figures.Planar(figure.Feet - target)),
+                    new PursuitOrder(PursuitMove.Chase, 1.2f) { TakesTurn = true }, new Gait(Stride, Seconds, [1], 4096, step));
+                Assert.False(next.StrikeDue);
+                Go(bed, figure, next.Walk, pushed, leaf);
+                AssertClear(figure, leaf, step, pushed);
+                Assert.True(figure.Feet.Z > leaf.Max.Z, $"It went through the door to {figure.Feet}.");
+            }
+        Assert.True(pack.All.Min(figure => Room(figure.Feet, figure.Body, leaf)) < cell, $"None came up to the door: {pack.Where()}");
+    });
+
+    /// <summary>Only a cell the door alone closes is got round: nobody comes to the water's edge for someone in it because a door is near.</summary>
+    [Theory]
+    [InlineData(.25)]
+    [InlineData(.5)]
+    [InlineData(.8)]
+    public void Someone_in_closed_water_beside_a_shut_door_draws_no_one_nearer_than_with_no_door(double cell) => Bed.Run(Wall, bed =>
+    {
+        Door leaf = Leaf(.1f);
+        // Water over the door's own cells too, a narrow strip of it there, and only beyond them.
+        foreach ((float from, float to) in new[] { (.2f, 2.6f), (.2f, .7f), (1.25f, 2.6f) })
         {
-            next = ways.Step(figure.Walker, To(new(0, 0, leaf.Min.Z - .31f), step));
-            figure.Place(next);
-            AssertClear(figure, leaf, step);
+            float first = MathF.Floor(from / (float)cell) * (float)cell, last = (MathF.Floor(to / (float)cell) + 1) * (float)cell;
+            ShutDoors shut = new(new TestDoors(leaf));
+            bed.Grid(1, Min, Max, cell, shut, new Patch(new(-7, 0, from), new(7, 1, to)) { Closed = true });
+            Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules());
+            Vector3 stands = new(.3f, 0, 5);
+            for (float back = .31f; back < 2; back += .1f)
+            {
+                if (leaf.Max.Z + back <= first || leaf.Max.Z + back >= last) continue;
+                WalkStep next = ways.Step(new(1, stands, 0, Bed.Person), To(new(0, 0, leaf.Max.Z + back), 1));
+                Assert.Equal((WalkKind.Stay, stands, NavigationPathOutcome.GoalBlocked), (next.Kind, next.Feet, next.Route));
+            }
         }
-        Assert.Equal((WalkKind.Stay, false), (next.Kind, next.Joined));
-        Assert.True(figure.Feet.Z > 0 && Room(figure.Feet, figure.Body, leaf) < cell, $"It waits at {figure.Feet}.");
     });
 
     [Theory]
@@ -195,6 +227,9 @@ public sealed class ShutDoorTests
         }
         AssertClear(figure, leaf, 60);
     });
+
+    private static Pursuit Taking(Wayfinder ways, bool turns) => new(ways, turns ? new MeleeCircle(new(Slots: 3, Gap: .1f, WaitMargin: .6f, Approach: 2, KeepPace: .75f, PatienceSeconds: 4),
+        (quarry, place, radius) => ways.Reaches(quarry.Feet, place, new(radius, Bed.Person.Height), [1])) : null);
 
     private static WalkRequest To(Vector3 goal, ulong step) => new(goal, Stride, Seconds, [1], 4096, step);
 

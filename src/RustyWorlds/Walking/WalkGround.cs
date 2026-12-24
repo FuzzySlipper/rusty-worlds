@@ -90,36 +90,11 @@ public sealed class WalkGround(ISpatialService spatial, SpatialSession session, 
     }
 
     /// <summary>
-    /// Open ground for a walker to make for when its goal stands so near a shut door that the door closes its cell: straight
-    /// out from the leaf, on the goal's side of it. None when no shut door is that near, or the ground there is closed too.
+    /// Open ground for a walker to make for when only a shut door closes its goal's cell: straight out from the leaf, on
+    /// the goal's side of it. None when anything else closes that ground, or a wall stands before it.
     /// </summary>
-    internal Vector3? BesideDoor(ulong grid, BodySize body, Vector3 goal, ulong step)
-    {
-        if (doors is null) return null;
-        Vector3 off = default;
-        float nearest = float.MaxValue;
-        foreach (ref readonly SpatialEntityCollider leaf in doors.Colliders.Span)
-        {
-            if (goal.Y >= leaf.Max.Y || goal.Y + body.Height <= leaf.Min.Y) continue;
-            Vector3 from = (goal - Vector3.Clamp(goal, leaf.Min, leaf.Max)) with { Y = 0f };
-            if (from.LengthSquared() < nearest) (off, nearest) = (from, from.LengthSquared());
-        }
-        if (off == default) return null;
-        foreach (NavigationGridInfo info in Grids(step).Span)
-        {
-            if (info.GridId != grid) continue;
-            // A door closes no cell further out than its body's radius and a cell more.
-            float cell = (float)info.CellSize, most = info.AgentRadius + cell;
-            nearest = MathF.Sqrt(nearest);
-            for (float further = cell / 2f; nearest < most && further <= most; further += cell / 2f)
-            {
-                Vector3 beside = goal + off * (further / nearest);
-                if (Walled(body, goal, beside)) return null;
-                if (Admits(grid, beside)) return beside;
-            }
-        }
-        return null;
-    }
+    internal Vector3? BesideDoor(ulong grid, BodySize body, Vector3 goal) =>
+        doors?.OpenBeside(grid, body, goal) is Vector3 beside && !Walled(body, goal, beside) ? beside : null;
 
     /// <summary>How far a body standing at a point reaches into a shut door, in metres.</summary>
     internal float InDoor(BodySize body, Vector3 floor) => Vector3.Distance(ClearOfDoors(body, floor), floor);
@@ -145,17 +120,12 @@ public sealed class WalkGround(ISpatialService spatial, SpatialSession session, 
     /// </summary>
     internal ulong Published(IReadOnlyList<ulong> grids, ulong step)
     {
+        if (publishedAt != step) (published, publishedAt) = (spatial.ReadNavigationGrids(new NavigationGridsRequest(session)), step);
         ulong hash = Revision;
-        foreach (NavigationGridInfo info in Grids(step).Span)
+        foreach (NavigationGridInfo info in published.Span)
             for (int i = 0; i < grids.Count; i++)
                 if (grids[i] == info.GridId) hash = (hash * 31 + info.GridId) * 31 + info.NavigationRevision;
         return hash;
-    }
-
-    private ReadOnlyMemory<NavigationGridInfo> Grids(ulong step)
-    {
-        if (publishedAt != step) (published, publishedAt) = (spatial.ReadNavigationGrids(new NavigationGridsRequest(session)), step);
-        return published;
     }
 
     private SpatialHit Cast(Vector3 from, Vector3 along, float length, ReadOnlyMemory<SpatialEntityCollider> also) =>

@@ -46,6 +46,10 @@ public sealed class GridCells
     /// <summary>How wide a cell is, and how far the grid's body reaches about its feet, in metres.</summary>
     internal float Size => (float)grid.Config.CellSize;
     internal float Radius => (float)grid.Config.Character.Shape.Radius;
+    internal ulong GridId => grid.Id;
+
+    /// <inheritdoc cref="WalkGrid.Past"/>
+    internal Vector3? Past(Vector3 from, Vector3 way) => grid.Past(this, from, way);
 
     /// <summary>The columns the grid covers: the first, and the one past the last.</summary>
     public (long X, long Z) First => grid.ColumnAt(grid.Min);
@@ -86,10 +90,14 @@ public sealed class WalkGrid
     private readonly GridCells[] handed;
     // What the Engine said about each column asked of it, until the grid is derived again.
     private readonly Dictionary<(long X, long Z), GridSupport[]> columns = [];
-    private readonly Dictionary<PlanarNavCell, NavigationTraversalCell> merged = [];
+    private readonly Dictionary<PlanarNavCell, Rule> merged = [];
     // Lists that searches have done with. What accepts a place may search again itself, so there can be several.
     private readonly Stack<List<(float Distance, Vector3 At)>> spare = [];
     private Vector3 about, pendingMin, pendingMax, pendingAbout;
+
+    /// <summary>What the parts say of a cell together, and whose word it is: none, more than one of them blocks it.</summary>
+    private readonly record struct Rule(NavigationTraversalCell Cell, GridCells? By);
+
     private ulong collision, pendingCollision;
 
     /// <param name="config">
@@ -224,10 +232,11 @@ public sealed class WalkGrid
                 parts[i].AddTo(part);
             }
             foreach (NavigationTraversalCell cell in part.Handed)
-                if (!merged.TryGetValue(cell.Cell, out NavigationTraversalCell other) || other.Allowed && (!cell.Allowed || cell.TraversalCost > other.TraversalCost))
-                    merged[cell.Cell] = cell;
+                if (!merged.TryGetValue(cell.Cell, out Rule other) || other.Cell.Allowed && (!cell.Allowed || cell.TraversalCost > other.Cell.TraversalCost))
+                    merged[cell.Cell] = new(cell, part);
+                else if (!cell.Allowed && other.By != part) merged[cell.Cell] = other with { By = null };
         }
-        NavigationTraversalCell[] cells = [.. merged.Values];
+        NavigationTraversalCell[] cells = [.. merged.Values.Select(rule => rule.Cell)];
         if (cells.Length == 0) spatial.ClearNavigationTraversal(new NavigationTraversalClearRequest(Session, Id));
         else spatial.ReplaceNavigationTraversal(new NavigationTraversalReplaceRequest(Session, cells, Id));
         Blocked = cells.Count(cell => !cell.Allowed);
@@ -342,7 +351,32 @@ public sealed class WalkGrid
     }
 
     /// <summary>Whether a part blocks this cell now.</summary>
-    public bool Blocks(PlanarNavCell cell) => merged.TryGetValue(cell, out NavigationTraversalCell rule) && !rule.Allowed;
+    public bool Blocks(PlanarNavCell cell) => merged.TryGetValue(cell, out Rule rule) && !rule.Cell.Allowed;
+
+    /// <summary>
+    /// The first open ground along a way from a point whose cell a part closes, through cells that part alone closes. None
+    /// when something else closes one of them, or the ground ends first.
+    /// </summary>
+    internal Vector3? Past(GridCells part, Vector3 from, Vector3 way)
+    {
+        float stride = (float)Config.CellSize / 2f;
+        for (Vector3 at = from; ; at += way * stride)
+        {
+            if (StandsAt(at) is not GridSupport support) return null;
+            at.Y = support.StandingY;
+            if (!merged.TryGetValue(support.Cell, out Rule rule) || rule.Cell.Allowed) return at;
+            if (rule.By != part) return null;
+        }
+    }
+
+    /// <summary>What a point stands on in its column, as the Engine would take it.</summary>
+    private GridSupport? StandsAt(Vector3 point)
+    {
+        (long x, long z) = ColumnAt(point);
+        foreach (GridSupport support in Column(x, z))
+            if (point.Y <= support.StandingY + Config.SnapAbove && point.Y >= support.StandingY - Config.SnapBelow) return support;
+        return null;
+    }
 
     private ulong CollisionRevision => spatial.ReadProjection(new SpatialProjectionReadRequest(Session)).CollisionRevision;
 

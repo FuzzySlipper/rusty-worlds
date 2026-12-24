@@ -221,7 +221,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             if (route.Outcome == NavigationPathOutcome.GoalNotWalkable && ground.Ask(start, floor, floor, request.Stride, 1) is { Outcome: not NavigationPathOutcome.Reached } own) route = own;
         }
         // A door closes the cell of someone right against it, and the Engine names no nearest point to a closed goal.
-        if (route.Outcome == NavigationPathOutcome.GoalBlocked && ground.BesideDoor(carrier, walker.Body, goal, request.Step) is Vector3 open)
+        if (route.Outcome == NavigationPathOutcome.GoalBlocked && ground.BesideDoor(carrier, walker.Body, goal) is Vector3 open)
             (route, goal, end) = (ground.Ask(carrier, floor, open, request.Stride, request.MostVisited), open, RouteEnd.Beside);
         switch (route.Outcome)
         {
