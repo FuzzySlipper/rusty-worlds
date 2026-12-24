@@ -147,7 +147,7 @@ Two more come from faults in Wandering today: any weapon can hit any actor that 
 
 A hundred awake actors step without using new memory of their own, and a thousand asleep cost next to nothing. A test holds the first. For the second, a step with a thousand asleep and nobody awake takes less than a thousandth of a millisecond.
 
-Measured on 2026-12-24 on den-m5, with 1,200 steps in each of five runs, a hundred awake took 0.8 to 2.1 ms a step at the median, and 1.0 to 2.4 ms with a thousand asleep beside them. A game has 16.7 ms for everything at 60 steps a second. A small drawing job shared the machine. The figures fall into two bands, about 1 and about 2.3 ms, and nobody has looked into why yet.
+Measured on 2026-12-24 on a nearly idle 32-thread machine, with 1,200 steps in each of five runs, a hundred awake took 0.8 to 2.1 ms a step at the median, and 1.0 to 2.4 ms with a thousand asleep beside them. A game has 16.7 ms for everything at 60 steps a second. One small drawing job was running beside it. The figures fall into two bands, about 1 and about 2.3 ms, and nobody has looked into why yet.
 
 The roster keeps a list of who is awake and reads each one's current parts every step, because a mind or a body may have been replaced since the last one. It doesn't ask the Engine's store who has a part each step, because that makes a new list every time.
 
