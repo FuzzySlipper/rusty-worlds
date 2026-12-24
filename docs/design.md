@@ -222,6 +222,12 @@ counted in rounds or seconds and what a second dose does: replace, extend, or
 keep the longer. An effect restored from a save carries on; it isn't applied a
 second time.
 
+### Actors, on trial
+
+One kind of actor for the player, creatures, animals and people is being tried in
+Crossroads. [actors.md](actors.md) has the design. Systems such as walking go on
+asking only for the facts they use, so they work with or without it.
+
 ### Not decided
 
 How characters improve. Dagger has its skills; Wandering's mix of growth through

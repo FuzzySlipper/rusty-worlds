@@ -1,6 +1,6 @@
 # Actors
 
-A proposal from the Worlds lead, 2026-12-24, for Patch to read. Both game leads and the planner have looked for holes in it, and what they found is worked in. Nothing here is built, and neither game changes until Patch agrees. Two questions for him are at [the end](#for-patch-to-decide).
+Patch agreed on 2026-12-24 to try this in Crossroads. Both game leads and the planner have looked for holes in it, and what they found is worked in. Neither game changes until the trial works and Patch agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided).
 
 **The idea:** the player, an enemy, a deer, a shopkeeper and a hired sword are all the same kind of thing, an actor. Anything that works on one works on all of them. They differ in the parts they are made of and the mind that drives them. Rusty Tales already works this way, and several rules here come from [what it learned](https://github.com/FuzzySlipper/rusty-tales/blob/main/docs/characters.md).
 
@@ -21,7 +21,7 @@ A proposal from the Worlds lead, 2026-12-24, for Patch to read. Both game leads 
 ### Ledger
 
 - **Three origins,** as in both games now: someone the world's seed puts in a place, someone named, or someone made on the spot.
-- **Only changes are kept.** An untouched villager takes no room in a save and is worked out again from the seed.
+- **Only changes are kept, and any change can be:** wounds, strength, gear, a grudge. That holds for a deer as much as for a shopkeeper. An untouched villager takes no room in a save and is worked out again from the seed.
 - **Being away from home is one of those changes:** in another place, with the player, on the road, or out of the story for a reason the game gives.
 - **The game can add its own notes,** such as a hireling's contract, and an entry stays for as long as it has one. A note can be about someone you have never met: "ask Mara at the west gate".
 - **A herd is one entry:** how many it began with, how many are lost, and since when it has been recovering. A wounded animal gets its own entry, keeps its place in the herd so that it isn't made twice, and loses the entry once healed.
@@ -32,7 +32,7 @@ A place has posts, such as its ruler, its shopkeeper and the guard at the west g
 
 ### Parts
 
-A missing part is something that actor doesn't do. A shopkeeper without health can't be hurt. Code asks for the part, never for the kind of person: if it has to know whether someone is a monster, a part is missing.
+A missing part is something that actor doesn't do. A ghost without health can't be hurt. Code asks for the part, never for the kind of person: if it has to know whether someone is a monster, a part is missing.
 
 | Part | Comes from |
 | --- | --- |
@@ -41,6 +41,7 @@ A missing part is something that actor doesn't do. A shopkeeper without health c
 | Body: its size, and whether it walks, flies, swims, crawls, hangs or is rooted | Worlds |
 | Side, and what it holds against particular others, which comes first | Worlds; the sides themselves are the game's |
 | Who may hurt it, if it has health: anyone, or ask the game at that moment | Worlds |
+| Protected: can be hurt and downed, but [not killed by chance](#hurt-but-not-killed) | Worlds has the rule; the game says who |
 | What it is doing now: standing, walking, striking, falling | Worlds |
 | Mind: what it wants to do next | Worlds has the place for it and some minds; games add theirs |
 | Group: its herd, pack or fight, and what they share, such as a leader, an alarm, or whose turn it is to strike | Worlds has turns in melee; the rest is the game's |
@@ -64,10 +65,23 @@ A dead guard can be here or away. The ledger remembers the death, the place and 
 
 Being here is decided for each actor, not for a whole place, because a neighbouring town can be in view.
 
+### Hurt but not killed
+
+A game can protect someone from dying by chance. Everyone who lives in one of Wandering's towns is protected.
+
+- **They can be hurt and downed like anyone else.** Harm that would have killed them leaves them down, and more harm while they are down doesn't change that.
+- **It covers every kind of harm,** because all harm goes one way: a blade, a fall, the cold, a spell, a change of shape, the time you were away, a raid nobody saw.
+- **They get up again.** The game says when and how, such as after a day or when someone helps. Being down is saved, and it passes while you are away.
+- **Only a deliberate act can kill them.** It is a separate request that names its reason, such as a step in a story. No amount of damage turns into one, and ordinary harm has no way to ask for it.
+- **Attackers can tell.** A mind sees that someone is down, so raiders move on and don't stand there hitting them.
+- **What lasts can be added later.** A scar or a lame leg would be one more change kept about that person, with its own time to heal. The trial leaves room for it and doesn't build it.
+
+A raid on a village can then leave everyone on the ground and nobody missing.
+
 ## Seven rules
 
 1. **One door in and out.** The game can ask for two things: "these belong here", which makes each of them once, or "make this now, near here", which may answer that there is no room. It can ask at any time and gets the number at once, but the coming or going happens between steps. Nobody is set down or woken until the ground there is loaded.
-2. **One way to be hurt, healed or given new health.** A blade, a spell, a fall, the cold, a night's rest and a transformation all go through it. It names who did it and reports a death once, and then the game does what follows in its own order. Someone who is away can be hurt or healed too: their parts are brought back for the moment without a body, so the ground there never has to be loaded. Things that can be broken but aren't actors, such as a sealed doorway, can be hit the same way.
+2. **One way to be hurt, healed or given new health.** A blade, a spell, a fall, the cold, a night's rest and a transformation all go through it. It names who did it and reports someone going down, or dying, once, and then the game does what follows in its own order. It also keeps the protected alive. Someone who is away can be hurt or healed too: their parts are brought back for the moment without a body, so the ground there never has to be loaded. Things that can be broken but aren't actors, such as a sealed doorway, can be hit the same way.
 3. **A mind chooses and never acts.** It is shown what the actor can know, answers with what it wants, and is told what came of it. The player's controls are one mind; a hunter, a grazing animal and a shopkeeper's day are others. Whoever drives, the same wish has the same cost and timing.
 4. **One position: where the body really is,** including which way it is turned, in the place's own coordinates. Those stay put when the scene's origin moves. The floor beneath is worked out only for finding a way, because some of Wandering's creatures live on ceilings.
 5. **Pictures and sounds follow the actor.** How it is drawn never decides how it fights. A drawn body may lend its shape so that blows land where they look like they land.
@@ -83,11 +97,12 @@ An actor like any other, with three differences: its mind is the controls, it ne
 - **You shoot a deer.** Its mind learns that it was hurt and chooses to run, and the alarm spreads through its group. If it dies, the herd has lost one, and the game pays out the meat, hide and experience.
 - **You hire a guard in a tavern.** The same guard gets a new side and a mind that follows you. The ledger says they are with you, so the tavern doesn't make another. If they die on the road, their body lies there.
 - **You come back to a village after a month.** Most people are worked out afresh. The one you wronged remembers it, the one you saw die isn't there, and someone else has the post.
+- **Monsters raid a village while you are away.** You come back to people limping, some still in bed, and a stand-in at the forge. Nobody is dead.
 - **You walk back into a ruin after three days.** Its creatures are told so. What had been spent has recovered, and nothing hurts you for the time you were away.
 
 ## What each game would change
 
-- **Wandering changes most and gains most.** Its creatures, animals, people and travellers become actors. That is what mends its weapons and kills. Its records of herds, its handling of time asleep and its waiting for loaded ground become the shared ones.
+- **Wandering changes most and gains most.** Its creatures, animals, people and travellers become actors. That is what mends its weapons and kills. Its townspeople can be hurt but not killed by chance, its creatures can fight each other, and a wounded animal stays wounded. Its records of herds, its handling of time asleep and its waiting for loaded ground become the shared ones.
 - **Dagger keeps its structure.** Its actors, parts, ledger and way to be hurt are the starting point. Its many routes in become one door, the player's position joins everyone else's, and healing goes the same way as harm. Classic creature numbers stay as Dagger's own content, which its rules may use.
 - **What is already built stays.** Walking asks for a few facts about a walker, and an actor supplies them. Systems go on asking only for the facts they use, so they still work without this. The line in [design.md](design.md) saying that Worlds has no actor class would change.
 
@@ -139,6 +154,7 @@ Neither game switches before these work there, with a player, a hunter, a herd, 
 - **Time counts once.** A creature needs ten minutes to recover. You leave, four pass, something happens to it, you save and load, three more pass, and you return. It needs three more.
 - **Parts can be swapped while awake.** The guard gets a new mind and a new body, and the next step uses only the new ones.
 - **One shopkeeper's whole story.** She keeps a stall, is attacked, fights back, makes peace, joins you and later leaves. She is one person throughout, with the same wounds and the same hammer. It has to work under two sets of rules that share nothing, one like Dagger's and one like Wandering's.
+- **A raid that kills nobody.** Monsters overrun a protected village, once in front of you and once while you are away. Everyone who was hit is down, and nobody is dead. They get up again, also after a save. Then one of them is killed on purpose, and stays dead.
 - **A post changes hands.** The shopkeeper is taken away, someone stands in, and the first one comes back.
 
 ## Left out
@@ -148,9 +164,14 @@ Neither game switches before these work there, with a player, a hunter, a herd, 
 - **Bands and travellers met only on the map.** Today Dagger doesn't kill anyone when a band is beaten out of view. That belongs with the map journey.
 - **Time and places** have designs of their own to come. Until then the game gives the time and a name for each place.
 
-## For Patch to decide
+## What Patch has decided
 
-1. **In Wandering, does a wounded animal stay wounded if you leave and come back?** Today it doesn't; only deaths are kept. Dagger already keeps wounds, with no limit, and would stay as it is. *Suggested: yes, until it has healed over a few days.*
-2. **In Wandering, can townspeople be hurt, or creatures fight each other?** This would make both easy. Both happen in Dagger and would stay. *Suggested: neither for now. Townspeople simply have no health, and only the grazing animals change.*
+On 2026-12-24:
+
+1. **An animal is the same kind of actor as anyone else,** so what has changed about it is saved in the same way. A wounded animal stays wounded until it heals.
+2. **In Wandering, townspeople can be hurt and creatures can fight each other.** Both already happen in Dagger.
+3. **All of Wandering's townspeople are protected.** Anything that happens in play can hurt or down them. A raid downs everyone and doesn't empty the town. Killing one has to be a deliberate, intended act.
+
+How fast wounds heal, and how long someone stays down, are each game's numbers.
 
 Old saves would end once in each game, when it switches. Both games' own rules already allow that.
