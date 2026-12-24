@@ -30,6 +30,18 @@ public sealed class WalkingSceneTests
         Assert.Equal(1.2f, watch.Scene.Pack.Single(creature => creature.Flies is not null).Feet.Y, .1);
     });
 
+    [Fact]
+    public void The_door_does_not_shut_on_the_player() => Play(pushed: false, watch =>
+    {
+        watch.Scene.Take();
+        watch.Run(1, new(0, 0, Hall.Leaf.Max.Z + .2f));
+        watch.Scene.Take();
+        Assert.False(watch.Scene.DoorShut);
+        watch.Run(1, InTheRoom);
+        watch.Scene.Take();
+        Assert.True(watch.Scene.DoorShut);
+    });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

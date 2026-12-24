@@ -30,7 +30,7 @@ internal sealed class WalkingScene : IScene
     private readonly Pursuit pursuit;
     private readonly IMover mover;
     private readonly CharacterObstacle[] leaf = new CharacterObstacle[1];
-    private Vector3 origin;
+    private Vector3 origin, player;
     private ulong step;
 
     internal WalkingScene(IEngineContext engine, bool pushed)
@@ -85,6 +85,7 @@ internal sealed class WalkingScene : IScene
     public void Step(float seconds, Vector3 playerFeet)
     {
         step++;
+        player = playerFeet;
         grid.Update();
         foreach (Creature creature in pack)
         {
@@ -109,7 +110,7 @@ internal sealed class WalkingScene : IScene
     /// <summary>E works the door, unless someone stands in the doorway.</summary>
     public void Take()
     {
-        if (door.Shut || !Array.Exists(pack, InDoorway)) door.Shut = !door.Shut;
+        if (door.Shut || !InDoorway(player, PlayerBody.Radius) && !Array.Exists(pack, creature => InDoorway(creature.Feet, creature.Body.Radius))) door.Shut = !door.Shut;
     }
 
     /// <summary>F floods the corridor, or drains it.</summary>
@@ -122,6 +123,7 @@ internal sealed class WalkingScene : IScene
     internal void MoveOrigin(Vector3 by)
     {
         origin += by;
+        player += by;
         world.MoveOrigin(by);
         door.MoveOrigin(by);
         flood.MoveOrigin(by);
@@ -140,8 +142,8 @@ internal sealed class WalkingScene : IScene
     public void Publish()
     {
         Vector3 size = door.Leaf.Max - door.Leaf.Min, middle = (door.Leaf.Min + door.Leaf.Max) / 2;
-        // Open, it stands swung against the den's wall.
-        world.Draw(1, door.Shut ? new Box(middle, size, Leaf) : new Box(middle + new Vector3(-size.X, 0, -size.X / 2), size, Leaf), door.Shut ? 0 : MathF.PI / 2);
+        // Open, it lies back against the den's wall.
+        world.Draw(1, new Box(door.Shut ? middle : middle + new Vector3(-size.X, 0, -.26f), size, Leaf));
         if (flood.Risen) world.Draw(2, new Box((flood.Min + flood.Max) / 2 - Vector3.UnitY * .2f, flood.Max - flood.Min - Vector3.UnitY * .4f, Water));
         foreach (Creature creature in pack)
         {
@@ -167,11 +169,8 @@ internal sealed class WalkingScene : IScene
 
     public void Dispose() => world.Dispose();
 
-    private bool InDoorway(Creature creature)
-    {
-        float reach = creature.Body.Radius;
-        return creature.Feet.X > door.Leaf.Min.X - reach && creature.Feet.X < door.Leaf.Max.X + reach && creature.Feet.Z > door.Leaf.Min.Z - reach && creature.Feet.Z < door.Leaf.Max.Z + reach;
-    }
+    private bool InDoorway(Vector3 feet, float radius) =>
+        feet.X > door.Leaf.Min.X - radius && feet.X < door.Leaf.Max.X + radius && feet.Z > door.Leaf.Min.Z - radius && feet.Z < door.Leaf.Max.Z + radius;
 
     /// <summary>The pack as walkers, as they stand when asked.</summary>
     private sealed class Bodies(Creature[] pack) : IReadOnlyList<Walker>
