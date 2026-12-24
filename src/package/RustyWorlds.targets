@@ -1,0 +1,41 @@
+<Project>
+  <!-- Worlds' TypeScript joins the game's own UI source, so the game compiles both together. -->
+  <PropertyGroup>
+    <RustyWorldsUi Condition="'$(RustyWorldsUi)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../ui'))</RustyWorldsUi>
+  </PropertyGroup>
+
+  <!-- Runs before every UI build, and by itself for a UI test: dotnet msbuild <game project> -t:CopyRustyWorldsUi
+       It compares contents, not file times: a released file is older than the local one it replaces, and the Engine
+       recompiles a UI only for newer files. Removing the compiled entry makes it compile again. -->
+  <Target Name="CopyRustyWorldsUi" BeforeTargets="BuildRustyEngineProductUi" Condition="'$(RustyEngineProductUiBuildCommand)' != ''">
+    <PropertyGroup>
+      <_WorldsUiCopy>$([System.IO.Path]::GetFullPath('$(RustyEngineProductUiSourceRoot)/worlds', '$(MSBuildProjectDirectory)'))</_WorldsUiCopy>
+    </PropertyGroup>
+    <ItemGroup>
+      <_WorldsUiSource Include="$(RustyWorldsUi)/**/*.ts" />
+      <_WorldsUiWanted Include="@(_WorldsUiSource->'$(_WorldsUiCopy)/%(RecursiveDir)%(Filename)%(Extension)')" />
+      <_WorldsUiPresent Include="@(_WorldsUiWanted)" Condition="Exists('%(FullPath)')" />
+      <_WorldsUiLeftOver Include="$(_WorldsUiCopy)/**/*" Exclude="@(_WorldsUiWanted)" />
+    </ItemGroup>
+    <Error Condition="'@(_WorldsUiSource)' == ''" Text="No Rusty Worlds TypeScript in $(RustyWorldsUi)." />
+    <GetFileHash Files="@(_WorldsUiSource)">
+      <Output TaskParameter="Items" ItemName="_WorldsUiSourceHash" />
+    </GetFileHash>
+    <GetFileHash Files="@(_WorldsUiPresent)" Condition="'@(_WorldsUiPresent)' != ''">
+      <Output TaskParameter="Items" ItemName="_WorldsUiPresentHash" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_WorldsUiChanged Condition="'@(_WorldsUiLeftOver)' != '' or '@(_WorldsUiSourceHash->'%(FileHash)')' != '@(_WorldsUiPresentHash->'%(FileHash)')'">true</_WorldsUiChanged>
+    </PropertyGroup>
+    <Delete Files="@(_WorldsUiLeftOver)" />
+    <Copy SourceFiles="@(_WorldsUiSource)" DestinationFiles="@(_WorldsUiWanted)" Condition="'$(_WorldsUiChanged)' == 'true'" />
+    <Delete Files="$(RustyEngineProductUiRoot)/$(RustyEngineProductUiEntry)" Condition="'$(_WorldsUiChanged)' == 'true'" />
+  </Target>
+
+  <!-- With local source, `rusty dev` watches Worlds as it watches the game, whether or not the game lists its own paths. -->
+  <Target Name="WatchRustyWorldsSource" BeforeTargets="StageRustyEngineProductAssets" Condition="'$(WorldsSource)' != ''">
+    <PropertyGroup>
+      <RustyEngineWatchPaths>$(RustyEngineWatchPaths);$([System.IO.Path]::GetFullPath('$(WorldsSource)/src'))</RustyEngineWatchPaths>
+    </PropertyGroup>
+  </Target>
+</Project>

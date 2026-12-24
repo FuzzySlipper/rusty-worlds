@@ -1,0 +1,11 @@
+{
+  "name": "rusty-worlds-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "tsc -p src/ui && node --test tests/ui/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

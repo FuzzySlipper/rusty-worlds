@@ -2,3 +2,10 @@ bin/
 obj/
 node_modules/
 local/
+
+# Development sessions of `rusty dev`: logs, records and saves.
+.runtime/
+
+# Copied into the UI source by each UI build: the package's TypeScript and the Engine's declarations.
+crossroads/ui/worlds/
+crossroads/ui/engine-types/

@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The one package games use: both assemblies, the TypeScript and the target that copies it into a game's UI source. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>RustyWorlds</PackageId>
+    <Description>Shared systems for first-person sandbox RPGs on Rusty Engine.</Description>
+    <Authors>FuzzySlipper</Authors>
+    <RepositoryUrl>https://github.com/FuzzySlipper/rusty-worlds</RepositoryUrl>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddWorldsFiles</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RustyWorlds.Presentation/RustyWorlds.Presentation.csproj" PrivateAssets="all" />
+    <!-- Exactly one Engine version: a library built against another starts and then fails with a missing method. -->
+    <PackageReference Include="Rusty.Engine" Version="[$(RustyEnginePackageVersion)]" />
+    <None Include="RustyWorlds.targets" Pack="true" PackagePath="buildTransitive/RustyWorlds.targets" />
+    <None Include="../ui/**/*.ts" Pack="true" PackagePath="ui/" />
+  </ItemGroup>
+
+  <Target Name="AddWorldsFiles">
+    <!-- What a game's restore compares with its own Engine pin (crossroads/RustyWorlds.props). -->
+    <WriteLinesToFile File="$(IntermediateOutputPath)engine-version.txt" Lines="$(RustyEnginePackageVersion)" Overwrite="true" />
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(OutputPath)RustyWorlds.dll;$(OutputPath)RustyWorlds.xml;$(OutputPath)RustyWorlds.Presentation.dll;$(OutputPath)RustyWorlds.Presentation.xml"
+                              PackagePath="lib/$(TargetFramework)" />
+      <TfmSpecificPackageFile Include="$(IntermediateOutputPath)engine-version.txt" PackagePath="engine-version.txt" />
+    </ItemGroup>
+  </Target>
+
+  <!-- NuGet never looks again at a version it already has, so different contents under a released number would be used by
+       some machines and not by others, without a word. -->
+  <Target Name="CheckPackageVersion" BeforeTargets="GenerateNuspec">
+    <Error Condition="'$(WorldsRelease)' != 'true' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(PackageVersion)', '^0\.1\.0-(local|check)\.'))"
+           Text="Not packing RustyWorlds as $(PackageVersion): only the release workflow makes numbered versions. Run scripts/pack.sh, which gives a local package a name of its own." />
+    <Error Condition="'$(WorldsRelease)' == 'true' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(PackageVersion)', '^0\.1\.[1-9][0-9]*-dev$'))"
+           Text="Not releasing RustyWorlds as $(PackageVersion): a release is named 0.1.N-dev." />
+  </Target>
+</Project>
