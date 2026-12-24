@@ -127,7 +127,7 @@ public sealed class NightTests
     {
         play.Step();
         VillageSave save = play.Village.Save();
-        play.Load(save with { Hours = save.Hours with { Fed = new Level(.01, play.Village.Hours.Now) } });
+        play.Load(save with { People = save.People with { Hours = save.People.Hours with { Fed = new Level(.01, play.Village.Hours.Now) } } });
         play.Village.Harm.Hurt(play.Village.Player, Blow.Everything("teeth", play.Village.Of("wolf-1")));
         Assert.Null(play.Village.HoursDown(play.Village.Player));
         double at = play.Village.Hours.Now;

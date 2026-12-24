@@ -84,6 +84,8 @@ public sealed class Every(string name, double period, Action<double> happens, do
 /// <summary>
 /// A change in conditions, at which nothing happens by itself: dawn, the weather turning. No stretch of time runs across one,
 /// so everything steady can count on the light and the weather being the same all through what it is told of.
+/// <para>It goes by the time given and nothing else, such as whether the player has been told. Something saved earlier than the
+/// rest still has to come past it.</para>
 /// </summary>
 /// <param name="name">The game's word for it.</param>
 /// <param name="after">The next change later than the time given, or null when there is none.</param>

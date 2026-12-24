@@ -15,15 +15,16 @@ namespace Crossroads.Village;
 internal sealed record Changes(double? Health = null, Held? Pack = null, string? Side = null);
 
 /// <summary>
-/// Everything a save has of the village, as plain values. Its people and its time may be written down at different moments,
-/// and each part says how far it had got. Only what one deed changes in both has to be in both or in neither: an apple eaten,
-/// a room paid for, a wolf that comes.
+/// Everything a save has of the village, as plain values, in two parts that may be written down at different moments.
+/// <para>Whatever changes one another is in one part, because no part can catch up with what it doesn't know. How fast a wound
+/// heals goes by poison, sleep, hunger and cold; an apple eaten is out of the pack; the hour sends the wolf and fills the
+/// stall. So the people and their hours are one part. The wet ground goes by the rain and the light alone, and nothing goes
+/// by it.</para>
 /// </summary>
-internal sealed record VillageSave(PeopleSave People, HoursSave Hours, long Happened, IReadOnlyList<Happening> Happenings);
+internal sealed record VillageSave(PeopleSave People, GroundSave Ground);
 
-/// <summary>Everyone, and who holds which post, as they were at this time.</summary>
-/// <param name="Mended">How much of what time mends (<see cref="Hours.Mended"/>) the player had been given.</param>
-internal sealed record PeopleSave(double At, LedgerState<Changes, string> Ledger, IReadOnlyList<PostEntry> Posts, double Mended);
+/// <summary>Everyone, who holds which post, their hours, and what has happened, all at the time of the clock.</summary>
+internal sealed record PeopleSave(LedgerState<Changes, string> Ledger, IReadOnlyList<PostEntry> Posts, HoursSave Hours, long Happened, IReadOnlyList<Happening> Happenings);
 
 /// <summary>The part that says what someone is, by the village's word, and which of them.</summary>
 internal sealed record Trade(string Kind, string Who);
@@ -77,7 +78,6 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     // that is mending someone now.
     private (double At, ActorId Who)? nextUp;
     private bool upChanged = true, mending;
-    private double mended;
     private bool review = true;
     private ActorId driven;
 
@@ -100,10 +100,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Store.Register(EngineComponentTypes.Transform);
         Ledger = new Ledger<Changes, string>(this);
         if (saved is not null) Ledger.Restore(saved.People.Ledger);
-        Roster = new Roster(Store, Ledger, this, saved?.People.At ?? hour * 3600);
-        Hours = new Hours(this, Roster.Now, saved?.Hours, Roster.Now);
-        mended = saved?.People.Mended ?? 0;
-        if (saved is not null) happenings.Restore(saved.Happened, saved.Happenings);
+        Roster = new Roster(Store, Ledger, this, saved?.People.Hours.Clock.Now ?? hour * 3600);
+        Hours = new Hours(this, Roster.Now, saved?.People.Hours, saved?.Ground);
+        if (saved is not null) happenings.Restore(saved.People.Happened, saved.People.Happenings);
         Harm = new Harm(Ledger, Roster, this);
         Sides = new Sides(Ledger, Roster, Between);
         Minds = new Minds(Ledger, Roster, this);
@@ -206,7 +205,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         return packs.Read(visit.Actor.Get<Container>());
     }
 
-    internal VillageSave Save() => new(new PeopleSave(Roster.Now, Ledger.Read(), Posts.Read(), mended), Hours.Save(), happenings.Count, [.. happenings.Last]);
+    internal VillageSave Save() => new(new PeopleSave(Ledger.Read(), Posts.Read(), Hours.Save(), happenings.Count, [.. happenings.Last]), Hours.SaveGround());
 
     /// <summary>Writes down that something has happened now. A sound is what is heard of it, where it happened to someone.</summary>
     internal void Tell(string what, string said, ActorId? who = null, string? by = null, string? why = null, string? sound = null) =>
@@ -260,7 +259,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             return;
         }
         foreach (ActorId who in Roster.Awake)
-            if (Roster.TryGet(who, out Actor? actor)) Mend(who, actor, stretch.Length, stretch.To);
+            if (Roster.TryGet(who, out Actor? actor)) Mend(who, actor, stretch.Length);
         Roster.Lived(stretch.To);
     }
 
@@ -284,25 +283,22 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             {
                 (upChanged, nextUp) = (false, null);
                 foreach (ActorId who in Roster.Here)
-                    if (who != Player && UpAt(who) is double at && !(at >= nextUp?.At)) nextUp = (at, who);
+                    if (who != Player && UpAt(who, 1) is double at && !(at >= nextUp?.At)) nextUp = (at, who);
             }
             // How fast the player mends changes with what they do, so that is asked each time.
-            double? own = UpAt(Player);
+            double? own = Ledger.FateOf(Player) == Fate.Down ? UpAt(Player, Hours.Mending) : null;
             return nextUp is (double first, _) && !(own <= first) ? first : own;
         }
     }
 
     /// <summary>In how many hours someone who lies here can get up, as things are now. Null when they aren't down, or never will.</summary>
-    internal double? HoursDown(ActorId who) => UpAt(who) is double at ? Math.Max(0, at - Hours.Now) / 3600 : null;
+    internal double? HoursDown(ActorId who) => UpAt(who, who == Player ? Hours.Mending : 1) is double at ? Math.Max(0, at - Roster.Now) / 3600 : null;
 
-    private double? UpAt(ActorId who)
+    private double? UpAt(ActorId who, double mending)
     {
-        if (Ledger.FateOf(who) != Fate.Down || !Roster.TryGet(who, out Actor? actor)) return null;
+        if (Ledger.FateOf(who) != Fate.Down || mending <= 0 || !Roster.TryGet(who, out Actor? actor)) return null;
         Track health = actor.Get<StatsComponent>().GetTrack(ruleset.Health);
-        if (ruleset.Lacks(health) is not double lacks) return null;
-        double needs = lacks / ruleset.Mends(health, 1);
-        if (who != Player) return Roster.Now + needs;
-        return Hours.Mending is > 0 and double mending ? Hours.Now + Math.Max(0, needs - (Hours.Mended.At(Hours.Now) - mended)) / mending : null;
+        return ruleset.Lacks(health) is double lacks ? Roster.Now + lacks / ruleset.Mends(health, mending) : null;
     }
 
     /// <summary>Time has given someone enough to get up by themselves.</summary>
@@ -568,17 +564,11 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     }
 
     /// <summary>Time mends someone. If they are here and it gives them enough to get up, that is a moment of its own.</summary>
-    private void Mend(ActorId who, Actor actor, double elapsed, double now)
+    private void Mend(ActorId who, Actor actor, double elapsed)
     {
-        if (who == Player)
-        {
-            // What they are given is what the hours have counted for them, and not what the time alone would come to.
-            double all = Hours.Mended.At(now);
-            (elapsed, mended) = (Math.Max(0, all - mended), Math.Max(mended, all));
-        }
         if (Ledger.FateOf(who) is Fate.Dead or Fate.Removed || !actor.TryGet(out StatsComponent? numbers)) return;
         Track health = numbers.GetTrack(ruleset.Health);
-        if (health.Current >= health.MaximumValue || ruleset.Mends(health, elapsed) is not (double given and > 0)) return;
+        if (health.Current >= health.MaximumValue || ruleset.Mends(health, elapsed * (who == Player ? Hours.Mending : 1)) is not (double given and > 0)) return;
         mending = Roster.PresenceOf(who) != Presence.Away;
         Harm.Heal(who, given, "time");
         mending = false;
@@ -680,7 +670,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         return null;
     }
 
-    public void CatchUp(ActorId who, Actor actor, in Lapse lapse) => Mend(who, actor, lapse.Elapsed, Roster.Now);
+    public void CatchUp(ActorId who, Actor actor, in Lapse lapse) => Mend(who, actor, lapse.Elapsed);
     public void Came(ActorId who, Actor actor) => upChanged = true;
     public void Going(ActorId who, Actor actor, Parting parting) => upChanged = true;
 

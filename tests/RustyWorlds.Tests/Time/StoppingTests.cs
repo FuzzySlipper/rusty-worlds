@@ -171,29 +171,61 @@ public sealed class StoppingTests
     }
 
     /// <summary>
-    /// Whatever happens in the middle of a step reads the seconds played up to then, as it reads the time. So a cooldown that
-    /// is asked about or begun there doesn't depend on how long a step is.
+    /// While something happens, both clocks read the moment at which it happens: in play, while time passes at once, and while
+    /// whatever was saved apart catches up. So no deadline and no cooldown that begins there goes by how the time was cut.
     /// </summary>
     [Theory]
-    [InlineData(8.0)]
-    [InlineData(3.0, 1.0, 4.0)]
-    [InlineData(1.0, 1.5, 1.0, 4.5)]
-    public void What_happens_in_a_step_of_play_reads_the_seconds_played_so_far(params double[] steps)
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void While_something_happens_both_clocks_read_its_moment(bool asleep, bool loaded, bool cut)
     {
-        List<(string What, double Now, double Played)> read = [];
-        Camp camp = new() { VisitorAt = 23.5 };
-        camp.OnVisit = _ => Note("a visitor");
-        camp.Looks = _ =>
+        const double pace = .5, before = 100;
+        List<(string What, double At, double Now, double Played)> read = [];
+        double? visitor = 23.5;
+        Clock clock = null!;
+        clock = new Clock(new Quiet(),
+        [
+            new Due("visitor", () => visitor, at =>
+            {
+                visitor = null;
+                Note("visitor", at);
+            }),
+            new Every("hour", 1, at => Note("hour", at)),
+            new Turns("rain", time => time < 24.25 ? 24.25 : null),
+            new Steady("wounds", _ => { }) { From = loaded ? 24.5 : double.NaN },
+            new LooksAgain("errand", at =>
+            {
+                Note("look", at);
+                return false;
+            }),
+            new AtTheEnd("morning", sleep => Note("morning", sleep.Began + sleep.Length!.Value)),
+        ], new ClockState(22, before)) { Pace = pace };
+        double began = clock.Now, last = began;
+        Assert.Equal(loaded ? 24.5 : 22, began);
+        if (asleep) clock.Begin("sleep", 4);
+        // Four hours of it, which are eight seconds of play.
+        foreach (double part in cut ? (double[])[3, .25, 4.75] : [8])
         {
-            Note("a look");
-            return false;
-        };
-        camp.Clock.Pace = .5;
-        foreach (double seconds in steps) camp.Clock.Step(seconds);
-        Assert.Equal([("a look", 23, 2), ("a visitor", 23.5, 3), ("a look", 23.5, 3), ("a look", 24, 4)], read.Where(one => one.Now <= 24));
-        Assert.Equal(steps.Sum(), camp.Clock.Played);
+            if (asleep) clock.Pass(part * pace);
+            else clock.Step(part);
+            Assert.True(clock.Now >= last, "Between two calls the time went back.");
+            last = clock.Now;
+        }
 
-        void Note(string what) => read.Add((what, camp.Clock.Now, camp.Clock.Played));
+        Assert.Equal((began + 4, asleep ? before : before + 8), (clock.Now, clock.Played));
+        Assert.Contains(read, one => one is { What: "visitor", At: 23.5 });
+        Assert.Contains(read, one => one is { What: "look", At: 24.25 });
+        Assert.Equal(loaded ? 6 : 4, read.Count(one => one.What == "hour"));
+        Assert.Equal(asleep ? 1 : 0, read.Count(one => one.What == "morning"));
+        Assert.All(read, one => Assert.Equal((one.At, asleep ? before : before + Math.Max(0, one.At - began) / pace), (one.Now, one.Played)));
+
+        void Note(string what, double at) => read.Add((what, at, clock.Now, clock.Played));
     }
 
     /// <summary>It is told of a stretch wherever time was cut, so whatever it said would happen at another time each night.</summary>
