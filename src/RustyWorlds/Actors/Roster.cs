@@ -307,6 +307,100 @@ public sealed class Roster
         rules.Removed(who, reason);
     }
 
+    /// <summary>
+    /// Sets several down at once, each at a spot that somebody has found room at, wherever they are now: whole, and with
+    /// everything they were doing. Whoever is away comes. It is said between two steps, and none of it can be refused.
+    /// </summary>
+    internal void SetDown(IReadOnlyList<(ActorId Who, Spot At)> there)
+    {
+        // What was bound to them is told while all of them still stand where they stood.
+        foreach ((ActorId who, Spot at) in there)
+            if (here.TryGetValue(who, out Stay? stay) && Elsewhere(stay, at)) Ties.Tell(who, stay.Actor, Loosening.Moved);
+        foreach ((ActorId who, Spot at) in there)
+        {
+            Line line = ledger.Line(who);
+            Cancel(line.Id);
+            if (!here.TryGetValue(line.Id, out Stay? stay))
+            {
+                stay = Open(line);
+                stay.Visits++;
+                WorkOut(stay);
+                if (line.Over)
+                {
+                    End(stay);
+                    continue;
+                }
+            }
+            line.StoodSince = null;
+            if (line.Where?.Kind != WhereKind.Company) line.Where = Whereabouts.At(at);
+            if (stay.Presence == Presence.Away)
+            {
+                ComeIn(stay, at);
+                continue;
+            }
+            (stay.Said, stay.Leaves) = (false, false);
+            Stand(stay, at);
+            Crossed(stay);
+        }
+    }
+
+    /// <summary>
+    /// Everyone here whose spot this is so of leaves at once, and not at the next step. It is said between two steps.
+    /// </summary>
+    internal void LeaveNow(Func<Spot, bool> where)
+    {
+        foreach (Stay stay in here.Values.ToArray())
+            if (!stay.Gone && where(SpotOf(stay))) Depart(stay, Parting.Left);
+    }
+
+    /// <summary>Someone in company who has nowhere to stand leaves at once, still in it. False for anyone who isn't in company, who stays.</summary>
+    internal bool LeaveOut(ActorId who)
+    {
+        if (ledger.Line(who).Where?.Kind != WhereKind.Company) return false;
+        Cancel(who);
+        if (here.TryGetValue(who, out Stay? stay)) Depart(stay, Parting.Left);
+        return true;
+    }
+
+    /// <summary>
+    /// Has someone who keeps company, and had no room by whomever they go with, try again at the next step. False once there is no
+    /// more need to: they are with them, or keep nobody company any more.
+    /// </summary>
+    internal bool GoAfter(ActorId who)
+    {
+        if (!ledger.Knows(who) || ledger.Line(who) is not { Over: false, Where: { Kind: WhereKind.Company, With: ActorId leader } } line) return false;
+        if (here.TryGetValue(who, out Stay? stay))
+        {
+            if (!here.TryGetValue(leader, out Stay? led) || SameGround(stay.Place, led.Place)) return false;
+            See(stay);
+        }
+        // Whomever they go with may have had no room either, and then it is that one's turn first.
+        else if (Expected(leader) is Spot by) Ask(line, by);
+        return true;
+    }
+
+    /// <summary>Everyone alive who keeps company with someone, and whoever keeps company with those, here or away.</summary>
+    internal void CompanyOf(ActorId leader, List<ActorId> into)
+    {
+        int from = into.Count;
+        foreach (Line line in ledger.Lines)
+            if (line is { Over: false, Fate: Fate.Alive or Fate.Down } && line.Where?.With == leader) into.Add(line.Id);
+        for (int i = from, to = into.Count; i < to; i++) CompanyOf(into[i], into);
+    }
+
+    /// <summary>The room someone's body takes now, wherever they are.</summary>
+    internal BodySize SizeOf(ActorId who)
+    {
+        if (here.TryGetValue(who, out Stay? stay)) return SizeOf(stay);
+        using Visit visit = Visit(who);
+        return BodyOf(visit.Actor)?.Size ?? default;
+    }
+
+    /// <summary>Whether being set down at a spot takes someone away from where they stand. Whoever isn't here stands nowhere.</summary>
+    internal bool IsElsewhere(ActorId who, in Spot spot) => !here.TryGetValue(who, out Stay? stay) || Elsewhere(stay, spot);
+
+    internal bool IsReady(in Spot spot) => rules.GroundAt(spot) == Ground.Ready;
+
     /// <summary>Gives someone here another body, with their feet where they were.</summary>
     public void Reshape(ActorId who, Body body)
     {
@@ -673,15 +767,22 @@ public sealed class Roster
             rules.NoRoom(line.Id);
             return true;
         }
+        ComeIn(stay, stand.Value);
+        return true;
+    }
+
+    /// <summary>Someone who was opened is here from now on, and stands at this spot.</summary>
+    private void ComeIn(Stay stay, in Spot spot)
+    {
+        Line line = stay.Line;
         stay.Visits--;
         visited.Remove(line.Id);
         here.Add(line.Id, stay);
         line.Came = true;
         stay.Presence = line.Fate == Fate.Dead ? Presence.Asleep : Presence.Awake;
-        Stand(stay, stand.Value);
+        Stand(stay, spot);
         if (stay.Presence == Presence.Awake) awake.Add(line.Id);
         rules.Came(line.Id, stay.Actor);
-        return true;
     }
 
     private void SetWhereBy(Stay stay)

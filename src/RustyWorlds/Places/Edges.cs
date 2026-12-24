@@ -5,14 +5,15 @@ namespace RustyWorlds.Places;
 /// <summary>Someone has left a place or come into one.</summary>
 /// <param name="Who">Who it is.</param>
 /// <param name="Place">The place they have left, or come into.</param>
-/// <param name="From">The innermost place they were in.</param>
+/// <param name="From">The innermost place they were in, or none for someone who wasn't here before, such as the player of a loaded game.</param>
 /// <param name="To">The innermost place they are in now.</param>
-public readonly record struct Edge(ActorId Who, Place Place, Place From, Place To);
+public readonly record struct Edge(ActorId Who, Place Place, Place? From, Place To);
 
 /// <summary>
 /// One line in a game's list of what is told when someone leaves a place or comes into one. The game writes the list once, in
 /// one place, and its order is the order in which they are told. Nobody who sends someone anywhere has to remember any of it.
-/// <para>Everyone's comings and goings are told. A line that is only about the player looks at who it is.</para>
+/// <para>Everyone's comings and goings are told, whether they walked over (<see cref="Edges"/>) or went another way
+/// (<see cref="Crossings"/>). A line that is only about the player looks at who it is.</para>
 /// <para>A line that throws stops the list there, and whoever had the game step on is given what it threw.</para>
 /// </summary>
 public abstract class AtAnEdge
@@ -78,11 +79,12 @@ public sealed class Edges(Atlas atlas, Roster roster, params IReadOnlyList<AtAnE
         Tell(who, from, to);
     }
 
-    private void Tell(ActorId who, Place from, Place to)
+    /// <summary>Tells the list that someone who was in the one place is in the other now, or has only come if they were nowhere.</summary>
+    internal void Tell(ActorId who, Place? from, Place to)
     {
         Place? both = from;
         while (both is not null && !Around(both, to)) both = both.Around;
-        for (Place left = from; left != both; left = left.Around!)
+        for (Place? left = from; left is not null && left != both; left = left.Around)
             foreach (AtAnEdge line in told)
                 if (line is Leaves) line.Tell(new Edge(who, left, from, to));
         for (int depth = both is null ? 0 : both.Depth + 1; depth <= to.Depth; depth++)

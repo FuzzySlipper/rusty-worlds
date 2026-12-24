@@ -135,10 +135,29 @@ public sealed class WalkGround(Barriers barriers)
     }
 
     /// <summary>The height of the scene's floor under a point, looked for from <paramref name="above"/> over it to <paramref name="below"/> under it.</summary>
-    public float? FloorUnder(Vector3 point, float above, float below)
+    public float? FloorUnder(Vector3 point, float above, float below) => FloorUnder(point, above, below, out _);
+
+    /// <param name="point">Under which to look.</param>
+    /// <param name="above">How far over it to begin.</param>
+    /// <param name="below">How far under it to look.</param>
+    /// <param name="level">How level the floor is: 1 on the level, and the cosine of its slope elsewhere.</param>
+    /// <inheritdoc cref="FloorUnder(Vector3, float, float)"/>
+    public float? FloorUnder(Vector3 point, float above, float below, out float level)
     {
         SpatialHit floor = Cast(point + Vector3.UnitY * above, -Vector3.UnitY, above + below);
+        level = floor.Normal.Y;
         return floor.Present && !floor.StartSolid ? floor.Point.Y : null;
+    }
+
+    /// <summary>
+    /// Whether a body standing at a point is clear of everything solid, shut doors among it, from its shins to the top of its head.
+    /// What is lower than that is a step or a slope to it.
+    /// </summary>
+    public bool Fits(BodySize body, Vector3 floor)
+    {
+        float radius = body.WalksIn ?? body.Radius, lift = Math.Clamp(body.Height - 2 * radius, Touching, ProbeInset);
+        float half = MathF.Max(0, (body.Height - lift) / 2 - radius);
+        return !spatial.OverlapCapsule(new SpatialCapsuleQueryRequest(session, floor + Vector3.UnitY * (lift + radius + half), half, radius, Vector3.Zero, 0d, Anything, doors?.Colliders ?? default, default)).Present;
     }
 
     /// <summary>How much room there is over a floor, up to a height.</summary>

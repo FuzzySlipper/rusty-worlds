@@ -122,6 +122,15 @@ public sealed class Grounds(Atlas atlas, IWorldOriginService origins)
         (beginning.X, beginning.Y, beginning.Z) = (receipt.OriginAfterCellX, receipt.OriginAfterCellY, receipt.OriginAfterCellZ);
     }
 
+    /// <summary>Whether a spot is on this stretch of ground, and on no other that is loaded.</summary>
+    internal bool OnlyOn(Stretch stretch, in Spot spot)
+    {
+        if (atlas.GroundOf(spot.Place, out Vector3 lies) != stretch.Ground || !stretch.Covers(spot.Feet, lies)) return false;
+        foreach (Stretch other in loaded[stretch.Ground].Stretches)
+            if (other != stretch && other.Covers(spot.Feet, lies)) return false;
+        return true;
+    }
+
     internal void LetGo(Stretch stretch)
     {
         if (!loaded.TryGetValue(stretch.Ground, out Lying? lying) || !lying.Stretches.Remove(stretch) || lying.Stretches.Count > 0) return;

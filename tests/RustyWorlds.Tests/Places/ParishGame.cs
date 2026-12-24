@@ -17,10 +17,12 @@ internal sealed class ParishGame
     internal ParishGame(Atlas atlas, Func<string, IMind?>? minds = null, params AtAnEdge[] told) : this(atlas, null, minds, told) { }
 
     /// <param name="loaded">What is loaded, if that comes and goes. Without it all of it is always there.</param>
-    internal ParishGame(Atlas atlas, Grounds? loaded, Func<string, IMind?>? minds = null, params AtAnEdge[] told)
+    internal ParishGame(Atlas atlas, Grounds? loaded, Func<string, IMind?>? minds = null, params AtAnEdge[] told) : this(new Hamlet { Atlas = atlas, Loaded = loaded, MindOf = minds ?? (_ => null) }, told) { }
+
+    internal ParishGame(Hamlet game, params AtAnEdge[] told)
     {
-        Game = new Hamlet { Atlas = atlas, Loaded = loaded, MindOf = minds ?? (_ => null) };
-        Edges = new Edges(atlas, Game.Roster, told);
+        (Game, now) = (game, game.Roster.Now);
+        Edges = new Edges(game.Atlas!, game.Roster, told);
     }
 
     internal Hamlet Game { get; }

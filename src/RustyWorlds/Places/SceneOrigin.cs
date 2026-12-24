@@ -72,14 +72,28 @@ public sealed class SceneOrigin(Grounds grounds, SpatialSession session, Roster 
     private OriginMove Prepare(long x, long y, long z) =>
         new(this, grounds.Origins.Prepare(new WorldOriginPrepareRequest(session, x, y, z, ReadOnlyMemory<WorldOriginEntityRow>.Empty)));
 
-    internal void Commit(WorldOriginPrepared prepared)
+    /// <summary>Has the Engine move the origin, which it may still refuse. Then nothing has changed.</summary>
+    internal WorldOriginCommitReceipt Move(WorldOriginPrepared prepared)
     {
         roster.NoteWhereAllStand(place => grounds.LiesIn(place, session));
-        WorldOriginCommitReceipt receipt = grounds.Origins.Commit(new WorldOriginCommitRequest(prepared));
+        return grounds.Origins.Commit(new WorldOriginCommitRequest(prepared));
+    }
+
+    /// <summary>The Engine has moved the origin, and everything else goes with it.</summary>
+    internal void Moved(in WorldOriginCommitReceipt receipt)
+    {
         grounds.Moved(session, receipt);
         roster.StandAgain(receipt.LocalDelta);
         roster.OriginMoved();
         foreach (AlsoMoves line in also) line.Move(receipt);
+    }
+
+    /// <summary>Whether a spot is in this session, and further than this from its origin across the floor or in height.</summary>
+    internal bool IsFarFrom(in Spot spot, float within)
+    {
+        if (!grounds.LiesIn(spot.Place, session)) return false;
+        Vector3 off = Vector3.Abs(grounds.InScene(spot));
+        return off.X > within || off.Y > within || off.Z > within;
     }
 }
 
@@ -92,11 +106,14 @@ public sealed class OriginMove : IDisposable
     internal OriginMove(SceneOrigin origin, WorldOriginPrepared prepared) => (this.origin, this.prepared) = (origin, prepared);
 
     /// <summary>Moves the origin and everything with it.</summary>
-    public void Commit()
+    public void Commit() => origin.Moved(Take());
+
+    /// <summary>Only the Engine's part of it, which is all that can be refused. <see cref="SceneOrigin.Moved"/> is the rest.</summary>
+    internal WorldOriginCommitReceipt Take()
     {
         using WorldOriginPrepared ready = prepared ?? throw new ObjectDisposedException(nameof(OriginMove));
         prepared = null;
-        origin.Commit(ready);
+        return origin.Move(ready);
     }
 
     public void Dispose()

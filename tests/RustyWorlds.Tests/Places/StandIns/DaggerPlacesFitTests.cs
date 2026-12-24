@@ -1,6 +1,7 @@
 using System.Numerics;
 using RustyWorlds.Actors;
 using RustyWorlds.Places;
+using RustyWorlds.Tests.Actors;
 using RustyWorlds.Tests.Walking;
 
 namespace RustyWorlds.Tests.Places.StandIns;
@@ -11,7 +12,7 @@ namespace RustyWorlds.Tests.Places.StandIns;
 /// </summary>
 public sealed class DaggerPlacesFitTests
 {
-    private const string Land = "the Bay", Town = "Daggerfall", Tavern = "Daggerfall/The Rusty Ogre", Dungeon = "Daggerfall/Castle Necromoghan", Ship = "the ship";
+    private const string Land = "the Bay", Town = "Daggerfall", Tavern = "Daggerfall/The Rusty Ogre", Dungeon = "Daggerfall/Castle Necromoghan", Ship = "the ship", Gaol = "Daggerfall/the gaol";
     private const double Cell = 819.2, Block = Cell / 8;
 
     /// <summary>The first cell to the east that belongs to the next region.</summary>
@@ -31,6 +32,7 @@ public sealed class DaggerPlacesFitTests
         town = streets.Lies;
         atlas.Apart(Tavern, streets, new(300, 0, 200)).Says(Roof, true).Says(Horses, false);
         atlas.Apart(Dungeon, atlas.At(new(Land, town + new Vector3(2000, 0, 100))), new(5, 0, 5)).Says(Roof, true).Says(Horses, false).Says(Dark, 1).Says(Law, "nobody");
+        atlas.Apart(Gaol, streets, new(340, 0, 210)).Says(Roof, true).Says(Horses, false);
         atlas.Apart(Ship, land, new(100, 0, 100)).Says(Law, "the captain").Says(Horses, false);
     }
 
@@ -140,6 +142,83 @@ public sealed class DaggerPlacesFitTests
             Stretch stretch = grounds.Load(atlas[Land], bed.Session);
             stretch.Around(around, 500);
             return stretch;
+        }
+    });
+
+    /// <summary>
+    /// Beaten in the dungeon you wake at a temple, and with your days served you stand before the gaol. A trip isn't saved, but the
+    /// game's own word that it is still to come is, and so it does come when that save is loaded. A spell that was under way
+    /// when you were beaten comes to nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("beaten", Dungeon, "Wayrest")]
+    [InlineData("released", Gaol, Town)]
+    public void Whoever_is_beaten_or_released_gets_there_from_a_save_made_on_the_way(string why, string from, string to)
+    {
+        TownAt(atlas[Land], "Wayrest", 998, 498, blocks: 8);
+        Spot there = new(from, new(2.2f, 0, 3.1f)), door = new(to, new(341.3f, .4f, 207.7f), .8f);
+        (LedgerState<Kept, string> Ledger, double Now, Owed? Owed) saved = default;
+        Bed.Run([], bed =>
+        {
+            using TripGame game = Errand.On(bed, atlas);
+            Errand errand = new(game);
+            Errand.Begin(bed, game, there);
+            game.Crossings.Ask(game.To(new Spot(Ship, default)));
+            errand.Update(3);
+            Assert.False(game.Crossings.HoldsWorld);
+            errand.Owed = new(why, door, HoldsWorld: true);
+            double now = game.Roster.Now;
+            errand.Update(30);
+            Assert.Equal((true, now, "a spell: Replaced"), (game.Crossings.HoldsWorld, game.Roster.Now, game.Told[^1]));
+            Assert.Equal(there, game.Roster.Where(game.Player)!.Value);
+            saved = (game.Game.Game.Ledger.Read(), game.Roster.Now, errand.Owed);
+        });
+        Bed.Run([], bed =>
+        {
+            using TripGame game = Errand.On(bed, atlas, saved.Ledger, saved.Now);
+            Errand errand = new(game, saved.Owed);
+            errand.Update(30);
+            Assert.Equal((Presence.Away, true, there), (game.Roster.PresenceOf(game.Player), game.Crossings.HoldsWorld, game.Roster.Where(game.Player)!.Value));
+            Errand.Build(bed, game, 10, door, floor: 0);
+            errand.Update();
+            Spot at = game.Roster.Where(game.Player)!.Value;
+            Assert.Equal(door with { Feet = door.Feet with { Y = at.Feet.Y } }, at);
+            Assert.InRange(at.Feet.Y, -1e-6f, 1e-6f);
+            errand.Update(30);
+            Assert.Equal((null, false, Presence.Awake), (errand.Owed, game.Crossings.HoldsWorld, game.Roster.PresenceOf(game.Player)));
+            Assert.Single(game.Makings);
+            Assert.Equal(["the origin moves", $"{game.Player} enters {Land}", $"{game.Player} enters {to}", "the old ground goes", $"{why}: Arrived"], game.Told.Where(line => !line.Contains(',')));
+        });
+    }
+
+    /// <summary>
+    /// The return spell goes to where you once stood, facing as you did, with whoever keeps you company. A mark on a deck is on the
+    /// deck wherever the ship lies by then.
+    /// </summary>
+    [Fact]
+    public void A_spell_brings_you_back_to_the_mark_wherever_the_ship_lies() => Bed.Run([], bed =>
+    {
+        Spot mark = new(Ship, new(3.37f, .02f, 4.9f), 2.1f), street = new(Town, new(300.4f, 0, 200.7f), -.4f);
+        using TripGame game = Errand.On(bed, atlas);
+        Errand errand = new(game);
+        Errand.Begin(bed, game, mark);
+        ActorId hireling = game.Hire("guard", new(1, 0, 0));
+        Go(street, 10);
+        Assert.Equal(street, game.Roster.Where(game.Player)!.Value);
+        atlas.Remove(atlas[Ship]);
+        atlas.Apart(Ship, atlas[Land], new((float)(300 * Cell), 0, 100));
+        Go(mark, 11);
+        Assert.Equal(mark, game.Roster.Where(game.Player)!.Value);
+        Assert.Equal((Ship, Presence.Awake), (game.Game.PlaceOf(hireling), game.Roster.PresenceOf(hireling)));
+        Assert.InRange(Vector3.Distance(game.Roster.Where(hireling)!.Value.Feet, mark.Feet), .6f, 1);
+        Assert.Equal(["a spell: Arrived", "a spell: Arrived"], game.Told.Where(line => line.StartsWith("a spell")));
+
+        void Go(Spot to, ulong floor)
+        {
+            Assert.Null(game.Crossings.Ask(game.To(to)));
+            errand.Update(5);
+            Errand.Build(bed, game, floor, to, floor: 0);
+            errand.Update(5);
         }
     });
 

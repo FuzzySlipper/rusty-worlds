@@ -3,6 +3,7 @@ using Rusty.Engine;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Places;
+using RustyWorlds.Tests.Actors;
 using RustyWorlds.Tests.Walking;
 
 namespace RustyWorlds.Tests.Places.StandIns;
@@ -141,6 +142,60 @@ public sealed class WanderingPlacesFitTests
         game.Go(player, new(.25f, 0, 0));
         Assert.InRange(Vector3.Distance(inner.Feet + new Vector3(.25f, 0, 0), game.Roster.Where(player)!.Value.Feet), 0, 1e-4f);
     });
+
+    /// <summary>
+    /// Beaten in the vault you wake in town, and nothing happens until you do. A journey is played on through while the far town is made
+    /// ready. Either is saved on the way there, as no more than the game's own word that it is still to come, and comes when that
+    /// save is loaded: the one at once, and the other from where the player was.
+    /// </summary>
+    [Theory]
+    [InlineData("beaten", Vault, true)]
+    [InlineData("a journey", Ruin, false)]
+    public void Whoever_is_beaten_or_on_a_journey_gets_there_from_a_save_made_on_the_way(string why, string from, bool holds)
+    {
+        const string port = "Seafold";
+        // Its street climbs, and it is further off than any float knows to a centimetre.
+        atlas.Joined(port, atlas[Land], new Bounds(new(-60, -4, -60), new(60, 40, 60)), -Far);
+        Spot there = new(from, new(65.13f, 0, 14.77f)), street = new(port, new(12.34f, 1.5f, 5.67f), 1.2f);
+        (LedgerState<Kept, string> Ledger, double Now, Owed? Owed, Spot At) saved = default;
+        Bed.Run([], bed =>
+        {
+            using TripGame game = Errand.On(bed, atlas);
+            Errand errand = new(game, new(why, street, holds));
+            Errand.Begin(bed, game, there);
+            double now = game.Roster.Now;
+            for (int i = 0; i < 60; i++)
+            {
+                if (!game.Crossings.HoldsWorld) game.Game.Go(game.Player, new(.05f, 0, 0));
+                errand.Update();
+            }
+            Assert.Equal(holds, game.Crossings.HoldsWorld);
+            Assert.InRange(game.Roster.Now - now, holds ? 0 : .9, holds ? .05 : 1.1);
+            saved = (game.Game.Game.Ledger.Read(), game.Roster.Now, errand.Owed, game.Roster.Where(game.Player)!.Value);
+            Assert.InRange(saved.At.Feet.X - there.Feet.X, holds ? 0 : 2.9f, holds ? .11f : 3.1f);
+        });
+        Bed.Run([], bed =>
+        {
+            using TripGame game = Errand.On(bed, atlas, saved.Ledger, saved.Now);
+            Errand errand = new(game, saved.Owed);
+            errand.Update(5);
+            Assert.Equal((Presence.Away, true, saved.At), (game.Roster.PresenceOf(game.Player), game.Crossings.HoldsWorld, game.Roster.Where(game.Player)!.Value));
+            if (!holds)
+            {
+                Errand.Build(bed, game, 10, saved.At, floor: 0);
+                errand.Update(5);
+                Assert.Equal((saved.At, false, why), (game.Roster.Where(game.Player)!.Value, game.Crossings.HoldsWorld, game.Crossings.UnderWay!.Why));
+            }
+            Errand.Build(bed, game, 11, street, floor: 1.27f);
+            errand.Update(30);
+            Assert.Equal((null, Presence.Awake), (errand.Owed, game.Roster.PresenceOf(game.Player)));
+            Spot at = game.Roster.Where(game.Player)!.Value;
+            Assert.Equal((port, street.Feet.X, street.Feet.Z, street.Turn), (at.Place, at.Feet.X, at.Feet.Z, at.Turn));
+            // Found from afar the floor was right to three centimetres. By the time they stand on it, it is exact.
+            Assert.InRange(at.Feet.Y, 1.2699f, 1.2701f);
+            Assert.Equal($"{why}: Arrived", game.Told[^1]);
+        });
+    }
 
     /// <summary>
     /// #10130: down in a ruin that has a session of its own, the land is hidden and nothing of it is let go. What is to be seen

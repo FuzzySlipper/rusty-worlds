@@ -59,8 +59,12 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal HashSet<string> Protected { get; } = [];
     internal Func<ActorId, bool> Safe { get; set; } = _ => false;
     internal Func<Spot, bool> HasRoom { get; set; } = _ => true;
+
+    /// <summary>Looks for room, in a test that has a floor and walls.</summary>
+    internal Func<ActorId, Spot, BodySize, Spot?>? FindsRoom { get; set; }
     internal Action<ActorId>? OnHurt { get; set; }
     internal Action<ActorId>? OnCame { get; set; }
+    internal Action<ActorId>? OnNoRoom { get; set; }
     internal Action<Stat, Renewal>? OnRenewed { get; set; }
     internal Action<ActorId>? OnDeath { get; set; }
     internal Action<ActorId, Lapse>? OnCatchUp { get; set; }
@@ -136,7 +140,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     public Vector3 SceneOffset(string place) => Loaded is not null ? Loaded.SceneOffset(place) : Atlas is null ? Offset : Offset + Atlas.Lies(place);
     public bool Together(string place, string other) => Atlas?.Together(place, other) ?? (place == other || Alone != place && Alone != other);
     public bool Within(string place, string around) => Atlas?.Within(place, around) ?? place == around;
-    public Spot? Room(ActorId who, in Spot near, BodySize body) => HasRoom(near) ? near : null;
+    public Spot? Room(ActorId who, in Spot near, BodySize body) => FindsRoom is not null ? FindsRoom(who, near, body) : HasRoom(near) ? near : null;
 
     public void CatchUp(ActorId who, Actor actor, in Lapse lapse)
     {
@@ -151,7 +155,12 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
         OnCame?.Invoke(who);
     }
 
-    public void NoRoom(ActorId who) => Told.Add($"{who} had no room");
+    public void NoRoom(ActorId who)
+    {
+        Told.Add($"{who} had no room");
+        OnNoRoom?.Invoke(who);
+    }
+
     public void Removed(ActorId who, string reason) => Told.Add($"{who} removed: {reason}");
     public void Going(ActorId who, Actor actor, Parting parting) => Told.Add($"{who} going: {parting}, life {actor.Get<StatsComponent>().GetTrack(Life).Current}");
 
