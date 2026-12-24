@@ -66,7 +66,7 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
         at = null;
         string name = asked.Do;
         action = Find(name);
-        if (action is null) return new(RefusalKind.NoSuchCommand, $"There is no '{name}' here.") { Meant = [.. all.Select(one => one.Name)] };
+        if (action is null) return new(RefusalKind.NoSuchCommand, $"There is no command '{name}' here.") { Meant = [.. all.Select(one => one.Name)] };
         if (Misput(action, asked) is string form) return new(RefusalKind.NoSuchCommand, form) { Meant = [action.Form] };
         if (asked.To is string word)
         {
@@ -136,5 +136,5 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     }
 
     private string[] Names(PlayerAction action) =>
-        [.. sight.Known.Where(one => (one.InView || action.On == ActsOn.WhatIsKnown) && action.Fits?.Invoke(one.Thing) != false).Select(one => one.Thing.Name)];
+        [.. sight.Known.Where(one => (one.InView || action.On == ActsOn.WhatIsKnown) && action.Fits?.Invoke(one.Thing) != false).Select(one => one.Thing.Name), .. action.Choices?.Invoke() ?? []];
 }

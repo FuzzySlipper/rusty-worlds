@@ -100,7 +100,7 @@ public sealed class SeenTests
     /// </summary>
     [Theory]
     [InlineData("raid", "raider", "go keeper", "wait 3", "wait 3", "wait 3")]
-    [InlineData("village", "deer", "go gateway", "go north 6", "go north 12", "wait 5")]
+    [InlineData("village", "deer", "go stall", "go west 12", "wait 30", "wait 30", "go gateway")]
     public void Whoever_has_no_name_is_numbered_as_the_player_first_sees_them(string scene, string sort, params string[] lines) => Play(scene, stage =>
     {
         stage.Play.Waits = true;
@@ -114,7 +114,7 @@ public sealed class SeenTests
             Assert.Equal(known, Known());
         }
         Assert.InRange(Known().Length, 3, 6);
-        // The raiders come in by the gate in the scene's own order. The deer on the moor don't.
+        // The raiders come in by the gate in the scene's own order. Of the deer, seen through it from the side, the third is the last one seen.
         Assert.Equal(sort == "deer", Known().Any(one => one.Id != one.Name));
         Assert.Contains(stage.Sight.Known, one => one.Thing is { Name: "keeper", Id: "keeper" });
 

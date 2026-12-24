@@ -92,7 +92,7 @@ public static class AnswerWords
 
     private static void Draw(Map map, StringBuilder text)
     {
-        text.AppendLine($"North is up, and each mark is 1 m. {SeenGround.You} is you, {SeenGround.Open} is ground to walk on, {SeenGround.Solid} is not, and what is blank you haven't seen.");
+        text.AppendLine($"North is up, and each mark is 1 m. {SeenGround.You} is you, {SeenGround.Open} is ground to walk on, {SeenGround.Solid} is not, and what is blank you haven't seen. A thing is at its middle here, and elsewhere you are told how far its edge is.");
         foreach (string row in map.Rows) text.AppendLine(row);
         text.AppendLine(string.Join(", ", map.Names.Select(one => $"{one.Key} {one.Value}")));
     }

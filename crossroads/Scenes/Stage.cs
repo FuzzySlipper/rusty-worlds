@@ -115,10 +115,16 @@ internal sealed class Stage : ITypedGame, IDisposable
         if (Scene.Held is not null) CallOff();
         FpsInputFrame frame = Scene.Held is not null ? default : holding is { Way: Vector2 way } ? held with { Movement = way } : going is { UnderWay: true } ? held with { Movement = Steer(going, seconds) } : held;
         Scene.Look(Player.Forward);
+        Vector3 was = Player.Feet;
         Player.Step(frame, seconds, Scene.Obstacles);
         Scene.Step(seconds, Player.Feet);
         Played += seconds;
-        if (holding is { } on) holding = on.Left - seconds < seconds * .001 ? null : on with { Left = on.Left - seconds };
+        if (holding is { } on)
+        {
+            holding = on.Left - seconds < seconds * .001 ? null : on with { Left = on.Left - seconds };
+            // At the end of it they should be going at their pace.
+            if (holding is null && on.Way != Vector2.Zero && Vector3.Distance(was, Player.Feet) < tuning.Speed * seconds / 2) outcome = "Something is in the way there.";
+        }
         if (Typist is not null || listens || going is { UnderWay: true }) Sight.Look(Player.Gaze, Played);
         Play.Passed(seconds);
         listens &= Play.ByHand;
@@ -246,7 +252,11 @@ internal sealed class Stage : ITypedGame, IDisposable
             Plain = true, On = ActsOn.AChoice, NeedsOne = true, Choices = () => Ways.Keys, Much = new("seconds", 0, Longest), NeedsMuch = true,
             Takes = "walking", Refuses = _ => CantMove,
         },
-        new("jump", "Jumps.", _ => Player.Jump())
+        new("jump", "Jumps.", _ =>
+        {
+            Player.Jump();
+            outcome = "You jump, and land again.";
+        })
         {
             Plain = true,
             Takes = "a jump or a fall",
@@ -257,6 +267,7 @@ internal sealed class Stage : ITypedGame, IDisposable
             double by = asked.Much!.Value;
             (double yaw, double pitch) = asked.To switch { "left" => (-by, 0), "up" => (0, by), "down" => (0, -by), _ => (by, 0d) };
             Player.LookBy(yaw, pitch);
+            outcome = $"You look {Bearing.WindOf(Player.YawDegrees * MathF.PI / 180)}{(MathF.Abs(Player.PitchDegrees) < .5f ? "" : $", {MathF.Abs(Player.PitchDegrees):0} degrees {(Player.PitchDegrees > 0 ? "up" : "down")}")}.";
         }) { Plain = true, On = ActsOn.AChoice, Choices = () => ["left", "right", "up", "down"], Much = new("degrees", -360, 360), NeedsMuch = true },
         new("wait", "Lets time pass: so many seconds, one step, which is a sixtieth of a second, until you are ready to act again, or until something happens.", Wait)
         {
@@ -264,15 +275,20 @@ internal sealed class Stage : ITypedGame, IDisposable
             Refuses = asked => asked is { To: null, Much: null } ? new(RefusalKind.NoSuchCommand, "Say how many seconds, or until when.") { Meant = ["wait 0.5", "wait ready", "wait news", "wait step"] }
                 : Play.HeldFast is string by ? new(RefusalKind.QuestionWaiting, $"The world is held by {by}.") : null,
         },
-        new("world", "Has the world wait for you, or run by itself.", asked => Play.Waits = asked.To is string to ? to == "waits" : !Play.Waits)
+        new("world", "Has the world wait for you, or run by itself.", asked =>
+        {
+            Play.Waits = asked.To is string to ? to == "waits" : !Play.Waits;
+            outcome = TimeInWords;
+        })
         {
             Plain = true, On = ActsOn.AChoice, Choices = () => ["waits", "runs"],
         },
-        new("pause", "Pauses the world, or lets it go on.", _ =>
+        new("pause", "Pauses the world. Another 'pause' ends that. You can still let time pass with 'wait'.", _ =>
         {
             // Pausing also ends what was let pass by hand.
             Paused = !Paused || Play.ByHand;
             Play.Stop();
+            outcome = Paused ? "The world is paused. Another 'pause' ends that." : $"The pause is over. {TimeInWords}";
         }) { Plain = true },
         new("start", "Leaves this scene and begins another.", asked =>
         {
@@ -285,7 +301,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         new("restart", "Begins this scene again.", _ => Reset()) { Plain = true },
         new("reload", "Saves the game and goes on from the save, as if you had left and come back. It says what was under way and is lost.", _ => Reload())
         {
-            Plain = true, Refuses = _ => Scene.Kept() is null ? new(RefusalKind.AgainstTheRules, "This scene has no save. Its script brings it back.") : null,
+            Plain = true, Refuses = _ => Scene.Kept() is null ? new(RefusalKind.AgainstTheRules, "This scene is never saved, so there is nothing to go on from.") : null,
         },
     ];
 

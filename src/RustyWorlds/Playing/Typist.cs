@@ -223,6 +223,8 @@ public sealed class Typist
         if (goes && time.HeldBy is string by)
         {
             news.Add(new Alert(AlertKind.Held, null, $"The world is held by {by}."));
+            // It doesn't begin by itself when the world goes on.
+            game.Stop();
             (goes, cut) = (false, true);
         }
         else if (goes && news.Count == 0 && took >= atMost - 1e-6) news.Add(new Alert(AlertKind.LongEnough, null, "That is half a minute. Ask again to go on."));
@@ -336,24 +338,24 @@ public sealed class Typist
         string what = whole.Asked.Split(' ')[0].ToLowerInvariant();
         float moved = Off(game.Feet, began);
         Going going = game.Going;
-        if (what == "hold") return moved < .2f ? "You get nowhere: something is in the way." : Number($"You walk {moved:0.0} m.");
+        if (what == "hold") return moved < .2f ? "You get nowhere: something is in the way." : Number($"You walk {moved:0.0} m.") + (game.Outcome is string end ? $" {end}" : "");
         if (what != "go")
         {
             if (game.Outcome is string outcome) return outcome;
             string on = string.Join(", ", game.Time.UnderWay);
             return on.Length > 0 ? $"Still under way: {on}." : whole.Happened.Count == 0 && game.Actions.Find(what) is { Plain: false } ? "Done." : null;
         }
-        string end = going.To ?? "the end of it", left = Number($"{going.Left:0.0}");
+        string to = going.To ?? "the end of it", left = Number($"{going.Left:0.0}");
         // A walk toward a wind ends early where nobody can go on, or as far as they see.
         bool early = !(Asked.Read(whole.Asked)?.Much <= moved + .5);
         return Number($"You walk {going.Walked:0.0} m. ") + going.State switch
         {
             GoingState.There when going.To is null => early ? "You see no way further in that direction." : "That is as far as you meant to go.",
-            GoingState.There => $"You are {(sight.Knows(end, out Sighting there) && there.Thing.Kind != ThingKind.Place ? "beside" : "at")} {end}.",
+            GoingState.There => $"You are {(sight.Knows(to, out Sighting there) && there.Thing.Kind != ThingKind.Place ? "beside" : "at")} {to}.",
             GoingState.Stuck => $"You are stuck: you got less than 20 cm further in a second, with {left} m to go. That is worth a note.",
             GoingState.NoWay => $"There is no way on that walking knows, with {left} m to go. You can steer by hand: hold forward 1.",
-            GoingState.Gone => $"{end} isn't here any more.",
-            _ => $"You are still {left} m from {(going.To is null ? "where you meant to go" : end)}.",
+            GoingState.Gone => $"{to} isn't here any more.",
+            _ => $"You are still {left} m from {(going.To is null ? "where you meant to go" : to)}.",
         };
     }
 
@@ -375,7 +377,7 @@ public sealed class Typist
                 return answer with
                 {
                     Refused = Meant(string.Join('-', words.Skip(1)), out string there) is null ? new Refusal(RefusalKind.NoSuchCommand, $"{there} is something you know of, and not a command.") { Meant = [$"look {there}"] }
-                        : new Refusal(RefusalKind.NoSuchCommand, $"There is no command '{rest}'.") { Meant = [.. all.Select(one => one.Form.Split(' ')[0])] },
+                        : new Refusal(RefusalKind.NoSuchCommand, $"There is no command '{rest}' here.") { Meant = [.. all.Select(one => one.Form.Split(' ')[0])] },
                 };
             case "note" when rest.Length > 0:
                 return answer with { Came = "Written down." };

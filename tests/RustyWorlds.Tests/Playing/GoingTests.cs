@@ -28,6 +28,18 @@ public sealed class GoingTests
         Assert.InRange(game.Going.Walked, straight - 2.5f, straight + 3);
     });
 
+    /// <summary>By the grid's cells the way would be a metre longer, and end facing another way.</summary>
+    [Fact]
+    public void Where_nothing_is_in_between_it_goes_straight() => YardGame.Play(new(-6, 0, 2), game =>
+    {
+        game.Yard.Put("post", new(4, 0, 6), Post, ThingKind.Something);
+        game.Type("go post");
+        Assert.Equal(GoingState.There, game.Going.State);
+        float line = Vector2.Distance(new(-6, 2), new(4, 6)) - .2f;
+        Assert.InRange(game.Going.Walked, line - 1.2f, line);
+        Assert.Equal(Facing.Yaw(new(10, 0, 4)), game.Yaw, .05f);
+    });
+
     [Fact]
     public void It_keeps_after_someone_for_as_long_as_they_are_seen() => YardGame.Play(new(0, 0, 6), game =>
     {

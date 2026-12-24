@@ -39,6 +39,10 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     private const float Further = .2f, Within = 1;
     private const uint MostVisited = 1 << 16;
 
+    /// <summary>How often it is looked whether they can walk straight there, in steps, and at what distances the ground is looked at for that.</summary>
+    private const ulong LooksAfter = 30;
+    private const float Apart = .25f;
+
     private readonly Wayfinder ways = new(sight.Ground, new WalkRules { Footing = new Footing(sight.Ground, [grid], new(6, 1), within: 0, againAfter: 60), Backoff = new(4, 30) });
     private readonly WalkRoute route = new(grid, drift: .5f);
     private readonly ulong[] grids = [grid.Id];
@@ -47,7 +51,8 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     // on the grid as it was.
     private (Vector3 At, Vector3 For, ulong Grid)? aim;
     private float still;
-    private ulong steps;
+    private ulong steps, looked;
+    private bool straight;
 
     public GoingState State { get; private set; }
     public bool UnderWay => State == GoingState.UnderWay;
@@ -119,12 +124,14 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         if (thing is Thing other && other.Kind != ThingKind.Place ? seen && Left <= other.Body.Radius + body.Radius + Near : Left <= (thing is null ? AtTheEnd : OnIt)) return End(GoingState.There);
         if (!seen && thing?.Kind == ThingKind.Someone && Left < 1) return End(GoingState.Gone);
 
-        if (aim is not { } kept || kept.Grid != grid.Revision || Vector3.Distance(kept.For, goal) > .25f) aim = (Beside(goal, feet), goal, grid.Revision);
+        if (aim is not { } kept || kept.Grid != grid.Revision || Vector3.Distance(kept.For, goal) > .25f) (aim, looked) = ((Beside(goal, feet), goal, grid.Revision), 0);
         Vector3 at = aim.Value.At;
+        // By the grid the way goes from cell to cell and has corners. Where nothing is in between they walk as anybody would.
+        if (looked == 0 || steps - looked >= LooksAfter) (looked, straight) = (steps, Open(feet, at));
         if (Vector3.Distance(anchor, feet) >= Further) (anchor, still) = (feet, 0);
         else if ((still += seconds) > Within) return End(GoingState.Stuck);
 
-        WalkStep next = ways.Step(new Walker(0, feet, 0, body), new WalkRequest(at, speed * seconds, seconds, grids, MostVisited, steps) { Route = route });
+        WalkStep next = ways.Step(new Walker(0, feet, 0, body), new WalkRequest(at, speed * seconds, seconds, grids, MostVisited, steps) { Route = straight ? null : route, Straight = straight ? at : null });
         Vector3 way = Across(next.Feet - feet);
         float togo = Across(at - feet).Length();
         // Beside something nobody can stand on, such as a chest or a shut door, is there too.
@@ -132,6 +139,21 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
             return End(next.Joined && Left <= (thing?.Body.Radius ?? 0) + body.Radius + 1.5f ? GoingState.There : GoingState.NoWay);
         // Slower at the end, so as not to run past it.
         return Vector3.Normalize(way) * Math.Clamp(togo / .8f, .3f, 1);
+    }
+
+    /// <summary>Whether nothing stands between two points of the floor, and the ground between them can be walked all the way.</summary>
+    private bool Open(Vector3 feet, Vector3 at)
+    {
+        Vector3 way = Across(at - feet);
+        float far = way.Length(), height = feet.Y;
+        if (far < Apart || sight.Ground.Walled(body, feet, at)) return false;
+        for (float gone = Apart; gone < far; gone += Apart)
+        {
+            Vector3 over = (feet + way * (gone / far)) with { Y = height };
+            if (sight.Ground.FloorUnder(over, Apart * 1.5f, Apart * 1.5f) is not float floor || !sight.Ground.Admits(grid.Id, over with { Y = floor })) return false;
+            height = floor;
+        }
+        return MathF.Abs(at.Y - height) < Apart * 1.5f;
     }
 
     /// <summary>The ground nearest to a goal that nobody can stand on, on the side from which the player can get to it.</summary>

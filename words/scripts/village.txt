@@ -12,8 +12,8 @@ go gateway
 expect came You are at gateway
 go north 15
 go north 15
-expect told hits deer-2 with teeth
 wait news
+expect told hits deer-2 with teeth
 strike
 expect told Your sword meets nobody
 wait 10
