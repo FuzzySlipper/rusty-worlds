@@ -34,7 +34,8 @@
   },
   "compare": "The two make their bodies from different kinds of figure, so little beyond the settings would be shared.",
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "The Engine already does the physics. What is left is fitting it to each game's own figures, and deciding what a corpse holds and how long it stays."
   }
 }

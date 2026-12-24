@@ -32,7 +32,8 @@
   },
   "compare": "Both games already hand the actual moving to the same Engine controller. What differs is the numbers, and they differ on purpose: Dagger's come from the character sheet, Wandering's from the size of its blocks. Slippery ground is the one idea Dagger could borrow.",
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "The shared part, moving a body over ground, is already in the Engine. What is left is a handful of numbers and what they depend on, and that is each game's feel. A shared class would only pass those numbers along.",
     "notes": "Neither game has real sneaking. If Patch wants it in both, it is mostly a matter of what creatures notice, which belongs with their senses."
   }

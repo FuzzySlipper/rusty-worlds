@@ -33,7 +33,8 @@
   },
   "compare": "Dagger counts weight and stops the player walking. Wandering counts load and places, and refuses the find.",
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "The limit is one of the strongest levers on how each game plays, and the numbers are the feature. The shared containers already ask the game what fits, so nothing else is left to share."
   }
 }

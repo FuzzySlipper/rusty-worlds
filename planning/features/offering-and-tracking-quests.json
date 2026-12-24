@@ -29,7 +29,8 @@
     }
   },
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Someone offers work, the player takes it, and a journal follows it to the end. That frame is general, and who offers what stays with each game.",
     "startFrom": "dagger",
     "needs": [

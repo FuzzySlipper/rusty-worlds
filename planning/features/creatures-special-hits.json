@@ -32,7 +32,8 @@
   },
   "compare": "Dagger's hits leave something in the body, to be cured. Wandering's change what the player can do for the next few seconds.",
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Which creature carries what, and how often, is each game's own bestiary. What the hit leaves behind, such as paralysis, is a timed effect, and that part is planned to move."
   }
 }

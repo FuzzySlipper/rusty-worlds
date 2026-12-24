@@ -35,7 +35,8 @@
   },
   "compare": "One is an economy to play. The other is a rest stop that makes sure nobody sets out empty-handed.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Building a price from its parts, showing why, checking it again and taking payment is general. Dagger's formulas would stay in Dagger. Wandering has no economy yet and first has to decide whether it has money.",
     "startFrom": "dagger",
     "needs": [

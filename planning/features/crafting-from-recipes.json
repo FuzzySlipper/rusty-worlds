@@ -32,7 +32,8 @@
   },
   "compare": "Dagger's player has to find or guess a recipe and pay a guild for the use of its bench. Wandering's knows everything and works in the open.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "What is known, what is missing, where it can be made and how long it takes are the same questions for a potion and a coat. The recipes stay with each game.",
     "startFrom": "wandering",
     "needs": [

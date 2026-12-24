@@ -25,7 +25,8 @@
     }
   },
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "A row of places for items and actions is a common control, and Wandering's works. Dagger chose a ring instead, so only a later game would gain at first.",
     "startFrom": "wandering",
     "needs": [

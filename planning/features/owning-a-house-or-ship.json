@@ -31,7 +31,8 @@
     }
   },
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Which houses are for sale, what they cost and what owning one allows are Daggerfall's rules and places. The storage inside is a container like any other, and that part is shared already."
   }
 }

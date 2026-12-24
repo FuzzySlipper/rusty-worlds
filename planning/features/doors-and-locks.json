@@ -32,7 +32,8 @@
     }
   },
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Open, shut, locked and forced are the same few states in any game, and walkers already treat a shut door the same way. Dagger's odds and magic locks stay in Dagger. Wandering has no door that opens yet, so it has nothing to give up.",
     "startFrom": "dagger",
     "needs": [

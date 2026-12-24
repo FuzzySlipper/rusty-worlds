@@ -29,7 +29,8 @@
   },
   "compare": "Buoyancy and moving through water are the Engine's in both. Running out of air is sudden death in one and a slow drain in the other. The river's pull is the best single part, but Dagger has no flowing water to use it on.",
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "The Engine does the swimming, and each game's air rule is a few lines that say how harsh it wants to be. The current would be worth sharing on the day Dagger's rivers flow, and not before."
   }
 }

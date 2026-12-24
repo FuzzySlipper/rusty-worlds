@@ -26,7 +26,8 @@
     }
   },
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Coins as items need nothing beyond an inventory. Everything else is Daggerfall's banking, with its regions, fees and penalties."
   }
 }

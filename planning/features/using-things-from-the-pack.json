@@ -27,7 +27,8 @@
   },
   "compare": "Food is a small comfort in Dagger and a need in Wandering.",
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "What each thing does is the game's content. The way of asking, 'can this be used now, and what does it do', is only a few lines without the content."
   }
 }

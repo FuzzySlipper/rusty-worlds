@@ -31,7 +31,8 @@
   },
   "compare": "Wandering's rule is worth copying anywhere: the editing page asks the game's own reader whether a change is good, so the two can't disagree.",
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "The tools are shaped by the content, and hardly any content is alike. What they do have in common, such as pages for browsing art and editing data, already lives in the studio program both use, and that is the right home for more of it."
   }
 }

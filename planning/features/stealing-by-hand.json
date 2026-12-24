@@ -23,7 +23,8 @@
     }
   },
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "It is Daggerfall's skill, odds and law from start to finish. The one general part, a second way to use the same target, belongs to the use key."
   }
 }

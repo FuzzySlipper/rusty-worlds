@@ -29,7 +29,8 @@
   },
   "compare": "Both games already give the player time to react, and the amounts are tuned to their own creatures.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Every attack in both games has a warning, a strike and a recovery. That timing could be one thing, with each game's own lengths, animations and sounds.",
     "startFrom": "dagger",
     "needs": [

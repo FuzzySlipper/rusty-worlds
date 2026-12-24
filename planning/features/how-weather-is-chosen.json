@@ -35,7 +35,8 @@
   },
   "compare": "Dagger's weather changes at midnight everywhere in a climate at once. Wandering's changes hour by hour and place by place.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "The two designs clash. Dagger draws a day's weather at midnight for a whole climate, and Wandering has moving fronts you can see coming. Fronts could serve both, with Dagger keeping its odds for each season, but Dagger's days would feel different.",
     "startFrom": "wandering"
   }

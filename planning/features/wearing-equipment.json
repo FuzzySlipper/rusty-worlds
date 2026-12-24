@@ -36,7 +36,8 @@
   },
   "compare": "The places and what gear gives are quite different. Dagger refuses by class; Wandering lets anyone wear anything.",
   "worlds": {
-    "plan": "engine",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "The Engine already has worn places as part of its inventory, with putting on, taking off and swapping in one step. Dagger uses them. Wandering keeps its worn gear in a list of its own beside the inventory, so it should use the Engine's rather than a third version in Worlds. Which places exist and what may go where are each game's own rules.",
     "notes": "The Engine wears single items, and Wandering's gear is stacks of one, so switching means making gear single items first."
   }

@@ -32,7 +32,8 @@
   },
   "compare": "Both use the Engine to choose and to check again at the moment of use. Dagger puts a layer of its own on top for things that lie flat against a wall and for telling an old target from a new one in the same place.",
   "worlds": {
-    "plan": "engine",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "The Engine already ranks targets, holds on to one, and checks reach and sight again at use. Worlds shouldn't wrap that. If Dagger's handling of flat surfaces is useful beyond Dagger, the Engine is where it should go."
   }
 }

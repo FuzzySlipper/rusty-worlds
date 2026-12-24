@@ -31,7 +31,8 @@
   },
   "compare": "Dagger relies on asking people. Wandering relies on looking.",
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "How much help to give is a choice each game makes for itself, and Wandering gives little by design. The compass and the map are screens. The useful shared parts are roads you can see on the ground and towns on the skyline, and both have their own entries."
   }
 }

@@ -30,7 +30,8 @@
     }
   },
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Working out who stands in a flame will come from the Engine's fire once games use it. How much it hurts and what protects against it is a rule of the game."
   }
 }

@@ -29,7 +29,8 @@
     }
   },
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Following, waiting, keeping out of the way and catching up are general, and most of that comes with walking. Hiring and wages stay in Dagger. Wandering has no plan for companions yet.",
     "startFrom": "dagger",
     "needs": [

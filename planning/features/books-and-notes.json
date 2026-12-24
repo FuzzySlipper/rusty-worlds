@@ -22,7 +22,8 @@
     }
   },
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "The books are Daggerfall's. The reader is a page of text in Dagger's own journal, which another game would draw differently."
   }
 }

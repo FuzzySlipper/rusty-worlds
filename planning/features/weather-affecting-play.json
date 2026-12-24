@@ -34,7 +34,8 @@
   },
   "compare": "Dagger looks up a table by kind of weather. Wandering adds up effects from every front overhead, by strength. The rule for townspeople taking shelter is nearly the same in both, but it belongs with their daily routines.",
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "These are each game's own rules about what weather means, tied to its travel system. The numbers are the design. A shared version would be an empty table that each game fills in."
   }
 }

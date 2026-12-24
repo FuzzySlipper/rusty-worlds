@@ -33,7 +33,8 @@
   },
   "compare": "Dagger keeps one amount for a whole climate and Wandering one for the view. Drying takes 10 hours in one and 2 in the other.",
   "worlds": {
-    "plan": "engine",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "The Engine already draws wetness and puddles. Its next step is to work out where the ground is wet from the weather that passed over it (rusty-engine #12356), which is the part each game now does by hand with one number. A shared version in Worlds would be thrown away when that arrives. What wet ground does to a walker stays with each game."
   }
 }

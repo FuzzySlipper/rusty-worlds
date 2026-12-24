@@ -26,7 +26,8 @@
     }
   },
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Dagger's design now wants good meals to strengthen a traveller, and Wandering already has a working stomach. It is one idea with different costs: Dagger would leave starving out.",
     "startFrom": "wandering",
     "needs": [

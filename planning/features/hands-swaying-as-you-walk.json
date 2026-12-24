@@ -22,7 +22,8 @@
   },
   "compare": "Dagger's lack of it may be wanted, since the old game kept its hands fairly steady and some players feel sick from bobbing. It would need a setting, and Dagger's camera motion setting is the obvious place.",
   "worlds": {
-    "plan": "engine",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "The Engine already has this for both hands and camera, in step with the distance walked, and neither game uses it. Wandering wrote its own and Dagger has none. Another version in Worlds would be the third."
   }
 }

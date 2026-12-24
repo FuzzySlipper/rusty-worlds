@@ -30,7 +30,8 @@
     }
   },
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "design": "docs/actors.md",
     "reason": "Dagger's countryside has no animals at all. The habits are general: graze, notice, warn, then flee or charge, with alarm passing through the group. Which animals live where stays with each game.",
     "startFrom": "wandering",

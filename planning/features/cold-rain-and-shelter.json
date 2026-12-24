@@ -27,7 +27,8 @@
     }
   },
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Dagger's design now wants warmth to matter, and Wandering already works out wet, cold and cover. How much it hurts, and what each piece of clothing gives, stays with each game.",
     "startFrom": "wandering",
     "needs": [

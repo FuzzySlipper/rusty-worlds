@@ -27,7 +27,8 @@
     }
   },
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Only Dagger has quests, and its scripts follow the classic game. A shared version would be made new, using what Dagger learned about time limits, places and saving. Wandering has no plan for quests yet.",
     "startFrom": "neither"
   }

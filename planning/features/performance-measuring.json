@@ -29,7 +29,8 @@
   },
   "compare": "They answer different questions. Dagger asks what a feature costs; Wandering asks whether the player felt a hitch. A game wants both.",
   "worlds": {
-    "plan": "engine",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "The Engine runs the updates and does the drawing, so it can measure both for every game, and it already reports most of it. The two things the games added are general: the slowest updates over a stretch of play, and what a scene costs with one feature off.",
     "notes": "Holding work back for a quiet update is a separate idea from measuring. If Worlds' creatures ever need it, the game should tell them how much time they have."
   }

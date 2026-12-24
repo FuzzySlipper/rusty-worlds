@@ -39,7 +39,8 @@
   },
   "compare": "Dagger rolls many kinds of item with details of their own. Wandering rolls counts of plain supplies.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Rolling a table of chances is the same job in both, and Wandering's drops don't work at present. The tables stay with each game. docs/design.md leaves loot tables in the games, so that line would change.",
     "startFrom": "dagger"
   }

@@ -30,7 +30,8 @@
   },
   "compare": "Dagger decides a hit by contact and Wandering by a roll, so sharing the numbers would mean sharing that choice too. Daggerfall's materials and body parts mean nothing in Wandering.",
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "These are the rules that make each game itself. They read each game's own attributes, skills, materials and items."
   }
 }

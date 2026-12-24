@@ -33,7 +33,8 @@
   },
   "compare": "Dagger's stealth rests on a skill and a roll. Wandering's depends on distance and on which creature it is, which a player can learn by watching.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Seeing, hearing and losing a target is the same job in both games. Their rules clash: Dagger rolls a skill when the player is out of sight, and Wandering goes by distance and by kind of creature. Sharing it means choosing one as the base.",
     "startFrom": "both"
   }

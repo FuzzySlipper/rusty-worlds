@@ -30,7 +30,8 @@
   },
   "compare": "The same two words mean different things. Dagger's stamina limits fighting and its fatigue can kill. Wandering's stamina limits climbing and its tiredness only slows the journey.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "Both have a bar that empties, waits a moment and refills, with a slower tiredness beside it. What spends each can be settings. The open question is whether fighting should cost stamina in Wandering.",
     "startFrom": "dagger"
   }

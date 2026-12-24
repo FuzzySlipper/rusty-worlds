@@ -31,7 +31,8 @@
   },
   "compare": "Dagger wants the player to look, choose and carry. Wandering hands over the reward so the trek goes on.",
   "worlds": {
-    "plan": "stays",
+    "plan": "planned",
+    "marked": "2026-12-24",
     "reason": "What can be taken, whose it is, and whether it comes to the player by itself are choices each game has made differently. The useful shared parts are already listed: the use key and the container moves."
   }
 }
