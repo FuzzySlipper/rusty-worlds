@@ -23,7 +23,7 @@ The test is simple: should it go on while you sleep? No rule of the game counts 
 
 Both stand still when the world does: in a menu, in a conversation, or while the world waits for you to move. Music and the screens themselves go on.
 
-## Six ways to follow time
+## Seven ways to follow time
 
 Everything that cares about time picks one.
 
@@ -31,14 +31,19 @@ Everything that cares about time picks one.
 | --- | --- | --- |
 | Worked out | Follows from the time alone, so there is nothing to catch up | Sun, moon, seasons, a weather front, where a shopkeeper would be |
 | Due | Names the moment it wants to be told | Rent runs out, a quest's deadline, a shop restocks, someone gets up again |
-| Steady | Grows or fades, and is told how long has passed and in what conditions | Hunger, healing, wetness, snow, a herd recovering |
-| Looks again | Can't name a moment, because it waits for more than time. It is asked after every stretch, and when you arrive somewhere | A quest's tasks, an invitation that comes once you are outdoors |
-| At the end | Happens once when the hours are up, however they were cut | Your skills rise, today's holiday is announced |
+| Steady | Grows or fades evenly while conditions stay the same, and is told how long that was | Hunger, healing, wetness, a herd recovering |
+| In steps | Goes by fixed moments of the clock, such as every hour | Daily wages, a roll for who may come, a chill that feeds on wetness |
+| Looks again | Can't name a moment, because it waits for more than time. It is asked whenever something has happened, when the hours are up, and when the game says so, as when you arrive somewhere | A quest's tasks, an invitation that comes once you are outdoors |
+| At the end | Happens once when the hours are up, however they were cut | Your skills rise, today's holiday is announced, a quest goes on after its lesson |
 | Play time | Counts seconds of play and ignores the rest | A swing, a cooldown |
 
 **It must not matter how the time is cut up.** Eight hours in one go, hour by hour or minute by minute end in the same world. That one rule catches most of the faults in the table below, and it can be tested for everything at once.
 
 **So whatever goes in steps does so at fixed moments of the clock,** such as on the hour, and never counted from when you lay down. Wandering's rivers already work like that. It also suits Dagger's bands on the road, which move by the quarter day.
+
+**Steps are also for what feeds on something else that is growing.** A chill depends on how wet you are, and that changes all the time. Told of a long stretch it would come out differently than told of many short ones.
+
+**What is earned is counted by how long you did it.** Dagger heals you for each whole hour of rest. The time rested is itself something that grows, and each whole hour of it is due.
 
 ## How time passes
 
@@ -53,18 +58,18 @@ In ordinary play the same thing happens in tiny stretches, and mostly nothing is
 
 1. **One way to move the clock.** Play, sleeping, waiting, camping, journeys, lessons and prison all use it. None of them keeps a list of its own. A developer can pass hours the same way, or run the world fast, which is ordinary play sped up, with everyone really walking.
 2. **One written order for things due at the same moment.** The game writes it in one place. In Dagger, for example, blessings end first, the weather comes before the light, and a quest's deadline comes before its tasks.
-3. **Anything can ask for the player:** an enemy, a message, a storm reaching a poor shelter, an empty stomach, death. The rest or journey stops there, says why and how much is left, and can be taken up again or given up. The game says what may interrupt what. In a cell it may be nothing but death. What only happens in play today, such as guards noticing a wanted player, doesn't start happening in your sleep unless the game asks for it.
+3. **Anything can ask for the player:** an enemy, a message, a storm reaching a poor shelter, an empty stomach, death. The rest or journey stops there, everyone here is set where they are by now, and it says why it stopped and how much is left. It goes on only if it is taken up again. If you do something else instead, the game gives it up. The game says what may interrupt what. In a cell it may be nothing but death. What only happens in play today, such as guards noticing a wanted player, doesn't start happening in your sleep unless the game asks for it.
 4. **Time inside time is added.** A lesson of three hours that begins during a journey takes three hours, and then the journey goes on.
 5. **What is far away or slow is worked out when it matters.** People who are away are worked out when you meet them, as [actors](actors.md) says. Snow and rivers may be worked out on the side and catch up when someone looks. Each knows how far it has got. If the game needs the exact moment, such as a caravan's arrival, it makes it due.
 6. **Everything saved says what time it had reached.** A game may save its parts a few seconds apart, as Wandering does so that you don't feel it. On loading, the clock starts at the latest of them and the others catch up. Apart from that, loading isn't time passing.
-7. **People are where they should be when you look.** They are told of each stretch as it passes. When the hours are up, everyone here is set where their day has taken them, before you see them.
+7. **People are where they should be when you look.** They are told of each stretch as it passes. When the hours are up, or something stops them, everyone here is set where their day has taken them, before you see them.
 
 ## How it plays out
 
 - **You sleep in a bare pass.** A storm comes at two, and you wake wet and cold with three hours of sleep. In a cave you would have slept through.
 - **You sleep off a poison.** It ends at one in the morning, and from one on your wounds begin to heal. Neither waits for the morning.
 - **You serve thirty days in prison.** The rent runs out on the ninth, the quest fails on the twelfth, and your hireling leaves when too many wages are owed. You hear about it in that order.
-- **A wolf finds the camp at three.** The clock says three, and what was due at four hasn't happened. If you win, you can go back to sleep.
+- **A wolf finds the camp at three.** The clock says three, and what was due at four hasn't happened. If you win, you can go back to sleep. Whether that is for the hours you had left or until morning is up to the game: Dagger counts hours, Wandering sleeps until morning.
 - **You open a menu in the middle of a fight.** Nothing moves, not even the time until your next blow.
 
 ## What each game would change
