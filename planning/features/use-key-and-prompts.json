@@ -38,6 +38,9 @@
   "worlds": {
     "plan": "planned",
     "design": "docs/things.md",
+    "tasks": [
+      12476
+    ],
     "reason": "Both games need a list of usable things, each saying what use does and why it can't. Dagger has one, but with a class for each kind of thing, fixed in its code. Wandering has none yet. So Worlds makes a new one, in which a thing says for itself what can be done with it. The things and every word stay with the game, and finding what you point at stays with the Engine.",
     "startFrom": "neither",
     "notes": "The list of actions built for playing by typing (12453) is the first half of it. If Wandering's task 11308 goes ahead first, it will have its own version to replace later."

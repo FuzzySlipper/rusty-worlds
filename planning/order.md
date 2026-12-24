@@ -12,9 +12,9 @@ They get a design of their own and both games move to it:
 - **Actors:** built and tried in Crossroads, from [docs/actors.md](../docs/actors.md). Neither game uses them yet.
 - **Time:** the old game's minutes and rounds in Dagger, counted steps in Wandering. Built and tried in Crossroads, from [docs/time.md](../docs/time.md), with a world that can wait for you at its centre. Neither game uses it yet.
 - **Places:** one active site in Dagger, separate spaces added on in Wandering. Proposed in [docs/places.md](../docs/places.md).
-- **Things you can use:** a class for each kind in Dagger, no use key yet in Wandering. Proposed in [docs/things.md](../docs/things.md). The list of actions built for [playing in words](../docs/playing-in-words.md) is the first half of it.
+- **Things you can use:** a class for each kind in Dagger, no use key yet in Wandering. To be tried in Crossroads, from [docs/things.md](../docs/things.md). The list of actions built for [playing in words](../docs/playing-in-words.md) is the first half of it.
 - **Noticing:** a skill roll in Dagger, a fixed distance in Wandering. Patch wants one system that can grow much richer, in which each game adds its own influences on the chance of being noticed. Its design isn't written yet.
-- **Whose things are:** Dagger only tells yours from not yours, and Wandering nothing. People with lives of their own need it as much as stealing does. Proposed on the same page as things you can use.
+- **Whose things are:** Dagger only tells yours from not yours, and Wandering nothing. People with lives of their own need it as much as stealing does. It is on the same page as things you can use, and tried with it.
 - **Quests:** more than 200 scripts in Dagger, none in Wandering. Worlds takes the common handling and leaves the scripts. Its design isn't written yet.
 
 The Features page shows everything Worlds makes new under "Made new".
