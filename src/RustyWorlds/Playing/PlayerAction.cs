@@ -10,7 +10,7 @@ public readonly record struct Asked(string Do, string? To = null, double? Much =
 {
     /// <summary>
     /// Which thing <see cref="To"/> means, by <see cref="Thing.Id"/>. Whoever asks says a name, and <see cref="Actions"/> fills this
-    /// in for whoever does it.
+    /// in for whoever does it. The key for using things says this and no name.
     /// </summary>
     public string? Id { get; internal init; }
 

@@ -134,6 +134,7 @@ public sealed class Harm(Ledger ledger, Roster roster, IHarmRules rules)
         double lost = before - health.Current;
         if (lost > 0)
         {
+            if (visit.Actor.TryGet(out Doing? doing)) doing.Hurts++;
             rules.Hurt(who, visit.Actor, blow, lost);
             if (visit.Actor.TryGet(out IMind? mind)) mind.Told(new News(NewsKind.Hurt, blow.By, lost));
         }

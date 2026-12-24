@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using RustyWorlds.Between;
+using RustyWorlds.Handling;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Playing;
@@ -134,7 +135,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
             Thing thing = one with { Name = NameFor(one) };
             if (!now.Add(thing.Name)) throw new InvalidOperationException($"Two things here are '{thing.Id}' or called '{thing.Name}'. Each needs an identity and a name of its own.");
             view.Add(thing);
-            known[thing.Name] = new Sighting(thing, true, at);
+            known[thing.Name] = new Sighting(thing with { Stands = null }, true, at);
         }
         foreach (string gone in before)
             if (!now.Contains(gone) && known.TryGetValue(gone, out Sighting last)) known[gone] = last with { InView = false };
@@ -189,7 +190,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
 
     /// <summary>Whether the player sees a thing from where they are: its middle, or its top for one who looks over a low wall.</summary>
     private bool Shows(in Thing thing) => Vector3.Distance(Eyes, thing.Middle) - thing.Body.Radius <= rules.Farthest
-        && (Reaches(thing.Middle, thing.Body.Radius) || Reaches(thing.Feet + Vector3.UnitY * (thing.Body.Height * .95f), thing.Body.Radius)) && !rules.Hides(From, thing);
+        && (thing.Stands is Placed stands ? stands.OpenTo(ground.Barriers, Reaching.Look, Eyes) : Reaches(thing.Middle, thing.Body.Radius) || Reaches(thing.Feet + Vector3.UnitY * (thing.Body.Height * .95f), thing.Body.Radius)) && !rules.Hides(From, thing);
 
     /// <summary>A look ends at the outside of a thing: what is solid itself, or stands in a wall, would otherwise hide itself.</summary>
     private bool Reaches(Vector3 point, float radius)

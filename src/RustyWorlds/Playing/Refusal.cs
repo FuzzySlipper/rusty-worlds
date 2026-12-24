@@ -20,6 +20,9 @@ public enum RefusalKind
 
     /// <summary>The game has asked the player something, and goes on once they answer.</summary>
     QuestionWaiting,
+
+    /// <summary>What they were told they would do has gone or changed since, and nothing else is done in its place.</summary>
+    Changed,
 }
 
 /// <summary>Why something asked for wasn't done. Nothing has changed and no time has passed.</summary>

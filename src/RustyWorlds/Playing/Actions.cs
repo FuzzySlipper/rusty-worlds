@@ -15,21 +15,39 @@ namespace RustyWorlds.Playing;
 public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = null)
 {
     private readonly List<PlayerAction> all = [];
+    private readonly List<Func<IEnumerable<PlayerAction>>> also = [];
 
     /// <summary>Every action, in the order in which they were added.</summary>
-    public IReadOnlyList<PlayerAction> All => all;
+    public IReadOnlyList<PlayerAction> All
+    {
+        get
+        {
+            foreach (Func<IEnumerable<PlayerAction>> source in also)
+                foreach (PlayerAction action in source()) Add(action);
+            return all;
+        }
+    }
 
     public void Add(PlayerAction action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        if (Find(action.Name) is not null) throw new ArgumentException($"There is an action '{action.Name}' already.", nameof(action));
+        if (Has(action.Name)) throw new ArgumentException($"There is an action '{action.Name}' already.", nameof(action));
         all.Add(action);
     }
 
-    public PlayerAction? Find(string name) => all.Find(action => action.Name == name);
+    /// <summary>
+    /// Names a source of actions that come to be known while the scene is played, such as what can be done with a thing once it
+    /// has been seen. It is asked whenever someone goes through the list, and gives each of them once.
+    /// </summary>
+    public void Also(Func<IEnumerable<PlayerAction>> source) => also.Add(source ?? throw new ArgumentNullException(nameof(source)));
+
+    public PlayerAction? Find(string name) => All.FirstOrDefault(action => action.Name == name);
+
+    /// <summary>Whether there is an action of this name among those known already.</summary>
+    internal bool Has(string name) => all.Exists(action => action.Name == name);
 
     /// <summary>What can be done to one thing, whether or not it is near enough now.</summary>
-    public IEnumerable<PlayerAction> For(Thing thing) => all.Where(action => action.On is ActsOn.WhatIsSeen or ActsOn.WhatIsKnown && action.Fits?.Invoke(thing) != false);
+    public IEnumerable<PlayerAction> For(Thing thing) => All.Where(action => action.On is ActsOn.WhatIsSeen or ActsOn.WhatIsKnown && action.Fits?.Invoke(thing) != false);
 
     /// <summary>
     /// The nearest thing in view and within reach that this can be done to, or null. It is what an action with
@@ -44,6 +62,8 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
         foreach (ref readonly Thing thing in sight.InView)
         {
             if (Off(thing) is float off && off > least || nearest is not null && off == least || action.Fits?.Invoke(thing) == false) continue;
+            // An action that says for itself how near is near enough.
+            if (action.Reach is null && action.Refuses?.Invoke(new Asked(action.Name, thing.Name) { Id = thing.Id })?.Kind == RefusalKind.TooFar) continue;
             (nearest, least) = (thing.Name, off);
         }
         return nearest;
@@ -65,10 +85,17 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     {
         at = null;
         string name = asked.Do;
+        // What they see now may have an action that they didn't know of.
+        if (asked.To is not null || asked.Id is not null || !Has(name)) look?.Invoke();
         action = Find(name);
         if (action is null) return new(RefusalKind.NoSuchCommand, $"There is no command '{name}' here.") { Meant = [.. all.Select(one => one.Name)] };
         if (Misput(action, asked) is string form) return new(RefusalKind.NoSuchCommand, form) { Meant = [action.Form] };
-        if (asked.To is string word)
+        if (asked is { To: null, Id: string pointed })
+        {
+            // The key asks for the very thing they point at, if only at a corner of it, and their view stays where it is.
+            foreach (Sighting one in sight.Known) if (one.Thing.Id == pointed) asked = asked with { To = one.Thing.Name };
+        }
+        else if (asked.To is string word)
         {
             string? id = null, meant = action.Choices?.Invoke().FirstOrDefault(choice => choice.Equals(word, StringComparison.OrdinalIgnoreCase));
             Refusal? unclear = meant is not null ? null : action.On == ActsOn.AChoice ? Choose(action, word, out meant) : Point(action, word, out meant, out id, out at);
@@ -88,7 +115,7 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     private static string? Misput(PlayerAction action, in Asked asked) => asked switch
     {
         { To: not null } when action.On == ActsOn.Nothing => $"You can't say to whom or what: {action.Form}.",
-        { To: null } when action.NeedsOne => $"Say to whom or what: {action.Form}.",
+        { To: null, Id: null } when action.NeedsOne => $"Say to whom or what: {action.Form}.",
         { Much: not null } when action.Much is null => $"You can't say how much: {action.Form}.",
         { Much: null } when action.NeedsMuch => $"Say how many {action.Much!.Unit}: {action.Form}.",
         { Much: double much } when !(much >= action.Much!.Least && much <= action.Much.Most) => $"It takes from {action.Much.Least:0.##} to {action.Much.Most:0.##} {action.Much.Unit}.",
@@ -112,7 +139,6 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     private Refusal? Point(PlayerAction action, string word, out string? meant, out string? id, out Vector3? at)
     {
         (meant, id, at) = (null, null, null);
-        look?.Invoke();
         IReadOnlyList<string> known = Sight.Meant(word, sight.Known.Select(one => one.Thing.Name));
         // Of several of a kind, the one in view is meant.
         IReadOnlyList<string> found = known.Count > 1 && known.Where(sight.Sees).ToArray() is { Length: > 0 } seen ? seen : known;

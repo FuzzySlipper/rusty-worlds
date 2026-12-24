@@ -67,16 +67,21 @@ public enum Way
 /// <param name="Look">Which way to face and aim, or null to face the way they go.</param>
 /// <param name="Do">The game's name for an action, such as a swing or a shot, or null for none.</param>
 /// <param name="At">Whom it is meant for, or whom they go after, if anyone in particular.</param>
-public readonly record struct Wish(Way Way = Way.Stay, Vector3 Toward = default, float Pace = 1, Vector3? Look = null, string? Do = null, ActorId? At = null);
+/// <param name="With">Which thing it is meant for, by its identity: the door they open, or the body they search.</param>
+public readonly record struct Wish(Way Way = Way.Stay, Vector3 Toward = default, float Pace = 1, Vector3? Look = null, string? Do = null, ActorId? At = null, string? With = null);
 
-public enum NewsKind { Hurt, WentDown, GotUp, Died, Began, Refused, Landed, Missed }
+public enum NewsKind { Hurt, WentDown, GotUp, Died, Began, Refused, Landed, Missed, Used, BrokeOff }
 
 /// <summary>Something a mind is told.</summary>
 /// <param name="Kind">What it is.</param>
 /// <param name="Who">Who did it to them, or whom they did it to.</param>
 /// <param name="Amount">How much health it cost.</param>
 /// <param name="Why">Why a wish was refused, in the game's words.</param>
-public readonly record struct News(NewsKind Kind, ActorId? Who = null, double Amount = 0, string? Why = null);
+public readonly record struct News(NewsKind Kind, ActorId? Who = null, double Amount = 0, string? Why = null)
+{
+    /// <summary>Which thing they used or meant to, by its identity.</summary>
+    public string? Thing { get; init; }
+}
 
 /// <summary>What the game does for its minds.</summary>
 public interface IMindRules

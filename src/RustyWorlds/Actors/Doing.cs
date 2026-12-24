@@ -26,6 +26,9 @@ public sealed class Doing
     /// <summary>Goes up with every attack begun, so that one begun again is drawn again.</summary>
     public uint Count { get; private set; }
 
+    /// <summary>Goes up with every harm that costs them health. It ends whatever takes them time.</summary>
+    public uint Hurts { get; internal set; }
+
     /// <summary>Which way it goes: where they looked when they began or have looked since.</summary>
     internal System.Numerics.Vector3 Aim { get; set; }
     internal bool Loosed { get; set; }

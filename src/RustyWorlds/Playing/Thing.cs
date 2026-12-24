@@ -1,5 +1,7 @@
 using System.Numerics;
+using System.Text.Json.Serialization;
 using RustyWorlds.Actors;
+using RustyWorlds.Handling;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Playing;
@@ -51,6 +53,13 @@ public readonly record struct Thing(string Id, ThingKind Kind, Vector3 Feet, Bod
 
     /// <summary>Whether they can be seen to begin an attack on the player: a wolf drawing back to leap.</summary>
     public bool Attacks { get; init; }
+
+    /// <summary>
+    /// Where its own boxes are, for a thing that has them. A look then goes to those, and to a board on a wall only from the
+    /// side it faces. What the player remembers of a thing goes without them.
+    /// </summary>
+    [JsonIgnore]
+    public Placed? Stands { get; init; }
 
     /// <summary>Where a look falls and a blow is aimed.</summary>
     public Vector3 Middle => Feet + Vector3.UnitY * (Body.Height / 2);

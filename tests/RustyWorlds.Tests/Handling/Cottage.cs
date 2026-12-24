@@ -1,0 +1,251 @@
+using System.Numerics;
+using Rusty.Engine.Entities;
+using RustyWorlds.Actors;
+using RustyWorlds.Between;
+using RustyWorlds.Handling;
+using RustyWorlds.Playing;
+using RustyWorlds.Tests.Actors;
+using RustyWorlds.Walking;
+using Asked = RustyWorlds.Playing.Asked;
+
+namespace RustyWorlds.Tests.Handling;
+
+/// <summary>
+/// The smallest game with things in it: someone who plays and others who don't, all of them using what stands about in the
+/// same way. The test puts the things there and gives them their parts.
+/// </summary>
+internal sealed class Cottage : IUseRules, ISightRules
+{
+    internal const float Seconds = .05f;
+    internal static readonly Shape Box = new(new Extent(new(-.4f, 0, -.3f), new(.4f, .8f, .3f)));
+
+    internal Cottage(Barriers? barriers = null)
+    {
+        Barriers = barriers ?? Village.Barriers;
+        Things = new Things(Village.Store, Warned.Add);
+        People = new People(Village.Roster, new BodySize(.9f, .3f), who => Names.GetValueOrDefault(who, $"{who}"));
+        Uses = new Uses(Village.Ledger, Village.Roster, Barriers, this, Things, People);
+        Player = Put("player", default);
+        Pointing = new Pointing(Uses, Player);
+        Sight = new Sight(this, new WalkGround(Barriers));
+        Actions = new Actions(Sight, LookAt, () => Sight.Look(Gaze, 0));
+        Key = new UseKey(Uses, Pointing, Player, Ask);
+        Typed = new UseActions(Actions, Sight, Uses, Key, Player);
+    }
+
+    internal Hamlet Village { get; } = new()
+    {
+        Kinds = new()
+        {
+            ["player"] = (10, new Body(Hamlet.Person)), ["keeper"] = (10, new Body(Hamlet.Person)), ["wolf"] = (10, new Body(new BodySize(.35f, .8f))), ["bat"] = (2, new Body(new BodySize(.6f, .5f))),
+        },
+    };
+
+    internal Dictionary<ActorId, string> Names { get; } = [];
+    internal Barriers Barriers { get; }
+    internal Things Things { get; }
+    internal People People { get; }
+    internal Uses Uses { get; }
+    internal ActorId Player { get; }
+    internal Pointing Pointing { get; }
+    internal UseKey Key { get; }
+    internal Sight Sight { get; }
+    internal Actions Actions { get; }
+    internal UseActions Typed { get; }
+
+    internal Vector3 Eyes => Village.Roster.StandingOf(Player).Feet + Vector3.UnitY * (Hamlet.Person.Height * .92f);
+    internal Vector3 Forward { get; set; } = -Vector3.UnitZ;
+    internal Gaze Gaze => new(Eyes, Forward);
+
+    /// <summary>What the game was told and warned of, in order, and what it was asked for.</summary>
+    internal List<string> Told { get; } = [];
+    internal List<Used> All { get; } = [];
+    internal List<string> Warned { get; } = [];
+    internal List<Asked> Asks { get; } = [];
+
+    internal Func<Asking, Use, string?> FirstOf { get; set; } = (_, _) => null;
+    internal Action<Asking, List<Use>> Arranged { get; set; } = (_, _) => { };
+    internal Func<Usable, float> OrderOf { get; set; } = _ => 0;
+
+    internal ActorId Put(string kind, Vector3 feet, string? name = null)
+    {
+        ActorId who = Village.Roster.Make(ActorOrigin.Made(kind), new Spot(Hamlet.Gate, feet));
+        Village.Roster.Step(Village.Roster.Now);
+        Names[who] = name ?? kind;
+        return who;
+    }
+
+    internal Actor Of(ActorId who) => Village.Roster.TryGet(who, out Actor? actor) ? actor : throw new InvalidOperationException($"{who} isn't here.");
+    internal Actor Of(string thing) => Things.TryGet(thing, out Actor? actor) ? actor : throw new InvalidOperationException($"'{thing}' isn't here.");
+
+    internal void Walk(ActorId who, Vector3 to)
+    {
+        Village.Roster.Walk(who, to, 0);
+        Village.Roster.Moved(who);
+    }
+
+    internal void Add(string id, Vector3 at, params object[] parts) => Add(id, at, Box, 0, parts);
+    internal bool Add(string id, Vector3 at, Shape shape, float turn, params object[] parts) => Things.Add(id, at, shape, thing =>
+    {
+        foreach (object part in parts)
+            switch (part)
+            {
+                case Lid lid: thing.Give(lid); break;
+                case Lock its: thing.Give(its); break;
+                case Tells tells: thing.Give(tells); break;
+                case Warning warning: thing.Give(warning); break;
+                case Switch one: thing.Give(one); break;
+                case Called called: thing.Give(called); break;
+                case Hidden hidden: thing.Give(hidden); break;
+                default: throw new InvalidOperationException($"{part.GetType().Name} is no part of anything here");
+            }
+    }, turn);
+
+    internal void LookAt(Vector3 point)
+    {
+        Forward = Vector3.Normalize(point - Eyes);
+        Pointing.Look(Gaze);
+    }
+
+    /// <summary>What the player points at when they look at a point.</summary>
+    internal string? At(Vector3 point)
+    {
+        LookAt(point);
+        return Pointing.At?.Id;
+    }
+
+    internal Refusal? Ask(Asked asked)
+    {
+        Asks.Add(asked);
+        return Actions.Ask(asked);
+    }
+
+    /// <summary>What someone can do with a thing now, in its own words.</summary>
+    internal string Offers(ActorId who, string thing)
+    {
+        List<Use> uses = [];
+        if (Uses.TryGet(thing, out Usable usable)) Uses.Of(who, usable, uses);
+        return string.Join(", ", uses.Select(use => use.Words));
+    }
+
+    internal void Step(int steps = 1)
+    {
+        for (int i = 0; i < steps; i++) Uses.Step(Seconds);
+    }
+
+    public float Reach(ActorId who, Actor actor) => 1.5f;
+    public string? Unable(in Asking asking, in Use use) => asking.By.Get<Trade>().Name == "wolf" && use.Verb.Name is not "sniff" ? "It takes hands." : null;
+    public void Arrange(in Asking asking, List<Use> uses) => Arranged(asking, uses);
+    public string? Before(in Asking asking, in Use use) => FirstOf(asking, use);
+    public float Order(in Usable thing) => OrderOf(thing);
+    public void Warn(string what) => Warned.Add(what);
+
+    void IUseRules.Told(in Used used)
+    {
+        All.Add(used);
+        Told.Add($"{Names[used.Who]} {used.Verb.Name} {used.Thing}: {used.How}{(used.Why is string why ? $", {why}" : "")}");
+    }
+
+    public string Self => "player";
+    public void Describe(string id, List<Fact> facts) => Things.Describe(id, facts);
+    public void About(List<Thing> things)
+    {
+        Things.About(things);
+        foreach (ActorId who in Village.Roster.Here)
+            if (who != Player)
+            {
+                Standing one = Village.Roster.StandingOf(who);
+                things.Add(new Thing(Names[who], ThingKind.Someone, one.Feet, one.Body));
+            }
+    }
+}
+
+/// <summary>A lid that opens and shuts, with a word for each.</summary>
+internal sealed class Lid : IOffersUses, IKeeps, IShows
+{
+    internal static readonly Verb Opens = new("open", "Opens it."), Shuts = new("shut", "Shuts it.");
+
+    internal bool Open { get; private set; }
+    internal bool Stuck { get; set; }
+
+    /// <summary>How often it was asked what can be done with it.</summary>
+    internal int Asked { get; private set; }
+    internal Use ToOpen { get; init; } = new(Opens, "Open");
+
+    public IReadOnlyList<Verb> Verbs { get; } = [Opens, Shuts];
+    public string Part => "lid";
+
+    public void Offer(in Asking asking, List<Use> uses)
+    {
+        Asked++;
+        uses.Add(Open ? new(Shuts, "Shut") : ToOpen);
+    }
+
+    public string? Do(in Asking asking, Verb verb)
+    {
+        if (Stuck) return "It is stuck.";
+        Open = !Open;
+        return null;
+    }
+
+    public void Show(List<Fact> facts) => facts.Add(new Fact("lid", Open ? "open" : "shut", Open ? "open" : "shut"));
+    public string? Read() => Open ? "open" : null;
+    public void Restore(string kept) => Open = kept == "open";
+}
+
+/// <summary>A lock. It offers nothing by itself: whoever carries a pick brings the use.</summary>
+internal sealed class Lock
+{
+    internal bool Shut { get; set; } = true;
+}
+
+/// <summary>A lockpick in somebody's pocket. With it, picking comes before opening.</summary>
+internal sealed class Pick : IBringsUses
+{
+    internal static readonly Verb Picks = new("pick", "Picks the lock.");
+    public IReadOnlyList<Verb> Verbs { get; } = [Picks];
+
+    public void Bring(in Asking asking, List<Use> uses)
+    {
+        if (asking.Of.Actor.TryGet(out Lock? its) && its.Shut) uses.Insert(0, new(Picks, "Pick the lock") { Takes = 1, Minded = true });
+    }
+
+    public string? Do(in Asking asking, Verb verb)
+    {
+        asking.Of.Actor.Get<Lock>().Shut = false;
+        return null;
+    }
+}
+
+/// <summary>A part that offers whatever the test gives it, and counts how often each was done.</summary>
+internal sealed class Tells(params Use[] offered) : IOffersUses
+{
+    internal List<Use> Offered { get; } = [.. offered];
+    internal List<string> Done { get; } = [];
+    internal Action<Asking>? Does { get; set; }
+    internal bool Fails { get; set; }
+
+    public IReadOnlyList<Verb> Verbs => [.. Offered.Select(use => use.Verb)];
+
+    public void Offer(in Asking asking, List<Use> uses)
+    {
+        if (Fails) throw new InvalidOperationException("the sign has lost its letters");
+        foreach (Use use in Offered) uses.Add(use);
+    }
+
+    public string? Do(in Asking asking, Verb verb)
+    {
+        Does?.Invoke(asking);
+        Done.Add(verb.Name);
+        return null;
+    }
+
+    internal static Use One(string verb, string? words = null) => new(new Verb(verb, ""), words ?? verb);
+}
+
+/// <summary>Something written on a thing. Whoever hasn't read it yet does so before they use the thing.</summary>
+internal sealed class Warning(string words) : IComesFirst
+{
+    private readonly HashSet<ActorId> read = [];
+    public string? Before(in Asking asking, Verb verb) => read.Add(asking.Who) ? words : null;
+}

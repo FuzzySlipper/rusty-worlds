@@ -1,0 +1,122 @@
+using Rusty.Engine.Entities;
+using RustyWorlds.Actors;
+using RustyWorlds.Playing;
+
+namespace RustyWorlds.Handling;
+
+/// <summary>
+/// Puts what can be done with things among the player's actions, so that the key, a typed word, a screen and a test all ask
+/// for the same. Each verb is an action of its own, "open chest", from the moment the player knows of a thing that has it.
+/// Before that the word is as unknown as the thing.
+/// <para>"use chest" does its first use, as a tap of the key does, and "deal with chest" shows all of them, as holding it does.</para>
+/// </summary>
+public sealed class UseActions
+{
+    /// <summary>What a use takes time for, as the game's <see cref="Time.PlayTime"/> has it: <c>play.Takes(UseActions.AtIt, () => uses.Busy(player))</c>.</summary>
+    public const string AtIt = "what your hands are at";
+
+    private readonly HashSet<string> known = new(StringComparer.Ordinal);
+    private readonly Actions actions;
+    private readonly Sight sight;
+    private readonly Uses uses;
+    private readonly UseKey key;
+    private readonly ActorId who;
+
+    /// <param name="actions">The list they are added to.</param>
+    /// <param name="sight">What the player knows of.</param>
+    /// <param name="uses">What there is to use.</param>
+    /// <param name="key">Shows the list of what can be done.</param>
+    /// <param name="who">The player.</param>
+    public UseActions(Actions actions, Sight sight, Uses uses, UseKey key, ActorId who)
+    {
+        ArgumentNullException.ThrowIfNull(actions);
+        (this.actions, this.sight, this.uses, this.key, this.who) = (actions, sight, uses, key, who);
+        actions.Add(new("use", "Does the first thing there is to do with it, as a tap of the key does.", Use)
+        {
+            Plain = true, On = ActsOn.WhatIsSeen, Nearest = true, Takes = AtIt, Fits = thing => Offers(thing.Id), Refuses = asked => FirstOf(asked.Id) is { Minded: true } ? null : Refuses(asked, null),
+        });
+        actions.Add(new("deal", "Shows everything you can do with someone or something, as holding the key does.", Deal)
+        {
+            Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true, Fits = thing => Offers(thing.Id),
+            Refuses = asked => FirstOf(asked.Id) is null ? new(RefusalKind.AgainstTheRules, "There is nothing you can do with it.") : null,
+        });
+        actions.Also(Learn);
+    }
+
+    /// <summary>What the list has, in words for whoever can't see it, or null when the last one asked for no list.</summary>
+    public string? Came { get; private set; }
+
+    /// <summary>The verbs of whatever they have come to know since this was asked before.</summary>
+    private IEnumerable<PlayerAction> Learn()
+    {
+        List<PlayerAction> learned = [];
+        foreach (Sighting one in sight.Known) if (one.InView) Take(one.Thing.Id);
+        // The key may be at a thing of which the player's sight has had no look yet.
+        Take(key.Pointing.At?.Id);
+        Take(key.Showing);
+        if (uses.PartsOf(who) is Parts own) Of(own.Brings);
+        return learned;
+
+        void Take(string? id)
+        {
+            if (id is not null && uses.TryGet(id, out Usable usable) && usable.Actor.TryGet(out Parts? parts)) Of(parts.Offers);
+        }
+
+        void Of(IEnumerable<IUsePart> parts)
+        {
+            foreach (IUsePart part in parts)
+                foreach (Verb verb in part.Verbs)
+                {
+                    if (!known.Add(verb.Name)) continue;
+                    if (actions.Has(verb.Name)) uses.Rules.Warn($"'{verb.Name}' can't be typed for a thing, because it is another action already.");
+                    else learned.Add(ActionOf(verb));
+                }
+        }
+    }
+
+    private PlayerAction ActionOf(Verb verb) => new(verb.Name, verb.Says, asked => Begin(asked, verb.Name))
+    {
+        On = ActsOn.WhatIsSeen, Nearest = true, Takes = AtIt, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb.Name),
+    };
+
+    private Refusal? Refuses(in Asked asked, string? verb) => asked.Id is string id ? uses.WouldRefuse(who, id, verb) : new(RefusalKind.TooFar, "There is nothing of that kind within your reach.");
+
+    private void Use(Asked asked)
+    {
+        if (FirstOf(asked.Id) is { Minded: true }) Deal(asked);
+        else Begin(asked, null);
+    }
+
+    private void Begin(in Asked asked, string? verb)
+    {
+        key.Close();
+        Came = null;
+        uses.Begin(who, asked.Id!, verb);
+    }
+
+    private void Deal(Asked asked)
+    {
+        key.Show(asked.Id!);
+        Came = $"{asked.To ?? "It"}: {string.Join(", ", key.Shown.Select(use => $"{use.Verb.Name}{(use.Minded ? ", which somebody would mind" : "")}{(use.WhyNot is string why ? $" ({why})" : "")}"))}.";
+    }
+
+    private Use? FirstOf(string? id)
+    {
+        if (id is null || !uses.TryGet(id, out Usable usable)) return null;
+        List<Use> offered = [];
+        uses.Of(who, usable, offered);
+        return offered.Count == 0 ? null : offered[0];
+    }
+
+    private bool Offers(string id) => uses.TryGet(id, out Usable usable) && usable.Actor.TryGet(out Parts? parts) && parts.Offers.Count > 0;
+
+    /// <summary>Whether a thing has this verb, or the player brings it to such a thing.</summary>
+    private bool Has(string id, Verb verb)
+    {
+        if (!uses.TryGet(id, out Usable usable)) return false;
+        if (usable.Actor.TryGet(out Parts? parts) && parts.Offers.Exists(part => part.Verbs.Any(one => one.Name == verb.Name))) return true;
+        List<Use> offered = [];
+        uses.Of(who, usable, offered);
+        return offered.Exists(use => use.Verb.Name == verb.Name);
+    }
+}
