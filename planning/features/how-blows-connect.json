@@ -41,6 +41,7 @@
     "startFrom": "dagger",
     "needs": [
       "attack-moves"
-    ]
+    ],
+    "said": "everything in Wandering about melee is just old test code it should all go in favor of dagger"
   }
 }

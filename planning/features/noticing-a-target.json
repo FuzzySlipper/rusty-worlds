@@ -39,6 +39,7 @@
     "core": "How easily someone is seen or heard, from distance, light, cover and how they move, and then losing them and searching. A sneaking skill makes you harder to notice.",
     "question": "Dagger rolls dice against your skill when you are out of sight. Wandering goes by distance, which a player can learn. May the dice go, with the skill counting in the distance?",
     "reason": "Seeing, hearing and losing a target is the same job in both games. Their rules clash: Dagger rolls a skill when the player is out of sight, and Wandering goes by distance and by kind of creature. Sharing it means choosing one as the base.",
-    "startFrom": "both"
+    "startFrom": "both",
+    "said": "stealth / vision / perception is a big system that seems like it should be in Worlds either way. Both games have their simplistic elements here and we eventually want this a lot more complicated so the main thing is just having a way in place for each product to add its own ways to influence one underlying system. Closer distance increasing chance to detect is good and it shouldn't be a blunt < dist == instant detect either way so a little randomness in Wandering is good and then Dagger's skill influencing that roll further would be one way."
   }
 }

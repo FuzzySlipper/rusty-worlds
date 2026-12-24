@@ -34,6 +34,7 @@
     "startFrom": "wandering",
     "needs": [
       "remembering-key-presses"
-    ]
+    ],
+    "said": "for now wandering and future but makes it easy to switch dagger if we decide to later"
   }
 }
