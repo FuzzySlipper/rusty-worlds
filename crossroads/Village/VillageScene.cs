@@ -28,6 +28,9 @@ internal sealed class VillageScene : IScene
     // Whether a key for an attack went down since the last step.
     private bool pressed;
 
+    // What the player can do here, for the key that asks for whichever of three things there is to do.
+    private Actions? offered;
+
     internal VillageScene(IEngineContext engine, PlayTime play, IRuleset ruleset, int raiders = 0, VillageSave? saved = null)
     {
         world = new BoxWorld(engine, VillageMap.Boxes);
@@ -85,21 +88,23 @@ internal sealed class VillageScene : IScene
         Key.Of(KeyboardControl.KeyJ, new Asked("strike")),
         Key.Of(PointerButton.Secondary, new Asked("shoot")),
         Key.Of(KeyboardControl.KeyK, new Asked("shoot")),
-        Key.Of(KeyboardControl.KeyE, ["deal", "room", "travel"], () => new Asked(Village.AtHand() is not null ? "deal" : AtTheInn ? "room" : AtTheGateway ? "travel" : "deal")),
+        Key.Of(KeyboardControl.KeyE, ["deal", "room", "travel"], () => new Asked(offered!.AtHand(offered.Find("deal")!) is not null ? "deal" : AtTheInn ? "room" : AtTheGateway ? "travel" : "deal")),
         Key.Of(KeyboardControl.KeyF, new Asked("rest")),
     ];
 
     public void Offer(Actions actions)
     {
+        offered = actions;
         Hours hours = Village.Hours;
         actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead.", Village.Sword));
         actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead.", Village.Bow));
-        actions.Add(new("deal", "Deals with whoever is at hand: searches a body, helps someone up, makes peace, asks them along, or parts from them.", asked => Village.Deal(Who(asked)))
+        actions.Add(new("deal", "Deals with whoever is at hand: searches a body, helps someone up, makes peace, asks them along, or parts from them.", asked => Village.Deal(Village.Called(asked.To!)!.Value))
         {
             On = ActsOn.WhatIsSeen,
             Fits = thing => Village.Called(thing.Name) is ActorId who && Village.DealsWith(who),
             Reach = Village.ArmsLength,
-            Refuses = asked => Cant ?? (Who(asked) is null && Village.AtHand() is null ? new(RefusalKind.TooFar, "Nobody is at hand.") : null),
+            Nearest = true,
+            Refuses = _ => Cant,
         });
         actions.Add(new("room", "Hires a room at the inn for a day, for a coin, at its door.", _ => hours.HireRoom())
         {
@@ -131,7 +136,6 @@ internal sealed class VillageScene : IScene
     private bool AtTheGateway => VillageMap.AtTheGateway(Feet);
     private Vector3 Feet => Village.Roster.StandingOf(Village.Player).Feet;
     private Refusal? Cant => Rules(Held);
-    private ActorId? Who(Asked asked) => asked.To is string name ? Village.Called(name) : null;
     private static Refusal? Rules(string? why) => why is null ? null : new(RefusalKind.AgainstTheRules, why);
 
     public void About(List<Thing> things) => VillageWords.About(Village, things);

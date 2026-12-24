@@ -35,6 +35,9 @@ internal sealed class WalkingScene : IScene
     private Vector3 origin, player;
     private ulong step;
 
+    // The time here, which is how long the scene has been played.
+    private double played;
+
     internal WalkingScene(IEngineContext engine, bool pushed)
     {
         world = new BoxWorld(engine, Hall.Boxes, new Vector3(0, 2.8f, 7));
@@ -90,6 +93,7 @@ internal sealed class WalkingScene : IScene
     public void Step(float seconds, Vector3 playerFeet)
     {
         step++;
+        played += seconds;
         player = playerFeet;
         grid.Update();
         foreach (Creature creature in pack)
@@ -106,7 +110,7 @@ internal sealed class WalkingScene : IScene
             if (next.StrikeDue && creature.UntilStrike == 0)
             {
                 Strikes++;
-                happenings.Add(new Happening(0, 0, "hit", $"{creature.Name} strikes you.") { Who = "player", By = creature.Name, Hurts = true });
+                happenings.Add(new Happening(0, played, "hit", $"{creature.Name} strikes you.") { Who = "player", By = creature.Name, Hurts = true });
                 creature.UntilStrike = StrikeSeconds;
             }
             mover.Move(creature, next.Walk, seconds, Obstacles);

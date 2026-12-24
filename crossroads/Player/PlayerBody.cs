@@ -84,7 +84,6 @@ internal sealed class PlayerBody : IDisposable
     {
         FpsInputFrame frame = input.Consume(events, hostSeconds);
         look = input.IntegrateLook(look, frame).After;
-        jumpPending |= frame.JumpPressed;
         return frame;
     }
 
@@ -128,7 +127,7 @@ internal sealed class PlayerBody : IDisposable
         LookBy(Math.IEEERemainder(yaw - YawDegrees, 360), pitch - PitchDegrees);
     }
 
-    /// <summary>Asks for a jump at the next step, as the key does.</summary>
+    /// <summary>Has the body jump at the next step. Whether it may is asked before, in the one list of actions.</summary>
     internal void Jump() => jumpPending = true;
 
     /// <summary>Forgets held keys, so nothing stays pressed across a pause or a restart.</summary>

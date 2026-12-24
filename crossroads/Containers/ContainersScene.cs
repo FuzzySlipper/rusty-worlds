@@ -39,6 +39,9 @@ internal sealed class ContainersScene : IScene
     private WalkGrid? grid;
     private ulong drawnRevision;
 
+    // The time here, which is how long the scene has been played.
+    private double played;
+
     internal ContainersScene(IEngineContext engine)
     {
         world = new BoxWorld(engine, Boxes, new Vector3(0, 3, 0));
@@ -55,6 +58,7 @@ internal sealed class ContainersScene : IScene
 
     public void Step(float seconds, Vector3 playerFeet)
     {
+        played += seconds;
         Container? before = near;
         near = Vector3.Distance(playerFeet, ChestAt) < Reach ? holdings.Chest : Vector3.Distance(playerFeet, CorpseAt) < Reach ? holdings.Corpse : null;
         if (near != before) Show();
@@ -65,20 +69,21 @@ internal sealed class ContainersScene : IScene
     /// <summary>Both are done to whatever is at hand, or to one of the two by name, if it is at hand.</summary>
     public void Offer(Actions actions)
     {
-        actions.Add(OnOne("take", "Takes the next stack out of the chest for a coin each, or all you can carry off the corpse.", holdings.Take));
-        actions.Add(OnOne("stow", "Puts two apples in.", holdings.Stow));
+        actions.Add(OnOne("take", "Takes the next stack out of the chest for a coin each, or all you can carry off the corpse.", holdings.Take, holdings.WhyNotTake));
+        actions.Add(OnOne("stow", "Puts two apples in.", holdings.Stow, holdings.WhyNotStow));
 
-        PlayerAction OnOne(string name, string says, Action<Container> does) => new(name, says, _ =>
+        PlayerAction OnOne(string name, string says, Action<Container> does, Func<Container, string?> whyNot) => new(name, says, _ =>
         {
             Dictionary<string, long> had = Counted(holdings.Save().Pack);
             does(near!);
-            happenings.Add(new Happening(0, 0, name, $"{Changed(had, Counted(holdings.Save().Pack))} {holdings.Outcome}"));
+            happenings.Add(new Happening(0, played, name, $"{Changed(had, Counted(holdings.Save().Pack))} {holdings.Outcome}"));
             Show();
         })
         {
             On = ActsOn.WhatIsSeen,
             Fits = thing => thing.Name is Chest or Corpse,
-            Refuses = asked => near is null || asked.To is string one && one != Near ? new(RefusalKind.TooFar, $"Walk up to the {asked.To ?? "chest or the corpse"} first.") : null,
+            Refuses = asked => near is null || asked.To is string one && one != Near ? new(RefusalKind.TooFar, $"Walk up to the {asked.To ?? "chest or the corpse"} first.")
+                : whyNot(near) is string why ? new(RefusalKind.AgainstTheRules, why) : null,
         };
     }
 

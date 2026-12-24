@@ -6,12 +6,13 @@ namespace RustyWorlds.Playing;
 /// Everything the player can do here, in one list, and the one way to ask for any of it. Whoever asks, the same is checked,
 /// and the same happens.
 /// </summary>
-/// <param name="sight">
-/// What the player sees, for actions done to something. Have it look before something is asked for by name. It isn't needed
-/// for the rest, so a game in which nobody does that never looks.
-/// </param>
+/// <param name="sight">What the player sees, for actions done to something.</param>
 /// <param name="turn">Turns the player's view to a point.</param>
-public sealed class Actions(Sight sight, Action<Vector3> turn)
+/// <param name="look">
+/// Has the player look about. It is called when something is asked for by name or done to whatever is at hand, and not for the
+/// rest, so a game in which nobody does that never looks. Leave it out where they look after every step anyway.
+/// </param>
+public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = null)
 {
     private readonly List<PlayerAction> all = [];
 
@@ -29,6 +30,24 @@ public sealed class Actions(Sight sight, Action<Vector3> turn)
 
     /// <summary>What can be done to one thing, whether or not it is near enough now.</summary>
     public IEnumerable<PlayerAction> For(Thing thing) => all.Where(action => action.On is ActsOn.WhatIsSeen or ActsOn.WhatIsKnown && action.Fits?.Invoke(thing) != false);
+
+    /// <summary>
+    /// The nearest thing in view and within reach that this can be done to, or null. It is what an action with
+    /// <see cref="PlayerAction.Nearest"/> means when it isn't told, so that nothing can be done through a wall.
+    /// </summary>
+    public string? AtHand(PlayerAction action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        look?.Invoke();
+        string? nearest = null;
+        float least = action.Reach ?? float.MaxValue;
+        foreach (ref readonly Thing thing in sight.InView)
+        {
+            if (Off(thing) is float off && off > least || nearest is not null && off == least || action.Fits?.Invoke(thing) == false) continue;
+            (nearest, least) = (thing.Name, off);
+        }
+        return nearest;
+    }
 
     /// <summary>Does what is asked for, or begins it, and answers null. Or says why not, and then nothing has changed.</summary>
     public Refusal? Ask(Asked asked)
@@ -55,6 +74,11 @@ public sealed class Actions(Sight sight, Action<Vector3> turn)
             Refusal? unclear = meant is not null ? null : action.On == ActsOn.AChoice ? Choose(action, word, out meant) : Point(action, word, out meant, out at);
             if (unclear is not null) return unclear;
             asked = asked with { To = meant };
+        }
+        else if (action.Nearest)
+        {
+            if (AtHand(action) is not string nearest) return action.Refuses?.Invoke(asked) ?? new(RefusalKind.TooFar, $"To {action.Name} you have to {(action.Reach is float near ? $"be within {near:0.#} m of" : "see")} someone or something.") { Meant = Names(action) };
+            asked = asked with { To = nearest };
         }
         return action.Refuses?.Invoke(asked);
     }
@@ -87,6 +111,7 @@ public sealed class Actions(Sight sight, Action<Vector3> turn)
     private Refusal? Point(PlayerAction action, string word, out string? meant, out Vector3? at)
     {
         (meant, at) = (null, null);
+        look?.Invoke();
         IReadOnlyList<string> known = Sight.Meant(word, sight.Known.Select(one => one.Thing.Name));
         // Of several of a kind, the one in view is meant.
         IReadOnlyList<string> found = known.Count > 1 && known.Where(sight.Sees).ToArray() is { Length: > 0 } seen ? seen : known;
@@ -95,15 +120,18 @@ public sealed class Actions(Sight sight, Action<Vector3> turn)
         sight.Knows(found[0], out Sighting one);
         if (action.On == ActsOn.WhatIsSeen && !one.InView) return new(RefusalKind.NothingByThatName, $"You don't see {found[0]} now.") { Meant = Names(action) };
         if (action.Fits?.Invoke(one.Thing) == false) return new(RefusalKind.AgainstTheRules, $"You can't {action.Name} {found[0]}.") { Meant = [.. For(one.Thing).Select(other => other.Name)] };
-        if (action.Reach is float reach)
-        {
-            Vector3 way = one.Thing.Feet - sight.Eyes;
-            float far = MathF.Max(0, new Vector2(way.X, way.Z).Length() - one.Thing.Body.Radius);
-            if (far > reach) return new(RefusalKind.TooFar, $"{found[0]} is {far:0.#} m away, and to {action.Name} you have to be within {reach:0.#} m.");
-        }
+        if (action.Reach is float reach && Off(one.Thing) is float off && off > reach)
+            return new(RefusalKind.TooFar, $"{found[0]} is {off:0.#} m away, and to {action.Name} you have to be within {reach:0.#} m.");
         meant = found[0];
         if (action.On == ActsOn.WhatIsSeen) at = one.Thing.Middle;
         return null;
+    }
+
+    /// <summary>How far off a thing's body is across the floor.</summary>
+    private float Off(in Thing thing)
+    {
+        Vector3 way = thing.Feet - sight.Eyes;
+        return MathF.Max(0, new Vector2(way.X, way.Z).Length() - thing.Body.Radius);
     }
 
     private string[] Names(PlayerAction action) =>

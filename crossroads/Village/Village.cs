@@ -394,33 +394,15 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     /// <summary>Whether there is anything to do with someone: people can be dealt with, and any body can be searched.</summary>
     internal bool DealsWith(ActorId who) => who != Player && (IsPerson(who) || Ledger.FateOf(who) == Fate.Dead);
 
-    /// <summary>The nearest one the player can deal with from where they stand, or null.</summary>
-    internal ActorId? AtHand()
-    {
-        Standing own = Roster.StandingOf(Player);
-        Roster.Near(own.Place, own.Middle, ArmsLength, about);
-        ActorId? nearest = null;
-        float least = float.MaxValue;
-        foreach (Standing standing in about.All)
-        {
-            if (!DealsWith(standing.Who) || standing.From(own.Middle) is float far && far >= least) continue;
-            (nearest, least) = (standing.Who, standing.From(own.Middle));
-        }
-        return nearest;
-    }
-
     /// <summary>
-    /// The player deals with someone, or with whoever is at hand: searches a body, helps someone up, makes peace with them,
-    /// asks them along, or parts from them.
+    /// The player deals with someone: searches a body, helps someone up, makes peace with them, asks them along, or parts
+    /// from them.
     /// </summary>
-    internal void Deal(ActorId? with = null)
-    {
-        if ((with ?? AtHand()) is not ActorId who) return;
+    internal void Deal(ActorId who) =>
         Tell("deal", Ledger.FateOf(who) == Fate.Dead ? $"From {NameOf(who)}: {Search(who)}."
             : Ledger.FateOf(who) == Fate.Down ? Help(who)
             : Ledger.Holds(who, Player) == Attitude.Hostile ? MakePeace(who)
             : Ledger.WhereaboutsOf(who)?.With == Player ? Part(who) : Join(who), who, NameOf(Player));
-    }
 
     /// <summary>Takes everything a body has. What was taken is gone from it for good.</summary>
     internal Held Search(ActorId body)

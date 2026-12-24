@@ -122,7 +122,8 @@ public sealed class TypingTests
             Assert.Contains("Now: containers", Run("open", "containers", "--marks", "--log", log));
             Assert.Contains("You are at chest.", Run("1", "go", "chest"));
             Assert.Contains("You get 4 apple and give 4 coin.", Run("1", "take"));
-            Assert.Equal("take", JsonDocument.Parse(Run("1", "look", "--json")).RootElement.GetProperty("now").GetProperty("sees")[0].GetProperty("can")[0].GetString());
+            // The one coin that is left doesn't buy the next stack, so that isn't offered.
+            Assert.Equal("stow", JsonDocument.Parse(Run("1", "look", "--json")).RootElement.GetProperty("now").GetProperty("sees")[0].GetProperty("can")[0].GetString());
             string script = Run("close", "1").Trim().TrimEnd('.').Split(' ')[^1];
             Assert.Equal(["start containers", "go chest", "take"], ScriptTests.Lines(File.ReadAllText(script)).Where(line => line[0] != '='));
             Assert.Equal(4, File.ReadLines(log).Count(line => JsonDocument.Parse(line).RootElement.TryGetProperty("now", out _)));

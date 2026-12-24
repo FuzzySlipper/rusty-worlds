@@ -48,6 +48,27 @@ public sealed class HoldingsTests
         AssertHeld(Saved.Start);
     }
 
+    /// <summary>To ask why not changes nothing, and it says so exactly when nothing would change hands. Part of what was asked is something.</summary>
+    [Fact]
+    public void It_says_beforehand_when_nothing_would_change_hands()
+    {
+        int refused = 0, went = 0;
+        foreach (Container with in (Container[])[holdings.Chest, holdings.Chest, holdings.Chest, holdings.Corpse, holdings.Corpse, holdings.Chest, holdings.Corpse])
+            foreach (bool take in (bool[])[false, true, false])
+            {
+                (ulong revision, string outcome, string held) = (holdings.Revision, holdings.Outcome, JsonSerializer.Serialize(holdings.Save()));
+                string? why = take ? holdings.WhyNotTake(with) : holdings.WhyNotStow(with);
+                Assert.Equal((revision, outcome, held), (holdings.Revision, holdings.Outcome, JsonSerializer.Serialize(holdings.Save())));
+                if (take) holdings.Take(with);
+                else holdings.Stow(with);
+                Assert.Equal(why is not null, held == JsonSerializer.Serialize(holdings.Save()));
+                if (why is not null) Assert.Equal(why, holdings.Outcome);
+                _ = why is null ? went++ : refused++;
+            }
+        Assert.True(refused >= 4 && went >= 4, $"{refused} refused and {went} went.");
+        AssertNothingLost();
+    }
+
     [Fact]
     public void The_corpse_gives_what_the_pack_can_carry_and_keeps_the_rest()
     {

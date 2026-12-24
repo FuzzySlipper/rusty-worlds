@@ -20,13 +20,14 @@ internal sealed record Key(string Name, Func<PlayerBody, bool> Down, IReadOnlyLi
 internal static class Keys
 {
     /// <summary>
-    /// The number keys start the scenes in their order, and R starts the one now playing again. T has the world wait or run, and
+    /// The number keys start the scenes in their order, Space jumps, and R starts the scene now playing again. T has the world wait or run, and
     /// P pauses it. The rest let time pass by hand: N one step, H half a second, G until the player can act again, B until
     /// something happens.
     /// </summary>
     internal static readonly Key[] Everywhere =
     [
         .. SceneList.All.Select((scene, i) => Key.Of(KeyboardControl.Digit1 + (uint)i, new Asked("start", scene.Name))),
+        Key.Of(KeyboardControl.Space, new Asked("jump")),
         Key.Of(KeyboardControl.KeyR, new Asked("restart")),
         Key.Of(KeyboardControl.KeyT, new Asked("world")),
         Key.Of(KeyboardControl.KeyP, new Asked("pause")),
@@ -43,7 +44,6 @@ internal static class Keys
         (nameof(KeyboardControl.KeyS), new("hold", "back")),
         (nameof(KeyboardControl.KeyA), new("hold", "left")),
         (nameof(KeyboardControl.KeyD), new("hold", "right")),
-        (nameof(KeyboardControl.Space), new("jump")),
         ("the mouse", new("turn")),
     ];
 

@@ -58,9 +58,15 @@ public sealed class PlayerAction(string name, string says, Action<Asked> does)
     public string Name => name;
     public string Says => says;
 
-    /// <summary>What it can be done to, and whether it has to be told. Left out, the game takes whoever is before the player.</summary>
+    /// <summary>What it can be done to, and whether it has to be told. Left out, the action itself knows whom or what it means.</summary>
     public ActsOn On { get; init; }
     public bool NeedsOne { get; init; }
+
+    /// <summary>
+    /// Whether it means the nearest thing it can be done to when it isn't told: one in view and within <see cref="Reach"/>. The
+    /// action is then asked for with that one's name, but the player's view stays where it is.
+    /// </summary>
+    public bool Nearest { get; init; }
 
     /// <summary>Whether it is meant for such a thing. Null means anything.</summary>
     public Func<Thing, bool>? Fits { get; init; }

@@ -37,7 +37,7 @@ public sealed class PlayerTests
     public void A_jump_leaves_the_floor_and_lands_on_it() => InTheRoom(player =>
     {
         Walk(player, forward: 0, seconds: .5f);
-        player.ReadInput([Key(KeyboardControl.Space)], Step);
+        player.Jump();
         float highest = 0;
         for (int i = 0; i < 60; i++)
         {

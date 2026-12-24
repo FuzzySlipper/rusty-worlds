@@ -39,33 +39,57 @@ internal sealed class Holdings
     internal Saved Save() => new(Read(Pack), Read(Chest), Read(Corpse));
 
     /// <summary>The next stack out of the chest, whole and paid for, or everything the pack can take from the corpse.</summary>
-    internal void Take(Container from)
-    {
-        if (from == Chest)
-        {
-            if (store.View(Chest.Owner).Stacks is [InventoryStack next, ..]) Move(Chest, Pack, Goods.Of(next.Definition), next.Quantity, WhenFull.RefuseAll, 1);
-            else Outcome = "The chest is empty.";
-            return;
-        }
-        using ContainerEdit edit = containers.Edit();
-        ContainerMove move = edit.MoveAll(from, Pack, WhenFull.MoveWhatFits);
-        edit.Publish();
-        Outcome = move.Wanted == 0 ? "There is nothing on the corpse." : Say(move);
-    }
+    internal void Take(Container from) => Outcome = Taking(from, really: true).Said;
 
     /// <summary>Two apples from the pack, as the chest's rule or the corpse's has it.</summary>
-    internal void Stow(Container to) => Move(Pack, to, Goods.Apple, 2, to == Chest ? WhenFull.RefuseAll : WhenFull.MoveWhatFits);
+    internal void Stow(Container to) => Outcome = Stowing(to, really: true).Said;
+
+    /// <summary>Why nothing at all would change hands, or null. It is tried in an edit that is then thrown away, so nothing changes.</summary>
+    internal string? WhyNotTake(Container from) => WhyNot(Taking(from, really: false));
+    internal string? WhyNotStow(Container to) => WhyNot(Stowing(to, really: false));
 
     /// <summary>Moves some of one kind of item, for so many coins from the pack for each that goes.</summary>
     internal ContainerMove Move(Container from, Container to, ItemDefinition item, ulong quantity, WhenFull whenFull, ulong price = 0)
     {
+        ContainerMove move = Moving(from, to, item, quantity, whenFull, price, really: true, out Dealt dealt);
+        Outcome = dealt.Said;
+        return move;
+    }
+
+    /// <summary>What came of a deal, or would have, and whether anything changes hands.</summary>
+    private readonly record struct Dealt(bool Goes, string Said);
+
+    private Dealt Taking(Container from, bool really)
+    {
+        if (from == Chest)
+        {
+            if (store.View(Chest.Owner).Stacks is not [InventoryStack next, ..]) return new(false, "The chest is empty.");
+            Moving(Chest, Pack, Goods.Of(next.Definition), next.Quantity, WhenFull.RefuseAll, 1, really, out Dealt dealt);
+            return dealt;
+        }
+        using ContainerEdit edit = containers.Edit();
+        ContainerMove move = edit.MoveAll(from, Pack, WhenFull.MoveWhatFits);
+        if (really) edit.Publish();
+        return new(move.Moved > 0, move.Wanted == 0 ? "There is nothing on the corpse." : Say(move));
+    }
+
+    private Dealt Stowing(Container to, bool really)
+    {
+        Moving(Pack, to, Goods.Apple, 2, to == Chest ? WhenFull.RefuseAll : WhenFull.MoveWhatFits, 0, really, out Dealt dealt);
+        return dealt;
+    }
+
+    private ContainerMove Moving(Container from, Container to, ItemDefinition item, ulong quantity, WhenFull whenFull, ulong price, bool really, out Dealt dealt)
+    {
         using ContainerEdit edit = containers.Edit();
         ContainerMove move = edit.Move(from, to, item.Id, quantity, whenFull);
         bool paid = price == 0 || edit.Refusal != ContainerStop.None || edit.Use(Pack, Goods.Coin.Id, price * move.Moved);
-        edit.Publish();
-        Outcome = paid ? Say(move) : $"That costs {price * move.Moved} coins.";
+        if (really) edit.Publish();
+        dealt = new(paid && move.Moved > 0, paid ? Say(move) : $"That costs {price * move.Moved} coins.");
         return move;
     }
+
+    private static string? WhyNot(Dealt dealt) => dealt.Goes ? null : dealt.Said;
 
     private static string Say(ContainerMove move) => (move.Moved == move.Wanted ? $"Moved {move.Moved}." : $"Moved {move.Moved} of {move.Wanted}.") + move.Stop switch
     {

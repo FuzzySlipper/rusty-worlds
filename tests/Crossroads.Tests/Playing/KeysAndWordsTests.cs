@@ -76,8 +76,10 @@ public sealed class KeysAndWordsTests
             Live(walks ? While + 1 : 2);
             Both(name, [], null);
         }
-        foreach (Key key in stage.Keys.OrderBy(key => key.Actions[0] == "start"))
+        foreach (string name in stage.Keys.OrderBy(key => key.Actions[0] == "start").Select(key => key.Name).ToArray())
         {
+            // The key as the scene now playing has it, since one of them began the scene again.
+            Key key = Array.Find(stage.Keys, key => key.Name == name)!;
             if (key.Actions[0] == "start" && scene != "room") continue;
             ProductInputEvent[] taps = [.. ((InputEdge[])[InputEdge.Pressed, InputEdge.Released]).Select(edge => key.Name.EndsWith(" button")
                 ? new ProductInputEvent { Kind = InputEventKind.PointerButton, PointerButton = Enum.Parse<PointerButton>(key.Name.Split(' ')[0]), Edge = edge }
@@ -181,6 +183,97 @@ public sealed class KeysAndWordsTests
             Assert.Null(stage.Ask(new("wait", Much: .5)));
             Settle();
         }
+    });
+
+    /// <summary>The keeper stands an arm's length away behind the solid back of her stall, and then the player goes round to her.</summary>
+    [Fact]
+    public void Nobody_is_dealt_with_through_a_wall_by_key_or_word() => Play("village", stage =>
+    {
+        Crossroads.Village.Village village = ((VillageScene)stage.Scene).Village;
+        stage.Play.Waits = true;
+        Key e = Assert.Single(stage.Keys, key => key.Name == nameof(KeyboardControl.KeyE));
+        StandAt(new(6, 0, 11.2f));
+        Assert.InRange(Vector3.Distance(stage.Player.Feet, village.Roster.StandingOf(village.Keeper).Feet), 1, 2.1f);
+        foreach (Asked asked in (Asked[])[e.Asks(), new("deal"), new("deal", "keeper")])
+        {
+            string stood = All(stage);
+            Assert.Equal("deal", asked.Do);
+            Assert.NotNull(stage.Ask(asked));
+            Assert.Equal(stood, All(stage));
+        }
+        StandAt(new(6, 0, 14.5f));
+        Assert.Null(stage.Ask(e.Asks()));
+        Assert.Equal(village.Player, village.Ledger.WhereaboutsOf(village.Keeper)?.With);
+
+        void StandAt(Vector3 feet)
+        {
+            stage.Player.Place(feet, 0);
+            stage.Ask(new("wait", Much: .2));
+            while (stage.Step(default, Step)) { }
+        }
+    });
+
+    /// <summary>Lying beaten in a world that waits, they press every key for something they could do if they stood.</summary>
+    [Fact]
+    public void Whoever_is_down_can_do_nothing_by_key_either_and_no_time_passes() => InTheWindow("village", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        Crossroads.Village.Village village = ((VillageScene)stage.Scene).Village;
+        window.Update(90);
+        village.Harm.Hurt(village.Player, RustyWorlds.Actors.Blow.Everything("a fall"));
+        window.Update(120);
+        string stood = All(stage);
+        foreach (KeyboardControl key in (KeyboardControl[])[KeyboardControl.Space, KeyboardControl.KeyJ, KeyboardControl.KeyK, KeyboardControl.KeyE, KeyboardControl.KeyW, KeyboardControl.KeyA])
+        {
+            window.Tap(key);
+            window.Update(30);
+            Assert.True(stood == All(stage), $"{key} does something to somebody who is down:\n{stood}\n{All(stage)}");
+            if (key is KeyboardControl.Space) Assert.Equal(RefusalKind.AgainstTheRules, stage.Refused?.Kind);
+        }
+    });
+
+    /// <summary>In a scene without a clock of its own the time is how long it has been played.</summary>
+    [Theory]
+    [InlineData("containers", 2)]
+    [InlineData("walking-pushed", 3)]
+    public void What_happens_is_written_down_with_the_time_at_which_it_did(string scene, int many) => Play(scene, stage =>
+    {
+        List<double> when = [];
+        // Out of the den, the pack comes and strikes.
+        if (scene != "containers") Assert.Null(stage.Ask(new("door")));
+        for (int i = 0; i < 3000 && when.Count < many; i++)
+        {
+            if (scene == "containers" && i is 100 or 400)
+            {
+                stage.Player.Place(new(-2, 0, .5f), 0);
+                stage.Step(default, Step);
+            }
+            long before = stage.Scene.Happened;
+            if (scene == "containers" && i is 101 or 401) Assert.Null(stage.Ask(new(i == 101 ? "take" : "stow")));
+            else stage.Step(default, Step);
+            if (stage.Scene.Happened > before) when.Add(stage.Played);
+        }
+        List<Happening> told = [];
+        stage.Scene.HappenedSince(0, told);
+        Assert.Equal(when.Count, many);
+        Assert.Equal(when, told.Select(one => one.At).Distinct().Take(many));
+    });
+
+    [Theory]
+    [InlineData("containers", "stow", 2)]
+    [InlineData("containers", "take", 5)]
+    public void What_would_move_nothing_is_refused_and_does_not_turn_the_player(string scene, string deed, int atMost) => Play(scene, stage =>
+    {
+        stage.Player.Place(new(-2, 0, .5f), 90);
+        for (int i = 0; i < 30; i++) stage.Step(default, Step);
+        int went = 0;
+        string stood;
+        long happened;
+        do (stood, happened) = (All(stage), stage.Scene.Happened);
+        while (stage.Ask(new(deed, "chest")) is null && stage.Scene.Happened == happened + 1 && ++went < atMost);
+        Assert.InRange(went, 1, atMost - 1);
+        Assert.Equal((RefusalKind.AgainstTheRules, happened, stood), (stage.Refused?.Kind, stage.Scene.Happened, All(stage)));
+        Assert.NotNull(stage.Actions.WouldRefuse(new(deed)));
     });
 
     [Theory]

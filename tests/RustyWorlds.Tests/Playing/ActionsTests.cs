@@ -65,6 +65,30 @@ public sealed class ActionsTests
         Assert.Equal(["strike", "deal"], actions.For(yard.Things.Find(thing => thing.Name == "keeper")).Select(action => action.Name));
     });
 
+    /// <summary>Untold, it is the nearest that is in view, within reach and fit for it. The keeper behind the wall is nearer than the guard.</summary>
+    [Fact]
+    public void An_action_that_means_the_nearest_never_reaches_through_a_wall() => Play((actions, sight) =>
+    {
+        Yard yard = (Yard)sight.Rules;
+        actions.Add(new("greet", "", asked => done.Add($"greet {asked.To}")) { On = ActsOn.WhatIsSeen, Nearest = true, Reach = 2, Fits = thing => !thing.Name.StartsWith("wolf") });
+        yard.Eyes = new(-4, 1.65f, 1);
+        yard.Put("wolf-1", new(-4, 0, 1.5f));
+        yard.Put("keeper", new(-4, 0, -.6f));
+        yard.Put("guard", new(-4, 0, 6));
+        sight.Look(yard.Eyes, 2);
+        Refusal refusal = actions.Ask(new("greet"))!;
+        Assert.Equal((RefusalKind.TooFar, "guard"), (refusal.Kind, string.Join(' ', refusal.Meant)));
+        Assert.Null(actions.AtHand(actions.Find("greet")!));
+
+        yard.Put("guard", new(-4, 0, 3));
+        yard.Put("folk-1", new(-4, 0, 3.2f));
+        sight.Look(yard.Eyes, 3);
+        Assert.Equal("guard", actions.AtHand(actions.Find("greet")!));
+        Assert.Null(actions.Ask(new("greet")));
+        Assert.Equal(["greet guard"], done);
+        Assert.Null(turned);
+    });
+
     [Fact]
     public void One_name_is_one_action() => Play((actions, _) =>
         Assert.Contains("rest", Assert.Throws<ArgumentException>(() => actions.Add(new("rest", "", _ => { }))).Message));

@@ -87,12 +87,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     internal void Reset() => Start(Name);
 
     /// <summary>The one way for the player to do anything, whether a key, a typed word or a test asks.</summary>
-    internal Refusal? Ask(Asked asked)
-    {
-        // Whoever types has looked already, after the last step.
-        if (asked.To is not null && Typist is null) Sight.Look(Player.Eyes, Played);
-        return Refused = Actions.Ask(asked);
-    }
+    internal Refusal? Ask(Asked asked) => Refused = Actions.Ask(asked);
 
     /// <summary>What the player holds down now, and where they look. Given at every update, whether or not the world goes on.</summary>
     internal void Hold(FpsInputFrame frame)
@@ -220,7 +215,8 @@ internal sealed class Stage : ITypedGame, IDisposable
         play.Takes("walking", () => player.Moving || holding is not null || going is { UnderWay: true } || scene.Held is null && held.Movement != Vector2.Zero, canAct: true);
         play.Takes("a jump or a fall", () => player.InTheAir, canAct: true);
         Sight sight = new(scene, scene.Ground);
-        Actions actions = new(sight, player.LookAt);
+        // Whoever types has looked already, after the last step.
+        Actions actions = new(sight, player.LookAt, () => { if (Typist is null) sight.Look(player.Eyes, Played); });
         scene.Offer(actions);
         foreach (PlayerAction action in Everywhere()) actions.Add(action);
         return (name, scene, player, play, sight, actions, [.. Scenes.Keys.Everywhere, .. scene.Keys]);
