@@ -20,7 +20,8 @@
     },
     "wandering": {
       "state": "no",
-      "how": "Not checked yet."
+      "how": "There is nothing to ride. No task or design page plans a riding animal.",
+      "checked": "c425a015"
     }
   },
   "worlds": {

@@ -16,7 +16,8 @@
     },
     "wandering": {
       "state": "no",
-      "how": "Not checked yet."
+      "how": "There are no gods to call on and no quests yet. Belief is something the player sees and hears about, and no plan was found.",
+      "checked": "c425a015"
     }
   },
   "worlds": {

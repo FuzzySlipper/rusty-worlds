@@ -19,7 +19,11 @@
     },
     "wandering": {
       "state": "no",
-      "how": "Not checked yet."
+      "how": "No films. The game opens on a live view of the world behind the title. No plan was found.",
+      "code": [
+        "src/ui/title.ts"
+      ],
+      "checked": "c425a015"
     }
   },
   "worlds": {

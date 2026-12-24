@@ -20,10 +20,22 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "no",
-      "how": "Not checked yet."
+      "state": "partly",
+      "how": "A formula acts on a place, not on a lock, an object or a person. One finished formula ships: a torch, which gives a moment of heat to light dry grass. The tool for composing formulas can also dry or wet the ground, move smoke and wind, or stop things catching fire.",
+      "gaps": "It is a tool for trying ideas, and the finished game may have only fixed formulas inside relics. Nothing opens a lock, finds something hidden, identifies an object or calms a creature.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Chemistry/ChemistryCasting.cs",
+        "src/CraftSurvive.Game/Modules/Chemistry/ChemistryModule.cs",
+        "content/game/chemistry/formulas.json",
+        "content/game/chemistry/bagua.json"
+      ],
+      "tasks": [
+        10529
+      ],
+      "checked": "c425a015"
     }
   },
+  "compare": "Dagger has a list of spells, each with one job. Wandering changes heat, water, smoke or wind in a place and lets the world react.",
   "worlds": {
     "plan": "stays",
     "reason": "These are Daggerfall's own spells and lists. The part another game could use, an effect that lasts a while and then ends, moves with timed effects."

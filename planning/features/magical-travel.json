@@ -18,9 +18,11 @@
     },
     "wandering": {
       "state": "no",
-      "how": "Not checked yet."
+      "how": "Every journey is made on foot or by boat. Only a tool for developers can move the player at once. No task or design page plans more.",
+      "checked": "c425a015"
     }
   },
+  "compare": "Dagger has the old game's shortcut home. In Wandering the journey is the point, and nothing skips it.",
   "worlds": {
     "plan": "stays",
     "reason": "Who may be sent, and when, are Daggerfall's guild rules. What is left is remembering one place and putting the player back there, which is a small piece on top of moving the player between places."

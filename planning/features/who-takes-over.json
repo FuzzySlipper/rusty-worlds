@@ -19,7 +19,12 @@
     },
     "wandering": {
       "state": "no",
-      "how": "Not checked yet."
+      "how": "Nobody in play can die or leave a job yet. The game's list of people can mark someone as dead, gone or travelling, and then their home stays empty. Nothing fills the place, and no plan was found.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/People/PeopleLedger.cs",
+        "src/CraftSurvive.Game/Modules/People/PeopleSchedulePolicy.cs"
+      ],
+      "checked": "c425a015"
     }
   },
   "worlds": {

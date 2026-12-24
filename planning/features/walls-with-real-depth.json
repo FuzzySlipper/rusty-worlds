@@ -18,10 +18,19 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "no",
-      "how": "Not checked yet."
+      "state": "partly",
+      "how": "The painted stone of ruins is lit as if each painted dot were a tiny facet, so joints and cracks catch the light. Built pieces and town buildings are real shapes, with posts, beams and roofs that stick out. The ice on lakes does show cracks and bubbles at depth.",
+      "gaps": "A flat wall stays flat: only its shading changes, so no stone stands out and no mortar sinks in.",
+      "code": [
+        "content/game/shaders/kit-stone.wgsl",
+        "content/game/shaders/ice.wgsl",
+        "src/CraftSurvive.Game/Modules/Building/BoxMesh.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownContent.cs"
+      ],
+      "checked": "c425a015"
     }
   },
+  "compare": "Dagger adds depth to flat walls by drawing. Wandering mostly gets it from real shapes, and keeps flat walls looking painted.",
   "worlds": {
     "plan": "stays",
     "reason": "This is Dagger's look, drawn by its own shaders and tuned by hand for each kind of surface. If another game wants the same, the drawing belongs in the Engine, not in Worlds."

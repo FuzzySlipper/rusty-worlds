@@ -17,7 +17,8 @@
     },
     "wandering": {
       "state": "no",
-      "how": "Not checked yet."
+      "how": "Every animal in the game is wild. Towns have people but no livestock or pets, though some of the townspeople are described as keeping animals. No plan was found.",
+      "checked": "c425a015"
     }
   },
   "worlds": {
