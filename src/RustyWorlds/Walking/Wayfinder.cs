@@ -34,6 +34,13 @@ public readonly record struct WalkRequest(Vector3 Goal, float Stride, float Seco
     /// <summary>The whole route it keeps to between steps; none, every step is a search of its own.</summary>
     public WalkRoute? Route { get; init; }
 
+    /// <summary>
+    /// The very step it would take, no further than a stride, where its grid admits it and nothing stands on the way;
+    /// only otherwise is a route looked for. It is for a move that must keep its line, such as circling someone, where
+    /// going from the middle of one cell to the next would drift off it.
+    /// </summary>
+    public Vector3? Straight { get; init; }
+
     internal void Validate()
     {
         if (!Bodies.Finite(Goal)) throw new ArgumentOutOfRangeException(nameof(Goal));
@@ -167,6 +174,14 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
 
         if (request.Route?.Next(floor, request.Goal) is Vector3 point)
             return Onward(walker, request, floor, Bodies.Within(floor, point, request.Stride), request.Goal, request.Route.Grid.Id, NavigationPathOutcome.Reached);
+
+        if (request.Straight is Vector3 straight)
+        {
+            straight = Bodies.Within(floor, straight, request.Stride);
+            for (int i = 0; i < request.Grids.Count; i++)
+                if (ground.Admits(request.Grids[i], floor) && ground.Admits(request.Grids[i], straight) && !ground.Walled(walker.Body, floor, straight))
+                    return Onward(walker, request, floor, straight, request.Goal, request.Grids[i], NavigationPathOutcome.Reached);
+        }
 
         NavigationStepResult route = default, first = default;
         ulong? carrying = null, holding = null;

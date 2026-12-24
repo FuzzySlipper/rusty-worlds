@@ -1,0 +1,35 @@
+using System.Reflection;
+using Rusty.Engine;
+
+namespace RustyWorlds.Tests.Walking;
+
+/// <summary>The real Engine's spatial service with a note kept of what was asked of it.</summary>
+public class Asked : DispatchProxy
+{
+    private ISpatialService real = null!;
+
+    internal ISpatialService Service { get; private set; } = null!;
+    internal List<NavigationStepRequest> Steps { get; } = [];
+    internal List<SpatialRaycastRequest> Rays { get; } = [];
+
+    internal static Asked Of(ISpatialService real)
+    {
+        ISpatialService service = Create<ISpatialService, Asked>();
+        Asked asked = (Asked)(object)service;
+        (asked.Service, asked.real) = (service, real);
+        return asked;
+    }
+
+    internal void Clear()
+    {
+        Steps.Clear();
+        Rays.Clear();
+    }
+
+    protected override object? Invoke(MethodInfo? method, object?[]? arguments)
+    {
+        if (arguments is [NavigationStepRequest step]) Steps.Add(step);
+        if (arguments is [SpatialRaycastRequest ray]) Rays.Add(ray);
+        return method!.Invoke(real, arguments);
+    }
+}

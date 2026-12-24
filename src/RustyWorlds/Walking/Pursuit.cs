@@ -1,0 +1,322 @@
+using System.Numerics;
+using Rusty.Engine;
+
+namespace RustyWorlds.Walking;
+
+/// <summary>What the game has decided a walker does about its target.</summary>
+public enum PursuitMove
+{
+    /// <summary>It stays where it is, and strikes if it can.</summary>
+    Hold,
+    /// <summary>It closes in until it can strike.</summary>
+    Chase,
+    /// <summary>It backs off, facing its target.</summary>
+    Retreat,
+    /// <summary>It circles its target, facing it.</summary>
+    Strafe,
+    /// <summary>It runs to <see cref="PursuitOrder.Refuge"/>, in sight or not, and doesn't strike.</summary>
+    Flee,
+}
+
+/// <summary>What a pursuit came to in one step.</summary>
+public enum PursuitState
+{
+    Idle, Chase, Retreat, Strafe, Flee,
+    /// <summary>It is within reach and stands to strike.</summary>
+    Strike,
+    /// <summary>It stands at its place on the waiting ring, facing the fight, until it gets a turn.</summary>
+    Wait,
+    /// <summary>It is looking where it last saw its target.</summary>
+    Search,
+    /// <summary>It has lost its target and has nowhere left to look. It says so once, then is idle.</summary>
+    Lost,
+    /// <summary>Nothing has joined it to where it is going for several steps.</summary>
+    Blocked,
+}
+
+/// <summary>Who a walker is after this step, as the game sees them.</summary>
+/// <param name="Id">Who they are, as a <see cref="Walker"/> counts.</param>
+/// <param name="Feet">Where their feet are; for one it doesn't notice this is not read.</param>
+/// <param name="Radius">How far their body reaches about their feet, in metres.</param>
+/// <param name="Noticed">Whether the walker knows where they are this step, by whatever sense the game gives it.</param>
+/// <param name="InSight">Whether the walker has a clear line to strike them.</param>
+/// <param name="Distance">How far a strike has to go, measured as the game measures its attacks' reach.</param>
+public readonly record struct Quarry(ulong Id, Vector3 Feet, float Radius, bool Noticed, bool InSight, float Distance);
+
+/// <summary>How a walker that no longer notices its target looks for it: where it last was, then on the way it was going.</summary>
+/// <param name="Distance">How far past the place it was last seen it looks, in metres.</param>
+/// <param name="Stride">How much further it looks each time it finds nothing, in metres.</param>
+public readonly record struct PursuitSearch(float Distance, float Stride);
+
+/// <summary>What the game has decided for one walker's step. Worlds decides none of it.</summary>
+/// <param name="Move">What it does.</param>
+/// <param name="Reach">How far it can strike this step, in metres; nothing, it has no way to and stays idle unless it flees.</param>
+public readonly record struct PursuitOrder(PursuitMove Move, float? Reach)
+{
+    /// <summary>Whether it may strike this step.</summary>
+    public bool MayStrike { get; init; } = true;
+
+    /// <summary>
+    /// Whether it takes its turn among those striking its target up close. Those that shoot or cast don't.
+    /// </summary>
+    public bool TakesTurn { get; init; }
+
+    /// <summary>How far off it makes for as it backs away or circles, in metres.</summary>
+    public float Aside { get; init; } = 2f;
+
+    /// <summary>Which way it circles: 1 to its right, -1 to its left.</summary>
+    public int Side { get; init; } = 1;
+
+    /// <summary>Where it flees to (<see cref="Fleeing"/> suggests some).</summary>
+    public Vector3 Refuge { get; init; }
+
+    /// <summary>How it looks for a target it no longer notices; none, it gives up.</summary>
+    public PursuitSearch? Search { get; init; }
+
+    /// <summary>How many steps running nothing joins it to where it is going before it counts as blocked.</summary>
+    public uint BlockedAfter { get; init; } = 2;
+
+    internal void Validate()
+    {
+        if (!Enum.IsDefined(Move)) throw new ArgumentOutOfRangeException(nameof(Move));
+        if (Reach is float reach && (!float.IsFinite(reach) || reach <= 0f)) throw new ArgumentOutOfRangeException(nameof(Reach));
+        if (!float.IsFinite(Aside) || Aside <= 0f) throw new ArgumentOutOfRangeException(nameof(Aside));
+        if (Side is not (1 or -1)) throw new ArgumentOutOfRangeException(nameof(Side));
+        if (Move == PursuitMove.Flee && !Bodies.Finite(Refuge)) throw new ArgumentOutOfRangeException(nameof(Refuge));
+        if (Search is { } search && !(search.Distance > 0f && search.Stride > 0f)) throw new ArgumentOutOfRangeException(nameof(Search));
+        ArgumentOutOfRangeException.ThrowIfZero(BlockedAfter);
+    }
+}
+
+/// <summary>How a walker gets about, whatever it is after: the same as a <see cref="WalkRequest"/> without its goal.</summary>
+public readonly record struct Gait(float Stride, float Seconds, IReadOnlyList<ulong> Grids, uint MostVisited, ulong Step)
+{
+    /// <inheritdoc cref="WalkRequest.Height"/>
+    public float? Height { get; init; }
+
+    /// <inheritdoc cref="WalkRequest.NoRoute"/>
+    public NoRoute NoRoute { get; init; }
+
+    /// <inheritdoc cref="WalkRequest.Route"/>
+    public WalkRoute? Route { get; init; }
+
+    public WalkRequest To(Vector3 goal) => new(goal, Stride, Seconds, Grids, MostVisited, Step) { Height = Height, NoRoute = NoRoute, Route = Route };
+}
+
+/// <summary>
+/// What a walker remembers of its pursuit between steps. The game keeps it with its actor, and may save it: it is a
+/// plain value, and a new one remembers nothing.
+/// </summary>
+/// <param name="State">What the last step came to.</param>
+/// <param name="Target">Who it remembers, or none.</param>
+/// <param name="LastSeen">Where it last noticed them.</param>
+/// <param name="Heading">Which way they were going then, or none.</param>
+/// <param name="Searched">How far past there it has looked, in metres.</param>
+/// <param name="Failures">How many steps running nothing has joined it to where it is going.</param>
+public readonly record struct PursuitMemory(PursuitState State, ulong? Target, Vector3 LastSeen, Vector3 Heading, float Searched, uint Failures)
+{
+    /// <summary>The same memory after the world's origin has moved.</summary>
+    public PursuitMemory MoveOrigin(Vector3 by) => this with { LastSeen = LastSeen + by };
+
+    internal PursuitMemory Forgotten => this with { Target = null, LastSeen = default, Heading = default, Searched = 0f };
+
+    internal PursuitMemory Noticing(in Quarry quarry)
+    {
+        Vector3 went = Target == quarry.Id ? quarry.Feet - LastSeen : Vector3.Zero;
+        return this with { Target = quarry.Id, LastSeen = quarry.Feet, Heading = went.LengthSquared() > .0001f ? Vector3.Normalize(went) : Vector3.Zero, Searched = 0f };
+    }
+}
+
+/// <summary>What a pursuit comes to this step. The game moves the body and starts the attack, if it chooses to.</summary>
+/// <param name="State">What the walker is doing.</param>
+/// <param name="Walk">Where its body goes.</param>
+/// <param name="StrikeDue">Whether it stands where it can strike, and has its turn to.</param>
+/// <param name="Turn">Its turn among those striking the same target; none, it takes no turns.</param>
+public readonly record struct PursuitStep(PursuitState State, WalkStep Walk, bool StrikeDue, MeleeTurn? Turn);
+
+/// <summary>
+/// Carries out what a game has decided a walker does about its target: chase, back off, circle, flee, or look where it
+/// last saw them. It knows nothing of attacks beyond a reach, and says when a strike is due.
+/// </summary>
+/// <param name="ways">What finds each step.</param>
+/// <param name="turns">Who strikes up close and where the rest stand; none, everyone closes in at once.</param>
+public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
+{
+    /// <summary>The least share of its stride a waiter must come nearer its place to count as on its way rather than queued.</summary>
+    private const float QueuedShare = .25f;
+
+    /// <summary>How far above a goal its floor is looked for, and how far below, in metres.</summary>
+    private const float FloorAbove = .25f, FloorBelow = 16f;
+
+    /// <summary>One walker's step.</summary>
+    /// <param name="walker">The walker.</param>
+    /// <param name="memory">What it remembers, kept up to date here.</param>
+    /// <param name="quarry">Who it is after; none, it has no target and stays idle, or flees.</param>
+    /// <param name="order">What the game has decided.</param>
+    /// <param name="gait">How it gets about.</param>
+    public PursuitStep Step(in Walker walker, ref PursuitMemory memory, in Quarry? quarry, in PursuitOrder order, in Gait gait)
+    {
+        order.Validate();
+        if (walker.Down)
+        {
+            memory = default;
+            turns?.Release(walker.Id);
+            return new(PursuitState.Idle, new(WalkKind.Stay, walker.Feet, walker.Yaw, NavigationPathOutcome.Reached, null), false, null);
+        }
+
+        bool noticed = quarry is { Noticed: true };
+        Vector3? search = null;
+        if (noticed) memory = memory.Noticing(quarry!.Value);
+        else if (quarry is { } unseen && order is { Search: { } looking, Reach: float near }) memory = Looked(walker, memory, unseen.Id, near, looking, gait.Height is null, out search);
+        else memory = memory.Forgotten;
+
+        bool strike = noticed && order.Move != PursuitMove.Flee && order.MayStrike && quarry!.Value.InSight && quarry.Value.Distance <= order.Reach;
+        PursuitState state = order.Move == PursuitMove.Flee ? PursuitState.Flee
+            : order.Reach is null || quarry is null ? PursuitState.Idle
+            : !noticed ? search is not null ? PursuitState.Search
+                : memory.State is PursuitState.Idle or PursuitState.Lost ? PursuitState.Idle : PursuitState.Lost
+            : order.Move == PursuitMove.Retreat ? PursuitState.Retreat
+            : order.Move == PursuitMove.Strafe ? PursuitState.Strafe
+            : strike ? PursuitState.Strike
+            : order.Move == PursuitMove.Hold ? PursuitState.Idle : PursuitState.Chase;
+
+        // A melee attacker near its target takes its turn: without a slot it neither closes in nor strikes, but keeps to
+        // its place on the waiting ring, and stands there once it arrives.
+        MeleeTurn? turn = null;
+        Vector3? place = null;
+        bool waiting = false;
+        if (turns is not null && order is { TakesTurn: true, Reach: float reach } && noticed
+            && state is PursuitState.Chase or PursuitState.Strike or PursuitState.Strafe or PursuitState.Retreat)
+        {
+            Quarry target = quarry!.Value;
+            // The slot stands where the strike is within reach as the game measures it, not from feet to feet.
+            float measuredShort = Bodies.Planar(target.Feet - walker.Feet) - target.Distance;
+            MeleeTurn mine = turns.Claim(new(new(walker.Id, walker.Feet, walker.Body.Radius), new(target.Id, target.Feet, target.Radius),
+                reach, target.InSight && target.Distance <= reach, gait.Step, gait.Seconds, measuredShort));
+            turn = mine;
+            if (mine.Kind == MeleeTurnKind.Slot) place = mine.Point;
+            else if (mine.Kind == MeleeTurnKind.Wait)
+            {
+                strike = false;
+                (state, waiting) = (mine.Standing ? PursuitState.Wait : PursuitState.Chase, !mine.Standing);
+                place = mine.Point;
+            }
+        }
+        if (turn is null) turns?.Release(walker.Id);
+
+        WalkStep step;
+        if (state is PursuitState.Chase or PursuitState.Search or PursuitState.Retreat or PursuitState.Strafe or PursuitState.Flee)
+        {
+            Vector3 goal = state switch
+            {
+                PursuitState.Flee => order.Refuge,
+                PursuitState.Search => search!.Value,
+                PursuitState.Retreat => BackFrom(walker.Feet, quarry!.Value.Feet, order.Aside),
+                PursuitState.Strafe => Around(walker.Feet, quarry!.Value.Feet, order.Aside * order.Side),
+                _ => place ?? quarry!.Value.Feet,
+            };
+            Vector3? straight = state switch
+            {
+                PursuitState.Retreat => OnFloor(BackFrom(walker.Feet, quarry!.Value.Feet, gait.Stride), walker.Feet.Y),
+                PursuitState.Strafe => OnFloor(Around(walker.Feet, quarry!.Value.Feet, gait.Stride * order.Side), walker.Feet.Y),
+                _ => null,
+            };
+            step = ways.Step(walker, gait.To(OnFloor(goal, walker.Feet.Y)) with { Straight = straight });
+            if (waiting && step.Joined && Bodies.Planar(walker.Feet - goal) - Bodies.Planar(step.Feet - goal) < gait.Stride * QueuedShare)
+            {
+                // One that comes no nearer its place, queued behind others, waits where it stands rather than be slid
+                // about by the bodies in its way.
+                state = PursuitState.Wait;
+                step = Facing(ways.Hover(walker, gait.To(walker.Feet)), walker, quarry!.Value.Feet);
+            }
+            else if (step.Joined || step.Kind is WalkKind.WayOut or WalkKind.SetDown)
+            {
+                memory = memory with { Failures = 0 };
+                if (state is PursuitState.Retreat or PursuitState.Strafe) step = Facing(step, walker, quarry!.Value.Feet);
+            }
+            else
+            {
+                memory = memory with { Failures = Math.Min(memory.Failures, uint.MaxValue - 1) + 1 };
+                if (memory.Failures >= order.BlockedAfter) state = PursuitState.Blocked;
+            }
+        }
+        else
+        {
+            memory = memory with { Failures = 0 };
+            step = ways.Hover(walker, gait.To(walker.Feet));
+            if (noticed && state is PursuitState.Wait or PursuitState.Strike) step = Facing(step, walker, quarry!.Value.Feet);
+        }
+        memory = memory with { State = state };
+        return new(state, step, strike, turn);
+    }
+
+    /// <summary>Forgets a walker that is gone, and gives up its turn.</summary>
+    public void Forget(ulong walker)
+    {
+        turns?.Release(walker);
+        ways.Forget(walker);
+    }
+
+    /// <summary>Where a walker looks for a target it doesn't notice, further on each time it finds nothing, until it has looked far enough.</summary>
+    private static PursuitMemory Looked(in Walker walker, PursuitMemory memory, ulong target, float near, PursuitSearch search, bool walks, out Vector3? place)
+    {
+        place = null;
+        if (memory.Target != target) return memory.Forgotten;
+        Vector3 at = memory.LastSeen + memory.Heading * memory.Searched, off = walker.Feet - at;
+        if (walks) off.Y = 0f;
+        if (off.Length() <= near)
+        {
+            if (memory.Heading == Vector3.Zero || memory.Searched >= search.Distance) return memory.Forgotten;
+            memory = memory with { Searched = MathF.Min(search.Distance, memory.Searched + search.Stride) };
+            at = memory.LastSeen + memory.Heading * memory.Searched;
+        }
+        place = at;
+        return memory;
+    }
+
+    /// <summary>
+    /// A goal on its own floor: one at the walker's height lies under that floor where the ground rises even a little,
+    /// or far above it where it falls, and stands on no cell either way.
+    /// </summary>
+    private Vector3 OnFloor(Vector3 goal, float otherwise) => goal with { Y = ways.Ground.FloorUnder(goal, FloorAbove, FloorBelow) ?? otherwise };
+
+    private static Vector3 BackFrom(Vector3 from, Vector3 threat, float distance)
+    {
+        Vector3 away = (from - threat) with { Y = 0f };
+        return away.LengthSquared() > .0001f ? from + Vector3.Normalize(away) * distance : from;
+    }
+
+    /// <summary>A point further round a target, as far from it as the walker is.</summary>
+    private static Vector3 Around(Vector3 from, Vector3 target, float aside)
+    {
+        Vector3 spoke = (from - target) with { Y = 0f };
+        if (spoke.LengthSquared() <= .0001f) return from;
+        Vector3 toward = -Vector3.Normalize(spoke), round = spoke + new Vector3(-toward.Z, 0f, toward.X) * aside;
+        return (target + Vector3.Normalize(round) * spoke.Length()) with { Y = from.Y };
+    }
+
+    private static WalkStep Facing(WalkStep step, in Walker walker, Vector3 target) => step with { Yaw = Walking.Facing.Yaw(target - walker.Feet, walker.Yaw) };
+}
+
+/// <summary>
+/// Places to run to: straight away from a threat, then turned further aside each time the game finds the last one could
+/// not be walked to.
+/// </summary>
+public static class Fleeing
+{
+    private static readonly float[] Turns = [0f, 45f, -45f, 90f, -90f, 135f, -135f];
+
+    /// <summary>How many ways there are to try.</summary>
+    public static int Ways => Turns.Length;
+
+    public static Vector3 Refuge(Vector3 from, Vector3 threat, float distance, int attempt)
+    {
+        if (!float.IsFinite(distance) || distance <= 0f) throw new ArgumentOutOfRangeException(nameof(distance));
+        if (attempt < 0 || attempt >= Turns.Length) throw new ArgumentOutOfRangeException(nameof(attempt));
+        Vector3 away = (from - threat) with { Y = 0f };
+        // Standing on the threat gives no away. Any way serves, so it is the same one every time.
+        away = away.LengthSquared() > .0001f ? Vector3.Normalize(away) : Vector3.UnitZ;
+        (float sin, float cos) = MathF.SinCos(Turns[attempt] * MathF.PI / 180f);
+        return from + new Vector3(away.X * cos - away.Z * sin, 0f, away.X * sin + away.Z * cos) * distance;
+    }
+}

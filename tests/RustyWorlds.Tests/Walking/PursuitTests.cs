@@ -1,0 +1,239 @@
+using System.Numerics;
+using Rusty.Engine;
+using RustyWorlds.Walking;
+
+namespace RustyWorlds.Tests.Walking;
+
+/// <summary>What a walker does about its target, step by step, on the real Engine: the game decides, and is told when a strike is due.</summary>
+public sealed class PursuitTests
+{
+    private const float Seconds = 1f / 30, Stride = Bed.Speed * Seconds;
+    private static readonly PursuitOrder Chase = new(PursuitMove.Chase, 1.5f);
+
+    [Theory]
+    [InlineData(20, true)]
+    [InlineData(2, false)]
+    public void The_reach_the_game_gives_decides_whether_a_strike_is_due(float reach, bool due) => Field((_, pursuit) =>
+    {
+        PursuitMemory memory = default;
+        PursuitStep step = pursuit.Step(At(0, 0), ref memory, Seen(0, -8), Chase with { Reach = reach }, Gait(1));
+        Assert.Equal((due ? PursuitState.Strike : PursuitState.Chase, due), (step.State, step.StrikeDue));
+        Assert.Equal(due ? WalkKind.Stay : WalkKind.Walk, step.Walk.Kind);
+        Assert.Equal(step.State, memory.State);
+    });
+
+    [Fact]
+    public void A_strike_waits_for_a_clear_line_and_for_the_game_to_allow_it() => Field((_, pursuit) =>
+    {
+        PursuitMemory memory = default;
+        PursuitStep hidden = pursuit.Step(At(0, 0), ref memory, Seen(0, -1) with { InSight = false }, Chase, Gait(1));
+        Assert.Equal((PursuitState.Chase, false), (hidden.State, hidden.StrikeDue));
+        PursuitStep refused = pursuit.Step(At(0, 0), ref memory, Seen(0, -1), Chase with { MayStrike = false }, Gait(2));
+        Assert.False(refused.StrikeDue);
+        // Holding, it strikes from where it stands but doesn't close in.
+        PursuitStep holds = pursuit.Step(At(0, 0), ref memory, Seen(0, -1), Chase with { Move = PursuitMove.Hold }, Gait(3));
+        Assert.True(holds.StrikeDue);
+        PursuitStep far = pursuit.Step(At(0, 0), ref memory, Seen(0, -8), Chase with { Move = PursuitMove.Hold }, Gait(4));
+        Assert.Equal((PursuitState.Idle, WalkKind.Stay, false), (far.State, far.Walk.Kind, far.StrikeDue));
+    });
+
+    [Fact]
+    public void With_no_target_or_no_reach_or_nothing_noticed_it_stays_idle() => Field((_, pursuit) =>
+    {
+        PursuitMemory memory = default;
+        Assert.Equal(PursuitState.Idle, pursuit.Step(At(0, 0), ref memory, null, Chase, Gait(1)).State);
+        Assert.Equal(PursuitState.Idle, pursuit.Step(At(0, 0), ref memory, Seen(0, -8), Chase with { Reach = null }, Gait(2)).State);
+        Assert.Equal(PursuitState.Idle, pursuit.Step(At(0, 0), ref memory, Seen(0, -8) with { Noticed = false }, Chase, Gait(3)).State);
+        // Down, it forgets everyone.
+        pursuit.Step(At(0, 0), ref memory, Seen(0, -8), Chase, Gait(4));
+        PursuitStep down = pursuit.Step(At(0, 0) with { Down = true }, ref memory, Seen(0, -8), Chase, Gait(5));
+        Assert.Equal((PursuitState.Idle, WalkKind.Stay), (down.State, down.Walk.Kind));
+        Assert.Equal(default, memory);
+    });
+
+    [Theory]
+    [InlineData(PursuitMove.Retreat)]
+    [InlineData(PursuitMove.Strafe)]
+    public void Backing_off_and_circling_it_faces_its_target(PursuitMove move) => Field((_, pursuit) =>
+    {
+        PursuitMemory memory = default;
+        Figure figure = new(1, new(0, 0, 3), Bed.Person);
+        for (ulong step = 1; step <= 30; step++)
+        {
+            PursuitStep next = pursuit.Step(figure.Walker, ref memory, Seen(figure.Feet, 0, 0), Chase with { Move = move }, Gait(step));
+            Assert.Equal((move == PursuitMove.Retreat ? PursuitState.Retreat : PursuitState.Strafe, WalkKind.Walk), (next.State, next.Walk.Kind));
+            figure.Place(next.Walk);
+            Assert.True(Vector3.Dot(Facing.Forward(figure.Yaw), Vector3.Normalize(-figure.Feet)) > .98f);
+        }
+        float away = Figures.Planar(figure.Feet);
+        if (move == PursuitMove.Retreat) Assert.InRange(away, 5.5f, 6.1f);
+        else
+        {
+            // It keeps its distance, all the way round to its side.
+            Assert.InRange(away, 2.8f, 3.1f);
+            Assert.True(figure.Feet.X is > 1.5f or < -1.5f, $"It went to {figure.Feet}.");
+        }
+    });
+
+    [Fact]
+    public void It_looks_where_it_last_saw_its_target_then_on_the_way_it_was_going_and_says_once_that_it_has_lost_it() => Field((_, pursuit) =>
+    {
+        PursuitMemory memory = default;
+        PursuitOrder order = Chase with { Search = new(Distance: 4, Stride: 1) };
+        Figure figure = new(1, new(0, 0, 0), Bed.Person);
+        pursuit.Step(figure.Walker, ref memory, Seen(figure.Feet, 5, 0), order, Gait(1));
+        pursuit.Step(figure.Walker, ref memory, Seen(figure.Feet, 6, 0), order, Gait(2));
+        Quarry hidden = new(99, new(-50, 0, -50), .3f, Noticed: false, InSight: false, 80);
+        ulong step = 2;
+        PursuitState state = PursuitState.Search;
+        while (state == PursuitState.Search && step < 300)
+        {
+            PursuitStep next = pursuit.Step(figure.Walker, ref memory, hidden, order, Gait(++step));
+            state = next.State;
+            figure.Place(next.Walk);
+            Assert.InRange(MathF.Abs(figure.Feet.Z), 0, .3f);
+        }
+        // Six metres to where it was last, four beyond, less its reach.
+        Assert.InRange(figure.Feet.X, 8.4f, 9);
+        Assert.Equal(PursuitState.Lost, state);
+        Assert.Null(memory.Target);
+        Assert.Equal(PursuitState.Idle, pursuit.Step(figure.Walker, ref memory, hidden, order, Gait(++step)).State);
+    });
+
+    [Fact]
+    public void What_it_remembers_can_be_kept_and_moves_with_the_origin() => Field((_, pursuit) =>
+    {
+        PursuitMemory memory = default;
+        PursuitOrder order = Chase with { Search = new(4, 1) };
+        pursuit.Step(At(0, 0), ref memory, Seen(5, 0), order, Gait(1));
+        PursuitMemory restored = new(memory.State, memory.Target, memory.LastSeen, memory.Heading, memory.Searched, memory.Failures);
+        Assert.Equal(memory, restored);
+        restored = restored.MoveOrigin(new(-3, 0, 0));
+        PursuitStep next = pursuit.Step(At(-3, 0), ref restored, new(99, default, .3f, false, false, 0), order, Gait(2));
+        Assert.Equal(PursuitState.Search, next.State);
+        Assert.Equal(new(2, 0, 0), restored.LastSeen);
+        Assert.True(next.Walk.Feet.X > -3);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void It_flees_to_its_refuge_without_striking_whether_or_not_its_target_is_noticed(bool noticed) => Field((_, pursuit) =>
+    {
+        PursuitMemory memory = default;
+        Figure figure = new(1, new(0, 0, 0), Bed.Person);
+        Vector3 refuge = Fleeing.Refuge(figure.Feet, new(0, 0, 1), 6, 0);
+        for (ulong step = 1; step <= 40; step++)
+        {
+            PursuitStep next = pursuit.Step(figure.Walker, ref memory, Seen(figure.Feet, 0, 1) with { Noticed = noticed }, Chase with { Move = PursuitMove.Flee, Refuge = refuge }, Gait(step));
+            Assert.Equal((PursuitState.Flee, false), (next.State, next.StrikeDue));
+            figure.Place(next.Walk);
+        }
+        Assert.InRange(figure.Feet.Z, -4.2f, -3.5f);
+    });
+
+    [Fact]
+    public void A_flyer_chases_strikes_and_waits_at_its_height_and_lands_when_told() => Field((_, pursuit) =>
+    {
+        PursuitMemory memory = default;
+        Figure flyer = new(1, new(0, 0, 0), new(.3f, .6f));
+        ulong step = 0;
+        PursuitState Fly(Vector3 target, PursuitMove move, float height, int steps)
+        {
+            PursuitState last = default;
+            for (int i = 0; i < steps; i++)
+            {
+                // A game measures its strike from the flyer's middle to the target's.
+                Quarry quarry = new(99, target, .3f, true, true, Vector3.Distance(flyer.Feet with { Y = 0 }, target with { Y = 0 }));
+                PursuitStep next = pursuit.Step(flyer.Walker, ref memory, quarry, Chase with { Move = move }, Gait(++step) with { Height = height });
+                flyer.Place(next.Walk);
+                last = next.State;
+            }
+            return last;
+        }
+        // The target's own point may be its middle, off the floor.
+        Assert.Equal(PursuitState.Chase, Fly(new(0, .9f, -6), PursuitMove.Chase, 1.2f, 20));
+        Assert.Equal(1.2f, flyer.Feet.Y, .01);
+        Assert.Equal(PursuitState.Strike, Fly(new(0, .9f, -6), PursuitMove.Chase, 1.2f, 60));
+        Assert.Equal(1.2f, flyer.Feet.Y, .01);
+        Assert.Equal(PursuitState.Idle, Fly(new(0, 0, 6), PursuitMove.Hold, 0, 60));
+        Assert.Equal(0, flyer.Feet.Y, .01);
+        Assert.Equal(PursuitState.Retreat, Fly(new(0, 0, -6), PursuitMove.Retreat, 1.2f, 20));
+        Assert.Equal(1.2f, flyer.Feet.Y, .01);
+    });
+
+    [Fact]
+    public void It_is_blocked_once_nothing_has_joined_it_to_its_target_for_the_steps_the_game_allows() =>
+        Bed.Run([new(new(-20, 0, -.2f), new(20, 3, .2f))], bed =>
+        {
+            bed.Grid(1, new(-10, -2, -10), new(10, 4, 10));
+            Pursuit pursuit = new(new Wayfinder(new WalkGround(bed.Engine.Spatial, bed.Session), new()));
+            PursuitMemory memory = default;
+            List<PursuitState> states = [];
+            for (ulong step = 1; step <= 4; step++)
+                states.Add(pursuit.Step(At(0, 5), ref memory, Seen(At(0, 5).Feet, 0, -5), Chase with { BlockedAfter = 3 }, Gait(step)).State);
+            Assert.Equal([PursuitState.Chase, PursuitState.Chase, PursuitState.Blocked, PursuitState.Blocked], states);
+            Assert.Equal(4U, memory.Failures);
+        });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_target_up_or_down_a_slope_is_chased_on_its_own_floor(bool uphill) => Bed.Run([], bed =>
+    {
+        // A slope rising 1 m for every 10 m toward -z. A goal at the walker's own height would lie under the ground, or over it.
+        bed.LaySlope();
+        bed.Grid(1, new(-16, -2, -16), new(16, 8, 16), 1);
+        Pursuit pursuit = new(new Wayfinder(new WalkGround(bed.Engine.Spatial, bed.Session), new()));
+        PursuitMemory memory = default;
+        Figure figure = new(1, uphill ? new(0, 1, 10) : new(0, 3, -10), Bed.Person);
+        Vector3 target = uphill ? new(0, 3, -10) : new(0, 1, 10);
+        for (ulong step = 1; step <= 300 && Figures.Planar(figure.Feet - target) > 2; step++)
+        {
+            PursuitStep next = pursuit.Step(figure.Walker, ref memory, new(99, target, .3f, true, true, 20), Chase, Gait(step));
+            Assert.Equal((PursuitState.Chase, true), (next.State, next.Walk.Joined));
+            figure.Place(next.Walk);
+        }
+        Assert.True(Figures.Planar(figure.Feet - target) <= 2, $"It stopped at {figure.Feet}.");
+    });
+
+    [Fact]
+    public void Refuges_lie_straight_away_then_further_aside_each_attempt()
+    {
+        Vector3 from = new(0, 2, 0), threat = new(0, 0, 4);
+        Vector3[] seen = [.. Enumerable.Range(0, Fleeing.Ways).Select(attempt => Fleeing.Refuge(from, threat, 10, attempt))];
+        Assert.Equal(7, seen.Length);
+        Assert.True(Vector3.Distance(new(0, 2, -10), seen[0]) < .001f);
+        foreach ((int left, int right, float degrees) in new[] { (1, 2, 45f), (3, 4, 90f), (5, 6, 135f) })
+        {
+            foreach (Vector3 point in new[] { seen[left], seen[right] })
+            {
+                Assert.Equal(10, Vector3.Distance(from, point), 3);
+                Assert.Equal(MathF.Cos(degrees * MathF.PI / 180), Vector3.Dot(Vector3.Normalize(point - from), -Vector3.UnitZ), 3);
+            }
+            Assert.Equal(-seen[left].X, seen[right].X, 3);
+        }
+        Assert.Throws<ArgumentOutOfRangeException>(() => Fleeing.Refuge(from, threat, 10, Fleeing.Ways));
+        Assert.Equal(Fleeing.Refuge(from, from, 3, 0), Fleeing.Refuge(from, from, 3, 0));
+    }
+
+    [Fact]
+    public void An_order_that_makes_no_sense_is_refused() => Field((_, pursuit) =>
+    {
+        PursuitMemory memory = default;
+        foreach (PursuitOrder order in new[] { Chase with { Reach = 0 }, Chase with { Side = 0 }, Chase with { Aside = 0 }, Chase with { BlockedAfter = 0 }, Chase with { Move = PursuitMove.Flee, Refuge = new(float.NaN) } })
+            Assert.ThrowsAny<ArgumentOutOfRangeException>(() => pursuit.Step(At(0, 0), ref memory, null, order, Gait(1)));
+    });
+
+    /// <summary>Open ground with a grid 28 m square about the middle.</summary>
+    private static void Field(Action<Bed, Pursuit> test) => Bed.Run([], bed =>
+    {
+        bed.Grid(1, new(-14, -2, -14), new(14, 4, 14));
+        test(bed, new Pursuit(new Wayfinder(new WalkGround(bed.Engine.Spatial, bed.Session), new())));
+    });
+
+    private static Walker At(float x, float z) => new(1, new(x, 0, z), 0, Bed.Person);
+    private static Quarry Seen(float x, float z) => Seen(Vector3.Zero, x, z);
+    private static Quarry Seen(Vector3 from, float x, float z) => new(99, new(x, 0, z), .3f, Noticed: true, InSight: true, Figures.Planar(new Vector3(x, 0, z) - from));
+    private static Gait Gait(ulong step) => new(Stride, Seconds, [1], 8192, step);
+}

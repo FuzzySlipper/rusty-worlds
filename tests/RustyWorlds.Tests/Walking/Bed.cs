@@ -53,9 +53,19 @@ internal sealed class Bed : IDisposable
         return bed;
     }
 
+    private Solid[] laid = [];
+
+    /// <summary>Lays the same ground again where it lies once the origin has moved, and tells the session's bodies.</summary>
+    internal void Shift(Vector3 by, params Figure[] figures)
+    {
+        Lay([.. laid.Select(solid => new Solid(solid.Min + by, solid.Max + by))]);
+        foreach (Figure figure in figures) figure.MoveOrigin(by);
+    }
+
     /// <summary>Makes these boxes, and nothing else, what is solid.</summary>
     internal void Lay(params Solid[] solids)
     {
+        laid = solids;
         List<Vector3> vertices = [];
         List<Triangle> triangles = [];
         int[][] faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [3, 7, 6], [3, 6, 2], [0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5]];
@@ -67,10 +77,15 @@ internal sealed class Bed : IDisposable
                 new(min.X, min.Y, max.Z), new(max.X, min.Y, max.Z), new(max.X, max.Y, max.Z), new(min.X, max.Y, max.Z)]);
             foreach (int[] face in faces) triangles.Add(new(first + (uint)face[0], first + (uint)face[1], first + (uint)face[2]));
         }
-        Engine.Spatial.ReplaceCollision(new CollisionReplaceRequest(Session,
-            new[] { new StaticMeshAsset(1, 0, (uint)vertices.Count, 0, (uint)triangles.Count) }, vertices.ToArray(), triangles.ToArray(),
-            new[] { new StaticMeshInstance(2, 1, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One)) }));
+        Lay([.. vertices], [.. triangles]);
     }
+
+    /// <summary>Makes the ground a slope 40 m square, 1 m up for every 10 m toward -z, from 0 at z 20.</summary>
+    internal void LaySlope() => Lay([new(-20, 0, 20), new(20, 0, 20), new(20, 4, -20), new(-20, 4, -20)], [new(0, 2, 1), new(0, 3, 2)]);
+
+    private void Lay(Vector3[] vertices, Triangle[] triangles) => Engine.Spatial.ReplaceCollision(new CollisionReplaceRequest(Session,
+        new[] { new StaticMeshAsset(1, 0, (uint)vertices.Length, 0, (uint)triangles.Length) }, vertices, triangles,
+        new[] { new StaticMeshInstance(2, 1, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One)) }));
 
     internal WalkGrid Grid(ulong id, Vector3 min, Vector3 max, double cell = .5, params IGridCells[] parts)
     {
@@ -94,6 +109,8 @@ internal sealed class Figure(ulong id, Vector3 feet, BodySize body)
     internal bool Down { get; set; }
     internal BodySize Body { get; } = body;
     internal Walker Walker => new(Id, Feet, Yaw, Body, Down);
+
+    internal void MoveOrigin(Vector3 by) => (Feet, centre) = (Feet + by, centre + by);
 
     internal void Place(in WalkStep step) => (Feet, Yaw) = (step.Feet, step.Yaw);
 
@@ -146,6 +163,12 @@ internal sealed class Figures(params Figure[] all) : IReadOnlyList<Walker>
 /// <summary>Doors a test opens and shuts.</summary>
 internal sealed class TestDoors(params Door[] doors) : IDoors
 {
+    internal void Move(Vector3 by)
+    {
+        for (int i = 0; i < doors.Length; i++) doors[i] = doors[i] with { Min = doors[i].Min + by, Max = doors[i].Max + by };
+        Revision++;
+    }
+
     public ulong Revision { get; private set; } = 1;
     public IReadOnlyList<Door> All => doors;
 
