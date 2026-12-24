@@ -46,7 +46,8 @@ public sealed record BodiesApartTuning(float Gap = .1f, float Near = .25f, float
 /// surrounds its goal rather than stand in rows, and settles once those holding it have arrived or settled. With no way
 /// around it waits, so walkers queue behind one ahead and through a doorway. The one in front never waits on those behind,
 /// so two never hold each other up: beside a wall, where it has nowhere else to go, it may use the gap to them, and only
-/// their bodies stop it. A step is taken only onto a cell the grid admits, through no wall and into no shut door, and is
+/// their bodies stop it. A step is taken only onto a cell the grid admits, through no wall and no further into a shut door
+/// than its route takes it, and is
 /// slid along a wall its body would reach further into than it does already. The walker faces where it heads, not the push,
 /// so it doesn't turn about as bodies jostle.
 /// </summary>
@@ -126,7 +127,8 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
         float feel = MathF.Max(most, tuning.Gap), felt = ground.InWall(walker.Body, from, feel);
         bool nearWall = felt > 0f, byWall = felt > feel - tuning.Gap;
         float inWall = byWall ? ground.InWall(walker.Body, from) : 0f;
-        Vector3 ahead = ground.Walled(walker.Body, from, way.Goal) ? waypoint : way.Goal;
+        // One that walks in less than its whole body has a way of its own past a shut door, which the waypoint follows.
+        Vector3 ahead = walker.Body.WalksIn is not null && ground.ByDoor(walker.Body, from, way.Most) || ground.Walled(walker.Body, from, way.Goal) ? waypoint : way.Goal;
         Vector3 toward = (ahead - from) with { Y = 0f };
         if (toward.LengthSquared() < .000001f || stride < .000001f) return new(waypoint, Facing.Yaw(waypoint - from, walker.Yaw), Held: false);
         float yaw = Facing.Yaw(toward);
@@ -247,15 +249,15 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     }
 
     /// <summary>
-    /// Whether a step ends further into a shut door than the walker stands now, as one does that the door shut on, or
-    /// further into a wall, or, slid along a wall, further into someone's body.
+    /// Whether a step ends further into a shut door than the walker stands now, as one does that the door shut on, or than
+    /// its own way past the door takes it, or further into a wall, or, slid along a wall, further into someone's body.
     /// </summary>
     private static bool Deeper(in Press press, Vector3 floor, WalkGround ground)
     {
         BodySize body = press.Own.Body;
         Vector3 from = press.Way.Floor;
         float door = ground.InDoor(body, floor);
-        if (door > Touching && door > ground.InDoor(body, from) + Touching) return true;
+        if (door > Touching && door > MathF.Max(ground.InDoor(body, from), ground.InDoor(body, press.Way.Waypoint)) + Touching) return true;
         if (press.NearWall && ground.InWall(body, floor) > press.InWall + Touching) return true;
         return press.ByWall && IntoBody(press, floor) > IntoBody(press, from) + Touching;
     }

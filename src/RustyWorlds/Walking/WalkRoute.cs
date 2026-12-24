@@ -8,7 +8,7 @@ internal enum RouteEnd
 {
     /// <summary>The goal itself.</summary>
     Goal,
-    /// <summary>Ground beside a goal no grid holds, or one whose cell a shut door closes: there is no nearer to come.</summary>
+    /// <summary>Ground beside a goal no grid holds, or one that a shut door closes or leaves no room to stop at: there is no nearer to come.</summary>
     Beside,
     /// <summary>Where another grid takes the walker on: it asks again from there.</summary>
     Crossing,
@@ -107,6 +107,9 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
         // Within its cell the goal is walked to as it stands now, not as it stood.
         return grid.ColumnAt(goal) == grid.ColumnAt(plannedFor) && Level(goal.Y, lastFloor, lastFloor) ? goal : null;
     }
+
+    /// <summary>Where it takes one that asked for a goal: there, or to where it ends instead.</summary>
+    internal Vector3 EndFor(Vector3 goal) => end == RouteEnd.Goal ? goal : points[^1];
 
     /// <summary>Whether a height still stands on floors this low to this high, by the grid's own reckoning.</summary>
     private bool Level(float height, float low, float high) => height >= low - grid.Config.SnapBelow && height <= high + grid.Config.SnapAbove;

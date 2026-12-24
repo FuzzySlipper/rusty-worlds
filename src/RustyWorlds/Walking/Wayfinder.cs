@@ -41,6 +41,9 @@ public readonly record struct WalkRequest(Vector3 Goal, float Stride, float Seco
     /// </summary>
     public Vector3? Straight { get; init; }
 
+    /// <summary>Whether its goal is someone it closes in on until something else stops it, and no place to stop at itself.</summary>
+    internal bool ClosesIn { get; init; }
+
     internal void Validate()
     {
         if (!Bodies.Finite(Goal)) throw new ArgumentOutOfRangeException(nameof(Goal));
@@ -133,6 +136,12 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// <summary>How far a body may reach into a shut door, or a step held off one go, and count as nothing, in metres.</summary>
     private const float Touching = .0001f;
 
+    /// <summary>The least share of its stride that a step round a shut door must bring a walker on along its route.</summary>
+    private const float LeastOnwards = .01f;
+
+    /// <summary>The most cells of its route a walker beside a shut door looks ahead over.</summary>
+    private const int MostCellsAhead = 12;
+
     /// <summary>How far above and below a flyer's feet its floor is looked for, in metres.</summary>
     private const float FloorAbove = .25f, FloorBelow = 16f;
 
@@ -188,7 +197,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             && Stands(walker.Id, wait, floor, request.NoRoute)) return Near(walker, request, floor, wait.Nearest, wait.Grid, wait.Outcome);
 
         if (request.Route?.Next(floor, request.Goal) is Vector3 point)
-            return Onward(walker, request, floor, Bodies.Within(floor, point, request.Stride), request.Goal, request.Route.Grid.Id, NavigationPathOutcome.Reached);
+            return Onward(walker, request, floor, Bodies.Within(floor, point, request.Stride), request.Route.EndFor(request.Goal), request.Route.Grid.Id, NavigationPathOutcome.Reached);
 
         if (request.Straight is Vector3 straight)
         {
@@ -230,6 +239,9 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         // A door closes the cell of someone right against it, and the Engine names no nearest point to a closed goal.
         if (route.Outcome == NavigationPathOutcome.GoalBlocked && ground.BesideDoor(carrier, walker.Body, goal) is Vector3 open)
             (route, goal, end) = (Search(request, carrier, floor, open), open, RouteEnd.Beside);
+        if (route.Outcome == NavigationPathOutcome.Reached && end != RouteEnd.Crossing && StopsAt(walker, carrier, goal, request.ClosesIn) is Vector3 clear
+            && clear != goal && Search(request, carrier, floor, clear) is { Outcome: NavigationPathOutcome.Reached } there)
+            (route, goal, end) = (there, clear, RouteEnd.Beside);
         switch (route.Outcome)
         {
             case NavigationPathOutcome.Reached:
@@ -245,6 +257,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
                     : Toward(WalkKind.WayOut, walker, request, floor, outside, route.Outcome, carrier);
             default:
                 Vector3 nearest = route.Nearest ?? floor;
+                nearest = StopsAt(walker, carrier, nearest, closesIn: false) ?? nearest;
                 if (rules.Backoff is not null)
                 {
                     ulong steps = rules.Backoff.After(waits.TryGetValue(walker.Id, out Wait last) ? last.Steps : 0);
@@ -331,7 +344,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// </summary>
     internal WalkStep Onward(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 waypoint, Vector3 goal, ulong grid, NavigationPathOutcome route)
     {
-        (waypoint, goal) = (HeldOff(walker, floor, waypoint, request.Stride), ground.ClearOfDoors(walker.Body, goal));
+        if (walker.Body.WalksIn is not null) waypoint = PastDoors(walker.Body, request, floor, waypoint, goal, grid);
+        else (waypoint, goal) = (HeldOff(walker.Body, floor, waypoint, request.Stride), ground.ClearOfDoors(walker.Body, goal));
         if (rules.KeepApart is null)
             return Placed(waypoint == floor && request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, waypoint, Facing.Yaw(waypoint - floor, walker.Yaw), route, grid);
         ApartStep apart = rules.KeepApart.Step(walker, new WalkWay(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), ground);
@@ -388,18 +402,103 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// A step that would take a body into a shut door, held off it: the walker slides along the leaf, and one the door
     /// shut on comes out of it, a stride at a time.
     /// </summary>
-    private Vector3 HeldOff(in Walker walker, Vector3 floor, Vector3 to, float stride)
+    private Vector3 HeldOff(BodySize body, Vector3 floor, Vector3 to, float stride)
     {
-        Vector3 clear = ground.ClearOfDoors(walker.Body, to);
+        Vector3 clear = ground.ClearOfDoors(body, to);
         if (clear == to) return to;
         return Vector3.DistanceSquared(clear, floor) <= Touching * Touching ? floor : Bodies.Within(floor, clear, stride);
+    }
+
+    /// <summary>
+    /// Where one that walks in less than its whole body stops for a place beside a shut door: where all of it is clear of
+    /// the leaf. None, it stops at the place itself: it is as wide as it walks, or there is no such place, or it closes in
+    /// on someone there with no room for that.
+    /// </summary>
+    private Vector3? StopsAt(in Walker walker, ulong grid, Vector3 place, bool closesIn)
+    {
+        BodySize body = walker.Body;
+        if (body.WalksIn is null) return null;
+        Vector3 clear = ground.ClearOfDoors(body, place);
+        return clear == place ? null : ground.Fits(grid, body, place, clear) ? clear : closesIn ? null : ground.StandsClear(grid, body, place);
+    }
+
+    /// <summary>
+    /// A place close by for one that stops with part of its body in a shut door, having been on its way past it, where all
+    /// of it is clear; none when it is clear already, or there is none, or none <paramref name="within"/> reach of someone.
+    /// </summary>
+    internal Vector3? Clear(in Walker walker, in WalkRequest request, Within? within)
+    {
+        if (walker.Body.WalksIn is null || request.Height is not null || ground.InDoor(walker.Body, walker.Feet) <= Touching) return null;
+        for (int i = 0; i < request.Grids.Count; i++)
+            if (ground.Holds(request.Grids[i], walker.Feet)) return ground.StandsClear(request.Grids[i], walker.Body, walker.Feet, within);
+        return null;
+    }
+
+    /// <summary>
+    /// The next step on the way past shut doors, for one that walks in less than its whole body. Where there is room, all of
+    /// it goes round a leaf that is in its way. In a passage too narrow for that it goes by as far off as it can, and only
+    /// the capsule it walks in keeps clear.
+    /// </summary>
+    private Vector3 PastDoors(BodySize body, in WalkRequest request, Vector3 floor, Vector3 to, Vector3 goal, ulong grid)
+    {
+        // One about to go round a leaf counts too: the middle of its cell may lie behind it.
+        if (!ground.ByDoor(body, floor, request.Stride)) return to;
+        if (Onwards(request, grid, body, floor, goal) is Vector3 way)
+        {
+            float far = way.Length();
+            if (far <= Touching) return floor;
+            if (far <= request.Stride) return OnWay(floor + way);
+            Vector3 onwards = way / far, ahead = floor + onwards * MathF.Min(far, body.Radius / 2f), clear = ground.ClearOfDoors(body, ahead);
+            if (clear == ahead && ground.ClearOfDoors(body, to) == to) return to;
+            // Round the leaf, looking ahead by the size of the body.
+            float inWall = ground.InWall(body, floor), inDoor = ground.InDoor(body, floor), least = request.Stride * LeastOnwards;
+            Vector3 round = Bodies.Within(floor, clear, request.Stride);
+            if (inDoor <= Touching) round = ground.ClearOfDoors(body, round);
+            round = ground.AlongWalls(body, round, inWall);
+            if (far - Bodies.Planar(floor + way - round) > least && ground.InDoor(body, round) <= inDoor + Touching && ground.Fits(grid, body, floor, round, inWall)) return OnWay(round);
+            // Past it, no nearer the leaf than the route takes it, and along the wall opposite once it is there.
+            Vector3 heading = onwards, next = floor + onwards * request.Stride, off = ground.ClearOfDoors(body, next) - next;
+            if (off != Vector3.Zero && Vector3.Dot(onwards, off) is < 0f and var toward) heading -= off * (toward / off.LengthSquared());
+            if (heading.LengthSquared() > .0001f) heading = Vector3.Normalize(heading);
+            if (ground.Along(body, floor + heading * request.Stride, heading, inWall) is Vector3 along) heading = along;
+            Vector3 past = Bodies.Within(floor, ground.ClearOfDoors(body.Least, ground.AlongWalls(body, floor + heading * request.Stride, inWall)), request.Stride);
+            if (far - Bodies.Planar(floor + way - past) > least && ground.Fits(grid, body, floor, past, inWall)) return OnWay(past);
+        }
+        return HeldOff(body.Least, floor, to, request.Stride);
+
+        // The floor is where the route's own step finds it.
+        Vector3 OnWay(Vector3 step) => step with { Y = to.Y };
+    }
+
+    /// <summary>
+    /// How a route goes on as far ahead as a body reaches, or to where the body stops: nearer than that its cells may turn
+    /// aside, or back to the middle of a passage, and take back what the body goes round.
+    /// </summary>
+    private Vector3? Onwards(in WalkRequest request, ulong grid, BodySize body, Vector3 floor, Vector3 goal)
+    {
+        Vector3 at = floor;
+        for (int cells = 0; cells < MostCellsAhead && Bodies.Planar(at - floor) <= body.Radius; cells++)
+        {
+            NavigationWaypointReadout next = ground.Ask(grid, at, goal, float.MaxValue, request.MostVisited);
+            if (next.Outcome != NavigationPathOutcome.Reached) return null;
+            if (next.NextWaypoint == at) break;
+            at = next.NextWaypoint;
+        }
+        // The Engine rounds a route's last point to a millimetre. Beside a door a body stops short of it.
+        if (Bodies.Planar(at - goal) <= .002f) at = ground.ClearOfDoors(body, goal) is var clear && ground.Fits(grid, body, goal, clear) ? clear : goal;
+        return (at - floor) with { Y = 0f };
     }
 
     /// <summary>A stride straight at a point no route was asked for.</summary>
     private WalkStep Toward(WalkKind kind, in Walker walker, in WalkRequest request, Vector3 floor, Vector3 point, NavigationPathOutcome why, ulong grid)
     {
         Vector3 to = Bodies.Within(floor, point, request.Stride);
-        if (kind == WalkKind.WayOut) to = HeldOff(walker, floor, to, request.Stride);
+        if (kind == WalkKind.WayOut)
+        {
+            Vector3 whole = HeldOff(walker.Body, floor, to, request.Stride);
+            // In a passage too narrow for all of it, that would be into the wall opposite.
+            to = walker.Body.WalksIn is not null && ground.InWall(walker.Body, whole) > ground.InWall(walker.Body, floor) + Touching ? HeldOff(walker.Body.Least, floor, to, request.Stride) : whole;
+        }
         return Placed(kind, walker, request, to, Facing.Yaw(to - floor, walker.Yaw), why, grid);
     }
 

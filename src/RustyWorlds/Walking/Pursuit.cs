@@ -6,7 +6,7 @@ namespace RustyWorlds.Walking;
 /// <summary>What the game has decided a walker does about its target.</summary>
 public enum PursuitMove
 {
-    /// <summary>It stays where it is, and strikes if it can.</summary>
+    /// <summary>It stays where it is, and strikes if it can. Beside a shut door a body wider than it walks in steps clear first.</summary>
     Hold,
     /// <summary>It closes in until it can strike.</summary>
     Chase,
@@ -221,7 +221,7 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
                 PursuitState.Strafe => OnFloor(Around(walker.Feet, quarry!.Value.Feet, gait.Stride * order.Side), walker.Feet.Y),
                 _ => null,
             };
-            step = ways.Step(walker, gait.To(OnFloor(goal, walker.Feet.Y)) with { Straight = straight });
+            step = ways.Step(walker, gait.To(OnFloor(goal, walker.Feet.Y)) with { Straight = straight, ClosesIn = state == PursuitState.Chase && place is null });
             if (waiting && step.Joined && Bodies.Planar(walker.Feet - goal) - Bodies.Planar(step.Feet - goal) < gait.Stride * QueuedShare)
             {
                 // One that comes no nearer its place, queued behind others, waits where it stands rather than be slid
@@ -243,11 +243,20 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
         else
         {
             memory = memory with { Failures = 0 };
-            step = ways.Hover(walker, gait.To(walker.Feet));
+            // One that has just stopped may have been on its way past a shut door. A striker steps clear only where it can still strike.
+            step = ways.Clear(walker, gait.To(walker.Feet), state == PursuitState.Strike ? Striking(walker, quarry!.Value, order.Reach!.Value, gait.Stride) : null) is Vector3 clear
+                ? ways.Step(walker, gait.To(clear)) : ways.Hover(walker, gait.To(walker.Feet));
             if (noticed && state is PursuitState.Wait or PursuitState.Strike) step = Facing(step, walker, quarry!.Value.Feet);
         }
         memory = memory with { State = state };
         return new(state, step, strike, turn);
+    }
+
+    /// <summary>How near its target one that strikes may stand: out of their body, and a stride within its reach as the game measures it.</summary>
+    private static Within Striking(in Walker walker, in Quarry quarry, float reach, float stride)
+    {
+        float now = Bodies.Planar(walker.Feet - quarry.Feet);
+        return new(quarry.Feet, MathF.Min(now, walker.Body.Radius + quarry.Radius), MathF.Max(now, now - quarry.Distance + reach - stride));
     }
 
     /// <summary>Forgets a walker that is gone, and gives up its turn.</summary>

@@ -19,10 +19,19 @@ public readonly record struct BodySize(float Radius, float Height)
     /// <summary>
     /// The radius of the capsule it walks in, for a body wider than the one its grid is made for: a big creature that is to
     /// pass every doorway its grid leads through. In a crowd walls stop that capsule, and other bodies keep clear of all of
-    /// it. None, it walks in its whole body, and waits in front of a gap too narrow for that while others are about.
+    /// it. All of it keeps clear of a shut door too where there is room. Along a passage too narrow for that it goes by a
+    /// door in the side as far off as it can, and it stops there only where all of it is clear, a little way on or back,
+    /// unless those ahead hold it up or it strikes from there. None, it walks in its whole body, and waits in front of a gap
+    /// too narrow for that while others are about.
     /// </summary>
     public float? WalksIn { get; init; }
+
+    /// <summary>The least of it that a wall or a shut door stops: the capsule it walks in, or all of it.</summary>
+    internal BodySize Least => WalksIn is float walks && walks < Radius ? new(walks, Height) : this;
 }
+
+/// <summary>How near someone, and no nearer, a place has to be, in metres across the floor.</summary>
+internal readonly record struct Within(Vector3 Of, float Least, float Most);
 
 /// <summary>Which way a yaw looks: 0 is -Z and a quarter turn is +X, as the Engine's character controller counts it.</summary>
 public static class Facing

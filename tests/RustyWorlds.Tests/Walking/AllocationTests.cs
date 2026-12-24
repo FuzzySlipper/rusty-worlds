@@ -47,6 +47,37 @@ public sealed class AllocationTests
         AssertNothing(60, () => Bytes(pack.Step));
     });
 
+    /// <summary>A file of them in a passage too narrow for all of a body: going by the door, held up beside it, and one stopped there.</summary>
+    [Fact]
+    public void Wide_bodies_by_a_shut_door_allocate_nothing() => Bed.Run([new(new(-.9f, 0, -16), new(-.6f, 3, 16)), new(new(.6f, 0, -16), new(.9f, 3, -.7f)), new(new(.6f, 0, .7f), new(.9f, 3, 16))], bed =>
+    {
+        ShutDoors doors = new(new TestDoors(new Door(7, new(.6f, 0, -.7f), new(.7f, 2.5f, .7f), true)));
+        bed.Grid(1, new(-2, -2, -14), new(2, 4, 14), .5, doors);
+        Figures file = new([.. Enumerable.Range(0, 3).Select(i => new Figure((ulong)i + 1, new(0, 0, 3 + i * 2.2f), new(.99f, 1.8f) { WalksIn = .3f }))]);
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, doors)), new WalkRules { KeepApart = new BodiesApart(file, new()), Backoff = new(8, 256) });
+        Pursuit pursuit = new(ways);
+        PursuitMemory[] memories = new PursuitMemory[file.Count];
+        ulong[] grids = [1];
+        ulong step = 0;
+        int beside = 0;
+        void Step()
+        {
+            step++;
+            for (int i = 0; i < file.All.Length; i++)
+            {
+                Figure figure = file.All[i];
+                Vector3 target = new(0, 0, -2.5f);
+                Quarry quarry = new(100, target, .3f, true, true, Figures.Planar(figure.Feet - target));
+                figure.Place(pursuit.Step(figure.Walker, ref memories[i], quarry, new PursuitOrder(PursuitMove.Chase, 1.8f), new Gait(Stride, Seconds, grids, 8192, step)).Walk);
+                // So near, some of its body is beside the leaf.
+                if (MathF.Abs(figure.Feet.Z) < .7f + .99f) beside++;
+            }
+        }
+        for (int i = 0; i < 30; i++) Step();
+        AssertNothing(200, () => Bytes(Step));
+        Assert.True(beside > 300, $"They were beside the door {beside} times: {file.Where()}");
+    });
+
     [Theory]
     [InlineData("flooded")]
     [InlineData("off the grid")]

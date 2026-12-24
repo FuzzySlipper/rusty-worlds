@@ -17,6 +17,13 @@ public sealed class WalkGround(Barriers barriers)
     /// <summary>How much further into a wall than it may be a step still ends for rounding alone, in metres.</summary>
     private const float Touching = .0001f;
 
+    /// <summary>How near a point is to a leaf to be in it, in metres.</summary>
+    private const float InLeaf = .0001f;
+
+    /// <summary>How many places along a shut door are tried for one to stand clear of it, and how far the next is on at least, in metres.</summary>
+    private const int MostPlaces = 32;
+    private const float LeastFurther = .1f;
+
     /// <summary>How many walls a step is slid along: two that meet, and once more for the first of them.</summary>
     private const int MostWalls = 3;
 
@@ -68,14 +75,88 @@ public sealed class WalkGround(Barriers barriers)
     public Vector3 ClearOfDoors(BodySize body, Vector3 floor)
     {
         if (doors is null) return floor;
+        Vector3 clear = floor;
         foreach (ref readonly SpatialEntityCollider leaf in doors.Colliders.Span)
         {
-            if (floor.Y >= leaf.Max.Y || floor.Y + body.Height <= leaf.Min.Y) continue;
-            Vector3 off = (floor - Vector3.Clamp(floor, leaf.Min, leaf.Max)) with { Y = 0f };
+            if (Off(leaf, body.Height, clear) is not Vector3 off) continue;
             float distance = off.Length();
-            if (distance < body.Radius && distance > .0001f) floor += off * ((body.Radius - distance) / distance);
+            if (distance < body.Radius && distance > InLeaf && !Inside(leaf.Entity, body.Height, floor)) clear += off * ((body.Radius - distance) / distance);
         }
-        return floor;
+        return clear;
+    }
+
+    /// <summary>The way across the floor to a point from the nearest of a leaf's box, none where the box is over or under a body standing there.</summary>
+    private static Vector3? Off(in SpatialEntityCollider leaf, float height, Vector3 floor) =>
+        floor.Y >= leaf.Max.Y || floor.Y + height <= leaf.Min.Y ? null : (floor - Vector3.Clamp(floor, leaf.Min, leaf.Max)) with { Y = 0f };
+
+    /// <summary>Whether a point is inside a door's leaf. One that stands askew is several boxes, and the others would push it along the door.</summary>
+    private bool Inside(ulong door, float height, Vector3 floor)
+    {
+        foreach (ref readonly SpatialEntityCollider leaf in doors!.Colliders.Span)
+            if (leaf.Entity == door && Off(leaf, height, floor) is Vector3 off && off.LengthSquared() <= InLeaf * InLeaf) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a body may go from a floor to one close by: ground the grid lets it stand on, with no wall or shut door
+    /// between, and the capsule it walks in no further into a wall there than <paramref name="allowed"/>.
+    /// </summary>
+    internal bool Fits(ulong grid, BodySize body, Vector3 from, Vector3 to, float allowed = 0f) =>
+        InWall(body, to) <= allowed + Touching && Admits(grid, to) && !Walled(body, from, to);
+
+    /// <summary>
+    /// The nearest place to a spot beside a shut door for a body to stop at with all of it clear of the leaf, though it may
+    /// pass there in a smaller capsule: straight out from the leaf, or, with no room there, to one side along it. The spot
+    /// itself, when it is clear there, and none when there is no such place, or none <paramref name="within"/> reach of
+    /// someone.
+    /// </summary>
+    internal Vector3? StandsClear(ulong grid, BodySize body, Vector3 spot, Within? within = null)
+    {
+        Vector3 off = ClearOfDoors(body, spot) - spot;
+        if (off == Vector3.Zero) return spot;
+        if (OnFloor(spot + off) is var straight && Fits(grid, body, spot, straight) && Near(straight)) return straight;
+        // The wall opposite says which way the passage runs. It may lie a little beyond, where the grid has no ground before
+        // it. Whatever else leaves no room, the passage is taken to run along the leaf.
+        Vector3 along = Vector3.Normalize(off), start = spot;
+        for (float far = off.Length() + body.Least.Radius, gone = 0f; gone < far; gone += body.Least.Radius / 2f)
+            if (OutOfWall(body, spot + along * gone) is var wall && wall.LengthSquared() > Touching * Touching)
+            {
+                (start, along) = (spot + along * gone + wall, Vector3.Normalize(wall));
+                break;
+            }
+        along = new(-along.Z, 0f, along.X);
+        Vector3? nearest = null;
+        float least = float.MaxValue;
+        for (int side = -1; side <= 1; side += 2)
+            // Right against that wall the grid may have no ground.
+            if ((Beside(start, along * side) ?? Beside(spot, along * side)) is Vector3 place && Near(place) && Bodies.Planar(place - spot) is var way && way < least)
+                (nearest, least) = (place, way);
+        return nearest;
+
+        // Looked for from under a ceiling the body fits beneath.
+        Vector3 OnFloor(Vector3 place) => place with { Y = FloorUnder(place, body.Height - ProbeInset, body.Height) ?? place.Y };
+
+        bool Near(Vector3 place) => within is not { } near || Bodies.Planar(place - near.Of) is var far && far >= near.Least && far <= near.Most && !Walled(body, place, near.Of);
+
+        Vector3? Beside(Vector3 start, Vector3 way)
+        {
+            // Where a body is so far in the leaf, no place nearer than that is clear of it.
+            float gone = 0f;
+            for (int tries = 0; tries < MostPlaces; tries++)
+            {
+                Vector3 place = start + way * gone;
+                float into = InDoor(body, place);
+                if (into <= Touching)
+                {
+                    place = OnFloor(AlongWalls(body, place, 0f));
+                    into = InDoor(body, place);
+                    if (Walled(body, spot, place)) return null;
+                    if (into <= Touching && InWall(body, place) <= Touching && Admits(grid, place)) return place;
+                }
+                gone += MathF.Max(into, LeastFurther);
+            }
+            return null;
+        }
     }
 
     /// <summary>
@@ -84,6 +165,9 @@ public sealed class WalkGround(Barriers barriers)
     /// </summary>
     internal Vector3? BesideDoor(ulong grid, BodySize body, Vector3 goal) =>
         doors?.OpenBeside(grid, body, goal) is Vector3 beside && !Walled(body, goal, beside) ? beside : null;
+
+    /// <summary>Whether a shut door is, or may be within a step, in the way of a body standing at a point.</summary>
+    internal bool ByDoor(BodySize body, Vector3 floor, float stride) => InDoor(body with { Radius = body.Radius + 2f * stride }, floor) > 0f;
 
     /// <summary>How far a body standing at a point reaches into a shut door, in metres.</summary>
     internal float InDoor(BodySize body, Vector3 floor) => Vector3.Distance(ClearOfDoors(body, floor), floor);
