@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Crossroads.Player;
+using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Debugging;
 using Rusty.Engine.Input;
@@ -9,11 +10,11 @@ using RustyWorlds.Presentation;
 
 namespace Crossroads;
 
-/// <summary>The reference game: a room to walk in, and a notice naming the Rusty Worlds it runs on.</summary>
+/// <summary>The reference game: named scenes to walk about in, and a notice naming the Rusty Worlds it runs on.</summary>
 public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSource
 {
-    private readonly Room room;
-    private readonly PlayerBody player;
+    private const KeyboardControl ResetKey = KeyboardControl.KeyR;
+    private readonly Stage stage;
     private readonly UiStream stream;
     private readonly UiProjectionPublisher projection;
     private readonly UiValueBuilder values = new();
@@ -22,11 +23,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     public CrossroadsProduct(ProductCreateContext context)
     {
         IEngineContext engine = context.Engine;
-        room = new Room(engine);
-        player = new PlayerBody(engine, room.Session, new PlayerTuning());
+        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name);
         stream = engine.Ui.OpenStream(new UiStreamRequest("crossroads", "crossroads.room.v1"));
         projection = new UiProjectionPublisher(engine.Ui, stream);
-        player.Place(Room.SpawnFeet, 0);
     }
 
     public void Start()
@@ -39,8 +38,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     {
         if (!running || disposed) return ProductUpdateResult.None;
         ProductUpdateFacts facts = update.Facts;
-        FpsInputFrame frame = player.ReadInput(update.Input, (float)facts.HostElapsedSeconds);
-        for (uint step = 0; step < facts.AdmittedStepCount; step++) player.Step(frame, (float)facts.FixedDeltaSeconds);
+        FpsInputFrame frame = stage.Player.ReadInput(update.Input, (float)facts.HostElapsedSeconds);
+        // A scene chosen now starts on the next update, with no keys held.
+        if (!ChooseScene())
+            for (uint step = 0; step < facts.AdmittedStepCount; step++) stage.Step(frame, (float)facts.FixedDeltaSeconds);
         Publish((facts.SimulationStep + facts.AdmittedStepCount) * facts.FixedDeltaSeconds);
         return ProductUpdateResult.None;
     }
@@ -48,18 +49,18 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     public void Pause()
     {
         running = false;
-        player.ReleaseInput();
+        stage.Player.ReleaseInput();
     }
 
     public void Resume()
     {
         running = true;
-        player.ReleaseInput();
+        stage.Player.ReleaseInput();
     }
 
     public void Restart()
     {
-        player.Place(Room.SpawnFeet, 0);
+        stage.Reset();
         running = true;
         Publish(0);
     }
@@ -70,28 +71,50 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     {
         if (disposed) return;
         disposed = true;
-        player.Dispose();
-        room.Dispose();
+        stage.Dispose();
         stream.Dispose();
     }
 
-    public void RegisterDebugCommands(IDebugCommandModuleRegistrar registrar) =>
-        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump"], LookBy));
+    public void RegisterDebugCommands(IDebugCommandModuleRegistrar registrar)
+    {
+        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "reset"], LookBy));
+        registrar.Register(new SceneDebugModule(() => stage, Observe));
+    }
+
+    /// <summary>The number keys start the scenes in their order, and R starts the one now playing again.</summary>
+    private bool ChooseScene()
+    {
+        for (int i = 0; i < SceneList.All.Length; i++)
+        {
+            if (!stage.Player.Pressed(KeyboardControl.Digit1 + (uint)i)) continue;
+            stage.Start(SceneList.All[i].Name);
+            return true;
+        }
+        if (!stage.Player.Pressed(ResetKey)) return false;
+        stage.Reset();
+        return true;
+    }
 
     private void Publish(double worldSeconds)
     {
-        player.Publish(worldSeconds);
-        room.Publish();
+        stage.Player.Publish(worldSeconds);
+        stage.Scene.Publish();
         values.Clear();
-        projection.Publish(values, values.Object(("worlds", SampleNotice.Write(values))));
+        projection.Publish(values, values.Object(
+            ("worlds", SampleNotice.Write(values)),
+            ("scene", values.String(stage.Name)),
+            ("scenes", values.Array(Array.ConvertAll(SceneList.All, scene => values.String(scene.Name))))));
     }
 
     private DebugCommandResult Observe()
     {
+        PlayerBody player = stage.Player;
         Vector3 feet = player.Feet;
         return DebugCommandResult.Success(new JsonObject
         {
             ["worlds"] = new JsonObject { ["version"] = WorldsBuild.Version, ["greeting"] = Sample.Greeting },
+            ["scene"] = stage.Name,
+            ["facts"] = stage.Scene.Observe(),
             ["feet"] = new JsonArray(feet.X, feet.Y, feet.Z),
             ["yawDegrees"] = player.YawDegrees,
             ["pitchDegrees"] = player.PitchDegrees,
@@ -106,6 +129,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         "left" => new(id, "KeyA", 500, true),
         "right" => new(id, "KeyD", 500, true),
         "jump" => new(id, "Space", 100, false),
+        "reset" => new(id, "KeyR", 100, false),
         _ => new(id, "", 0, false, false, "Unknown action"),
     };
 
@@ -113,7 +137,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     {
         if (!double.IsFinite(yawDegrees) || !double.IsFinite(pitchDegrees) || Math.Abs(yawDegrees) > 360 || Math.Abs(pitchDegrees) > 180)
             return DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, "Look is in degrees: yaw within 360, pitch within 180.");
-        player.LookBy(yawDegrees, pitchDegrees);
+        stage.Player.LookBy(yawDegrees, pitchDegrees);
         return Observe();
     }
 }

@@ -68,6 +68,9 @@ internal sealed class PlayerBody : IDisposable
         return frame;
     }
 
+    /// <summary>Whether a key went down in the input last read.</summary>
+    internal bool Pressed(KeyboardControl key) => input.Physical.Pressed(key);
+
     /// <summary>One admitted step of the body.</summary>
     internal void Step(FpsInputFrame frame, float seconds)
     {

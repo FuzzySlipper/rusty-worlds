@@ -1,0 +1,99 @@
+using System.Numerics;
+using Rusty.Engine;
+
+namespace Crossroads.Scenes;
+
+/// <summary>A box in a scene: its middle, its size in metres and its colour.</summary>
+internal readonly record struct Box(Vector3 Centre, Vector3 Size, Color Color);
+
+/// <summary>
+/// What scenes are built from: still boxes, solid and drawn, under a lamp and a faint sky, and boxes that are only
+/// drawn, which a scene gives again each time it publishes (a door, a walker).
+/// </summary>
+internal sealed class BoxWorld : IDisposable
+{
+    private const ulong LampId = 1, SkyId = 2, CubeAsset = 1, FirstDrawnId = 1_000_000;
+
+    private readonly IEngineContext engine;
+    // Everything the scene made, let go in the opposite order.
+    private readonly Stack<IDisposable> owned = [];
+    private readonly Dictionary<Color, Appearance> colors = [];
+    private readonly List<AppearanceFact> drawn = [];
+    private readonly int still;
+
+    internal BoxWorld(IEngineContext engine, ReadOnlySpan<Box> boxes, Vector3 lamp)
+    {
+        this.engine = engine;
+        Session = Own(engine.Spatial.CreateSession(new SpatialSessionConfig(1, 16, VoxelSurfaceMode.GreedyCubes)));
+        MeshResource? shape = null;
+        StaticMeshInstance[] solid = new StaticMeshInstance[boxes.Length];
+        for (int i = 0; i < boxes.Length; i++)
+        {
+            Box box = boxes[i];
+            if (!colors.TryGetValue(box.Color, out Appearance? appearance)) (shape, appearance) = Cube(box.Color);
+            ulong id = (ulong)i + 1;
+            Transform pose = new(box.Centre, Quaternion.Identity, box.Size);
+            drawn.Add(new AppearanceFact(id, false, 0, pose, appearance, true, RenderLayer.Scene));
+            solid[i] = new StaticMeshInstance(id, CubeAsset, pose);
+        }
+        still = drawn.Count;
+        if (shape is not null)
+            engine.Spatial.ReplaceCollision(new CollisionReplaceRequest(Session,
+                new[] { new StaticMeshAsset(CubeAsset, new MeshResourceReference(shape), 0, 0, 0, 0) },
+                ReadOnlyMemory<Vector3>.Empty, ReadOnlyMemory<Triangle>.Empty, solid));
+        Own(engine.Graphics.CreateLight(new LightRequest(LampId, false, 0, new LightDescriptor(LightKind.Point,
+            new Vector3(1, .84f, .62f), 14, true, lamp, Vector3.Zero, true, 14, 2, 0, 0, LightShadowIntent.Disabled))));
+        Own(engine.Graphics.CreateLight(new LightRequest(SkyId, false, 0,
+            LightDescriptor.Hemisphere(new Vector3(.62f, .72f, .85f), new Vector3(.28f, .25f, .22f), .7f))));
+    }
+
+    internal SpatialSession Session { get; }
+
+    /// <summary>Draws a box that isn't solid this time only. Its turn about the up axis is in radians.</summary>
+    internal void Draw(ulong id, Box box, float yaw = 0)
+    {
+        if (!colors.TryGetValue(box.Color, out Appearance? appearance)) (_, appearance) = Cube(box.Color);
+        Transform pose = new(box.Centre, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -yaw), box.Size);
+        drawn.Add(new AppearanceFact(FirstDrawnId + id, false, 0, pose, appearance, true, RenderLayer.Scene));
+    }
+
+    internal void Publish()
+    {
+        engine.Graphics.PublishSnapshot(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(drawn));
+        drawn.RemoveRange(still, drawn.Count - still);
+    }
+
+    public void Dispose()
+    {
+        engine.Graphics.PublishSnapshot([]);
+        while (owned.TryPop(out IDisposable? resource)) resource.Dispose();
+    }
+
+    private T Own<T>(T resource) where T : IDisposable
+    {
+        owned.Push(resource);
+        return resource;
+    }
+
+    /// <summary>A cube one metre on a side, each face with its own corners so its edges stay sharp under the lamp.</summary>
+    private (MeshResource Mesh, Appearance Appearance) Cube(Color color)
+    {
+        Material material = Own(engine.Graphics.CreateMaterial(new MaterialRequest(color, default, .85f, new Color(1, 1, 1, 1), Vector3.Zero, 0, false)));
+        List<Vector3> corners = [], normals = [];
+        List<uint> indices = [];
+        foreach (Vector3 normal in new[] { Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ })
+        {
+            Vector3 side = new(normal.Y, normal.Z, normal.X), up = Vector3.Cross(normal, side);
+            uint first = (uint)corners.Count;
+            corners.AddRange([(normal - side - up) / 2, (normal + side - up) / 2, (normal + side + up) / 2, (normal - side + up) / 2]);
+            normals.AddRange([normal, normal, normal, normal]);
+            indices.AddRange([first, first + 1, first + 2, first, first + 2, first + 3]);
+        }
+        MeshResource mesh = Own(engine.Graphics.CreateMeshResource(new MeshResourceCreateRequest(corners.ToArray(), normals.ToArray(),
+            ReadOnlyMemory<Vector2>.Empty, indices.ToArray(), new[] { new MeshGroup(0, 0, (uint)indices.Count) },
+            new[] { new MeshMaterialBinding(0, material) })));
+        Appearance appearance = Own(engine.Graphics.CreateMeshAppearance(mesh));
+        colors.Add(color, appearance);
+        return (mesh, appearance);
+    }
+}

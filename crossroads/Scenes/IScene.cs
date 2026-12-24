@@ -1,0 +1,28 @@
+using System.Numerics;
+using System.Text.Json.Nodes;
+using Rusty.Engine;
+
+namespace Crossroads.Scenes;
+
+/// <summary>
+/// One named place in Crossroads. A scene builds its known starting state when it is made, so resetting one is making
+/// it again: it keeps nothing anywhere else.
+/// </summary>
+internal interface IScene : IDisposable
+{
+    /// <summary>What the scene's bodies, the player's among them, collide with.</summary>
+    SpatialSession Session { get; }
+
+    /// <summary>Where the player's feet start, and which way they face: 0 is -Z, a quarter turn is +X.</summary>
+    Vector3 PlayerFeet { get; }
+    float PlayerYawDegrees { get; }
+
+    /// <summary>One admitted step of everything in the scene but the player.</summary>
+    void Step(float seconds, Vector3 playerFeet);
+
+    /// <summary>Draws the scene as it stands.</summary>
+    void Publish();
+
+    /// <summary>What a tool reads of the scene, or null when there is nothing to say.</summary>
+    JsonObject? Observe();
+}

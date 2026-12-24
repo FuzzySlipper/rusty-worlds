@@ -1,0 +1,56 @@
+using System.Numerics;
+using Crossroads.Player;
+using Crossroads.Scenes;
+using Rusty.Engine.Input;
+using Rusty.Engine.Testing;
+
+namespace Crossroads.Tests.Scenes;
+
+public sealed class SceneTests
+{
+    private const float Step = 1f / 60;
+
+    public static TheoryData<string> Names => new(SceneList.All.Select(scene => scene.Name));
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void A_reset_scene_starts_where_it_started_and_runs_the_same(string name)
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            using Stage stage = new(engine, new PlayerTuning(), name);
+            Vector3 start = stage.Player.Feet;
+            (Vector3 Feet, string? Facts) first = Run(stage);
+            Assert.NotEqual(start, first.Feet);
+
+            stage.Reset();
+            Assert.Equal(name, stage.Name);
+            Assert.Equal(start, stage.Player.Feet);
+            Assert.Equal(first, Run(stage));
+        });
+    }
+
+    [Fact]
+    public void An_unknown_name_is_refused_and_the_scene_plays_on()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            using Stage stage = new(engine, new PlayerTuning(), "room");
+            ArgumentException refusal = Assert.Throws<ArgumentException>(() => stage.Start("nowhere"));
+            Assert.Contains("room", refusal.Message);
+            Assert.Equal("room", stage.Name);
+            Run(stage);
+        });
+    }
+
+    private static (Vector3, string?) Run(Stage stage)
+    {
+        FpsInputFrame forward = new(new Vector2(0, 1), false, false, false, false, false, false, Vector2.Zero, Vector2.Zero);
+        for (int i = 0; i < 60; i++) stage.Step(forward, Step);
+        stage.Player.Publish(1);
+        stage.Scene.Publish();
+        return (stage.Player.Feet, stage.Scene.Observe()?.ToJsonString());
+    }
+}

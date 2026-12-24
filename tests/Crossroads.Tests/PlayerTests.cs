@@ -1,12 +1,13 @@
 using System.Numerics;
 using Crossroads.Player;
+using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Testing;
 
 namespace Crossroads.Tests;
 
-public sealed class WalkingTests
+public sealed class PlayerTests
 {
     private const float Step = 1f / 60;
     private static readonly PlayerTuning Tuning = new();
@@ -16,10 +17,10 @@ public sealed class WalkingTests
     {
         Walk(player, forward: 1, seconds: 1);
         Assert.True(player.Grounded);
-        Assert.InRange(player.Feet.Z, Room.SpawnFeet.Z - Tuning.Speed - .1f, Room.SpawnFeet.Z - Tuning.Speed / 2);
+        Assert.InRange(player.Feet.Z, RoomScene.SpawnFeet.Z - Tuning.Speed - .1f, RoomScene.SpawnFeet.Z - Tuning.Speed / 2);
 
         Walk(player, forward: 1, seconds: 4);
-        Assert.InRange(player.Feet.Z, -Room.HalfSize + Tuning.Radius - .05f, -Room.HalfSize + Tuning.Radius + .1f);
+        Assert.InRange(player.Feet.Z, -RoomScene.HalfSize + Tuning.Radius - .05f, -RoomScene.HalfSize + Tuning.Radius + .1f);
         Assert.InRange(player.Feet.Y, -.05f, .05f);
     });
 
@@ -29,7 +30,7 @@ public sealed class WalkingTests
         player.LookBy(90, 0);
         Walk(player, forward: 1, seconds: 1);
         Assert.True(player.Feet.X > Tuning.Speed / 2, $"feet at {player.Feet}");
-        Assert.Equal(Room.SpawnFeet.Z, player.Feet.Z, .05f);
+        Assert.Equal(RoomScene.SpawnFeet.Z, player.Feet.Z, .05f);
     });
 
     [Fact]
@@ -52,9 +53,9 @@ public sealed class WalkingTests
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
         {
-            using Room room = new(engine);
+            using RoomScene room = new(engine);
             using PlayerBody player = new(engine, room.Session, Tuning);
-            player.Place(Room.SpawnFeet, 0);
+            player.Place(RoomScene.SpawnFeet, 0);
             test(player);
         });
     }
