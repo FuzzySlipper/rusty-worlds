@@ -97,7 +97,11 @@ public sealed record WalkRules
     /// <summary>How bodies keep out of each other's way; none, they may overlap.</summary>
     public IKeepApart? KeepApart { get; init; }
 
-    /// <summary>Where a walker off the grid, or whose goal is off it, is stood in for; none, it goes straight.</summary>
+    /// <summary>
+    /// Where a walker off the grid, or whose goal is off it, is stood in for. A game whose walkers go after anyone wants one:
+    /// someone right against a wall can stand where the grid has no cell. None, a walker off the grid goes straight, and one
+    /// whose goal is off it stays where it is.
+    /// </summary>
     public IFooting? Footing { get; init; }
 
     /// <summary>How a walker gets out of a cell that has closed around it.</summary>

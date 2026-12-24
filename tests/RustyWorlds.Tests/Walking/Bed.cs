@@ -66,6 +66,20 @@ internal sealed class Bed : IDisposable
     internal void Lay(params Solid[] solids)
     {
         laid = solids;
+        (Vector3[] vertices, Triangle[] triangles) = Mesh(solids);
+        Lay(vertices, triangles);
+    }
+
+    /// <summary>Stands these boxes on what is laid already, turned about the middle of the floor.</summary>
+    internal void Stand(Quaternion turn, params Solid[] solids)
+    {
+        (Vector3[] vertices, Triangle[] triangles) = Mesh(solids);
+        Engine.Spatial.ApplyCollisionResidency(new CollisionResidencyRequest(Session, new[] { new StaticMeshAsset(3, 0, (uint)vertices.Length, 0, (uint)triangles.Length) },
+            vertices, triangles, new[] { new StaticMeshInstance(4, 3, new Transform(Vector3.Zero, turn, Vector3.One)) }, default, default));
+    }
+
+    private static (Vector3[] Vertices, Triangle[] Triangles) Mesh(Solid[] solids)
+    {
         List<Vector3> vertices = [];
         List<Triangle> triangles = [];
         int[][] faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [3, 7, 6], [3, 6, 2], [0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5]];
@@ -77,7 +91,7 @@ internal sealed class Bed : IDisposable
                 new(min.X, min.Y, max.Z), new(max.X, min.Y, max.Z), new(max.X, max.Y, max.Z), new(min.X, max.Y, max.Z)]);
             foreach (int[] face in faces) triangles.Add(new(first + (uint)face[0], first + (uint)face[1], first + (uint)face[2]));
         }
-        Lay([.. vertices], [.. triangles]);
+        return ([.. vertices], [.. triangles]);
     }
 
     /// <summary>Makes the ground a slope 40 m square, 1 m up for every 10 m toward -z, from 0 at z 20.</summary>

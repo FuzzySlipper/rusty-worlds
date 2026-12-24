@@ -77,7 +77,12 @@ public readonly record struct StandInSearch(int Rings, float Level, float Within
 /// <summary>
 /// Stand-ins from grids Worlds derived: the nearest ground nothing blocks, that the game doesn't refuse. A walker close
 /// to its stand-in is set on it, but not often; otherwise it walks there. Its stand-in is on its own side of every wall
-/// and shut door: one lodged inside something solid has none, and is the game's to free.
+/// and shut door: one lodged inside something solid has none, and is the game's to free. A goal's is too wherever there
+/// is such ground, so nobody goes round behind the wall someone has their back to.
+/// <para>
+/// A stand-in is the middle of a cell. For someone in a corner on cells of 0.8 m it can be 1.2 m from them, which a
+/// strike must reach.
+/// </para>
 /// </summary>
 /// <param name="ground">What tells of the walls and shut doors between.</param>
 /// <param name="grids">The grids it can look on, by id.</param>
@@ -103,9 +108,9 @@ public sealed class Footing(WalkGround ground, IReadOnlyList<WalkGrid> grids, St
     private readonly record struct Kept(ulong Grid, ulong Revision, Vector3 Near, Vector3? Found);
 
     /// <summary>One search: what is asked, and what a place must pass.</summary>
-    private readonly record struct Look(WalkGround Ground, WalkGrid Grid, FootingAsk Ask, Func<WalkGrid, FootingAsk, Vector3, bool>? Accepts)
+    private readonly record struct Look(WalkGround Ground, WalkGrid Grid, FootingAsk Ask, Func<WalkGrid, FootingAsk, Vector3, bool>? Accepts, bool SameSide)
     {
-        internal bool Takes(Vector3 place) => (Ask.For != FootingFor.Start || !Ground.Walled(Ask.Walker.Body, Ask.Near, place))
+        internal bool Takes(Vector3 place) => (!SameSide || !Ground.Walled(Ask.Walker.Body, Ask.Near, place))
             && (Accepts is null || Accepts(Grid, Ask, place));
     }
 
@@ -127,8 +132,12 @@ public sealed class Footing(WalkGround ground, IReadOnlyList<WalkGrid> grids, St
 
     private Vector3? Search(WalkGrid grid, in FootingAsk ask) => Nearest(grid, ask, accepts) ?? (accepts is not null && orNearest ? Nearest(grid, ask, null) : null);
 
+    /// <summary>The nearest place on the same side of every wall and shut door; for a goal with none, as one inside something solid, any side.</summary>
     private Vector3? Nearest(WalkGrid grid, in FootingAsk ask, Func<WalkGrid, FootingAsk, Vector3, bool>? taken) =>
-        grid.StandIn(ask.Near, search, new Look(ground, grid, ask, taken), static (look, place) => look.Takes(place));
+        Nearest(grid, ask, taken, sameSide: true) ?? (ask.For == FootingFor.Goal ? Nearest(grid, ask, taken, sameSide: false) : null);
+
+    private Vector3? Nearest(WalkGrid grid, in FootingAsk ask, Func<WalkGrid, FootingAsk, Vector3, bool>? taken, bool sameSide) =>
+        grid.StandIn(ask.Near, search, new Look(ground, grid, ask, taken, sameSide), static (look, place) => look.Takes(place));
 
     public bool SetDown(in Walker walker, Vector3 floor, Vector3 footing, ulong step)
     {
