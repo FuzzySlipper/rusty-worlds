@@ -1,6 +1,6 @@
 # Time
 
-A proposal from the Worlds lead, 2026-12-24, for Patch to read. Both game leads have looked for holes in it, and what they found is worked in. Nothing here is built, and neither game changes until he agrees. Three questions for him are at [the end](#for-patch-to-decide).
+Patch agreed on 2026-12-24 to try this in Crossroads. Both game leads have looked for holes in it, and what they found is worked in. Neither game changes until the trial works and Patch agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided).
 
 **The idea:** there is one clock and one way to move it. When hours pass at once, the clock goes to the next thing that is due, lets it happen, and goes on, until the hours are up or something wants the player.
 
@@ -69,7 +69,7 @@ In ordinary play the same thing happens in tiny stretches, and mostly nothing is
 
 ## What each game would change
 
-- **Dagger keeps its clock and its list.** What is on the list says when it next wants to be told, where it now works out what it missed. Prison, lessons and becoming a vampire go day by day like everything else, which [you would notice](#for-patch-to-decide). It keeps minutes as its rounds, and its choice to stop working out effects after two days, which saves time but also stops a curse from hurting.
+- **Dagger keeps its clock and its list.** What is on the list says when it next wants to be told, where it now works out what it missed. Prison, lessons and becoming a vampire go day by day like everything else, which [you would notice](#what-patch-has-decided). It keeps minutes as its rounds, and its choice to stop working out effects after two days, which saves time but also stops a curse from hurting.
 - **Wandering gains the list.** Sleeping, camping, marching, detours and the inn all use it. Hunger, warmth, wetness, tiredness and the ground follow from it, so weather counts wherever you are. Its map journey keeps running before your eyes at one, two or four times the speed. Pods, seals and the workings of a ruin change to world time, so they go on while you sleep.
 - **The games keep** the length of a day, the calendar and its names, what each hour costs or heals, what may interrupt, and how passing time looks on the screen.
 
@@ -126,8 +126,12 @@ A fortnight that passes at once, with a thousand things due and a hundred people
 - **The journey itself:** the way, the pace and the stops.
 - **A world that lives on its own while you are away,** such as wars and trade. It can use the same clock, but each game decides how much of it there is.
 
-## For Patch to decide
+## What Patch has decided
 
-1. **In Wandering, can something wake you, and does the night's weather count?** Today only the start is checked: no enemy near, and night. After that a bare ridge is as good as a cave. Its own design wants the campsite to matter. *Suggested: yes to both.*
-2. **Should Wandering let you wait an hour or two on foot, without lying down?** Dagger does. Wandering already has it for camps, storms and inns, but on foot you can only sleep until morning. *Suggested: yes.*
-3. **In Dagger, should a month in prison really go by day by day?** Today it is one jump. Then an illness could kill you on its ninth day, a werewolf would change in the cell at the full moon, and a quest could move on without you. *Suggested: yes, because that is what the days mean. The game can still spare you any of them.*
+On 2026-12-24:
+
+1. **In Wandering, something can wake you at night, and the night's weather counts.** Today only the start is checked: no enemy near, and night. After that a bare ridge is as good as a cave.
+2. **Wandering lets you wait an hour or two on foot,** without lying down. Dagger does already.
+3. **In Dagger, a month in prison goes by day by day.** An illness can kill you on its ninth day, a werewolf changes in the cell at the full moon, and a quest can move on without you. The game can still spare you any of them.
+
+These say what the games do once they switch. That still needs his yes for each game.

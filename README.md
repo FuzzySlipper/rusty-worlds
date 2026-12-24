@@ -16,7 +16,7 @@ seen, played and tested without loading any of them.
 - [docs/design.md](docs/design.md): what belongs here, how a system is shaped,
   and how it reaches the games.
 - [docs/actors.md](docs/actors.md): one kind of actor for both games, on trial in Crossroads.
-- [docs/time.md](docs/time.md): one clock and one way to pass time, proposed.
+- [docs/time.md](docs/time.md): one clock and one way to pass time, on trial in Crossroads.
 - [docs/places.md](docs/places.md): everywhere you can be, and one way to get there, proposed.
 - [planning/](planning/README.md): every feature of both games, and which are meant
   to move here.

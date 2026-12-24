@@ -1,6 +1,6 @@
 # Places
 
-A proposal from the Worlds lead, 2026-12-24, for Patch to read. Both game leads have looked for holes in it, and what they found is worked in. Nothing here is built, and neither game changes until he agrees. Two questions for him are at [the end](#for-patch-to-decide).
+A proposal from the Worlds lead, 2026-12-24. Both game leads have looked for holes in it, and what they found is worked in. Nothing here is built, and neither game changes until Patch agrees. What he has decided so far is at [the end](#what-patch-has-decided).
 
 **The idea:** everywhere you can be is a place: the open land, a town, a house, a cave, a ship. A place has a name, lies inside another place, says what it is like, and remembers what has changed in it. There is one way to get from one to another.
 
@@ -145,7 +145,9 @@ Walking into a joined place isn't felt at all. Asking where you are and what it 
 - **Locks, opening hours and who may enter.** The game answers the question; the design for things you can use will cover the door itself.
 - **Maps of places,** and what the player has discovered.
 
-## For Patch to decide
+## What Patch has decided
 
-1. **May enemies follow you through a door?** In Wandering, creatures already follow you out of caves and towers, because those are joined to the land. Through a door nobody follows in either game, so slipping into a Dagger house or out of its dungeons ends any chase. *Suggested: yes, for those close behind you, a moment later. Each game says who does it and how far.* It would make fleeing harder, houses would stop being safe, and guards could come in after a thief, so you would feel it.
-2. **In Dagger's wilds, should the land you are really in decide whose law it is?** Today it is the last town's. With this, crossing a border on foot could start or end a hunt for you. *Suggested: yes.*
+On 2026-12-24:
+
+1. **Enemies may follow you through a door,** those close behind you, a moment later. Each game says who does it and how far. In Wandering, creatures already follow you out of caves and towers, because those are joined to the land. Through a door nobody follows in either game today, so this makes fleeing harder, houses stop being safe, and guards can come in after a thief.
+2. **In Dagger's wilds, the land you are really in decides whose law it is.** Today it is the last town's. Crossing a border on foot can then start or end a hunt for you.

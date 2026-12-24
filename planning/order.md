@@ -10,7 +10,7 @@ marked by where they came from, Daggerfall's old code or a world of blocks, so
 they get a design of their own and both games move to it:
 
 - **Actors:** on trial in Crossroads, from [docs/actors.md](../docs/actors.md).
-- **Time:** the old game's minutes and rounds in Dagger, counted steps in Wandering. Proposed in [docs/time.md](../docs/time.md).
+- **Time:** the old game's minutes and rounds in Dagger, counted steps in Wandering. On trial in Crossroads, from [docs/time.md](../docs/time.md).
 - **Places:** one active site in Dagger, separate spaces added on in Wandering. Proposed in [docs/places.md](../docs/places.md).
 - **Things you can use:** a class for each kind in Dagger, no use key yet in Wandering.
 
