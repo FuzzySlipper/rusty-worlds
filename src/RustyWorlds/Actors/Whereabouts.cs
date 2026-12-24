@@ -40,4 +40,7 @@ public sealed record Whereabouts(WhereKind Kind, Spot? Spot = null, ActorId? Wit
     public static Whereabouts InCompanyOf(ActorId leader) => new(WhereKind.Company, With: leader);
     public static Whereabouts DirectedBy(string director) => new(WhereKind.Directed, Why: director);
     public static Whereabouts Nowhere(string why) => new(WhereKind.Nowhere, Why: why);
+
+    /// <summary>Where the dead are once their body has been cleared away.</summary>
+    internal static Whereabouts Cleared { get; } = Nowhere("cleared");
 }

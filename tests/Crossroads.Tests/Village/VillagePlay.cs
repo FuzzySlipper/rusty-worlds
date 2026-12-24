@@ -71,6 +71,19 @@ internal sealed class VillagePlay : IDisposable
         Step();
     }
 
+    /// <summary>Walks from point to point at an easy pace.</summary>
+    internal void Walk(params Vector3[] points)
+    {
+        foreach (Vector3 point in points)
+            while (Feet != point)
+            {
+                Vector3 way = point - Feet;
+                const float stride = 2.6f * Seconds;
+                Feet = way.Length() <= stride ? point : Feet + Vector3.Normalize(way) * stride;
+                Step();
+            }
+    }
+
     /// <summary>Saves as text, and goes on in a new village that has nothing else from the old one.</summary>
     internal string SaveAndLoad()
     {

@@ -35,6 +35,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     internal const string StallPost = "stall", Deer = "deer";
     private const ulong Grid = 1;
     private const int HerdSize = 6, BodiesKept = 6;
+    private const double RecoversIn = 4 * VillageMap.Day;
     private static readonly ulong[] Grids = [Grid];
     private static readonly BodySize Person = new(.3f, 1.75f), Low = new(.35f, .9f), Tall = new(.4f, 1.3f);
     private static readonly ActorOrigin PlayerOrigin = ActorOrigin.Named("player"), Cousin = ActorOrigin.Seeded(VillageMap.Village, "cousin");
@@ -121,7 +122,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     internal string Outcome { get; private set; } = "";
 
     internal ActorId Of(string who) => Ledger.Know(ActorOrigin.Seeded(who.StartsWith("wolf") ? VillageMap.Moor : VillageMap.Village, who));
-    internal string NameOf(ActorId who) => Ledger.OriginOf(who) is { Kind: OriginKind.Born } born ? $"{born.Name} {born.Seed + 1}" : Ledger.OriginOf(who).Name;
+    internal string NameOf(ActorId who) => Ledger.OriginOf(who) is { Kind: OriginKind.Born or OriginKind.Made } many ? $"{many.Name} {many.Seed + 1}" : Ledger.OriginOf(who).Name;
 
     /// <summary>How much of their health someone has, from 0 to 1.</summary>
     internal double HealthOf(ActorId who)
@@ -263,11 +264,11 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         driven = who;
     }
 
-    /// <summary>Raiders come over the moor to the gateway, and go through the village.</summary>
+    /// <summary>Raiders come in by the gateway, and go through the village.</summary>
     internal void Raid(int many)
     {
         for (int i = 0; i < many; i++)
-            raiders.Add(Roster.Make(ActorOrigin.Made("raider", VillageMap.Moor, (ulong)i), VillageMap.SpotAt(VillageMap.Outside + new Vector3(i % 3 * 1.4f - 1.4f, 0, -i / 3 * 1.4f), MathF.PI)));
+            raiders.Add(Roster.Make(ActorOrigin.Made("raider", VillageMap.Village, (ulong)i), VillageMap.SpotAt(VillageMap.Gateway + Vector3.UnitZ * (i / 3 * 1.4f), MathF.PI)));
     }
 
     /// <summary>The same raid with nobody there to see it: everyone at home is struck until they fall.</summary>
@@ -299,8 +300,11 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     {
         if (place == VillageMap.Moor)
         {
-            Placing[] deer = [.. Ledger.KnowHerd(Deer, HerdSize).Members.Select((member, i) => new Placing(member, VillageMap.SpotAt(VillageMap.Herd + new Vector3(i % 3 * 2, 0, i / 3 * 2))))];
-            Roster.Belong(place, [.. deer, .. Wolves.Select((wolf, i) => new Placing(ActorOrigin.Seeded(place, wolf), VillageMap.SpotAt(VillageMap.Den + Vector3.UnitX * i * 1.5f)))]);
+            Herd deer = Ledger.KnowHerd(Deer, HerdSize);
+            // One is born for each that was lost, a few days apart.
+            while (deer.Lost > 0 && deer.Since is double since && Roster.Now - since >= RecoversIn) deer.Bear(since + RecoversIn);
+            Placing[] placed = [.. deer.Members.Select((member, i) => new Placing(member, VillageMap.SpotAt(VillageMap.Herd + new Vector3(i % 3 * 2, 0, i / 3 * 2))))];
+            Roster.Belong(place, [.. placed, .. Wolves.Select((wolf, i) => new Placing(ActorOrigin.Seeded(place, wolf), VillageMap.SpotAt(VillageMap.Den + Vector3.UnitX * i * 1.5f)))]);
             return;
         }
         Review();
@@ -440,8 +444,8 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 
     public void FateChanged(in FateChange change, Actor actor)
     {
+        // A post is not filled again in the middle of things, but when the player comes back or time has passed.
         Changed.Add(change);
-        review = true;
         Outcome = $"{NameOf(change.Who)} {change.Is switch { Fate.Down => "goes down", Fate.Alive => "gets up", _ => "dies" }}.";
     }
 
@@ -451,6 +455,12 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     {
         Standing own = Roster.StandingOf(who);
         Roster.Near(own.Place, own.Middle, 16, seen);
+        // Whoever travels with someone knows where they are, however far.
+        if (Ledger.WhereaboutsOf(who)?.With is ActorId leader && Roster.PresenceOf(leader) != Presence.Away)
+        {
+            Standing with = Roster.StandingOf(leader);
+            if (with.From(own.Middle) > 16) others.Add(new Seen(leader, Roster.InPlace(own.Place, with.Feet), false, Attitude.Friendly, with.Fate));
+        }
         foreach (Standing other in seen.All)
         {
             if (other.Who == who || other.Fate == Fate.Dead) continue;
@@ -474,7 +484,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Roster.Near(Roster.Where(who)!.Value.Place, walker.Feet, 3, about);
         ref PursuitMemory memory = ref actor.Get<Stride>().Memory;
         Trade trade = actor.Get<Trade>();
-        float stride = (trade.Kind switch { "deer" => 5.2f, "wolf" => 4.4f, "raider" => 2.8f, _ => 3.2f }) * (wish.Pace <= 0 ? 1 : wish.Pace) * seconds;
+        float stride = (trade.Kind switch { "deer" => 5.2f, "wolf" => 6.4f, "raider" => 2.8f, _ => 3.2f }) * (wish.Pace <= 0 ? 1 : wish.Pace) * seconds;
         Gait gait = new(stride, seconds, Grids, 8192, step);
         WalkStep next;
         switch (wish.Way)
@@ -512,7 +522,8 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             for (int way = 0; way < Fleeing.Ways; way++)
             {
                 Vector3 refuge = Fleeing.Refuge(from, threat, far, way);
-                if (refuge.Z < -3 && ground.Admits(Grid, refuge)) return refuge;
+                // Never towards the gate, where people are.
+                if (refuge.Z < -10 && ground.Admits(Grid, refuge)) return refuge;
             }
         return from;
     }

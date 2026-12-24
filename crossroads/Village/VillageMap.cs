@@ -18,7 +18,7 @@ internal static class VillageMap
     internal const float Day = 24 * 3600;
 
     internal static readonly Vector3 PlayerStart = new(1.5f, 0, 20), Stall = new(6, 0, 13), GatePost = new(2.6f, 0, 2.2f), Inn = new(-9, 0, 12.6f), Beds = new(-5, 0, 21),
-        Outside = new(0, 0, -5), Herd = new(-6, 0, -26), Den = new(10, 0, -38);
+        Gateway = new(0, 0, 1), Herd = new(-6, 0, -26), Den = new(10, 0, -38);
 
     /// <summary>Where the villagers with no post spend their hours, one after another.</summary>
     private static readonly Vector3[] Haunts = [new(4, 0, 10), new(-4, 0, 14), new(9, 0, 19), new(-2, 0, 6), new(-11, 0, 9)];

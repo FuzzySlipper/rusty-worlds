@@ -416,7 +416,7 @@ public sealed class Roster
         Cancel(line.Id);
         line.Over = true;
         ledger.DropKept(line);
-        line.Where = parting == Parting.Cleared ? Whereabouts.Nowhere("cleared") : null;
+        line.Where = parting == Parting.Cleared ? Whereabouts.Cleared : null;
         (line.WorkedOut, line.HereUntil) = (null, null);
         if (here.TryGetValue(line.Id, out Stay? stay)) See(stay);
         else if (line.Origin.OneOfMany) ledger.Forget(line.Id, last);

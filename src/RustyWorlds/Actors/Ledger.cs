@@ -252,7 +252,7 @@ public sealed class Ledger<TKept, TNotes>(IActorMaker<TKept, TNotes> maker) : Le
         {
             Line<TKept, TNotes> line = new(entry.Id, entry.Origin) 
             {
-                Came = true, Protected = entry.Protected, Where = entry.Where, WorkedOut = entry.WorkedOut, HereUntil = entry.HereUntil, Kept = entry.Kept, Notes = entry.Notes,
+                Came = true, Over = entry.Fate == Fate.Removed || entry.Fate == Fate.Dead && entry.Where == Whereabouts.Cleared, Protected = entry.Protected, Where = entry.Where, WorkedOut = entry.WorkedOut, HereUntil = entry.HereUntil, Kept = entry.Kept, Notes = entry.Notes,
             };
             line.Become(entry.Fate, entry.FateSince);
             line.Grudges.AddRange(entry.Grudges);

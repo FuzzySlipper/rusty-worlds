@@ -63,6 +63,27 @@ public sealed class ComingAndGoingTests
         Assert.Equal(0, game.Harm.Hurt(guard, new Blow(1, "bite")).Amount);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Someone_removed_or_cleared_away_is_as_gone_after_a_save_as_before(bool removed)
+    {
+        Hamlet game = new();
+        ActorId guard = game.PutGuard();
+        if (!removed) game.Harm.Hurt(guard, Blow.Everything("bite"));
+        if (removed) game.Roster.Remove(guard, "sailed");
+        else game.Roster.ClearBody(guard);
+        game.Roster.Step(1);
+        for (int load = 0; load < 3; load++)
+        {
+            game.PutGuard();
+            Assert.Empty(game.Roster.Here);
+            Assert.Throws<InvalidOperationException>(() => game.Roster.Send(guard, null));
+            game = new Hamlet(game.Ledger.Read());
+        }
+        Assert.Equal(removed ? Fate.Removed : Fate.Dead, game.Ledger.FateOf(guard));
+    }
+
     [Fact]
     public void Someone_going_through_a_door_goes_whole_and_takes_their_company()
     {
