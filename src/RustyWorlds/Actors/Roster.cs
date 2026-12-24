@@ -102,6 +102,19 @@ public sealed class Roster
     }
 
     /// <summary>
+    /// Say so when someone here has walked over into another place that lies in one scene with theirs. It is only the place
+    /// that changes: they stand where they stood, awake and in the middle of whatever they do.
+    /// </summary>
+    public void Enter(ActorId who, string place)
+    {
+        Stay stay = here[who];
+        if (stay.Place == place) return;
+        if (!rules.Together(stay.Place, place)) throw new ArgumentException($"Nobody walks from '{stay.Place}' to '{place}'. Send them.", nameof(place));
+        stay.Place = place;
+        Mark(stay);
+    }
+
+    /// <summary>
     /// Finds everyone here whose body is within reach of a point in the scene, but for those out of sight, from the place it
     /// is asked in and any that lies in one scene with it. They stand where they stood at the last <see cref="Step"/>, or when
     /// their mind was last carried out, or when <see cref="Moved"/> was last said of them.

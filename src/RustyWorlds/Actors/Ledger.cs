@@ -130,6 +130,13 @@ public abstract class Ledger
     /// </summary>
     public Whereabouts? WhereaboutsOf(ActorId who) => Line(who).Where;
 
+    /// <summary>Whether they are alive, on their feet and in the place they belong to, so far as the ledger has it.</summary>
+    public bool AtHome(ActorId who)
+    {
+        Line line = Line(who);
+        return line.Fate == Fate.Alive && (line.Where is null || line.Where is { Kind: WhereKind.At, Spot: Spot spot } && (line.Home is null || spot.Place == line.Home));
+    }
+
     /// <summary>When their fate last changed, by the game's clock.</summary>
     public double FateSince(ActorId who) => Line(who).FateSince;
 
