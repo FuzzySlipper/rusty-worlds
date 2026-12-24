@@ -1,6 +1,8 @@
 using System.Numerics;
+using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
+using Asked = RustyWorlds.Playing.Asked;
 
 namespace RustyWorlds.Tests.Handling;
 
@@ -160,6 +162,7 @@ public sealed class UseKeyTests
         Assert.Equal(["use", "deal", "open", "shut", "kick", "pick"], game.Actions.For(game.Sight.InView[0]).Select(action => action.Name));
 
         // Picking comes first and somebody would mind it, so that neither a tap nor the word for one does it.
+        Assert.Equal(["use", "open", "shut", "kick", "pick"], game.Typed.Names);
         Assert.Null(game.Ask(new("use", "chest")));
         Assert.Equal("chest: pick, which somebody would mind, open, kick.", game.Typed.Came);
         Assert.Equal("chest", game.Key.Showing);
@@ -202,6 +205,51 @@ public sealed class UseKeyTests
         Assert.Null(Down());
         Assert.Equal(["player open chest: Done"], game.Told);
         Assert.False(game.Sight.Sees("chest"));
+    }
+
+    [Fact]
+    public void A_bare_word_means_the_nearest_thing_it_can_be_done_to()
+    {
+        game.Add("chest", new(0, 0, -1), new Lid());
+        game.Add("crate", new(1, 0, -1.2f), new Lid());
+        foreach (string opened in (string[])["chest", "crate"])
+        {
+            Assert.Null(game.Ask(new("open")));
+            Assert.Equal($"player open {opened}: Done", game.Told[^1]);
+        }
+        // With both open it is refused for the nearer one, and says why.
+        Assert.Equal((RefusalKind.AgainstTheRules, "You can't do that with it as it is now."), (game.Ask(new("open"))!.Kind, game.Ask(new("open"))!.Why));
+        Assert.Equal(2, game.Told.Count);
+    }
+
+    /// <summary>A word that means something else already would ask for that, so the thing goes without and there is a warning.</summary>
+    [Fact]
+    public void A_verb_that_is_another_word_already_is_warned_of()
+    {
+        game.Actions.Add(new("jump", "", _ => { }));
+        game.Add("fence", new(0, 0, -1), new Tells(Tells.One("jump"), Tells.One("help"), Tells.One("climb")));
+        game.Sight.Look(game.Gaze, 0);
+        Assert.Equal(["use", "deal", "jump", "climb"], game.Actions.All.Select(action => action.Name));
+        Assert.Equal(2, game.Warned.Count);
+        game.At(Chest);
+        Assert.Equal(["jump", "help", "climb"], game.Pointing.Offered.Select(use => use.Words));
+    }
+
+    [Fact]
+    public void Whoever_is_down_gets_no_list_and_what_there_is_nothing_to_do_with_says_why()
+    {
+        game.Add("stone", new(0, 0, -1));
+        game.Nothing = _ => "It is a stone.";
+        game.Sight.Look(game.Gaze, 0);
+        game.At(Chest);
+        Assert.Equal("It is a stone.", Down()!.Why);
+        Up();
+        Assert.Equal("It is a stone.", game.Uses.WouldRefuse(game.Player, "stone")!.Why);
+        game.Add("chest", new(1, 0, -1), new Lid(), new Tells(Tells.One("kick")));
+        game.At(new(1, .5f, -1));
+        game.Village.Harm.Hurt(game.Player, Blow.Everything("a fall"));
+        Assert.Equal("You can't while you are down.", Down(30)!.Why);
+        Assert.Null(game.Key.Showing);
     }
 
     private Refusal? Down(int steps = 1) => Hold(true, steps);

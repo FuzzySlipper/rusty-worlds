@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using RustyWorlds.Actors;
+using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
@@ -11,10 +12,10 @@ using RustyWorlds.Walking;
 namespace Crossroads.Village;
 
 /// <summary>
-/// The village to walk about in. The mouse strikes and shoots, E deals with whoever is at hand (searches a body, helps
-/// someone up, makes peace, asks along, parts), and F rests: until morning at night, six hours by day, and the rest of it once
-/// something has broken it off. With nobody at hand, E hires a room at the inn's door for a coin, and at the gateway it sets out
-/// for the town and back. With a raid, raiders are at the gate from the start.
+/// The village to walk about in. The mouse strikes and shoots, E uses whoever or whatever the player points at (searches a
+/// body, helps someone up, makes peace, asks along, parts, hires a room at the inn's door for a coin, sets out for the town and
+/// back by the signpost in the gateway), and F rests: until morning at night, six hours by day, and the rest of it once
+/// something has broken it off. With a raid, raiders are at the gate from the start.
 /// </summary>
 internal sealed class VillageScene : IScene
 {
@@ -33,9 +34,6 @@ internal sealed class VillageScene : IScene
     private (string Deed, Attack With)? asks;
     private (ActorId Who, string Name)? meant;
 
-    // What the player can do here, for the key that asks for whichever of three things there is to do.
-    private Actions? offered;
-
     internal VillageScene(IEngineContext engine, PlayTime play, IRuleset ruleset, int raiders = 0, VillageSave? saved = null)
     {
         world = new BoxWorld(engine, VillageMap.Boxes);
@@ -44,7 +42,7 @@ internal sealed class VillageScene : IScene
         if (saved is null && raiders > 0) Village.Raid(raiders);
         play.Takes("your attack", () => pressed || Village.Attacking);
         play.Takes("your arrow", () => Village.ArrowFlies, canAct: true);
-        play.Takes("the way to the town", () => Village.Hours.OnTheWay);
+        play.Takes(Village.OnTheRoad, () => Village.Hours.OnTheWay);
         Spot start = Village.Roster.Where(Village.Player)!.Value;
         (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
     }
@@ -56,12 +54,8 @@ internal sealed class VillageScene : IScene
     public WalkGrid Grid => Village.WalkedOn;
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }
-    public string? Held => Village.Hours.OnTheWay ? "You are on the way to the town." : Village.Ledger.FateOf(Village.Player) switch
-    {
-        Fate.Alive => Village.Driven == Village.Player ? null : "Someone else has the controls.",
-        Fate.Down => "You are down. Rest until you can get up.",
-        _ => "You are dead.",
-    };
+    public string? Held => Village.WhyNot;
+    public (Uses, ActorId)? Usable => (Village.Uses, Village.Player);
 
     public string? CameOf(string action) => action is "strike" or "shoot" && meant is { } one && Village.Met is ActorId met && met != one.Who ? $"You meant {one.Name}, but someone else was in the way." : null;
 
@@ -74,7 +68,7 @@ internal sealed class VillageScene : IScene
             string state = string.Concat(hours.PoisonedUntil is null ? "" : ", poisoned", hours.Cold ? ", cold" : "", hours.Wet.At(hours.Now) > .3 ? ", wet" : "", hours.Hungry ? ", starving" : "");
             string rest = hours.Clock.Passage is { } waits ? $"go on with your {waits.Doing}{(waits.Left is double left ? $", {left / Hours.Hour:0.#} hours left" : "")}" : VillageMap.Night(hours.Now) ? "sleep until morning" : "rest six hours";
             if (hours.OnTheWay) state += $". {hours.Dealings.Road!.Value.At(hours.Now):0.#} of {2 * Dealings.ToTown} km";
-            return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\nLeft mouse strikes, right shoots. E: deal with whoever is at hand. F: {rest}.";
+            return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\nLeft mouse strikes, right shoots. F: {rest}.";
         }
     }
 
@@ -99,34 +93,14 @@ internal sealed class VillageScene : IScene
         Key.Of(KeyboardControl.KeyJ, new Asked("strike")),
         Key.Of(PointerButton.Secondary, new Asked("shoot")),
         Key.Of(KeyboardControl.KeyK, new Asked("shoot")),
-        Key.Of(KeyboardControl.KeyE, ["deal", "room", "travel"], () => new Asked(offered!.AtHand(offered.Find("deal")!) is not null ? "deal" : AtTheInn ? "room" : AtTheGateway ? "travel" : "deal")),
         Key.Of(KeyboardControl.KeyF, new Asked("rest")),
     ];
 
     public void Offer(Actions actions)
     {
-        offered = actions;
         Hours hours = Village.Hours;
         actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead. It meets whoever you name, if they are still within reach when it falls.", Village.Sword));
         actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead. It meets whoever is first in its way.", Village.Bow));
-        actions.Add(new("deal", "Deals with whoever is at hand: searches a body, helps someone up, makes peace, asks them along, or parts from them.", asked => Village.Deal(Village.Called(asked.Id!)!.Value))
-        {
-            On = ActsOn.WhatIsSeen,
-            Fits = thing => Village.Called(thing.Id) is ActorId who && Village.DealsWith(who),
-            Unfit = thing => VillageWords.NoDealing(Village, thing),
-            Reach = Village.ArmsLength,
-            Nearest = true,
-            Refuses = _ => Cant,
-        });
-        actions.Add(new("room", "Hires a room at the inn for a day, for a coin, at its door.", _ => hours.HireRoom())
-        {
-            Refuses = _ => Cant ?? (AtTheInn ? Rules(hours.WhyNoRoom) : new(RefusalKind.TooFar, "You have to be at the inn's door.")),
-        });
-        actions.Add(new("travel", "Sets out for the town and back from the gateway. It takes about a day.", _ => hours.SetOut(0))
-        {
-            Takes = "the way to the town",
-            Refuses = _ => Cant ?? (AtTheGateway ? Rules(hours.WhyNoRest(Hours.Journey)) : new(RefusalKind.TooFar, "You have to be at the gateway.")),
-        });
         actions.Add(new("rest", "Rests so many hours. Without hours it goes back to a rest that was broken off, or else lasts six hours by day and until morning at night. When you are down, it lasts until you can get up.",
             asked => _ = asked.Much is double many ? hours.Rest(many) : hours.Rest())
         {
@@ -151,9 +125,6 @@ internal sealed class VillageScene : IScene
         };
     }
 
-    private bool AtTheInn => VillageMap.AtTheInn(Feet);
-    private bool AtTheGateway => VillageMap.AtTheGateway(Feet);
-    private Vector3 Feet => Village.Roster.StandingOf(Village.Player).Feet;
     private Refusal? Cant => Rules(Held);
     private static Refusal? Rules(string? why) => why is null ? null : new(RefusalKind.AgainstTheRules, why);
 
@@ -191,6 +162,7 @@ internal sealed class VillageScene : IScene
             float health = (float)Village.HealthOf(who);
             if (health < 1) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * (tall + .2f), new(.7f * health, LabelHeight, LabelHeight), health < .35f ? Low : Health), Facing.Yaw(looking));
         }
+        world.Draw(id++, VillageMap.Signpost);
         foreach (Shot shot in Village.Strikes.Shots) world.Draw(id++, new Box(shot.At, new(.05f, .05f, .7f), Arrow), Facing.Yaw(shot.Way));
         world.Publish();
     }

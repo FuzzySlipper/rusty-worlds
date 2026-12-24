@@ -37,6 +37,9 @@ internal static class Keys
         Key.Of(KeyboardControl.KeyB, new Asked("wait", "news")),
     ];
 
+    /// <summary>The one key for things. <see cref="Hands"/> works it, because it can be held, and asks for what it does. A tap is in words "use".</summary>
+    internal static Key ForUse(Hands hands, PlayerBody player) => new(nameof(KeyboardControl.KeyE), _ => false, hands.Words.Names, () => new Asked("use", hands.At(player.Gaze)));
+
     /// <summary>What is held or moved for as long as it lasts, which the Engine reads, and the action that does the same in words.</summary>
     internal static readonly (string Name, Asked Asked)[] Held =
     [
@@ -54,6 +57,7 @@ internal static class Keys
         ("go", "With keys you find the way yourself."),
         ("look", "In the window you see it."),
         ("map", "In the window you see it."),
+        ("deal", "With the key you hold E, and see the list."),
         ("reload", "It is for trying out the save. The window has no menu to save in."),
         ("help", "The window shows its keys."),
         ("note", "It is typed in the console."),

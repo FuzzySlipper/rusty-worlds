@@ -93,7 +93,8 @@ public sealed class TypingTests
     [InlineData("village", "strike keeper", RefusalKind.TooFar)]
     [InlineData("village", "go keeper 3", RefusalKind.NoSuchCommand)]
     [InlineData("village", "attack keeper", RefusalKind.NoSuchCommand)]
-    [InlineData("village", "room", RefusalKind.TooFar)]
+    [InlineData("village", "invite keeper", RefusalKind.TooFar)]
+    [InlineData("village", "travel", RefusalKind.TooFar)]
     [InlineData("village", "strike gateway", RefusalKind.AgainstTheRules)]
     [InlineData("containers", "take", RefusalKind.TooFar)]
     [InlineData("containers", "take chest 3", RefusalKind.NoSuchCommand)]
@@ -123,7 +124,7 @@ public sealed class TypingTests
     [InlineData("room", "You walk 0.0 m. You are still 2.0 m from where you meant to go.\nCut short: The world is held by the pause key.", "pause", "go north 2")]
     [InlineData("room", "The pause is over. The world waits for you.\nNow", "pause", "go north 2", "pause")]
     [InlineData("raid", "You meant raider-5, but someone else was in the way.", "shoot raider-5")]
-    [InlineData("village", "deer-1: it is an animal, and it lives. Once it is dead, you can search it.\nYou can: shoot deer-1, go deer-1.", "go gateway", "go gateway", "deal with deer-1")]
+    [InlineData("village", "It is an animal, and it lives. Once it is dead, you can search it.\nYou can: shoot deer-1, go deer-1.", "go gateway", "go gateway", "deal with deer-1")]
     [InlineData("containers", "You can't pick one thing out. From the chest you get the next kind of thing, and from the corpse all you can carry.\nYou can say: chest, corpse.", "go corpse", "take lantern")]
     [InlineData("containers", "You can only put in apples, two at a time.", "go chest", "stow torches")]
     [InlineData("room", "This scene is never saved, so there is nothing to go on from.", "reload")]
@@ -136,7 +137,9 @@ public sealed class TypingTests
     [InlineData("village", "'deal' can't be done to stall.", "go keeper", "deal stall")]
     [InlineData("village", "Still under way: your arrow.", "go gateway", "shoot")]
     [InlineData("village", "You carry your sword and bow, and nothing else.", "look")]
-    [InlineData("village", " m from gateway.", "go keeper", "deal keeper", "go gateway")]
+    [InlineData("village", " m from gateway.", "go keeper", "use keeper", "go gateway")]
+    [InlineData("village", "keeper: invite.", "deal with keeper")]
+    [InlineData("village", "keeper: part.", "go keeper", "invite keeper", "deal with keeper")]
     public void What_confused_a_player_is_said_in_so_many_words(string scene, string words, params string[] lines)
     {
         using Game game = new();

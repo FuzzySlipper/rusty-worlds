@@ -7,7 +7,17 @@ namespace RustyWorlds.Handling;
 /// <summary>One thing that can be done with things, by a single word. Each is one of the player's actions, under this name.</summary>
 /// <param name="Name">The word, as it is typed: "open".</param>
 /// <param name="Says">What it does, in a line for whoever looks through the list.</param>
-public sealed record Verb(string Name, string Says);
+public sealed record Verb(string Name, string Says)
+{
+    /// <summary>
+    /// What it takes time for in play, as <see cref="PlayerAction.Takes"/> has it: <see cref="AtIt"/> for one with a time of its
+    /// own (<see cref="Use.Takes"/>), or something of the game's that it begins, such as a journey. Null when it is done at once.
+    /// </summary>
+    public string? Takes { get; init; }
+
+    /// <summary>For a use with a time of its own. The game says so to its <see cref="Time.PlayTime"/>: <c>play.Takes(Verb.AtIt, () => uses.Busy(player))</c>.</summary>
+    public const string AtIt = "what your hands are at";
+}
 
 /// <summary>Someone asks what they can do with something, or does it.</summary>
 /// <param name="Who">Who asks.</param>

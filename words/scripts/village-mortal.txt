@@ -2,7 +2,7 @@
 # game is saved and gone on with while they fight.
 start village-mortal
 go guard
-deal guard
+invite guard
 expect guard feeling with you
 go gateway
 go gateway

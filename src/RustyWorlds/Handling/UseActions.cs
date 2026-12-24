@@ -12,10 +12,8 @@ namespace RustyWorlds.Handling;
 /// </summary>
 public sealed class UseActions
 {
-    /// <summary>What a use takes time for, as the game's <see cref="Time.PlayTime"/> has it: <c>play.Takes(UseActions.AtIt, () => uses.Busy(player))</c>.</summary>
-    public const string AtIt = "what your hands are at";
-
     private readonly HashSet<string> known = new(StringComparer.Ordinal);
+    private readonly List<string> names = ["use"];
     private readonly Actions actions;
     private readonly Sight sight;
     private readonly Uses uses;
@@ -33,15 +31,20 @@ public sealed class UseActions
         (this.actions, this.sight, this.uses, this.key, this.who) = (actions, sight, uses, key, who);
         actions.Add(new("use", "Does the first thing there is to do with it, as a tap of the key does.", Use)
         {
-            Plain = true, On = ActsOn.WhatIsSeen, Nearest = true, Takes = AtIt, Fits = thing => Offers(thing.Id), Refuses = asked => FirstOf(asked.Id) is { Minded: true } ? null : Refuses(asked, null),
+            Plain = true, On = ActsOn.WhatIsSeen, Nearest = true, Fits = thing => Offers(thing.Id), Refuses = asked => FirstOf(asked.Id) is { Minded: true } ? null : Refuses(asked, null),
         });
-        actions.Add(new("deal", "Shows everything you can do with someone or something, as holding the key does.", Deal)
+        PlayerAction? deal = null;
+        actions.Add(deal = new("deal", "Shows everything you can do with someone or something, as holding the key does.", Deal)
         {
             Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true, Fits = thing => Offers(thing.Id),
-            Refuses = asked => FirstOf(asked.Id) is null ? new(RefusalKind.AgainstTheRules, "There is nothing you can do with it.") : null,
+            Refuses = asked => FirstOf(asked.Id) is not null || !uses.TryGet(asked.Id!, out Usable usable) ? null
+                : uses.Nothing(who, usable) with { Meant = asked.To is string to && sight.Knows(to, out Sighting one) ? actions.Instead(deal!, one.Thing) : [] },
         });
         actions.Also(Learn);
     }
+
+    /// <summary>What the key may ask for, as of now: "use", and every verb the player has come to know.</summary>
+    public IReadOnlyList<string> Names => names;
 
     /// <summary>What the list has, in words for whoever can't see it, or null when the last one asked for no list.</summary>
     public string? Came { get; private set; }
@@ -68,15 +71,20 @@ public sealed class UseActions
                 foreach (Verb verb in part.Verbs)
                 {
                     if (!known.Add(verb.Name)) continue;
-                    if (actions.Has(verb.Name)) uses.Rules.Warn($"'{verb.Name}' can't be typed for a thing, because it is another action already.");
-                    else learned.Add(ActionOf(verb));
+                    if (actions.Has(verb.Name) || Typist.Asides.Any(aside => aside.Form.Split(' ')[0] == verb.Name))
+                    {
+                        uses.Rules.Warn($"'{verb.Name}' can't be typed for a thing, because the word means something else already.");
+                        continue;
+                    }
+                    learned.Add(ActionOf(verb));
+                    names.Add(verb.Name);
                 }
         }
     }
 
     private PlayerAction ActionOf(Verb verb) => new(verb.Name, verb.Says, asked => Begin(asked, verb.Name))
     {
-        On = ActsOn.WhatIsSeen, Nearest = true, Takes = AtIt, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb.Name),
+        On = ActsOn.WhatIsSeen, Nearest = true, Takes = verb.Takes, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb.Name),
     };
 
     private Refusal? Refuses(in Asked asked, string? verb) => asked.Id is string id ? uses.WouldRefuse(who, id, verb) : new(RefusalKind.TooFar, "There is nothing of that kind within your reach.");

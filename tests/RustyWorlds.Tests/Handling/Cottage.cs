@@ -65,6 +65,7 @@ internal sealed class Cottage : IUseRules, ISightRules
 
     internal Func<Asking, Use, string?> FirstOf { get; set; } = (_, _) => null;
     internal Action<Asking, List<Use>> Arranged { get; set; } = (_, _) => { };
+    internal Func<Asking, string?> Nothing { get; set; } = _ => null;
     internal Func<Usable, float> OrderOf { get; set; } = _ => 0;
 
     internal ActorId Put(string kind, Vector3 feet, string? name = null)
@@ -137,6 +138,7 @@ internal sealed class Cottage : IUseRules, ISightRules
     public string? Unable(in Asking asking, in Use use) => asking.By.Get<Trade>().Name == "wolf" && use.Verb.Name is not "sniff" ? "It takes hands." : null;
     public void Arrange(in Asking asking, List<Use> uses) => Arranged(asking, uses);
     public string? Before(in Asking asking, in Use use) => FirstOf(asking, use);
+    public string? WhyNothing(in Asking asking) => Nothing(asking);
     public float Order(in Usable thing) => OrderOf(thing);
     public void Warn(string what) => Warned.Add(what);
 

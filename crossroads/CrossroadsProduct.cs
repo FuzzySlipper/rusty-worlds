@@ -68,6 +68,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     {
         running = false;
         stage.Player.ReleaseInput();
+        stage.Hands?.Key.LetGo();
     }
 
     public void Resume()
@@ -94,7 +95,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
 
     public void RegisterDebugCommands(IDebugCommandModuleRegistrar registrar)
     {
-        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "reset", "take", "stow", "strike", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news"], LookBy));
+        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "reset", "take", "stow", "strike", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news", "use", "uses", "next-use"], LookBy));
         registrar.Register(new SceneDebugModule(() => stage, Observe));
         registrar.Register(new TimeDebugModule(() => stage, Observe));
         registrar.Register(new ConsoleDebugModule(console));
@@ -103,10 +104,15 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     /// <summary>
     /// Turns the view, holds what is held and asks for whatever the keys that went down stand for. True when that began another
     /// scene. While the keys belong to the console the game reads none, and no key that was held then stays down for either.
+    /// An open list of uses has the mouse's buttons.
     /// </summary>
     private bool Keys(ReadOnlySpan<ProductInputEvent> input, float hostSeconds)
     {
-        if (console.TakesKeys != typing) stage.Player.LetGoOfKeys();
+        if (console.TakesKeys != typing)
+        {
+            stage.Player.LetGoOfKeys();
+            stage.Hands?.Key.LetGo();
+        }
         typing = console.TakesKeys;
         if (typing)
         {
@@ -117,10 +123,12 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         FpsInputFrame frame = stage.Player.ReadInput(input, hostSeconds);
         stage.Hold(frame);
         if (frame.Movement != Vector2.Zero || yaw != stage.Player.YawDegrees || pitch != stage.Player.PitchDegrees) console.Touched();
+        bool listed = stage.Use(frame.UseHeld, hostSeconds);
+        if (listed || frame.UseHeld) console.Touched();
         IScene before = stage.Scene;
         foreach (Key key in stage.Keys)
         {
-            if (!key.Down(stage.Player)) continue;
+            if (!key.Down(stage.Player) || listed && key.Name.EndsWith(" button", StringComparison.Ordinal)) continue;
             console.Touched();
             stage.Ask(key.Asks());
             if (stage.Scene != before) return true;
@@ -130,6 +138,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
 
     private void Publish(double worldSeconds)
     {
+        // Where they point is worked out last, so that the key does what the words on the screen say.
+        stage.Hands?.Pointing.Look(stage.Player.Gaze);
         stage.Player.Publish(worldSeconds);
         stage.Scene.Publish();
         values.Clear();
@@ -139,6 +149,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("time", values.String(stage.TimeInWords)),
             // That they are still busy the player can see, and hears often enough.
             ("notice", values.String(stage.Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{stage.Scene.Notice}\n{why}" : stage.Scene.Notice)),
+            ("use", values.String(stage.Hands?.Shown ?? "")),
             ("scenes", values.Array(Array.ConvertAll(SceneList.All, scene => values.String(scene.Name))))));
     }
 
@@ -177,6 +188,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         "half-second" => new(id, "KeyH", 100, false),
         "until-ready" => new(id, "KeyG", 100, false),
         "until-news" => new(id, "KeyB", 100, false),
+        "use" => new(id, "KeyE", 100, false),
+        "uses" => new(id, "KeyE", 600, false),
+        "next-use" => new(id, "ArrowDown", 100, false),
         _ => new(id, "", 0, false, false, "Unknown action"),
     };
 

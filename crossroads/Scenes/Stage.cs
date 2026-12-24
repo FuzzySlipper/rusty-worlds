@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Crossroads.Player;
 using Rusty.Engine;
 using Rusty.Engine.Input;
+using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
@@ -33,7 +34,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         this.engine = engine;
         this.tuning = tuning;
-        (Name, Scene, Player, Play, Sight, Actions, Keys) = Make(first, MakerOf(first), waits: false);
+        (Name, Scene, Player, Play, Sight, Actions, Hands, Keys) = Make(first, MakerOf(first), waits: false);
     }
 
     internal string Name { get; private set; }
@@ -49,6 +50,9 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// <summary>Everything the player can do here, and the keys that ask for it.</summary>
     internal Actions Actions { get; private set; }
     internal Key[] Keys { get; private set; }
+
+    /// <summary>What the player uses things with, or null in a scene that has nothing to use.</summary>
+    internal Hands? Hands { get; private set; }
 
     /// <summary>Why what was last asked for wasn't done, or null if it was.</summary>
     internal Refusal? Refused { get; private set; }
@@ -87,7 +91,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         Dispose();
         (held, holding, going, listens, Paused) = (default, null, null, false, false);
-        (Name, Scene, Player, Play, Sight, Actions, Keys) = Make(name, make, Play.Waits);
+        (Name, Scene, Player, Play, Sight, Actions, Hands, Keys) = Make(name, make, Play.Waits);
     }
 
     /// <summary>Starts the scene now playing again.</summary>
@@ -106,6 +110,16 @@ internal sealed class Stage : ITypedGame, IDisposable
         held = frame;
         if (frame.Movement != Vector2.Zero) CallOff();
         Scene.Look(Player.Forward);
+    }
+
+    /// <summary>The key for using things, given at every update. True while its list has the mouse's buttons.</summary>
+    internal bool Use(bool down, float seconds)
+    {
+        if (Hands is null) return false;
+        bool open = Hands.Update(Player, down, seconds, out Refusal? refused);
+        // The words under the mark go by where they point, and what was refused before is no longer worth saying once a list opens.
+        if (refused is not null || Hands.Key.Showing is not null && !open) (outcome, asked, Refused) = (null, null, refused);
+        return open;
     }
 
     /// <summary>One step of the player's body and then the rest of the scene, if the world goes on. Returns whether it did.</summary>
@@ -191,7 +205,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         Play.Stop();
     }
 
-    string? ITypedGame.Outcome => outcome ?? (asked is string last ? Scene.CameOf(last) : null);
+    string? ITypedGame.Outcome => outcome ?? (asked is "use" or "deal" ? Hands?.Words.Came : asked is string last ? Scene.CameOf(last) : null);
     string ITypedGame.Everything() => $"{Name} {Played:R} {Paused} {Play.Waits} {Play.ByHand} {held.Movement} {holding} {going?.State} {Player.Everything} {Scene.Everything()}";
 
     /// <summary>Whether the world runs, waits or is held, and by what, in a few words.</summary>
@@ -224,7 +238,7 @@ internal sealed class Stage : ITypedGame, IDisposable
 
     private static Func<IEngineContext, PlayTime, IScene> MakerOf(string name) => Array.Find(SceneList.All, entry => entry.Name == name).Make ?? throw Unknown(name);
 
-    private (string, IScene, PlayerBody, PlayTime, Sight, Actions, Key[]) Make(string name, Func<IEngineContext, PlayTime, IScene> make, bool waits)
+    private (string, IScene, PlayerBody, PlayTime, Sight, Actions, Hands?, Key[]) Make(string name, Func<IEngineContext, PlayTime, IScene> make, bool waits)
     {
         PlayTime play = new() { Waits = waits };
         IScene scene = make(engine, play);
@@ -238,7 +252,19 @@ internal sealed class Stage : ITypedGame, IDisposable
         Actions actions = new(sight, player.LookAt, () => { if (Typist is null) sight.Look(player.Gaze, Played); });
         scene.Offer(actions);
         foreach (PlayerAction action in Everywhere()) actions.Add(action);
-        return (name, scene, player, play, sight, actions, [.. Scenes.Keys.Everywhere, .. scene.Keys]);
+        if (scene.Usable is not { } usable)
+        {
+            actions.Add(new("deal", "Shows everything you can do with someone or something.", asked =>
+            {
+                sight.Knows(asked.To!, out Sighting one);
+                string[] can = [.. actions.For(one.Thing).Where(action => !action.Plain && action.On == ActsOn.WhatIsSeen).Select(action => action.Name)];
+                outcome = can.Length == 0 ? "There is nothing you can do with it." : $"{asked.To}: {string.Join(", ", can)}.";
+            }) { Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true });
+            return (name, scene, player, play, sight, actions, null, [.. Scenes.Keys.Everywhere, .. scene.Keys]);
+        }
+        Hands hands = new(usable.Uses, usable.Player, actions, sight, Ask);
+        play.Takes(Verb.AtIt, () => usable.Uses.Busy(usable.Player));
+        return (name, scene, player, play, sight, actions, hands, [.. Scenes.Keys.Everywhere, .. scene.Keys, Scenes.Keys.ForUse(hands, player)]);
     }
 
     /// <summary>What the player can do in every scene.</summary>

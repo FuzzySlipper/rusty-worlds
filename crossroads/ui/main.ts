@@ -8,6 +8,7 @@ const STYLE = `
   .crossroads .foot p { margin: 0; }
   .crossroads .notice { position: absolute; top: 72px; left: 28px; margin: 0; white-space: pre-line; }
   .crossroads .time { position: absolute; top: 24px; right: 28px; margin: 0; }
+  .crossroads .use { position: absolute; top: calc(50% + 28px); left: 50%; transform: translateX(-50%); margin: 0; white-space: pre-line; }
   .crossroads .aim { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #f2eee4; }
 `;
 
@@ -17,6 +18,7 @@ interface CrossroadsFacts {
   readonly scene: string;
   readonly time: string;
   readonly notice: string;
+  readonly use: string;
   readonly scenes: readonly string[];
 }
 
@@ -29,6 +31,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const notice = worldsNotice(document);
   const aim = document.createElement('div');
   aim.className = 'aim';
+  const use = document.createElement('p');
+  use.className = 'use';
   const keys = document.createElement('p');
   keys.textContent =
     'Click to look around. WASD walks, Space jumps, Esc releases the mouse. T: the world waits for you or runs. P pauses. ' +
@@ -42,7 +46,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   foot.append(scenes, keys);
   const words = document.createElement('p');
   words.className = 'notice';
-  panel.append(style, notice.element, words, aim, foot, time);
+  panel.append(style, notice.element, words, aim, use, foot, time);
   root.append(panel);
 
   const unsubscribe = context.projection?.subscribe((envelope) => {
@@ -51,6 +55,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     notice.show(facts.worlds);
     words.textContent = facts.notice;
     time.textContent = facts.time;
+    use.textContent = facts.use;
     const names = facts.scenes.map((name, index) => `${index + 1} ${name}${name === facts.scene ? ' (now)' : ''}`);
     scenes.textContent = `Scenes: ${names.join(', ')}. R starts this one again.`;
   });

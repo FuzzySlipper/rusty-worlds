@@ -77,15 +77,15 @@ public sealed class TellingTests
         }
         play.Village.Controls.Press("strike");
         play.Step(60);
-        play.Village.Deal(keeper);
-        play.Village.Deal(keeper);
+        play.Use(keeper);
+        play.Use(keeper);
         play.Step();
-        play.Village.Deal(keeper);
+        play.Use(keeper);
         play.Step(5);
         play.Village.Harm.Hurt(folk, new Blow(1000, "a fall"));
-        play.Village.Deal(folk);
+        play.Use(folk);
         play.Village.Harm.Hurt(play.Village.Guard, new Blow(1000, "a raid"));
-        play.Village.Deal(Hunted(play));
+        play.Use(Hunted(play));
         play.Village.Harm.Hurt(play.Village.Player, Blow.Everything("teeth", play.Village.Of("wolf-1")));
         play.Rest(1);
         Tell(play);

@@ -62,10 +62,16 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
         return Show(meant.Thing);
     }
 
+    /// <summary>
+    /// Forgets that the key was down, because the keys belong to something else for a while, such as a line to type in. What
+    /// they were about to do isn't done then. A list stays.
+    /// </summary>
+    public void LetGo() => (down, waiting) = (false, null);
+
     private Refusal? Press()
     {
-        if (pointing.At is null) return new(RefusalKind.NothingByThatName, "There is nothing here to use.");
-        if (pointing.Offered.Count == 0) return Nothing;
+        if (pointing.At is not Usable at) return new(RefusalKind.NothingByThatName, "There is nothing here to use.");
+        if (pointing.Offered.Count == 0) return uses.Nothing(who, at);
         Named first = pointing.Named(0);
         minded = pointing.Offered[0].Minded;
         if (pointing.Offered.Count == 1 && !minded) return Do(first);
@@ -78,8 +84,9 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
     {
         Close();
         if (!uses.TryGet(thing, out Usable usable)) return new(RefusalKind.Changed, "It isn't there any more.");
+        if (!uses.IsUp(who)) return new(RefusalKind.AgainstTheRules, "You can't while you are down.");
         uses.Of(who, usable, shown);
-        if (shown.Count == 0) return Nothing;
+        if (shown.Count == 0) return uses.Nothing(who, usable);
         (Showing, made) = (thing, usable.Actor.Entity);
         return null;
     }
@@ -96,7 +103,7 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
     /// </summary>
     public Refusal? Choose(int line)
     {
-        if (Showing is not string thing || line < 0 || line >= shown.Count) return Nothing;
+        if (Showing is not string thing || line < 0 || line >= shown.Count) return new(RefusalKind.NoSuchCommand, "There is no such line.");
         Chosen = line;
         if (Do(new Named(thing, made, shown[line].Verb, shown[line].Words)) is not Refusal refusal)
         {
@@ -117,6 +124,4 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
 
     private bool StillHere(string thing) =>
         uses.TryGet(thing, out Usable usable) && usable.Actor.Entity == made && uses.Off(who, usable) is float off && off <= pointing.Tuning.Far;
-
-    private static Refusal Nothing { get; } = new(RefusalKind.AgainstTheRules, "There is nothing you can do with it.");
 }

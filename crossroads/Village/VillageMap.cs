@@ -43,10 +43,14 @@ internal static class VillageMap
         ("the back of the stall", Solid(new(4.8f, 0, 11.6f), new(7.2f, 2.3f, 11.8f), Timber)),
         ("the awning", Solid(new(4.6f, 2.3f, 11.6f), new(7.4f, 2.4f, 14.5f), Plaster)),
         ("the inn", Solid(new(-13, 0, 13.6f), new(-6, 3.4f, 18), Plaster)),
-        ("the inn's door", Solid(new(-9.6f, 0, 13.5f), new(-8.4f, 2.1f, 13.6f), Timber)),
+        ("the inn's door", InnDoor),
         ("a rock", Solid(new(3, 0, -17), new(5.4f, 2.2f, -15), Stone)),
         ("a rock", Solid(new(-12, 0, -13), new(-10, 1.8f, -10.6f), Stone)),
     ];
+
+    /// <summary>A signpost at the western end of the wall's opening. It shows the way to the town, and nobody runs into it.</summary>
+    internal static Box Signpost { get; } = Solid(new(-1.8f, 1.2f, .05f), new(-1.72f, 1.7f, .9f), Timber);
+    internal static Box InnDoor => Solid(new(-9.6f, 0, 13.5f), new(-8.4f, 2.1f, 13.6f), Timber);
 
     internal static readonly Box[] Boxes = [.. Solids.Select(solid => solid.Box)];
 
@@ -63,7 +67,6 @@ internal static class VillageMap
 
     internal static bool AtTheInn(Vector3 feet) => Vector3.Distance(feet, Inn) < 2.5f;
     internal static bool AtTheStall(Vector3 feet) => Vector3.Distance(feet, Stall) < 4;
-    internal static bool AtTheGateway(Vector3 feet) => Vector3.Distance(feet, Gateway) < 2.5f;
 
     /// <summary>Whether the rain is kept off here: under the awning of the stall.</summary>
     internal static bool Roofed(Vector3 feet) => feet is { X: > 4.6f and < 7.4f, Z: > 11.8f and < 14 };

@@ -150,7 +150,7 @@ public sealed class WaitingTests
                 if (step % 97 == 20) stage.Player.LookBy(step % 2 == 0 ? 25 : -40, 0);
                 if (step % 60 == 30) stage.Ask(new("strike"));
                 if (step % 150 == 100) stage.Ask(new("shoot"));
-                if (step == 400) stage.Ask(new("deal"));
+                if (step == 400) stage.Ask(new("use"));
                 stage.Hold(step % 200 < 110 ? Forward : default);
                 if (seed is not null && dice.Next(20) == 0)
                 {

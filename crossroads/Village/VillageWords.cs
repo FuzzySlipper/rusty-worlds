@@ -10,7 +10,7 @@ namespace Crossroads.Village;
 internal static class VillageWords
 {
     internal const string InnDoor = "inn-door", Gateway = "gateway";
-    private static readonly BodySize Lying = new(.3f, .3f);
+    internal static readonly BodySize Lying = new(.3f, .3f);
 
     /// <summary>What stays where it is. The counter is what can be seen of the stall from the street.</summary>
     internal static readonly Thing[] Places =
@@ -44,10 +44,10 @@ internal static class VillageWords
     }
 
     /// <summary>Why there is nothing to deal with someone about, and what there is to do instead.</summary>
-    internal static string? NoDealing(Village village, Thing thing) => village.Called(thing.Id) is not ActorId who ? null
-        : thing.Sort == "raider" ? $"You can't deal with {thing.Name}: raiders make no peace. You can search the dead."
-        : village.Ledger.FateOf(who) == Fate.Down ? $"You can't deal with {thing.Name}: it lies beaten, but it isn't dead, and an animal can't be helped up. Once you have killed it, you can search it."
-        : $"You can't deal with {thing.Name}: it is an animal, and it lives. Once it is dead, you can search it.";
+    internal static string NoDealing(Village village, ActorId who) =>
+        village.IsRaider(who) ? "Raiders make no peace. You can search the dead."
+        : village.Ledger.FateOf(who) == Fate.Down ? "It lies beaten, but it isn't dead, and an animal can't be helped up. Once you have killed it, you can search it."
+        : "It is an animal, and it lives. Once it is dead, you can search it.";
 
     /// <summary>What the player knows of themselves, the hour and the weather.</summary>
     internal static void Here(Village village, List<Fact> facts)

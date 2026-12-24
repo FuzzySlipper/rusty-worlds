@@ -138,7 +138,9 @@ public sealed class KeysAndWordsTests
     {
         stage.Play.Waits = true;
         Settle();
-        foreach (PlayerAction action in stage.Actions.All.ToArray())
+        // The list grows as they come to know of things.
+        HashSet<string> done = [];
+        while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
         {
             Asked asked = action.Name switch
             {
@@ -150,11 +152,20 @@ public sealed class KeysAndWordsTests
                 "world" or "pause" or "start" or "restart" or "reload" => default,
                 _ => new(action.Name),
             };
-            if (asked == default) continue;
-            string? by = action.Name switch { "take" or "stow" => "chest", "deal" => "keeper", "room" => "inn-door", "travel" => "gateway", _ => null };
+            // Under the rules in which anyone can die nobody lies there beaten.
+            if (asked == default || scene == "village-mortal" && action.Name == "aid") continue;
+            string? by = action.Name switch { "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
-            // A room costs a coin.
-            if (action.Name == "room") Village().Take(Village().Keeper, "coin", 1);
+            // In a raid the guard may have been struck since.
+            if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
+            switch (action.Name)
+            {
+                // A room costs a coin.
+                case "room": Village().Take(Village().Keeper, "coin", 1); break;
+                case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;
+                case "peace": Village().Ledger.Hold(Village().Guard, Village().Player, Attitude.Hostile); break;
+                case "deal": asked = new("deal", stage.Sight.Known.First(one => one.InView && action.Fits?.Invoke(one.Thing) != false).Thing.Name); break;
+            }
             string before = All(stage);
             if (scene == "raid" && action.Name is ("rest" or "travel") && stage.Actions.WouldRefuse(asked) is Refusal near)
             {
@@ -164,10 +175,21 @@ public sealed class KeysAndWordsTests
             Assert.True(stage.Ask(asked) is null, $"{asked}: {stage.Refused?.Why}");
             Assert.Equal((asked, action.Takes), (asked, stage.Play.ByHand ? "time by hand" : stage.Play.TakenBy));
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
-            Assert.NotEqual((asked, before), (asked, All(stage)));
+            // Where there is nothing to use, that is only an answer.
+            if (action.Name != "deal" || stage.Hands is not null) Assert.NotEqual((asked, before), (asked, All(stage)));
         }
 
         Crossroads.Village.Village Village() => ((VillageScene)stage.Scene).Village;
+
+        // A deer that they have shot, by the name they have for it.
+        string Hunted()
+        {
+            ActorId deer = Village().Called("deer-4")!.Value;
+            Village().Harm.Hurt(deer, Blow.Everything("bow", Village().Player));
+            stage.Player.Place(Village().Roster.StandingOf(deer).Feet + new Vector3(0, .05f, 3), 0);
+            stage.Sight.Look(stage.Player.Gaze, 0);
+            return stage.Sight.Known.Single(one => one.Thing.Id == "deer-4").Thing.Name;
+        }
 
         int Settle()
         {
@@ -235,11 +257,11 @@ public sealed class KeysAndWordsTests
         for (int i = 0; i < 30; i++) stage.Step(default, Step);
         ActorId deer = village.Called("deer-4")!.Value;
         Beside();
-        Assert.Equal($"You can't deal with {Name()}: it is an animal, and it lives. Once it is dead, you can search it.", stage.Ask(new("deal", Name()))?.Why);
+        Assert.Equal("It is an animal, and it lives. Once it is dead, you can search it.", stage.Ask(new("deal", Name()))?.Why);
         village.Harm.Hurt(deer, Blow.Everything("teeth", village.Of("wolf-1")));
         Assert.Equal(Fate.Down, village.Ledger.FateOf(deer));
         Beside();
-        Assert.Equal($"You can't deal with {Name()}: it lies beaten, but it isn't dead, and an animal can't be helped up. Once you have killed it, you can search it.", stage.Ask(new("deal", Name()))?.Why);
+        Assert.Equal("It lies beaten, but it isn't dead, and an animal can't be helped up. Once you have killed it, you can search it.", stage.Ask(new("deal", Name()))?.Why);
         Assert.Contains($"strike {Name()}", stage.Refused!.Meant);
         for (int blow = 0; blow < 20 && village.Ledger.FateOf(deer) == Fate.Down; blow++)
         {
@@ -249,7 +271,7 @@ public sealed class KeysAndWordsTests
         Assert.Equal(Fate.Dead, village.Ledger.FateOf(deer));
         Beside();
         Assert.Equal($"{Name()} is dead already.", stage.Ask(new("strike", Name()))?.Why);
-        Assert.Null(stage.Ask(new("deal", Name())));
+        Assert.Null(stage.Ask(new("search", Name())));
         Assert.Contains("venison", $"{village.PackOf(village.Player)}");
 
         string Name() => stage.Sight.Known.Single(one => one.Thing.Id == "deer-4").Thing.Name;
@@ -271,10 +293,9 @@ public sealed class KeysAndWordsTests
         Key e = Assert.Single(stage.Keys, key => key.Name == nameof(KeyboardControl.KeyE));
         StandAt(new(6, 0, 11.2f));
         Assert.InRange(Vector3.Distance(stage.Player.Feet, village.Roster.StandingOf(village.Keeper).Feet), 1, 2.1f);
-        foreach (Asked asked in (Asked[])[e.Asks(), new("deal"), new("deal", "keeper")])
+        foreach (Asked asked in (Asked[])[e.Asks(), new("use"), new("use", "keeper"), new("invite", "keeper"), new("deal", "keeper")])
         {
             string stood = All(stage);
-            Assert.Equal("deal", asked.Do);
             Assert.NotNull(stage.Ask(asked));
             Assert.Equal(stood, All(stage));
         }
@@ -354,9 +375,12 @@ public sealed class KeysAndWordsTests
     });
 
     [Theory]
-    [InlineData("village", "deal", RefusalKind.TooFar)]
-    [InlineData("village", "deal keeper", RefusalKind.TooFar)]
-    [InlineData("village", "room", RefusalKind.TooFar)]
+    [InlineData("village", "use", RefusalKind.TooFar)]
+    [InlineData("village", "use keeper", RefusalKind.TooFar)]
+    [InlineData("village", "invite keeper", RefusalKind.TooFar)]
+    [InlineData("village", "part keeper", RefusalKind.TooFar)]
+    [InlineData("village", "deal", RefusalKind.NoSuchCommand)]
+    [InlineData("village", "room", RefusalKind.NoSuchCommand)]
     [InlineData("village", "travel", RefusalKind.TooFar)]
     [InlineData("village", "strike gateway", RefusalKind.AgainstTheRules)]
     [InlineData("village", "strike wolf", RefusalKind.NothingByThatName)]
@@ -381,7 +405,7 @@ public sealed class KeysAndWordsTests
     private static ProductInputEvent Edge(KeyboardControl key, InputEdge edge) => new() { Kind = InputEventKind.Key, Keyboard = key, Edge = edge };
 
     /// <summary>Everything a key could change: the scene and the player in it, which scene it is, how its time goes, and the view.</summary>
-    private static string All(Stage stage) => $"{stage.Name}: {stage.TimeInWords} {stage.Play.Waits} {stage.Paused} {stage.Played:R} {stage.Player.YawDegrees} {stage.Player.PitchDegrees} {Window.All(stage)}";
+    private static string All(Stage stage) => $"{stage.Name}: {stage.TimeInWords} {stage.Play.Waits} {stage.Paused} {stage.Played:R} {stage.Player.YawDegrees} {stage.Player.PitchDegrees} {stage.Hands?.Key.Showing} {Window.All(stage)}";
 
     private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play)
     {

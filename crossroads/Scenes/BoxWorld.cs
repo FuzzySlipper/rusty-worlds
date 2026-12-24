@@ -1,12 +1,17 @@
 using System.Numerics;
 using Crossroads.Player;
 using Rusty.Engine;
+using RustyWorlds.Handling;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Scenes;
 
 /// <summary>A box in a scene: its middle, its size in metres and its colour.</summary>
-internal readonly record struct Box(Vector3 Centre, Vector3 Size, Color Color);
+internal readonly record struct Box(Vector3 Centre, Vector3 Size, Color Color)
+{
+    /// <summary>The same about its own middle, for something that is used. Without a way it faces, it is used from all sides, and without a reach as far off as a hand goes.</summary>
+    internal Shape Shape(Vector3 facing = default, float? reach = null) => new(new Extent(-Size / 2, Size / 2)) { Facing = facing, Reach = reach };
+}
 
 /// <summary>
 /// What scenes are built from: still boxes, solid and drawn, under a lamp and a faint sky or, without a lamp, under the

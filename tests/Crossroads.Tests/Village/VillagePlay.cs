@@ -85,6 +85,17 @@ internal sealed class VillagePlay : IDisposable
         Step();
     }
 
+    /// <summary>Has the player do the first thing there is to do with someone, from beside them if they can't from where they stand.</summary>
+    internal void Use(ActorId who)
+    {
+        string name = Village.NameOf(who);
+        // Whoever has been struck may keep indoors for a while.
+        Until(() => Village.Uses.TryGet(name, out _), 3000, $"{name} being out where they can be dealt with");
+        foreach (Vector3 side in (Vector3[])[Vector3.UnitZ, -Vector3.UnitZ, Vector3.UnitX, -Vector3.UnitX])
+            if (Village.Uses.WouldRefuse(Village.Player, name) is not null) Go(Village.Roster.StandingOf(who).Feet + side);
+        Assert.Null(Village.Uses.Begin(Village.Player, name));
+    }
+
     /// <summary>Walks from point to point at an easy pace.</summary>
     internal void Walk(params Vector3[] points)
     {
@@ -128,7 +139,11 @@ internal sealed class VillagePlay : IDisposable
 
     internal double Missing(ActorId who) => 1 - Village.HealthOf(who);
     internal int Deaths(ActorId who) => Changes.Count(change => change.Who == who && change.Is == Fate.Dead);
-    public void Dispose() => world.Dispose();
+    public void Dispose()
+    {
+        Assert.Empty(Village.Warned);
+        world.Dispose();
+    }
 
     private Crossroads.Village.Village Start(VillageSave? saved, double hour) => new(engine, world.Session, homely ? new HomelyRules() : new MortalRules(seed: 7), Play, saved, hour);
 }

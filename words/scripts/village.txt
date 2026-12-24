@@ -3,7 +3,7 @@ start village
 expect hour 9
 expect not wolf-1
 go keeper
-deal keeper
+use keeper
 expect keeper feeling with you
 go gateway
 expect came comes into view and is hostile

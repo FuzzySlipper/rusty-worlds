@@ -1,6 +1,8 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Rusty.Engine;
+using RustyWorlds.Actors;
+using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
@@ -39,6 +41,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Adds what the player can do here and nowhere else, and says which keys ask for it.</summary>
     void Offer(Actions actions) { }
     IReadOnlyList<Key> Keys => [];
+
+    /// <summary>What there is to use here and who the player is among those who use it, or null for a scene with nothing of the kind.</summary>
+    (Uses Uses, ActorId Player)? Usable => null;
 
     /// <summary>One admitted step of everything in the scene but the player.</summary>
     void Step(float seconds, Vector3 playerFeet);

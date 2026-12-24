@@ -41,13 +41,13 @@ public sealed class StoryTests
         Assert.Equal("hammer", actor.Get<Doing>().Attack?.Name);
 
         // Peace, and she comes along. The wound is what it was, but for what time has mended.
-        play.Village.Deal(keeper);
+        play.Use(keeper);
         Assert.Equal("keeper makes peace with you.", play.Village.Outcome);
         (double wound, double at) = (play.Missing(keeper), play.Village.Roster.Now);
         double hurt = play.Missing(player);
         play.Step(120);
         Assert.True(play.Missing(player) <= hurt);
-        play.Village.Deal(keeper);
+        play.Use(keeper);
         Assert.Equal("keeper comes with you.", play.Village.Outcome);
         play.Step(5);
         Still("beside the player");

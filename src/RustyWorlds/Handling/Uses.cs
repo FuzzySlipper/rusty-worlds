@@ -51,6 +51,9 @@ public interface IUseRules
     /// <summary>Why someone isn't able to do such a thing at all, or null when they are: a wolf has no hands.</summary>
     string? Unable(in Asking asking, in Use use) => null;
 
+    /// <summary>Why there is nothing for someone to do with this now, in a sentence that may say what to do instead, or null for a plain no.</summary>
+    string? WhyNothing(in Asking asking) => null;
+
     /// <summary>
     /// Changes what someone is offered: the order of it, whether somebody would mind, or the words, such as whose a thing is.
     /// It is asked as often as the parts are, so it makes nothing new either.
@@ -347,7 +350,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     {
         (asking, use) = (default, default);
         if (!TryGet(id, out Usable thing) || named is Named was && thing.Actor.Entity != was.Made) return Gone;
-        if (!roster.TryGet(who, out Actor? by) || ledger.FateOf(who) != Fate.Alive) return new(RefusalKind.AgainstTheRules, "You can't while you are down.");
+        if (!roster.TryGet(who, out Actor? by) || !IsUp(who)) return new(RefusalKind.AgainstTheRules, "You can't while you are down.");
         if (Busy(who) || by.TryGet(out Doing? doing) && doing.Attack is not null) return new(RefusalKind.NotReady, "You are still at something else.");
         asking = new Asking(who, by, thing);
         switch (Reaches(who, thing))
@@ -361,11 +364,17 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         Of(who, thing, now);
         int found = verb is null ? 0 : now.FindIndex(one => one.Verb.Name == verb);
         if (found < 0 || now.Count == 0)
-            return named is not null ? ChangedTo(null) : new(RefusalKind.AgainstTheRules, verb is null ? "There is nothing you can do with it." : "You can't do that with it as it is now.") { Meant = [.. now.Select(one => one.Verb.Name)] };
+            return named is not null ? ChangedTo(null) : now.Count == 0 ? Nothing(who, thing) : new(RefusalKind.AgainstTheRules, "You can't do that with it as it is now.") { Meant = [.. now.Select(one => one.Verb.Name)] };
         use = now[found];
         if (named is Named told && told.Words != use.Words) return ChangedTo(use.Words);
         return (use.WhyNot ?? rules.Unable(asking, use)) is string why ? new(RefusalKind.AgainstTheRules, why) : null;
     }
+
+    internal bool IsUp(ActorId who) => ledger.FateOf(who) == Fate.Alive;
+
+    /// <summary>Says that there is nothing to do with a thing, and why if the game knows.</summary>
+    internal Refusal Nothing(ActorId who, in Usable thing) =>
+        new(RefusalKind.AgainstTheRules, (roster.TryGet(who, out Actor? by) ? rules.WhyNothing(new Asking(who, by, thing)) : null) ?? "There is nothing you can do with it.");
 
     private static Refusal Gone { get; } = new(RefusalKind.Changed, "It isn't there any more.");
     private static Refusal ChangedTo(string? words) => new(RefusalKind.Changed, words is null ? "It isn't as it was, and that can't be done any more." : $"It isn't as it was. It would be \"{words}\" now.");

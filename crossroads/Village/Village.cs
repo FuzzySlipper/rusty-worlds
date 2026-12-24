@@ -1,11 +1,13 @@
 using System.Numerics;
 using Crossroads.Player;
+using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Containers;
+using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
@@ -48,7 +50,7 @@ internal sealed class Stride
 /// and two wolves on the moor, and raiders. Whoever they are, they come through one roster, are hurt one way, want things
 /// through a mind and strike through one door.
 /// </summary>
-internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHarmRules, IMindRules, IStrikeRules, IPostRules
+internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHarmRules, IMindRules, IStrikeRules, IPostRules, IUseRules
 {
     /// <summary>How many seconds of the village's time pass in one of the player's.</summary>
     internal const double Pace = 60;
@@ -63,6 +65,11 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     private static readonly BodySize Person = new(.3f, 1.75f), Low = new(.35f, .9f), Tall = new(.4f, 1.3f);
     private static readonly ActorOrigin PlayerOrigin = ActorOrigin.Named("player"), Cousin = ActorOrigin.Seeded(VillageMap.Village, "cousin");
     private static readonly string[] People = ["guard", "keeper", "folk-1", "folk-2", "folk-3", "folk-4"], Wolves = ["wolf-1", "wolf-2"];
+
+    private static readonly Verb AskForARoom = new("room", "Hires a room at the inn for a day, for a coin."), SetOut = new("travel", "Sets out for the town and back. It takes about a day.") { Takes = OnTheRoad };
+
+    /// <summary>What a journey takes time for, as the play time has it.</summary>
+    internal const string OnTheRoad = "the way to the town";
 
     private readonly IEngineContext engine;
     private readonly SpatialSession session;
@@ -120,6 +127,10 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Posts = new Posts(Ledger, this);
         Posts.Found(StallPost, ActorOrigin.Seeded(VillageMap.Village, "keeper"));
         Posts.Restore(saved?.People.Posts ?? []);
+        Things = new Things(Store, Warned.Add);
+        Things.Add(VillageWords.InnDoor, VillageMap.InnDoor.Centre, VillageMap.InnDoor.Shape(-Vector3.UnitZ, reach: 2.5f), door => door.Give(new OneUse(new(AskForARoom, "Hire a room for a coin"), _ => Did(Hours.HireRoom)) { WhyNot = () => Hours.WhyNoRoom }));
+        Things.Add(VillageWords.Gateway, VillageMap.Signpost.Centre, VillageMap.Signpost.Shape(reach: 3), sign => sign.Give(new OneUse(new(SetOut, "Set out for the town"), _ => Did(() => Hours.SetOut(0))) { WhyNot = () => Hours.WhyNoRest(Hours.Journey) }));
+        Uses = new Uses(Ledger, Roster, ground.Barriers, this, Things, new People(Roster, VillageWords.Lying, NameOf));
         Ledger.KnowHerd(Deer, HerdSize);
 
         // The player comes like anyone else, and before the rest, so that their company has someone to come to.
@@ -145,6 +156,13 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     internal Strikes Strikes { get; }
     internal Posts Posts { get; }
     internal Hours Hours { get; }
+
+    /// <summary>What there is to use besides people: the inn's door, and the signpost in the gateway.</summary>
+    internal Things Things { get; }
+    internal Uses Uses { get; }
+
+    /// <summary>What went wrong with a thing or a part, for whoever works on the village. The player isn't told.</summary>
+    internal List<string> Warned { get; } = [];
 
     /// <summary>Whether the world goes on now, and what holds it.</summary>
     internal PlayTime Play { get; }
@@ -279,6 +297,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         shotSomeone.Clear();
         flying.AddRange(Strikes.Shots);
         Strikes.Step(seconds);
+        Uses.Step(seconds);
         foreach (Shot shot in flying) Follow(shot, seconds);
         // The step in which the player's swing is over, and has met nobody.
         if (driven == Player && Roster.TryGet(Player, out Actor? player) && player.Get<Doing>() is { Attack: { Speed: <= 0 } swing, Into: float into } && into >= swing.WindUp + swing.Lasts
@@ -405,31 +424,29 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         if (who == Player) Met = null;
     }
 
-    /// <summary>How near someone has to be to deal with them.</summary>
-    internal const float ArmsLength = 1.8f;
+    // Using things and people, which for now only the player does here.
 
-    /// <summary>Whether there is anything to do with someone: people can be dealt with, and any body can be searched.</summary>
-    internal bool DealsWith(ActorId who) => who != Player && (IsPerson(who) || Ledger.FateOf(who) == Fate.Dead);
+    float IUseRules.Order(in Usable thing) => thing.Person is null ? 0 : 1;
+    string? IUseRules.Unable(in Asking asking, in Use use) => asking.Who == Player ? WhyNot : null;
+    string? IUseRules.WhyNothing(in Asking asking) => asking.Of.Person is ActorId who ? VillageWords.NoDealing(this, who) : null;
+    void IUseRules.Warn(string what) => Warned.Add(what);
 
-    /// <summary>
-    /// The player deals with someone: searches a body, helps someone up, makes peace with them, asks them along, or parts
-    /// from them.
-    /// </summary>
-    internal void Deal(ActorId who)
+    /// <summary>What came of it has been told by the part that did it, with what it alone knows, such as what a body had.</summary>
+    void IUseRules.Told(in Used used) { }
+
+    private static string? Did(Action what)
     {
-        Fate fate = Ledger.FateOf(who);
-        (string what, string? with, string? why) = fate == Fate.Dead ? ("search", $"{Search(who)}", null)
-            : fate == Fate.Down ? ("help", null, Help(who) ? "up" : "down")
-            : Ledger.Holds(who, Player) == Attitude.Hostile ? Did(MakePeace, "peace")
-            : Ledger.WhereaboutsOf(who)?.With == Player ? Did(Part, "parting") : Did(Join, "company");
-        Tell(what, who, NameOf(Player), with, why);
-
-        (string, string?, string?) Did(Action<ActorId> deal, string kind)
-        {
-            deal(who);
-            return (kind, null, null);
-        }
+        what();
+        return null;
     }
+
+    /// <summary>Why the player can do nothing now, or null when they can.</summary>
+    internal string? WhyNot => Hours.OnTheWay ? "You are on the way to the town." : Ledger.FateOf(Player) switch
+    {
+        Fate.Alive => Driven == Player ? null : "Someone else has the controls.",
+        Fate.Down => "You are down. Rest until you can get up.",
+        _ => "You are dead.",
+    };
 
     /// <summary>Takes everything a body has. What was taken is gone from it for good.</summary>
     internal Held Search(ActorId body)
@@ -621,6 +638,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     }
 
     private static string KindOf(ActorOrigin origin) => origin.Name.Split('-')[0];
+    internal bool IsRaider(ActorId who) => KindOf(Ledger.OriginOf(who)) is "raider";
     private bool IsPerson(ActorId who) => KindOf(Ledger.OriginOf(who)) is "guard" or "keeper" or "folk" or "cousin";
 
     private static string SideOf(string kind) => kind switch { "player" => "party", "wolf" => "wild", "deer" => "herd", "raider" => "raiders", _ => "village" };
@@ -667,6 +685,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         actor.Add(new Stride());
         actor.Add(new Doing());
         actor.Add(MindOf(trade, Ledger.WhereaboutsOf(who)?.With));
+        actor.Give(new Folk(this, who, IsPerson(who)));
     }
 
     public Changes? Read(ActorId who, Actor actor, ActorOrigin origin)
