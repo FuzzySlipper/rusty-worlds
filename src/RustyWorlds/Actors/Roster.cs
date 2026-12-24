@@ -682,8 +682,7 @@ public sealed class Roster
 
     private bool SameGround(string place, string other) => place == other || rules.Together(place, other);
 
-    /// <summary>Whether a place is this one or joined to it, so that its ground comes and goes with it.</summary>
-    private bool OnGroundOf(string place, string around) => place == around || rules.Within(place, around) && rules.Together(place, around);
+    private bool OnGroundOf(string place, string around) => rules.OnGroundOf(place, around);
 
     private bool Emptying(Stay stay) => stay.Emptied is string going && OnGroundOf(stay.Place, going);
 

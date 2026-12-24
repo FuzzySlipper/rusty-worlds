@@ -139,6 +139,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
 
     public Vector3 SceneOffset(string place) => Loaded is not null ? Loaded.SceneOffset(place) : Atlas is null ? Offset : Offset + Atlas.Lies(place);
     public bool Together(string place, string other) => Atlas?.Together(place, other) ?? (place == other || Alone != place && Alone != other);
+    public Spot Innermost(in Spot at) => Atlas?.Innermost(at) ?? at;
     public bool Within(string place, string around) => Atlas?.Within(place, around) ?? place == around;
     public Spot? Room(ActorId who, in Spot near, BodySize body) => FindsRoom is not null ? FindsRoom(who, near, body) : HasRoom(near) ? near : null;
 

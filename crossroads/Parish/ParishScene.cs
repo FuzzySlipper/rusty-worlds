@@ -334,7 +334,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     private Spot SpotAt(Vector3 feet)
     {
         Spot land = new(ParishMap.Heath, feet);
-        return Atlas.In(Atlas.At(land).Name, land);
+        return Atlas.Innermost(land);
     }
 
     // The roster's questions.

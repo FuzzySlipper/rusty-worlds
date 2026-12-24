@@ -77,6 +77,12 @@ public interface IRosterRules
     /// </summary>
     bool Within(string place, string around) => place == around;
 
+    /// <summary>
+    /// The same spot by the innermost place it is in. A thing belongs to that one wherever it was put, fell or was pushed to, and
+    /// is remembered and forgotten with it.
+    /// </summary>
+    Spot Innermost(in Spot at) => at;
+
     /// <summary>What to add to a place's own coordinates to get the scene's. It changes when the scene's origin moves.</summary>
     Vector3 SceneOffset(string place) => Vector3.Zero;
 
@@ -103,4 +109,10 @@ public interface IRosterRules
 
     /// <summary>Someone was taken out of the world for good, here or away, and why.</summary>
     void Removed(ActorId who, string reason) { }
+}
+
+internal static class PlacesInRules
+{
+    /// <summary>Whether a place is this one or joined to it, so that its ground comes and goes with it.</summary>
+    internal static bool OnGroundOf(this IRosterRules rules, string place, string around) => place == around || rules.Within(place, around) && rules.Together(place, around);
 }

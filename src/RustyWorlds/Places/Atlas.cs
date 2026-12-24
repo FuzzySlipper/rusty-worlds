@@ -8,8 +8,9 @@ namespace RustyWorlds.Places;
 /// <summary>
 /// Every place the game has made, and how they lie in one another. It answers which of them a spot is in, how two of them lie
 /// to each other and what it is like there. Who is where stays with the <see cref="Roster"/>.
-/// <para>A game's <see cref="IRosterRules"/> hands on <see cref="Together"/> and <see cref="Within"/>, so that walking over an
-/// edge from one joined place to another is no departure for anyone.</para>
+/// <para>A game's <see cref="IRosterRules"/> hands on <see cref="Together"/>, <see cref="Within"/> and <see cref="Innermost"/>, so
+/// that walking over an edge from one joined place to another is no departure for anyone, and whatever lies about belongs to the
+/// place it lies in.</para>
 /// <para>Nothing of it is saved. The game makes its places again, and a spot names the one it is in.</para>
 /// </summary>
 public sealed class Atlas
@@ -98,6 +99,9 @@ public sealed class Atlas
         if (GroundOf(spot.Place, out Vector3 from) != GroundOf(place, out Vector3 to)) throw new ArgumentException($"'{spot.Place}' and '{place}' don't share any ground.", nameof(place));
         return new Spot(place, spot.Feet + (from - to), spot.Turn);
     }
+
+    /// <summary>The same spot by the place it is really in (<see cref="At"/>), whose coordinates are as exact far out as they are at home: <see cref="IRosterRules.Innermost"/>.</summary>
+    public Spot Innermost(in Spot spot) => In(At(spot).Name, spot);
 
     /// <summary>Where a place's coordinates begin in those of its ground: <see cref="Place.Lies"/>, also for a square that isn't there now.</summary>
     public Vector3 Lies(string place)

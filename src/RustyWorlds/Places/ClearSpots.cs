@@ -100,17 +100,15 @@ public sealed class ClearSpots(Atlas atlas, Roster roster, WalkGround ground)
         Vector3 offset = roster.InScene(spot.Place, Vector3.Zero), feet = spot.Feet;
         if (OpenGround is not null)
         {
-            Spot inner = Innermost(spot);
+            Spot inner = atlas.Innermost(spot);
             if (OpenGround(inner) is float land && inner.Feet.Y < land) feet.Y += land - inner.Feet.Y;
         }
         if (ground.FloorUnder(feet + offset, StepUp, Down, out float level) is not float floor || level < MathF.Cos(Steepest)) return null;
         floor -= offset.Y;
         if (feet.Y < floor - Rounded(offset) || feet.Y > floor + OverFloor) feet.Y = floor;
         Spot at = spot with { Feet = feet };
-        return ground.Fits(body, feet + offset) && WholeOf(atlas.At(at)) == meant && Accepts?.Invoke(who, Innermost(at)) != false ? at : null;
+        return ground.Fits(body, feet + offset) && WholeOf(atlas.At(at)) == meant && Accepts?.Invoke(who, atlas.Innermost(at)) != false ? at : null;
     }
-
-    private Spot Innermost(in Spot at) => atlas.In(atlas.At(at).Name, at);
 
     /// <summary>How far a floor may be off, in metres: a point of the scene is rounded, by centimetres where its origin is far away.</summary>
     private static float Rounded(Vector3 offset) => .001f + (MathF.Abs(offset.X) + MathF.Abs(offset.Z)) * 1.2e-7f;

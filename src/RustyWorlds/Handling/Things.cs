@@ -21,6 +21,12 @@ public sealed record ThingState(string Id, bool Found, bool Gone, IReadOnlyDicti
     /// <summary>What it is, for a thing that no place has and that somebody put down (<see cref="Things.Put"/>).</summary>
     public string? Kind { get; init; }
 
+    /// <summary>
+    /// The place that has it, wherever it is now, so that it can be forgotten with that place (<see cref="Things.Forget"/>). Null for
+    /// what was put down, and while it was only changed from afar and has never been here.
+    /// </summary>
+    public string? BeganIn { get; init; }
+
     /// <summary>Whether it was still on its way down.</summary>
     public bool Falls { get; init; }
 }
@@ -36,6 +42,8 @@ public sealed record ThingsState(ulong PutDown, IReadOnlyList<ThingState> Change
 /// place, so a thousand things far away cost nothing.
 /// <para>A thing that is broken, such as one that stands nowhere, is left out with a warning, and the game goes on.</para>
 /// <para>What its place doesn't have, because somebody put it down there, comes and goes by itself with the ground it lies on.</para>
+/// <para>A thing belongs to the innermost place it is in (<see cref="IRosterRules.Innermost"/>). When its ground goes it leaves
+/// (<see cref="LeaveAll"/>), and what became of it is remembered until the game has that place forgotten (<see cref="Forget"/>).</para>
 /// </summary>
 /// <param name="store">Where the things and their parts are kept. The game's actors may be in it too.</param>
 /// <param name="places">Where every place lies in the scene, and whether its ground is there.</param>
@@ -64,6 +72,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
         internal string Id => id;
         internal Actor Actor => actor;
         internal string? Kind { get; init; }
+        internal string? BeganIn { get; init; }
         internal bool Found { get; set; }
 
         /// <summary>Where it is, and where its place has it. That is known once it has come to rest there.</summary>
@@ -118,11 +127,20 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
         if (WasPutDown(id)) return LeaveOut(id, "such a name is for what somebody puts down");
         ThingState? was = kept.GetValueOrDefault(id);
         if (was?.Gone == true) return false;
+        Spot begins;
+        try
+        {
+            begins = places.Innermost(at);
+        }
+        catch (Exception wrong)
+        {
+            return LeaveOut(id, wrong.Message);
+        }
         if (here.TryGetValue(id, out One? there))
             // The place it was moved to had it before the place it is from.
-            return there.At.Place == at.Place ? LeaveOut(id, "there is one of that name here already") : false;
-        if (was?.At is Spot moved && moved.Place != at.Place && places.GroundAt(moved) == Ground.Elsewhere) return false;
-        return Come(id, null, at, was, actor =>
+            return there.At.Place == begins.Place ? LeaveOut(id, "there is one of that name here already") : false;
+        if (was?.At is Spot moved && moved.Place != begins.Place && places.GroundAt(moved) == Ground.Elsewhere) return false;
+        return Come(id, null, begins, was, actor =>
         {
             make(actor);
             return shape;
@@ -140,11 +158,12 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(kind);
         if (Makes is null) throw new InvalidOperationException("Nothing can be put down in a game that doesn't say what it is made of.");
+        Spot lies = places.Innermost(at);
         string id = $"{kind}#{++putDown}";
-        kept[id] = new ThingState(id, Found: false, Gone: false, NoParts) { At = at, Kind = kind, Falls = true };
+        kept[id] = new ThingState(id, Found: false, Gone: false, NoParts) { At = lies, Kind = kind, Falls = true };
         KeptChanges++;
         lying.Add(id);
-        if (places.GroundAt(at) == Ground.Ready) Come(id);
+        if (places.GroundAt(lies) == Ground.Ready) Come(id);
         return id;
     }
 
@@ -159,9 +178,10 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
 
     private bool Come(string id, string? kind, in Spot begins, ThingState? was, Func<Actor, Shape> make)
     {
-        Spot at = was?.At ?? begins;
+        // The game may have made places anew since it was put there.
+        Spot at = was?.At is Spot there ? places.Innermost(there) : begins;
         Actor actor = new(store, store.Create());
-        One one = new(id, actor) { Kind = kind, At = at, Begins = begins };
+        One one = new(id, actor) { Kind = kind, BeganIn = kind is null ? begins.Place : null, At = at, Begins = begins };
         try
         {
             one.Placed = InScene(at, make(actor)) with { Own = actor.Entity.Value };
@@ -201,8 +221,22 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     /// </summary>
     public void Step(float seconds)
     {
+        // Where one has come there are others.
+        askAll = Ask(askAll ? lying.Count : AtAStep);
+        falling?.Step(seconds);
+    }
+
+    /// <summary>
+    /// Whatever was put down where the ground is ready is here now, and not only in the steps to come. The game says so when a
+    /// place is ready and has its own things, before anybody arrives: then they find room beside all of it, and see it at once.
+    /// </summary>
+    public void ComeAll() => Ask(lying.Count);
+
+    /// <summary>Asks the next so many of the things that were put down whether their ground has come or gone. True when one has come.</summary>
+    private bool Ask(int many)
+    {
         bool came = false;
-        for (int left = askAll ? lying.Count : Math.Min(AtAStep, lying.Count); left > 0 && lying.Count > 0; left--)
+        for (int left = Math.Min(many, lying.Count); left > 0 && lying.Count > 0; left--)
         {
             next %= lying.Count;
             string id = lying[next++];
@@ -216,9 +250,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
                 came = true;
             }
         }
-        // Where one has come there are others.
-        askAll = came;
-        falling?.Step(seconds);
+        return came;
     }
 
     /// <summary>
@@ -239,7 +271,10 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     /// <summary>Everything whose boxes may be in the same square of ground as a point.</summary>
     internal List<One>? About(Vector3 at) => squares.GetValueOrDefault(SquareOf(at));
 
-    /// <summary>Takes a thing away for good: a bag somebody has picked up. It never comes back, also after a save, and its place needn't be here.</summary>
+    /// <summary>
+    /// Takes a thing away for good: a bag somebody has picked up. It doesn't come back, also after a save, unless the place that had
+    /// it is forgotten and begins anew (<see cref="Forget"/>). Its place needn't be here.
+    /// </summary>
     public void Remove(string id)
     {
         ArgumentNullException.ThrowIfNull(id);
@@ -248,11 +283,11 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
             // What it has together with other things goes on without it.
             Dictionary<string, string>? shared = Changed(one, static part => part.KeptWith is not null);
             Drop(one);
-            if (one.Kind is null) kept[id] = new ThingState(id, Found: false, Gone: true, shared ?? NoParts);
+            if (one.Kind is null) kept[id] = new ThingState(id, Found: false, Gone: true, shared ?? NoParts) { BeganIn = one.BeganIn };
         }
         else if (WasPutDown(id)) kept.Remove(id);
         // What it shared with others can't be told from the rest now, so all of it is still theirs.
-        else kept[id] = new ThingState(id, Found: false, Gone: true, kept.GetValueOrDefault(id)?.Parts ?? NoParts);
+        else kept[id] = new ThingState(id, Found: false, Gone: true, kept.GetValueOrDefault(id)?.Parts ?? NoParts) { BeganIn = kept.GetValueOrDefault(id)?.BeganIn };
         if (WasPutDown(id)) lying.Remove(id);
         KeptChanges++;
     }
@@ -268,6 +303,48 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
         KeptChanges++;
     }
 
+    /// <summary>
+    /// The ground of a place is going, and with it that of every place joined to it, so everything there leaves now, whether the
+    /// place had it or somebody put it down. What became of it is kept until it is here again.
+    /// </summary>
+    public void LeaveAll(string place)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(place);
+        LeaveNow(at => places.OnGroundOf(at.Place, place));
+    }
+
+    internal void LeaveNow(Func<Spot, bool> goes)
+    {
+        foreach (One one in here.Values.Where(one => goes(one.At)).ToArray()) Leave(one.Id);
+    }
+
+    /// <summary>
+    /// A place begins anew, as when a ruin fills up again. Its things are as they were at first the next time the game puts them
+    /// here, whatever was opened, taken or broken, and what somebody put down there is gone.
+    /// <para>A thing goes with the place it is from. One that lies in another place now is still that same one, so its own place
+    /// goes without it, and one that was brought here from another place stays where it lies.</para>
+    /// </summary>
+    /// <param name="place">
+    /// The place by its very name. One that lies in it is forgotten by itself, and so is each square of a land. Nothing there may
+    /// still be here (<see cref="LeaveAll"/>).
+    /// </param>
+    public void Forget(string place)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(place);
+        foreach (One one in here.Values)
+            if (one.At.Place == place) throw new InvalidOperationException($"'{place}' can't begin anew while it is here, and '{one.Id}' in it. Its ground has to go first.");
+        foreach (ThingState state in kept.Values.ToArray())
+            if (state.Kind is null ? state.BeganIn == place && (state.At is not Spot at || at.Place == place) : state.At!.Value.Place == place) kept.Remove(state.Id);
+        if (lying.RemoveAll(id => !here.ContainsKey(id) && !kept.ContainsKey(id)) > 0) broken.RemoveWhere(id => !kept.ContainsKey(id));
+        KeptChanges++;
+    }
+
+    /// <summary>
+    /// Every place that something is kept of while it isn't here, each of them once: what changed there, and what lies there. A game
+    /// that forgets places after a time needs to know when somebody was last there only for these.
+    /// </summary>
+    public IEnumerable<string> Remembered => kept.Values.Select(state => state.At?.Place ?? state.BeganIn).OfType<string>().Distinct();
+
     /// <summary>What was kept of a part can't be read, so it is as it was when its place began.</summary>
     internal void Unread(string id, string part, string why) => warn($"The {part} of '{id}' is as it was at first: {why}.");
 
@@ -280,7 +357,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     internal string? KindOf(string id) => here.TryGetValue(id, out One? one) ? one.Kind : kept.GetValueOrDefault(id)?.Kind;
 
     /// <summary>A point of the scene in the coordinates of a place.</summary>
-    internal Spot InPlace(string place, Vector3 at, float yaw) => new(place, at - places.SceneOffset(place), yaw);
+    internal Spot InPlace(string place, Vector3 at, float yaw) => places.Innermost(new(place, at - places.SceneOffset(place), yaw));
 
     /// <summary>How a part was left of everything that isn't here now and isn't gone.</summary>
     internal IReadOnlyList<(string Id, string State)> AllKept(string part) =>
@@ -303,8 +380,12 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     /// <summary>Where a thing is, here or in a place that isn't loaded. Null for one that is gone, or is where its place has it and not here.</summary>
     public Spot? WhereIs(string id) => here.TryGetValue(id, out One? one) ? one.At : kept.TryGetValue(id, out ThingState? state) && !state.Gone ? state.At : null;
 
-    /// <summary>The things that belong to other places and were moved to this one. The game adds them along with its own (<see cref="Add"/>), and the place each is from leaves it out.</summary>
-    public IEnumerable<string> MovedTo(string place) => [.. kept.Values.Where(state => state is { Kind: null, Gone: false, At: Spot at } && at.Place == place).Select(state => state.Id)];
+    /// <summary>
+    /// The things that lie on the ground of this place now, or of one joined to it, and are from somewhere else. The game adds them
+    /// along with the place's own (<see cref="Add"/>), and the place each is from leaves it out.
+    /// </summary>
+    public IEnumerable<string> MovedTo(string place) =>
+        [.. kept.Values.Where(state => state is { Kind: null, Gone: false, At: Spot at } && places.OnGroundOf(at.Place, place) && !(state.BeganIn is string own && places.OnGroundOf(own, place))).Select(state => state.Id)];
 
     /// <summary>
     /// Puts a thing somewhere else, wherever it is now. If the ground there isn't loaded it goes, and is there when that is.
@@ -314,31 +395,33 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     {
         ArgumentNullException.ThrowIfNull(id);
         if (!float.IsFinite(to.Feet.LengthSquared()) || !float.IsFinite(to.Yaw)) return false;
+        Spot at = places.Innermost(to);
         if (!here.TryGetValue(id, out One? one))
         {
             ThingState? state = kept.GetValueOrDefault(id);
             if (state is null ? WasPutDown(id) : state.Gone) return false;
-            kept[id] = (state ?? new(id, Found: false, Gone: false, NoParts)) with { At = to, Falls = true };
+            kept[id] = (state ?? new(id, Found: false, Gone: false, NoParts)) with { At = at, Falls = true };
             KeptChanges++;
             return true;
         }
-        Placed placed = InScene(to, one.Placed.Shape) with { Own = one.Placed.Own };
-        if (!placed.Sound) return false;
-        one.Settles = false;
-        if (places.GroundAt(to) == Ground.Elsewhere)
+        // First of all this, for such ground lies nowhere in the scene.
+        if (places.GroundAt(at) == Ground.Elsewhere)
         {
             Extent before = one.Placed.Bounds;
-            (one.At, one.Falls) = (to, true);
+            (one.At, one.Falls, one.Settles) = (at, true, false);
             Leave(id);
             Disturb(before);
             return true;
         }
-        Set(one, to, placed);
+        Placed placed = InScene(at, one.Placed.Shape) with { Own = one.Placed.Own };
+        if (!placed.Sound) return false;
+        one.Settles = false;
+        Set(one, at, placed);
         falling?.Begin(one);
         return true;
     }
 
-    /// <summary>Puts a thing that is here at another point of the scene, in the same place and turned as it is.</summary>
+    /// <summary>Puts a thing that is here at another point of the scene, turned as it is. It belongs to the place it is in then.</summary>
     internal bool MoveInScene(string id, Vector3 at) => here.TryGetValue(id, out One? one) && Move(id, one.At with { Feet = at - places.SceneOffset(one.At.Place) });
 
     /// <summary>Lets a thing fall this far, or lifts it out of the floor.</summary>
@@ -352,7 +435,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     {
         Extent before = one.Placed.Bounds;
         Exit(one);
-        (one.At, one.Placed) = (at, placed);
+        (one.At, one.Placed) = (places.Innermost(at), placed);
         Enter(one);
         Stood(one);
         Disturb(before);
@@ -375,6 +458,9 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     /// </summary>
     public void OriginMoved()
     {
+        // What was put down goes by itself, but a ground that has gone since the last step lies nowhere any more.
+        foreach (string id in lying)
+            if (here.TryGetValue(id, out One? one) && places.GroundAt(one.At) == Ground.Elsewhere) Leave(id);
         squares.Clear();
         foreach (One one in here.Values)
         {
@@ -423,16 +509,18 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     }
 
     /// <summary>Adds everything here for whoever plays in words (<see cref="ISightRules.About"/>), but for what is hidden.</summary>
-    public void About(List<Thing> things)
+    /// <param name="things">What it is added to.</param>
+    /// <param name="from">The place the player is in. Nothing is added that is on other ground, such as in the cellar they have just come out of. Left out, all ground is one.</param>
+    public void About(List<Thing> things, string? from = null)
     {
         ArgumentNullException.ThrowIfNull(things);
         foreach (One one in here.Values)
         {
-            if (one.Actor.Has<Hidden>()) continue;
+            if (one.Actor.Has<Hidden>() || from is not null && one.At.Place != from && !places.Together(one.At.Place, from)) continue;
             Called called = one.Actor.TryGet(out Called? its) ? its : Nameless;
             Extent bounds = one.Placed.Bounds;
             Vector3 size = bounds.Max - bounds.Min;
-            Thing thing = new(one.Id, called.Kind, bounds.Middle with { Y = bounds.Min.Y }, new BodySize(MathF.Max(size.X, size.Z) / 2, size.Y)) { Sort = called.Sort, Stands = one.Placed };
+            Thing thing = new(one.Id, called.Kind, bounds.Middle with { Y = bounds.Min.Y }, new BodySize(MathF.Max(size.X, size.Z) / 2, size.Y)) { Sort = called.Sort, Stands = one.Placed, Place = one.At.Place };
             things.Add(called.Name is string name ? thing with { Name = name } : thing);
         }
     }
@@ -517,7 +605,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
         // While it settles where its place has it, it will do so again.
         Spot? at = one.Kind is not null || !one.Settles && one.At != one.Begins ? one.At : null;
         return one.Found || changed is not null || at is not null
-            ? new ThingState(one.Id, one.Found, Gone: false, changed ?? NoParts) { At = at, Kind = one.Kind, Falls = at is not null && one.Falls } : null;
+            ? new ThingState(one.Id, one.Found, Gone: false, changed ?? NoParts) { At = at, Kind = one.Kind, BeganIn = one.BeganIn, Falls = at is not null && one.Falls } : null;
     }
 
     /// <summary>Its parts that aren't as they were, but for what another thing keeps for it.</summary>

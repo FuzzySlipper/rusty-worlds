@@ -269,7 +269,7 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
     }
 
     /// <summary>The same spot by the place it is really in, whose coordinates are as exact far out as they are at home.</summary>
-    internal Spot Innermost(in Spot at) => atlas.In(atlas.At(at).Name, at);
+    internal Spot Innermost(in Spot at) => atlas.Innermost(at);
 
     private void Fail(Going going, in TripEnd end)
     {

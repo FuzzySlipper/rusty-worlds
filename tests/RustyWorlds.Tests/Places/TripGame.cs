@@ -104,7 +104,7 @@ internal sealed class TripGame : ICrossingRules, IDisposable
         return stretch;
     }
 
-    internal Spot Innermost(Spot at) => Atlas.In(Atlas.At(at).Name, at);
+    internal Spot Innermost(Spot at) => Atlas.Innermost(at);
 
     /// <summary>Company of this trade by the player's side.</summary>
     internal ActorId Hire(string trade, Vector3 aside)

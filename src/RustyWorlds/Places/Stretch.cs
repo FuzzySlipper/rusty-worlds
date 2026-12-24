@@ -1,5 +1,6 @@
 using System.Numerics;
 using RustyWorlds.Actors;
+using RustyWorlds.Handling;
 
 namespace RustyWorlds.Places;
 
@@ -59,20 +60,23 @@ public sealed class Stretch : IDisposable
     }
 
     /// <summary>
-    /// Lets the ground go with everyone who stands on it and on no other that is loaded: they leave now, and are written down
-    /// where they stood. It is said between two steps, as when a crossing has ended (<see cref="IGetsReady.Arrived"/>).
+    /// Lets the ground go with everyone who stands on it and on no other that is loaded, and with every thing there: they leave now,
+    /// and are written down where they stood. It is said between two steps, as when a crossing has ended (<see cref="IGetsReady.Arrived"/>).
     /// </summary>
-    public void LetGo(Roster roster)
+    /// <param name="roster">Everybody who is here.</param>
+    /// <param name="things">Everything that is here, in a game that has things to use.</param>
+    public void LetGo(Roster roster, Things? things = null)
     {
         ArgumentNullException.ThrowIfNull(roster);
         if (gone) return;
         roster.LeaveNow(spot => grounds.OnlyOn(this, spot));
+        things?.LeaveNow(spot => grounds.OnlyOn(this, spot));
         Dispose();
     }
 
     /// <summary>
-    /// Lets the ground go, and everything the game made for it. Whoever is still there has to have left (<see cref="LetGo"/>,
-    /// <see cref="Roster.LeaveAll"/>). Its squares go too, once nobody is there and the game has said nothing of them.
+    /// Lets the ground go, and everything the game made for it. Whoever and whatever is still there has to have left
+    /// (<see cref="LetGo"/>, <see cref="Roster.LeaveAll"/>, <see cref="Things.LeaveAll"/>). Its squares go too, once nobody is there and the game has said nothing of them.
     /// </summary>
     public void Dispose()
     {
