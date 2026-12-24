@@ -70,7 +70,7 @@ public interface IHarmRules
 
     /// <summary>
     /// What it means to have no health left: down or dead, and nothing else. It is asked again when someone down is hurt
-    /// again. The answer for the protected is always down, whatever this says.
+    /// again, and not when they are only healed or checked. The answer for the protected is always down, whatever this says.
     /// </summary>
     Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow);
 
@@ -222,6 +222,8 @@ public sealed class Harm(Ledger ledger, Roster roster, IHarmRules rules)
         if (was is Fate.Dead or Fate.Removed) return was;
         if (health.Current <= health.Minimum)
         {
+            // Being healed by nothing, looked at or given new numbers does nothing more to someone down, so it can't kill them.
+            if (was == Fate.Down && blow.Amount == 0) return was;
             Fate without = rules.WithoutHealth(who, actor, was, blow);
             if (without is not (Fate.Down or Fate.Dead)) throw new InvalidOperationException($"Having no health left makes someone down or dead, not {without}.");
             return Become(who, actor, without, blow, onPurpose: false);

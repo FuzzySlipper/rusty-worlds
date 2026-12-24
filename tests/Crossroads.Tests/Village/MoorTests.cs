@@ -59,6 +59,10 @@ public sealed class MoorTests
         Assert.StartsWith("wolf", play.Village.NameOf(caught.By!.Value));
         Assert.Equal((homely ? Fate.Down : Fate.Dead, homely ? 0 : 1), (caught.Is, Herd(play).Lost));
 
+        // More of the same doesn't change that.
+        play.Village.Harm.Hurt(caught.Who, new Blow(5, "teeth", caught.By));
+        Assert.Equal(caught.Is, play.Village.Ledger.FateOf(caught.Who));
+
         // The player kills it where it lies.
         play.Village.Harm.Hurt(caught.Who, new Blow(1, "sword", play.Village.Player));
         Assert.Equal((Fate.Dead, 1), (play.Village.Ledger.FateOf(caught.Who), Herd(play).Lost));

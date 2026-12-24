@@ -93,6 +93,47 @@ public sealed class WanderingFitTests
         Assert.Equal(Fate.Dead, game.Ledger.FateOf(herd[1]));
     }
 
+    /// <summary>It isn't protected: only who struck keeps it alive, so the player can kill it at any time, here or away.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_hunter_never_kills_prey_however_often_it_strikes_and_the_player_always_can(bool away)
+    {
+        WanderingStandIn game = new() { Player = Meadow.Feet };
+        ActorId[] herd = game.Wake(game.Ledger.KnowHerd(Deer, 4), Meadow);
+        ActorId hound = game.Wake(game.Ledger.KnowHerd("hound@4,-2", 1), Meadow)[0], player = game.Ledger.Know(ActorOrigin.Named("player"));
+        if (away)
+        {
+            game.Roster.LeaveAll(WanderingStandIn.Overworld);
+            game.Roster.Step(game.Roster.Now + 60);
+            Assert.Empty(game.Roster.Here);
+        }
+        Assert.False(game.Harm.Protects(herd[0]));
+        for (int i = 0; i < 5; i++) game.Harm.Hurt(herd[0], new Blow(5, "teeth", hound));
+        Assert.Equal((Fate.Down, 1), (game.Ledger.FateOf(herd[0]), game.Changes.Count));
+        Assert.Equal(0, game.Ledger.KnowHerd(Deer, 4).Lost);
+
+        Assert.True(game.Harm.Hurt(herd[0], new Blow(1, "bow", player)).Died);
+        Assert.True(game.Harm.Hurt(herd[1], Blow.Everything("bow", player)).Died);
+        Assert.Equal(2, game.Ledger.KnowHerd(Deer, 4).Lost);
+    }
+
+    /// <summary>Nobody struck, so the game would answer that they die. It isn't asked, because nothing more was done to them.</summary>
+    [Fact]
+    public void Nothing_kills_someone_down_but_harm()
+    {
+        WanderingStandIn game = new() { Player = Meadow.Feet };
+        ActorId deer = game.Wake(game.Ledger.KnowHerd(Deer, 4), Meadow)[0], hound = game.Wake(game.Ledger.KnowHerd("hound@4,-2", 1), Meadow)[0];
+        game.Harm.Hurt(deer, Blow.Everything("teeth", hound));
+        game.Harm.Heal(deer, 0, "time");
+        Assert.Equal(Fate.Down, game.Ledger.FateOf(deer));
+        game.Harm.Check(deer, "a spell ran out");
+        Assert.Equal(Fate.Down, game.Ledger.FateOf(deer));
+        game.Harm.Renew(deer, WanderingStandIn.Numbers(12), Renewal.Kept, "grown");
+        Assert.Equal(Fate.Down, game.Ledger.FateOf(deer));
+        Assert.True(game.Harm.Hurt(deer, new Blow(1, "cold")).Died);
+    }
+
     /// <summary>In the game today a townsperson has no health, only a mark that says injured, dead or removed.</summary>
     [Fact]
     public void A_townsperson_can_be_hurt_and_downed_keeps_to_their_day_and_is_never_killed_by_chance()

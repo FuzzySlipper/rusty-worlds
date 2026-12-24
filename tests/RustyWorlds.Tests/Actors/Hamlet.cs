@@ -32,7 +32,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
         Roster = new Roster(Store, Ledger, this, now);
         Harm = new Harm(Ledger, Roster, this);
         Minds = new Minds(Ledger, Roster, this);
-        Sides = new Sides(Ledger, Roster, static (side, other) => side == other ? Attitude.Friendly : side == "wild" || other == "wild" ? Attitude.Hostile : Attitude.Neutral);
+        Sides = new Sides(Ledger, Roster, (side, other) => Between(side, other));
         Strikes = new Strikes(Ledger, Roster, Harm, this);
     }
 
@@ -43,6 +43,9 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal Minds Minds { get; }
     internal Sides Sides { get; }
     internal Strikes Strikes { get; }
+
+    /// <summary>What one side thinks of another. The wild is against everyone.</summary>
+    internal Func<string, string, Attitude> Between { get; init; } = static (side, other) => side == other ? Attitude.Friendly : side == "wild" || other == "wild" ? Attitude.Hostile : Attitude.Neutral;
 
     /// <summary>Everything the game was told, in order.</summary>
     internal List<string> Told { get; } = [];
@@ -151,7 +154,16 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
         if (change.Is == Fate.Dead) OnDeath?.Invoke(change.Who);
     }
 
-    public void Sense(ActorId who, Actor actor, List<Seen> others) { }
+    private readonly Nearby about = new();
+
+    /// <summary>They see everyone within twenty metres.</summary>
+    public void Sense(ActorId who, Actor actor, List<Seen> others)
+    {
+        Standing own = Roster.StandingOf(who);
+        Roster.Near(own.Place, own.Middle, 20, about);
+        foreach (Standing met in about.All)
+            if (met.Who != who) others.Add(new Seen(met.Who, met.Feet, Clear(own.Place, own.Middle, met.Middle) >= 1, Sides.Of(who, met.Who), met.Fate));
+    }
 
     /// <summary>Puts them where they want to go at three metres a second, and has them strike.</summary>
     public void Carry(ActorId who, Actor actor, in Wish wish, float seconds)

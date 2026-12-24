@@ -78,14 +78,20 @@ internal sealed class WanderingStandIn : IActorMaker<WanderingChanges, string>, 
         }
         else if (origin == Miller) actor.Add(new Townsfolk("miller", MillerAt(0).Feet, MillerAt(Day / 2).Feet));
         actor.Add(kind == "gaunt" ? new Body(new BodySize(.4f, 1.2f), Moves.Crawls) : new Body(new BodySize(.3f, kind == "deer" ? 1.3f : 1.7f)));
-        StatsComponent numbers = new();
-        Stat most = new(kind switch { "gaunt" => 30, "deer" => CoatOf(kind, origin.Seed).Young ? 6 : 12, _ => 20 });
-        numbers.AddStat(StatId.Parse("most-health"), most);
-        numbers.AddTrack(HealthTrack, new Track(most));
+        StatsComponent numbers = Numbers(kind switch { "gaunt" => 30, "deer" => CoatOf(kind, origin.Seed).Young ? 6 : 12, _ => 20 });
         if (kept?.Health is int health) numbers.GetTrack(HealthTrack).SetCurrent(health);
         actor.Add(numbers);
         // Indoors in the evening, she is in the town and can't be seen or struck.
         if (origin == Miller && MillerAt(Roster.Now).Feet == actor.Get<Townsfolk>().Home) actor.Add(new OutOfSight("indoors"));
+    }
+
+    internal static StatsComponent Numbers(double health)
+    {
+        StatsComponent numbers = new();
+        Stat most = new(health);
+        numbers.AddStat(StatId.Parse("most-health"), most);
+        numbers.AddTrack(HealthTrack, new Track(most));
+        return numbers;
     }
 
     public WanderingChanges? Read(ActorId who, Actor actor, ActorOrigin origin)

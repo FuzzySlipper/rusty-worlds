@@ -101,6 +101,27 @@ public sealed class StrikeTests
     }
 
     [Fact]
+    public void Two_sides_fight_to_the_death_beside_the_player_and_neither_minds_him()
+    {
+        Hamlet game = new()
+        {
+            Between = static (side, other) => side == other ? Attitude.Friendly : (side, other) is ("guardians", "hunters") or ("hunters", "guardians") ? Attitude.Hostile : Attitude.Neutral,
+        };
+        ActorId[] hunters = [Put(game, "guard", 0, "hunters"), Put(game, "guard", 1, "hunters")], guardians = [Put(game, "captain", 9, "guardians"), Put(game, "captain", 10, "guardians")];
+        // Nearer to each than the other side is, and out of the way of their blades.
+        ActorId player = Put(game, "guard", 5, "party", aside: 3);
+        foreach (ActorId who in (ActorId[])[.. hunters, .. guardians]) Give(game, who, new Quarrelsome());
+        for (int i = 0; i < 1200 && !hunters.All(who => game.Ledger.FateOf(who) == Fate.Dead); i++) Step(game);
+
+        Assert.All(hunters, who => Assert.Equal(Fate.Dead, game.Ledger.FateOf(who)));
+        // The hunters gave as good as they could, and every death was the other side's doing.
+        Assert.True(guardians.Sum(game.LifeOf) < 40);
+        string[] deaths = [.. game.Told.Where(line => line.Contains(" Dead by "))];
+        Assert.All(deaths, line => Assert.Contains(guardians.Concat(hunters), who => line.Contains($"by {who}:")));
+        Assert.Equal((10, Fate.Alive), (game.LifeOf(player), game.Ledger.FateOf(player)));
+    }
+
+    [Fact]
     public void Something_that_is_nobody_can_be_struck_the_same_way()
     {
         Hamlet game = Field();
@@ -205,9 +226,9 @@ public sealed class StrikeTests
     private static Hamlet Field() => new() { Kinds = { ["deer"] = (6, new Body(new(.4f, 1.2f))) } };
 
     /// <summary>Someone this far ahead of the first, who looks toward -Z.</summary>
-    private static ActorId Put(Hamlet game, string kind, float ahead, string? side = null, float height = 0)
+    private static ActorId Put(Hamlet game, string kind, float ahead, string? side = null, float height = 0, float aside = 0)
     {
-        ActorId who = game.Roster.Make(ActorOrigin.Made(kind), new Spot(Hamlet.Gate, new Vector3(0, height, -ahead)));
+        ActorId who = game.Roster.Make(ActorOrigin.Made(kind), new Spot(Hamlet.Gate, new Vector3(aside, height, -ahead)));
         game.Roster.Step(game.Roster.Now);
         if (side is not null && game.Roster.TryGet(who, out Actor? actor)) actor.Add(new Side(side));
         return who;
@@ -233,6 +254,19 @@ public sealed class StrikeTests
         game.Roster.Step(game.Roster.Now + Seconds);
         game.Minds.Step(Seconds);
         game.Strikes.Step(Seconds);
+    }
+
+    /// <summary>Goes for the nearest foe still up, whoever that is, and cuts at them.</summary>
+    private sealed class Quarrelsome : IMind
+    {
+        public Wish Choose(Knowing knowing)
+        {
+            Vector3 here = knowing.Here.Feet;
+            Seen[] foes = [.. knowing.Others.Where(other => other is { Feeling: Attitude.Hostile, Fate: Fate.Alive }).OrderBy(other => Vector3.Distance(here, other.Feet))];
+            if (foes.Length == 0) return new Wish();
+            Vector3 way = foes[0].Feet - here;
+            return way.Length() > 1.2f ? new Wish(Way.Along, Vector3.Normalize(way)) : new Wish(Do: "cut", At: foes[0].Who);
+        }
     }
 
     private sealed class Heard : IMind
