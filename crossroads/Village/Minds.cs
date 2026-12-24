@@ -31,19 +31,45 @@ internal static class Looking
         Vector2.Distance(new(spot.X, spot.Z), new(knowing.Here.Feet.X, knowing.Here.Feet.Z)) <= near ? new Wish() : new Wish(Way.To, spot, pace);
 }
 
-/// <summary>Someone of the village: they go about their day, and fight whoever comes at them or theirs.</summary>
-internal sealed class Townsperson(string who, float braves) : IMind
+/// <summary>
+/// Someone of the village: they go about their day, and fight whoever comes at them or theirs. Hurt from further off than they
+/// would fight, the bold go for whoever did it if they can tell who that was, and anyone else runs for the inn and keeps in
+/// until it has been quiet for a while.
+/// </summary>
+internal sealed class Townsperson(string who, float braves, bool bold = false) : IMind
 {
-    private bool indoors;
+    /// <summary>How long they stay wary, in the village's time: twenty seconds of play.</summary>
+    internal const double Wary = 20 * Village.Pace;
+
+    private bool indoors, hurt;
+    private ActorId? hurtBy;
+    private double calmAt;
 
     public Wish Choose(Knowing knowing)
     {
+        if (hurt) (hurt, calmAt) = (false, knowing.Now + Wary);
+        bool wary = knowing.Now < calmAt;
         if (!indoors && Looking.Foe(knowing, braves) is Seen foe) return Looking.Fight(knowing, foe, 1.4f);
+        if (wary)
+            foreach (Seen other in knowing.Others)
+            {
+                if (other.Who != hurtBy) continue;
+                // Peace has been made.
+                if (other.Feeling != Attitude.Hostile) (wary, calmAt) = (false, 0);
+                else if (bold && !indoors && other.Fate == Fate.Alive) return Looking.Fight(knowing, other, 1.4f);
+            }
         (Spot spot, bool inside) = VillageMap.DayOf(who, knowing.Now);
-        if (inside == indoors) return inside ? new Wish() : Looking.To(knowing, spot.Feet, .5f);
-        if (inside && Vector3.Distance(knowing.Here.Feet, spot.Feet) > 1.2f) return Looking.To(knowing, spot.Feet, .5f);
+        float pace = .5f;
+        if (wary) (spot, inside, pace) = (VillageMap.SpotAt(VillageMap.Inn), true, 1);
+        if (inside == indoors) return inside ? new Wish() : Looking.To(knowing, spot.Feet, pace);
+        if (inside && Vector3.Distance(knowing.Here.Feet, spot.Feet) > 1.2f) return Looking.To(knowing, spot.Feet, pace);
         indoors = inside;
         return new Wish(Do: inside ? "go in" : "come out");
+    }
+
+    public void Told(in News news)
+    {
+        if (news is { Kind: NewsKind.Hurt, Who: ActorId by }) (hurt, hurtBy) = (true, by);
     }
 
     public Spot? WhereBy(in Spot last, double elapsed, double now) => VillageMap.DayOf(who, now).Spot;

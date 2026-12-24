@@ -48,6 +48,45 @@ public sealed class VillageTests
         play.Until(() => play.Missing(keeper) > 0, 120, "an arrow that hits");
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Someone_shot_from_afar_runs_for_the_inn_and_comes_out_when_it_has_been_quiet(bool homely) => VillagePlay.Run(homely, play =>
+    {
+        play.Step(5);
+        ActorId folk = play.Village.Of("folk-3");
+        Vector3 stood = play.Village.Roster.StandingOf(folk).Feet;
+        Assert.InRange(Vector3.Distance(play.Feet, stood), 9, 16);
+        HitFromAfar(play, folk);
+        play.Until(() => play.Village.Roster.TryGet(folk, out Actor? actor) && actor.Has<OutOfSight>(), 900, "them reaching the inn");
+        Assert.True(Vector3.Distance(VillageMap.Inn, play.Village.Roster.StandingOf(folk).Feet) < 1.3f);
+        play.Step(300);
+        Assert.True(play.Village.Roster.TryGet(folk, out Actor? hidden) && hidden.Has<OutOfSight>());
+        play.Until(() => play.Village.Roster.TryGet(folk, out Actor? actor) && !actor.Has<OutOfSight>(), 1200, "them coming out again");
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_guard_goes_for_whoever_shot_him_from_further_off_than_he_looks_for_trouble(bool homely) => VillagePlay.Run(homely, play =>
+    {
+        play.Go(VillageMap.GatePost + new Vector3(0, 0, 14));
+        play.Step(5);
+        HitFromAfar(play, play.Village.Guard);
+        play.Until(() => play.Missing(play.Village.Player) > 0, 1800, "a blow of his");
+    });
+
+    /// <summary>One arrow that hurts. Under the mortal rules the first may go wide.</summary>
+    private static void HitFromAfar(VillagePlay play, ActorId target)
+    {
+        for (int i = 0; i < 10 && play.Missing(target) == 0; i++)
+        {
+            play.ShootAt(target, high: .7f);
+            play.Step(90);
+        }
+        Assert.True(play.Missing(target) > 0 && play.Village.Ledger.FateOf(target) == Fate.Alive);
+    }
+
     [Fact]
     public void The_guard_is_driven_with_his_own_bow_and_handed_back_with_a_shot_in_the_air() => VillagePlay.Run(homely: true, play =>
     {

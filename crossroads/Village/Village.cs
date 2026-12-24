@@ -360,7 +360,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         "wolf" => new Hunter(14, VillageMap.Den, VillageMap.Den + new Vector3(-9, 0, 4), VillageMap.Den + new Vector3(-4, 0, 9)),
         "raider" => new Hunter(16, VillageMap.GatePost + Vector3.UnitZ * 4, VillageMap.Stall - Vector3.UnitZ * 3, VillageMap.Beds, VillageMap.Inn),
         "deer" => new Grazer(herd, trade.Who[^1]),
-        "guard" => new Townsperson(trade.Who, 12),
+        "guard" => new Townsperson(trade.Who, 12, bold: true),
         _ => new Townsperson(trade.Who, 5),
     };
 
