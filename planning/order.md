@@ -3,6 +3,23 @@
 A proposal from the Worlds lead, 2026-12-24. Patch hasn't agreed to it yet, and
 nothing in it is a go-ahead to build.
 
+## Four pieces to design afresh
+
+For most features one game's version is a good start. Four foundations are too
+marked by where they came from, Daggerfall's old code or a world of blocks, so
+they get a design of their own and both games move to it:
+
+- **Actors:** proposed in [docs/actors.md](../docs/actors.md).
+- **Time:** the old game's minutes and rounds in Dagger, counted steps in
+  Wandering.
+- **Places:** one active site in Dagger, separate spaces added on in Wandering.
+- **Things you can use:** a class for each kind in Dagger, no use key yet in
+  Wandering.
+
+The test is whether Crossroads would have to know about Daggerfall or blocks to
+use it. Each design starts from the fixes both games have already made, so they
+aren't lost. Everything else follows the rule below.
+
 ## When the two games disagree
 
 1. **One version becomes the base, and the other game takes it.** That includes
@@ -41,6 +58,7 @@ undecided on the Features page.
 
 | Effort | The foundation | What stands on it |
 | --- | --- | --- |
+| **Actors** | One kind of actor for player, enemy, animal and townsperson | Fighting, Creatures' minds and People, and walking in Wandering |
 | **Actions** | Named actions instead of keys | Controller sticks, changing keys, the use key, *doors and locks*, *hotbar* |
 | **Screens** | Moving round a screen by keys and controller, and the small controls | Dragging items, arranging the pack, command ring, compass, interface size, *the two-sided view* |
 | **Time and effects** | Hours passing at once, and effects that wear off | Skills that improve with use, *resting*, *hunger*, *cold*, *stamina* |
@@ -56,15 +74,17 @@ its own.
 
 ## The order
 
-1. **Prove the whole path once.** Containers and walking are built, but neither
-   game uses them. Line the games and Worlds up on one Engine version, then
-   switch both games to the containers, then to walking, and delete the old
-   copies. This shows what a switch really costs before nine more are planned.
-2. **Actions, Screens, and Time and effects.** The most other work stands on
+1. **Prove the whole path once, with containers.** They are built, but neither
+   game uses them. Line the games and Worlds up on one Engine version, switch
+   both games and delete the old copies. This shows what a switch really costs.
+   Dagger can take walking next. Wandering's waits for actors, or it would be
+   connected to several classes and then done again.
+2. **Actors,** designed and tried in Crossroads while the containers switch.
+3. **Actions, Screens, and Time and effects.** The most other work stands on
    these, and they touch different files, so they can run side by side.
-3. **Fighting, Creatures' minds, and People.** Fighting first: Wandering's is
+4. **Fighting, Creatures' minds, and People.** Fighting first: Wandering's is
    half broken now, so it has the least to lose by changing.
-4. **Being in a place, Surroundings, and Journeys and land.** These need little
+5. **Being in a place, Surroundings, and Journeys and land.** These need little
    from the others, so any of them can come sooner if Patch wants it.
 
 A game should take one switch at a time. The building in Worlds can run in
