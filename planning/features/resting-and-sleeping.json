@@ -34,6 +34,7 @@
   "compare": "Dagger steps the whole world through the night; Wandering does a sum and moves the clock. The first allows a night attack and the second is simple. Wandering's design wants campsites to matter, which leans towards Dagger's way.",
   "worlds": {
     "plan": "candidate",
+    "tasks": [12446],
     "reason": "Both games let hours pass at once and have to settle healing, hunger, illness and interruptions on the way. Dagger steps the world through the night and Wandering does a sum. Wandering wants campsites to matter, which leans towards Dagger's way.",
     "startFrom": "dagger",
     "needs": [
