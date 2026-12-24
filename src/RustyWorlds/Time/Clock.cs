@@ -141,7 +141,10 @@ public sealed class Clock
     /// So whatever is to follow it belongs in <see cref="AtTheEnd"/>.</para>
     /// </summary>
     /// <param name="doing">What the player does in it, by the game's word for it.</param>
-    /// <param name="length">How long it takes, or null when it ends only by <see cref="Time.Passage.Finish"/>.</param>
+    /// <param name="length">
+    /// How long it takes, or null when it ends only by <see cref="Time.Passage.Finish"/>. Then something has to be sure to end
+    /// it or to ask for the player, because all of it passes in one call.
+    /// </param>
     public Passage Begin(string doing, double? length = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(doing);

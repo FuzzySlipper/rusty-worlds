@@ -115,6 +115,23 @@ public sealed class NightTests
         Assert.Equal(Fate.Alive, play.Village.Ledger.FateOf(play.Village.Player));
     });
 
+    /// <summary>Bitten, starving and beaten at once: it takes longer, but it ends.</summary>
+    [Fact]
+    public void Whoever_lies_there_starving_gets_up_in_the_end() => VillagePlay.Run(homely: true, play =>
+    {
+        play.Step();
+        VillageSave save = play.Village.Save();
+        play.Load(save with { Hours = save.Hours with { Fed = new Level(.01, play.Village.Hours.Now) } });
+        play.Village.Harm.Hurt(play.Village.Player, Blow.Everything("teeth", play.Village.Of("wolf-1")));
+        Assert.Null(play.Village.HoursDown(play.Village.Player));
+        double at = play.Village.Hours.Now;
+        Assert.Equal(Passing.Over, play.Village.Hours.Rest());
+        Assert.True(play.Village.Hours.Hungry);
+        Assert.Equal(Fate.Alive, play.Village.Ledger.FateOf(play.Village.Player));
+        // Four hours of poison, and then a quarter of the health at a quarter of the pace.
+        Assert.Equal(4 + 48, (play.Village.Hours.Now - at) / Hour, 6);
+    });
+
     [Fact]
     public void What_became_of_a_shot_is_told_with_its_time() => VillagePlay.Run(homely: true, play =>
     {
@@ -150,7 +167,7 @@ public sealed class NightTests
         play.Village.Hours.HeldBy = "a menu";
         play.Step(600);
         Assert.Equal(Passing.Held, play.Village.Hours.Rest(8));
-        play.Village.Hours.GiveUp();
+        Assert.Null(play.Village.Hours.Clock.Passage);
         play.Village.Hours.HeldBy = null;
         Assert.Equal(played, play.Village.Hours.Clock.Played);
         Assert.Equal(Remove(before), Remove(VillageFacts.Of(play.Village).ToJsonString()));

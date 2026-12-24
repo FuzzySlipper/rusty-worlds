@@ -55,8 +55,11 @@ internal sealed class Hours : ITimeRules
     /// <summary>Where the player last lay down.</summary>
     internal Vector3 LaidAt { get; private set; }
 
-    /// <summary>How fast the player's wounds mend, against anyone else's: twice as fast asleep, and not at all with poison in them, starving or cold.</summary>
-    internal double Mending => PoisonedUntil is not null || Hungry || Cold ? 0 : Clock.Doing == Sleep ? 2 : 1;
+    /// <summary>
+    /// How fast the player's wounds mend, against anyone else's: twice as fast asleep, a quarter as fast starving or cold, and
+    /// not at all with poison in them. Only what is sure to end may stop it, or someone beaten would lie there for ever.
+    /// </summary>
+    internal double Mending => PoisonedUntil is not null ? 0 : (Clock.Doing == Sleep ? 2 : 1) * (Hungry || Cold ? .25 : 1);
 
     string? ITimeRules.HeldBy => HeldBy;
 
@@ -206,6 +209,7 @@ internal sealed class Hours : ITimeRules
     private string? Refusal(string doing = Sleep)
     {
         Fate fate = village.Ledger.FateOf(village.Player);
+        if (HeldBy is string held) return $"Not while {held} is open.";
         if (fate == Fate.Dead) return "You are dead.";
         if (doing != Lies && fate != Fate.Alive) return "You are down.";
         return doing != Lies && village.EnemyWithin(TooNear) is string enemy ? $"You can't rest with {enemy} about." : null;
