@@ -1,6 +1,6 @@
 # Things you can use
 
-A proposal from the Worlds lead, 2026-12-24. Dagger's lead has looked for holes in it, and what they found is worked in. Wandering's lead has been asked. Nothing here is built, and neither game changes until Patch agrees. What he has decided so far is at [the end](#what-patch-has-decided).
+A proposal from the Worlds lead, 2026-12-24. Both game leads have looked for holes in it, and what they found is worked in. Nothing here is built, and neither game changes until Patch agrees. What he has decided so far is at [the end](#what-patch-has-decided).
 
 **The idea:** a door, a chest, a lever, a boat, a body on the floor and a shopkeeper are all things you can use. Each says what can be done with it now, and why not. One key does the first of those. A typed word, a townsperson and a creature go the same way. A thing can also belong to someone, and people act on that.
 
@@ -8,7 +8,7 @@ As with [actors](actors.md) and [places](places.md), nothing depends on what kin
 
 ## Why
 
-- **Wandering has a rule for everything.** You face a shopkeeper within 3.5 metres and press R. You board a boat with E from 4 metres, and no words tell you so. A dungeon lets you in from 10 metres, whichever way you look. Doors and chests can be placed, but not opened.
+- **Wandering has a rule for everything.** You face a shopkeeper within 3.5 metres and press R. You board a boat with E from 4 metres, and no words tell you so. A dungeon lets you in from 10 metres, whichever way you look, through the ring of commands. Doors and chests can be placed, but not opened.
 - **Dagger has one key and one list, but every kind is built in.** Adding notice boards meant changes in 25 files. Levers are found in another way, so no words show for them.
 - **A lesson learned in one place stays there.** Enemies in Dagger no longer see through a shut door. Its use key, the witnesses to a theft and spells that need a target were never told. Going by the code, you can sometimes open a chest behind a shut door, and be seen stealing through one. Nobody has tried it in play yet.
 - **Stealing is written twice in Dagger, and differs.** If you are caught at the counter you get nothing. If you are caught at the shelf you keep it.
@@ -19,9 +19,10 @@ As with [actors](actors.md) and [places](places.md), nothing depends on what kin
 | Part | What it means | Examples |
 | --- | --- | --- |
 | **Can be pointed at** | Where it stands, where it is seen and reached, and from which side | Everything here |
-| **Opens** | Shut, opening, open, shutting | Door, gate, chest, cupboard |
-| **Held shut** | By a lock, a bar on one side, magic or a mechanism; more than one can hold it | Strongbox, tower gate |
-| **Holds things** | A container, as Worlds has it | Chest, shelf, body, sled, boat |
+| **Closes a way** | While it does, nothing gets past: no body, no look, no path | Door, gate, a seal grown across a doorway |
+| **Opens** | Shut, opening, open, shutting; or open once and for good | Door, gate, chest, a shop's shutter |
+| **Held shut** | By a lock, a bar on one side, magic or a mechanism; more than one can hold it | Strongbox, house door at night |
+| **Holds things** | A container, as Worlds has it | Chest, shelf, body, sled, a ship's hold |
 | **Can be taken** | It goes into your pack | Bag on the floor, hammer on a bench |
 | **Can be broken** | How it gives way, little by little or by chance at each blow, and what is left: nothing, or a door hanging open | Door, barrel |
 | **Leads somewhere** | It knows its other side, as places has it | House door, dungeon entrance, ship's ladder |
@@ -40,19 +41,21 @@ Each use says five things: its words, such as "Open" or "Pick the lock"; why it 
 
 - **It is the same list of actions as in [playing in words](playing-in-words.md).** The key, a controller button, the prompt, a screen, a typed line and a test all ask for one of them. That part is built in Crossroads.
 - **Who asks counts too.** A key in your pack, a lockpick or a spell held ready adds a use, or changes the first one.
-- **A tap of the key does the first use,** at the moment you let go. The thing puts its uses in order, and the game can change that order.
+- **A tap of the key does the first use.** With only one use it happens as you press, so that a drifting boat doesn't slip away. With several it happens as you let go, because you might be about to hold. The thing puts its uses in order, and the game can change that order.
 - **Holding it shows them all:** knock, pick the lock, break it open, look inside. Dagger's crouching stays as the short way to the quiet one.
 - **You never do something that somebody would mind by a slip of the finger.** If the first use is one of those, such as taking a loaf from a shop's table, a tap shows the list as well, and you choose it there.
 - **What somebody minds is the game's to say, for each use.** In Dagger anyone may look into the smith's chest, and taking from it is theft.
 - **Something may come first.** A warning written on a door is read before it opens, and a quest can take over the use of a thing or a person. Then the ordinary use waits for another press.
+- **Some uses need no aiming.** You get off a boat without looking at it, and your sled opens from the pack while it stands near.
+- **A use that fails halfway leaves everything as it was.** If there is no safe spot on the deck, you are still on the bank and nobody is aboard.
 - **A use can take time.** Picking a lock takes as long as it takes, the world goes on meanwhile, and being hit ends it. In a waiting world, time passes for just that long.
 
 ## Eight rules
 
 1. **The words and the deed ask the same question.** A door that won't let you in doesn't say "Enter".
 2. **You use what the words named.** If it has gone or changed since, nothing happens and you are told. You never get the next best thing instead.
-3. **What you aim at wins.** Someone standing near doesn't come before the chest you look at. The game's own order decides only when two are about equally in your sight.
-4. **A wall, a floor and a shut door stop a hand, a blow, a spell, a look and a path, and they deaden sound.** Steps aren't heard through a door, but a knock is, and so is someone breaking it down. All of them ask in one place, so a fix for one is a fix for all.
+3. **What you aim at wins.** Someone standing near doesn't come before the chest you look at. The game's own order decides only when two are about equally in your sight. A small tremble or half a step back doesn't lose it.
+4. **A wall, a floor, a shut door and whatever else closes a way stop a hand, a blow, a spell, a look and a path, and they deaden sound.** Steps aren't heard through a door, but a knock is, and so is someone breaking it down. All of them ask in one place, so a fix for one is a fix for all.
 5. **A refusal says why, costs nothing and changes nothing.** "Locked. They open at eight."
 6. **Anyone can use a thing,** if the game says they are able. A bandit opens the door and a wolf can't. The thing knows who it was, so a door opened by a guard doesn't count as opened by you.
 7. **What happened is told once:** who did what to which thing, how loud it was, and whether somebody would mind. Quests, creatures that listen, witnesses and whoever plays by typing all hear of it there.
@@ -63,16 +66,18 @@ Each use says five things: its words, such as "Open" or "Pick the lock"; why it 
 - **A door never shuts on anyone.** It stops, and goes on when they have moved. Bags and other loose things are pushed aside. A body too heavy for that keeps the door open, and the words say that something is in the way. Neither game checks this today. In Dagger a door goes through whoever stands there, and then puts them up to a metre aside.
 - **A house can have one lock for all its doors.** Then what you tried at the front counts at the back, and so does who may come in.
 - **Who may come in is asked each time,** from the hour, your standing and whose house it is. What was true on your last visit doesn't count.
-- **A bar holds from one side.** That is Wandering's tower gate: from inside you open it, from outside you are told that it is barred. Once it stands open, anyone can use it.
+- **A door can open from one side only,** and some open once and for good. Wandering's tower gates do both. Today such a gate is a shell of stone that you dig away from inside, and from outside it doesn't yield. With the use key you open it from inside. After that it never closes, and anyone can go through.
 - **There are many ways past a lock:** a key, picking, force, a spell, waiting until morning, or knocking. Worlds knows which of them were tried, and whether trying again makes sense. The odds are each game's own.
 - **People look after their own doors.** A shopkeeper opens in the morning and locks up at night, and someone who comes home shuts the door behind them. Their own lock doesn't stop them, but someone else's does.
+- **A house that can't be entered yet still has a door.** Going in and coming out are uses, also when the people of the town simply step out of sight there, as they do in Wandering.
+- **A shop can have a counter instead of a door.** Its hours belong to the shop, so its shutter and a door ask the same question.
 - **A door into a house that is loaded separately looks and works like any other.** Only what happens behind it differs, and that belongs to [places](places.md).
 
 ## Searching and taking
 
 - **Opening shows what is there and moves nothing.** Taking uses the containers Worlds already has. Whether the world waits meanwhile is one line in the game's list of what holds time.
 - **What is inside is decided once,** the first time someone opens it, and is the same after a load. The game says whether it fills up again, and when.
-- **What doesn't fit stays where it is.** In Wandering a find that doesn't fit is lost for good today, and dropping something destroys it. Both become things lying there.
+- **What doesn't fit stays where it is.** In Wandering, if any part of a find doesn't fit, all of it is lost for good today, and dropping something destroys it. Both become things lying there.
 - **An empty bag is gone, and an empty chest stays.** What rested on a thing you took falls down.
 - **A thing can be found and moved wherever it is,** also in a place that isn't loaded, and in a bag or on a body there. A quest needs that to put something down for you or to take it back. It can also say where the thing may leave your pack, and it lets go of the thing when it is done.
 - **A find can still come to you by itself.** Then the game uses it for you when you get near, by the same rules.
@@ -89,7 +94,7 @@ A thing can belong to a person, a household, a shop, a town, you, or nobody. In 
 - **Coins have no owner once they are in your purse,** because nobody can tell one from another. Other things of one kind are kept apart by whose they are. The pack shows them on one line, says how many aren't yours, and uses your own first.
 - **It changes hands** by a gift, a sale, a loan, an inheritance, or a court. A fence who buys it ends the first owner's claim. Time alone never does.
 - **You ask the owner, not the thing.** May I come in, sit here, sleep here, take this? The game gives the answer: a well is free to all, a bed is yours once you have paid, and a cupboard is never yours.
-- **You are told before you touch it.** The words say "Open" on your own chest and "Open (Mara's)" on hers, and inside it "Take (Mara's)". Dagger tells you only once it is open.
+- **You are told before you touch it.** The words say "Open" on your own chest and "Open (Mara's)" on hers, and inside it "Take (Mara's)". Where something is free to all, the words leave the owner out. Dagger tells you only once it is open.
 - **Worlds only says what was done:** who took what, whose it was, and who noticed. Whether anyone noticed is asked of the one system for noticing. The law, the price and the grudge stay in the game.
 - **People ask the same questions for themselves.** Which bed is mine? Where are my tools? May I sit here? That is what a town that lives its own life needs, whether or not the player can steal.
 
@@ -105,7 +110,9 @@ A thing can belong to a person, a household, a shop, a town, you, or nobody. In 
 ## What each game would change
 
 - **Dagger's use key is the starting point,** with its picking, its words and its doors. Each kind it has built in becomes a thing made of parts, a few at a time. Levers join the same list. A guard beside the chest no longer comes before the chest you look at. Stealing is written once, and the mark for stolen goods becomes an owner. The shops, the court and the guild that buys magic things all ask the same question, where that guild asks nothing today. A picked pocket's few coins become plain coins, which the court no longer takes.
-- **Wandering gets the use key it has planned** (#11308): E uses, F climbs. Shopkeepers, boats, dungeon entrances, tower gates, doors and caches all answer to it. The sled and the stores it plans are things that hold things. Who lives and works where already says whose most things are.
+- **Wandering gets the use key it has planned** (#11308): E uses and F climbs, so digging moves off F. Shopkeepers, boats, dungeon entrances, tower gates, doors and caches all answer to it. The sled and the stores it plans are things that hold things. Who lives and works where already says whose most things are.
+- **Wandering's doors need a leaf.** The block marked as a door is solid stone and vanishes when it is opened. A real door hangs in the doorway piece it already has, and closes the way as the seals grown by its menders do.
+- **Things lying about in Wandering need care,** because its land is 551 kilometres across. They are remembered by squares of land, with a limit on how many. They keep their place when the scene's origin moves, and fall only once there is ground under them. One kind of bundle can stand for all of them at first.
 - **The games keep** which things there are, every word, the reach, the odds, the noise, opening hours, who has hands, what is free to all, and what follows when somebody minds. A town in Wandering can stay a place where nearly everything is free.
 
 ## Fixes that must not be lost
@@ -136,16 +143,23 @@ Each becomes a test in Worlds before any game switches.
 | What rested on a thing you took falls | Dagger #10944 |
 | Something a quest needs can't leave your pack in any way | Dagger #10830 |
 | Who saw you is settled before a door takes you away from them | Dagger #11048 |
-| Every way to an action goes through the same check | Wandering #9811, #11275 |
+| Every way to an action goes through the same check | Wandering #9811, #11289 |
 | Whether you are near enough is asked at each use, not remembered | Wandering #9473 |
 | Nothing reaches through rock | Wandering #10985 |
+| What you chose on one visit can't act on the next one, or at another counter | Wandering #11405 |
+| A house doesn't hide its own shopkeeper, and other houses do | Wandering #11405 |
+| A seal across a doorway stops bodies, looks and paths, and none is left half grown when its maker dies | Wandering #10961, #11097 |
+| Someone standing in a doorway stays there when the hour changes what they are doing | Wandering #11640 |
+| Boarding a boat that has no safe spot leaves you on the bank | Wandering #9879 |
+| A tower gate opens from inside only, by whatever means someone tries | Wandering #11260, #11289 |
 | A refusal shows where you are looking, and leaves the amount you chose as it was | Wandering #11784 |
-| What comes to you by itself is told too, also when it doesn't fit | Wandering #11782 |
+| While the game is paused, an action that can't happen says so | Wandering #11784 |
+| What comes to you by itself is told too, also when it doesn't fit | Wandering #11783 |
 | Every prompt can be answered with keys, mouse and controller | Wandering #11785 |
 
 ## What Crossroads has to show
 
-A street with a shop, a house, an inn and a gate that is barred from inside. In them are a chest, a barrel, a lever, a bed, a well and a bag on the floor.
+A street with a shop, a house, an inn and a gate that opens from inside only. In them are a chest, a barrel, a lever, a bed, a well and a bag on the floor.
 
 - **One key, every thing.** Each of them is used by key, by controller, by a typed word and by a townsperson, and the same happens.
 - **Words and deed agree,** for every thing in every state: open, shut, locked, barred, empty, too far, someone else's. A door that only a lever can move says so. In Dagger it still says "Open" and then refuses.
@@ -166,7 +180,7 @@ What you are pointing at is worked out at every step, so only things nearby are 
 - **How well somebody notices.** That gets a page of its own.
 - **What a lever sets off,** one step after another. It stands on this, but the chain is a design of its own.
 - **Prices, buying and selling.** Trade uses whose it is and changes it.
-- **Carrying and throwing things, and building.** A thing you build can be made of these parts.
+- **Carrying and throwing things, building, and fixing something to the ground,** such as a guideline. A thing you build can be made of these parts.
 - **Riding, and boats under way.** Getting on is a use. What comes after isn't.
 - **A whole place changed by a quest,** such as a burnt village in place of a whole one, with what lay there. That belongs to places and quests.
 
