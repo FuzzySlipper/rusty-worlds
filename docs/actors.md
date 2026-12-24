@@ -67,7 +67,7 @@ It is decided for each actor, not for a whole place, because a neighbouring town
 4. **One position: where the body really is,** including which way it is turned, in the place's own coordinates. Those stay put when the scene's origin moves. The floor beneath is worked out only for finding a way, because some of Wandering's creatures live on ceilings.
 5. **Pictures and sounds follow the actor.** How it is drawn never decides how it fights. A drawn body may lend its shape so that blows land where they look like they land.
 6. **A jump in time is told to everyone here,** awake or asleep: how long it was, and what time it is now. Parts catch up with nobody there to be hurt by it, and the mind may say where the actor would be by now. A shopkeeper woken at ten at night is at home. Each game says what runs on: Dagger pauses a poison on someone you leave behind, and that stays so.
-7. **Ties are let go.** Whatever is bound to an actor is told when it falls asleep, dies or leaves. A held player is freed and a stolen light comes back.
+7. **Ties are told.** Whatever is bound to an actor is told when it falls asleep, dies or leaves, and the game says whether it ends. A held player is freed and a stolen light comes back, but a mage's spell on you keeps running when you walk away.
 
 ## The player
 
