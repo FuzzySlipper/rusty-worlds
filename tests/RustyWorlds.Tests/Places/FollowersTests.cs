@@ -2,6 +2,7 @@ using System.Numerics;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Places;
+using RustyWorlds.Playing;
 using RustyWorlds.Tests.Actors;
 
 namespace RustyWorlds.Tests.Places;
@@ -213,6 +214,37 @@ public sealed class FollowersTests
             }
             Assert.Equal(0, game.Game.Game.Strikes.Shots.Length);
             return (-1, game.Game.Game.LifeOf(mark) + 5, half);
+        }
+    }
+
+    /// <summary>
+    /// The ground on the other side of the door may stay loaded, and then its people go on with what they do. In the scene they may
+    /// even stand where the player does. But they are behind a wall, and nobody sees them until the player is back.
+    /// </summary>
+    [Fact]
+    public void Whoever_is_on_the_ground_you_left_is_not_among_what_you_see()
+    {
+        using TripGame game = Play();
+        ActorId slow = Put(game, "guard", 1.5f), child = Put(game, "child", -1);
+        game.Behind = (who, _) => who == slow ? .5 : null;
+        using Stretch stays = game.Load(House);
+        stays.Ready = true;
+        RosterThings others = new(game.Game.Game.Ledger, game.Roster, game.Player, new(.6f, .4f), (who, _) => new Thing(who.ToString(), ThingKind.Someone, default, default));
+        Assert.Equal([slow, child], Seen());
+        Go(game);
+        Assert.Equal((Presence.Awake, Presence.Awake), (game.Roster.PresenceOf(slow), game.Roster.PresenceOf(child)));
+        Assert.Empty(Seen());
+        Pass(game, 1);
+        Assert.Equal([slow], Seen());
+        game.Crossings.Ask(new Trip("go-up", House) { Through = Cellar, HoldsWorld = true });
+        game.Update();
+        Assert.Contains(child, Seen());
+
+        List<ActorId> Seen()
+        {
+            List<Thing> things = [];
+            others.About(things);
+            return [.. new[] { slow, child }.Where(who => things.Exists(thing => thing.Id == who.ToString()))];
         }
     }
 }

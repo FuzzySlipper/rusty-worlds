@@ -2,9 +2,11 @@ using System.Numerics;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Handling;
 using RustyWorlds.Places;
 using RustyWorlds.Tests.Actors;
 using RustyWorlds.Tests.Walking;
+using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Places.StandIns;
 
@@ -229,6 +231,60 @@ public sealed class WanderingPlacesFitTests
 
         bool Shown(string ground) => atlas.Together(ground, game.PlaceOf(player));
     });
+
+    /// <summary>
+    /// The door of an older ruin, three hundred kilometres out. A wolf comes in after you and a deer doesn't. You come out where the
+    /// ruin's entrance is, right to a millimetre, though nobody wrote down where that was. And a door that has fallen shut meanwhile
+    /// lets nobody out, also after a saved game.
+    /// </summary>
+    [Fact]
+    public void A_ruins_door_leads_in_and_out_again_and_a_wolf_comes_after_you()
+    {
+        Spot outside = new(Land, Far + new Vector3(500, 0, 0), 2.3f), inside = new(Ruin, new(12.3f, 0, 7.1f), -1.1f), before = outside with { Feet = outside.Feet + Facing.Forward(outside.Yaw) };
+        (LedgerState<Kept, string> Ledger, double Now, IReadOnlyList<ThingState> Things) saved = default;
+        ActorId wolf = default;
+        Bed.Run([], bed =>
+        {
+            using TripGame game = Hunted(bed, null, 0);
+            Doorway door = new(game, outside, inside);
+            Errand.Begin(bed, game, game.Innermost(before));
+            wolf = game.Game.Put("guard", game.Innermost(before with { Feet = before.Feet + new Vector3(2, 0, 0) }));
+            ActorId deer = game.Game.Put("child", game.Innermost(before with { Feet = before.Feet + new Vector3(0, 0, 2) }));
+            Assert.Null(door.Go(goesIn: true));
+            game.Update(5);
+            Errand.Build(bed, game, 10, inside, floor: 0);
+            game.Update();
+            door.Before(isIn: true);
+            game.Update((int)(2 / ParishGame.Seconds));
+            Assert.Equal((Ruin, Presence.Awake, Presence.Away), (game.Game.PlaceOf(wolf), game.Roster.PresenceOf(wolf), game.Roster.PresenceOf(deer)));
+            door.Lock.Turn(true);
+            saved = (game.Game.Game.Ledger.Read(), game.Roster.Now, door.Things.Read());
+        });
+        Bed.Run([], bed =>
+        {
+            using TripGame game = Hunted(bed, saved.Ledger, saved.Now);
+            Doorway door = new(game, outside, inside, saved.Things);
+            Errand errand = new(game);
+            errand.Update();
+            Errand.Build(bed, game, 10, inside, floor: 0);
+            errand.Update(2);
+            Assert.Equal("It is locked.", door.Go(goesIn: false));
+            Assert.Equal((Ruin, false, 1), (game.Game.PlaceOf(game.Player), game.Crossings.HoldsWorld, game.Makings.Count));
+            door.Lock.Turn(false);
+            Assert.Null(door.Go(goesIn: false));
+            errand.Update();
+            Errand.Build(bed, game, 11, game.Innermost(outside), floor: 0);
+            errand.Update();
+            door.Before(isIn: false);
+        });
+
+        TripGame Hunted(Bed bed, LedgerState<Kept, string>? ledger, double now)
+        {
+            TripGame game = Errand.On(bed, atlas, ledger, now);
+            game.Behind = (who, far) => game.Game.Game.Ledger.OriginOf(who).Name.StartsWith("guard", StringComparison.Ordinal) && far < 8 ? far / 3 : null;
+            return game;
+        }
+    }
 
     /// <summary>The ground between the tower's storeys and beside the town is the land's, a square at a time.</summary>
     [Fact]

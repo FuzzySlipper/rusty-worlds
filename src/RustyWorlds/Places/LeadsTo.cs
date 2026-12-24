@@ -45,7 +45,8 @@ public sealed class LeadsTo(Crossings crossings, Use use, Spot here, Spot there)
     public string? Do(in Asking asking, Verb verb)
     {
         float ahead = (asking.By.TryGet(out Body? body) ? body.Size.Radius : 0) + Clear;
-        return crossings.Ask(new Trip(use.Verb.Name, there with { Feet = there.Feet + Facing.Forward(there.Yaw) * ahead })
+        Spot foot = crossings.Innermost(there);
+        return crossings.Ask(new Trip(use.Verb.Name, foot with { Feet = foot.Feet + Facing.Forward(foot.Yaw) * ahead })
         {
             Through = here, HoldsWorld = true, Then = Then,
         });

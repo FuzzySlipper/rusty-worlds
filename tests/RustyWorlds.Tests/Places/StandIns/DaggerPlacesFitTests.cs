@@ -3,6 +3,7 @@ using RustyWorlds.Actors;
 using RustyWorlds.Places;
 using RustyWorlds.Tests.Actors;
 using RustyWorlds.Tests.Walking;
+using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Places.StandIns;
 
@@ -189,6 +190,67 @@ public sealed class DaggerPlacesFitTests
             Assert.Single(game.Makings);
             Assert.Equal(["the origin moves", $"{game.Player} enters {Land}", $"{game.Player} enters {to}", "the old ground goes", $"{why}: Arrived"], game.Told.Where(line => !line.Contains(',')));
         });
+    }
+
+    /// <summary>
+    /// #9910, and guards after a thief: the one at your heels comes into the tavern a moment later, and the one down the street and
+    /// the child beside you don't. You save in there. Today the game remembers how you went in and turns that round, and here nothing
+    /// is remembered: you come out with your back to the door, and the guard after you.
+    /// </summary>
+    [Fact]
+    public void Guards_come_after_a_thief_into_the_tavern_and_out_again()
+    {
+        Spot street = new(Town, new(300.4f, 0, 200.7f), .6f), room = new(Tavern, new(5.2f, 0, 3.9f), MathF.PI / 2);
+        (LedgerState<Kept, string> Ledger, double Now) saved = default;
+        ActorId near = default;
+        Bed.Run([], bed =>
+        {
+            using TripGame game = Thieving(bed, null, 0);
+            Doorway tavern = new(game, street, room);
+            Errand.Begin(bed, game, Beside(street, .7f, 0));
+            near = game.Game.Put("guard", Beside(street, 2, 1));
+            ActorId far = game.Game.Put("guard", Beside(street, 14, 2)), child = game.Game.Put("child", Beside(street, 1.5f, -1));
+            Assert.Null(tavern.Go(goesIn: true));
+            game.Update(5);
+            Errand.Build(bed, game, 10, room, floor: 0);
+            game.Update();
+            tavern.Before(isIn: true);
+            Assert.All([near, far, child], who => Assert.Equal((Presence.Away, Town), (game.Roster.PresenceOf(who), game.Game.PlaceOf(who))));
+            game.Update((int)(2 / ParishGame.Seconds));
+            Assert.Equal((Presence.Awake, Tavern), (game.Roster.PresenceOf(near), game.Game.PlaceOf(near)));
+            Assert.InRange(Vector3.Distance(game.Roster.Where(near)!.Value.Feet, game.Roster.Where(game.Player)!.Value.Feet), .6f, 1.5f);
+            Assert.All([far, child], who => Assert.Equal((Presence.Away, Town), (game.Roster.PresenceOf(who), game.Game.PlaceOf(who))));
+            saved = (game.Game.Game.Ledger.Read(), game.Roster.Now);
+        });
+        Bed.Run([], bed =>
+        {
+            using TripGame game = Thieving(bed, saved.Ledger, saved.Now);
+            Doorway tavern = new(game, street, room);
+            Errand errand = new(game);
+            errand.Update();
+            Errand.Build(bed, game, 10, room, floor: 0);
+            errand.Update(2);
+            game.Roster.Belong(Tavern, []);
+            errand.Update(2);
+            Assert.Equal((Presence.Awake, Presence.Awake), (game.Roster.PresenceOf(game.Player), game.Roster.PresenceOf(near)));
+            Assert.Null(tavern.Go(goesIn: false));
+            errand.Update();
+            Errand.Build(bed, game, 11, street, floor: 0);
+            errand.Update();
+            tavern.Before(isIn: false);
+            errand.Update((int)(2 / ParishGame.Seconds));
+            Assert.Equal((Presence.Awake, Town), (game.Roster.PresenceOf(near), game.Game.PlaceOf(near)));
+        });
+
+        TripGame Thieving(Bed bed, LedgerState<Kept, string>? ledger, double now)
+        {
+            TripGame game = Errand.On(bed, atlas, ledger, now);
+            game.Behind = (who, far) => game.Game.Game.Ledger.OriginOf(who).Name.StartsWith("guard", StringComparison.Ordinal) && far < 8 ? far / 3 : null;
+            return game;
+        }
+
+        // In front of a door by so many metres, and so many to one side.
+        static Spot Beside(Spot door, float ahead, float aside) => door with { Feet = door.Feet + Facing.Forward(door.Yaw) * ahead + Facing.Forward(door.Yaw - MathF.PI / 2) * aside };
     }
 
     /// <summary>
