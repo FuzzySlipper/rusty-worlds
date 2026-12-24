@@ -72,10 +72,10 @@ internal sealed class PlayerBody : IDisposable
     internal bool Pressed(KeyboardControl key) => input.Physical.Pressed(key);
 
     /// <summary>One admitted step of the body.</summary>
-    internal void Step(FpsInputFrame frame, float seconds)
+    internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default)
     {
         CharacterStepReceipt moved = engine.Spatial.ProposeCharacterStep(new CharacterStepRequest(session, Position, motion, default,
-            ReadOnlyMemory<CharacterObstacle>.Empty, ReadOnlyMemory<CharacterMeshInstance>.Empty, walking,
+            obstacles, ReadOnlyMemory<CharacterMeshInstance>.Empty, walking,
             new CharacterControllerCommand(frame.Movement, look.YawRadians, jumpPending, frame.JumpHeld, false,
                 Vector3.Zero, Vector3.Zero, seconds, ++commandSequence)));
         jumpPending = false;

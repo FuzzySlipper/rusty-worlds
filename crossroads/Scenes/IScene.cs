@@ -17,6 +17,9 @@ internal interface IScene : IDisposable
     Vector3 PlayerFeet { get; }
     float PlayerYawDegrees { get; }
 
+    /// <summary>What the player's body meets that isn't among the session's still boxes, such as a shut door.</summary>
+    ReadOnlyMemory<CharacterObstacle> Obstacles => default;
+
     /// <summary>One admitted step of everything in the scene but the player.</summary>
     void Step(float seconds, Vector3 playerFeet);
 

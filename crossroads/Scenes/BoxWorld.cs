@@ -19,14 +19,15 @@ internal sealed class BoxWorld : IDisposable
     private readonly Stack<IDisposable> owned = [];
     private readonly Dictionary<Color, Appearance> colors = [];
     private readonly List<AppearanceFact> drawn = [];
+    private readonly StaticMeshInstance[] solid;
+    private readonly MeshResource? shape;
     private readonly int still;
 
     internal BoxWorld(IEngineContext engine, ReadOnlySpan<Box> boxes, Vector3 lamp)
     {
         this.engine = engine;
         Session = Own(engine.Spatial.CreateSession(new SpatialSessionConfig(1, 16, VoxelSurfaceMode.GreedyCubes)));
-        MeshResource? shape = null;
-        StaticMeshInstance[] solid = new StaticMeshInstance[boxes.Length];
+        solid = new StaticMeshInstance[boxes.Length];
         for (int i = 0; i < boxes.Length; i++)
         {
             Box box = boxes[i];
@@ -37,10 +38,7 @@ internal sealed class BoxWorld : IDisposable
             solid[i] = new StaticMeshInstance(id, CubeAsset, pose);
         }
         still = drawn.Count;
-        if (shape is not null)
-            engine.Spatial.ReplaceCollision(new CollisionReplaceRequest(Session,
-                new[] { new StaticMeshAsset(CubeAsset, new MeshResourceReference(shape), 0, 0, 0, 0) },
-                ReadOnlyMemory<Vector3>.Empty, ReadOnlyMemory<Triangle>.Empty, solid));
+        Collide();
         Own(engine.Graphics.CreateLight(new LightRequest(LampId, false, 0, new LightDescriptor(LightKind.Point,
             new Vector3(1, .84f, .62f), 14, true, lamp, Vector3.Zero, true, 14, 2, 0, 0, LightShadowIntent.Disabled))));
         Own(engine.Graphics.CreateLight(new LightRequest(SkyId, false, 0,
@@ -48,6 +46,20 @@ internal sealed class BoxWorld : IDisposable
     }
 
     internal SpatialSession Session { get; }
+
+    /// <summary>
+    /// Moves every still box this far, as when the world's origin moves the other way. The scene moves the rest. The lamp
+    /// stays, so it is for a test, not for the eye.
+    /// </summary>
+    internal void MoveOrigin(Vector3 by)
+    {
+        for (int i = 0; i < still; i++)
+        {
+            Transform pose = solid[i].Transform with { Translation = solid[i].Transform.Translation + by };
+            (solid[i], drawn[i]) = (solid[i] with { Transform = pose }, drawn[i] with { Transform = pose });
+        }
+        Collide();
+    }
 
     /// <summary>Draws a box that isn't solid this time only. Its turn about the up axis is in radians.</summary>
     internal void Draw(ulong id, Box box, float yaw = 0)
@@ -67,6 +79,15 @@ internal sealed class BoxWorld : IDisposable
     {
         engine.Graphics.PublishSnapshot([]);
         while (owned.TryPop(out IDisposable? resource)) resource.Dispose();
+    }
+
+    /// <summary>Makes the still boxes what the session's bodies collide with.</summary>
+    private void Collide()
+    {
+        if (shape is null) return;
+        engine.Spatial.ReplaceCollision(new CollisionReplaceRequest(Session,
+            new[] { new StaticMeshAsset(CubeAsset, new MeshResourceReference(shape), 0, 0, 0, 0) },
+            ReadOnlyMemory<Vector3>.Empty, ReadOnlyMemory<Triangle>.Empty, solid));
     }
 
     private T Own<T>(T resource) where T : IDisposable

@@ -1,4 +1,5 @@
 using Crossroads.Containers;
+using Crossroads.Walking;
 using Rusty.Engine;
 
 namespace Crossroads.Scenes;
@@ -10,6 +11,8 @@ internal static class SceneList
     [
         ("room", engine => new RoomScene(engine)),
         ("containers", engine => new ContainersScene(engine)),
+        ("walking", engine => new WalkingScene(engine, pushed: false)),
+        ("walking-pushed", engine => new WalkingScene(engine, pushed: true)),
     ];
 
     internal static bool Has(string name) => Array.Exists(All, scene => scene.Name == name);

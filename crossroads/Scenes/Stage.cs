@@ -35,7 +35,7 @@ internal sealed class Stage : IDisposable
     /// <summary>One admitted step: the player's body, then the rest of the scene.</summary>
     internal void Step(Rusty.Engine.Input.FpsInputFrame frame, float seconds)
     {
-        Player.Step(frame, seconds);
+        Player.Step(frame, seconds, Scene.Obstacles);
         Scene.Step(seconds, Player.Feet);
     }
 

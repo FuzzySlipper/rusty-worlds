@@ -1,0 +1,184 @@
+using System.Collections;
+using System.Numerics;
+using System.Text.Json.Nodes;
+using Crossroads.Scenes;
+using Rusty.Engine;
+using RustyWorlds.Walking;
+
+namespace Crossroads.Walking;
+
+/// <summary>
+/// A pack in its den that comes for the player as soon as it can get through. E opens and shuts the den's door, F floods
+/// the corridor and drains it. The same scene runs with the pack put where walking says and pushed there as bodies.
+/// </summary>
+internal sealed class WalkingScene : IScene
+{
+    private const ulong Grid = 1, Player = 1;
+    private const float Pace = 3, Reach = 1.5f, StrikeSeconds = 1;
+    private static readonly BodySize OnFoot = new(.3f, 1.7f), Winged = new(.25f, .7f), PlayerBody = new(.3f, 1.8f);
+    private static readonly ulong[] Grids = [Grid];
+    private static readonly Color Leaf = new(.45f, .28f, .14f, 1), Water = new(.16f, .34f, .48f, 1),
+        Coming = new(.50f, .20f, .18f, 1), Waiting = new(.62f, .50f, .22f, 1), Striking = new(.85f, .25f, .15f, 1), Wings = new(.30f, .30f, .42f, 1);
+
+    private readonly BoxWorld world;
+    private readonly DenDoor door = new();
+    private readonly Flood flood = new();
+    private readonly DenwardOut wayOut = new();
+    private readonly WalkGrid grid;
+    private readonly Creature[] pack;
+    private readonly Wayfinder ways;
+    private readonly Pursuit pursuit;
+    private readonly IMover mover;
+    private readonly CharacterObstacle[] leaf = new CharacterObstacle[1];
+    private Vector3 origin;
+    private ulong step;
+
+    internal WalkingScene(IEngineContext engine, bool pushed)
+    {
+        world = new BoxWorld(engine, Hall.Boxes, new Vector3(0, 2.8f, 7));
+        pack =
+        [
+            .. Enumerable.Range(0, 5).Select(i => new Creature(10 + (ulong)i, new(i % 3 * 1.2f - 1.2f, 0, -8 - i / 3 * 1.2f), OnFoot)),
+            new Creature(20, new(2.5f, 0, -8), Winged, flies: 1.2f),
+        ];
+        mover = pushed ? new Pushing(engine, Session, Pace) : new Placing();
+        ShutDoors shut = new(door);
+        CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
+        grid = new WalkGrid(engine.Spatial, Session, engine.Spatial.DefaultCollisionNavigationConfig() with
+        {
+            GridId = Grid,
+            CellSize = .25,
+            Character = standard with { Shape = standard.Shape with { StandingHeight = OnFoot.Height, Radius = OnFoot.Radius } },
+        }, shut, flood);
+        Rebuild();
+        ways = new Wayfinder(new WalkGround(engine.Spatial, Session, shut), new WalkRules
+        {
+            KeepApart = new BodiesApart(new Bodies(pack), new()),
+            Footing = new Footing([grid], new(6, 1), within: 2, againAfter: 600),
+            WayOut = wayOut,
+            Backoff = new(8, 64),
+        });
+        pursuit = new Pursuit(ways, new MeleeCircle(new(Slots: 4, Gap: .1f, WaitMargin: .5f, Approach: 2, KeepPace: .75f, PatienceSeconds: 4),
+            (target, place, radius) => ways.Reaches(target.Feet, place, new(radius, OnFoot.Height), Grids)));
+    }
+
+    public SpatialSession Session => world.Session;
+    public Vector3 PlayerFeet => new(0, 0, 9);
+    public float PlayerYawDegrees => 0;
+    public string Notice => $"E: {(door.Shut ? "open" : "shut")} the door. F: {(flood.Risen ? "drain" : "flood")} the corridor. Struck {Strikes} times.";
+
+    internal IReadOnlyList<Creature> Pack => pack;
+    internal int Strikes { get; private set; }
+    internal bool DoorShut => door.Shut;
+
+    /// <summary>What a body that is pushed meets beside the walls: the door while it is shut.</summary>
+    public ReadOnlyMemory<CharacterObstacle> Obstacles
+    {
+        get
+        {
+            if (!door.Shut) return default;
+            leaf[0] = new CharacterObstacle(door.Leaf.Key, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One), door.Leaf.Min, door.Leaf.Max, true, Vector3.Zero, Vector3.Zero);
+            return leaf;
+        }
+    }
+
+    public void Step(float seconds, Vector3 playerFeet)
+    {
+        step++;
+        grid.Update();
+        foreach (Creature creature in pack)
+        {
+            // The pack always knows where the player is, and strikes along a clear line from chest to chest.
+            float across = Vector2.Distance(new(creature.Feet.X, creature.Feet.Z), new(playerFeet.X, playerFeet.Z));
+            bool clear = !ways.Ground.Blocked(creature.Feet + Vector3.UnitY * creature.Body.Height / 2, playerFeet + Vector3.UnitY * PlayerBody.Height / 2);
+            PursuitStep next = pursuit.Step(creature.Walker, ref creature.Memory,
+                new Quarry(Player, playerFeet, PlayerBody.Radius, Noticed: true, InSight: clear, across),
+                new PursuitOrder(PursuitMove.Chase, Reach) { TakesTurn = true },
+                new Gait(Pace * seconds, seconds, Grids, 4096, step) { Height = creature.Flies });
+            creature.Walking = next.Walk.Kind;
+            creature.UntilStrike = MathF.Max(0, creature.UntilStrike - seconds);
+            if (next.StrikeDue && creature.UntilStrike == 0)
+            {
+                Strikes++;
+                creature.UntilStrike = StrikeSeconds;
+            }
+            mover.Move(creature, next.Walk, seconds, Obstacles);
+        }
+    }
+
+    /// <summary>E works the door, unless someone stands in the doorway.</summary>
+    public void Take()
+    {
+        if (door.Shut || !Array.Exists(pack, InDoorway)) door.Shut = !door.Shut;
+    }
+
+    /// <summary>F floods the corridor, or drains it.</summary>
+    public void Stow() => flood.Risen = !flood.Risen;
+
+    /// <summary>Derives the grid again from the walls as they stand, whatever the door and the flood are doing.</summary>
+    internal void Rebuild() => grid.Derive(origin + new Vector3(-Hall.HalfWidth, -1, -Hall.HalfLength), origin + new Vector3(Hall.HalfWidth, 3, Hall.HalfLength));
+
+    /// <summary>Moves the world's origin: everything lies this much further on in the session, and nothing has moved.</summary>
+    internal void MoveOrigin(Vector3 by)
+    {
+        origin += by;
+        world.MoveOrigin(by);
+        door.MoveOrigin(by);
+        flood.MoveOrigin(by);
+        mover.MoveOrigin(by);
+        wayOut.Den += by;
+        foreach (Creature creature in pack)
+        {
+            creature.Feet += by;
+            creature.Memory = creature.Memory.MoveOrigin(by);
+        }
+        ways.ForgetPlaces();
+        grid.Invalidate();
+        Rebuild();
+    }
+
+    public void Publish()
+    {
+        Vector3 size = door.Leaf.Max - door.Leaf.Min, middle = (door.Leaf.Min + door.Leaf.Max) / 2;
+        // Open, it stands swung against the den's wall.
+        world.Draw(1, door.Shut ? new Box(middle, size, Leaf) : new Box(middle + new Vector3(-size.X, 0, -size.X / 2), size, Leaf), door.Shut ? 0 : MathF.PI / 2);
+        if (flood.Risen) world.Draw(2, new Box((flood.Min + flood.Max) / 2 - Vector3.UnitY * .2f, flood.Max - flood.Min - Vector3.UnitY * .4f, Water));
+        foreach (Creature creature in pack)
+        {
+            Color color = creature.UntilStrike > StrikeSeconds * .8f ? Striking : creature.Flies is not null ? Wings : creature.Memory.State == PursuitState.Wait ? Waiting : Coming;
+            Vector3 body = new(creature.Body.Radius * 1.6f, creature.Body.Height, creature.Body.Radius * 1.6f);
+            world.Draw(10 + creature.Id, new Box(creature.Feet + Vector3.UnitY * body.Y / 2, body, color), creature.Yaw);
+        }
+        world.Publish();
+    }
+
+    public JsonObject Observe() => new()
+    {
+        ["door"] = door.Shut ? "shut" : "open",
+        ["flooded"] = flood.Risen,
+        ["strikes"] = Strikes,
+        ["pack"] = new JsonArray([.. pack.Select(creature => new JsonObject
+        {
+            ["id"] = creature.Id,
+            ["state"] = creature.Memory.State.ToString(),
+            ["feet"] = new JsonArray(creature.Feet.X - origin.X, creature.Feet.Y - origin.Y, creature.Feet.Z - origin.Z),
+        })]),
+    };
+
+    public void Dispose() => world.Dispose();
+
+    private bool InDoorway(Creature creature)
+    {
+        float reach = creature.Body.Radius;
+        return creature.Feet.X > door.Leaf.Min.X - reach && creature.Feet.X < door.Leaf.Max.X + reach && creature.Feet.Z > door.Leaf.Min.Z - reach && creature.Feet.Z < door.Leaf.Max.Z + reach;
+    }
+
+    /// <summary>The pack as walkers, as they stand when asked.</summary>
+    private sealed class Bodies(Creature[] pack) : IReadOnlyList<Walker>
+    {
+        public Walker this[int index] => pack[index].Walker;
+        public int Count => pack.Length;
+        public IEnumerator<Walker> GetEnumerator() => pack.Select(creature => creature.Walker).GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+}
