@@ -1,0 +1,70 @@
+name: release
+
+# Publishes RustyWorlds 0.1.N-dev from main, where N is this workflow's own run number: GitHub counts it up and never
+# gives one out twice, so a failed or bad release uses its number up. Start it from the Actions page or with
+#   gh workflow run release.yml
+# Renaming this file would start the count again at 1; the check against existing tags would then refuse to publish.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: 0.1.${{ github.run_number }}-dev
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Only a new run on main may publish
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Releases are made from main, not $GITHUB_REF."; exit 1; }
+          [ "$GITHUB_RUN_ATTEMPT" = 1 ] || { echo "::error::A number is used once, even when its release failed. Start a new run instead of running this one again."; exit 1; }
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: The number is above every earlier one
+        run: |
+          last=$(git ls-remote --tags origin 'v0.1.*-dev' | sed -nE 's|.*refs/tags/v0\.1\.([0-9]+)-dev$|\1|p' | sort -n | tail -n 1)
+          [ "$GITHUB_RUN_NUMBER" -gt "${last:-0}" ] || { echo "::error::v0.1.$last-dev exists already, so $VERSION can't be next."; exit 1; }
+
+      - name: Get rusty and the pinned Engine
+        run: |
+          engine=$(sed -nE 's|.*<RustyEnginePackageVersion>(.*)</RustyEnginePackageVersion>.*|\1|p' Directory.Build.props)
+          curl -fsSL https://raw.githubusercontent.com/FuzzySlipper/rusty-engine/main/scripts/install-rusty.sh | bash -s -- --version "$engine"
+          echo "ENGINE=$engine" >> "$GITHUB_ENV"
+
+      - name: Pack
+        run: |
+          dotnet pack src/package/RustyWorlds.Package.csproj --nologo -c Release -p:Version="$VERSION" -p:WorldsRelease=true -o release
+          cd release
+          sha256sum "RustyWorlds.$VERSION.nupkg" | tee "RustyWorlds.$VERSION.nupkg.sha256"
+          echo "$ENGINE" > engine-version.txt
+          echo "SHA256=$(cut -d' ' -f1 "RustyWorlds.$VERSION.nupkg.sha256")" >> "$GITHUB_ENV"
+
+      - name: Publish
+        run: |
+          cat > notes.md <<NOTES
+          Built for Rusty Engine \`$ENGINE\`, from $GITHUB_SHA.
+
+          To use it, put these in the game's \`Directory.Build.props\`. They move together:
+
+          \`\`\`xml
+          <RustyEnginePackageVersion>$ENGINE</RustyEnginePackageVersion>
+          <WorldsVersion>$VERSION</WorldsVersion>
+          <WorldsSha256>$SHA256</WorldsSha256>
+          \`\`\`
+          NOTES
+          gh release create "v$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "RustyWorlds $VERSION" --notes-file notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
