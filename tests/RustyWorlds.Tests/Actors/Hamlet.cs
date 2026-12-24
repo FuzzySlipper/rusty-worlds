@@ -53,6 +53,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal Func<ActorId, bool> Safe { get; set; } = _ => false;
     internal Func<Spot, bool> HasRoom { get; set; } = _ => true;
     internal Action<ActorId>? OnHurt { get; set; }
+    internal Action<ActorId>? OnCame { get; set; }
     internal Action<ActorId>? OnDeath { get; set; }
     internal Action<ActorId, Lapse>? OnCatchUp { get; set; }
 
@@ -113,7 +114,10 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
         return kept == new Kept() ? null : kept;
     }
 
-    public Ground GroundAt(in Spot spot) => Near(spot) ? Grounds.GetValueOrDefault(spot.Place, Ground.Ready) : Ground.Elsewhere;
+    /// <summary>The ground at each spot, for a place that isn't all there.</summary>
+    internal Func<Spot, Ground>? Half { get; init; }
+
+    public Ground GroundAt(in Spot spot) => Half is not null ? Half(spot) : Near(spot) ? Grounds.GetValueOrDefault(spot.Place, Ground.Ready) : Ground.Elsewhere;
     public Vector3 SceneOffset(string place) => Offset;
     public bool Together(string place, string other) => place == other || Alone != place && Alone != other;
     public Spot? Room(ActorId who, in Spot near, BodySize body) => HasRoom(near) ? near : null;
@@ -125,7 +129,12 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
         else Harm.Heal(who, lapse.Elapsed / 60, "rest");
     }
 
-    public void Came(ActorId who, Actor actor) => Told.Add($"{who} came");
+    public void Came(ActorId who, Actor actor)
+    {
+        Told.Add($"{who} came");
+        OnCame?.Invoke(who);
+    }
+
     public void NoRoom(ActorId who) => Told.Add($"{who} had no room");
     public void Removed(ActorId who, string reason) => Told.Add($"{who} removed: {reason}");
     public void Going(ActorId who, Actor actor, Parting parting) => Told.Add($"{who} going: {parting}, life {actor.Get<StatsComponent>().GetTrack(Life).Current}");
