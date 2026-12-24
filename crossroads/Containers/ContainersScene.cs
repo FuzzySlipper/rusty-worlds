@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Containers;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
@@ -47,7 +48,7 @@ internal sealed class ContainersScene : IScene
     {
         world = new BoxWorld(engine, Boxes, new Vector3(0, 3, 0));
         player = PlayerFeet;
-        Ground = new WalkGround(engine.Spatial, Session);
+        Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         Show();
     }
 

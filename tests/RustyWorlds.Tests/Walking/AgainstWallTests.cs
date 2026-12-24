@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Walking;
@@ -67,13 +68,13 @@ public sealed class AgainstWallTests
     /// <summary>Four seconds after someone who stands still: how often it struck, and what the Engine says of where they stand.</summary>
     private static (int Struck, NavigationPathOutcome Goal) Chase(Bed bed, WalkGrid grid, Figure figure, Vector3 target, bool pushed)
     {
-        WalkGround ground = new(bed.Engine.Spatial, bed.Session);
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
         Pursuit pursuit = new(new Wayfinder(ground, new WalkRules { Footing = new Footing(ground, [grid], new(6, 1), within: 0, againAfter: 0), Backoff = new(8, 64) }));
         PursuitMemory memory = default;
         int struck = 0;
         for (ulong step = 1; step <= 240; step++)
         {
-            bool inSight = !ground.Blocked(figure.Feet + Vector3.UnitY, target + Vector3.UnitY);
+            bool inSight = !ground.Barriers.Stops(Reaching.Look, figure.Feet + Vector3.UnitY, target + Vector3.UnitY);
             PursuitStep next = pursuit.Step(figure.Walker, ref memory, new Quarry(100, target, .3f, Noticed: true, inSight, Figures.Planar(figure.Feet - target)),
                 new PursuitOrder(PursuitMove.Chase, Reach), new Gait(Stride, Seconds, [1], 4096, step));
             if (next.StrikeDue) struck++;

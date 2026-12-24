@@ -1,28 +1,34 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Between;
 
 namespace RustyWorlds.Walking;
 
 /// <summary>
-/// The questions walking asks about the ground: what a grid lets a walker do, what stands between two points, and
+/// The questions walking asks about the ground: what a grid lets a walker do, whether a wall parts two floors, and
 /// where the floor is. The rules a game can replace are given it, so theirs ask the same way.
 /// </summary>
-/// <param name="spatial">The Engine's spatial service.</param>
-/// <param name="session">The session walked in. Every point is in its coordinates.</param>
-/// <param name="doors">The doors that block a clear line while shut; none, only the scene's collision does.</param>
-public sealed class WalkGround(ISpatialService spatial, SpatialSession session, ShutDoors? doors = null)
+/// <param name="barriers">What stands in the way of a body. Its session is the one walked in, and every point is in its coordinates.</param>
+public sealed class WalkGround(Barriers barriers)
 {
     /// <summary>How far from a body's foot and top it is felt for walls, in metres: at its shins and its chest.</summary>
     private const float ProbeInset = .3f;
 
     private static readonly SpatialQueryFilter Anything = new(uint.MaxValue, uint.MaxValue);
 
+    private readonly ISpatialService spatial = barriers.Spatial;
+    private readonly SpatialSession session = barriers.Session;
+    private readonly ShutDoors? doors = barriers.Doors;
+
     // The session's grids as last read, and the step that was for: everyone in a step shares one reading.
     private ReadOnlyMemory<NavigationGridInfo> published;
     private ulong? publishedAt;
 
+    /// <summary>What stands between two points here, for a body and for everything else.</summary>
+    public Barriers Barriers => barriers;
+
     /// <summary>Changes when a door does.</summary>
-    public ulong Revision => doors?.Revision ?? 0;
+    public ulong Revision => barriers.Revision;
 
     /// <summary>One step of the Engine's route over a grid, without the cells of it. It allocates nothing.</summary>
     public NavigationWaypointReadout Ask(ulong grid, Vector3 from, Vector3 to, float stride, uint visited) =>
@@ -45,35 +51,8 @@ public sealed class WalkGround(ISpatialService spatial, SpatialSession session, 
     public bool Walled(BodySize body, Vector3 first, Vector3 second)
     {
         float foot = MathF.Max(first.Y, second.Y), low = MathF.Min(ProbeInset, body.Height / 2f), high = MathF.Max(low, body.Height - ProbeInset);
-        return Blocked(first with { Y = foot + low }, second with { Y = foot + low })
-            || high > low && Blocked(first with { Y = foot + high }, second with { Y = foot + high });
-    }
-
-    /// <summary>Whether the scene or a shut door stands on the line between two points.</summary>
-    public bool Blocked(Vector3 first, Vector3 second)
-    {
-        Vector3 way = second - first;
-        float length = way.Length();
-        return length > .0001f && Cast(first, way / length, length, doors?.Colliders ?? default).Present;
-    }
-
-    /// <summary>How far from one point toward another nothing of the scene and no shut door stands, in metres: all the way when nothing does.</summary>
-    public float Clear(Vector3 first, Vector3 second) => Clear(first, second, out _);
-
-    /// <param name="first">Where to look from.</param>
-    /// <param name="second">How far to look.</param>
-    /// <param name="facing">Which way whatever stands there faces. Zero when nothing does.</param>
-    /// <inheritdoc cref="Clear(Vector3, Vector3)"/>
-    public float Clear(Vector3 first, Vector3 second, out Vector3 facing)
-    {
-        Vector3 way = second - first;
-        float length = way.Length();
-        facing = default;
-        if (length <= .0001f) return length;
-        SpatialHit hit = Cast(first, way / length, length, doors?.Colliders ?? default);
-        if (!hit.Present) return length;
-        facing = hit.StartSolid ? default : hit.Normal;
-        return hit.StartSolid ? 0 : (float)hit.Distance;
+        return barriers.Stops(Reaching.Body, first with { Y = foot + low }, second with { Y = foot + low })
+            || high > low && barriers.Stops(Reaching.Body, first with { Y = foot + high }, second with { Y = foot + high });
     }
 
     /// <summary>
@@ -106,7 +85,7 @@ public sealed class WalkGround(ISpatialService spatial, SpatialSession session, 
     /// <summary>The height of the scene's floor under a point, looked for from <paramref name="above"/> over it to <paramref name="below"/> under it.</summary>
     public float? FloorUnder(Vector3 point, float above, float below)
     {
-        SpatialHit floor = Cast(point + Vector3.UnitY * above, -Vector3.UnitY, above + below, default);
+        SpatialHit floor = Cast(point + Vector3.UnitY * above, -Vector3.UnitY, above + below);
         return floor.Present && !floor.StartSolid ? floor.Point.Y : null;
     }
 
@@ -114,7 +93,7 @@ public sealed class WalkGround(ISpatialService spatial, SpatialSession session, 
     public float Headroom(Vector3 floor, float height)
     {
         const float lift = .05f;
-        SpatialHit ceiling = Cast(floor + Vector3.UnitY * lift, Vector3.UnitY, height, default);
+        SpatialHit ceiling = Cast(floor + Vector3.UnitY * lift, Vector3.UnitY, height);
         return ceiling.Present && !ceiling.StartSolid ? lift + (float)ceiling.Distance : height;
     }
 
@@ -132,6 +111,7 @@ public sealed class WalkGround(ISpatialService spatial, SpatialSession session, 
         return hash;
     }
 
-    private SpatialHit Cast(Vector3 from, Vector3 along, float length, ReadOnlyMemory<SpatialEntityCollider> also) =>
-        spatial.CastRay(new SpatialRaycastRequest(session, from, along, length, Anything, also, default, default));
+    /// <summary>The nearest of the scene's own collision. A shut door is neither floor nor ceiling.</summary>
+    private SpatialHit Cast(Vector3 from, Vector3 along, float length) =>
+        spatial.CastRay(new SpatialRaycastRequest(session, from, along, length, Anything, default, default, default));
 }

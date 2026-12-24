@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Playing;
@@ -93,7 +94,7 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     /// </summary>
     public (float Far, Vector3 Floor)? Along(Vector3 eyes, Vector3 feet, Vector3 way, float metres)
     {
-        float far = MathF.Min(metres, sight.Ground.Clear(eyes, eyes + way * (metres + body.Radius)) - body.Radius);
+        float far = MathF.Min(metres, sight.Ground.Barriers.Clear(Reaching.Body, eyes, eyes + way * (metres + body.Radius)) - body.Radius);
         const float stride = .5f;
         (float gone, float height) = (0, feet.Y);
         (float Far, Vector3 Floor)? end = null;

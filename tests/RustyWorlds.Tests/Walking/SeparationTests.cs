@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Walking;
@@ -130,7 +131,7 @@ public sealed class SeparationTests
             Figures = new([.. Enumerable.Range(0, 6).Select(index => new Figure(100 + (ulong)index, new(startX - .3f + index % 3 * .3f, 0, 6 + index / 3 * .3f), Wide))]);
             ShutDoors? shut = doors is null ? null : new(doors);
             grid = bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), .5, shut is null ? [] : [shut]);
-            Way = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { KeepApart = apart ? new BodiesApart(Figures, new()) : null });
+            Way = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules { KeepApart = apart ? new BodiesApart(Figures, new()) : null });
         }
 
         internal Figures Figures { get; }

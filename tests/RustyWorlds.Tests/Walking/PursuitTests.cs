@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Walking;
@@ -167,7 +168,7 @@ public sealed class PursuitTests
         Bed.Run([new(new(-20, 0, -.2f), new(20, 3, .2f))], bed =>
         {
             bed.Grid(1, new(-10, -2, -10), new(10, 4, 10));
-            Pursuit pursuit = new(new Wayfinder(new WalkGround(bed.Engine.Spatial, bed.Session), new()));
+            Pursuit pursuit = new(new Wayfinder(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new()));
             PursuitMemory memory = default;
             List<PursuitState> states = [];
             for (ulong step = 1; step <= 4; step++)
@@ -184,7 +185,7 @@ public sealed class PursuitTests
         // A slope rising 1 m for every 10 m toward -z. A goal at the walker's own height would lie under the ground, or over it.
         bed.LaySlope();
         bed.Grid(1, new(-16, -2, -16), new(16, 8, 16), 1);
-        Pursuit pursuit = new(new Wayfinder(new WalkGround(bed.Engine.Spatial, bed.Session), new()));
+        Pursuit pursuit = new(new Wayfinder(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new()));
         PursuitMemory memory = default;
         Figure figure = new(1, uphill ? new(0, 1, 10) : new(0, 3, -10), Bed.Person);
         Vector3 target = uphill ? new(0, 3, -10) : new(0, 1, 10);
@@ -229,7 +230,7 @@ public sealed class PursuitTests
     private static void Field(Action<Bed, Pursuit> test) => Bed.Run([], bed =>
     {
         bed.Grid(1, new(-14, -2, -14), new(14, 4, 14));
-        test(bed, new Pursuit(new Wayfinder(new WalkGround(bed.Engine.Spatial, bed.Session), new())));
+        test(bed, new Pursuit(new Wayfinder(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new())));
     });
 
     private static Walker At(float x, float z) => new(1, new(x, 0, z), 0, Bed.Person);

@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Playing;
@@ -27,12 +28,6 @@ public interface ISightRules
 
     /// <summary>How far the player can make anything out, in metres. A game with fog or darkness says less.</summary>
     float Farthest => float.PositiveInfinity;
-
-    /// <summary>
-    /// How far a look gets from the eyes toward a point: all the way when nothing stops it. Left alone, whatever stops a walker
-    /// stops it too, walls and shut doors. A game with fences, windows or low counters lets it through them here.
-    /// </summary>
-    float Clear(WalkGround ground, Vector3 eyes, Vector3 point) => ground.Clear(eyes, point);
 
     /// <summary>Whether something is hidden from the player although nothing stands before it: by darkness, leaves, or because it is behind them.</summary>
     bool Hides(in Gaze from, in Thing thing) => false;
@@ -71,11 +66,13 @@ public sealed record SightState(IReadOnlyList<Sighting> Known, long Read, long N
 /// nothing until someone asks it to look.</para>
 /// </summary>
 /// <param name="rules">What the scene says of itself.</param>
-/// <param name="ground">What stands between two points: the scene's walls, and its shut doors if it was given them.</param>
+/// <param name="ground">The ground they walk on, whose <see cref="Barriers"/> says what a look and a sound get past.</param>
 public sealed class Sight(ISightRules rules, WalkGround ground)
 {
     /// <summary>What anyone is called in what the player is told, when they don't see who it is.</summary>
     public const string Someone = "someone";
+
+    private const float OffFloor = .3f;
 
     private readonly List<Thing> about = [], view = [];
     private readonly HashSet<string> before = new(StringComparer.Ordinal), now = new(StringComparer.Ordinal);
@@ -199,7 +196,14 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     {
         Vector3 way = point - Eyes;
         float length = way.Length(), far = length - radius;
-        return far <= 0 || rules.Clear(ground, Eyes, Eyes + way * (far / length)) >= far - 1e-4f;
+        return far <= 0 || ground.Barriers.Clear(Reaching.Look, Eyes, Eyes + way * (far / length)) >= far - 1e-4f;
+    }
+
+    /// <summary>What stands between deadens it, so it isn't heard as far. What is told of at someone's feet is heard from a little above the floor.</summary>
+    private bool Hears(Happening one)
+    {
+        float far = Vector3.Distance(Eyes, one.Where);
+        return far <= one.Carries && far <= one.Carries * ground.Barriers.Heard(one.Where + Vector3.UnitY * OffFloor, Eyes);
     }
 
     private void Listen()
@@ -216,7 +220,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
                 string said = rules.Say(told);
                 noticed.Add(new Noticed(told, said.StartsWith(Someone, StringComparison.Ordinal) ? $"S{said.AsSpan(1)}" : said, null));
             }
-            else if (one.Sound is string sound && Vector3.Distance(Eyes, one.Where) <= one.Carries)
+            else if (one.Sound is string sound && Hears(one))
                 noticed.Add(new Noticed(new Happening(++count, one.At, "sound") { Sound = sound }, $"You hear {sound}.", one.Where - Eyes));
         }
 

@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
 
@@ -35,7 +36,7 @@ internal sealed class RoomScene : IScene
     internal RoomScene(IEngineContext engine)
     {
         world = new BoxWorld(engine, Boxes, new Vector3(0, WallHeight - .5f, 0));
-        Ground = new WalkGround(engine.Spatial, Session);
+        Ground = new WalkGround(new Barriers(engine.Spatial, Session));
     }
 
     public SpatialSession Session => world.Session;

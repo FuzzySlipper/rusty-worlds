@@ -30,7 +30,10 @@ public sealed record Happening(long Number, double At, string What)
     /// <summary>Whether it hurt whoever it happened to.</summary>
     public bool Hurts { get; init; }
 
-    /// <summary>What someone near hears of it who doesn't see it, such as "a blow", where that was, and how far off it can be heard.</summary>
+    /// <summary>
+    /// What someone near hears of it who doesn't see it, such as "a blow", where that was, and how far off it can be heard
+    /// with nothing in between, in metres.
+    /// </summary>
     public string? Sound { get; init; }
     public Vector3 Where { get; init; }
     public float Carries { get; init; }

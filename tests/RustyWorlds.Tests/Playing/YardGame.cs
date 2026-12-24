@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Between;
 using RustyWorlds.Playing;
 using RustyWorlds.Tests.Walking;
 using RustyWorlds.Time;
@@ -20,7 +21,7 @@ internal sealed class YardGame : ITypedGame
         Doors = new TestDoors(new Door(1, new(-.7f, 0, -.05f), new(.7f, 3, .05f), Shut: false));
         ShutDoors shut = new(Doors);
         Yard.Eyes = Eyes;
-        Sight = new Sight(Yard, new WalkGround(bed.Engine.Spatial, bed.Session, shut));
+        Sight = new Sight(Yard, new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)));
         Grid = bed.Grid(1, new(-8, -1, -8), new(8, 3, 8), .5, shut);
         Going = new Going(Sight, Grid, Bed.Person);
         Actions = new Actions(Sight, middle => Yaw = Facing.Yaw(middle - Eyes));

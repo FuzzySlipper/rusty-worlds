@@ -1,6 +1,8 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Rusty.Engine;
 using Rusty.Engine.Entities;
+using RustyWorlds.Between;
 
 namespace RustyWorlds.Actors;
 
@@ -32,6 +34,9 @@ public sealed record Attack(string Name, float Reach, float WindUp, float Recove
     /// <summary>For a shot, how far about its path it touches.</summary>
     public float Girth { get; init; } = .05f;
 
+    /// <summary>What it is to a wall or a shut door in its way: a blow, or a spell.</summary>
+    public Reaching As { get; init; } = Reaching.Blow;
+
     public float Whole => WindUp + Lasts + Recovery;
 }
 
@@ -56,9 +61,6 @@ public interface IStrikeRules
     /// </summary>
     Blow? BlowOf(ActorId who, Attack attack, ActorId met);
 
-    /// <summary>How much of the way between two points in a place's scene is clear of walls and shut doors, from 0 to 1.</summary>
-    float Clear(string place, Vector3 from, Vector3 to);
-
     /// <summary>Whether it goes past someone without touching them, as it does past a friend.</summary>
     bool Spares(ActorId who, ActorId met);
 
@@ -82,7 +84,12 @@ public readonly record struct Shot(ActorId By, Attack Attack, string Place, Vect
 /// The one way to strike or shoot, for the player as for a wolf: the same checks, cost and timing. A blow meets whoever
 /// is within reach, in front, in the striker's own scene, with nothing solid between. It passes friends by.
 /// </summary>
-public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, IStrikeRules rules)
+/// <param name="ledger">Who there is.</param>
+/// <param name="roster">Where they stand.</param>
+/// <param name="harm">What becomes of whoever is struck.</param>
+/// <param name="barriers">What stands between a striker and whoever is struck.</param>
+/// <param name="rules">What the game decides.</param>
+public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, Barriers barriers, IStrikeRules rules)
 {
     private const float InLine = .001f;
 
@@ -183,7 +190,7 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, IStrikeRule
             if (met.Who == who || met.Fate is Fate.Dead or Fate.Removed || Vector2.Dot(way, there) <= 0 || beside > met.Body.Radius) continue;
             // Two who stand in one line are as good as equally far beside it.
             float off = beside / far;
-            if (off > least + InLine || off > least - InLine && far >= nearest || rules.Clear(own.Place, from, met.Middle) < 1) continue;
+            if (off > least + InLine || off > least - InLine && far >= nearest || barriers.Stops(attack.As, from, met.Middle)) continue;
             (ahead, least, nearest) = (met.Who, off, far);
         }
         return ahead;
@@ -241,7 +248,7 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, IStrikeRule
             return off <= attack.HalfArc + MathF.Asin(MathF.Min(1, radius / far));
         }
 
-        bool Open(in Standing met) => rules.Clear(own.Place, from, met.Middle) >= 1;
+        bool Open(in Standing met) => !barriers.Stops(attack.As, from, met.Middle);
     }
 
     private void Loose(ActorId who, Doing doing)
@@ -256,7 +263,7 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, IStrikeRule
         float girth = shot.Attack.Girth;
         float far = MathF.Min(shot.Attack.Speed * seconds, shot.Attack.Reach - shot.Gone);
         Vector3 from = roster.InScene(shot.Place, shot.At), to = from + shot.Way * far;
-        float free = rules.Clear(shot.Place, from, to), first = free;
+        float free = barriers.Clear(shot.Attack.As, from, to, out SpatialHit wall), first = wall.Present ? free / far : 1;
         ActorId? met = null;
         Breakable? thing = null;
         roster.Near(shot.Place, (from + to) / 2, far / 2 + girth, near);
@@ -276,7 +283,7 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, IStrikeRule
                 (first, met, thing) = (at, null, breakable);
         if (thing is Breakable broken) rules.Struck(shot.By, shot.Attack, broken);
         else if (met is ActorId struck) Land(shot.By, shot.Attack, struck);
-        else if (free >= 1 && shot.Gone + far < shot.Attack.Reach) return shot with { At = shot.At + shot.Way * far, Gone = shot.Gone + far };
+        else if (!wall.Present && shot.Gone + far < shot.Attack.Reach) return shot with { At = shot.At + shot.Way * far, Gone = shot.Gone + far };
         else Tell(shot.By, new News(NewsKind.Missed));
         return null;
 

@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using RustyWorlds.Playing;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Walking;
@@ -56,7 +57,7 @@ internal sealed class WalkingScene : IScene
             Character = standard with { Shape = standard.Shape with { StandingHeight = OnFoot.Height, Radius = OnFoot.Radius } },
         }, shut, flood);
         Rebuild();
-        WalkGround ground = new(engine.Spatial, Session, shut);
+        WalkGround ground = new(new Barriers(engine.Spatial, Session, shut));
         ways = new Wayfinder(ground, new WalkRules
         {
             KeepApart = new BodiesApart(new Bodies(pack), new()),
@@ -100,7 +101,7 @@ internal sealed class WalkingScene : IScene
         {
             // The pack always knows where the player is, and strikes along a clear line from chest to chest.
             float across = Vector2.Distance(new(creature.Feet.X, creature.Feet.Z), new(playerFeet.X, playerFeet.Z));
-            bool clear = !ways.Ground.Blocked(creature.Feet + Vector3.UnitY * creature.Body.Height / 2, playerFeet + Vector3.UnitY * PlayerBody.Height / 2);
+            bool clear = !ways.Ground.Barriers.Stops(Reaching.Look, creature.Feet + Vector3.UnitY * creature.Body.Height / 2, playerFeet + Vector3.UnitY * PlayerBody.Height / 2);
             PursuitStep next = pursuit.Step(creature.Walker, ref creature.Memory,
                 new Quarry(Player, playerFeet, PlayerBody.Radius, Noticed: true, InSight: clear, across),
                 new PursuitOrder(PursuitMove.Chase, Reach) { TakesTurn = true },

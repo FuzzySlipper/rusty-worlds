@@ -1,4 +1,6 @@
 using System.Numerics;
+using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Playing;
@@ -57,12 +59,14 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
         if (lookedFrom is Vector3 before && Vector3.DistanceSquared(before, sight.Eyes) < Moved * Moved && doors == sight.Ground.Revision) return;
         (lookedFrom, doors) = (sight.Eyes, sight.Ground.Revision);
         float far = MathF.Min(Far, sight.Rules.Farthest);
+        Barriers barriers = sight.Ground.Barriers;
         for (int i = 0; i < Ways; i++)
         {
             (float sin, float cos) = MathF.SinCos(i * MathF.Tau / Ways);
             Vector3 way = new(sin, 0, cos);
             // What stops their feet is a wall on the map, also when they can look through it and see the ground behind.
-            float clear = sight.Rules.Clear(sight.Ground, sight.Eyes, sight.Eyes + way * far), solid = sight.Ground.Clear(sight.Eyes, sight.Eyes + way * far, out Vector3 facing);
+            float clear = barriers.Clear(Reaching.Look, sight.Eyes, sight.Eyes + way * far), solid = barriers.Clear(Reaching.Body, sight.Eyes, sight.Eyes + way * far, out SpatialHit met);
+            Vector3 facing = met.StartSolid ? default : met.Normal;
             SeenSquare last = SquareOf(sight.Eyes);
             for (float along = 0; along < clear; along += .5f)
             {
@@ -106,7 +110,7 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
     }
 
     /// <summary>Whether something stands between the middles of the two squares, as high as the player's eyes.</summary>
-    private bool Stands(SeenWall wall) => sight.Ground.Blocked(Middle(wall.Of, sight.Eyes.Y), Middle(wall.Beyond, sight.Eyes.Y));
+    private bool Stands(SeenWall wall) => sight.Ground.Barriers.Stops(Reaching.Body, Middle(wall.Of, sight.Eyes.Y), Middle(wall.Beyond, sight.Eyes.Y));
 
     /// <summary>What two squares that lie side by side have between them.</summary>
     private static SeenWall? Between(SeenSquare one, SeenSquare other) =>

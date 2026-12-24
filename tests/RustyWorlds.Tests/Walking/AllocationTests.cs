@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Walking;
@@ -17,7 +18,7 @@ public sealed class AllocationTests
     {
         WalkGrid grid = bed.Grid(1, new(-14, -2, -14), new(14, 4, 14));
         Asked asked = Asked.Of(bed.Engine.Spatial);
-        Wayfinder ways = new(new WalkGround(asked.Service, bed.Session), new WalkRules { Backoff = new(8, 256) });
+        Wayfinder ways = new(new WalkGround(new Barriers(asked.Service, bed.Session)), new WalkRules { Backoff = new(8, 256) });
         WalkRoute route = new(grid, drift: 1);
         Figure figure = new(1, new(-10, 0, -10), Bed.Person);
         ulong[] grids = [1];
@@ -61,7 +62,7 @@ public sealed class AllocationTests
             Vector3 goal = new(0, 0, trouble == "shut in" ? -5 : 5);
             Wayfinder Of(ISpatialService spatial)
             {
-                WalkGround ground = new(spatial, bed.Session);
+                WalkGround ground = new(new Barriers(spatial, bed.Session));
                 return new(ground, new WalkRules
                 {
                     WayOut = new NearestOut(ground, [grid], new(8, 1.5f)),
@@ -125,7 +126,7 @@ public sealed class AllocationTests
         {
             memories = new PursuitMemory[count];
             Figures = new([.. Enumerable.Range(0, count).Select(index => new Figure(100 + (ulong)index, new(index % 10 - 4.5f, 0, index / 10 - count / 20f), new(.4f, 1.8f)))]);
-            Wayfinder ways = new(new WalkGround(spatial, bed.Session), new WalkRules { KeepApart = new BodiesApart(Figures, new()), Backoff = new(8, 256) });
+            Wayfinder ways = new(new WalkGround(new Barriers(spatial, bed.Session)), new WalkRules { KeepApart = new BodiesApart(Figures, new()), Backoff = new(8, 256) });
             circle = new(new(Slots: 4, Gap: .1f, WaitMargin: .5f, Approach: 2f, KeepPace: .75f, PatienceSeconds: 4f),
                 (target, place, radius) => ways.Reaches(target.Feet, place, new(radius, 1.8f), grids));
             pursuit = new(ways, circle);

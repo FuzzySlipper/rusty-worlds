@@ -2,6 +2,7 @@ using System.Numerics;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Actors;
@@ -33,7 +34,8 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
         Harm = new Harm(Ledger, Roster, this);
         Minds = new Minds(Ledger, Roster, this);
         Sides = new Sides(Ledger, Roster, (side, other) => Between(side, other));
-        Strikes = new Strikes(Ledger, Roster, Harm, this);
+        Barriers = Boxes.Between(Walls);
+        Strikes = new Strikes(Ledger, Roster, Harm, Barriers, this);
     }
 
     internal EntityStore Store { get; } = new();
@@ -43,6 +45,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal Minds Minds { get; }
     internal Sides Sides { get; }
     internal Strikes Strikes { get; }
+    internal Barriers Barriers { get; }
 
     /// <summary>What one side thinks of another. The wild is against everyone.</summary>
     internal Func<string, string, Attitude> Between { get; init; } = static (side, other) => side == other ? Attitude.Friendly : side == "wild" || other == "wild" ? Attitude.Hostile : Attitude.Neutral;
@@ -162,7 +165,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
         Standing own = Roster.StandingOf(who);
         Roster.Near(own.Place, own.Middle, 20, about);
         foreach (Standing met in about.All)
-            if (met.Who != who) others.Add(new Seen(met.Who, met.Feet, Clear(own.Place, own.Middle, met.Middle) >= 1, Sides.Of(who, met.Who), met.Fate));
+            if (met.Who != who) others.Add(new Seen(met.Who, met.Feet, !Barriers.Stops(Reaching.Look, own.Middle, met.Middle), Sides.Of(who, met.Who), met.Fate));
     }
 
     /// <summary>Puts them where they want to go at three metres a second, and has them strike.</summary>
@@ -197,15 +200,6 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     public void Struck(ActorId who, Attack attack, Breakable met) => Told.Add($"{who} struck thing {met.Key}: {attack.Name}");
 
     public void Breakables(string place, Vector3 at, float reach, List<Breakable> into) => into.AddRange(Seals);
-
-    public float Clear(string place, Vector3 from, Vector3 to)
-    {
-        // Walked in small steps: exact enough for a test with a few walls.
-        for (float share = 0; share < 1; share += .002f)
-            foreach ((Vector3 min, Vector3 max) in Walls)
-                if (Vector3.Lerp(from, to, share) is Vector3 point && Vector3.Clamp(point, min, max) == point) return share;
-        return 1;
-    }
 }
 
 /// <summary>A mind that always wants the same thing, and remembers what it was told.</summary>

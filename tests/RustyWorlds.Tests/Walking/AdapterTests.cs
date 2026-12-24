@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Walking;
@@ -41,7 +42,7 @@ public sealed class AdapterTests
         PosedActor[] actors = [new() { DurableId = 98387746906487, AuthoredRadius = .4f }, new() { DurableId = 42, AuthoredRadius = .3f }];
         actors[0].ApplyPose((Start.X, Start.Y, Start.Z), 0);
         actors[1].ApplyPose((Start.X + 1, Start.Y, Start.Z), 0);
-        Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { KeepApart = new BodiesApart(new Crowd<PosedActor>(actors, WalkerOf), new()) });
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules { KeepApart = new BodiesApart(new Crowd<PosedActor>(actors, WalkerOf), new()) });
         ulong step = 0;
         void Walk(int steps)
         {
@@ -103,7 +104,7 @@ public sealed class AdapterTests
         Frame frame = new();
         Vector3 start = frame.ToWorld(Start), goal = frame.ToWorld(Goal);
         PushedCreature creature = new(7, new(start.X, start.Z), start.Y) { Route = new(grid, drift: 1.5f) };
-        Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { Backoff = new(8, 256) });
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules { Backoff = new(8, 256) });
         ulong step = 0;
         void Walk(int steps)
         {
@@ -181,7 +182,7 @@ public sealed class AdapterTests
         Townsperson[] people = [new(11, frame.ToWorld(Start)), new(12, frame.ToWorld(Goal + new Vector3(.3f, 0, 0)))];
         Vector3[] goals = [people[1].WorldPos, people[0].WorldPos];
         Murmur murmur = new(new Crowd<Townsperson>(people, person => WalkerOf(person, frame)));
-        Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session), new WalkRules { KeepApart = murmur });
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { KeepApart = murmur });
         for (ulong step = 1; step <= 600 && !people.All(person => person.Anchored); step++)
         {
             grid.Update();

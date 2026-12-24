@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Walking;
@@ -87,7 +88,7 @@ public sealed class PackTests
         {
             (this.bed, this.pushed) = (bed, pushed);
             Figures = new([.. Enumerable.Range(0, 8).Select(index => new Figure(100 + (ulong)index, new(6 + index / 2, 0, (index % 2 - .5f) * abreast), new(Radius, 1.8f)))]);
-            Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session), new WalkRules { KeepApart = new BodiesApart(Figures, new()) });
+            Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { KeepApart = new BodiesApart(Figures, new()) });
             circle = new(Tuning, (target, place, radius) => ways.Reaches(target.Feet, place, new(radius, 1.8f), [1]));
             pursuit = new(ways, circle);
             Reversals = Figures.All.ToDictionary(figure => figure.Id, _ => 0);

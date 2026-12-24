@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Between;
 using RustyWorlds.Playing;
 using RustyWorlds.Tests.Walking;
 using RustyWorlds.Walking;
@@ -115,7 +116,7 @@ public sealed class ActionsTests
         yard.Put("wolf-2", new(2, 0, 4));
         yard.Put("wolf-3", new(3, 0, 4));
         yard.Put("keeper", new(-4, 0, 4));
-        Sight sight = new(yard, new WalkGround(bed.Engine.Spatial, bed.Session));
+        Sight sight = new(yard, new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)));
         sight.Look(yard.Gaze, 0);
         yard.Put("wolf-3", new(-6, 0, -4));
         sight.Look(yard.Gaze, 1);

@@ -4,6 +4,7 @@ using Rusty.Engine;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
+using RustyWorlds.Between;
 using RustyWorlds.Containers;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
@@ -54,6 +55,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     internal const string StallPost = "stall", Deer = "deer";
     private const ulong Grid = 1;
     private const int HerdSize = 6, BodiesKept = 6;
+
+    /// <summary>How far off someone moving about is heard with nothing in between, in metres.</summary>
+    private const float StepsCarry = 12;
     private const double RecoversIn = 4 * VillageMap.Day;
     private static readonly ulong[] Grids = [Grid];
     private static readonly BodySize Person = new(.3f, 1.75f), Low = new(.35f, .9f), Tall = new(.4f, 1.3f);
@@ -97,7 +101,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             Character = standard with { Shape = standard.Shape with { StandingHeight = Person.Height, Radius = Person.Radius } },
         });
         grid.Derive(new Vector3(VillageMap.West, -1, VillageMap.North), new Vector3(VillageMap.East, 3, VillageMap.South));
-        ground = new WalkGround(engine.Spatial, session);
+        ground = new WalkGround(new Barriers(engine.Spatial, session));
         ways = new Wayfinder(ground, new WalkRules { KeepApart = new BodiesApart(about, new()), Footing = new Footing(ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
         pursuit = new Pursuit(ways, new MeleeCircle(new(Slots: 3, Gap: .1f, WaitMargin: .6f, Approach: 2, KeepPace: .75f, PatienceSeconds: 4),
             (target, place, radius) => ways.Reaches(target.Feet, place, new(radius, Person.Height), Grids)));
@@ -112,7 +116,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Harm = new Harm(Ledger, Roster, this);
         Sides = new Sides(Ledger, Roster, Between);
         Minds = new Minds(Ledger, Roster, this);
-        Strikes = new Strikes(Ledger, Roster, Harm, this);
+        Strikes = new Strikes(Ledger, Roster, Harm, ground.Barriers, this);
         Posts = new Posts(Ledger, this);
         Posts.Found(StallPost, ActorOrigin.Seeded(VillageMap.Village, "keeper"));
         Posts.Restore(saved?.People.Posts ?? []);
@@ -388,7 +392,8 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             if (on.By == shot.By && on.Way == shot.Way && on.Gone > shot.Gone && on.Gone <= shot.Gone + far + .01f) return;
         if (shotSomeone.Contains(shot.By)) return;
         Vector3 from = Roster.InScene(shot.Place, shot.At), to = from + shot.Way * far;
-        string? stopped = Clear(shot.Place, from, to) is < 1 and float clear ? VillageMap.SolidAt(Vector3.Lerp(from, to, clear)) : null;
+        ground.Barriers.Clear(shot.Attack.As, from, to, out SpatialHit met);
+        string? stopped = met.Present ? VillageMap.SolidAt(met.Point) : null;
         Tell("miss", by: NameOf(shot.By), with: "arrow", why: stopped ?? "too far");
     }
 
@@ -750,9 +755,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         {
             if (other.Who == who || other.Fate == Fate.Dead) continue;
             Attitude feeling = Sides.Of(who, other.Who);
-            bool clear = feeling == Attitude.Friendly || !ground.Blocked(own.Middle, other.Middle);
-            // Anyone near enough is heard through a wall.
-            if (clear || other.From(own.Middle) < 6) others.Add(new Seen(other.Who, Roster.InPlace(own.Place, other.Feet), clear, feeling, other.Fate));
+            bool clear = feeling == Attitude.Friendly || !ground.Barriers.Stops(Reaching.Look, own.Middle, other.Middle);
+            // Steps carry twelve metres, and half as far through a wall.
+            if (clear || other.From(own.Middle) < StepsCarry * ground.Barriers.Heard(other.Middle, own.Middle)) others.Add(new Seen(other.Who, Roster.InPlace(own.Place, other.Feet), clear, feeling, other.Fate));
         }
     }
 
@@ -855,15 +860,6 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         if (ruleset.Hurts(attack.Name, KindOf(Ledger.OriginOf(met)), by, number) is double amount) return new Blow(amount, attack.Name, who);
         Tell("miss", met, NameOf(who), attack.Speed > 0 ? "arrow" : attack.Name);
         return null;
-    }
-
-    public float Clear(string place, Vector3 from, Vector3 to)
-    {
-        Vector3 way = to - from;
-        float length = way.Length();
-        if (length < .0001f) return 1;
-        SpatialHit hit = engine.Spatial.CastRay(new SpatialRaycastRequest(session, from, way / length, length, new SpatialQueryFilter(uint.MaxValue, uint.MaxValue), default, default, default));
-        return hit.Present ? (float)hit.Distance / length : 1;
     }
 
     /// <summary>At the controls a blow meets whoever is there but one's own company. Anyone else strikes only those they mean to.</summary>

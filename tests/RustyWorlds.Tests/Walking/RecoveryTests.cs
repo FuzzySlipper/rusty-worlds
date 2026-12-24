@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Walking;
@@ -16,7 +17,7 @@ public sealed class RecoveryTests
         Bed.Run([new(new(-20, 0, -.2f), new(20, 3, .2f))], bed =>
         {
             WalkGrid grid = bed.Grid(1, Min, Max);
-            Wayfinder ways = Ways(bed, new WalkRules { Footing = new Footing(new WalkGround(bed.Engine.Spatial, bed.Session), [grid], new(4, 1.5f), within: 2, againAfter: 600) });
+            Wayfinder ways = Ways(bed, new WalkRules { Footing = new Footing(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), [grid], new(4, 1.5f), within: 2, againAfter: 600) });
             Figure figure = new(1, new(0, 0, .3f), Bed.Person);
             WalkStep first = ways.Step(figure.Walker, To(new(0, 0, 5), 1));
             Assert.Equal((WalkKind.SetDown, 1UL), (first.Kind, first.Grid));
@@ -38,7 +39,7 @@ public sealed class RecoveryTests
         WalkGrid grid = bed.Grid(1, Min, Max);
         FootingAsk ask = new(1, new(1, new(0, 0, .3f), 0, Bed.Person), new(0, 0, .3f), new(0, 0, -5), FootingFor.Start);
         Footing Rule(Func<Vector3, bool> takes, bool orNearest = false) =>
-            new(new WalkGround(bed.Engine.Spatial, bed.Session), [grid], new(4, 1.5f), within: 2, againAfter: 600, (_, _, place) => takes(place), orNearest);
+            new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), [grid], new(4, 1.5f), within: 2, againAfter: 600, (_, _, place) => takes(place), orNearest);
         // The nearer ground is taken, and the wall's far side is no one's stand-in.
         Vector3? found = Rule(place => place.X > .5f).StandIn(ask);
         Assert.True(found is { X: > .5f and < 1, Z: > .2f and < 1 }, $"{found}");
@@ -53,7 +54,7 @@ public sealed class RecoveryTests
         Bed.Run([new(new(-.3f, 0, -.3f), new(.3f, 1.2f, .3f))], bed =>
         {
             WalkGrid grid = bed.Grid(1, Min, Max);
-            Wayfinder ways = Ways(bed, new WalkRules { Footing = new Footing(new WalkGround(bed.Engine.Spatial, bed.Session), [grid], new(4, 1.5f), 2, 600) });
+            Wayfinder ways = Ways(bed, new WalkRules { Footing = new Footing(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), [grid], new(4, 1.5f), 2, 600) });
             Figure figure = new(1, new(0, 0, 5), Bed.Person);
             for (ulong step = 1; step <= 120; step++) figure.Place(ways.Step(figure.Walker, To(new(0, 1.2f, 0), step)));
             Assert.InRange(Figures.Planar(figure.Feet), .4f, 1.3f);
@@ -66,7 +67,7 @@ public sealed class RecoveryTests
     {
         Patch flood = new(new(-2, 0, -2), new(2, 1, 2));
         WalkGrid grid = bed.Grid(1, Min, Max, .5, flood);
-        WalkGround ground = new(bed.Engine.Spatial, bed.Session);
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
         Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(8, 1.5f)), Backoff = new(64, 256) });
         Figure figure = new(1, new(0, 0, 1), Bed.Person);
         flood.Closed = true;
@@ -93,7 +94,7 @@ public sealed class RecoveryTests
             TestDoors doors = new(new Door(7, new(-.7f, 0, -.05f), new(.7f, 2.5f, .05f), Shut: true));
             ShutDoors shut = new(doors);
             WalkGrid grid = bed.Grid(1, Min, Max, .5, shut);
-            WalkGround ground = new(bed.Engine.Spatial, bed.Session, shut);
+            WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session, shut));
             Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(4, 1.5f)) });
             Figure figure = new(1, new(0, 0, .1f), Bed.Person);
             ulong step = 0;
@@ -114,7 +115,7 @@ public sealed class RecoveryTests
             TestDoors doors = new(new Door(7, new(-.7f, 0, -.1f), new(.7f, 2.5f, .1f), Shut: false));
             ShutDoors shut = new(doors);
             WalkGrid grid = bed.Grid(1, Min, Max, .5, shut);
-            Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules());
+            Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules());
             // Its cell closes with the door, though the leaf is still before it.
             Figure figure = new(1, new(.05f, 0, .3f), Bed.Person);
             ulong[] grids = [1];
@@ -147,7 +148,7 @@ public sealed class RecoveryTests
             ShutDoors shut = new(doors);
             WalkGrid grid = bed.Grid(1, Min, Max, .5, shut);
             Asked asked = Asked.Of(bed.Engine.Spatial);
-            Wayfinder ways = new(new WalkGround(asked.Service, bed.Session, shut), new WalkRules { Backoff = new(4, 16) });
+            Wayfinder ways = new(new WalkGround(new Barriers(asked.Service, bed.Session, shut)), new WalkRules { Backoff = new(4, 16) });
             Walker walker = new(1, new(0, 0, 5), 0, Bed.Person);
             List<ulong> searched = [];
             ulong step = 0;
@@ -177,7 +178,7 @@ public sealed class RecoveryTests
         {
             Patch flood = new(new(-3, 0, .2f), new(3, 1, 3)) { Closed = pushed };
             WalkGrid grid = bed.Grid(1, Min, Max, .5, flood);
-            WalkGround ground = new(bed.Engine.Spatial, bed.Session);
+            WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
             Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(8, 1.5f)), Backoff = new(600, 600) });
             Figure figure = new(1, new(0, 0, pushed ? 5 : 1), Bed.Person);
             WalkRequest Behind(ulong step) => To(new(0, 0, -5), step) with { NoRoute = choice };
@@ -209,7 +210,7 @@ public sealed class RecoveryTests
             Patch flood = new(new(.5f, 0, .2f), new(3, 1, 3)) { Closed = true };
             WalkGrid grid = bed.Grid(1, Min, Max, .5, flood);
             Asked asked = Asked.Of(bed.Engine.Spatial);
-            WalkGround ground = new(asked.Service, bed.Session);
+            WalkGround ground = new(new Barriers(asked.Service, bed.Session));
             Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(8, 1.5f)), Backoff = new(600, 600) });
             Figure figure = new(1, new(.49f, 0, .75f), Bed.Person);
             WalkRequest Behind(ulong step) => To(new(.49f, 0, goalOffTheGrid ? -30 : -5), step) with { NoRoute = choice };
@@ -238,7 +239,7 @@ public sealed class RecoveryTests
         // The way runs down the middle of a column of cells, and the flood begins at the column's edge.
         Patch flood = new(new(.5f, 0, -7), new(3, 1, 7)) { Closed = true };
         WalkGrid grid = bed.Grid(1, Min, Max, .5, flood);
-        WalkGround ground = new(bed.Engine.Spatial, bed.Session);
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
         Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(8, 1.5f)) });
         WalkRoute route = new(grid, drift: 1);
         Figure figure = new(1, new(.25f, 0, 5), Bed.Person);
@@ -265,7 +266,7 @@ public sealed class RecoveryTests
         // Its way bends round two floods, one after the other from either side, with room between.
         Patch left = new(new(-8, 0, 1), new(2, 1, 3)) { Closed = true }, right = new(new(-2, 0, -3), new(8, 1, -1.01f)) { Closed = true };
         WalkGrid grid = bed.Grid(1, Min, Max, cell, left, right);
-        WalkGround ground = new(bed.Engine.Spatial, bed.Session);
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
         Wayfinder ways = new(ground, new WalkRules());
         foreach (float x in new[] { -3.1f, -.6f, .05f, 1.4f, 2.9f })
         {
@@ -290,7 +291,7 @@ public sealed class RecoveryTests
         Patch flood = new(new(-2, 0, 0), new(2, 1, 3)) { Closed = true };
         WalkGrid grid = bed.Grid(1, Min, Max, .5, flood);
         if (second) bed.Grid(2, new(9, -2, 9), new(12, 4, 12));
-        WalkGround ground = new(bed.Engine.Spatial, bed.Session);
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
         Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(8, 1.5f)), Backoff = new(600, 600) });
         Figure figure = new(1, new(0, 0, 1), Bed.Person);
         WalkRequest request = To(new(0, 0, -15), 0) with { Grids = second ? [1, 2] : [1] };
@@ -310,7 +311,7 @@ public sealed class RecoveryTests
         Bed.Run([new(new(-20, 0, -.2f), new(20, 2.4f, .2f)), new(new(-20, 2.4f, -20), new(20, 3, 20))], bed =>
         {
             WalkGrid grid = bed.Grid(1, Min, new(8, 2.3f, 8));
-            Wayfinder ways = Ways(bed, new WalkRules { Footing = new Footing(new WalkGround(bed.Engine.Spatial, bed.Session), [grid], new(4, 1.5f), 2, 600) });
+            Wayfinder ways = Ways(bed, new WalkRules { Footing = new Footing(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), [grid], new(4, 1.5f), 2, 600) });
             BodySize body = new(.3f, .8f);
             WalkStep next = ways.Step(new(1, new(0, 1, .3f), 0, body), To(new(0, 0, 5), 1) with { Height = 2 });
             Assert.Equal(WalkKind.SetDown, next.Kind);
@@ -324,7 +325,7 @@ public sealed class RecoveryTests
         // Only the wall's far side is joined to the street, though the near side is nearer.
         Vector3 street = new(0, 0, -5);
         bool near = false;
-        Footing footing = new(new WalkGround(bed.Engine.Spatial, bed.Session), [grid], new(4, 1.5f), within: 2, againAfter: 600, (on, _, place) => near || on.Joined(place, street, 4096));
+        Footing footing = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), [grid], new(4, 1.5f), within: 2, againAfter: 600, (on, _, place) => near || on.Joined(place, street, 4096));
         // Nor when the game's own rule says to.
         foreach (IFooting rule in new IFooting[] { footing, new Always(new(0, 0, -.75f)) })
         {
@@ -371,6 +372,6 @@ public sealed class RecoveryTests
         public void Forget(ulong walker) { }
     }
 
-    private static Wayfinder Ways(Bed bed, WalkRules rules) => new(new WalkGround(bed.Engine.Spatial, bed.Session), rules);
+    private static Wayfinder Ways(Bed bed, WalkRules rules) => new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), rules);
     private static WalkRequest To(Vector3 goal, ulong step) => new(goal, Bed.Speed * Seconds, Seconds, [1], 8192, step);
 }

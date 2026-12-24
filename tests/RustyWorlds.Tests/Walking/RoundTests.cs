@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Walking;
@@ -98,7 +99,7 @@ public sealed class RoundTests
     {
         private readonly Pursuit pursuit;
         private readonly Asked asked;
-        private readonly WalkGround sight;
+        private readonly Barriers sight;
         private readonly Vector3 target;
         private readonly PursuitMemory[] memories;
         private ulong step;
@@ -109,7 +110,7 @@ public sealed class RoundTests
             bed.Grid(1, new(-18, -2, -14), new(18, 4, 14), .5, parts);
             (asked, sight) = (Asked.Of(bed.Engine.Spatial), new(bed.Engine.Spatial, bed.Session));
             Wolves = new([.. hunters.Select((feet, i) => new Figure(100 + (ulong)i, feet, Wolf))]);
-            Wayfinder ways = new(new WalkGround(asked.Service, bed.Session), new WalkRules { KeepApart = new BodiesApart(Wolves, new()), Backoff = new(8, 64) });
+            Wayfinder ways = new(new WalkGround(new Barriers(asked.Service, bed.Session)), new WalkRules { KeepApart = new BodiesApart(Wolves, new()), Backoff = new(8, 64) });
             pursuit = new(ways, new MeleeCircle(new(slots, Gap: .1f, WaitMargin: .6f, Approach: 2, KeepPace: .75f, PatienceSeconds: 4),
                 (body, place, radius) => ways.Reaches(body.Feet, place, new(radius, Wolf.Height), [1])));
             (memories, Last, Sees) = (new PursuitMemory[hunters.Length], new PursuitStep[hunters.Length], new bool[hunters.Length]);
@@ -146,7 +147,7 @@ public sealed class RoundTests
                 asked.Clear();
                 Figure wolf = Wolves.All[i];
                 // A blow needs a clear line, and lands on the near side of the body it is meant for.
-                Sees[i] = !sight.Blocked(wolf.Feet + Vector3.UnitY * .45f, target + Vector3.UnitY * .45f);
+                Sees[i] = !sight.Stops(Reaching.Look, wolf.Feet + Vector3.UnitY * .45f, target + Vector3.UnitY * .45f);
                 Quarry quarry = new(Target, target, TargetRadius, Noticed: true, Sees[i], MathF.Max(0, Figures.Planar(target - wolf.Feet) - TargetRadius));
                 Last[i] = pursuit.Step(wolf.Walker, ref memories[i], quarry, new PursuitOrder(PursuitMove.Chase, Reach) { TakesTurn = true, MayStrike = MayStrike }, new Gait(Stride, Seconds, [1], 8192, step));
                 told?.Invoke(i, asked.Steps.Count + asked.Rays.Count + asked.Grids.Count);

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Walking;
@@ -173,7 +174,7 @@ public sealed class RoutingTests
         {
             ShutDoors shut = new(new TestDoors(new Door(7, new(-.7f, 0, .15f), new(.7f, 2.5f, .35f), Shut: true)));
             WalkGrid grid = bed.Grid(Derived, new(-8, -2, -8), new(8, 4, 8), .5, shut);
-            Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new());
+            Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new());
             WalkRoute route = new(grid, drift: 1);
             Figure figure = new(42, new(0, 0, -4), Bed.Person);
             ulong step = 0;
@@ -263,7 +264,7 @@ public sealed class RoutingTests
         Assert.InRange(swimmer.Feet.Z, 1, 1.2f);
     });
 
-    private static Wayfinder Ways(Bed bed, WalkRules? rules = null) => new(new WalkGround(bed.Engine.Spatial, bed.Session), rules ?? new());
+    private static Wayfinder Ways(Bed bed, WalkRules? rules = null) => new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), rules ?? new());
 
     private static WalkRequest Request(Vector3 goal, ulong step, params ulong[] grids) => new(goal, Bed.Speed * Seconds, Seconds, grids, 8192, step);
 

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Walking;
@@ -93,7 +94,7 @@ public sealed class ShutDoorTests
         ShutDoors shut = new(new TestDoors(leaf));
         bed.Grid(1, Min, Max, cell, shut);
         Figures crowd = new([.. Enumerable.Range(0, 6).Select(i => new Figure((ulong)i + 1, new(i % 3 - 1, 0, 4 + i / 3), i == 1 ? Wide : Bed.Person))]);
-        Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { KeepApart = new BodiesApart(crowd, new()), Backoff = new(8, 64) });
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules { KeepApart = new BodiesApart(crowd, new()), Backoff = new(8, 64) });
         for (ulong step = 1; step <= 600; step++)
             foreach (Figure figure in crowd.All)
             {
@@ -115,7 +116,7 @@ public sealed class ShutDoorTests
                 Door leaf = Leaf(.1f);
                 ShutDoors shut = new(new TestDoors(leaf));
                 bed.Grid(1, Min, Max, cell, shut);
-                Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { Backoff = new(8, 64) });
+                Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules { Backoff = new(8, 64) });
                 Figure figure = new(1, new(.3f, 0, 4), wide ? Wide : Bed.Person);
                 Vector3 goal = new(.1f, 0, leaf.Max.Z + beside);
                 WalkStep next = default;
@@ -148,7 +149,7 @@ public sealed class ShutDoorTests
                 bed.Grid(1, Min, Max, cell, shut);
                 Vector3 target = new(0, 0, leaf.Max.Z + back);
                 Figures pack = new([.. Enumerable.Range(0, turns ? 4 : 1).Select(i => new Figure((ulong)i + 1, new(i - 1.5f, 0, 5), Bed.Person))]);
-                Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { KeepApart = new BodiesApart(pack, new()), Backoff = new(8, 64) });
+                Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules { KeepApart = new BodiesApart(pack, new()), Backoff = new(8, 64) });
                 Pursuit pursuit = Taking(ways, turns);
                 PursuitMemory[] memories = new PursuitMemory[pack.Count];
                 int[] struck = new int[pack.Count];
@@ -184,14 +185,14 @@ public sealed class ShutDoorTests
         bed.Grid(1, Min, Max, cell, shut);
         Vector3 target = new(0, 0, leaf.Min.Z - .31f);
         Figures pack = new([.. Enumerable.Range(0, 4).Select(i => new Figure((ulong)i + 1, new(i - 1.5f, 0, 5), Bed.Person))]);
-        Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { KeepApart = new BodiesApart(pack, new()), Backoff = new(8, 64) });
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules { KeepApart = new BodiesApart(pack, new()), Backoff = new(8, 64) });
         Pursuit pursuit = Taking(ways, turns: true);
         PursuitMemory[] memories = new PursuitMemory[pack.Count];
         for (ulong step = 1; step <= 400; step++)
             for (int i = 0; i < pack.Count; i++)
             {
                 Figure figure = pack.All[i];
-                bool clear = !ways.Ground.Blocked(figure.Feet + Vector3.UnitY, target + Vector3.UnitY);
+                bool clear = !ways.Ground.Barriers.Stops(Reaching.Look, figure.Feet + Vector3.UnitY, target + Vector3.UnitY);
                 PursuitStep next = pursuit.Step(figure.Walker, ref memories[i], new Quarry(100, target, .3f, Noticed: true, clear, Figures.Planar(figure.Feet - target)),
                     new PursuitOrder(PursuitMove.Chase, 1.2f) { TakesTurn = true }, new Gait(Stride, Seconds, [1], 4096, step));
                 Assert.False(next.StrikeDue);
@@ -216,7 +217,7 @@ public sealed class ShutDoorTests
             float first = MathF.Floor(from / (float)cell) * (float)cell, last = (MathF.Floor(to / (float)cell) + 1) * (float)cell;
             ShutDoors shut = new(new TestDoors(leaf));
             bed.Grid(1, Min, Max, cell, shut, new Patch(new(-7, 0, from), new(7, 1, to)) { Closed = true });
-            Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules());
+            Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules());
             Vector3 stands = new(.3f, 0, 5);
             for (float back = .31f; back < 2; back += .1f)
             {
@@ -235,7 +236,7 @@ public sealed class ShutDoorTests
         Door leaf = Leaf(0);
         ShutDoors shut = new(new TestDoors(leaf));
         WalkGrid grid = bed.Grid(1, Min, Max, cell, shut);
-        WalkGround ground = new(bed.Engine.Spatial, bed.Session, shut);
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session, shut));
         Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(4, 1.5f)) });
         Figure figure = new(1, new(.1f, 0, .1f), Bed.Person);
         for (ulong step = 1; step <= 60; step++)

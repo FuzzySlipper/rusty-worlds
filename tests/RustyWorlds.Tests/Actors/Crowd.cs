@@ -3,6 +3,7 @@ using Rusty.Engine;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
+using RustyWorlds.Between;
 using RustyWorlds.Tests.Walking;
 using RustyWorlds.Walking;
 
@@ -55,7 +56,7 @@ internal sealed class Crowd : IActorMaker<Crowd.Nothing, Crowd.Nothing>, IRoster
 
     internal Crowd(Bed bed, ISpatialService spatial, int awake, int asleep)
     {
-        (this.spatial, session, ground) = (spatial, bed.Session, new WalkGround(spatial, bed.Session));
+        (this.spatial, session, ground) = (spatial, bed.Session, new WalkGround(new Barriers(spatial, bed.Session)));
         Wayfinder ways = new(ground, new WalkRules { KeepApart = new BodiesApart(about, new()), Backoff = new(8, 256) });
         pursuit = new Pursuit(ways, new MeleeCircle(new(Slots: 4, Gap: .1f, WaitMargin: .5f, Approach: 2f, KeepPace: .75f, PatienceSeconds: 4f),
             (target, place, radius) => ways.Reaches(target.Feet, place, new(radius, Size.Height), grids)));
@@ -65,7 +66,7 @@ internal sealed class Crowd : IActorMaker<Crowd.Nothing, Crowd.Nothing>, IRoster
         Harm = new Harm(Ledger, Roster, this);
         Sides = new Sides(Ledger, Roster, static (side, other) => side == other ? Attitude.Friendly : Attitude.Hostile);
         Minds = new Minds(Ledger, Roster, this);
-        Strikes = new Strikes(Ledger, Roster, Harm, this);
+        Strikes = new Strikes(Ledger, Roster, Harm, ground.Barriers, this);
         for (int i = 0; i < awake; i++)
             Roster.Make(ActorOrigin.Made(i % 2 == 0 ? "red" : "blue", Field, (ulong)i), new Spot(Field, new(i % 10 * 2.4f - 11, 0, (i % 2 == 0 ? -4 : 4) + (i / 20 - 2) * (i % 2 == 0 ? 1.6f : -1.6f))));
         for (int i = 0; i < asleep; i++)
@@ -144,7 +145,7 @@ internal sealed class Crowd : IActorMaker<Crowd.Nothing, Crowd.Nothing>, IRoster
             if (all[i].Who == who || far >= least || Roster.PresenceOf(all[i].Who) != Presence.Awake || Sides.Of(who, all[i].Who) != Attitude.Hostile) continue;
             (nearest, least) = (i, far);
         }
-        if (nearest >= 0) others.Add(new Seen(all[nearest].Who, all[nearest].Feet, !ground.Blocked(own.Middle, all[nearest].Middle), Attitude.Hostile, all[nearest].Fate));
+        if (nearest >= 0) others.Add(new Seen(all[nearest].Who, all[nearest].Feet, !ground.Barriers.Stops(Reaching.Look, own.Middle, all[nearest].Middle), Attitude.Hostile, all[nearest].Fate));
     }
 
     public void Carry(ActorId who, Actor actor, in Wish wish, float seconds)
@@ -182,13 +183,4 @@ internal sealed class Crowd : IActorMaker<Crowd.Nothing, Crowd.Nothing>, IRoster
     }
 
     public bool Spares(ActorId who, ActorId met) => Sides.Of(who, met) != Attitude.Hostile || Roster.PresenceOf(met) != Presence.Awake;
-
-    public float Clear(string place, Vector3 from, Vector3 to)
-    {
-        Vector3 way = to - from;
-        float length = way.Length();
-        if (length < .0001f) return 1;
-        SpatialHit hit = spatial.CastRay(new SpatialRaycastRequest(session, from, way / length, length, new SpatialQueryFilter(uint.MaxValue, uint.MaxValue), default, default, default));
-        return hit.Present ? (float)hit.Distance / length : 1;
-    }
 }
