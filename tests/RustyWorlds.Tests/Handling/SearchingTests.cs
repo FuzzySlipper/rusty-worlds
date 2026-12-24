@@ -430,6 +430,7 @@ public sealed class SearchingTests
         Assert.Null(game.Uses.Begin(game.Player, "chest", "put", Portion.Everything));
         Assert.Equal(("coin 3", "hammer", "It has to stay where it is."), (larder.In("chest"), larder.In(pack), Hands.WhyStayed));
         // Once the quest is done it is a hammer like any other.
+        Assert.Equal("It has to stay where it is.", Do("put", "chest", hammer)!.Why);
         larder.Needed.Clear();
         Assert.Null(Do("put", "chest", hammer));
         Assert.Equal("coin 3, hammer", larder.In("chest"));

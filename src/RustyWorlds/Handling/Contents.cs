@@ -288,6 +288,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         internal string? Why;
         internal (ItemDefinition Item, bool Takes, ulong Stack)[] Items;
         internal (CapacityMetricId Measure, ulong? Limit)[] Limits;
+        internal bool[] Goes;
     }
 
     /// <summary>
@@ -299,12 +300,13 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         if (from is null || to is null) return "You have nothing to carry it in.";
         Container source = from.Container, target = to.Container;
         for (int i = 0; i < trials.Length; i++)
-            if (trials[i].At == containers.Store.Revision && trials[i].From == source.Owner && trials[i].To == target.Owner && trials[i].What == what && Holds(trials[i], target)) return trials[i].Why;
-        return Try(asking, source, target, to == PackOf(asking.By), what);
+            if (trials[i].At == containers.Store.Revision && trials[i].From == source.Owner && trials[i].To == target.Owner && trials[i].What == what && Holds(trials[i], from, target)) return trials[i].Why;
+        return Try(asking, from, target, to == PackOf(asking.By), what);
     }
 
-    private string? Try(in Asking asking, Container source, Container target, bool intoPack, Portion what)
+    private string? Try(in Asking asking, HoldsThings from, Container target, bool intoPack, Portion what)
     {
+        Container source = from.Container;
         using ContainerEdit edit = containers.Edit();
         ContainerMove move = Move(edit, source, target, what);
         string? why = move.Moved > 0 ? null : rules.Why(asking, move.Wanted == 0 ? ContainerStop.SourceShort : move.Stop, intoPack);
@@ -314,13 +316,23 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
             At = containers.Store.Revision, From = source.Owner, To = target.Owner, What = what, Why = why,
             Items = [.. items.Select(item => (item, target.Takes(item), target.StackLimit(item)))],
             Limits = [.. items.SelectMany(item => item.CapacityCosts).Select(cost => cost.Metric).Distinct().Select(measure => (measure, target.Limit(measure)))],
+            Goes = what.Of is Lot lot ? [LetsGo(source, lot)] : [.. from.Lots.Select(one => LetsGo(source, one))],
         };
         nextTrial = (nextTrial + 1) % trials.Length;
         return why;
     }
 
-    private static bool Holds(in Trial trial, Container target)
+    private static bool Holds(in Trial trial, HoldsThings from, Container target)
     {
+        if (trial.What.Of is Lot lot)
+        {
+            if (LetsGo(from.Container, lot) != trial.Goes[0]) return false;
+        }
+        else
+        {
+            IReadOnlyList<Lot> lots = from.Lots;
+            for (int i = 0; i < lots.Count; i++) if (LetsGo(from.Container, lots[i]) != trial.Goes[i]) return false;
+        }
         foreach ((ItemDefinition item, bool takes, ulong stack) in trial.Items) if (target.Takes(item) != takes || target.StackLimit(item) != stack) return false;
         foreach ((CapacityMetricId measure, ulong? limit) in trial.Limits) if (target.Limit(measure) != limit) return false;
         return true;
@@ -334,12 +346,10 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     }
 
     /// <summary>Why something may not leave a pack, or null when it may.</summary>
-    internal string? WhyKept(in Asking asking, Container pack, in Portion what)
-    {
-        Lot lot = what.Of!.Value;
-        bool goes = lot.Unique is EntityId item ? pack.LetsGo(new UniqueInventoryItem(item, lot.Item)) : pack.LetsGo(new InventoryStack(lot.Stack!, lot.Item, lot.Count));
-        return goes ? null : rules.Why(asking, ContainerStop.Kept, intoPack: false);
-    }
+    internal string? WhyKept(in Asking asking, Container pack, in Portion what) => LetsGo(pack, what.Of!.Value) ? null : rules.Why(asking, ContainerStop.Kept, intoPack: false);
+
+    private static bool LetsGo(Container container, in Lot lot) =>
+        lot.Unique is EntityId item ? container.LetsGo(new UniqueInventoryItem(item, lot.Item)) : container.LetsGo(new InventoryStack(lot.Stack!, lot.Item, lot.Count));
 
     private static ContainerMove Move(ContainerEdit edit, Container from, Container to, in Portion what) =>
         what.Of is not Lot lot ? edit.MoveAll(from, to, WhenFull.MoveWhatFits)

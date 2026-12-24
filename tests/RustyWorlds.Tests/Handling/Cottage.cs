@@ -35,7 +35,8 @@ internal sealed class Cottage : IUseRules, ISightRules
         Sight = new Sight(this, new WalkGround(Barriers));
         Actions = new Actions(Sight, LookAt, () => Sight.Look(Gaze, 0));
         Key = new UseKey(Uses, Pointing, Player, Ask);
-        Typed = new UseActions(Actions, Sight, Uses, Key, Player);
+        Search = new Search(Uses, Contents, Player, Ask);
+        Typed = new UseActions(Actions, Sight, Uses, Key, Player, Search);
     }
 
     internal Hamlet Village { get; } = new()
@@ -55,6 +56,8 @@ internal sealed class Cottage : IUseRules, ISightRules
     internal Uses Uses { get; }
     internal Larder Larder { get; }
     internal Contents Contents { get; }
+    internal Search Search { get; }
+    internal Gathers? Gathers { get; set; }
     internal ActorId Player { get; }
     internal Pointing Pointing { get; }
     internal UseKey Key { get; }
@@ -119,6 +122,7 @@ internal sealed class Cottage : IUseRules, ISightRules
                 case Latch its: thing.Give(its); break;
                 case Tells tells: thing.Give(tells); break;
                 case HoldsThings holds: thing.Give(holds); break;
+                case ComesByItself comes: thing.Add(comes); break;
                 case Warning warning: thing.Give(warning); break;
                 case Switch one: thing.Give(one); break;
                 case Called called: thing.Give(called); break;
@@ -190,6 +194,8 @@ internal sealed class Cottage : IUseRules, ISightRules
     void IUseRules.Told(in Used used)
     {
         All.Add(used);
+        Search?.Told(used);
+        Gathers?.Told(used);
         Told.Add($"{Names[used.Who]} {used.Verb.Name} {used.Thing}: {used.How}{(used.Why is string why ? $", {why}" : "")}");
     }
 

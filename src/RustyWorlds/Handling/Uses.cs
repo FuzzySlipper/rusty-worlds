@@ -235,10 +235,29 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     /// <summary>How far a thing is from the outside of someone's body, in metres.</summary>
     internal float Off(ActorId who, in Usable thing) => roster.PresenceOf(who) == Presence.Away ? float.PositiveInfinity : thing.Placed.From(roster.StandingOf(who).Feet, roster.StandingOf(who).Body);
 
-    /// <summary>Whether it is near enough, whatever is in between.</summary>
-    internal bool IsNear(ActorId who, in Usable thing) => roster.TryGet(who, out Actor? by) && Off(who, thing) <= ReachOf(who, by, thing);
+    /// <summary>Whether it is near enough, whatever is in between, or no more than this much further off.</summary>
+    internal bool IsNear(ActorId who, in Usable thing, float further = 0) => roster.TryGet(who, out Actor? by) && Off(who, thing) <= ReachOf(who, by, thing) + further;
+
+    /// <summary>Fills a list with everything that someone may be near enough to, and some that is a little further off.</summary>
+    internal void Near(ActorId who, List<Usable> into)
+    {
+        into.Clear();
+        if (!roster.TryGet(who, out Actor? by) || roster.PresenceOf(who) == Presence.Away) return;
+        Standing own = roster.StandingOf(who);
+        Near(who, own.Feet + Vector3.UnitY * (own.Body.Height / 2), own.Body.Height / 2 + own.Body.Radius + rules.Reach(who, by), into);
+    }
 
     private float ReachOf(ActorId who, Actor by, in Usable thing) => thing.Placed.Shape.Reach ?? rules.Reach(who, by);
+
+    internal Actor? Asks(ActorId who) => roster.TryGet(who, out Actor? actor) ? actor : null;
+    internal Asking? AskingOf(ActorId who, in Usable thing) => roster.TryGet(who, out Actor? by) ? new Asking(who, by, thing) { From = roster.StandingOf(who).Feet } : null;
+
+    /// <summary>What somebody goes by here, or null in a game where nobody can be used.</summary>
+    internal string? IdOf(ActorId who)
+    {
+        foreach (IUsables those in about) if (those is People people) return people.IdOf(who);
+        return null;
+    }
 
     internal Parts? PartsOf(ActorId who) => roster.TryGet(who, out Actor? actor) && actor.TryGet(out Parts? parts) ? parts : null;
 

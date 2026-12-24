@@ -92,6 +92,9 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
         return null;
     }
 
+    /// <summary>Whether this is what opens it.</summary>
+    internal bool Opens(Verb verb) => verb.Name == open.Verb.Name;
+
     /// <summary>Opens it, whatever holds it: for a lever, a spell or a blow that has already settled that it may.</summary>
     /// <param name="forGood">Whether it never shuts again.</param>
     public void Open(bool forGood = false)

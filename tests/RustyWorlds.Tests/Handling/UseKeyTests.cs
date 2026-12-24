@@ -167,15 +167,15 @@ public sealed class UseKeyTests
     [Fact]
     public void Each_use_is_an_action_from_when_the_thing_is_seen()
     {
-        Assert.Equal(["use", "deal"], game.Actions.All.Select(action => action.Name));
+        Assert.Equal(["pack", "use", "deal"], game.Actions.All.Select(action => action.Name));
         game.Add("chest", new(0, 0, -1), new Lid(), new Latch(), new Tells(Tells.One("kick")));
         game.Of(game.Player).Give(new Pick());
         game.Sight.Look(game.Gaze, 0);
-        Assert.Equal(["use", "deal", "open", "shut", "kick", "pick"], game.Actions.All.Select(action => action.Name));
+        Assert.Equal(["pack", "use", "deal", "open", "shut", "kick", "pick"], game.Actions.All.Select(action => action.Name));
         Assert.Equal(["use", "deal", "open", "shut", "kick", "pick"], game.Actions.For(game.Sight.InView[0]).Select(action => action.Name));
 
         // Picking comes first and somebody would mind it, so that neither a tap nor the word for one does it.
-        Assert.Equal(["use", "open", "shut", "kick", "pick"], game.Typed.Names);
+        Assert.Equal(["use", "pack", "open", "shut", "kick", "pick"], game.Typed.Names);
         Assert.Null(game.Ask(new("use", "chest")));
         Assert.Equal("chest: pick, which somebody would mind, open, kick.", game.Typed.Came);
         Assert.Equal("chest", game.Key.Showing);
@@ -242,7 +242,7 @@ public sealed class UseKeyTests
         game.Actions.Add(new("jump", "", _ => { }));
         game.Add("fence", new(0, 0, -1), new Tells(Tells.One("jump"), Tells.One("help"), Tells.One("climb over"), Tells.One("climb")));
         game.Sight.Look(game.Gaze, 0);
-        Assert.Equal(["use", "deal", "jump", "climb"], game.Actions.All.Select(action => action.Name));
+        Assert.Equal(["pack", "use", "deal", "jump", "climb"], game.Actions.All.Select(action => action.Name));
         Assert.Equal(3, game.Warned.Count);
         game.At(Chest);
         Assert.Equal(["climb"], game.Pointing.Offered.Select(use => use.Words));

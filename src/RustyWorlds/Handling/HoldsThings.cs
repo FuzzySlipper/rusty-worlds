@@ -107,7 +107,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     }
 
     bool IOffersUses.ForTheDead => true;
-    IReadOnlyList<Verb> IUsePart.Verbs => verbs ??= [.. new[] { Look?.Verb, LookEmpty?.Verb, Whole?.Verb, contents.Take.Verb, TakesIn ? contents.Put.Verb : null, pack ? contents.Drop.Verb : null }.OfType<Verb>().DistinctBy(verb => verb.Name)];
+    IReadOnlyList<Verb> IUsePart.Verbs => verbs ??= [.. new[] { contents.Take.Verb, TakesIn ? contents.Put.Verb : null, pack ? contents.Drop.Verb : null, Look?.Verb, LookEmpty?.Verb, Whole?.Verb }.OfType<Verb>().DistinctBy(verb => verb.Name)];
 
     /// <summary>The lot as it is now, if it is still there.</summary>
     internal bool TryFind(in Lot lot, out Lot now)
@@ -198,6 +198,9 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
         // What is taken whole is known before: the words say whether it can be carried.
         if (Whole is Use whole && IsEmpty != true) uses.Add(whole with { WhyNot = whole.WhyNot ?? contents.WhyNot(asking, this, Contents.PackOf(asking.By), Portion.Everything) });
     }
+
+    /// <summary>What somebody can do with their own pack before they know of anything else.</summary>
+    internal Verb OfTheirOwn => contents.Drop.Verb;
 
     /// <summary>Whoever carries this can put things from it down.</summary>
     public void Bring(in Asking asking, List<Use> uses)

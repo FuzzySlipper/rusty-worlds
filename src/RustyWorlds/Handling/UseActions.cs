@@ -9,6 +9,8 @@ namespace RustyWorlds.Handling;
 /// for the same. Each verb is an action of its own, "open chest", from the moment the player knows of a thing that has it.
 /// Before that the word is as unknown as the thing.
 /// <para>"use chest" does its first use, as a tap of the key does, and "deal with chest" shows all of them, as holding it does.</para>
+/// <para>What is done to something in a chest or in their own pack is asked for by its name and a number: "take apple 3", "drop
+/// coin", "put all".</para>
 /// </summary>
 public sealed class UseActions
 {
@@ -20,16 +22,23 @@ public sealed class UseActions
     private readonly Uses uses;
     private readonly UseKey key;
     private readonly ActorId who;
+    private readonly Search? search;
 
     /// <param name="actions">The list they are added to.</param>
     /// <param name="sight">What the player knows of.</param>
     /// <param name="uses">What there is to use.</param>
     /// <param name="key">Shows the list of what can be done.</param>
     /// <param name="who">The player.</param>
-    public UseActions(Actions actions, Sight sight, Uses uses, UseKey key, ActorId who)
+    /// <param name="search">What they have open, in a game where things hold things.</param>
+    public UseActions(Actions actions, Sight sight, Uses uses, UseKey key, ActorId who, Search? search = null)
     {
         ArgumentNullException.ThrowIfNull(actions);
-        (this.actions, this.sight, this.uses, this.key, this.who) = (actions, sight, uses, key, who);
+        (this.actions, this.sight, this.uses, this.key, this.who, this.search) = (actions, sight, uses, key, who, search);
+        if (search is not null)
+        {
+            actions.Add(new("pack", "Shows what you carry.", _ => Pack(search)) { Plain = true });
+            names.Add("pack");
+        }
         actions.Add(new("use", "Does the first thing there is to do with it, as a tap of the key does.", Use)
         {
             Plain = true, On = ActsOn.WhatIsSeen, Nearest = true, Fits = thing => uses.TryGet(thing.Id, out _), Refuses = asked => Refuses(asked, null),
@@ -85,7 +94,8 @@ public sealed class UseActions
         // The key may be at a thing of which the player's sight has had no look yet.
         Take(key.Pointing.At?.Id);
         Take(key.Showing);
-        if (uses.PartsOf(who) is Parts own) Of(own.Brings);
+        if (uses.PartsOf(who) is Parts own)
+            foreach (IBringsUses part in own.Brings) Know(part is HoldsThings pack ? [pack.OfTheirOwn] : part.Verbs);
         return learned;
 
         void Take(string? id)
@@ -95,26 +105,66 @@ public sealed class UseActions
 
         void Of(IEnumerable<IUsePart> parts)
         {
-            foreach (IUsePart part in parts)
-                foreach (Verb verb in part.Verbs)
+            foreach (IUsePart part in parts) Know(part.Verbs);
+        }
+
+        void Know(IReadOnlyList<Verb> verbs)
+        {
+            foreach (Verb verb in verbs)
+            {
+                if (!known.Add(verb.Name)) continue;
+                if (actions.NoName(verb.Name) is string why)
                 {
-                    if (!known.Add(verb.Name)) continue;
-                    if (actions.NoName(verb.Name) is string why)
-                    {
-                        uses.Rules.Warn($"The player isn't offered the use '{verb.Name}'. {why}");
-                        continue;
-                    }
-                    learned.Add(ActionOf(verb));
-                    names.Add(verb.Name);
-                    asked.Add(verb.Name);
+                    uses.Rules.Warn($"The player isn't offered the use '{verb.Name}'. {why}");
+                    continue;
                 }
+                learned.Add(ActionOf(verb));
+                names.Add(verb.Name);
+                asked.Add(verb.Name);
+            }
         }
     }
 
-    private PlayerAction ActionOf(Verb verb) => new(verb.Name, verb.Says, asked => Begin(asked, verb.Name))
+    private PlayerAction ActionOf(Verb verb) => search is null || !verb.Portions
+        ? new(verb.Name, verb.Says, asked => Begin(asked, verb.Name))
+        {
+            On = ActsOn.WhatIsSeen, Nearest = true, Takes = verb.Takes, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb.Name),
+        }
+        : new(verb.Name, verb.Says, asked => Begin(asked, verb, search))
+        {
+            On = ActsOn.WhatIsSeen, Nearest = true, Takes = verb.Takes, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb, search),
+            Choices = () => search.Names(verb), Much = new Amount("how many", 1, uint.MaxValue),
+        };
+
+    /// <summary>A name without an identity is one of what they have open or carry.</summary>
+    private Refusal? Refuses(in Asked asked, Verb verb, Search search)
     {
-        On = ActsOn.WhatIsSeen, Nearest = true, Takes = verb.Takes, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb.Name),
-    };
+        if (asked.Much is double much && much != Math.Floor(much)) return new(RefusalKind.NoSuchCommand, "Say a whole number of them.");
+        if (asked.Id is not null) return asked.Much is null ? Refuses(asked, verb.Name) : new(RefusalKind.NoSuchCommand, "You can't say how many of that.");
+        if (asked.To is not string name)
+            return search.Names(verb).ToArray() is { Length: > 0 } these ? new(RefusalKind.WhichOne, $"Say what to {verb.Name}.") { Meant = these } : new(RefusalKind.TooFar, $"There is nothing here to {verb.Name}.");
+        return Held?.Invoke() is string held ? new(RefusalKind.QuestionWaiting, held)
+            : search.Find(verb, name, asked.Much) is Named named ? uses.WouldRefuse(who, named) : new(RefusalKind.Changed, "It isn't there any more.");
+    }
+
+    private void Begin(in Asked asked, Verb verb, Search search)
+    {
+        if (asked.Id is not null)
+        {
+            Begin(asked, verb.Name);
+            return;
+        }
+        key.Close();
+        (Came, Offered) = (null, null);
+        if (search.Find(verb, asked.To!, asked.Much) is Named named) uses.Begin(who, named);
+    }
+
+    private void Pack(Search search)
+    {
+        key.Close();
+        if (search.ShowPack() is Refusal refusal) (Came, Offered) = (refusal.Why, null);
+        else (Came, Offered) = (search.SaysPack(), search.Lines());
+    }
 
     private Refusal? Refuses(in Asked asked, string? verb) => asked.Id is string id ? WouldRefuse(id, verb) : new(RefusalKind.TooFar, "There is nothing of that kind within your reach.");
 
@@ -129,6 +179,8 @@ public sealed class UseActions
         key.Close();
         (Came, Offered) = (null, null);
         uses.Begin(who, asked.Id!, verb);
+        // They have looked into it.
+        if (search is { IsOpen: true } && search.Showing == asked.Id) (Came, Offered) = (search.Says(asked.To ?? "It"), search.Lines());
     }
 
     private void Deal(Asked asked)
