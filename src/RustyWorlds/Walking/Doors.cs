@@ -17,17 +17,20 @@ public interface IDoors
 
 /// <summary>
 /// The shut doors among a game's doors. A shut door is not in the collision a grid is derived from, so a grid derived
-/// while it stands open is right when it shuts: its cells are refused while it is shut, and it blocks a clear line. Only
-/// the cells under it are, so a body may be sent nearer its leaf than it fits: <see cref="WalkGround.ClearOfDoors"/> says
-/// how near it does.
+/// while it stands open is right when it shuts: while it is shut its leaf closes the cells a wall in its place would, and
+/// every cell under it, and it blocks a clear line. A cell beside it that a body fits in off its middle stays open, so a
+/// body may be sent nearer the leaf than it fits: <see cref="WalkGround.ClearOfDoors"/> says how near it does.
 /// </summary>
 public sealed class ShutDoors(IDoors doors) : IGridCells
 {
     /// <summary>How far either side of a door's middle its cells are sought, so one on the edge between two cells shuts both, in metres.</summary>
     private const float PlaneSlack = .02f;
 
-    /// <summary>How far apart the points sought along a door's width are, and how far in from its jambs the first lies, in metres.</summary>
-    private const float SampleSpacing = .2f, Jamb = .1f;
+    /// <summary>How far a door must reach into a cell along its width to lie over it, in metres.</summary>
+    private const float Jamb = .1f;
+
+    /// <summary>How far off the middle of a cell the Engine tries to stand a body that doesn't fit there, as a share of the cell.</summary>
+    private const float OffMiddle = 3f / 8f;
 
     /// <summary>How far under a door's foot its floor may lie, in metres. Floors of other storeys stay open.</summary>
     private const float FootSlack = .5f;
@@ -53,6 +56,7 @@ public sealed class ShutDoors(IDoors doors) : IGridCells
 
     public void AddTo(GridCells cells)
     {
+        Vector3 room = new(cells.Radius, 0f, cells.Radius);
         foreach (Door door in doors.All)
         {
             if (!door.Shut) continue;
@@ -61,14 +65,35 @@ public sealed class ShutDoors(IDoors doors) : IGridCells
             bool thinAlongX = size.X <= size.Z;
             float middle = thinAlongX ? (door.Min.X + door.Max.X) * .5f : (door.Min.Z + door.Max.Z) * .5f;
             float from = (thinAlongX ? door.Min.Z : door.Min.X) + Jamb, to = (thinAlongX ? door.Max.Z : door.Max.X) - Jamb;
-            for (float along = from; along <= to + 1e-4f; along += SampleSpacing)
-                for (int side = -1; side <= 1; side += 2)
+            (long X, long Z) underFirst = cells.ColumnAt(thinAlongX ? new(middle - PlaneSlack, 0f, from) : new(from, 0f, middle - PlaneSlack)),
+                underLast = cells.ColumnAt(thinAlongX ? new(middle + PlaneSlack, 0f, to) : new(to, 0f, middle + PlaneSlack)),
+                first = cells.ColumnAt(door.Min - room), last = cells.ColumnAt(door.Max + room);
+            for (long z = first.Z; z <= last.Z; z++)
+                for (long x = first.X; x <= last.X; x++)
                 {
-                    float across = middle + side * PlaneSlack;
-                    (long x, long z) = cells.ColumnAt(thinAlongX ? new(across, 0f, along) : new(along, 0f, across));
+                    bool under = x >= underFirst.X && x <= underLast.X && z >= underFirst.Z && z <= underLast.Z;
+                    if (!under && Fits(cells, x, z, door)) continue;
                     foreach (GridSupport support in cells.Column(x, z))
                         if (support.StandingY >= door.Min.Y - FootSlack && support.StandingY < door.Max.Y) cells.Block(support.Cell);
                 }
+        }
+    }
+
+    /// <summary>
+    /// Whether the grid's body fits in a column beside a door as the Engine would fit it beside a wall: at its middle, or
+    /// off it along one way with room to cross the whole column along the other.
+    /// </summary>
+    private static bool Fits(GridCells cells, long x, long z, in Door door)
+    {
+        Vector3 middle = cells.Middle(x, z);
+        float half = cells.Size / 2f, off = cells.Size * OffMiddle, radius = cells.Radius;
+        float outX = MathF.Max(door.Min.X - middle.X, middle.X - door.Max.X), outZ = MathF.Max(door.Min.Z - middle.Z, middle.Z - door.Max.Z);
+        return Clear(outX, outZ) || Clear(outX - half, outZ + off) || Clear(outX + off, outZ - half);
+
+        bool Clear(float x, float z)
+        {
+            (x, z) = (MathF.Max(0f, x), MathF.Max(0f, z));
+            return x * x + z * z >= radius * radius;
         }
     }
 }

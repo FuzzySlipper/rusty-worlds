@@ -5,8 +5,9 @@ using RustyWorlds.Walking;
 namespace RustyWorlds.Tests.Walking;
 
 /// <summary>
-/// No body stands in a shut door, though the grid leaves open cells nearer its leaf than a body fits: come up to it alone
-/// or in a crowd, sent to a point beside it, or closing in on and circling someone who has their back to it.
+/// No body stands in a shut door. Its leaf closes the ground a wall in its place would, and no step takes a walker into
+/// it: come up to it in a crowd, sent to a point beside it, or closing in on and circling someone with their back to it,
+/// who is reached all the same. Each case runs with the walkers put where they are told and pushed there as bodies.
 /// </summary>
 public sealed class ShutDoorTests
 {
@@ -15,6 +16,8 @@ public sealed class ShutDoorTests
     private const float Touching = .005f;
     private static readonly Vector3 Min = new(-8, -2, -8), Max = new(8, 4, 8);
 
+    private static readonly Solid Floor = new(new(-20, -1, -20), new(20, 0, 20));
+
     // A wall across the floor at z 0 with a doorway 1.4 m wide.
     private static readonly Solid[] Wall = [new(new(-20, 0, -.2f), new(-HalfWidth, 3, .2f)), new(new(HalfWidth, 0, -.2f), new(20, 3, .2f))];
 
@@ -22,6 +25,38 @@ public sealed class ShutDoorTests
     private static readonly BodySize Wide = new(.4f, 1.8f);
 
     private static Door Leaf(float z, bool shut = true) => new(7, new(-HalfWidth, 0, z - HalfThick), new(HalfWidth, 2.5f, z + HalfThick), shut);
+
+    /// <summary>
+    /// The Engine leaves open a cell beside a wall where the body fits somewhere off its middle. A door closes the same
+    /// ones, wherever its leaf lies across the cells, and the cells under it, which a wall so thin might leave open. Only at
+    /// a jamb may it leave one more, and only where the body has room: the Engine wants room to cross the whole cell there.
+    /// </summary>
+    [Theory]
+    [InlineData(.25)]
+    [InlineData(.4)]
+    [InlineData(.5)]
+    [InlineData(.8)]
+    public void A_shut_door_closes_the_ground_a_wall_in_its_place_would(double cell) => Bed.Run(Wall, bed =>
+    {
+        for (float z = -.193f; z < .2f; z += .031f)
+        {
+            Door leaf = Leaf(z);
+            WalkGrid shut = bed.Grid(1, Min, Max, cell, new ShutDoors(new TestDoors(leaf)));
+            HashSet<(long X, long Z)> open = Open(shut);
+            Solid[] solids = [.. Wall, new(leaf.Min, leaf.Max)];
+            bed.Lay([Floor, .. solids]);
+            HashSet<(long X, long Z)> beside = Open(bed.Grid(2, Min, Max, cell));
+            bed.Lay([Floor, .. Wall]);
+            Assert.All(open.Except(beside), column =>
+            {
+                Vector3 middle = shut.Middle(column.X, column.Z, 0);
+                Assert.True(MathF.Abs(middle.X) + cell / 2 + Bed.Person.Radius > HalfWidth, $"With the leaf at {z}, a wall would close {column} too.");
+                Assert.Contains(Enumerable.Range(0, 81), i => solids.All(solid =>
+                    Room(middle + new Vector3(i % 9 - 4, 0, i / 9 - 4) * (float)cell / 8, Bed.Person, solid.Min, solid.Max) >= 0));
+            });
+            Assert.All(beside.Except(open), column => Assert.True(MathF.Abs(shut.Middle(column.X, column.Z, 0).Z - z) <= cell / 2 + .02f, $"With the leaf at {z}, a wall would leave {column} open."));
+        }
+    });
 
     [Theory]
     [InlineData(.25, 0, false)]
@@ -47,9 +82,10 @@ public sealed class ShutDoorTests
     });
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void One_sent_to_a_point_right_beside_a_shut_door_stops_as_near_as_its_body_fits(bool wide) => Bed.Run(Wall, bed =>
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void One_sent_to_a_point_right_beside_a_shut_door_stops_as_near_as_its_body_fits(bool wide, bool pushed) => Bed.Run(Wall, bed =>
     {
         foreach (double cell in new[] { .25, .5 })
             for (float beside = .1f; beside < .7f; beside += .06f)
@@ -60,34 +96,35 @@ public sealed class ShutDoorTests
                 Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { Backoff = new(8, 64) });
                 Figure figure = new(1, new(.3f, 0, 4), wide ? Wide : Bed.Person);
                 Vector3 goal = new(.1f, 0, leaf.Max.Z + beside);
-                if (!ways.Ground.Admits(1, goal)) continue;
                 WalkStep next = default;
                 for (ulong step = 1; step <= 200; step++)
                 {
                     next = ways.Step(figure.Walker, To(goal, step));
-                    figure.Place(next);
-                    AssertClear(figure, leaf, step);
+                    Go(bed, figure, next, pushed, leaf);
+                    AssertClear(figure, leaf, step, pushed);
                 }
-                Assert.Equal(WalkKind.Stay, next.Kind);
+                // One that is pushed never stops quite where it is told.
+                if (!pushed) Assert.Equal(WalkKind.Stay, next.Kind);
                 Assert.True(Figures.Planar(figure.Feet - goal) <= MathF.Max(0, figure.Body.Radius - beside) + (float)cell, $"Sent to {goal}, it stopped at {figure.Feet}.");
             }
     });
 
     [Theory]
-    [InlineData(PursuitMove.Chase, false)]
-    [InlineData(PursuitMove.Chase, true)]
-    [InlineData(PursuitMove.Strafe, false)]
-    public void Someone_with_their_back_to_a_shut_door_is_reached_by_attackers_who_keep_out_of_it(PursuitMove move, bool turns) => Bed.Run(Wall, bed =>
+    [InlineData(PursuitMove.Chase, false, false)]
+    [InlineData(PursuitMove.Chase, true, false)]
+    [InlineData(PursuitMove.Strafe, false, false)]
+    [InlineData(PursuitMove.Chase, false, true)]
+    [InlineData(PursuitMove.Chase, true, true)]
+    [InlineData(PursuitMove.Strafe, false, true)]
+    public void Someone_with_their_back_to_a_shut_door_is_reached_by_attackers_who_keep_out_of_it(PursuitMove move, bool turns, bool pushed) => Bed.Run(Wall, bed =>
     {
-        foreach (double cell in new[] { .25, .5 })
+        foreach (double cell in new[] { .25, .5, .8 })
             for (float back = .31f; back < .8f; back += .08f)
             {
                 Door leaf = Leaf(.1f);
                 ShutDoors shut = new(new TestDoors(leaf));
                 bed.Grid(1, Min, Max, cell, shut);
                 Vector3 target = new(0, 0, leaf.Max.Z + back);
-                // On wide cells one right against the door stands in the door's own cell, where no route ends.
-                if (!new WalkGround(bed.Engine.Spatial, bed.Session, shut).Admits(1, target)) continue;
                 Figures pack = new([.. Enumerable.Range(0, turns ? 4 : 1).Select(i => new Figure((ulong)i + 1, new(i - 1.5f, 0, 5), Bed.Person))]);
                 Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { KeepApart = new BodiesApart(pack, new()), Backoff = new(8, 64) });
                 ulong[] grids = [1];
@@ -107,11 +144,33 @@ public sealed class ShutDoorTests
                         // One in reach strikes; to circle, it comes nearer than that.
                         if (move == PursuitMove.Strafe && now == PursuitMove.Chase && next.StrikeDue)
                             next = next with { Walk = ways.Step(figure.Walker, To(target, step)) };
-                        figure.Place(next.Walk);
-                        AssertClear(figure, leaf, step);
+                        Go(bed, figure, next.Walk, pushed, leaf);
+                        AssertClear(figure, leaf, step, pushed);
                     }
                 Assert.True(struck.Count(strikes => strikes > 30) >= (turns ? 2 : 1), $"Backed {back} from the door on cells of {cell}, they struck {string.Join(", ", struck)}: {pack.Where()}");
             }
+    });
+
+    [Theory]
+    [InlineData(.25)]
+    [InlineData(.5)]
+    [InlineData(.8)]
+    public void One_after_someone_right_against_the_far_side_of_a_shut_door_comes_up_to_it_and_waits(double cell) => Bed.Run(Wall, bed =>
+    {
+        Door leaf = Leaf(.1f);
+        ShutDoors shut = new(new TestDoors(leaf));
+        bed.Grid(1, Min, Max, cell, shut);
+        Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { Backoff = new(8, 64) });
+        Figure figure = new(1, new(.3f, 0, 5), Bed.Person);
+        WalkStep next = default;
+        for (ulong step = 1; step <= 300; step++)
+        {
+            next = ways.Step(figure.Walker, To(new(0, 0, leaf.Min.Z - .31f), step));
+            figure.Place(next);
+            AssertClear(figure, leaf, step);
+        }
+        Assert.Equal((WalkKind.Stay, false), (next.Kind, next.Joined));
+        Assert.True(figure.Feet.Z > 0 && Room(figure.Feet, figure.Body, leaf) < cell, $"It waits at {figure.Feet}.");
     });
 
     [Theory]
@@ -153,5 +212,16 @@ public sealed class ShutDoorTests
     }
 
     /// <summary>How far a body stands from a door's leaf: negative when it stands in it.</summary>
-    private static float Room(Vector3 feet, BodySize body, Door leaf) => Figures.Planar(feet - Vector3.Clamp(feet, leaf.Min, leaf.Max)) - body.Radius;
+    private static float Room(Vector3 feet, BodySize body, Door leaf) => Room(feet, body, leaf.Min, leaf.Max);
+    private static float Room(Vector3 feet, BodySize body, Vector3 min, Vector3 max) => Figures.Planar(feet - Vector3.Clamp(feet, min, max)) - body.Radius;
+
+    private static HashSet<(long X, long Z)> Open(WalkGrid grid)
+    {
+        HashSet<(long X, long Z)> open = [];
+        for (long x = grid.ColumnAt(new(-1.5f, 0, 0)).X; x <= grid.ColumnAt(new(1.5f, 0, 0)).X; x++)
+            for (long z = grid.ColumnAt(new(0, 0, -2)).Z; z <= grid.ColumnAt(new(0, 0, 2)).Z; z++)
+                foreach (GridSupport support in grid.Column(x, z))
+                    if (MathF.Abs(support.StandingY) < .5f && !grid.Blocks(support.Cell)) open.Add((x, z));
+        return open;
+    }
 }

@@ -8,7 +8,7 @@ internal enum RouteEnd
 {
     /// <summary>The goal itself.</summary>
     Goal,
-    /// <summary>Ground beside a goal no grid holds: there is no nearer to come.</summary>
+    /// <summary>Ground beside a goal no grid holds, or one whose cell a shut door closes: there is no nearer to come.</summary>
     Beside,
     /// <summary>Where another grid takes the walker on: it asks again from there.</summary>
     Crossing,

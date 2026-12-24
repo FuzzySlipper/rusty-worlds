@@ -43,6 +43,10 @@ public sealed class GridCells
     internal ReadOnlySpan<NavigationTraversalCell> Handed => CollectionsMarshal.AsSpan(cells);
     internal void Clear() => cells.Clear();
 
+    /// <summary>How wide a cell is, and how far the grid's body reaches about its feet, in metres.</summary>
+    internal float Size => (float)grid.Config.CellSize;
+    internal float Radius => (float)grid.Config.Character.Shape.Radius;
+
     /// <summary>The columns the grid covers: the first, and the one past the last.</summary>
     public (long X, long Z) First => grid.ColumnAt(grid.Min);
     public (long X, long Z) End => ((long)Math.Ceiling(grid.Max.X / grid.Config.CellSize), (long)Math.Ceiling(grid.Max.Z / grid.Config.CellSize));
