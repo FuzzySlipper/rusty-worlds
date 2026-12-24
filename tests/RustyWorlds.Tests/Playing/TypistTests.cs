@@ -203,6 +203,62 @@ public sealed class TypistTests
         }
     });
 
+    /// <summary>Whoever is taken elsewhere in the middle of a walk has not walked there, and nobody there has come up to them.</summary>
+    [Fact]
+    public void A_walk_ends_when_they_are_carried_off() => YardGame.Play(South, game =>
+    {
+        game.Yard.Put("keeper", new(1000.8f, 0, 2.4f));
+        bool gone = false;
+        game.Each = played =>
+        {
+            if (gone || played < .5) return;
+            gone = true;
+            game.Carry(new(1000, 0, 0));
+        };
+        Answer answer = game.Type("go north 5");
+        Assert.True(gone);
+        Assert.Equal("You were taken somewhere else before that was done.", answer.Came);
+        Assert.DoesNotContain(answer.New, one => one.Kind == AlertKind.WithinReach);
+        Assert.Equal("keeper", Assert.Single(answer.Now.Sees).Name);
+        Assert.EndsWith("as far as you meant to go.", game.Type("go south 1").Came);
+    });
+
+    /// <summary>A saved game is still loading when they sit down to it. There is nothing to see and no map until it stands.</summary>
+    [Fact]
+    public void They_see_nothing_before_there_is_ground() => YardGame.Play(South, game =>
+    {
+        game.Yard.Put("keeper", South + new Vector3(1, 0, -2));
+        game.Loads = true;
+        Answer nothing = game.Type("map");
+        Assert.Null(nothing.Map);
+        Assert.Empty(nothing.Now.Sees);
+        game.Loads = false;
+        Answer there = game.Type("map");
+        Assert.Equal("keeper", Assert.Single(there.Map!.Names).Value);
+        Assert.Empty(there.New);
+        Assert.Single(game.Type("look").Now.Sees);
+    });
+
+    /// <summary>In a world that waits no step is made once they are there, and they see where they are all the same.</summary>
+    [Fact]
+    public void They_look_about_where_they_are_set_down_before_any_step() => YardGame.Play(South, game =>
+    {
+        Assert.Empty(game.Type("look").Now.Sees);
+        game.Loads = true;
+        int updates = 0;
+        Answer answer = game.Typist.Do("go north 5", () =>
+        {
+            if (++updates < 10) return false;
+            game.Loads = false;
+            game.Yard.Put("well", new(1002, 0, 1), new(.5f, 1), ThingKind.Something);
+            game.Carry(new(1000, 0, 0));
+            return false;
+        });
+        Assert.Equal((10, 0d, "well"), (updates, game.Played, Assert.Single(answer.Now.Sees).Name));
+        Assert.Equal("You were taken somewhere else before that was done.", answer.Came);
+        Assert.Equal("well", Assert.Single(game.Type("map").Map!.Names).Value);
+    });
+
     [Fact]
     public void Nobody_behind_the_wall_is_in_any_answer() => YardGame.Play(new(5, 0, 6), game =>
     {

@@ -60,6 +60,25 @@ public sealed class SeenGroundTests
         }
     });
 
+    /// <summary>
+    /// A trip has taken them to other ground, a kilometre off in the same scene. The map is of that ground alone, and not a
+    /// kilometre wide for the sake of whoever they remember from where they were.
+    /// </summary>
+    [Fact]
+    public void On_other_ground_the_map_begins_anew() => YardGame.Play(new(4.5f, 0, 6.5f), game =>
+    {
+        game.Yard.Put("keeper", new(-4.5f, 0, 6.5f));
+        Assert.Equal("keeper", Assert.Single(game.Type("map").Map!.Names).Value);
+        game.Yard.Put("well", new(1002, 0, 1), new(.5f, 1), ThingKind.Something);
+        game.Carry(new(1000, 0, 0));
+        Map map = game.Type("map").Map!;
+        Assert.Equal("well", Assert.Single(map.Names).Value);
+        Assert.InRange(map.Rows.Count, 5, 12);
+        Assert.All(map.Rows, row => Assert.InRange(row.Length, 0, 12));
+        Assert.Contains(map.Rows, row => row.Contains("########"));
+        Assert.True(game.Sight.Knows("keeper", out _));
+    });
+
     [Fact]
     public void What_was_seen_can_be_saved() => YardGame.Play(new(4.5f, 0, 6.5f), game =>
     {

@@ -69,8 +69,9 @@ internal sealed class YardGame : ITypedGame
     public Sight Sight { get; }
     public Actions Actions { get; }
     public PlayTime Time { get; } = new() { Waits = true };
-    public Going Going { get; }
-    public WalkGrid Grid { get; }
+    public Going Going { get; private set; }
+    public WalkGrid Grid { get; private set; }
+    WalkGrid? ITypedGame.Grid => Loads ? null : Grid;
     public Vector3 Feet { get; private set; }
     public Vector3 Eyes => Feet + Vector3.UnitY * 1.65f;
     public float Yaw { get; private set; }
@@ -103,6 +104,17 @@ internal sealed class YardGame : ITypedGame
         Time.Passed(Seconds);
         typist?.Stepped(Seconds);
         return true;
+    }
+
+    /// <summary>Sets the player down on another piece of ground that is loaded for it, with a wall north of where they stand, as a trip does.</summary>
+    internal void Carry(Vector3 to)
+    {
+        bed.Add(9, to, new Solid(new(-5, -1, -5), new(5, 0, 5)), new Solid(new(-5, 0, -3.2f), new(5, 3, -3)));
+        Grid = bed.Grid(9, to + new Vector3(-5, -1, -5), to + new Vector3(5, 3, 5));
+        Going = new Going(Sight, Grid, Bed.Person);
+        (Feet, Yaw) = (to + new Vector3(.3f, 0, 2.2f), 0);
+        (Yard.Eyes, Yard.Forward) = (Eyes, Facing.Forward(Yaw));
+        typist?.SetDown();
     }
 
     /// <summary>The origin moves, and everything that knows a point of the yard goes with it: what a real game has on its list.</summary>

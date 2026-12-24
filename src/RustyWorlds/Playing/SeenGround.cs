@@ -34,6 +34,8 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
     /// <summary>The marks on the map: the player, ground one can walk on, what one can't, and what they haven't seen.</summary>
     public const char You = '@', Open = '.', Solid = '#', Unseen = ' ';
 
+    internal WalkGrid Grid => grid;
+
     private readonly HashSet<SeenSquare> seen = [];
     private readonly HashSet<SeenWall> walls = [];
     private Vector3? lookedFrom;
@@ -102,12 +104,15 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
         }
     }
 
-    /// <summary>Draws what they have seen, with the player and everything they know of on it. Null when there is nothing yet.</summary>
+    /// <summary>
+    /// Draws what they have seen, with the player and everything they know of on it. Whatever lies too far off to be seen from this
+    /// ground is on other ground, and on no map of this. Null when there is nothing yet.
+    /// </summary>
     /// <param name="feet">Where the player stands.</param>
     public Map? Draw(Vector3 feet)
     {
         SeenSquare own = SquareOf(feet);
-        List<(SeenSquare At, string Name)> known = [.. sight.Known.Where(one => !sight.Missing(one)).Select(one => (SquareOf(one.Thing.Feet), one.Thing.Name))];
+        List<(SeenSquare At, string Name)> known = [.. sight.Known.Where(one => !sight.Missing(one) && Near(one.Thing.Feet)).Select(one => (SquareOf(one.Thing.Feet), one.Thing.Name))];
         SeenSquare[] solid = [.. walls.Select(wall => Standing(wall.Of, feet.Y) ? wall.Beyond : wall.Of)], all = [.. seen, .. solid, own, .. known.Select(one => one.At)];
         int west = all.Min(one => one.X), east = all.Max(one => one.X), north = all.Min(one => one.Z), south = all.Max(one => one.Z);
         char[][] rows = [.. Enumerable.Range(0, south - north + 1).Select(_ => Enumerable.Repeat(Unseen, east - west + 1).ToArray())];
@@ -124,6 +129,9 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
         rows[own.Z - north][own.X - west] = You;
         return new Map([.. rows.Select(row => new string(row).TrimEnd())], names);
     }
+
+    /// <summary>Whether a point could be seen from this ground.</summary>
+    private bool Near(Vector3 point) => !grid.Usable || point.X > grid.Min.X - Far && point.X < grid.Max.X + Far && point.Z > grid.Min.Z - Far && point.Z < grid.Max.Z + Far;
 
     /// <summary>Whether something stands between the middles of the two squares, as high as the player's eyes.</summary>
     private bool Stands(SeenWall wall) => sight.Ground.Barriers.Stops(Reaching.Body, Middle(wall.Of, sight.Eyes.Y), Middle(wall.Beyond, sight.Eyes.Y));

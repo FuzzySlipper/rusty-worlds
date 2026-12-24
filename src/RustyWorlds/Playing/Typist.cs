@@ -20,9 +20,14 @@ public interface ITypedGame
     Actions Actions { get; }
     PlayTime Time { get; }
 
-    /// <summary>The walk the player may be on, and the grid it goes by.</summary>
-    Going Going { get; }
-    WalkGrid Grid { get; }
+    /// <summary>The walk the player is on or was on last. Null when there has been none, or not since they were set down elsewhere.</summary>
+    Going? Going { get; }
+
+    /// <summary>
+    /// The grid the player walks by where they are, or null while their ground loads. When it is another one they are on other
+    /// ground, and their map begins anew.
+    /// </summary>
+    WalkGrid? Grid { get; }
 
     Vector3 Feet { get; }
     Vector3 Eyes { get; }
@@ -84,7 +89,8 @@ public sealed class Typist
     private readonly HashSet<string> attacking = new(StringComparer.Ordinal);
     private Dictionary<string, Vector3> stood = new(StringComparer.Ordinal), stands = new(StringComparer.Ordinal);
     private Sight sight;
-    private SeenGround ground;
+    // What they have seen of the ground they are on, or null while it loads.
+    private SeenGround? ground;
     private Vector3 feet, began;
     private Answer answer;
     private string came = "";
@@ -101,6 +107,9 @@ public sealed class Typist
     // whether something cut the command short.
     private bool acted, arriving, cut;
 
+    // Whether they were set down elsewhere before the last line was done, and whether nobody has looked about since they came here.
+    private bool carried, unseen;
+
     // Whether something else was typed meanwhile, whether the scene was left in the middle of it, and whether it began one.
     private bool ending, gone, afresh;
 
@@ -110,7 +119,7 @@ public sealed class Typist
     {
         this.game = game;
         script.AddRange(heading);
-        (sight, ground) = (game.Sight, new SeenGround(game.Sight, game.Grid));
+        sight = game.Sight;
         Arrive();
         answer = new Answer("", Stand());
     }
@@ -214,7 +223,14 @@ public sealed class Typist
     /// </summary>
     internal bool Elsewhere()
     {
-        if (game.Sight == sight) return false;
+        if (game.Sight == sight)
+        {
+            if (!unseen || game.Loads) return false;
+            // No step has been made since they came here.
+            LookAbout();
+            if (arriving) news.Clear();
+            return false;
+        }
         bool was = gone = UnderWay;
         End();
         Arrive();
@@ -232,7 +248,7 @@ public sealed class Typist
     {
         line = line.Trim();
         Elsewhere();
-        (answer, took, step, cut, acted, began, limit, ending, gone, afresh) = (new Answer(line, answer.Now), 0, 0, false, false, game.Feet, null, false, false, false);
+        (answer, took, step, cut, acted, began, limit, ending, gone, afresh, carried) = (new Answer(line, answer.Now), 0, 0, false, false, game.Feet, null, false, false, false, false);
         news.Clear();
         string[] words = Words(line);
         if (words.Length == 0 || line[0] == '#') return;
@@ -277,8 +293,7 @@ public sealed class Typist
         else
         {
             // Some of it happens at once.
-            sight.Look(new Gaze(game.Eyes, Facing.Forward(game.Yaw)), game.Played);
-            Notice();
+            LookAbout();
         }
         UnderWay = acted = true;
         Go();
@@ -287,6 +302,7 @@ public sealed class Typist
     /// <summary>The game has gone on by a step, and <see cref="Sight"/> has looked. Told of every step, also between commands.</summary>
     public void Stepped(double seconds)
     {
+        unseen = false;
         if (Elsewhere()) return;
         (took, step) = (took + seconds, seconds);
         Notice();
@@ -362,22 +378,39 @@ public sealed class Typist
     /// <summary>A new scene: everything in view is there already, and nothing of the old one is known.</summary>
     private void Arrive()
     {
-        if (game.Sight != sight) (sight, ground) = (game.Sight, new SeenGround(game.Sight, game.Grid));
+        if (game.Sight != sight) (sight, ground) = (game.Sight, null);
         hostile.Clear();
         near.Clear();
         attacking.Clear();
         stood.Clear();
         said.Clear();
         feet = began = game.Feet;
+        // Where nothing is loaded yet there is nothing to see.
+        if (!(unseen = game.Loads)) LookAbout();
+        news.Clear();
+    }
+
+    private void LookAbout()
+    {
+        unseen = false;
         sight.Look(new Gaze(game.Eyes, Facing.Forward(game.Yaw)), game.Played);
         Notice();
-        news.Clear();
+    }
+
+    /// <summary>
+    /// The player has been set down somewhere else in the scene without walking there. The game says it once they stand there, and
+    /// its <see cref="Sight"/> looks at the next step. A walk they were on is over, and nobody there has come up to them.
+    /// </summary>
+    public void SetDown()
+    {
+        (feet, carried, unseen) = (game.Feet, true, true);
+        stood.Clear();
     }
 
     /// <summary>The scene's origin has moved, so everything they go by lies this much further on. Their <see cref="Sight"/> is told apart from this.</summary>
     public void MoveOrigin(Vector3 by)
     {
-        ground.MoveOrigin(by);
+        ground?.MoveOrigin(by);
         (feet, began) = (feet + by, began + by);
         stands.Clear();
         foreach ((string name, Vector3 at) in stood) stands[name] = at + by;
@@ -387,7 +420,11 @@ public sealed class Typist
     /// <summary>Takes in what has happened and who is about, and says what of that is new.</summary>
     private void Notice()
     {
-        ground.Look(game.Feet);
+        if (game.Grid is WalkGrid grid)
+        {
+            if (ground?.Grid != grid) ground = new SeenGround(sight, grid);
+            ground.Look(game.Feet);
+        }
         bool hurt = false;
         foreach (Noticed one in sight.News)
         {
@@ -420,7 +457,7 @@ public sealed class Typist
             else if (attacking.Add(name)) news.Add(new Alert(AlertKind.Attack, name, $"{name} begins an attack on you."));
             if (Off(thing.Feet, feet) - thing.Body.Radius > Reach) continue;
             // Someone they walk past, or up to, doesn't come to them.
-            if (!thing.InCompany && name != game.Going.To && (!near.TryGetValue(name, out double beside) || now - beside > Again)
+            if (!thing.InCompany && name != game.Going?.To && (!near.TryGetValue(name, out double beside) || now - beside > Again)
                 && stood.TryGetValue(name, out Vector3 before) && Off(thing.Feet, was) < Off(before, was) - .001f)
                 news.Add(new Alert(AlertKind.WithinReach, name, $"{name} comes within reach of you."));
             near[name] = now;
@@ -468,8 +505,8 @@ public sealed class Typist
     {
         if (gone) return "Another scene began before that was done.";
         string what = asked.Do;
+        if (carried && what is ("go" or "hold")) return "You were taken somewhere else before that was done.";
         float moved = Off(game.Feet, began);
-        Going going = game.Going;
         if (what == "hold") return moved < .2f ? "You get nowhere: something is in the way." : Number($"You walk {moved:0.0} m.") + (game.Outcome is string end ? $" {end}" : "");
         if (what != "go")
         {
@@ -477,6 +514,7 @@ public sealed class Typist
             string on = string.Join(", ", game.Time.UnderWay);
             return on.Length > 0 ? $"Still under way: {on}." : whole.Happened.Count == 0 && game.Actions.Find(what) is { Plain: false } ? "Done." : null;
         }
+        if (game.Going is not Going going) return null;
         string to = going.To ?? "the end of it", left = Number($"{going.Left:0.0}");
         // A walk toward a wind ends early where nobody can go on, or as far as they see.
         bool early = !(asked.Much <= moved + .5);
@@ -504,7 +542,7 @@ public sealed class Typist
             case "look":
                 return Meant(string.Join('-', Asked.Named(words)), out string name) is Refusal unknown ? answer with { Refused = unknown } : answer with { About = About(name) };
             case "map" when rest.Length == 0:
-                return answer with { Map = ground.Draw(game.Feet) };
+                return answer with { Map = ground?.Draw(game.Feet) };
             case "help":
                 Command[] all = [.. game.Actions.All.Select(action => new Command(action.Form, action.Says)), .. Asides], meant = rest.Length == 0 ? all : Array.FindAll(all, one => one.Form.Split(' ')[0].Equals(words[1], StringComparison.OrdinalIgnoreCase));
                 if (meant.Length > 0) return answer with { Commands = meant };
