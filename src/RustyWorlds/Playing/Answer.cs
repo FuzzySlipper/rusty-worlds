@@ -20,6 +20,9 @@ public sealed record Answer(string Asked, Now Now)
     /// <summary>How long it took, in seconds of play.</summary>
     public double Took { get; init; }
 
+    /// <summary>What they can type next, as whole lines, when they asked what can be done with something, or null.</summary>
+    public IReadOnlyList<Offer>? Offers { get; init; }
+
     /// <summary>What is new since the command was given, in the order in which it came about, and whether that cut it short.</summary>
     public IReadOnlyList<Alert> New { get; init; } = [];
     public bool CutShort { get; init; }

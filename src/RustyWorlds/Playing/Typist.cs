@@ -42,6 +42,9 @@ public interface ITypedGame
     /// <summary>What there is to say of what was asked for last, beside what happened, or null.</summary>
     string? Outcome => null;
 
+    /// <summary>The lines that can be typed next, when what was asked for last was a list of what can be done with something, or null.</summary>
+    IReadOnlyList<Offer>? Offered => null;
+
     /// <summary>
     /// Whoever reads what the player notices, or null. The game has <see cref="Sight"/> look after every step and then tells them of
     /// it. While there is nobody it does neither.
@@ -297,7 +300,7 @@ public sealed class Typist
         };
         if (acted)
         {
-            whole = whole with { Came = Came(whole) };
+            whole = whole with { Came = Came(whole), Offers = gone ? null : game.Offered };
             came = string.Join(' ', [whole.Came, .. whole.New.Select(one => one.Said)]);
         }
         if (Marks && whole is { Refused: null, Asked: not "" } && whole.Asked[0] is not ('#' or '=' or '!'))

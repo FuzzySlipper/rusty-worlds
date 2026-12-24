@@ -419,6 +419,27 @@ public sealed class StreetTests
         Assert.False(IsOpen(street, "barrel"));
     });
 
+    /// <summary>A list is asked for by name, from afar as well. It comes as lines that can be typed, and does nothing.</summary>
+    [Fact]
+    public void A_list_is_handed_over_as_lines_that_can_be_typed() => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        stage.Play.Waits = true;
+        ITypedGame game = stage;
+        Stand(stage, "barrel");
+        string stood = stage.Scene.Everything();
+        Assert.Null(stage.Ask(new("deal", "barrel")));
+        Assert.Equal([new("open barrel", "Open"), new("kick barrel", "Kick it")], game.Offered!);
+        Assert.Null(stage.Ask(new("deal", "bag")));
+        Offer far = Assert.Single(game.Offered!);
+        Assert.Equal("take bag", far.Line);
+        Assert.StartsWith("It is ", far.Refused);
+        Assert.Equal(stood, stage.Scene.Everything());
+        Assert.Null(stage.Ask(Asked.Read("kick barrel")!.Value));
+        Assert.Null(game.Offered);
+        Assert.Equal("You kick the barrel.", street.Outcome);
+    });
+
     [Fact]
     public void Why_a_thing_could_not_be_used_is_shown_until_they_turn_away_from_it() => InTheWindow((product, window) =>
     {

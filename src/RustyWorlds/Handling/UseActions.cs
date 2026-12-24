@@ -63,6 +63,9 @@ public sealed class UseActions
     /// <summary>What the list has, in words for whoever can't see it, or null when the last one asked for no list.</summary>
     public string? Came { get; private set; }
 
+    /// <summary>The same as whole lines that can be typed, each with why it would be refused now, or null when the last one asked for no list.</summary>
+    public IReadOnlyList<Offer>? Offered { get; private set; }
+
     /// <summary>The verbs of whatever they have come to know since this was asked before.</summary>
     private IEnumerable<PlayerAction> Learn()
     {
@@ -85,9 +88,9 @@ public sealed class UseActions
                 foreach (Verb verb in part.Verbs)
                 {
                     if (!known.Add(verb.Name)) continue;
-                    if (actions.Has(verb.Name) || Typist.Asides.Any(aside => aside.Form.Split(' ')[0] == verb.Name))
+                    if (actions.NoName(verb.Name) is string why)
                     {
-                        uses.Rules.Warn($"'{verb.Name}' can't be typed for a thing, because the word means something else already.");
+                        uses.Rules.Warn($"The use '{verb.Name}' can't be asked for in words or with the key. {why}");
                         continue;
                     }
                     learned.Add(ActionOf(verb));
@@ -112,13 +115,15 @@ public sealed class UseActions
     private void Begin(in Asked asked, string? verb)
     {
         key.Close();
-        Came = null;
+        (Came, Offered) = (null, null);
         uses.Begin(who, asked.Id!, verb);
     }
 
     private void Deal(Asked asked)
     {
-        key.Show(asked.Id!);
+        string thing = asked.Id!, to = asked.To ?? thing;
+        key.Show(thing);
+        Offered = [.. key.Shown.Where(use => names.Contains(use.Verb.Name)).Select(use => new Offer($"{use.Verb.Name} {to}", use.Words) { Refused = WouldRefuse(thing, use.Verb.Name)?.Why })];
         Came = $"{asked.To ?? "It"}: {string.Join(", ", key.Shown.Select(use => $"{use.Verb.Name}{(use.Minded ? ", which somebody would mind" : "")}{(use.WhyNot is string why ? $" ({why})" : "")}"))}.";
     }
 

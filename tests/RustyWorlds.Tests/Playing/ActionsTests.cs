@@ -90,6 +90,14 @@ public sealed class ActionsTests
         Assert.Null(turned);
     });
 
+    /// <summary>The first word of a line is the action, so none of these could ever be typed.</summary>
+    [Theory]
+    [InlineData("help up")]
+    [InlineData("scene.start")]
+    [InlineData("look")]
+    [InlineData("")]
+    public void A_name_that_cannot_be_typed_is_refused(string name) => Play((actions, _) => Assert.Throws<ArgumentException>(() => actions.Add(new(name, "", _ => { }))));
+
     [Fact]
     public void One_name_is_one_action() => Play((actions, _) =>
         Assert.Contains("rest", Assert.Throws<ArgumentException>(() => actions.Add(new("rest", "", _ => { }))).Message));

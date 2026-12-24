@@ -109,6 +109,22 @@ public sealed class TypingTests
         Assert.Contains($"\"kind\":\"{char.ToLowerInvariant($"{kind}"[0])}{$"{kind}"[1..]}\"", AnswerWords.Json(refused));
     }
 
+    /// <summary>Whether or not a scene has things to use, a program gets what can be done with something as whole lines.</summary>
+    [Theory]
+    [InlineData("containers", "chest", "take chest, stow chest")]
+    [InlineData("street", "barrel", "open barrel, kick barrel")]
+    public void What_can_be_done_with_a_thing_comes_as_lines_to_type(string scene, string thing, string lines)
+    {
+        using Game game = new();
+        game.Do($"start {scene}");
+        game.Do("wait 0.5");
+        Answer answer = game.Do($"deal with {thing}");
+        Assert.Equal((null, 0.0, lines), (answer.Refused, answer.Took, string.Join(", ", answer.Offers!.Select(one => one.Line))));
+        Assert.All(answer.Offers!, one => Assert.Equal(one.Refused, game.Do(one.Line).Refused?.Why));
+        Assert.Contains($"\"offers\":[{{\"line\":\"{answer.Offers![0].Line}\"", AnswerWords.Json(answer));
+        Assert.Null(game.Do("look").Offers);
+    }
+
     /// <summary>What the first small models that played took wrongly or asked about, each in the words that tell it now.</summary>
     [Theory]
     [InlineData("room", "You see no way further in that direction.", "go north")]

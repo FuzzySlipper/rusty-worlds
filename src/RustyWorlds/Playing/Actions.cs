@@ -31,9 +31,18 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     public void Add(PlayerAction action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        if (Has(action.Name)) throw new ArgumentException($"There is an action '{action.Name}' already.", nameof(action));
+        if (NoName(action.Name) is string why) throw new ArgumentException(why, nameof(action));
         all.Add(action);
     }
+
+    /// <summary>
+    /// Why there can't be an action of this name, or null when there can. The first word of a line is the action and the rest is
+    /// whom or what, so it is one word, and none that means something else already. A dot is what a developer's command has.
+    /// </summary>
+    internal string? NoName(string name) =>
+        name.Length == 0 || name.Any(letter => char.IsWhiteSpace(letter) || letter == '.') ? $"'{name}' can't be typed as an action: it takes one word without a dot."
+        : Has(name) ? $"There is an action '{name}' already."
+        : Typist.Asides.Any(aside => aside.Form.Split(' ')[0] == name) ? $"'{name}' can't be an action, because it is a command for whoever types." : null;
 
     /// <summary>
     /// Names a source of actions that come to be known while the scene is played, such as what can be done with a thing once it

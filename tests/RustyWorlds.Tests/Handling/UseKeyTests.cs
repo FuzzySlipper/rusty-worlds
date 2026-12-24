@@ -244,12 +244,12 @@ public sealed class UseKeyTests
     public void A_verb_that_is_another_word_already_is_warned_of()
     {
         game.Actions.Add(new("jump", "", _ => { }));
-        game.Add("fence", new(0, 0, -1), new Tells(Tells.One("jump"), Tells.One("help"), Tells.One("climb")));
+        game.Add("fence", new(0, 0, -1), new Tells(Tells.One("jump"), Tells.One("help"), Tells.One("climb over"), Tells.One("climb")));
         game.Sight.Look(game.Gaze, 0);
         Assert.Equal(["use", "deal", "jump", "climb"], game.Actions.All.Select(action => action.Name));
-        Assert.Equal(2, game.Warned.Count);
+        Assert.Equal(3, game.Warned.Count);
         game.At(Chest);
-        Assert.Equal(["jump", "help", "climb"], game.Pointing.Offered.Select(use => use.Words));
+        Assert.Equal(["jump", "help", "climb over", "climb"], game.Pointing.Offered.Select(use => use.Words));
     }
 
     [Fact]

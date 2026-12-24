@@ -32,6 +32,7 @@ internal sealed class Stage : ITypedGame, IDisposable
 
     // What there is to say of what was asked for last, beside what happened.
     private string? outcome, asked;
+    private IReadOnlyList<Offer>? offered;
 
     internal Stage(IEngineContext engine, PlayerTuning tuning, string first)
     {
@@ -103,7 +104,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// <summary>The one way for the player to do anything, whether a key, a typed word or a test asks.</summary>
     internal Refusal? Ask(Asked asked)
     {
-        (outcome, this.asked) = (null, asked.Do);
+        (outcome, offered, this.asked) = (null, null, asked.Do);
         return Refused = Actions.Ask(asked);
     }
 
@@ -212,6 +213,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     }
 
     string? ITypedGame.Outcome => outcome ?? (asked is "use" or "deal" ? Hands?.Words.Came : asked is string last ? Scene.CameOf(last) : null);
+    IReadOnlyList<Offer>? ITypedGame.Offered => asked is "use" or "deal" ? offered ?? Hands?.Words.Offered : null;
     string ITypedGame.Everything() => $"{Name} {Played:R} {Paused} {Play.Waits} {Play.ByHand} {held.Movement} {holding} {going?.State} {Player.Everything} {Scene.Everything()}";
 
     /// <summary>Whether the world runs, waits or is held, and by what, in a few words.</summary>
@@ -263,8 +265,9 @@ internal sealed class Stage : ITypedGame, IDisposable
             actions.Add(new("deal", "Shows everything you can do with someone or something.", asked =>
             {
                 sight.Knows(asked.To!, out Sighting one);
-                string[] can = [.. actions.For(one.Thing).Where(action => !action.Plain && action.On == ActsOn.WhatIsSeen).Select(action => action.Name)];
-                outcome = can.Length == 0 ? "There is nothing you can do with it." : $"{asked.To}: {string.Join(", ", can)}.";
+                PlayerAction[] can = [.. actions.For(one.Thing).Where(action => !action.Plain && action.On == ActsOn.WhatIsSeen)];
+                offered = [.. can.Select(action => new Offer($"{action.Name} {asked.To}", action.Says) { Refused = actions.WouldRefuse(new(action.Name, asked.To))?.Why })];
+                outcome = can.Length == 0 ? "There is nothing you can do with it." : $"{asked.To}: {string.Join(", ", can.Select(action => action.Name))}.";
             }) { Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true });
             return (name, scene, player, play, sight, actions, null, [.. Scenes.Keys.Everywhere, .. scene.Keys]);
         }
