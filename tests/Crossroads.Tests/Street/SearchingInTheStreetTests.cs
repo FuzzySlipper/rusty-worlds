@@ -171,10 +171,18 @@ public sealed partial class StreetTests
         window.Tap(KeyboardControl.KeyE);
         Search search = product.Stage.Hands!.Search!;
         Assert.Equal("traveller", search.Showing);
+        Assert.StartsWith("On the traveller:\n> coin 14, the traveller's\n   ring, the traveller's\n", product.Stage.Hands.Shown);
         product.Stage.Player.LookBy(170, 20);
         window.Update(30);
         Assert.Equal("traveller", search.Showing);
         window.Tap(KeyboardControl.KeyE);
+        // One line is left, and it still says how many.
+        Assert.Null(product.Stage.Ask(new("drop", "coin", 5)));
+        search.Turn();
+        search.Choose(ofOwn: true, 0);
+        window.Update(1);
+        Assert.Contains("E or click: Put in 12\n", product.Stage.Hands.Shown);
+        Assert.Null(product.Stage.Ask(new("take", "bag")));
         // Fourteen of his, and the three that lay beside him and came by themselves.
         Assert.Equal("17 coin", street.Carries(street.Player));
         product.Stage.Player.Place(new(6, .02f, -9), 0);

@@ -68,6 +68,9 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     public IReadOnlyList<Use> Offered => offered;
     public int Doing => Math.Clamp(way, 0, Math.Max(0, offered.Count - 1));
 
+    /// <summary>Whether the key does it with everything on that side, and not with so many (<see cref="Many"/>) of the chosen line.</summary>
+    public bool MeansAll => Doing < asks.Count && asks[Doing].To == All && asks[Doing].Much is null;
+
     /// <summary>
     /// Whoever uses something is told of it, and this has to hear of what the player does (<see cref="IUseRules.Told"/>). What
     /// they have looked into is open from now on, and a chest from the moment its lid begins to rise.

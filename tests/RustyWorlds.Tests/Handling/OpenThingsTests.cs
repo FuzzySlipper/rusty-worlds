@@ -151,7 +151,9 @@ public sealed class OpenThingsTests
         Assert.Single(game.Things.Lying);
         // On the next line it is the plain thing again that the key does.
         Assert.Equal((1, 0), (Search.Chosen, Search.Doing));
+        Assert.False(Search.MeansAll);
         Search.Another(-1);
+        Assert.True(Search.MeansAll);
         Assert.Null(Search.Do());
         Assert.Equal(("apple 7, hammer 1", ""), (Inside, Own));
         Search.Turn();

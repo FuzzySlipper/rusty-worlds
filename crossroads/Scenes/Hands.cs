@@ -92,13 +92,13 @@ internal sealed class Hands
     private string Lists(Search search)
     {
         StringBuilder all = new();
-        if (search.Showing is string thing) Side($"In the {thing}:", search.Inside, chosen: !search.OnOwn);
+        if (search.Showing is string thing) Side($"{(uses.TryGet(thing, out Usable its) && its.Person is not null ? "On" : "In")} the {thing}:", search.Inside, chosen: !search.OnOwn);
         Side("You carry:", search.Own, chosen: search.OnOwn);
         if (search.Offered.Count > 0)
         {
             Use use = search.Offered[search.Doing];
             all.Append("E or click: ").Append(use.Words);
-            if (search.Many > 1 && use.Words != search.Offered[^1].Words) all.Append(' ').Append(search.Many);
+            if (search.Many > 1 && !search.MeansAll) all.Append(' ').Append(search.Many);
             if (use.WhyNot is string why) all.Append(": ").Append(why);
             all.Append('\n');
             if (search.Offered.Count > 1) all.Append("F: ").Append(search.Offered[(search.Doing + 1) % search.Offered.Count].Words).Append(" instead. ");
