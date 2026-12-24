@@ -6,5 +6,5 @@ namespace RustyWorlds;
 /// </summary>
 public static class Sample
 {
-    public static string Greeting => "The roads meet here.";
+    public static string Greeting => "The roads part here.";
 }
