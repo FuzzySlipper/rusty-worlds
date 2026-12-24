@@ -86,6 +86,7 @@ internal sealed class ContainersScene : IScene
         {
             On = ActsOn.WhatIsSeen,
             Fits = thing => thing.Id is Chest or Corpse,
+            Unknown = word => !Names(word) ? null : name == Take ? "You can't pick one thing out. From the chest you get the next kind of thing, and from the corpse all you can carry." : "You can only put in apples, two at a time.",
             Refuses = asked => near is null || asked.To is string one && one != Near ? new(RefusalKind.TooFar, asked.To is string to ? $"The {to} is {Off(to):0.#} m away, and you have to be beside it." : "You have to be beside the chest or the corpse.") { Meant = asked.To is null ? [$"go {Chest}", $"go {Corpse}"] : [$"go {asked.To}"] }
                 : whyNot(near) is string why ? new(RefusalKind.AgainstTheRules, why) : null,
         };
@@ -93,6 +94,13 @@ internal sealed class ContainersScene : IScene
 
     /// <summary>How far off the edge of the chest or the corpse is, as the list of what is in view has it.</summary>
     private float Off(string which) => MathF.Max(0, Vector3.Distance(player with { Y = 0 }, which == Chest ? ChestAt : CorpseAt) - (which == Chest ? .7f : .95f));
+
+    /// <summary>Whether a word names something that lies in the chest or the corpse, or that the player carries.</summary>
+    private bool Names(string word)
+    {
+        var all = holdings.Save();
+        return ((SavedContainer[])[all.Chest, all.Corpse, all.Pack]).Any(held => held.Stacks.Select(stack => stack.Item).Concat(held.Items.Select(item => item.Item)).Any(item => word.StartsWith(item, StringComparison.OrdinalIgnoreCase)));
+    }
 
     private string? Near => near == holdings.Chest ? Chest : near == holdings.Corpse ? Corpse : null;
 

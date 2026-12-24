@@ -83,6 +83,9 @@ public sealed class PlayerAction(string name, string says, Action<Asked> does)
     /// <summary>Why it can't be done to a thing it isn't meant for, in words that say what can be done instead. Null, or a null answer, leaves a plain no.</summary>
     public Func<Thing, string?>? Unfit { get; init; }
 
+    /// <summary>What to say to a name that is none of a thing here, such as of something that can't be picked out by itself. Null, or a null answer, says only that.</summary>
+    public Func<string, string?>? Unknown { get; init; }
+
     /// <summary>The words it offers now, for <see cref="ActsOn.AChoice"/>. An action done to things may offer some besides, such as "north".</summary>
     public Func<IEnumerable<string>>? Choices { get; init; }
 

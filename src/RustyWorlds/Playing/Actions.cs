@@ -116,7 +116,7 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
         IReadOnlyList<string> known = Sight.Meant(word, sight.Known.Select(one => one.Thing.Name));
         // Of several of a kind, the one in view is meant.
         IReadOnlyList<string> found = known.Count > 1 && known.Where(sight.Sees).ToArray() is { Length: > 0 } seen ? seen : known;
-        if (found.Count == 0) return new(RefusalKind.NothingByThatName, $"You know of no '{word}' here.") { Meant = Names(action) };
+        if (found.Count == 0) return new(RefusalKind.NothingByThatName, action.Unknown?.Invoke(word) ?? $"You know of no '{word}' here.") { Meant = Names(action) };
         if (found.Count > 1) return new(RefusalKind.WhichOne, $"Which one do you mean by '{word}'?") { Meant = found };
         sight.Knows(found[0], out Sighting one);
         if (action.On == ActsOn.WhatIsSeen && !one.InView) return new(RefusalKind.NothingByThatName, $"You don't see {found[0]} now.") { Meant = Names(action) };

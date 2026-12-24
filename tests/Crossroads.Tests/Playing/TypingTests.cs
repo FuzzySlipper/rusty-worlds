@@ -124,6 +124,8 @@ public sealed class TypingTests
     [InlineData("room", "The pause is over. The world waits for you.\nNow", "pause", "go north 2", "pause")]
     [InlineData("raid", "You meant raider-5, but someone else was in the way.", "shoot raider-5")]
     [InlineData("village", "deer-1: it is an animal, and it lives. Once it is dead, you can search it.\nYou can: shoot deer-1, go deer-1.", "go gateway", "go gateway", "deal with deer-1")]
+    [InlineData("containers", "You can't pick one thing out. From the chest you get the next kind of thing, and from the corpse all you can carry.\nYou can say: chest, corpse.", "go corpse", "take lantern")]
+    [InlineData("containers", "You can only put in apples, two at a time.", "go chest", "stow torches")]
     [InlineData("room", "This scene is never saved, so there is nothing to go on from.", "reload")]
     [InlineData("room", "A bare room with a post in it", "start room")]
     [InlineData("village", "As expected: health over 0.5.", "expect health over 0.5")]
