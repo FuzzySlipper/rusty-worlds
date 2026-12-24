@@ -77,8 +77,29 @@ public sealed class Roster
         };
     }
 
+    /// <summary>Someone here as those who meet them know them, in the scene's coordinates.</summary>
+    public Standing StandingOf(ActorId who) => StandingOf(here[who]);
+
     /// <summary>Someone here as walking knows them, in the scene's coordinates.</summary>
-    public Walker WalkerOf(ActorId who) => StandingOf(here[who]).Walker;
+    public Walker WalkerOf(ActorId who) => StandingOf(who).Walker;
+
+    /// <summary>A point of a place in the scene's coordinates, and one of the scene in a place's.</summary>
+    public Vector3 InScene(string place, Vector3 point) => point + rules.SceneOffset(place);
+
+    /// <inheritdoc cref="InScene"/>
+    public Vector3 InPlace(string place, Vector3 point) => point - rules.SceneOffset(place);
+
+    /// <summary>
+    /// Puts the feet of someone here where walking says, in the scene's coordinates, upright and facing along a yaw. A game that
+    /// pushes bodies lets the Engine move the transform and doesn't use this.
+    /// </summary>
+    public void Walk(ActorId who, Vector3 feet, float yaw)
+    {
+        Stay stay = here[who];
+        Spot spot = new(stay.Place, feet, yaw);
+        store.Set(stay.Actor.Entity, EngineComponentTypes.Transform, Pose(stay, spot, Vector3.Zero));
+        Mark(stay);
+    }
 
     /// <summary>
     /// Finds everyone here whose body is within reach of a point in the scene, but for those out of sight, from the place it
@@ -640,11 +661,13 @@ public sealed class Roster
     private void Stand(Stay stay, in Spot spot)
     {
         stay.Place = spot.Place;
-        Vector3 middle = Vector3.Transform(Vector3.UnitY * (BodyOf(stay.Actor)?.Middle ?? 0), spot.Turn);
-        store.Set(stay.Actor.Entity, EngineComponentTypes.Transform, new Transform(spot.Feet + rules.SceneOffset(spot.Place) + middle, spot.Turn, Vector3.One));
+        store.Set(stay.Actor.Entity, EngineComponentTypes.Transform, Pose(stay, spot, rules.SceneOffset(spot.Place)));
         Mark(stay);
         rules.Placed(stay.Line.Id, stay.Actor, spot);
     }
+
+    private static Transform Pose(Stay stay, in Spot spot, Vector3 offset) =>
+        new(spot.Feet + offset + Vector3.Transform(Vector3.UnitY * (BodyOf(stay.Actor)?.Middle ?? 0), spot.Turn), spot.Turn, Vector3.One);
 
     /// <summary>Writes where someone here stands for those who look about.</summary>
     private void Mark(Stay stay) => stay.Mark = squares.Put(stay.Mark, StandingOf(stay), stay.Line.Fate == Fate.Removed || stay.Actor.Has<OutOfSight>());

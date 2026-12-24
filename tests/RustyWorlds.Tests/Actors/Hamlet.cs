@@ -16,7 +16,7 @@ internal sealed record Trade(string Name);
 /// The smallest game with actors: open ground, health that comes back a point a minute, and a record of all it was told.
 /// Everyone seeded in the hamlet is protected if the game says so.
 /// </summary>
-internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRules, IMindRules
+internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRules, IMindRules, IStrikeRules
 {
     internal const string Gate = "gate", Mill = "mill";
     internal static readonly TrackId Life = TrackId.Parse("life");
@@ -32,6 +32,8 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
         Roster = new Roster(Store, Ledger, this, now);
         Harm = new Harm(Ledger, Roster, this);
         Minds = new Minds(Ledger, Roster, this);
+        Sides = new Sides(Ledger, Roster, static (side, other) => side == other ? Attitude.Friendly : side == "wild" || other == "wild" ? Attitude.Hostile : Attitude.Neutral);
+        Strikes = new Strikes(Ledger, Roster, Harm, this);
     }
 
     internal EntityStore Store { get; } = new();
@@ -39,6 +41,8 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal Roster Roster { get; }
     internal Harm Harm { get; }
     internal Minds Minds { get; }
+    internal Sides Sides { get; }
+    internal Strikes Strikes { get; }
 
     /// <summary>Everything the game was told, in order.</summary>
     internal List<string> Told { get; } = [];
@@ -137,7 +141,48 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     }
 
     public void Sense(ActorId who, Actor actor, List<Seen> others) { }
-    public void Carry(ActorId who, Actor actor, in Wish wish, float seconds) => Wishes[who] = wish;
+
+    /// <summary>Puts them where they want to go at three metres a second, and has them strike.</summary>
+    public void Carry(ActorId who, Actor actor, in Wish wish, float seconds)
+    {
+        Wishes[who] = wish;
+        if (wish.Way == Way.Along) Roster.Walk(who, Roster.WalkerOf(who).Feet + wish.Toward * (3 * seconds), Facing.Yaw(wish.Look ?? wish.Toward));
+        if (wish.Do is string deed) Strikes.Begin(who, deed, wish.Look, wish.At);
+    }
+
+    internal Dictionary<string, Attack> Attacks { get; } = new()
+    {
+        ["cut"] = new Attack("sword", Reach: 1.5f, WindUp: .2f, Recovery: .3f),
+        ["sweep"] = new Attack("scythe", Reach: 2, WindUp: .2f, Recovery: .3f) { HalfArc = MathF.PI / 2, Most = 5, Lasts = .2f },
+        ["shoot"] = new Attack("bow", Reach: 40, WindUp: .2f, Recovery: .3f) { Speed = 20 },
+    };
+
+    /// <summary>What is solid: boxes in the scene.</summary>
+    internal List<(Vector3 Min, Vector3 Max)> Walls { get; } = [];
+    internal List<Breakable> Seals { get; } = [];
+    internal bool Tired { get; set; }
+
+    public Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal)
+    {
+        refusal = Attacks.ContainsKey(deed) && Tired ? "tired" : null;
+        return refusal is null ? Attacks.GetValueOrDefault(deed) : null;
+    }
+
+    public void Began(ActorId who, Actor actor, Attack attack) => Told.Add($"{who} began: {attack.Name}");
+    public Blow? BlowOf(ActorId who, Attack attack, ActorId met) => new Blow(3, attack.Name, who);
+    public bool Spares(ActorId who, ActorId met) => Sides.Of(who, met) == Attitude.Friendly;
+    public void Struck(ActorId who, Attack attack, Breakable met) => Told.Add($"{who} struck thing {met.Key}: {attack.Name}");
+
+    public void Breakables(string place, Vector3 at, float reach, List<Breakable> into) => into.AddRange(Seals);
+
+    public float Clear(string place, Vector3 from, Vector3 to)
+    {
+        // Walked in small steps: exact enough for a test with a few walls.
+        for (float share = 0; share < 1; share += .002f)
+            foreach ((Vector3 min, Vector3 max) in Walls)
+                if (Vector3.Lerp(from, to, share) is Vector3 point && Vector3.Clamp(point, min, max) == point) return share;
+        return 1;
+    }
 }
 
 /// <summary>A mind that always wants the same thing, and remembers what it was told.</summary>

@@ -1,0 +1,285 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Rusty.Engine.Entities;
+
+namespace RustyWorlds.Actors;
+
+/// <summary>One way to attack, with the game's numbers, in metres, seconds and radians.</summary>
+/// <param name="Name">The game's name for it, such as the weapon and the stroke.</param>
+/// <param name="Reach">How far from the middle of the striker's body it reaches to another's, or how far a shot flies.</param>
+/// <param name="WindUp">How long after it begins the blow falls or the shot leaves.</param>
+/// <param name="Recovery">How long after that until they can do anything else.</param>
+public sealed record Attack(string Name, float Reach, float WindUp, float Recovery)
+{
+    /// <summary>For how long after the wind-up a swing goes on meeting those it reaches; nothing, it falls at once.</summary>
+    public float Lasts { get; init; }
+
+    /// <summary>How far to either side of where they look a swing goes.</summary>
+    public float HalfArc { get; init; } = MathF.PI / 4;
+
+    /// <summary>How many one swing can strike.</summary>
+    public int Most { get; init; } = 1;
+
+    /// <summary>For a shot, how fast it flies; nothing, it is a swing.</summary>
+    public float Speed { get; init; }
+
+    /// <summary>For a shot, how far about its path it touches.</summary>
+    public float Girth { get; init; } = .05f;
+
+    public float Whole => WindUp + Lasts + Recovery;
+}
+
+/// <summary>Something that can be struck but is nobody, such as a sealed doorway, as a box in the scene.</summary>
+public readonly record struct Breakable(ulong Key, Vector3 Min, Vector3 Max);
+
+/// <summary>What the game decides about attacks.</summary>
+public interface IStrikeRules
+{
+    /// <summary>
+    /// The attack this action comes to for them as they are now, with what they hold. Null with a reason when they can't:
+    /// nothing in hand, too tired, out of shot. Null without one when the action is no attack.
+    /// </summary>
+    Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal);
+
+    /// <summary>They have begun, so it has cost what it costs. It is asked for once, whoever drives them.</summary>
+    void Began(ActorId who, Actor actor, Attack attack) { }
+
+    /// <summary>
+    /// What it does to one it has met: harm, or null when they were missed after all. The striker may have left, or died,
+    /// before a shot lands.
+    /// </summary>
+    Blow? BlowOf(ActorId who, Attack attack, ActorId met);
+
+    /// <summary>How much of the way between two points in a place's scene is clear of walls and shut doors, from 0 to 1.</summary>
+    float Clear(string place, Vector3 from, Vector3 to);
+
+    /// <summary>Whether it goes past someone without touching them, as it does past a friend.</summary>
+    bool Spares(ActorId who, ActorId met);
+
+    /// <summary>Adds whatever that is nobody could be struck about here.</summary>
+    void Breakables(string place, Vector3 at, float reach, List<Breakable> into) { }
+
+    /// <summary>One of those was struck.</summary>
+    void Struck(ActorId who, Attack attack, Breakable met) { }
+}
+
+/// <summary>A shot in the air. It stays its shooter's, whatever becomes of them or whoever drives them.</summary>
+/// <param name="By">Who shot it.</param>
+/// <param name="Attack">What was shot.</param>
+/// <param name="Place">The place it flies in, whose coordinates the rest is in.</param>
+/// <param name="At">Where it is.</param>
+/// <param name="Way">Which way it flies, one metre long.</param>
+/// <param name="Gone">How far it has flown.</param>
+public readonly record struct Shot(ActorId By, Attack Attack, string Place, Vector3 At, Vector3 Way, float Gone);
+
+/// <summary>
+/// The one way to strike or shoot, for the player as for a wolf: the same checks, cost and timing. A blow meets whoever
+/// is within reach, in front, in the striker's own scene, with nothing solid between. It passes friends by.
+/// </summary>
+public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, IStrikeRules rules)
+{
+    private readonly Nearby near = new();
+    private readonly List<Breakable> breakables = [];
+    private readonly List<Shot> shots = [];
+    private ulong step;
+
+    /// <summary>Every shot in the air.</summary>
+    public ReadOnlySpan<Shot> Shots => CollectionsMarshal.AsSpan(shots);
+
+    /// <summary>
+    /// Has someone here begin an attack, if they can. Whatever came of it is told to their mind too. False when the action is
+    /// no attack, so that the game can try it as something else.
+    /// </summary>
+    /// <param name="who">Who strikes.</param>
+    /// <param name="deed">The game's name for the action.</param>
+    /// <param name="aim">Which way it goes. None is the way they face.</param>
+    /// <param name="at">Whom it is meant for. A shot goes to the middle of their body unless an aim is given.</param>
+    public bool Begin(ActorId who, string deed, Vector3? aim = null, ActorId? at = null)
+    {
+        if (!roster.TryGet(who, out Actor? actor)) return false;
+        Attack? attack = rules.AttackOf(who, actor, deed, out string? refusal);
+        if (attack is null && refusal is null) return false;
+        if (!actor.TryGet(out Doing? doing)) actor.Add(doing = new Doing());
+        if (ledger.FateOf(who) != Fate.Alive) refusal = "down";
+        else if (doing.Attack is not null && doing.Step + 1 >= step) refusal = "busy";
+        if (refusal is not null)
+        {
+            Tell(who, new News(NewsKind.Refused, at, Why: refusal));
+            return true;
+        }
+        Standing own = StandingOf(who);
+        if (aim is null && at is ActorId target && roster.PresenceOf(target) != Presence.Away) aim = StandingOf(target).Middle - own.Middle;
+        doing.Begin(attack!, at, aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : Walking.Facing.Forward(own.Yaw), step);
+        rules.Began(who, actor, attack!);
+        Tell(who, new News(NewsKind.Began, at));
+        return true;
+    }
+
+    /// <summary>One step of every attack begun and every shot in the air.</summary>
+    public void Step(float seconds)
+    {
+        step++;
+        // Shots first, so that one loosed in this step starts where the shooter stands.
+        for (int i = 0; i < shots.Count; i++)
+            if (Fly(shots[i], seconds) is Shot on) shots[i] = on;
+            else shots[i] = default;
+        shots.RemoveAll(static shot => shot.Attack is null);
+        foreach (ActorId who in roster.Awake)
+        {
+            if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing) || doing.Attack is not Attack attack) continue;
+            // Someone who fell, or has slept since they began, has lost the stroke.
+            if (ledger.FateOf(who) != Fate.Alive || doing.Step + 1 < step)
+            {
+                doing.Stop();
+                continue;
+            }
+            doing.Go(seconds, step);
+            float ends = attack.WindUp + attack.Lasts;
+            if (doing.Into >= attack.WindUp && (!doing.Loosed || doing.Into < ends))
+            {
+                if (attack.Speed <= 0) Swing(who, doing);
+                else if (!doing.Loosed) Loose(who, doing);
+                doing.Loosed = true;
+            }
+            if (doing.Into >= ends && !doing.Over)
+            {
+                doing.Over = true;
+                if (attack.Speed <= 0 && doing.Struck.Count + doing.Broken.Count == 0) Tell(who, new News(NewsKind.Missed, doing.At));
+            }
+            if (doing.Into >= attack.Whole) doing.Stop();
+        }
+    }
+
+    /// <summary>Turns an attack that hasn't fallen yet, as someone at the controls looks elsewhere.</summary>
+    public void Aim(ActorId who, Vector3 aim)
+    {
+        if (aim.LengthSquared() > .000001f && roster.TryGet(who, out Actor? actor) && actor.TryGet(out Doing? doing)) doing.Aim = Vector3.Normalize(aim);
+    }
+
+    private void Swing(ActorId who, Doing doing)
+    {
+        Attack attack = doing.Attack!;
+        Standing own = StandingOf(who);
+        Vector3 from = own.Middle;
+        roster.Near(own.Place, from, attack.Reach, near);
+        // The one it was meant for first, and then the nearest, for as many as it can strike.
+        while (doing.Struck.Count < attack.Most)
+        {
+            int best = -1;
+            float nearest = float.MaxValue;
+            for (int i = 0; i < near.Count; i++)
+            {
+                Standing met = near.All[i];
+                float distance = met.Who == doing.At ? -1 : met.From(from);
+                if (distance >= nearest || met.Who == who || met.Fate is Fate.Dead or Fate.Removed || doing.Struck.Contains(met.Who)
+                    || !InArc(met) || rules.Spares(who, met.Who) || !Open(met)) continue;
+                (best, nearest) = (i, distance);
+            }
+            if (best < 0) break;
+            ActorId struck = near.All[best].Who;
+            doing.Struck.Add(struck);
+            Land(who, attack, struck);
+        }
+        breakables.Clear();
+        rules.Breakables(own.Place, from, attack.Reach, breakables);
+        foreach (Breakable thing in breakables)
+        {
+            Vector3 point = Vector3.Clamp(from, thing.Min, thing.Max);
+            if (doing.Broken.Contains(thing.Key) || Vector3.Distance(from, point) > attack.Reach || !Toward(point - from, 0)) continue;
+            doing.Broken.Add(thing.Key);
+            rules.Struck(who, attack, thing);
+        }
+
+        bool InArc(in Standing met) => Toward(met.Middle - from, met.Body.Radius);
+
+        // Across the floor alone: a swing takes in low and tall alike, and its reach and the floors keep it to its own storey.
+        bool Toward(Vector3 way, float radius)
+        {
+            Vector2 flat = new(way.X, way.Z), aim = new(doing.Aim.X, doing.Aim.Z);
+            float far = flat.Length();
+            if (far <= radius || aim.LengthSquared() < .000001f) return true;
+            float off = MathF.Acos(Math.Clamp(Vector2.Dot(flat / far, Vector2.Normalize(aim)), -1, 1));
+            return off <= attack.HalfArc + MathF.Asin(MathF.Min(1, radius / far));
+        }
+
+        bool Open(in Standing met) => rules.Clear(own.Place, from, met.Middle) >= 1;
+    }
+
+    private void Loose(ActorId who, Doing doing)
+    {
+        Standing own = StandingOf(who);
+        shots.Add(new Shot(who, doing.Attack!, own.Place, roster.InPlace(own.Place, own.Middle), doing.Aim, 0));
+    }
+
+    /// <summary>One shot's step: where it is after it, or null when it has met something or flown its reach.</summary>
+    private Shot? Fly(in Shot shot, float seconds)
+    {
+        float girth = shot.Attack.Girth;
+        float far = MathF.Min(shot.Attack.Speed * seconds, shot.Attack.Reach - shot.Gone);
+        Vector3 from = roster.InScene(shot.Place, shot.At), to = from + shot.Way * far;
+        float free = rules.Clear(shot.Place, from, to), first = free;
+        ActorId? met = null;
+        Breakable? thing = null;
+        roster.Near(shot.Place, (from + to) / 2, far / 2 + girth, near);
+        foreach (Standing standing in near.All)
+        {
+            if (standing.Who == shot.By || standing.Fate is Fate.Dead or Fate.Removed) continue;
+            Vector3 reach = new(standing.Body.Radius + girth, girth, standing.Body.Radius + girth);
+            if (Meets(from, to, standing.Feet - reach, standing.Feet + Vector3.UnitY * standing.Body.Height + reach) is not float at || at >= first
+                || !Round(standing, at) || rules.Spares(shot.By, standing.Who)) continue;
+            (first, met) = (at, standing.Who);
+        }
+        breakables.Clear();
+        rules.Breakables(shot.Place, (from + to) / 2, far / 2 + girth, breakables);
+        foreach (Breakable breakable in breakables)
+            // A sealed doorway may stand in the very wall that stops the shot.
+            if (Meets(from, to, breakable.Min - new Vector3(girth), breakable.Max + new Vector3(girth)) is float at && at <= first)
+                (first, met, thing) = (at, null, breakable);
+        if (thing is Breakable broken) rules.Struck(shot.By, shot.Attack, broken);
+        else if (met is ActorId struck) Land(shot.By, shot.Attack, struck);
+        else if (free >= 1 && shot.Gone + far < shot.Attack.Reach) return shot with { At = shot.At + shot.Way * far, Gone = shot.Gone + far };
+        else Tell(shot.By, new News(NewsKind.Missed));
+        return null;
+
+        // A body is round, so a shot past the corner of its box goes by.
+        bool Round(in Standing standing, float at)
+        {
+            Vector2 way = new(to.X - from.X, to.Z - from.Z), start = new(from.X - standing.Feet.X, from.Z - standing.Feet.Z);
+            float along = way.LengthSquared() < .000001f ? at : Math.Clamp(-Vector2.Dot(start, way) / way.LengthSquared(), at, 1);
+            return (start + way * along).Length() <= standing.Body.Radius + girth;
+        }
+    }
+
+    private void Land(ActorId who, Attack attack, ActorId met)
+    {
+        double lost = rules.BlowOf(who, attack, met) is Blow blow ? harm.Hurt(met, blow).Amount : -1;
+        Tell(who, lost < 0 ? new News(NewsKind.Missed, met) : new News(NewsKind.Landed, met, lost));
+    }
+
+    /// <summary>Tells whatever mind drives them now, wherever they are.</summary>
+    private void Tell(ActorId who, in News news)
+    {
+        if (roster.TryGet(who, out Actor? actor) && actor.TryGet(out IMind? mind)) mind.Told(news);
+    }
+
+    private Standing StandingOf(ActorId who) => roster.StandingOf(who);
+
+    /// <summary>How far along a line it enters a box, from 0 to 1, or null when it goes by.</summary>
+    private static float? Meets(Vector3 from, Vector3 to, Vector3 min, Vector3 max)
+    {
+        float enters = 0, leaves = 1;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float start = from[axis], way = to[axis] - start;
+            if (MathF.Abs(way) < .000001f)
+            {
+                if (start < min[axis] || start > max[axis]) return null;
+                continue;
+            }
+            float first = (min[axis] - start) / way, second = (max[axis] - start) / way;
+            (enters, leaves) = (MathF.Max(enters, MathF.Min(first, second)), MathF.Min(leaves, MathF.Max(first, second)));
+            if (enters > leaves) return null;
+        }
+        return enters;
+    }
+}

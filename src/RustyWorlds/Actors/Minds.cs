@@ -52,15 +52,21 @@ public enum Way
 
     /// <summary>Straight along a direction, as held keys ask.</summary>
     Along,
+
+    /// <summary>Close in on whomever the wish is meant for, until what they do reaches.</summary>
+    After,
+
+    /// <summary>Get away from a point.</summary>
+    From,
 }
 
 /// <summary>What someone wants to do next: where to go, which way to look, and what to do.</summary>
 /// <param name="Way">Whether to go anywhere, and how.</param>
-/// <param name="Toward">A point in their place for <see cref="Way.To"/>, or a direction for <see cref="Way.Along"/>.</param>
+/// <param name="Toward">A point in their place for <see cref="Way.To"/> and <see cref="Way.From"/>, or a direction for <see cref="Way.Along"/>.</param>
 /// <param name="Pace">How much of their speed to use, from 0 to 1.</param>
 /// <param name="Look">Which way to face and aim, or null to face the way they go.</param>
 /// <param name="Do">The game's name for an action, such as a swing or a shot, or null for none.</param>
-/// <param name="At">Whom it is meant for, if anyone in particular.</param>
+/// <param name="At">Whom it is meant for, or whom they go after, if anyone in particular.</param>
 public readonly record struct Wish(Way Way = Way.Stay, Vector3 Toward = default, float Pace = 1, Vector3? Look = null, string? Do = null, ActorId? At = null);
 
 public enum NewsKind { Hurt, WentDown, GotUp, Died, Began, Refused, Landed, Missed }
