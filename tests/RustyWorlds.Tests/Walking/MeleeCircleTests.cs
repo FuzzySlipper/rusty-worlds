@@ -69,29 +69,84 @@ public sealed class MeleeCircleTests
     }
 
     [Fact]
-    public void One_attacker_alone_takes_a_slot_where_it_stands_but_none_where_the_ground_allows_none()
+    public void One_attacker_alone_takes_a_slot_where_it_stands_and_is_on_its_way_while_the_ground_there_allows_none()
     {
         MeleeCircle open = new(Tuning, (_, _, _) => true);
         MeleeTurn first = Claim(open, At(100, 30f, 4f), 1);
         Assert.Equal(MeleeTurnKind.Slot, first.Kind);
         Assert.Equal(30f * MathF.PI / 180f, MathF.Atan2(first.Point.Z, first.Point.X), .001f);
 
-        // A target on a ledge or behind a rail: nowhere round it the ground allows, so even a lone foe waits.
+        // A target on a ledge or behind a rail, with no ground for a slot anywhere round it: none is handed out, and
+        // standing there waiting for one would be for ever.
         MeleeCircle shut = new(Tuning, (_, _, _) => false);
-        Assert.Equal(MeleeTurnKind.Wait, Claim(shut, At(100, 30f, 4f), 1).Kind);
-        Assert.Equal(MeleeTurnKind.Wait, Claim(shut, At(100, 30f, 2f), 2).Kind);
+        Assert.Equal(MeleeTurnKind.OnItsWay, Claim(shut, At(100, 30f, 4f), 1).Kind);
+        Assert.Equal(MeleeTurnKind.OnItsWay, Claim(shut, At(100, 30f, 2f), 2).Kind);
         Assert.Empty(shut.HoldersOf(Target.Id));
+        Assert.Empty(shut.WaitingFor(Target.Id));
+    }
+
+    [Fact]
+    public void One_that_already_strikes_from_where_it_stands_has_its_slot_there_whatever_the_ground_but_no_more_than_the_slots()
+    {
+        MeleeCircle circle = new(Tuning with { Slots = 2 }, (_, _, _) => false);
+        for (ulong step = 1; step <= 3; step++)
+        {
+            Assert.Equal(MeleeTurnKind.Slot, Claim(circle, At(100, 0f, 1.2f), step, inReach: true).Kind);
+            // Right behind the first there is none for it: that one has it.
+            Assert.Equal(MeleeTurnKind.Wait, Claim(circle, At(101, 5f, 1.4f), step, inReach: true).Kind);
+            Assert.Equal(MeleeTurnKind.Slot, Claim(circle, At(102, 180f, 1.2f), step, inReach: true).Kind);
+            Assert.Equal(MeleeTurnKind.Wait, Claim(circle, At(103, 90f, 1.2f), step, inReach: true).Kind);
+        }
+        // Out of reach again, it has nowhere to stand.
+        Assert.Equal(MeleeTurnKind.OnItsWay, Claim(circle, At(100, 0f, 2.5f), 4).Kind);
+        Assert.False(circle.Holds(100, Target.Id));
+    }
+
+    [Fact]
+    public void One_with_a_wall_all_along_its_side_comes_round_it_and_takes_its_slot_once_it_is_past()
+    {
+        // The wall runs south of the target. Straight across it the attacker is as near as anyone who waits.
+        MeleeCircle circle = new(Tuning, (_, place, _) => place.Z > -.5f);
+        Assert.Equal(MeleeTurnKind.OnItsWay, Claim(circle, At(100, 270f, 3f), 1).Kind);
+        Assert.Equal(MeleeTurnKind.OnItsWay, Claim(circle, At(100, 300f, 3f), 2).Kind);
+        Assert.Equal(MeleeTurnKind.Slot, Claim(circle, At(100, 350f, 3f), 3).Kind);
+    }
+
+    [Fact]
+    public void One_with_no_ground_on_its_side_is_told_so_from_memory_until_it_moves_or_a_while_has_passed()
+    {
+        bool open = false;
+        int asked = 0;
+        MeleeCircle circle = new(Tuning, (_, _, _) => { asked++; return open; });
+        ulong step = 1;
+        Assert.Equal(MeleeTurnKind.OnItsWay, Claim(circle, At(100, 0f, 3f), step).Kind);
+        Assert.InRange(asked, 1, 11);
+        // For one slot of the ring: what lies past the ground's end is not asked about.
+        asked = 0;
+        Assert.Equal(MeleeTurnKind.OnItsWay, Claim(circle, At(100, 0f, 2.9f), ++step).Kind);
+        Assert.Equal(0, asked);
+        // Both walk on together, and nothing has changed between them.
+        MeleeBody along = Target with { Feet = new(5, 0, 0) };
+        Assert.Equal(MeleeTurnKind.OnItsWay, Claim(circle, At(100, 0f, 3f) with { Feet = new(8, 0, 0) }, ++step, target: along).Kind);
+        Assert.Equal(0, asked);
+
+        // It has moved some way about its target: the ground is looked at again.
+        Claim(circle, At(100, 10f, 3f), ++step);
+        Assert.True(asked > 0);
+        // It stands, and the door before it opens.
+        open = true;
+        ulong since = step;
+        while (Claim(circle, At(100, 10f, 3f), ++step).Kind != MeleeTurnKind.Slot) Assert.True(step - since < 30, "It never saw the door open.");
     }
 
     [Fact]
     public void A_waiter_that_cannot_reach_any_free_slot_gives_way_to_the_next_so_a_free_slot_never_stands_empty()
     {
-        // A wall south of the target: no slot there, and none a body standing there can walk round to.
-        MeleeCircle circle = new(Tuning, (_, place, _) => place.Z > -.5f);
-        for (int index = 0; index < 3; index++)
-            Assert.Equal(MeleeTurnKind.Slot, Claim(circle, At(100 + (ulong)index, index * 90f, 4f), 1).Kind);
-        Assert.Equal(MeleeTurnKind.Wait, Claim(circle, At(200, 270f, 3.5f), 2).Kind);
-        Assert.Equal(MeleeTurnKind.Slot, Claim(circle, At(201, 45f, 4.5f), 2).Kind);
+        // A corridor along x with one attacker east of the target: the next behind it can't walk round to the slot west.
+        MeleeCircle circle = new(Tuning, Corridor);
+        Assert.Equal(MeleeTurnKind.Slot, Claim(circle, At(100, 0f, 2f), 1).Kind);
+        Assert.Equal(MeleeTurnKind.Wait, Claim(circle, At(200, 0f, 3.5f), 2).Kind);
+        Assert.Equal(MeleeTurnKind.Slot, Claim(circle, At(201, 180f, 4.5f), 2).Kind);
     }
 
     [Fact]
@@ -199,25 +254,31 @@ public sealed class MeleeCircleTests
     [Fact]
     public void A_holder_that_gave_up_its_slot_takes_it_back_when_the_only_waiter_can_reach_no_slot()
     {
-        // A wall south of the target: the waiter standing there reaches no slot, and none round the wall.
-        MeleeCircle circle = new(Tuning with { Slots = 1 }, (_, place, _) => place.Z > -.5f);
-        MeleeBody holder = At(100, 90f, 2f), waiter = At(200, 270f, 3f);
+        // A corridor along x. One strikes from the east, and the waiter behind it can't walk round to the holder's slot west.
+        MeleeCircle circle = new(Tuning with { Slots = 2 }, Corridor);
+        MeleeBody striker = At(99, 0f, 1.3f), holder = At(100, 180f, 2f), waiter = At(200, 0f, 3f);
+        Assert.Equal(MeleeTurnKind.Slot, Claim(circle, striker, 1, inReach: true).Kind);
         Assert.Equal(MeleeTurnKind.Slot, Claim(circle, holder, 1).Kind);
         ulong step = 2;
         // Its patience runs out with a waiter there, so it gives its slot up.
+        bool gaveUp = false;
         for (; step < 2 + 60 * 4 + 5; step++)
         {
-            Claim(circle, holder, step);
+            Claim(circle, striker, step, inReach: true);
+            gaveUp |= Claim(circle, holder, step).Kind == MeleeTurnKind.Wait;
             Claim(circle, waiter, step);
         }
+        Assert.True(gaveUp);
         // The waiter can take no slot, so the one that gave its slot up takes it back and, now striking, keeps it.
         for (ulong settle = step + 3; step < settle; step++)
         {
+            Claim(circle, striker, step, inReach: true);
             Claim(circle, holder, step, inReach: true);
             Claim(circle, waiter, step);
         }
         for (ulong end = step + 120; step < end; step++)
         {
+            Claim(circle, striker, step, inReach: true);
             Assert.Equal(MeleeTurnKind.Slot, Claim(circle, holder, step, inReach: true).Kind);
             Assert.Equal(MeleeTurnKind.Wait, Claim(circle, waiter, step).Kind);
         }
@@ -256,6 +317,9 @@ public sealed class MeleeCircleTests
         Assert.Equal(MeleeTurnKind.Wait, after.Kind);
         Assert.False(after.Standing);
     }
+
+    /// <summary>Ground in a corridor along x, with room for one abreast.</summary>
+    private static bool Corridor(MeleeBody target, Vector3 place, float body) => MathF.Abs(place.Z - target.Feet.Z) < .3f;
 
     /// <summary>Four holders, 100 to 103, at a quarter turn apart, four metres off.</summary>
     private static void Fill(MeleeCircle circle, ulong step)

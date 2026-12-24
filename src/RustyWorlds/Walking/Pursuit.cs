@@ -300,7 +300,8 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
 
 /// <summary>
 /// Places to run to: straight away from a threat, then turned further aside each time the game finds the last one could
-/// not be walked to.
+/// not be walked to. The game keeps to the one it chose until the walker is there or the threat has moved: chosen afresh
+/// every step, one could take back the step the last one made.
 /// </summary>
 public static class Fleeing
 {

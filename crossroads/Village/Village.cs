@@ -29,6 +29,9 @@ internal sealed record Trade(string Kind, string Who);
 internal sealed class Stride
 {
     internal PursuitMemory Memory;
+
+    /// <summary>Where they last chose to run to, from which threat, and until which step that holds at the longest.</summary>
+    internal (Vector3 To, Vector3 Threat, ulong Until)? Refuge;
 }
 
 /// <summary>
@@ -707,7 +710,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
                 next = pursuit.Step(walker, ref memory, quarry, new PursuitOrder(PursuitMove.Chase, 1.1f) { TakesTurn = true }, gait).Walk;
                 break;
             case Way.From:
-                next = pursuit.Step(walker, ref memory, null, new PursuitOrder(PursuitMove.Flee, null) { Refuge = Refuge(walker.Feet, wish.Toward) }, gait).Walk;
+                next = pursuit.Step(walker, ref memory, null, new PursuitOrder(PursuitMove.Flee, null) { Refuge = Refuge(actor.Get<Stride>(), walker.Feet, wish.Toward) }, gait).Walk;
                 break;
             case Way.To:
                 next = pursuit.Step(walker, ref memory, null, new PursuitOrder(PursuitMove.Flee, null) { Refuge = wish.Toward }, gait).Walk;
@@ -727,16 +730,25 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Roster.Enter(who, VillageMap.PlaceAt(feet));
     }
 
-    /// <summary>Somewhere to run to that can be stood on, away from a threat.</summary>
-    private Vector3 Refuge(Vector3 from, Vector3 threat)
+    /// <summary>
+    /// Somewhere to run to, away from a threat, that a way leads to. They keep to it until they are there or the threat has
+    /// moved some way: chosen afresh every step, one choice could take back the step the last one made.
+    /// </summary>
+    private Vector3 Refuge(Stride stride, Vector3 from, Vector3 threat)
     {
+        const float threatMoves = 3, there = .5f;
+        if (stride.Refuge is var (to, was, until) && step < until && Vector3.Distance(threat, was) < threatMoves && (to == from || Vector3.Distance(to, from) > there)) return to;
         for (float far = 9; far > 2; far /= 2)
             for (int way = 0; way < Fleeing.Ways; way++)
             {
                 Vector3 refuge = Fleeing.Refuge(from, threat, far, way);
-                // Never towards the gate, where people are.
-                if (refuge.Z < -10 && ground.Admits(Grid, refuge)) return refuge;
+                // Never towards the gate, where people are, nor to where only a long way round leads.
+                if (refuge.Z >= -10 || !ground.Admits(Grid, refuge) || !ground.Routes(Grid, from, refuge, visited: 1024)) continue;
+                stride.Refuge = (refuge, threat, step + 180);
+                return refuge;
             }
+        // Nowhere to go: they stand, and look again in half a second.
+        stride.Refuge = (from, threat, step + 30);
         return from;
     }
 
