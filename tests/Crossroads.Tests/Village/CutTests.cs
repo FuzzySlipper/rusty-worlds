@@ -98,6 +98,39 @@ public sealed class CutTests
         Same("in parts", noted, parted);
     }, hour: 21);
 
+    /// <summary>
+    /// A bite stops festering between the two parts of a save, and from then on the wound heals. How fast is the hours' to
+    /// say, and the wound is among the people, so neither part alone knows what the seconds between them were worth.
+    /// </summary>
+    [Theory]
+    [InlineData(-1, 1)]
+    [InlineData(1, -1)]
+    [InlineData(-600, 900)]
+    [InlineData(900, -600)]
+    public void A_wound_heals_the_same_when_a_poison_ends_between_two_parts_of_a_save(double people, double hours) => VillagePlay.Run(homely: true, play =>
+    {
+        play.Go(VillageMap.Stall);
+        play.Village.Harm.Hurt(play.Village.Player, new Blow(60, "teeth", play.Village.Of("wolf-1")));
+        double ends = play.Village.Hours.PoisonedUntil!.Value;
+        play.Village.Hours.Rest(8, 0);
+        VillageSave evening = play.Village.Save();
+        Assert.Equal(Passing.Over, play.Village.Hours.GoOn());
+        double morning = play.Village.HealthOf(play.Village.Player);
+        Assert.InRange(morning, .5, .99);
+
+        play.Load(new(At(people).People, At(hours).Hours, 0, []));
+        Assert.Equal(ends + Math.Max(people, hours), play.Village.Hours.Now, 6);
+        Assert.Equal(Passing.Over, play.Village.Hours.GoOn());
+        Assert.Equal(morning, play.Village.HealthOf(play.Village.Player), 9);
+
+        VillageSave At(double seconds)
+        {
+            play.Load(evening);
+            Assert.Equal(Passing.GoesOn, play.Village.Hours.GoOn(ends + seconds - play.Village.Hours.Now));
+            return play.Village.Save();
+        }
+    }, hour: 22);
+
     /// <summary>The evening before: the player bitten and nearly starved, two villagers down, the guard hurt, and a deer dead.</summary>
     private static VillageSave Evening(VillagePlay play)
     {

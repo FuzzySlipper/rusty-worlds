@@ -5,7 +5,7 @@ using RustyWorlds.Time;
 namespace Crossroads.Village;
 
 /// <summary>Everything a save has of the village's time, and of what time does to the player.</summary>
-internal sealed record HoursSave(ClockState Clock, double WeatherTold, Level Ground, Level Wet, double Chill, bool Cold, Level Fed, bool Hungry, bool NoFood, double? PoisonedUntil, Vector3 LaidAt, Dealings Dealings);
+internal sealed record HoursSave(ClockState Clock, double WeatherTold, Level Ground, Level Wet, double Chill, bool Cold, Level Mended, Level Fed, bool Hungry, bool NoFood, double? PoisonedUntil, Vector3 LaidAt, Dealings Dealings);
 
 /// <summary>
 /// The village's time: its one clock, everything that follows it (<see cref="List"/>), and what the hours do to the player.
@@ -28,9 +28,9 @@ internal sealed class Hours : ITimeRules
     internal Hours(Village village, double start, HoursSave? saved, double peopleAt)
     {
         this.village = village;
-        saved ??= new(new ClockState(start), start, new(0, start), new(0, start), 0, false, new(1, start), false, false, null, default, new Dealings());
-        (weatherTold, Ground, Wet, Chill, Cold, Fed, Hungry, NoFood, PoisonedUntil, LaidAt, Dealings) =
-            (saved.WeatherTold, saved.Ground, saved.Wet, saved.Chill, saved.Cold, saved.Fed, saved.Hungry, saved.NoFood, saved.PoisonedUntil, saved.LaidAt, saved.Dealings);
+        saved ??= new(new ClockState(start), start, new(0, start), new(0, start), 0, false, new(0, start, Most: double.MaxValue), new(1, start), false, false, null, default, new Dealings());
+        (weatherTold, Ground, Wet, Chill, Cold, Mended, Fed, Hungry, NoFood, PoisonedUntil, LaidAt, Dealings) =
+            (saved.WeatherTold, saved.Ground, saved.Wet, saved.Chill, saved.Cold, saved.Mended, saved.Fed, saved.Hungry, saved.NoFood, saved.PoisonedUntil, saved.LaidAt, saved.Dealings);
         Clock = new Clock(this, List(peopleAt), saved.Clock) { Pace = Village.Pace };
     }
 
@@ -67,6 +67,13 @@ internal sealed class Hours : ITimeRules
     /// </summary>
     internal double Mending => PoisonedUntil is not null ? 0 : (Clock.Doing == Sleep ? 2 : 1) * (Hungry || Cold ? .25 : 1);
 
+    /// <summary>
+    /// How much time has mended the player up to now, in seconds of lying awake and well. Only the hours know how fast it goes,
+    /// and the wound is among the people, who note how much of this they have given out. So it comes to the same when the two
+    /// were saved at different moments.
+    /// </summary>
+    internal Level Mended { get; private set; }
+
     string? ITimeRules.HeldBy => village.Play.HeldBy;
 
     /// <summary>A rest may be broken by anything. Nothing but falling oneself ends a journey, a lesson, or lying there beaten.</summary>
@@ -75,6 +82,7 @@ internal sealed class Hours : ITimeRules
     /// <summary>Everything that follows the clock, in the order in which it happens at one moment.</summary>
     private Timed[] List(double peopleAt) =>
     [
+        new Steady("mending", stretch => Mended = Mended.Pass(stretch, Mending)),
         new Steady("people", stretch => village.Live(stretch)) { From = peopleAt },
         new Turns("light", static time => VillageMap.NextLight(time)),
         new Due("weather", () => Sky.NextChange(weatherTold), at =>
@@ -273,7 +281,7 @@ internal sealed class Hours : ITimeRules
     {
         Passing came = Clock.Pass(piece);
         if (came != Passing.Stopped || Clock is not { StoppedBy: Interruption by, Passage: Passage stopped }) return came;
-        village.Tell("stopped", $"Your {stopped.Doing} is broken off{(stopped.Left is double left ? $", with {left / Hour:0.#} hours left" : "")}.", village.Player, by.By, by.Why);
+        village.Tell("stopped", $"Your {stopped.Doing} is broken off{(stopped.Left is double left ? $", with {left / Hour:0.#} hours left" : "")}: {by.Why}", village.Player, by.By, by.Why);
         // Whoever falls doesn't go back to sleep.
         if (stopped.Doing != Lies && village.Ledger.FateOf(village.Player) != Fate.Alive) GiveUp();
         return came;
@@ -300,7 +308,7 @@ internal sealed class Hours : ITimeRules
         else Clock.Interrupt("you", how);
     }
 
-    internal HoursSave Save() => new(Clock.Read(), weatherTold, Ground, Wet, Chill, Cold, Fed, Hungry, NoFood, PoisonedUntil, LaidAt, Dealings);
+    internal HoursSave Save() => new(Clock.Read(), weatherTold, Ground, Wet, Chill, Cold, Mended, Fed, Hungry, NoFood, PoisonedUntil, LaidAt, Dealings);
 
     private Passing LieDown(string doing, double? length, double piece = double.PositiveInfinity)
     {

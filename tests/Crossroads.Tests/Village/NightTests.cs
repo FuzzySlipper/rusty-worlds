@@ -33,10 +33,15 @@ public sealed class NightTests
         Assert.Contains(play.Village.Happenings, one => one is { Said: "It begins to rain.", At: 25 * Hour });
         Assert.DoesNotContain(play.Village.Happenings, one => one.Said == "The rain stops.");
 
-        // There is no sleeping with it about, so it has to be dealt with first.
-        play.Step();
+        // It is there at once, without a step, because a world that waits for the player takes none.
+        Assert.InRange(Vector3.Distance(play.Village.Roster.StandingOf(play.Village.Of("wolf-1")).Feet, Camp), 1, 10);
+        Assert.Equal("Your sleep is broken off, with 3 hours left: wolf-1 is at your camp.", play.Village.Outcome);
+
+        // There is no sleeping with it about, nor setting out, so it has to be dealt with first.
         Assert.Equal(Passing.Held, hours.GoOn());
         Assert.Equal("You can't rest with an enemy so near.", play.Village.Outcome);
+        Assert.Equal(Passing.Held, hours.SetOut());
+        Assert.Equal("You can't set out with an enemy so near.", play.Village.Outcome);
         play.Village.Harm.Hurt(play.Village.Of("wolf-1"), Blow.Everything("sword", play.Village.Player));
         play.Step(60);
         double awake = hours.Now - 27 * Hour;

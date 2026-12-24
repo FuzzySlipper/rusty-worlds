@@ -345,6 +345,8 @@ public sealed class Roster
     /// <summary>
     /// The time that passed at once is over, or something has stopped it. The mind of everyone here may say where they would be
     /// by now, by all the time that has passed since they were last seen about.
+    /// <para>Whoever was sent somewhere meanwhile gets there at the next <see cref="Step"/>. A game whose world can wait for
+    /// the player says that too, with the same time, or whoever has just woken them isn't there to be seen.</para>
     /// </summary>
     public void Place()
     {
