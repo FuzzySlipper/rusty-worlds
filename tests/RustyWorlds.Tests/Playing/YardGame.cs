@@ -1,0 +1,101 @@
+using System.Numerics;
+using RustyWorlds.Playing;
+using RustyWorlds.Tests.Walking;
+using RustyWorlds.Time;
+using RustyWorlds.Walking;
+using Asked = RustyWorlds.Playing.Asked;
+
+namespace RustyWorlds.Tests.Playing;
+
+/// <summary>The smallest game that can be typed at: a player in the yard who can walk, wait and strike, in a world that waits for them.</summary>
+internal sealed class YardGame : ITypedGame
+{
+    internal const float Seconds = 1f / 60, Speed = 3;
+    private float striking;
+    private Typist? typist;
+
+    private YardGame(Bed bed, Vector3 feet)
+    {
+        Feet = feet;
+        Doors = new TestDoors(new Door(1, new(-.7f, 0, -.05f), new(.7f, 3, .05f), Shut: false));
+        ShutDoors shut = new(Doors);
+        Yard.Eyes = Eyes;
+        Sight = new Sight(Yard, new WalkGround(bed.Engine.Spatial, bed.Session, shut));
+        Grid = bed.Grid(1, new(-8, -1, -8), new(8, 3, 8), .5, shut);
+        Going = new Going(Sight, Grid, Bed.Person);
+        Actions = new Actions(Sight, middle => Yaw = Facing.Yaw(middle - Eyes));
+        Actions.Add(new("go", "Walks there.", asked =>
+        {
+            if (Bearing.Winds.Contains(asked.To)) Going.Begin(Going.Along(Eyes, Feet, Bearing.Toward(asked.To!), (float)(asked.Much ?? 100))!.Value.Floor, Feet);
+            else Going.Begin(asked.To!, Feet);
+        }) { Plain = true, On = ActsOn.WhatIsKnown, NeedsOne = true, Choices = () => Bearing.Winds, Much = new("metres", 1, 100) });
+        Actions.Add(new("wait", "Lets time pass.", asked => Time.LetPass(asked.Much ?? 600)) { Plain = true, Much = new("seconds", 0, 600) });
+        Actions.Add(new("strike", "Strikes at someone.", _ => striking = .5f)
+        {
+            On = ActsOn.WhatIsSeen, Fits = thing => thing.Kind == ThingKind.Someone, Reach = 1.5f,
+            Refuses = _ => striking > 0 ? new(RefusalKind.NotReady, "You are still at it.") : null,
+        });
+        Time.Takes("walking", () => Going.UnderWay, canAct: true);
+        Time.Takes("your blow", () => striking > 0);
+        Time.Holds("a question", () => Asks);
+    }
+
+    internal Yard Yard { get; } = new();
+    internal TestDoors Doors { get; }
+
+    /// <summary>It sits down once the yard is as the test has put it.</summary>
+    internal Typist Typist => typist ??= new Typist(this);
+
+    /// <summary>What goes on in the yard at each step, given how long it has been played.</summary>
+    internal Action<double> Each { get; set; } = _ => { };
+
+    /// <summary>Whether something that walking doesn't know of holds the player where they are.</summary>
+    internal bool Caught { get; set; }
+
+    internal bool Asks { get; set; }
+    internal int Stopped { get; private set; }
+
+    public string Scene => "yard";
+    public double Played { get; private set; }
+    public Sight Sight { get; }
+    public Actions Actions { get; }
+    public PlayTime Time { get; } = new() { Waits = true };
+    public Going Going { get; }
+    public WalkGrid Grid { get; }
+    public Vector3 Feet { get; private set; }
+    public Vector3 Eyes => Feet + Vector3.UnitY * 1.65f;
+    public float Yaw { get; private set; }
+
+    public Refusal? Ask(Asked asked) => Actions.Ask(asked);
+
+    public void Stop()
+    {
+        Stopped++;
+        Going.Stop();
+        Time.Stop();
+    }
+
+    public string Everything() => $"{Feet} {Yaw} {striking} {string.Join(' ', Yard.Things)}";
+
+    internal Answer Type(string line) => Typist.Do(line, Step);
+
+    internal bool Step()
+    {
+        if (!Time.Goes) return false;
+        Grid.Update();
+        Vector3 way = Going.Step(Feet, Speed, Seconds);
+        if (way != Vector3.Zero) Yaw = Facing.Yaw(way);
+        if (!Caught) Feet += way * Speed * Seconds;
+        striking -= Seconds;
+        Played += Seconds;
+        Each(Played);
+        Yard.Eyes = Eyes;
+        Sight.Look(Eyes, Played);
+        Time.Passed(Seconds);
+        Typist.Stepped(Seconds);
+        return true;
+    }
+
+    internal static void Play(Vector3 feet, Action<YardGame> play) => Play(Yard.Walls, feet, play);
+    internal static void Play(Solid[] walls, Vector3 feet, Action<YardGame> play) => Bed.Run(walls, bed => play(new YardGame(bed, feet)));
+}

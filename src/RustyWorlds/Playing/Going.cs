@@ -1,0 +1,148 @@
+using System.Numerics;
+using RustyWorlds.Walking;
+
+namespace RustyWorlds.Playing;
+
+/// <summary>How a walk stands, or how it ended.</summary>
+public enum GoingState
+{
+    /// <summary>Nobody has asked for one, or it was called off.</summary>
+    None,
+    UnderWay,
+
+    /// <summary>They are where they were going.</summary>
+    There,
+
+    /// <summary>As near as walking knows a way: the rest is over a cliff, under water, or behind a shut door.</summary>
+    NoWay,
+
+    /// <summary>They got less than 20 cm further in a second, although there is a way.</summary>
+    Stuck,
+
+    /// <summary>They are where they last saw whoever they were going to, who isn't there any more.</summary>
+    Gone,
+}
+
+/// <summary>
+/// Walks the player to something they have seen, or some way in a direction, by saying which way to hold the stick. Worlds'
+/// walking is asked for the way, and the player's body moves as it always does, so whatever stops it stops this too.
+/// </summary>
+/// <param name="sight">What the player knows of. While a walk goes on, it has to look after every step.</param>
+/// <param name="grid">The grid the player walks by.</param>
+/// <param name="body">The room the player takes.</param>
+public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
+{
+    /// <summary>How near is there: beside someone, on a place, and at the end of a way.</summary>
+    private const float Near = .6f, OnIt = .35f, AtTheEnd = .2f;
+
+    /// <summary>Less than this much further in so many seconds is stuck.</summary>
+    private const float Further = .2f, Within = 1;
+    private const uint MostVisited = 1 << 16;
+
+    private readonly Wayfinder ways = new(sight.Ground, new WalkRules { Footing = new Footing(sight.Ground, [grid], new(6, 1), within: 0, againAfter: 60), Backoff = new(4, 30) });
+    private readonly WalkRoute route = new(grid, drift: .5f);
+    private readonly ulong[] grids = [grid.Id];
+    private Vector3 goal, from, anchor;
+    // Where they walk to for it: the goal itself, or the ground beside one that nobody can stand on. As found for this goal
+    // on the grid as it was.
+    private (Vector3 At, Vector3 For, ulong Grid)? aim;
+    private float still;
+    private ulong steps;
+
+    public GoingState State { get; private set; }
+    public bool UnderWay => State == GoingState.UnderWay;
+
+    /// <summary>What they are going to, by name, or null for a way in a direction.</summary>
+    public string? To { get; private set; }
+
+    /// <summary>How far they have walked, and how far off the end of it is in a straight line, in metres.</summary>
+    public float Walked { get; private set; }
+    public float Left { get; private set; }
+
+    /// <summary>Goes to something the player knows of, wherever it moves while they see it, and else to where they last saw it.</summary>
+    public void Begin(string name, Vector3 feet)
+    {
+        if (!sight.Knows(name, out Sighting there)) throw new ArgumentException($"The player knows of no '{name}'.", nameof(name));
+        Begin(there.Thing.Feet, feet);
+        To = name;
+    }
+
+    /// <summary>Goes to a point on the floor.</summary>
+    public void Begin(Vector3 point, Vector3 feet)
+    {
+        (To, goal, from, anchor, still, Walked, Left, State) = (null, point, feet, feet, 0, 0, Across(point - feet).Length(), GoingState.UnderWay);
+        aim = null;
+        route.Clear();
+        ways.Forget(0);
+    }
+
+    /// <summary>Calls it off.</summary>
+    public void Stop()
+    {
+        if (UnderWay) State = GoingState.None;
+    }
+
+    /// <summary>
+    /// How far the player can walk toward a direction as far as they see, up to so many metres, and the floor there. It ends
+    /// where the floor or the grid does, or where the floor rises or falls like a wall. Nothing when that is right before them.
+    /// </summary>
+    public (float Far, Vector3 Floor)? Along(Vector3 eyes, Vector3 feet, Vector3 way, float metres)
+    {
+        float far = MathF.Min(metres, sight.Ground.Clear(eyes, eyes + way * (metres + body.Radius)) - body.Radius);
+        const float stride = .5f;
+        (float gone, float height) = (0, feet.Y);
+        (float Far, Vector3 Floor)? end = null;
+        while (gone < far)
+        {
+            gone = MathF.Min(far, gone + stride);
+            Vector3 over = (feet + way * gone) with { Y = height };
+            if (sight.Ground.FloorUnder(over, stride * 1.5f, stride * 1.5f) is not float floor) break;
+            height = floor;
+            // Something small in the way can be walked round, but nobody can stop on it.
+            if (sight.Ground.Admits(grid.Id, over with { Y = floor })) end = (gone, over with { Y = floor });
+        }
+        return end?.Far < Further ? null : end;
+    }
+
+    /// <summary>The way to hold the stick in this step, across the floor and no longer than 1. Zero when the walk is over.</summary>
+    public Vector3 Step(Vector3 feet, float speed, float seconds)
+    {
+        if (!UnderWay) return Vector3.Zero;
+        steps++;
+        Walked += Vector3.Distance(from, feet);
+        from = feet;
+        Thing? thing = null;
+        bool seen = false;
+        if (To is not null && sight.Knows(To, out Sighting there)) (thing, seen, goal) = (there.Thing, there.InView, there.Thing.Feet);
+        Vector3 across = Across(goal - feet);
+        Left = across.Length();
+        if (thing is Thing other && other.Kind != ThingKind.Place ? seen && Left <= other.Body.Radius + body.Radius + Near : Left <= (thing is null ? AtTheEnd : OnIt)) return End(GoingState.There);
+        if (!seen && thing?.Kind == ThingKind.Someone && Left < 1) return End(GoingState.Gone);
+
+        if (aim is not { } kept || kept.Grid != grid.Revision || Vector3.Distance(kept.For, goal) > .25f) aim = (Beside(goal, feet), goal, grid.Revision);
+        Vector3 at = aim.Value.At;
+        if (Vector3.Distance(anchor, feet) >= Further) (anchor, still) = (feet, 0);
+        else if ((still += seconds) > Within) return End(GoingState.Stuck);
+
+        WalkStep next = ways.Step(new Walker(0, feet, 0, body), new WalkRequest(at, speed * seconds, seconds, grids, MostVisited, steps) { Route = route });
+        Vector3 way = Across(next.Feet - feet);
+        float togo = Across(at - feet).Length();
+        // Beside something nobody can stand on, such as a chest or a shut door, is there too.
+        if (next.Kind == WalkKind.Stay || way.LengthSquared() < 1e-8f || togo <= AtTheEnd)
+            return End(next.Joined && Left <= (thing?.Body.Radius ?? 0) + body.Radius + 1.5f ? GoingState.There : GoingState.NoWay);
+        // Slower at the end, so as not to run past it.
+        return Vector3.Normalize(way) * Math.Clamp(togo / .8f, .3f, 1);
+    }
+
+    /// <summary>The ground nearest to a goal that nobody can stand on, on the side from which the player can get to it.</summary>
+    private Vector3 Beside(Vector3 goal, Vector3 feet) =>
+        sight.Ground.Admits(grid.Id, goal) ? goal : grid.StandIn(goal, new StandInSearch(8, 1), (grid, feet), static (from, at) => from.grid.Joined(from.feet, at, MostVisited)) ?? goal;
+
+    private Vector3 End(GoingState how)
+    {
+        State = how;
+        return Vector3.Zero;
+    }
+
+    private static Vector3 Across(Vector3 way) => way with { Y = 0 };
+}

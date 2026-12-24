@@ -32,6 +32,9 @@ public readonly record struct Thing(string Name, ThingKind Kind, Vector3 Feet, B
     /// <summary>Whether they are up and would harm the player.</summary>
     public bool Hostile { get; init; }
 
+    /// <summary>Whether they go along with the player, so that their coming near is nothing new.</summary>
+    public bool InCompany { get; init; }
+
     /// <summary>Whether they can be seen to begin an attack on the player: a wolf drawing back to leap.</summary>
     public bool Attacks { get; init; }
 

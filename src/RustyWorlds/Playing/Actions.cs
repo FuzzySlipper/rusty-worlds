@@ -51,7 +51,8 @@ public sealed class Actions(Sight sight, Action<Vector3> turn)
         if (Misput(action, asked) is string form) return new(RefusalKind.NoSuchCommand, form) { Meant = [action.Form] };
         if (asked.To is string word)
         {
-            Refusal? unclear = action.On == ActsOn.AChoice ? Choose(action, word, out string? meant) : Point(action, word, out meant, out at);
+            string? meant = action.Choices?.Invoke().FirstOrDefault(choice => choice.Equals(word, StringComparison.OrdinalIgnoreCase));
+            Refusal? unclear = meant is not null ? null : action.On == ActsOn.AChoice ? Choose(action, word, out meant) : Point(action, word, out meant, out at);
             if (unclear is not null) return unclear;
             asked = asked with { To = meant };
         }
@@ -69,6 +70,7 @@ public sealed class Actions(Sight sight, Action<Vector3> turn)
         _ => null,
     };
 
+    /// <summary>What the player means by a word that fits none of an action's choices exactly.</summary>
     private static Refusal? Choose(PlayerAction action, string word, out string? meant)
     {
         IReadOnlyList<string> all = [.. action.Choices?.Invoke() ?? []], found = Sight.Meant(word, all);

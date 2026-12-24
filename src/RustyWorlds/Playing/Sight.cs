@@ -67,6 +67,9 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     /// <summary>Everything seen so far, in the order in which it was first seen.</summary>
     public IReadOnlyCollection<Sighting> Known => known.Values;
 
+    /// <summary>How many things that happened they have noticed so far.</summary>
+    public long Noticed => count;
+
     /// <summary>What the player noticed since the look before, in order.</summary>
     public IReadOnlyList<Noticed> News => noticed;
 
@@ -75,6 +78,9 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
 
     public bool Sees(string name) => now.Contains(name);
     public bool Knows(string name, out Sighting sighting) => known.TryGetValue(name, out sighting);
+
+    /// <summary>Whether they see the spot where they last saw something, and it isn't there any more.</summary>
+    public bool Missing(in Sighting last) => !last.InView && Clear(Eyes, last.Thing) && !rules.Hides(Eyes, last.Thing);
 
     /// <summary>
     /// Looks about and listens. While someone plays in words it is called after every step, because what is behind a wall in the

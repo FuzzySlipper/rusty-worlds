@@ -1,0 +1,425 @@
+using System.Globalization;
+using System.Numerics;
+using System.Security.Cryptography;
+using System.Text;
+using RustyWorlds.Time;
+using RustyWorlds.Walking;
+
+namespace RustyWorlds.Playing;
+
+/// <summary>What a game gives so that it can be played by typing: its hands, its eyes and its time. A new scene gives new ones.</summary>
+public interface ITypedGame
+{
+    /// <summary>What the place the player is in is called.</summary>
+    string Scene { get; }
+
+    /// <summary>For how long it has been played, in seconds of play.</summary>
+    double Played { get; }
+
+    Sight Sight { get; }
+    Actions Actions { get; }
+    PlayTime Time { get; }
+
+    /// <summary>The walk the player may be on, and the grid it goes by.</summary>
+    Going Going { get; }
+    WalkGrid Grid { get; }
+
+    Vector3 Feet { get; }
+    Vector3 Eyes { get; }
+
+    /// <summary>Which way the player faces, in radians (<see cref="Facing"/>).</summary>
+    float Yaw { get; }
+
+    /// <summary>The one way to ask for anything, whoever asks.</summary>
+    Refusal? Ask(Asked asked);
+
+    /// <summary>Calls off whatever goes on by itself because the player asked for it: a walk, or time let pass by hand.</summary>
+    void Stop();
+
+    /// <summary>Everything there is to the world as it stands, to the last digit, for its mark.</summary>
+    string Everything();
+}
+
+/// <summary>
+/// Plays a game by typed lines: it has the game do what a line asks, watches while that takes its time, stops it when
+/// something new happens, and says what came of it and how things are now.
+/// <para>The game steps itself as it always does and tells it of every step, once <see cref="Sight"/> has looked. So a small
+/// program that steps as fast as it can and a window that keeps time both play the same game.</para>
+/// </summary>
+public sealed class Typist
+{
+    /// <summary>No command goes on for longer than this without being asked again, in seconds of play, unless it was told how long.</summary>
+    public const double LongEnough = 30;
+
+    /// <summary>How near someone is within reach, and for how long something has to have been over to be new again.</summary>
+    private const float Reach = 1.5f;
+    private const double Again = 5;
+
+    private readonly ITypedGame game;
+    private readonly List<Fact> facts = [];
+    private readonly List<string> script = [], said = [];
+    private readonly List<Told> happened = [];
+    private readonly List<Alert> news = [];
+
+    // Who was hostile and in view, who within reach, and when last. Who was at an attack on the player, and where everyone stood.
+    private readonly Dictionary<string, double> hostile = new(StringComparer.Ordinal), near = new(StringComparer.Ordinal);
+    private readonly HashSet<string> attacking = new(StringComparer.Ordinal);
+    private Dictionary<string, Vector3> stood = new(StringComparer.Ordinal), stands = new(StringComparer.Ordinal);
+    private Sight sight;
+    private SeenGround ground;
+    private Vector3 feet, began;
+    private Answer answer;
+    private string came = "";
+    private double took, atMost;
+    private long told;
+    private int marks;
+    // Whether the last line had the game do something, whether they have only just come into a scene, where nothing is new, and
+    // whether something cut the command short.
+    private bool acted, arriving, cut;
+
+    public Typist(ITypedGame game)
+    {
+        this.game = game;
+        (sight, ground) = (game.Sight, new SeenGround(game.Sight, game.Grid));
+        Arrive();
+        answer = new Answer("", Stand());
+    }
+
+    /// <summary>Whether what was asked for still goes on.</summary>
+    public bool UnderWay { get; private set; }
+
+    /// <summary>Whether each answer gives the world's mark, and the script checks it.</summary>
+    public bool Marks { get; set; }
+
+    /// <summary>The game as a script: each command so far, with notes, marks and expectations. Playing them again gives the same game.</summary>
+    public IReadOnlyList<string> Script => script;
+
+    /// <summary>What can be typed besides the game's actions. None of it takes time or changes anything.</summary>
+    public static IReadOnlyList<Command> Asides { get; } =
+    [
+        new("look [who or what]", "Tells you everything you see, or more about one thing."),
+        new("map", "Draws the ground you have seen, from above."),
+        new("help", "Lists everything you can type."),
+        new("note <words>", "Writes something down for whoever reads this game later."),
+        new("mark [words]", "Marks this moment, to be looked at later."),
+        new("expect <what> [value]", "Says what should be so, for a script: a name for being in view, a name and what shows of it, something of yourself, 'told' or 'came' and words you were told, or 'not' and any of these."),
+    ];
+
+    /// <summary>Does what a line asks, with as many steps as that takes.</summary>
+    /// <param name="line">What was typed.</param>
+    /// <param name="step">One step of the game. False when it didn't go on.</param>
+    public Answer Do(string line, Func<bool> step)
+    {
+        Begin(line);
+        while (UnderWay)
+            if (!step()) End();
+        return Answer();
+    }
+
+    /// <summary>Begins what a line asks. While it is <see cref="UnderWay"/> the game goes on, and then there is an answer.</summary>
+    public void Begin(string line)
+    {
+        line = line.Trim();
+        (answer, took, cut, acted, began) = (new Answer(line, answer.Now), 0, false, false, game.Feet);
+        news.Clear();
+        string[] words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (words.Length == 0 || line[0] == '#') return;
+        if (Aside(words) is Answer aside)
+        {
+            answer = aside;
+            // To look changes nothing, and the marks are written again as the game goes.
+            if (words[0].ToLowerInvariant() is "note" or "mark" or "expect" || words[0] == "=" && !Marks) script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
+            return;
+        }
+        Asked asked = Asked.Read(line)!.Value;
+        if (game.Ask(asked) is Refusal refused)
+        {
+            if (refused.Kind == RefusalKind.NoSuchCommand && game.Actions.Find(asked.Do) is null)
+                refused = refused with { Meant = [.. refused.Meant, .. Asides.Select(one => one.Form.Split(' ')[0])] };
+            answer = answer with { Refused = refused };
+            // Kept only as a comment, since it changed nothing.
+            script.Add($"# {line}: {refused.Why}");
+            return;
+        }
+        script.Add(line);
+        PlayerAction action = game.Actions.Find(asked.Do) ?? throw new InvalidOperationException($"'{asked.Do}' was done, and is no action.");
+        atMost = action.Much?.Unit == "seconds" && asked.Much is double much ? Math.Max(much + 1, LongEnough) : LongEnough;
+        if (game.Sight != sight)
+        {
+            Arrive();
+            arriving = true;
+        }
+        else
+        {
+            // Some of it happens at once.
+            sight.Look(game.Eyes, game.Played);
+            Notice();
+        }
+        UnderWay = acted = true;
+        Go();
+    }
+
+    /// <summary>The game has gone on by a step, and <see cref="Sight"/> has looked. Told of every step, also between commands.</summary>
+    public void Stepped(double seconds)
+    {
+        took += seconds;
+        Notice();
+        if (arriving) news.Clear();
+        if (UnderWay) Go();
+    }
+
+    /// <summary>What came of the last command, and how things are now.</summary>
+    public Answer Answer()
+    {
+        if (UnderWay) throw new InvalidOperationException("It still goes on.");
+        Answer whole = answer with
+        {
+            Now = Stand(), Took = Math.Round(took, 3), Happened = [.. happened], New = [.. news], CutShort = cut,
+        };
+        if (acted)
+        {
+            whole = whole with { Came = Came(whole) };
+            came = string.Join(' ', [whole.Came, .. whole.New.Select(one => one.Said)]);
+        }
+        if (Marks && whole is { Refused: null, Asked: not "" } && whole.Asked[0] is not ('#' or '='))
+        {
+            whole = whole with { Print = Print() };
+            if (whole is { Holds: null, Map: null, About: null, Commands: null }) script.Add($"= {whole.Print}");
+        }
+        happened.Clear();
+        return whole;
+    }
+
+    /// <summary>Whether what was asked for goes on, and whether something new ends it.</summary>
+    private void Go()
+    {
+        PlayTime time = game.Time;
+        bool goes = time.ByHand || time.TakenBy is not null;
+        if (goes && time.HeldBy is string by)
+        {
+            news.Add(new Alert(AlertKind.Held, null, $"The world is held by {by}."));
+            (goes, cut) = (false, true);
+        }
+        else if (goes && news.Count == 0 && took >= atMost - 1e-6) news.Add(new Alert(AlertKind.LongEnough, null, "That is half a minute. Ask again to go on."));
+        // In the middle of a blow there is nothing else they could do.
+        if (goes && news.Count > 0 && time.BusyWith is null)
+        {
+            game.Stop();
+            (goes, cut) = (false, true);
+        }
+        if (!goes) End();
+    }
+
+    private void End() => UnderWay = arriving = false;
+
+    /// <summary>A new scene: everything in view is there already, and nothing of the old one is known.</summary>
+    private void Arrive()
+    {
+        if (game.Sight != sight) (sight, ground) = (game.Sight, new SeenGround(game.Sight, game.Grid));
+        hostile.Clear();
+        near.Clear();
+        attacking.Clear();
+        stood.Clear();
+        said.Clear();
+        feet = began = game.Feet;
+        sight.Look(game.Eyes, game.Played);
+        Notice();
+        news.Clear();
+    }
+
+    /// <summary>Takes in what has happened and who is about, and says what of that is new.</summary>
+    private void Notice()
+    {
+        ground.Look(game.Feet);
+        bool hurt = false;
+        foreach (Noticed one in sight.News)
+        {
+            Happening what = one.Happening;
+            happened.Add(new Told(++told, what.At, what.What, what.Said)
+            {
+                After = Math.Round(took, 2), Who = what.Who, By = what.By, Why = what.Why, Heard = one.Heard is Vector3 from ? Bearing.Of(from, game.Yaw) : null,
+            });
+            said.Add(what.Said);
+            hurt |= what.Hurts && what.Who == sight.Rules.Self;
+        }
+        if (hurt && !news.Exists(one => one.Kind == AlertKind.Hurt)) news.Add(new Alert(AlertKind.Hurt, null, "You are hurt."));
+        double now = game.Played;
+        Vector3 was = feet;
+        feet = game.Feet;
+        stands.Clear();
+        foreach (ref readonly Thing thing in sight.InView)
+        {
+            if (thing.Kind != ThingKind.Someone) continue;
+            string name = thing.Name;
+            stands[name] = thing.Feet;
+            if (thing.Hostile)
+            {
+                if (!hostile.TryGetValue(name, out double last) || now - last > Again)
+                    news.Add(new Alert(AlertKind.Hostile, name, stood.ContainsKey(name) ? $"{name} turns against you." : $"{name} comes into view and is hostile."));
+                hostile[name] = now;
+            }
+            if (!thing.Attacks) attacking.Remove(name);
+            else if (attacking.Add(name)) news.Add(new Alert(AlertKind.Attack, name, $"{name} begins an attack on you."));
+            if (Off(thing.Feet, feet) - thing.Body.Radius > Reach) continue;
+            // Someone they walk past, or up to, doesn't come to them.
+            if (!thing.InCompany && name != game.Going.To && (!near.TryGetValue(name, out double beside) || now - beside > Again)
+                && stood.TryGetValue(name, out Vector3 before) && Off(thing.Feet, was) < Off(before, was) - .001f)
+                news.Add(new Alert(AlertKind.WithinReach, name, $"{name} comes within reach of you."));
+            near[name] = now;
+        }
+        attacking.RemoveWhere(name => !stands.ContainsKey(name));
+        (stood, stands) = (stands, stood);
+    }
+
+    private static float Off(Vector3 one, Vector3 other) => new Vector2(one.X - other.X, one.Z - other.Z).Length();
+
+    private Now Stand()
+    {
+        facts.Clear();
+        sight.Rules.Here(facts);
+        double played = game.Played;
+        List<Shown> sees = [], knows = [];
+        foreach (Sighting one in sight.Known)
+        {
+            if (one.InView) sees.Add(Of(one, played));
+            else if (!sight.Missing(one)) knows.Add(Of(one, played));
+        }
+        IEnumerable<string> can = game.Actions.All.Where(action => !action.Plain && action.On is ActsOn.Nothing or ActsOn.AChoice && !action.Plain
+            && (action.On == ActsOn.AChoice ? action.Choices?.Invoke().Any() == true : !action.NeedsMuch && game.Actions.WouldRefuse(new Asked(action.Name)) is null))
+            .Select(action => action.Form);
+        return new Now(game.Scene, Math.Round(played, 2), Bearing.WindOf(game.Yaw), [.. facts], [.. sees.OrderBy(one => one.At.Far)], [.. knows.OrderBy(one => one.At.Far)], [.. can])
+        {
+            Busy = game.Time.BusyWith, HeldBy = game.Time.HeldBy,
+        };
+    }
+
+    private Shown Of(in Sighting one, double played)
+    {
+        Thing thing = one.Thing;
+        List<Fact> shows = [];
+        if (one.InView) sight.Rules.Describe(thing.Name, shows);
+        string[] can = one.InView ? [.. game.Actions.For(thing).Where(action => action.On == ActsOn.WhatIsSeen && game.Actions.WouldRefuse(new Asked(action.Name, thing.Name)) is null).Select(action => action.Name)] : [];
+        return new Shown(thing.Name, thing.Kind, Bearing.Of(thing.Feet - game.Feet, game.Yaw, thing.Body.Radius), shows, can)
+        {
+            Hostile = thing.Hostile, Ago = one.InView ? null : Math.Round(played - one.SeenAt, 1),
+        };
+    }
+
+    /// <summary>What there is to say of a walk, or of something done that nothing told of.</summary>
+    private string? Came(Answer whole)
+    {
+        string what = whole.Asked.Split(' ')[0].ToLowerInvariant();
+        float moved = Off(game.Feet, began);
+        Going going = game.Going;
+        if (what == "hold") return moved < .2f ? "You get nowhere: something is in the way." : Number($"You walk {moved:0.0} m.");
+        if (what != "go") return whole.Happened.Count == 0 && game.Actions.Find(what) is { Plain: false } ? "Done." : null;
+        string end = going.To ?? "the end of it", left = Number($"{going.Left:0.0}");
+        return Number($"You walk {going.Walked:0.0} m. ") + going.State switch
+        {
+            GoingState.There => going.To is null ? "That is as far as you meant to go." : $"You are at {end}.",
+            GoingState.Stuck => $"You are stuck: you got less than 20 cm further in a second, with {left} m to go. That is worth a note.",
+            GoingState.NoWay => $"There is no way on that walking knows, with {left} m to go. You can steer by hand: hold forward 1.",
+            GoingState.Gone => $"{end} isn't here any more.",
+            _ => $"{(going.To is null ? "The end of the way" : end)} is {left} m further.",
+        };
+    }
+
+    /// <summary>What is only asked or written down, and takes no time. Null when it is no such thing.</summary>
+    private Answer? Aside(string[] words)
+    {
+        string what = words[0].ToLowerInvariant(), rest = string.Join(' ', words.Skip(1));
+        switch (what)
+        {
+            case "look" when rest.Length == 0:
+                return answer;
+            case "look":
+                return Meant(string.Join('-', words.Skip(1)), out string name) is Refusal unknown ? answer with { Refused = unknown } : answer with { About = About(name) };
+            case "map" when rest.Length == 0:
+                return answer with { Map = ground.Draw(game.Feet) };
+            case "help" when rest.Length == 0:
+                return answer with { Commands = [.. game.Actions.All.Select(action => new Command(action.Form, action.Says)), .. Asides] };
+            case "note" when rest.Length > 0:
+                return answer with { Came = "Written down." };
+            case "mark":
+                return answer with { Came = $"Marked as {++marks}." };
+            case "expect" when rest.Length > 0:
+                (bool so, string found) = Expect(words[1..]);
+                return answer with { Holds = so, Came = so ? $"As expected: {rest}." : $"Not as expected: {rest}. {found}" };
+            case "=" when words.Length == 2:
+                string print = Print();
+                return answer with { Holds = print == words[1], Came = print == words[1] ? "The world is as it was." : $"The world is another one now: its mark was {words[1]}, and it is {print}." };
+            case "map" or "help" or "note" or "expect" or "=":
+                return answer with { Refused = new Refusal(RefusalKind.NoSuchCommand, $"It isn't asked for in this way.") { Meant = [.. Asides.Where(one => one.Form.StartsWith(what)).Select(one => one.Form)] } };
+            default:
+                return null;
+        }
+    }
+
+    private Shown About(string name)
+    {
+        sight.Knows(name, out Sighting one);
+        return Of(one, game.Played);
+    }
+
+    private Refusal? Meant(string word, out string name)
+    {
+        IReadOnlyList<string> found = Sight.Meant(word, sight.Known.Select(one => one.Thing.Name));
+        name = found.Count > 0 ? found[0] : "";
+        return found.Count switch
+        {
+            0 => new Refusal(RefusalKind.NothingByThatName, $"You know of no '{word}' here.") { Meant = [.. sight.Known.Select(one => one.Thing.Name)] },
+            1 => null,
+            _ => new Refusal(RefusalKind.WhichOne, $"Which one do you mean by '{word}'?") { Meant = found },
+        };
+    }
+
+    /// <summary>
+    /// Whether something is so, as far as the player knows: "hour 15", "health > 0.5", "wolf-1 dead", "wolf-1" for being in view,
+    /// "told bites" for something that happened in this scene, "came you are at" for what came of the last command. "not" turns it
+    /// round. A number is right when it agrees in as many digits as were given.
+    /// </summary>
+    private (bool So, string Found) Expect(string[] words)
+    {
+        if (words[0].Equals("not", StringComparison.OrdinalIgnoreCase) && words.Length > 1)
+        {
+            (bool so, string what) = Expect(words[1..]);
+            return (!so, what);
+        }
+        string wanted = string.Join(' ', words.Skip(1));
+        if (words[0].Equals("came", StringComparison.OrdinalIgnoreCase) && words.Length > 1)
+            return (came.Contains(wanted, StringComparison.OrdinalIgnoreCase), $"The last answer was: {came}");
+        if (words[0].Equals("told", StringComparison.OrdinalIgnoreCase) && words.Length > 1)
+        {
+            string? told = said.FindLast(one => one.Contains(wanted, StringComparison.OrdinalIgnoreCase));
+            return (told is not null, told is not null ? $"You were told: {told}" : "You were told of nothing like it.");
+        }
+        List<Fact> known = [];
+        if (Meant(words[0], out string name) is null)
+        {
+            Shown one = About(name);
+            known.AddRange([new Fact("seen", one.Ago is null, ""), new Fact("hostile", one.Hostile, ""), .. one.Facts]);
+            words = words.Length == 1 ? ["seen"] : words[1..];
+        }
+        else sight.Rules.Here(known);
+        string all = known.Count == 0 ? $"There is nothing by the name of '{words[0]}' here." : $"It is: {string.Join(", ", known.Select(fact => $"{fact.Name} {Value(fact.Value)}"))}.";
+        if (words.Length == 1) return (known.Exists(fact => Named(fact, words[0]) && fact.Value is true || fact.Value is string value && Same(value, words[0])), all);
+        string compare = words.Length > 2 && words[1] is "<" or ">" ? words[1] : "";
+        string to = string.Join(' ', words.Skip(compare.Length > 0 ? 2 : 1));
+        return (known.Exists(fact => Named(fact, words[0]) && Holds(fact.Value, compare, to)), all);
+
+        static bool Named(Fact fact, string name) => Same(fact.Name, name);
+        static bool Same(string one, string other) => one.Equals(other, StringComparison.OrdinalIgnoreCase);
+        static string Value(object value) => Convert.ToString(value, CultureInfo.InvariantCulture)!.ToLowerInvariant();
+
+        static bool Holds(object value, string compare, string to)
+        {
+            if (value is not IConvertible || value is string or bool || !decimal.TryParse(to, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal wanted)) return compare.Length == 0 && Same(Value(value), to);
+            decimal is_ = Convert.ToDecimal(value, CultureInfo.InvariantCulture), digit = 1;
+            for (int i = to.IndexOf('.') is int point and >= 0 ? to.Length - point - 1 : 0; i > 0; i--) digit *= 10;
+            return compare switch { "<" => is_ < wanted, ">" => is_ > wanted, _ => Math.Floor(is_ * digit) == Math.Floor(wanted * digit) };
+        }
+    }
+
+    private string Print() => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(game.Everything())))[..10];
+    private static string Number(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+}

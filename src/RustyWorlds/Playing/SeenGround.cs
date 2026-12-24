@@ -1,0 +1,131 @@
+using System.Numerics;
+using RustyWorlds.Walking;
+
+namespace RustyWorlds.Playing;
+
+/// <summary>A piece of ground the player has seen, a metre on a side, by its place in the grid of them: X counts east and Z south.</summary>
+public readonly record struct SeenSquare(int X, int Z);
+
+/// <summary>A wall the player has seen between a square and the next one to the north, or to the west.</summary>
+public readonly record struct SeenWall(SeenSquare Of, bool ToNorth)
+{
+    internal SeenSquare Beyond => ToNorth ? Of with { Z = Of.Z - 1 } : Of with { X = Of.X - 1 };
+}
+
+/// <summary>The map as it is drawn: a mark for each square, north above, and what the letters stand for.</summary>
+/// <param name="Rows">One line for each metre from north to south, and one mark for each metre from west to east.</param>
+/// <param name="Names">Each letter, and the name of what it stands for.</param>
+public sealed record Map(IReadOnlyList<string> Rows, IReadOnlyDictionary<string, string> Names);
+
+/// <summary>
+/// The ground a player has seen so far, for a map drawn from above. What can be walked on there is read off the grid they walk
+/// by, so the map shows a wall where a walker would meet one.
+/// </summary>
+/// <param name="sight">Where they look from, and what stands in the way.</param>
+/// <param name="grid">The grid they walk by.</param>
+public sealed class SeenGround(Sight sight, WalkGrid grid)
+{
+    /// <summary>How far they see ground, in how many directions, and how far they have to have moved to see anything new.</summary>
+    private const float Far = 40, Moved = .5f;
+    private const int Ways = 180;
+
+    /// <summary>The marks on the map: the player, ground one can walk on, what one can't, and what they haven't seen.</summary>
+    public const char You = '@', Open = '.', Solid = '#', Unseen = ' ';
+
+    private readonly HashSet<SeenSquare> seen = [];
+    private readonly HashSet<SeenWall> walls = [];
+    private Vector3? lookedFrom;
+    private ulong doors;
+
+    /// <summary>Everything seen so far, for a save.</summary>
+    public IReadOnlyCollection<SeenSquare> Squares => seen;
+    public IReadOnlyCollection<SeenWall> Walls => walls;
+
+    public void Restore(IEnumerable<SeenSquare> squares, IEnumerable<SeenWall> between)
+    {
+        seen.Clear();
+        seen.UnionWith(squares);
+        walls.Clear();
+        walls.UnionWith(between);
+        lookedFrom = null;
+    }
+
+    /// <summary>Remembers the ground about them. It looks again only once they have moved or a door has.</summary>
+    /// <param name="feet">Where the player stands.</param>
+    public void Look(Vector3 feet)
+    {
+        if (lookedFrom is Vector3 before && Vector3.DistanceSquared(before, sight.Eyes) < Moved * Moved && doors == sight.Ground.Revision) return;
+        (lookedFrom, doors) = (sight.Eyes, sight.Ground.Revision);
+        for (int i = 0; i < Ways; i++)
+        {
+            (float sin, float cos) = MathF.SinCos(i * MathF.Tau / Ways);
+            Vector3 way = new(sin, 0, cos);
+            float clear = sight.Ground.Clear(sight.Eyes, sight.Eyes + way * Far, out Vector3 facing);
+            SeenSquare last = SquareOf(sight.Eyes);
+            for (float far = 0; far < clear; far += .5f)
+            {
+                SeenSquare square = SquareOf(sight.Eyes + way * far);
+                if (square == last) continue;
+                if (grid.Covers(Middle(square, feet.Y))) seen.Add(square);
+                // They see through where a wall was, if it was a door and is open now.
+                if (Between(last, square) is SeenWall gone && walls.Contains(gone) && !Stands(gone)) walls.Remove(gone);
+                last = square;
+            }
+            if (facing.X == 0 && facing.Z == 0) continue;
+            bool north = MathF.Abs(facing.Z) > MathF.Abs(facing.X);
+            // A little way into what they see, and from there the nearest line between two squares.
+            Vector3 at = sight.Eyes + way * clear, inside = at - facing * .2f;
+            SeenWall wall = north ? new(SquareOf(at with { Z = MathF.Round(inside.Z) + .5f }), true) : new(SquareOf(at with { X = MathF.Round(inside.X) + .5f }), false);
+            if (!walls.Contains(wall) && Stands(wall)) walls.Add(wall);
+        }
+    }
+
+    /// <summary>Draws what they have seen, with the player and everything they know of on it. Null when there is nothing yet.</summary>
+    /// <param name="feet">Where the player stands.</param>
+    public Map? Draw(Vector3 feet)
+    {
+        SeenSquare own = SquareOf(feet);
+        List<(SeenSquare At, string Name)> known = [.. sight.Known.Where(one => !sight.Missing(one)).Select(one => (SquareOf(one.Thing.Feet), one.Thing.Name))];
+        SeenSquare[] solid = [.. walls.Select(wall => Standing(wall.Of, feet.Y) ? wall.Beyond : wall.Of)], all = [.. seen, .. solid, own, .. known.Select(one => one.At)];
+        int west = all.Min(one => one.X), east = all.Max(one => one.X), north = all.Min(one => one.Z), south = all.Max(one => one.Z);
+        char[][] rows = [.. Enumerable.Range(0, south - north + 1).Select(_ => Enumerable.Repeat(Unseen, east - west + 1).ToArray())];
+        foreach (SeenSquare square in seen) rows[square.Z - north][square.X - west] = Standing(square, feet.Y) ? Open : Solid;
+        // A wall thinner than a square takes the one behind it, or one couldn't see it on the map.
+        foreach (SeenSquare square in solid) rows[square.Z - north][square.X - west] = Solid;
+        Dictionary<string, string> names = [];
+        foreach ((SeenSquare at, string name) in known)
+        {
+            string letter = Letter(names.Count);
+            names[letter] = name;
+            rows[at.Z - north][at.X - west] = letter[0];
+        }
+        rows[own.Z - north][own.X - west] = You;
+        return new Map([.. rows.Select(row => new string(row).TrimEnd())], names);
+    }
+
+    /// <summary>Whether something stands between the middles of the two squares, as high as the player's eyes.</summary>
+    private bool Stands(SeenWall wall) => sight.Ground.Blocked(Middle(wall.Of, sight.Eyes.Y), Middle(wall.Beyond, sight.Eyes.Y));
+
+    /// <summary>What two squares that lie side by side have between them.</summary>
+    private static SeenWall? Between(SeenSquare one, SeenSquare other) =>
+        one.X == other.X && Math.Abs(one.Z - other.Z) == 1 ? new(one.Z > other.Z ? one : other, true) : one.Z == other.Z && Math.Abs(one.X - other.X) == 1 ? new(one.X > other.X ? one : other, false) : null;
+
+    private static string Letter(int number) => ((char)(number < 26 ? 'a' + number : number < 52 ? 'A' + number - 26 : '?')).ToString();
+    private static SeenSquare SquareOf(Vector3 point) => new((int)MathF.Floor(point.X), (int)MathF.Floor(point.Z));
+
+    private static Vector3 Middle(SeenSquare square, float height) => new(square.X + .5f, height, square.Z + .5f);
+
+    /// <summary>Whether there is anywhere in a square to stand, on a floor about this high. A way through may be narrower than a square.</summary>
+    private bool Standing(SeenSquare square, float height)
+    {
+        float cell = (float)grid.Config.CellSize;
+        for (float z = MathF.Min(cell, 1) / 2; z < 1; z += cell)
+            for (float x = MathF.Min(cell, 1) / 2; x < 1; x += cell)
+            {
+                (long column, long row) = grid.ColumnAt(new Vector3(square.X + x, height, square.Z + z));
+                foreach (GridSupport support in grid.Column(column, row))
+                    if (MathF.Abs(support.StandingY - height) < 2 && !grid.Blocks(support.Cell)) return true;
+            }
+        return false;
+    }
+}

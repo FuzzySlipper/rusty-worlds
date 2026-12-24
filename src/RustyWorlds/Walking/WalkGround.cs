@@ -53,6 +53,25 @@ public sealed class WalkGround(ISpatialService spatial, SpatialSession session, 
         return length > .0001f && Cast(first, way / length, length, doors?.Colliders ?? default).Present;
     }
 
+    /// <summary>How far from one point toward another nothing of the scene and no shut door stands, in metres: all the way when nothing does.</summary>
+    public float Clear(Vector3 first, Vector3 second) => Clear(first, second, out _);
+
+    /// <param name="first">Where to look from.</param>
+    /// <param name="second">How far to look.</param>
+    /// <param name="facing">Which way whatever stands there faces. Zero when nothing does.</param>
+    /// <inheritdoc cref="Clear(Vector3, Vector3)"/>
+    public float Clear(Vector3 first, Vector3 second, out Vector3 facing)
+    {
+        Vector3 way = second - first;
+        float length = way.Length();
+        facing = default;
+        if (length <= .0001f) return length;
+        SpatialHit hit = Cast(first, way / length, length, doors?.Colliders ?? default);
+        if (!hit.Present) return length;
+        facing = hit.StartSolid ? default : hit.Normal;
+        return hit.StartSolid ? 0 : (float)hit.Distance;
+    }
+
     /// <summary>The height of the scene's floor under a point, looked for from <paramref name="above"/> over it to <paramref name="below"/> under it.</summary>
     public float? FloorUnder(Vector3 point, float above, float below)
     {

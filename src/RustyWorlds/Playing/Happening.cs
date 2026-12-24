@@ -15,6 +15,9 @@ public sealed record Happening(long Number, double At, string What, string Said)
     public string? Who { get; init; }
     public string? By { get; init; }
 
+    /// <summary>Whether it hurt whoever it happened to.</summary>
+    public bool Hurts { get; init; }
+
     /// <summary>What with, or for what reason.</summary>
     public string? Why { get; init; }
 

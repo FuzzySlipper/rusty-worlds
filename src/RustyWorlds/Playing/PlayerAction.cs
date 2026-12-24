@@ -65,8 +65,11 @@ public sealed class PlayerAction(string name, string says, Action<Asked> does)
     /// <summary>Whether it is meant for such a thing. Null means anything.</summary>
     public Func<Thing, bool>? Fits { get; init; }
 
-    /// <summary>The words it offers now, for <see cref="ActsOn.AChoice"/>.</summary>
+    /// <summary>The words it offers now, for <see cref="ActsOn.AChoice"/>. An action done to things may offer some besides, such as "north".</summary>
     public Func<IEnumerable<string>>? Choices { get; init; }
+
+    /// <summary>Whether it is one of the plain controls, which are there all the time and needn't be offered again and again.</summary>
+    public bool Plain { get; init; }
 
     /// <summary>How near the player has to be to what it is done to, in metres from its body.</summary>
     public float? Reach { get; init; }
@@ -93,7 +96,7 @@ public sealed class PlayerAction(string name, string says, Action<Asked> does)
             {
                 ActsOn.Nothing => null,
                 ActsOn.AChoice => Choices is null ? "which" : string.Join('|', Choices()) is { Length: > 0 } words ? words : "which",
-                _ => "who or what",
+                _ => Choices is null ? "who or what" : $"who or what|{string.Join('|', Choices())}",
             };
             return string.Join(' ', ((string?[])[name, Put(one, NeedsOne), Put(Much?.Unit, NeedsMuch)]).Where(part => part is not null));
 
