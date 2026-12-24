@@ -9,9 +9,9 @@ For most features one game's version is a good start. Four foundations are too
 marked by where they came from, Daggerfall's old code or a world of blocks, so
 they get a design of their own and both games move to it:
 
-- **Actors:** proposed in [docs/actors.md](../docs/actors.md).
-- **Time:** the old game's minutes and rounds in Dagger, counted steps in Wandering.
-- **Places:** one active site in Dagger, separate spaces added on in Wandering.
+- **Actors:** on trial in Crossroads, from [docs/actors.md](../docs/actors.md).
+- **Time:** the old game's minutes and rounds in Dagger, counted steps in Wandering. Proposed in [docs/time.md](../docs/time.md).
+- **Places:** one active site in Dagger, separate spaces added on in Wandering. Proposed in [docs/places.md](../docs/places.md).
 - **Things you can use:** a class for each kind in Dagger, no use key yet in Wandering.
 
 The test is whether Crossroads would have to know about Daggerfall or blocks to
