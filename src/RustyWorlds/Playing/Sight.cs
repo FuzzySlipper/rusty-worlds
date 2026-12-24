@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Handling;
 using RustyWorlds.Walking;
@@ -26,6 +27,13 @@ public interface ISightRules
     /// while someone plays in words, so it gives plain values and works out nothing.
     /// </summary>
     void About(List<Thing> things);
+
+    /// <summary>
+    /// Where the coordinates of a place begin in the scene, or null while it isn't on the ground that the player is on, such as the
+    /// street for someone in a cellar. It is asked about the places that things are in (<see cref="Thing.Place"/>). A game that
+    /// doesn't tell places apart leaves it at null for every place, and the player remembers everything by where it is in the scene.
+    /// </summary>
+    Vector3? BeginningOf(string place) => null;
 
     /// <summary>How far the player can make anything out, in metres. A game with fog or darkness says less.</summary>
     float Farthest => float.PositiveInfinity;
@@ -54,9 +62,16 @@ public interface ISightRules
 /// <param name="Thing">What it is, and where it was when they last saw it.</param>
 /// <param name="InView">Whether they see it now.</param>
 /// <param name="SeenAt">When they last saw it, by the time <see cref="Sight.Look"/> was given.</param>
-public readonly record struct Sighting(Thing Thing, bool InView, double SeenAt);
+public readonly record struct Sighting(Thing Thing, bool InView, double SeenAt)
+{
+    /// <summary>Where it was in the coordinates of its place, which stay the same whatever is loaded. Null in a game that doesn't tell places apart.</summary>
+    public Spot? At { get; init; }
 
-/// <summary>What the player has seen and how much of what happened they have been told, as plain values for a save.</summary>
+    /// <summary>Whether it isn't on the ground that the player is on. Then where it is in the scene says nothing.</summary>
+    public bool Elsewhere { get; init; }
+}
+
+/// <summary>What the player has seen, here and elsewhere, and how much of what happened they have been told, as plain values for a save.</summary>
 public sealed record SightState(IReadOnlyList<Sighting> Known, long Read, long Noticed);
 
 /// <summary>
@@ -66,6 +81,8 @@ public sealed record SightState(IReadOnlyList<Sighting> Known, long Read, long N
 /// stands between. What they have seen they remember, where they last saw it, and by the name it was given then. Only a thing
 /// that goes before their eyes, such as a bag they pick up, they don't look for again. It costs nothing until someone asks it
 /// to look.</para>
+/// <para>In a game with places they know only of what is on the ground they are on. What they saw on other ground they know again
+/// once they are back there, until the game has them forget that place (<see cref="Forget(string)"/>).</para>
 /// </summary>
 /// <param name="rules">What the scene says of itself.</param>
 /// <param name="ground">The ground they walk on, whose <see cref="Barriers"/> says what a look and a sound get past.</param>
@@ -96,8 +113,8 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     /// <summary>What is in view, as of the last look.</summary>
     public ReadOnlySpan<Thing> InView => CollectionsMarshal.AsSpan(view);
 
-    /// <summary>Everything seen so far, in the order in which it was first seen.</summary>
-    public IReadOnlyCollection<Sighting> Known => known.Values;
+    /// <summary>Everything seen so far on this ground, in the order in which it was first seen.</summary>
+    public IEnumerable<Sighting> Known => known.Values.Where(one => !one.Elsewhere);
 
     /// <summary>How many things that happened they have noticed so far.</summary>
     public long Noticed => count;
@@ -109,10 +126,10 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     public bool Came(string name) => now.Contains(name) && !before.Contains(name);
 
     public bool Sees(string name) => now.Contains(name);
-    public bool Knows(string name, out Sighting sighting) => known.TryGetValue(name, out sighting);
+    public bool Knows(string name, out Sighting sighting) => known.TryGetValue(name, out sighting) && !sighting.Elsewhere;
 
     /// <summary>Whether they see the spot where they last saw something, and it isn't there any more.</summary>
-    public bool Missing(in Sighting last) => !last.InView && Shows(last.Thing);
+    public bool Missing(in Sighting last) => last is { InView: false, Elsewhere: false } && Shows(last.Thing);
 
     /// <summary>
     /// Looks about and listens. While someone plays in words it is called after every step, because what is behind a wall in the
@@ -132,6 +149,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
         // One by one, since taking over the whole set would allocate at every look.
         foreach (string name in now) before.Add(name);
         now.Clear();
+        Arrange();
         rules.About(about);
         foreach (ref readonly Thing one in CollectionsMarshal.AsSpan(about))
         {
@@ -139,7 +157,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
             Thing thing = one with { Name = NameFor(one) };
             if (!now.Add(thing.Name)) throw new InvalidOperationException($"Two things here are '{thing.Id}' or called '{thing.Name}'. Each needs an identity and a name of its own.");
             view.Add(thing);
-            known[thing.Name] = new Sighting(thing with { Stands = null }, true, at);
+            known[thing.Name] = new Sighting(thing with { Stands = null }, true, at) { At = thing.Place is string place && rules.BeginningOf(place) is Vector3 begins ? new Spot(place, thing.Feet - begins) : null };
         }
         foreach (string gone in before)
             if (!now.Contains(gone) && known.TryGetValue(gone, out Sighting last)) known[gone] = last with { InView = false };
@@ -160,6 +178,33 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     {
         known.Remove(thing.Name);
         names.Remove(thing.Id);
+    }
+
+    /// <summary>What they know of by its place lies where that place lies now, or isn't on this ground any more.</summary>
+    private void Arrange()
+    {
+        string? place = null;
+        Vector3? begins = null;
+        foreach (string name in known.Keys)
+        {
+            ref Sighting one = ref CollectionsMarshal.GetValueRefOrNullRef(known, name);
+            if (one.At is not Spot at) continue;
+            // One after the other they are mostly in the same place.
+            if (at.Place != place) (place, begins) = (at.Place, rules.BeginningOf(at.Place));
+            one = begins is Vector3 from ? one with { Elsewhere = false, Thing = one.Thing with { Feet = from + at.Feet } } : one with { Elsewhere = true, InView = false };
+        }
+    }
+
+    /// <summary>
+    /// The player forgets what they saw in a place, for the game has that place begin anew. What they see now they still know. When
+    /// they see something of it again, it is new to them, and may be given another name.
+    /// </summary>
+    /// <param name="place">The place by its very name. What they saw in a place that lies in it, they still know.</param>
+    public void Forget(string place)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(place);
+        foreach (Sighting one in known.Values.ToArray())
+            if (!one.InView && one.At?.Place == place) Forget(one.Thing);
     }
 
     /// <summary>What the player calls something: by its own name, or else by its sort and the next number, for good.</summary>
@@ -202,9 +247,10 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
             thing with { Feet = thing.Feet + by, Stands = thing.Stands is Handling.Placed stands ? stands with { At = stands.At + by } : null };
     }
 
+    /// <summary>For a save, once they have looked where they are now. What was seen in a place is kept by where it was in that place.</summary>
     public SightState Read() => new([.. known.Values], read, count);
 
-    /// <summary>Goes on from what was seen before a save. Look before asking it anything.</summary>
+    /// <summary>Goes on from what was seen before a save, wherever the scene's origin is by now. Look before asking it anything.</summary>
     public void Restore(SightState state)
     {
         known.Clear();

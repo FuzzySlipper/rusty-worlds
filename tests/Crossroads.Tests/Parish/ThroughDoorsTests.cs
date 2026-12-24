@@ -213,6 +213,36 @@ public sealed class ThroughDoorsTests
         Assert.Equal(["hit", "hit"], told.Where(one => one.What == "hit").Select(one => one.What));
     });
 
+    /// <summary>
+    /// In the ruin the player knows only what is there, also after a saved game, and "go pump" gets them no answer about the pump on
+    /// the heath. Back outside they know it again, right where it is, though the scene's origin has moved with them both times.
+    /// </summary>
+    [Fact]
+    public void You_know_of_what_is_on_your_own_ground_and_of_the_rest_once_you_are_back() => Play((stage, scene) =>
+    {
+        Pass(stage, 30);
+        Look();
+        string[] outside = Known();
+        Assert.Contains("pump", outside);
+        Through(stage, scene(), ParishMap.RuinDoor, ParishMap.WayOut);
+        Look();
+        Assert.Contains("way-out", Known());
+        Assert.Empty(Known().Intersect(outside).Except(["dog"]));
+        Assert.Equal(RefusalKind.NothingByThatName, stage.Ask(new("go", "pump"))?.Kind);
+        stage.Reload();
+        Wait(stage);
+        Look();
+        Assert.Empty(Known().Intersect(outside).Except(["dog"]));
+        Through(stage, scene(), ParishMap.WayOut, ParishMap.RuinDoor);
+        Look();
+        Assert.Empty(outside.Except(Known()));
+        Assert.True(stage.Sight.Knows("pump", out Sighting pump));
+        Assert.InRange(Vector3.Distance(scene().Roster.InScene(ParishMap.Heath, ParishMap.Pump), pump.Thing.Feet), 0, .001f);
+
+        void Look() => stage.Sight.Look(stage.Player.Gaze, stage.Played);
+        string[] Known() => [.. stage.Sight.Known.Select(one => one.Thing.Name)];
+    });
+
     private static (DoorSide Side, DoorSide Other) Sides(string door) => door switch
     {
         "ruin-door" => (ParishMap.RuinDoor, ParishMap.WayOut),

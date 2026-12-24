@@ -73,7 +73,9 @@ internal sealed class ParishDoors : IUseRules, ILockRules
     {
         List<Thing> all = [];
         Things.About(all);
-        things.AddRange(all.Where(thing => Array.Exists(Sides, one => one.Side.Name == thing.Name && ParishMap.PartOf(atlas, one.Side.At) == part)));
+        foreach (Thing thing in all)
+            foreach ((DoorSide side, _) in Sides)
+                if (side.Name == thing.Name && ParishMap.PartOf(atlas, side.At) == part) things.Add(thing with { Place = side.At.Place });
     }
 
     private Vector3 Middle(DoorSide side) => grounds.InScene(side.At) + OfLeaf(side);

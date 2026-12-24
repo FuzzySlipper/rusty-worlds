@@ -45,6 +45,12 @@ public readonly record struct Thing(string Id, ThingKind Kind, Vector3 Feet, Bod
     /// <summary>Whether it has a name that no other thing has.</summary>
     internal bool HasName => name is not null || Sort is null;
 
+    /// <summary>
+    /// The place it is in, for a game with places. The player then remembers it by where it is in that place, and only while they are
+    /// on the same ground (<see cref="ISightRules.BeginningOf"/>).
+    /// </summary>
+    public string? Place { get; init; }
+
     /// <summary>Whether they are up and would harm the player.</summary>
     public bool Hostile { get; init; }
 

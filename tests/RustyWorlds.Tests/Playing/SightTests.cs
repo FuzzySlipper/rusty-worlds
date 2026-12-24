@@ -27,6 +27,10 @@ internal sealed class Yard : ISightRules, IBarrierRules
     internal bool LowWallIsAFence { get; set; }
     public float Farthest { get; set; } = float.PositiveInfinity;
 
+    /// <summary>Where each place on the player's ground begins in the scene, for a game that tells places apart.</summary>
+    internal Dictionary<string, Vector3> Begins { get; } = [];
+    public Vector3? BeginningOf(string place) => Begins.TryGetValue(place, out Vector3 at) ? at : null;
+
     public string Self => "player";
     internal Vector3 Eyes { get; set; } = new(3, 1.65f, 6);
     internal Vector3 Forward { get; set; } = -Vector3.UnitZ;
@@ -346,6 +350,109 @@ public sealed class SightTests
     {
         for (int i = 0; i < 100; i++) yard.Put($"w{i}", new(i % 14 - 6.5f, 0, i / 14 * 1.7f - 5.5f), sort: "wolf");
     }
+
+    /// <summary>
+    /// Down in a cellar they know nothing of the yard, and what they see there gets no name that something in the yard has. They save
+    /// and load down there. Back in the yard, which lies somewhere else in the scene by now, everything is where they last saw it.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_was_seen_on_other_ground_is_known_again_once_they_are_back(bool saved) => Play((yard, sight, _) =>
+    {
+        JsonSerializerOptions plain = new() { IncludeFields = true };
+        Vector3 off = new(1000, -20, 3000);
+        yard.Begins["yard"] = new(0, 0, -5);
+        yard.Put("grey", Beside, sort: "wolf");
+        yard.Put("pump", new(4, 0, 5), kind: ThingKind.Something);
+        In("yard");
+        sight.Look(yard.Gaze, 1);
+        Assert.Equal(["wolf-1", "pump"], Known());
+
+        yard.Things.Clear();
+        yard.Begins.Clear();
+        yard.Begins["cellar"] = new(0, 0, 0);
+        yard.Put("black", new(2, 0, 4), sort: "wolf");
+        In("cellar");
+        sight.Look(yard.Gaze, 2);
+        Assert.Equal(["wolf-2"], Known());
+        Assert.False(sight.Knows("pump", out Sighting _));
+        Assert.Equal(["wolf-2"], Seen(sight));
+        if (saved)
+        {
+            SightState kept = JsonSerializer.Deserialize<SightState>(JsonSerializer.Serialize(sight.Read(), plain), plain)!;
+            sight = new Sight(yard, sight.Ground);
+            sight.Restore(kept);
+            sight.Look(yard.Gaze, 3);
+            Assert.Equal((false, "wolf-2"), (sight.Came("wolf-2"), Assert.Single(Known())));
+        }
+
+        yard.Things.Clear();
+        yard.Begins.Clear();
+        yard.Begins["yard"] = new Vector3(0, 0, -5) + off;
+        yard.Eyes += off + new Vector3(0, 0, -20);
+        sight.Look(yard.Gaze, 4);
+        Assert.Equal(["wolf-1", "pump"], Known());
+        Assert.True(sight.Knows("wolf-1", out Sighting wolf));
+        Assert.Equal((false, 1d, Beside + off), (wolf.InView, wolf.SeenAt, wolf.Thing.Feet));
+
+        string[] Known() => [.. sight.Known.Select(one => one.Thing.Name)];
+        void In(string place)
+        {
+            for (int i = 0; i < yard.Things.Count; i++) yard.Things[i] = yard.Things[i] with { Place = place };
+        }
+    });
+
+    /// <summary>
+    /// The game has a cave fill up again. What they saw in it is forgotten, but not what is in its vault, nor what they see just now.
+    /// The next wolf there is a new one to them, and isn't taken for another.
+    /// </summary>
+    [Fact]
+    public void A_place_that_begins_anew_is_forgotten_by_its_very_name() => Play((yard, sight, _) =>
+    {
+        foreach (string place in (string[])["cave", "vault"]) yard.Begins[place] = default;
+        yard.Things.AddRange([Wolf("a", "cave", 4), Wolf("b", "vault", 5), Wolf("c", "cave", 6)]);
+        sight.Look(yard.Gaze, 1);
+        yard.Things.RemoveRange(0, 2);
+        sight.Look(yard.Gaze, 2);
+        sight.Forget("cave");
+        Assert.Equal(["wolf-2", "wolf-3"], sight.Known.Select(one => one.Thing.Name));
+        yard.Things.Add(Wolf("d", "cave", 4));
+        sight.Look(yard.Gaze, 3);
+        Assert.Equal((true, "d"), (sight.Knows("wolf-4", out Sighting now), now.Thing.Id));
+
+        static Thing Wolf(string id, string place, float z) => new(id, ThingKind.Someone, new(1, 0, z), Bed.Person) { Sort = "wolf", Place = place };
+    });
+
+    /// <summary>
+    /// Whatever goes before their eyes they don't look for again. But a chest that stood before them as they went through a door hasn't
+    /// gone, though there is nothing now at that spot of the scene.
+    /// </summary>
+    [Fact]
+    public void What_they_saw_as_they_left_is_not_taken_for_gone() => Play((yard, sight, _) =>
+    {
+        yard.Begins["yard"] = default;
+        Vector3 at = new(3, 0, 4);
+        yard.Things.Add(new Thing("chest", ThingKind.Something, at, new(.4f, .8f)) { Place = "yard", Stands = new Placed(at, 0, new Shape(new Extent(new(-.4f, 0, -.3f), new(.4f, .8f, .3f)))) });
+        sight.Look(yard.Gaze, 1);
+        Assert.Equal(["chest"], Seen(sight));
+        yard.Things.Clear();
+        yard.Begins.Clear();
+        sight.Look(yard.Gaze, 2);
+        Assert.Empty(sight.Known);
+        yard.Begins["yard"] = default;
+        sight.Look(yard.Gaze, 3);
+        Assert.Equal((true, true), (sight.Knows("chest", out Sighting there), sight.Missing(there)));
+    });
+
+    [Fact]
+    public void A_look_at_things_in_two_places_allocates_nothing() => Play((yard, sight, _) =>
+    {
+        (yard.Begins["yard"], yard.Begins["lane"]) = (default, new(0, 0, 2));
+        for (int i = 0; i < 100; i++) yard.Things.Add(new Thing($"wolf-{i}", ThingKind.Someone, new(i % 5, 0, 3 + i % 4), Bed.Person) { Place = i % 2 == 0 ? "yard" : "lane" });
+        sight.Look(yard.Gaze, 1);
+        Assert.Equal(0, Memory.Least(5, () => sight.Look(yard.Gaze, 2)));
+    });
 
     [Fact]
     public void Two_things_of_one_name_are_a_mistake_of_the_scene() => Play((yard, sight, _) =>

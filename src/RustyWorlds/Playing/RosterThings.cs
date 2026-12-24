@@ -31,6 +31,7 @@ public sealed class RosterThings(Ledger ledger, Roster roster, ActorId player, B
             things.Add(thing with
             {
                 Feet = standing.Feet,
+                Place = roster.Where(one)?.Place,
                 Body = up ? standing.Body : lying,
                 Hostile = up && thing.Hostile,
                 InCompany = ledger.WhereaboutsOf(one)?.With == player,

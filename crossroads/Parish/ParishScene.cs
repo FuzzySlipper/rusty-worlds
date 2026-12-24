@@ -286,10 +286,13 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     {
         if (ground.Here is not ParishGround.Piece here) return;
         Vector3 zero = ground.Zero(here.Part);
-        foreach ((string name, ThingKind kind, Vector3 at, BodySize size) in here.Part.Things) things.Add(new Thing(name, kind, zero + at, size));
+        foreach ((string name, ThingKind kind, Vector3 at, BodySize size) in here.Part.Things) things.Add(new Thing(name, kind, zero + at, size) { Place = here.Part.Zero.Place });
         doors.About(here.Part, things);
         others.About(things);
     }
+
+    /// <summary>What the player saw on other ground they know again when they are back there.</summary>
+    public Vector3? BeginningOf(string place) => ground.Here is not null && Roster.Where(Player) is Spot at && Atlas.Together(place, at.Place) ? grounds.SceneOffset(place) : null;
 
     public void Here(List<Fact> facts) => facts.AddRange(Facts(Roster.Where(Player)!.Value));
     public void HappenedSince(long number, List<Happening> into) => happenings.Since(number, into);
