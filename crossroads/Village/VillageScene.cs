@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using RustyWorlds.Actors;
+using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Village;
@@ -21,11 +22,17 @@ internal sealed class VillageScene : IScene
     private readonly BoxWorld world;
     private Vector3 looking = -Vector3.UnitZ;
 
-    internal VillageScene(IEngineContext engine, IRuleset ruleset, int raiders = 0)
+    // Whether a key for an attack went down since the last step.
+    private bool pressed;
+
+    internal VillageScene(IEngineContext engine, PlayTime play, IRuleset ruleset, int raiders = 0)
     {
         world = new BoxWorld(engine, VillageMap.Boxes);
-        Village = new Village(engine, Session, ruleset);
+        Village = new Village(engine, Session, ruleset, play);
         if (raiders > 0) Village.Raid(raiders);
+        play.Takes("your attack", () => pressed || Village.Attacking);
+        play.Takes("your arrow", () => Village.ArrowFlies);
+        play.Takes("the way to the town", () => Village.Hours.OnTheWay);
     }
 
     internal Village Village { get; }
@@ -54,9 +61,14 @@ internal sealed class VillageScene : IScene
         Village.Controls.Hold(Vector3.Zero, forward);
     }
 
-    public void Step(float seconds, Vector3 playerFeet) => Village.Step(seconds, playerFeet, Facing.Yaw(looking));
-    public void Strike() => Village.Controls.Press("strike");
-    public void Shoot() => Village.Controls.Press("shoot");
+    public void Step(float seconds, Vector3 playerFeet)
+    {
+        Village.Step(seconds, playerFeet, Facing.Yaw(looking));
+        pressed = false;
+    }
+
+    public void Strike() => Press("strike");
+    public void Shoot() => Press("shoot");
     public void Take() => Village.Deal();
     public void Stow() => Village.Hours.Rest();
 
@@ -86,9 +98,16 @@ internal sealed class VillageScene : IScene
         world.Publish();
     }
 
+    public long Happened => Village.Happened;
     public JsonObject Observe() => VillageFacts.Of(Village);
 
     public void Dispose() => world.Dispose();
+
+    private void Press(string deed)
+    {
+        Village.Controls.Press(deed);
+        pressed = true;
+    }
 
     private static Color ColorOf(string side, string kind) => (side, kind) switch
     {

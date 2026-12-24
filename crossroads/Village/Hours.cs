@@ -37,9 +37,6 @@ internal sealed class Hours : ITimeRules
     internal Clock Clock { get; }
     internal double Now => Clock.Now;
 
-    /// <summary>What holds the world still, such as an open menu.</summary>
-    internal string? HeldBy { get; set; }
-
     /// <summary>How wet the ground is, and the player: 0 is dry and 1 is soaked.</summary>
     internal Level Ground { get; private set; }
     internal Level Wet { get; private set; }
@@ -70,7 +67,7 @@ internal sealed class Hours : ITimeRules
     /// </summary>
     internal double Mending => PoisonedUntil is not null ? 0 : (Clock.Doing == Sleep ? 2 : 1) * (Hungry || Cold ? .25 : 1);
 
-    string? ITimeRules.HeldBy => HeldBy;
+    string? ITimeRules.HeldBy => village.Play.HeldBy;
 
     /// <summary>A rest may be broken by anything. Nothing but falling oneself ends a journey, a lesson, or lying there beaten.</summary>
     bool ITimeRules.MayStop(in Interruption asks, Passage passage) => passage.Doing is Sleep or Rests or Story || asks.By == "you";
@@ -313,7 +310,7 @@ internal sealed class Hours : ITimeRules
     private string? Refusal(string doing = Sleep)
     {
         Fate fate = village.Ledger.FateOf(village.Player);
-        if (HeldBy is string held) return $"Not while {held} is open.";
+        if (village.Play.HeldBy is string held) return $"Not while {held} holds the world.";
         if (fate == Fate.Dead) return "You are dead.";
         if (doing != Lies && fate != Fate.Alive) return "You are down.";
         return doing != Lies && village.EnemyWithin(TooNear) is string enemy ? $"You can't rest with {enemy} about." : null;

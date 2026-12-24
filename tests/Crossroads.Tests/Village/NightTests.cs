@@ -164,11 +164,11 @@ public sealed class NightTests
         play.Step(30);
         string before = VillageFacts.Of(play.Village).ToJsonString();
         double played = play.Village.Hours.Clock.Played;
-        play.Village.Hours.HeldBy = "a menu";
+        play.MenuOpen = true;
         play.Step(600);
         Assert.Equal(Passing.Held, play.Village.Hours.Rest(8));
         Assert.Null(play.Village.Hours.Clock.Passage);
-        play.Village.Hours.HeldBy = null;
+        play.MenuOpen = false;
         Assert.Equal(played, play.Village.Hours.Clock.Played);
         Assert.Equal(Remove(before), Remove(VillageFacts.Of(play.Village).ToJsonString()));
 
@@ -176,7 +176,7 @@ public sealed class NightTests
         static string Remove(string facts)
         {
             JsonObject all = JsonNode.Parse(facts)!.AsObject();
-            foreach (string key in (string[])["said", "happened", "heldBy", "rest"]) all.Remove(key);
+            foreach (string key in (string[])["said", "happened", "rest"]) all.Remove(key);
             return all.ToJsonString();
         }
     });

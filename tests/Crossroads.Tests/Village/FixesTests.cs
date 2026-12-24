@@ -3,6 +3,7 @@ using Crossroads.Village;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
+using RustyWorlds.Time;
 
 namespace Crossroads.Tests.Village;
 
@@ -85,7 +86,7 @@ public sealed class FixesTests
             string seen = "";
             host.Call(engine =>
             {
-                using VillageScene scene = new(engine, new MortalRules(seed: 7), raiders: 6);
+                using VillageScene scene = new(engine, new PlayTime(), new MortalRules(seed: 7), raiders: 6);
                 for (int i = 0; i < 600; i++)
                 {
                     scene.Look(-Vector3.UnitZ);

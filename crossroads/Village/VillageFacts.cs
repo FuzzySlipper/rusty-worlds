@@ -20,7 +20,6 @@ internal static class VillageFacts
             ["night"] = VillageMap.Night(now),
             ["raining"] = Sky.Raining(now),
             ["groundWet"] = Round(village.Hours.Ground.At(now)),
-            ["heldBy"] = village.Hours.HeldBy,
             ["you"] = You(village),
             ["rest"] = Rest(village.Hours.Clock),
             ["dealings"] = Of(village.Hours.Dealings, now),

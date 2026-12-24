@@ -56,6 +56,9 @@ internal sealed class PlayerBody : IDisposable
     internal Vector3 Position { get; private set; }
     internal Vector3 Feet => Position - Vector3.UnitY * (tuning.Height / 2);
     internal bool Grounded => motion.Grounded;
+
+    /// <summary>Whether the body has yet to come to rest across the floor, or to leave it for a jump that was asked for.</summary>
+    internal bool Moving => jumpPending || Across(motion.ControlledVelocity) || Across(motion.ExternalVelocity);
     internal float YawDegrees => look.YawRadians * 180 / MathF.PI;
     internal float PitchDegrees => look.PitchRadians * 180 / MathF.PI;
 
@@ -129,6 +132,9 @@ internal sealed class PlayerBody : IDisposable
         engine.CameraView.ClearActiveCamera(new ClearActiveCameraRequest(0));
         camera.Dispose();
     }
+
+    /// <summary>A centimetre in a second or less is what is left over from sums, and not movement.</summary>
+    private static bool Across(Vector3 velocity) => new Vector2(velocity.X, velocity.Z).LengthSquared() > .0001f;
 
     private CameraDescriptor Descriptor() => new(
         new CameraPose(Position + Vector3.UnitY * (tuning.Height / 2 - tuning.EyeBelowTop), PitchDegrees, YawDegrees),

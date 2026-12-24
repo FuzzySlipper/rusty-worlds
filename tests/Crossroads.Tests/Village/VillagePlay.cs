@@ -27,10 +27,13 @@ internal sealed class VillagePlay : IDisposable
     {
         (this.engine, this.homely) = (engine, homely);
         world = new BoxWorld(engine, VillageMap.Boxes);
+        Play.Holds("a menu", () => MenuOpen);
         Village = Start(null, hour);
     }
 
     internal Crossroads.Village.Village Village { get; private set; }
+    internal PlayTime Play { get; } = new();
+    internal bool MenuOpen { get; set; }
     internal Vector3 Feet { get; set; } = Street;
     internal float Yaw { get; set; }
 
@@ -127,5 +130,5 @@ internal sealed class VillagePlay : IDisposable
     internal int Deaths(ActorId who) => Changes.Count(change => change.Who == who && change.Is == Fate.Dead);
     public void Dispose() => world.Dispose();
 
-    private Crossroads.Village.Village Start(VillageSave? saved, double hour) => new(engine, world.Session, homely ? new HomelyRules() : new MortalRules(seed: 7), saved, hour);
+    private Crossroads.Village.Village Start(VillageSave? saved, double hour) => new(engine, world.Session, homely ? new HomelyRules() : new MortalRules(seed: 7), Play, saved, hour);
 }

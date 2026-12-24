@@ -90,10 +90,10 @@ public sealed class DealingsTests
         play.Step(100);
         string stood = VillageFacts.Of(play.Village)["dealings"]!.ToJsonString();
         double at = play.Village.Hours.Now;
-        play.Village.Hours.HeldBy = "a menu";
+        play.MenuOpen = true;
         play.Step(100);
         Assert.Equal((at, stood), (play.Village.Hours.Now, VillageFacts.Of(play.Village)["dealings"]!.ToJsonString()));
-        play.Village.Hours.HeldBy = null;
+        play.MenuOpen = false;
         play.Step();
         Assert.Equal(at + Hours.MapPace / 60, play.Village.Hours.Now, 2);
     });

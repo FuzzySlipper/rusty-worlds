@@ -38,6 +38,9 @@ internal interface IScene : IDisposable
     void Strike() { }
     void Shoot() { }
 
+    /// <summary>How many things have happened here so far that a player would want to be told of.</summary>
+    long Happened => 0;
+
     /// <summary>Words the page shows for the scene, if it has any.</summary>
     string Notice => "";
 

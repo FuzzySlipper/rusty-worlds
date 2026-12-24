@@ -74,9 +74,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     private bool review = true;
     private ActorId driven;
 
-    internal Village(IEngineContext engine, SpatialSession session, IRuleset ruleset, VillageSave? saved = null, double hour = 9)
+    internal Village(IEngineContext engine, SpatialSession session, IRuleset ruleset, PlayTime play, VillageSave? saved = null, double hour = 9)
     {
-        (this.engine, this.session, this.ruleset) = (engine, session, ruleset);
+        (this.engine, this.session, this.ruleset, Play) = (engine, session, ruleset, play);
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
         grid = new WalkGrid(engine.Spatial, session, engine.Spatial.DefaultCollisionNavigationConfig() with
         {
@@ -126,6 +126,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     internal Strikes Strikes { get; }
     internal Posts Posts { get; }
     internal Hours Hours { get; }
+
+    /// <summary>Whether the world goes on now, and what holds it.</summary>
+    internal PlayTime Play { get; }
     internal IRuleset Rules => ruleset;
     internal Controls Controls { get; } = new();
     internal ActorId Player { get; }
@@ -136,8 +139,24 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     /// <summary>Whoever the controls drive now: the player, unless a developer has handed them to someone else.</summary>
     internal ActorId Driven => driven;
 
+    /// <summary>Whether whoever the controls drive is at an attack, and can't do anything else yet.</summary>
+    internal bool Attacking => Ledger.FateOf(driven) == Fate.Alive && Roster.TryGet(driven, out Actor? actor) && actor.TryGet(out Doing? doing) && doing.Attack is not null;
+
+    /// <summary>Whether an arrow of theirs is still in the air.</summary>
+    internal bool ArrowFlies
+    {
+        get
+        {
+            foreach (Shot shot in Strikes.Shots) if (shot.By == driven) return true;
+            return false;
+        }
+    }
+
     /// <summary>Everyone who went down, got up or died, in order, and who did it.</summary>
     internal List<FateChange> Changed { get; } = [];
+
+    /// <summary>How many things have happened so far.</summary>
+    internal long Happened => happened;
 
     /// <summary>What happened last, in words.</summary>
     internal string Outcome => happenings.Count > 0 ? happenings[^1].Said : "";
