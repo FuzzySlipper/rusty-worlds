@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch replaces a check still waiting or running for it. A release calls this file too, and has a group of its own.
+concurrency:
+  group: ${{ github.workflow }}-check-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
