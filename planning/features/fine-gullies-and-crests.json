@@ -1,13 +1,13 @@
 {
   "id": "fine-gullies-and-crests",
-  "title": "Fine gullies and crests on hillsides",
+  "title": "Gullies and crests on hillsides",
   "area": "worldgen",
-  "summary": "Small gullies, spurs and sharp crests added to slopes, so hills look worn by water when you stand on them.",
-  "about": "The map only knows the big shapes. Up close, a bare slope would look like a smooth ramp. This adds branching gullies that run downhill and ridges between them, at the size a walker notices, without having to simulate every metre.",
+  "summary": "Branching gullies and sharp crests added to slopes, so hills and mountains look worn by water.",
+  "about": "The map only knows the big shapes, and a bare slope would look like a smooth ramp. This adds gullies that run downhill and branch, with ridges between them, without having to simulate every metre. It can work at any size, from furrows beside a path to valleys on a distant range.",
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "The gullies are worked out from the slope wherever ground is made, near or far. Coarse far ground skips the finest gullies, because it could not show them and they would flicker. It also adds sharp ridge lines on high ground.",
+      "how": "Gullies from 400 down to 25 metres apart are worked out from the slope wherever ground is made, near or far. Coarse far ground skips the finest ones, because it could not show them and they would flicker. The code can also break high ground into peaks, but Dagger turns that off: its skyline ridges are already in the baked map.",
       "code": [
         "src/WorldRpg.Kit/World/ErosionFilter.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallTerrain.cs"
@@ -15,20 +15,22 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "yes",
-      "how": "The same gullies, worked out the same way. This version fades them out near rivers, coasts and mountain passes, so they do not cut across a river bank or make a pass hard to walk.",
+      "state": "partly",
+      "how": "Only the distant horizon has them, and only on the continent. Gullies run from 8 kilometres down to 500 metres apart, and ground over 2.5 kilometres high is broken into peaks. They fade out near rivers, coasts and mountain passes.",
       "code": [
         "src/CraftSurvive.Game/Modules/WorldGen/ErosionFilter.cs",
+        "src/CraftSurvive.Game/Modules/Horizon/HorizonBackdrop.cs",
         "src/CraftSurvive.Game/Modules/WorldGen/RegionalTerrain.cs"
       ],
-      "checked": "c425a015"
+      "checked": "c425a015",
+      "gaps": "The ground the player walks on doesn't use this. Its small shapes come from layered noise, which doesn't run downhill or branch."
     }
   },
-  "compare": "Dagger's copy skips detail that far ground cannot show. Wandering's copy keeps clear of rivers, coasts and passes. A shared one needs both, with the game saying where to hold back. Wandering's land must not change by accident: a different result would make its saved worlds unusable, so the shared version has to give exactly the same heights there.",
+  "compare": "The calculation is the same, but each game scatters its gullies with its own random numbers, so the same settings give different land. In a test by the Worlds planner, the heights were about 5 metres apart on average. Given Wandering's numbers, Dagger's code matched it exactly. A shared version has to keep each game's numbers and settings. Dagger's copy also skips detail that far ground can't show, and Wandering's keeps clear of rivers, coasts and passes.",
   "worlds": {
     "plan": "candidate",
-    "reason": "This is already one piece of code that was copied from one game to the other. It has the same maths and the same built-in numbers, and the two copies have since grown apart: each has an improvement the other lacks. It is small, needs only a height, a slope and a seed, and knows nothing about either game. Moving it gives both games both improvements and one place to fix it.",
+    "reason": "One small calculation is in both games, and it needs only a place, a slope and a seed. Each copy has an improvement the other lacks. The gain is modest: it is about a hundred lines, and neither game is known to have trouble with it. It would be worth more if Wandering wanted gullies on the ground people walk on.",
     "startFrom": "both",
-    "notes": "Dagger already keeps its copy in its reusable layer, so its side is mostly a move."
+    "notes": "Dagger already keeps its copy in its reusable layer, so its side is mostly a move. Gullies on Wandering's walkable ground would change its land, and it refuses saves made with an older land generator."
   }
 }

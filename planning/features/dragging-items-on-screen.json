@@ -16,7 +16,7 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "The same code, copied from Dagger and changed a little. It adds taking half a stack with Shift or the right button.",
+      "how": "Rewritten after Dagger's, and it behaves the same way. It adds taking half a stack with Shift or the right button.",
       "code": [
         "src/ui/drag.ts",
         "src/ui/screens.ts"
