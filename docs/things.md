@@ -157,6 +157,13 @@ Each becomes a test in Worlds before any game switches.
 | What comes to you by itself is told too, also when it doesn't fit | Wandering #11783 |
 | Every prompt can be answered with keys, mouse and controller | Wandering #11785 |
 
+### Left for the switch to fix
+
+These are wrong in Dagger today and don't get a fix of their own there. Dagger's switch isn't finished until each has a test in Dagger that passes.
+
+- **A shut door stops everyone.** You can't open a chest, search a body, or aim a blow or a spell at someone behind it, and nobody sees you steal through it. Patch left this to Worlds on 2026-12-24.
+- **A door that only a lever moves** doesn't say "Open".
+
 ## What Crossroads has to show
 
 A street with a shop, a house, an inn and a gate that opens from inside only. In them are a chest, a barrel, a lever, a bed, a well and a bag on the floor.

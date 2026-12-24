@@ -41,6 +41,6 @@
     "needs": [
       "use-key-and-prompts"
     ],
-    "notes": "What the two could share is already listed: the use key, and doors as walking characters know them."
+    "notes": "Dagger's use key, theft witnesses and searches of a body ignore shut doors today. That is left for its switch to Worlds to fix, and docs/things.md has it as a test the switch must pass."
   }
 }
