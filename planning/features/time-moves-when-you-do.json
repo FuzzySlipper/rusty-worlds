@@ -22,6 +22,7 @@
   },
   "worlds": {
     "plan": "stays",
+    "tasks": [12446],
     "reason": "The Engine already lets a game set how fast the world runs. What is left is deciding which actions count, and only Dagger can say that about its own actions."
   }
 }
