@@ -157,22 +157,21 @@ public sealed class NightTests
     });
 
     /// <summary>
-    /// Everything the village has on its clock, in steps in which nothing is due. Code that .NET hasn't optimised yet uses a
-    /// little, and its own count can be out by a block that nobody used, so it is tried until once there is nothing.
+    /// Everything the village has on its clock, in steps in which nothing is due. .NET's own count can be out by a block that
+    /// nobody used, so the least of a few tries is what counts.
     /// </summary>
     [Fact]
     public void Time_passes_in_play_without_new_memory() => VillagePlay.Run(homely: true, play =>
     {
         play.Step(60);
         Clock clock = play.Village.Hours.Clock;
-        long least = long.MaxValue;
-        for (int tries = 0; tries < 60 && least > 0; tries++)
+        for (int i = 0; i < 200; i++) clock.Step(VillagePlay.Seconds);
+        long least = Enumerable.Range(0, 5).Min(_ =>
         {
-            Thread.Sleep(50);
             long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 200; i++) clock.Step(VillagePlay.Seconds);
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
+            for (int i = 0; i < 500; i++) clock.Step(VillagePlay.Seconds);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        });
         Assert.Equal(0, least);
     }, hour: 9.1);
 
