@@ -38,8 +38,8 @@ able to change or replace it. So:
 
 - a system takes its rules and tuning from the game, as typed inputs;
 - a game can replace one part with its own class without copying the rest;
-- Worlds has no option that only one game would set. A rule like that is passed
-  in by the game, or stays in the game.
+- what a thing means in one game stays in that game. Where games differ, each
+  supplies its own rule or replaces the part that differs.
 
 When code moves here from a game, that game switches to the Worlds version and
 its old copy is deleted, unless it deliberately keeps its own behaviour.
@@ -95,8 +95,14 @@ the game.
   Every Engine move needs a new Worlds release, even if nothing in Worlds
   changed. A library built against another version can start and then fail with
   a missing method, so NU1608 is an error in every consumer.
-- **Versions count upwards** (`0.1.7`, `0.1.8`). Commit hashes don't sort, and
-  NuGet compares versions to decide what is a downgrade.
+- **Versions count upwards** (`0.1.7-dev`, `0.1.8-dev`). Commit hashes don't
+  sort, and NuGet compares versions to decide what is a downgrade. The `-dev` is
+  needed because every Engine version is a prerelease, and a plain version that
+  depends on one fails to pack here (NU5104).
+- **A number is used once,** even if that release was bad. NuGet keeps one copy
+  of each version on a machine and never looks again, so changed contents under
+  an old number are silently ignored. Local and check builds get names of their
+  own, such as `0.1.8-local.<time>`.
 - **Releases are files on GitHub,** each with its SHA-256 and the Engine version
   it was built for. They are public and need no login.
 - **A game pins three lines** in `Directory.Build.props`: the Engine version,
@@ -110,7 +116,8 @@ the game.
 ### Moving versions
 
 One update step writes the Engine and Worlds versions into Crossroads and every
-game together, in one commit for each repository. Nothing else moves them.
+game together, in one commit for each repository. It pushes none of them until
+the named cases of all of them have passed. Nothing else moves the versions.
 
 Engine versions are chosen, not followed: many are published each day. For an
 urgent Engine fix, the last good Worlds is released again on the new Engine
@@ -131,7 +138,7 @@ Worlds source as well, because the packaged one was built for another Engine.
 | --- | --- | --- |
 | The case at hand | While working | One named test or scene |
 | Default check | Every push, on GitHub's machines | Build, all quick tests, UI tests, and a build of Crossroads from the package rather than the source. Under five minutes, no game data |
-| Rendered check | Every push, not waited for | A few frames of Crossroads through `rusty dev`, because builds and logic tests can pass while something is drawn backwards |
+| Rendered check | Every push, not waited for | Simple facts about a few frames of Crossroads through `rusty dev`, because builds and logic tests can pass while something is drawn backwards |
 | Roll-down | Each version move | Each game builds and runs its few named cases for the systems it uses |
 | The game's full run | On that game's own schedule | Whatever the named cases missed |
 
@@ -151,7 +158,11 @@ keeps its body out of other bodies, chases a target and takes its turn in melee.
   sharing an actor class.
 - **Worlds says where the next step goes; the game takes the step.** Dagger puts
   the walker there. Wandering's creatures are pushed there as physical bodies.
-  Falling, sliding and floor height stay with whoever moves the body.
+  Falling, sliding, throws and freeing a stuck body stay with whoever moves it.
+- **Flyers and swimmers** use the same routes. The game supplies the height they
+  keep and whether they may enter or leave water.
+- **The game decides what a pursuer does;** Worlds carries it out: chase, retreat,
+  circle, flee, or search where the target was last seen.
 - **A step or a whole route.** Dagger asks for each step. Wandering plans a route
   and follows it. Both are offered.
 - **One derived grid class.** The game gives it a grid id, a box, a body size and
@@ -175,6 +186,8 @@ wagon, a sled, an outpost's store.
 
 - **The Engine stores the items,** and one Engine edit moves them, so nothing is
   lost or copied half-way. Both sides must be in the same Engine inventory store.
+- **The game can add to the same edit,** so taking payment or unequipping an item
+  happens together with the move or not at all.
 - **The game says how much fits.** Weight, slots and stack sizes are its rules.
 - **The game says what happens when not everything fits:** refuse the whole move,
   as Dagger does, or move what fits and say how much, as Wandering does.
@@ -199,7 +212,8 @@ with a controller.
 An effect has a source, a strength and time left, and undoes exactly what it did
 when it ends, is replaced or is cancelled. The game chooses whether time is
 counted in rounds or seconds and what a second dose does: replace, extend, or
-keep the longer.
+keep the longer. An effect restored from a save carries on; it isn't applied a
+second time.
 
 ### Not decided
 

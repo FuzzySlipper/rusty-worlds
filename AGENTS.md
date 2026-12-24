@@ -24,7 +24,7 @@ Read [docs/design.md](docs/design.md) before adding or changing a system.
   requests thread.
 - **Worlds:** behaviour built on top of that, which a planned project will use.
 - **A game:** its content, rules, tuning, world, saves and look. Worlds never
-  names a game, reads its data or carries an option only one game would set.
+  names a game or reads its data. What a thing means in one game stays there.
 - Every system takes its rules and tuning from the game, and the game can
   replace one part of it without copying the rest.
 - Crossroads uses the same public API as the games. If it needs something
@@ -71,5 +71,7 @@ Read [docs/design.md](docs/design.md) before adding or changing a system.
 - One owner publishes each navigation grid's blocked cells, because the Engine
   replaces all of them at once.
 - Mismatched package versions (NU1608) are a build error everywhere.
+- Never pack different contents under a version that already exists. NuGet would
+  go on using the old copy without a word. Local builds get their own names.
 - Use "Patch" for the person who owns this project, never "the user" or "the
   owner". "User" means someone using the software.
