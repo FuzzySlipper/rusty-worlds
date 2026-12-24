@@ -27,6 +27,9 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
     /// <summary>How long the key is held until the list shows, in seconds on the player's own clock.</summary>
     public float HoldFor { get; init; } = .35f;
 
+    /// <summary>What the player has open, in a game where things hold things. As long as it is, the key does what is chosen there.</summary>
+    public Search? Search { get; init; }
+
     /// <summary>The thing whose uses are shown now, by <see cref="Thing.Id"/>, or null when no list is.</summary>
     public string? Showing { get; private set; }
 
@@ -50,6 +53,11 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
             Close();
             // The key went down for that list, and not for whatever they point at behind it.
             if (pressed) return new(RefusalKind.Changed, why);
+        }
+        if (Showing is null && Search is { IsOpen: true } open)
+        {
+            waiting = null;
+            return pressed ? open.Do() : null;
         }
         if (pressed)
         {

@@ -14,6 +14,8 @@ public readonly record struct SearchLine(string Name, Lot Lot);
 /// screen shows it, the keys go through it, and whoever plays in words names what is in it.
 /// <para>It opens by itself when they look into something, by whichever way they asked for that, and closes when that has gone
 /// or they have left it. Turning away doesn't close it. Whatever they take is asked for like everything else.</para>
+/// <para>One line is chosen, on one of the two sides, and one of the things they can do with it. That is what the key does
+/// (<see cref="UseKey.Search"/>).</para>
 /// </summary>
 /// <param name="uses">What there is to use.</param>
 /// <param name="contents">What it holds.</param>
@@ -23,10 +25,17 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
 {
     private readonly List<SearchLine> inside = [], own = [];
     private readonly List<Use> offered = [], asked = [];
+    // For each of what is offered, what it would be asked for with.
+    private readonly List<Asked> asks = [];
     private EntityId made;
     private bool wantsOwn;
-    private int chosen;
+    private int chosen, way;
     private ulong? many;
+    // Which lot the chosen line is, and whether somebody else has taken it from under their hand.
+    private Lot? meant;
+    private bool lost;
+    // While the key asks for a line by its name, which the other side may have too.
+    private bool ownFirst;
 
     /// <summary>How far off what they have open may be, in metres. A little more than they reach, so that half a step back doesn't close it.</summary>
     public float Far { get; init; } = 3.5f;
@@ -41,19 +50,23 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     public IReadOnlyList<SearchLine> Inside => inside;
     public IReadOnlyList<SearchLine> Own => own;
 
-    /// <summary>Whether the chosen line is one of their own pack.</summary>
-    public bool OnOwn => wantsOwn || inside.Count == 0 && own.Count > 0;
+    /// <summary>
+    /// Whether the chosen line is one of their own pack. Taking the last thing out of a chest doesn't go over to it, or pressing
+    /// the key once too often would put something in.
+    /// </summary>
+    public bool OnOwn => wantsOwn || Showing is null;
 
-    /// <summary>Which line is chosen, on the side it is on.</summary>
-    public int Chosen => Math.Clamp(chosen, 0, Math.Max(0, Side.Count - 1));
+    /// <summary>Which line is chosen, on the side it is on. None, -1, when there is no line, or when somebody else took the one they had chosen.</summary>
+    public int Chosen => lost || !IsOpen ? -1 : Math.Min(chosen, Side.Count - 1);
     private List<SearchLine> Side => OnOwn ? own : inside;
-    private SearchLine? Line => IsOpen && Side.Count > 0 ? Side[Chosen] : null;
+    private SearchLine? Line => Chosen < 0 ? null : Side[Chosen];
 
     /// <summary>How many of the chosen line they mean: all of it, until they say fewer.</summary>
-    public ulong Many => many ?? Line?.Lot.Count ?? 0;
+    public ulong Many => Line is SearchLine line ? many ?? line.Lot.Count : 0;
 
-    /// <summary>What they can do with so many of the chosen line, what a press of the key does first.</summary>
+    /// <summary>What they can do with so many of the chosen line, and last with everything on its side, and which of it the key does.</summary>
     public IReadOnlyList<Use> Offered => offered;
+    public int Doing => Math.Clamp(way, 0, Math.Max(0, offered.Count - 1));
 
     /// <summary>
     /// Whoever uses something is told of it, and this has to hear of what the player does (<see cref="IUseRules.Told"/>). What
@@ -61,20 +74,27 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// </summary>
     public void Told(in Used used)
     {
-        // Whoever takes the last thing out of a bag has closed it.
-        if (used.Who == who && used.Thing == Showing && used.Hands is not null && !uses.TryGet(used.Thing, out _)) Close();
-        else if (IsOpen && used.Hands is not null) Read();
-        if (used.Who != who || used.How != UsedHow.Done || used.What is not null || !uses.TryGet(used.Thing, out Usable thing) || !thing.Actor.TryGet(out HoldsThings? its) || its.Look is not Use look) return;
-        if (used.Verb.Name == look.Verb.Name || used.Verb.Name == its.LookEmpty?.Verb.Name) Show(thing, its);
-        else if (thing.Actor.TryGet(out Openable? lid) && lid.State is Opened.Opening or Opened.Open or Opened.ForGood && lid.Opens(used.Verb)) Show(thing, its);
-    }
-
-    private void Show(in Usable thing, HoldsThings its)
-    {
-        Close();
-        its.Open();
-        (Showing, made, IsOpen) = (thing.Id, thing.Actor.Entity, true);
-        Read();
+        if (used.Who != who || used.How != UsedHow.Done) return;
+        if (used.Hands is not null || used.What is not null)
+        {
+            // Whoever takes the last thing out of a bag has closed it.
+            if (used.Thing == Showing && !uses.TryGet(used.Thing, out _)) Close();
+            else if (IsOpen)
+            {
+                // They have what they meant. Of the rest they mean all again.
+                many = null;
+                Read(byThem: true);
+            }
+        }
+        else if (uses.TryGet(used.Thing, out Usable thing) && thing.Actor.TryGet(out HoldsThings? its) && its.Look is Use look
+            && (used.Verb.Name == look.Verb.Name || used.Verb.Name == its.LookEmpty?.Verb.Name
+                || thing.Actor.TryGet(out Openable? lid) && lid.State is Opened.Opening or Opened.Open or Opened.ForGood && lid.Opens(used.Verb)))
+        {
+            Close();
+            its.Open();
+            (Showing, made, IsOpen) = (thing.Id, thing.Actor.Entity, true);
+            Read(byThem: true);
+        }
     }
 
     /// <summary>Opens their own pack, and leaves open what is open besides.</summary>
@@ -82,22 +102,24 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     {
         if (!uses.IsUp(who)) return new(RefusalKind.AgainstTheRules, "You can't while you are down.");
         if (Pack is null) return new(RefusalKind.AgainstTheRules, "You carry nothing to look into.");
-        (IsOpen, wantsOwn) = (true, true);
-        Read();
+        IsOpen = true;
+        Read(byThem: true);
+        Choose(ofOwn: true, 0);
         return null;
     }
 
     public void Close()
     {
-        (Showing, IsOpen, wantsOwn, chosen, many) = (null, false, false, 0, null);
+        (Showing, IsOpen, wantsOwn, chosen, way, many, meant, lost) = (null, false, false, 0, 0, null, null, false);
         inside.Clear();
         own.Clear();
         offered.Clear();
+        asks.Clear();
     }
 
     /// <summary>
-    /// Called at every update, also while the world stands still. It has what is there now, and closes when that can't be
-    /// searched any more. Answers why.
+    /// Called at every update before it is shown, also while the world stands still. It has what is there now, and closes when
+    /// that can't be searched any more. Answers why.
     /// </summary>
     public Refusal? Update()
     {
@@ -112,7 +134,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
             Close();
             return new(RefusalKind.Changed, why);
         }
-        Read();
+        Read(byThem: false);
         return null;
     }
 
@@ -126,7 +148,10 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>Chooses another line of the same side, and goes round at its ends.</summary>
     public void Move(int by)
     {
-        if (Side.Count > 0) Choose(OnOwn, ((Chosen + by) % Side.Count + Side.Count) % Side.Count);
+        if (Side.Count == 0) return;
+        // From where somebody took a line away it goes on with the next.
+        int from = lost ? chosen - (by > 0 ? 1 : 0) : Chosen;
+        Choose(OnOwn, ((from + by) % Side.Count + Side.Count) % Side.Count);
     }
 
     /// <summary>Goes over to the other side: from what is open to their own pack, or back.</summary>
@@ -138,7 +163,8 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>Chooses one line, as a pointer does.</summary>
     public void Choose(bool ofOwn, int line)
     {
-        (wantsOwn, chosen, many) = (ofOwn, line, null);
+        (wantsOwn, chosen, many, way, lost) = (ofOwn, Math.Max(0, line), null, 0, false);
+        meant = Line?.Lot;
         Offer();
     }
 
@@ -146,28 +172,43 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     public void More(int by)
     {
         if (Line is not SearchLine line) return;
-        long now = (long)Math.Min(Many, line.Lot.Count) + by;
-        many = (ulong)Math.Clamp(now, 1, (long)line.Lot.Count);
+        many = (ulong)Math.Clamp((long)Math.Min(Many, line.Lot.Count) + by, 1, (long)line.Lot.Count);
         if (many == line.Lot.Count) many = null;
         Offer();
     }
 
-    /// <summary>Does one of the uses of the chosen line. When that can't be done, everything stays as they had chosen it.</summary>
-    public Refusal? Do(int use = 0)
+    /// <summary>Has the key do another of the things that are offered.</summary>
+    public void Another(int by = 1)
     {
-        if (Line is not SearchLine line || use < 0 || use >= offered.Count) return new(RefusalKind.NoSuchCommand, "There is no such line.");
-        return Then(ask(new Asked(offered[use].Verb.Name, line.Name, Many)));
+        if (offered.Count > 0) way = ((Doing + by) % offered.Count + offered.Count) % offered.Count;
     }
 
-    /// <summary>Takes everything out of what is open, or puts in everything they carry.</summary>
-    public Refusal? DoAll(bool put = false) =>
-        Showing is null ? new(RefusalKind.NoSuchCommand, "There is nothing open.") : Then(ask(new Asked((put ? contents.Put : contents.Take).Verb.Name, All)));
-
-    private Refusal? Then(Refusal? refusal)
+    /// <summary>
+    /// Does what is chosen, or another of the things that are offered. When that can't be done, everything stays as they had
+    /// chosen it. When somebody else has taken what they meant, nothing happens, and they aren't given the next line for it.
+    /// </summary>
+    public Refusal? Do(int? use = null)
     {
-        if (refusal is null) many = null;
-        if (IsOpen) Read();
-        return refusal;
+        if (lost)
+        {
+            Choose(OnOwn, chosen);
+            return new(RefusalKind.Changed, "It isn't there any more.");
+        }
+        int at = use ?? Doing;
+        if (at < 0 || at >= asks.Count) return new(RefusalKind.NoSuchCommand, "There is nothing there to choose.");
+        // They get what they were shown. If there is less of it now, they are told.
+        Asked shown = asks[at];
+        Read(byThem: false);
+        if (lost) return Do();
+        ownFirst = OnOwn;
+        try
+        {
+            return ask(shown);
+        }
+        finally
+        {
+            ownFirst = false;
+        }
     }
 
     /// <summary>The word for everything there is.</summary>
@@ -191,9 +232,19 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     internal Named? Find(Verb verb, string name, double? much)
     {
         // The same name may be on both sides, and what they say they would do with it tells which one they mean.
-        foreach (SearchLine line in inside) if (Same(line) && Offers(Showing, Some(line)) is Named found) return found;
-        foreach (SearchLine line in own) if (Same(line) && (Offers(Showing, Some(line)) ?? Offers(Self, Some(line))) is Named found) return found;
-        return name.Equals(All, StringComparison.OrdinalIgnoreCase) ? Offers(Showing, Portion.Everything) : null;
+        return (ownFirst ? OfOwn() ?? OfInside() : OfInside() ?? OfOwn()) ?? (name.Equals(All, StringComparison.OrdinalIgnoreCase) ? Offers(Showing, Portion.Everything) : null);
+
+        Named? OfInside()
+        {
+            foreach (SearchLine line in inside) if (Same(line) && Offers(Showing, Some(line)) is Named found) return found;
+            return null;
+        }
+
+        Named? OfOwn()
+        {
+            foreach (SearchLine line in own) if (Same(line) && (Offers(Showing, Some(line)) ?? Offers(Self, Some(line))) is Named found) return found;
+            return null;
+        }
 
         bool Same(in SearchLine line) => line.Name.Equals(name, StringComparison.OrdinalIgnoreCase);
         Portion Some(in SearchLine line) => new(line.Lot, much is double number ? (ulong)number : line.Lot.Count);
@@ -240,16 +291,29 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>Has what is there now. With nothing open that is what they carry, and its names count only for as long as it takes to say them.</summary>
     private void Refresh()
     {
-        if (!IsOpen) Close();
-        Read();
+        if (IsOpen) Read(byThem: false);
+        else Read(Pack, own);
     }
 
-    private void Read()
+    /// <summary>Reads both sides again, and keeps to the line that was chosen, wherever that is now.</summary>
+    /// <param name="byThem">Whether they have just done something with it themselves. Then the next line is chosen when that one has gone.</param>
+    private void Read(bool byThem)
     {
         Read(Showing is string thing && uses.TryGet(thing, out Usable usable) && usable.Actor.TryGet(out HoldsThings? its) ? its : null, inside);
         Read(Pack, own);
-        // There may be fewer now than they meant.
-        if (Line is SearchLine line && many > line.Lot.Count) many = null;
+        if (meant is Lot was && !lost)
+        {
+            int now = Side.FindIndex(line => line.Lot.Is(was));
+            if (now >= 0) chosen = now;
+            else (many, way, lost) = (null, 0, !byThem);
+        }
+        if (Line is SearchLine line)
+        {
+            // There may be fewer now than they meant.
+            if (many > line.Lot.Count) many = null;
+            meant = line.Lot;
+        }
+        else if (!lost) meant = null;
         Offer();
     }
 
@@ -281,15 +345,22 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     private void Offer()
     {
         offered.Clear();
+        asks.Clear();
         if (Line is not SearchLine line) return;
-        Add(Showing, new(line.Lot, Many));
-        if (OnOwn) Add(Self, new(line.Lot, Many));
+        Add(Showing, new(line.Lot, Many), new Asked("", line.Name, Many), null);
+        if (OnOwn) Add(Self, new(line.Lot, Many), new Asked("", line.Name, Many), null);
+        if (Side.Count > 1) Add(Showing, Portion.Everything, new Asked("", All), OnOwn ? contents.Put.Verb : contents.Take.Verb);
+    }
 
-        void Add(string? about, in Portion some)
+    private void Add(string? about, in Portion some, in Asked by, Verb? only)
+    {
+        if (about is null || !uses.TryGet(about, out Usable usable)) return;
+        uses.Of(who, usable, asked, some);
+        foreach (Use use in asked)
         {
-            if (about is null || !uses.TryGet(about, out Usable usable)) return;
-            uses.Of(who, usable, asked, some);
-            offered.AddRange(asked);
+            if (only is not null && use.Verb.Name != only.Name) continue;
+            offered.Add(use);
+            asks.Add(by with { Do = use.Verb.Name });
         }
     }
 }

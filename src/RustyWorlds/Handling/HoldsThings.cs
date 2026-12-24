@@ -187,10 +187,10 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
             }
             else if (container?.Owner == lot.In)
             {
-                if (TryFind(lot, out Lot now)) uses.Add(contents.Take with { WhyNot = shut ?? contents.TooMany(some, now) ?? contents.WhyNot(asking, this, own, some) });
+                if (TryFind(lot, out Lot now)) uses.Add(contents.Take with { WhyNot = shut ?? Contents.TooMany(some, now) ?? contents.WhyNot(asking, this, own, some) });
             }
             else if (TakesIn && own is not null && own.container!.Owner == lot.In && own.TryFind(lot, out Lot now))
-                uses.Add(contents.Put with { WhyNot = shut ?? contents.TooMany(some, now) ?? contents.WhyNot(asking, own, this, some) });
+                uses.Add(contents.Put with { WhyNot = shut ?? Contents.TooMany(some, now) ?? contents.WhyNot(asking, own, this, some) });
             return;
         }
         if (!open) return;
@@ -207,7 +207,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     {
         ArgumentNullException.ThrowIfNull(uses);
         if (!pack || !asking.OfTheirOwn || asking.What is not { Of: Lot lot } some || lot.In != container!.Owner || !TryFind(lot, out Lot now) || contents.KindOf(now) is null) return;
-        uses.Add(contents.Drop with { WhyNot = contents.TooMany(some, now) ?? contents.WhyKept(asking, container, some) });
+        uses.Add(contents.Drop with { WhyNot = Contents.TooMany(some, now) ?? contents.WhyKept(asking, container, some) });
     }
 
     public string? Do(in Asking asking, Verb verb)

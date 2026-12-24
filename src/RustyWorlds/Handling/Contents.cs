@@ -276,8 +276,18 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
 
     internal string? KindOf(in Lot lot) => rules.KindOf(lot);
 
-    /// <summary>What is said when more is asked for than there is. The amount that somebody chose isn't changed for them.</summary>
-    internal string? TooMany(in Portion some, in Lot now) => some.Many <= now.Count ? null : now.Count == 1 ? "There is only one left." : $"There are only {now.Count} left.";
+    /// <summary>
+    /// Why there isn't as much of a lot as somebody means, or null when there is. For a part of the game's own that uses what a
+    /// container holds, such as one that eats it. The amount that they chose isn't changed for them.
+    /// </summary>
+    public string? Short(in Asking asking)
+    {
+        if (asking.What is not { Of: Lot lot } some) return null;
+        if (asking.Of.Actor.TryGet(out HoldsThings? its) && its.TryFind(lot, out Lot now) || PackOf(asking.By) is HoldsThings own && own.TryFind(lot, out now)) return TooMany(some, now);
+        return rules.Why(asking, ContainerStop.SourceShort, intoPack: false);
+    }
+
+    internal static string? TooMany(in Portion some, in Lot now) => some.Many <= now.Count ? null : now.Count == 1 ? "There is only one left." : $"There are only {now.Count} left.";
 
     /// <summary>What was found out by trying a move without doing it, and what that depended on besides the store.</summary>
     private struct Trial

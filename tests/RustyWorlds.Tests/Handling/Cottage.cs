@@ -34,8 +34,8 @@ internal sealed class Cottage : IUseRules, ISightRules
         Pointing = new Pointing(Uses, Player);
         Sight = new Sight(this, new WalkGround(Barriers));
         Actions = new Actions(Sight, LookAt, () => Sight.Look(Gaze, 0));
-        Key = new UseKey(Uses, Pointing, Player, Ask);
         Search = new Search(Uses, Contents, Player, Ask);
+        Key = new UseKey(Uses, Pointing, Player, Ask) { Search = Search };
         Typed = new UseActions(Actions, Sight, Uses, Key, Player, Search);
     }
 

@@ -165,7 +165,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     /// <param name="who">Who.</param>
     /// <param name="thing">The thing or person. For what somebody can do with something in their own pack it is they themselves.</param>
     /// <param name="into">What is filled.</param>
-    /// <param name="what">Which of what a container holds, or null for the thing as a whole.</param>
+    /// <param name="what">Which of what a container holds, or null for the thing as a whole. With one there are only the uses that take an amount (<see cref="Verb.Portions"/>).</param>
     public void Of(ActorId who, in Usable thing, List<Use> into, Portion? what = null)
     {
         ArgumentNullException.ThrowIfNull(into);
@@ -181,6 +181,8 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         }
         if (by.TryGet(out Parts? own))
             foreach (IBringsUses part in own.Brings) Ask(part, asking, into, static (part, in asking, into) => part.Bring(asking, into));
+        // Nobody shuts four apples: with an amount there is only what is done to an amount.
+        if (what is not null) into.RemoveAll(static use => !use.Verb.Portions);
         // A verb is one use of a thing. The first part that has it counts.
         for (int i = 1; i < into.Count; i++)
             for (int before = 0; before < i; before++)

@@ -60,6 +60,11 @@ public sealed class OpenThingsTests
         game.Step(10);
         Assert.Null(Search.Update());
         Assert.True(Search.IsOpen);
+        // The lid can be shut, but not three apples of it.
+        Assert.Equal(["Take"], Search.Offered.Select(use => use.Words));
+        Assert.DoesNotContain(game.Typed.Offered!, offer => offer.Line.StartsWith("shut", StringComparison.Ordinal));
+        Assert.NotNull(game.Uses.WouldRefuse(game.Player, "chest", "shut", new Portion(larder.Lot("chest", "apple"))));
+        Assert.Null(game.Uses.WouldRefuse(game.Player, "chest", "shut"));
         // Somebody lets it fall shut.
         lid.Close();
         game.Step(10);
@@ -107,12 +112,12 @@ public sealed class OpenThingsTests
         Search.More(-5);
         Search.More(-20);
         Search.More(2);
-        Assert.Equal((3UL, "You can't carry any more."), (Search.Many, Search.Offered.Single().WhyNot));
+        Assert.Equal((3UL, "You can't carry any more."), (Search.Many, Search.Offered[0].WhyNot));
         Assert.Equal("You can't carry any more.", Search.Do()!.Why);
         Assert.Equal((3UL, 0, "apple 9, hammer 1"), (Search.Many, Search.Chosen, Inside));
         pack.Carries = 20;
         Assert.Null(Search.Update());
-        Assert.Null(Search.Offered.Single().WhyNot);
+        Assert.Null(Search.Offered[0].WhyNot);
         Assert.Null(Search.Do());
         Assert.Equal(("apple 6, hammer 1", 6UL), (Inside, Search.Many));
         // Somebody takes some in the meantime, and they can't mean more than there are.
@@ -133,20 +138,82 @@ public sealed class OpenThingsTests
         Assert.Null(Search.Do());
         Assert.Equal((0, "apple 4, coin 2, hammer 1"), (Search.Chosen, Own));
         Search.Turn();
-        Assert.Equal((true, "Put in, Put down"), (Search.OnOwn, string.Join(", ", Search.Offered.Select(use => use.Words))));
+        Assert.Equal((true, "Put in, Put down, Put everything in"), (Search.OnOwn, string.Join(", ", Search.Offered.Select(use => use.Words))));
+        // The same name is on both sides, and theirs is meant.
         Search.More(-3);
         Assert.Null(Search.Do());
         Assert.Equal("apple 4", Inside);
         Search.Choose(ofOwn: true, 1);
-        Assert.Null(Search.Do(1));
+        Search.Another();
+        Assert.Equal("Put down", Search.Offered[Search.Doing].Words);
+        Assert.Null(Search.Do());
         Assert.Equal("apple 3, hammer 1", Own);
         Assert.Single(game.Things.Lying);
-        Assert.Null(Search.DoAll(put: true));
+        // On the next line it is the plain thing again that the key does.
+        Assert.Equal((1, 0), (Search.Chosen, Search.Doing));
+        Search.Another(-1);
+        Assert.Null(Search.Do());
         Assert.Equal(("apple 7, hammer 1", ""), (Inside, Own));
-        Assert.Null(Search.DoAll());
+        Search.Turn();
+        Search.Another(-1);
+        Assert.Null(Search.Do());
         Assert.Equal(("", "apple 7, hammer 1", true), (Inside, Own, Search.IsOpen));
+        // Once too often, the key doesn't put it all back.
+        Assert.NotNull(Search.Do());
+        Assert.Equal("", Inside);
         // All of it was asked for the one way there is.
         Assert.Equal(["take hammer 1", "put apple 1", "drop coin 2", "put all", "take all"], game.Asks.Skip(1).Select(asked => $"{asked}"));
+    }
+
+    /// <summary>The words said apples, and somebody was quicker. They don't get the hammer for it.</summary>
+    [Fact]
+    public void When_somebody_else_takes_the_chosen_line_the_key_does_not_take_the_next()
+    {
+        game.Add("chest", Before, larder.Chest((Larder.Apple, 9), (Larder.Coin, 4), (Larder.Hammer, 1)));
+        Assert.Null(Type("search chest"));
+        ActorId keeper = game.Put("keeper", new(0, 0, -2));
+        larder.PackFor(keeper);
+        // Between what was shown and the press.
+        Assert.Null(game.Uses.Begin(keeper, "chest", "take", new Portion(larder.Lot("chest", "apple"), 4)));
+        Assert.Equal("There are only 5 left.", Search.Do()!.Why);
+        Assert.Null(game.Uses.Begin(keeper, "chest", "take", new Portion(larder.Lot("chest", "apple"))));
+        Assert.Equal("It isn't there any more.", Search.Do()!.Why);
+        Assert.Equal(("coin 4, hammer 1", "coin 2", 0), (Inside, Own, Search.Chosen));
+        // And a while before it, so that the next line stands there already.
+        Search.Move(1);
+        Assert.Null(game.Uses.Begin(keeper, "chest", "take", new Portion(larder.Lot("chest", "coin"))));
+        Assert.Null(Search.Update());
+        Assert.Equal(("hammer 1", 0), (Inside, Search.Chosen));
+        Assert.Null(game.Uses.Begin(keeper, "chest", "take", new Portion(larder.Lot("chest", "hammer"))));
+        Assert.True(game.Contents.Change("chest", (edit, its) => larder.Put(edit, its, Larder.Apple, 1)));
+        Assert.Null(Search.Update());
+        Assert.Equal((-1, 0), (Search.Chosen, Search.Offered.Count));
+        Assert.Equal("It isn't there any more.", Search.Do()!.Why);
+        Assert.Null(Search.Do());
+        Assert.Equal("apple 1, coin 2", Own);
+    }
+
+    /// <summary>One key for everything: it opens the bag, takes what is in it, and doesn't go on to what lies behind until it is pressed again.</summary>
+    [Fact]
+    public void The_key_does_what_is_chosen_as_long_as_something_is_open()
+    {
+        game.Add("bag", Before, new HoldsThings(game.Contents) { Look = Larder.Look, GoesWhenEmpty = true, Fills = filling => larder.Put(filling, (Larder.Apple, 3)) });
+        game.Add("lever", new(0, 0, -1.2f), new Tells(Tells.One("pull")));
+        Assert.Equal("bag", game.At(new(0, .5f, -1)));
+        Assert.Null(game.Key.Update(true, .02f));
+        Assert.True(Search.IsOpen);
+        for (int i = 0; i < 30; i++) Assert.Null(game.Key.Update(true, .02f));
+        Assert.Equal("coin 2", larder.In(pack));
+        Assert.Null(game.Key.Update(false, .02f));
+        Assert.Null(game.Key.Update(true, .02f));
+        Assert.Equal(("apple 3, coin 2", false), (larder.In(pack), Search.IsOpen));
+        game.Step();
+        Assert.Equal("lever", game.At(new(0, .5f, -1.2f)));
+        for (int i = 0; i < 30; i++) Assert.Null(game.Key.Update(true, .02f));
+        Assert.DoesNotContain(game.Told, told => told.Contains("pull"));
+        Assert.Null(game.Key.Update(false, .02f));
+        Assert.Null(game.Key.Update(true, .02f));
+        Assert.Equal("player pull lever: Done", game.Told[^1]);
     }
 
     [Fact]
@@ -223,7 +290,8 @@ public sealed class OpenThingsTests
         larder.Needed.Add("coin");
         game.Add("chest", Before, larder.Chest());
         Assert.Null(Type("search chest"));
-        Assert.True(Search.OnOwn);
+        Assert.Equal((false, -1), (Search.OnOwn, Search.Chosen));
+        Search.Turn();
         Assert.Equal(["It has to stay where it is.", "It has to stay where it is."], Search.Offered.Select(use => use.WhyNot));
         Assert.Equal("It has to stay where it is.", Type("drop coin")!.Why);
         Assert.Equal("coin 2", Own);
