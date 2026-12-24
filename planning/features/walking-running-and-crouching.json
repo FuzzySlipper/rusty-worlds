@@ -21,7 +21,7 @@
     "wandering": {
       "state": "yes",
       "how": "Everyone walks at 7 metres a second and sprints at 8; the character makes no difference. Crouch is held, not toggled, and it stops a sprint. Steps up to about a metre are walked over, which suits ground made of one-metre blocks. Rain, shores and wet rock cut the grip by about half, and ice slides much more. Dry caves stay dry.",
-      "gaps": "Sprinting needs some stamina left but doesn't use any. Crouching has no use beyond fitting into low places and diving; nothing notices the player less for it.",
+      "gaps": "Sprinting needs some stamina left but doesn't use any. Crouching has no use beyond fitting into low places and diving; nothing notices the player less for it. The H key hops the player to the right, and only to the right, and the controls page doesn't mention it.",
       "code": [
         "src/CraftSurvive.Game/Modules/Player/PlayerController.cs",
         "src/CraftSurvive.Game/Modules/Player/PlayerBody.cs",

@@ -1,0 +1,23 @@
+{
+  "id": "wintering-and-breakthroughs",
+  "title": "Wintering and yearly breakthroughs",
+  "area": "character",
+  "summary": "Spend the year gathering, then use the winter to grow stronger.",
+  "about": "The game runs over several years. Each year the player gathers what they need, and in the winter they settle somewhere and spend it on a step up in power. It makes the winter a decision and gives the year a shape.\n\nExperience and levels, and skills that improve with use, are separate features.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "The year has no such rhythm. A character improves whenever they rest, at any time of year. No plan for anything like it was found.",
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "planned",
+      "how": "Not there yet. Patch wants each year's gathering to feed a winter of levelling and breakthroughs, and it is on the design pages (yearly-cycle). What it costs, how long it takes and how it fits with growth through use are still open. The character page has an empty place for it, and no task was found.",
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "This is the heart of Wandering's year and its story, and its rules aren't settled. No other game asks for it."
+  }
+}

@@ -15,13 +15,14 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "A canyon forms where a good-sized river crosses high, dry, layered rock at least 300 metres above where it ends up. It can be up to 450 metres deep. The rock bands are 3 to 40 metres thick and line up on both walls. Up to 12 buried cities lie under the continent, each reaching 1.5 to 3 kilometres from its middle and dug out again by a river. Their halls and torn-open buildings can be entered from the canyon walls.",
+      "how": "A canyon forms where a good-sized river crosses high, dry, layered rock at least 300 metres above where it ends up. It can be up to 450 metres deep. The rock bands are 3 to 40 metres thick and line up on both walls. Up to 12 buried cities lie under the continent, each reaching 1.5 to 3 kilometres from its middle and dug out again by a river. Their halls and torn-open buildings can be entered from the canyon walls. The torn-open buildings were market halls, hospitals, colleges and stranger, guarded houses. The people who dug some of the halls used water, and left a dam, a water channel and a heap of spoil behind.",
       "code": [
         "src/CraftSurvive.Game/Modules/WorldGen/CanyonRule.cs",
         "src/CraftSurvive.Game/Modules/WorldGen/MapCanyons.cs",
         "src/CraftSurvive.Game/Modules/WorldGen/RuinCanyonRule.cs",
         "src/CraftSurvive.Game/Modules/WorldGen/Megastructures.cs",
-        "src/CraftSurvive.Game/Modules/WorldGen/Excavations.cs"
+        "src/CraftSurvive.Game/Modules/WorldGen/Excavations.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/DiggerWaterWorks.cs"
       ],
       "checked": "c425a015"
     }

@@ -18,7 +18,7 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "The stamina bar is spent by climbing, hanging, and struggling free when seized; sprinting requires being neither exhausted nor numbed but spends no stamina itself. Stamina refills 12 a second on solid ground, and the hotbar-bindable Steady Footing technique instantly restores 12 stamina with no cost or cooldown (unless numbed or full). Its size sets how high a wall can be climbed. Tiredness belongs to the journey: about ten hours of marching or the same distance walked exhausts the traveller, who then goes slower and meets trouble more often until they camp.",
+      "how": "The stamina bar is spent by climbing, hanging, and struggling free when seized; sprinting requires being neither exhausted nor numbed but spends no stamina itself. Stamina refills 12 a second on solid ground, and a technique called Steady Footing, used from the hotbar, gives back 12 at once and costs nothing. It is the only technique so far. Its size sets how high a wall can be climbed. Tiredness belongs to the journey: about ten hours of marching or the same distance walked exhausts the traveller, who then goes slower and meets trouble more often until they camp.",
       "gaps": "Fighting, sprinting, jumping and swimming cost no stamina, and stamina does not recover while swimming.",
       "code": [
         "src/CraftSurvive.Game/Modules/Player/PlayerStamina.cs",

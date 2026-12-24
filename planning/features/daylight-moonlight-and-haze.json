@@ -22,7 +22,7 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "Four lights share the work: sun, moon, light from the open sky, and a soft fill. Shadows reach 120 metres. Light from the sky is shut out under trees and at cave mouths, and daylight dies away with depth underground. Haze thickens in low ground and glows toward the sun. Bad weather thickens it up to about ten times in a snowstorm (up to twelve and a half at full murk, precipitation and cloud).",
+      "how": "Four lights share the work: sun, moon, light from the open sky, and a soft fill. Shadows reach 120 metres. Light from the sky is shut out under trees and at cave mouths, and daylight dies away with depth underground. Haze thickens in low ground and glows toward the sun. Bad weather thickens it up to about ten times in a snowstorm, and a little more at the very worst.",
       "code": [
         "src/CraftSurvive.Game/Modules/Sky/DayNightSky.cs",
         "src/CraftSurvive.Game/Modules/Weather/WeatherLook.cs",

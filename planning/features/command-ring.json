@@ -24,7 +24,7 @@
         "src/ui/main.ts"
       ],
       "checked": "c425a015",
-      "gaps": "On keyboard, X collides with readying or putting away the weapon."
+      "gaps": "X also readies or puts away the weapon, so on a keyboard one press asks for both."
     }
   },
   "compare": "Wandering's has rings inside rings and is about three times as long. Dagger's is simpler and gets its list and reasons ready-made from the game's rules. The shared one should take Wandering's nested list, and leave the commands, their order, what the middle shows and whether the world stops to each game. Dagger's stops it; Wandering's doesn't.",

@@ -1,0 +1,27 @@
+{
+  "id": "moving-parts-of-towns",
+  "title": "Mills, signs and chimney smoke",
+  "area": "towns",
+  "summary": "Mill wheels turn, hanging signs sway and smoke rises from the chimneys.",
+  "about": "Small movements that make a town look lived in even when nobody is in the street. They are for looks only.\n\nPeople walking about, lit windows and the sounds of a town are separate features.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "No turning mills, swaying signs or chimney smoke were found, and no plan for them.",
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "A mill's wheel turns where the river reaches it and stands still where there is no water. Hanging signs sway, and smoke drifts up from chimneys.",
+      "gaps": "The signs sway and the smoke drifts the same way in any weather.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Towns/TownPresence.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Turning a wheel or swaying a sign is a line or two on top of the Engine, and which building has one is each game's own art."
+  }
+}

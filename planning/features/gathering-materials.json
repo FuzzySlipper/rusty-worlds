@@ -11,16 +11,17 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "First visits to discovered places give cloth, oil and rations straight into the pack. Wildlife drop tables define meat and hide, but hunting drops do not work in normal play.",
-      "gaps": "Hunting yields are currently unreachable without developer commands: live weapon kills drop nothing, grazing animals cannot be struck by weapon swings, and claw exists only on the unused legacy placeholder creature (not in kinds.json). Digging and felling trees give nothing, building costs nothing, and no plant can be picked. Hunting yields (#10571) and foraging on the map (#9554) are planned.",
+      "how": "First visits to discovered places give cloth, oil and rations straight into the pack. Animals have meat and hide to give, but hunting doesn't work in normal play.",
+      "gaps": "Weapon kills drop nothing, and grazing animals can't be hit at all. Claw, which several recipes need, is on no creature in the game. Digging and felling trees give nothing, building costs nothing, and no plant can be picked. Hunting yields (#10571) and foraging on the map (#9554) are planned.",
       "code": [
         "src/CraftSurvive.Game/Modules/Rpg/EncounterRules.cs",
         "content/game/wildlife/kinds.json",
         "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs"
       ],
       "tasks": [
-        10571,
-        9554
+        8700,
+        9554,
+        10571
       ],
       "checked": "c425a015"
     }

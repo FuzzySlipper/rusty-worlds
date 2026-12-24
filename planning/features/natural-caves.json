@@ -15,14 +15,15 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "Caves are planned region by region from the rock, the climate and the height of the land. Up to 20 cave systems can join into one network. There are river caves, old dry ones, ones made by hot water and ice caves. They are built in the background as you come near, and the land above is let go as you go down. Inside are drips, streams, waterfalls, moss, glowing plants that really light the rock, and one to three kinds of strange community that change with depth and cold.",
+      "how": "Caves are planned region by region from the rock, the climate and the height of the land. Up to 20 cave systems can join into one network. There are river caves, old dry ones, ones made by hot water and ice caves. They are built in the background as you come near, and the land above is let go as you go down. Inside are drips, streams, waterfalls, moss, glowing plants that really light the rock, and one to three kinds of strange community that change with depth and cold. Under limestone the water gathers into drains that branch like a river, and these can be walked from the caves they join down to the spring where the water comes out.",
       "gaps": "Parts of many caves need climbs or drops a body cannot yet manage. Task #10126 adds climbing, ropes and ladders.",
       "code": [
         "src/CraftSurvive.Game/Modules/WorldGen/UndergroundPlan.cs",
         "src/CraftSurvive.Game/Modules/Dungeons/KarstCave.cs",
         "src/CraftSurvive.Game/Modules/Terrain/TerrainCaves.cs",
         "src/CraftSurvive.Game/Modules/Dungeons/CaveEcology.cs",
-        "src/CraftSurvive.Game/Modules/Dungeons/CaveCommunities.cs"
+        "src/CraftSurvive.Game/Modules/Dungeons/CaveCommunities.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/DeepDrains.cs"
       ],
       "tasks": [
         10126,

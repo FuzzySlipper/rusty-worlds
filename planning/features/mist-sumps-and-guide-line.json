@@ -24,7 +24,7 @@
         "src/CraftSurvive.Game/Modules/Dungeons/MistEddies.cs"
       ],
       "checked": "c425a015",
-      "gaps": "Mist creatures (fade-ribbon, needle-mouth, gulper) are not placed in generated caves yet (#10174), appearing only in the line-lab test room or via developer commands, so guidelines are never attacked in natural caves. Moving through mist adds swirling eddies rather than carving a clear pocket. Laid lines are not saved across reloads.",
+      "gaps": "Mist creatures (fade-ribbon, needle-mouth, gulper) are not placed in generated caves yet (#10174), appearing only in a test room or when a developer calls them up, so guidelines are never attacked in natural caves. Moving through the mist stirs it but never clears a space to see in. Laid lines are not saved across reloads.",
       "tasks": [
         10174
       ]
