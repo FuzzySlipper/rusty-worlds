@@ -174,6 +174,47 @@ public sealed class NightTests
         }
     }
 
+    /// <summary>
+    /// The other way round: the clock was saved just before one o'clock, and the wounds just after it. What happens at one is
+    /// told at one all the same, and whatever it begins or makes due counts from then. Whoever asks between two calls never
+    /// sees the time go back.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_a_part_saved_later_has_gone_past_still_happens_at_its_own_moment(bool savedAgain)
+    {
+        Camp whole = Asleep(), parted = Asleep(), later = Asleep();
+        whole.Clock.Pass();
+        parted.Clock.Pass(2.999);
+        later.Clock.Pass(3.001);
+        parted = parted.SaveAndLoad((later.Wounds, later.Clock.Now));
+        // Saved again before any time has passed, each part still says how far it had got itself.
+        if (savedAgain) parted = parted.SaveAndLoad();
+        Assert.Equal(25.001, parted.Clock.Now, 9);
+        List<double> poisoned = [];
+        parted.OnVisit = at =>
+        {
+            poisoned.Add(parted.Clock.Now);
+            parted.HeldBy = "a talk";
+        };
+        parted.VisitorAt = 25;
+        Assert.Equal(Passing.Stopped, parted.Clock.Pass());
+        Assert.Equal([25.0], poisoned);
+        Assert.Equal(25.001, parted.Clock.Now, 9);
+        parted.HeldBy = null;
+        Assert.Equal(Passing.Over, parted.Clock.Pass());
+        Assert.Equal(whole.World(), parted.World());
+        Assert.Equal(whole.Told, parted.Told.Where(told => told != "25: someone comes"));
+
+        static Camp Asleep()
+        {
+            Camp camp = new() { PoisonUntil = 25 };
+            camp.Clock.Begin("sleep", Night);
+            return camp;
+        }
+    }
+
     /// <summary>The clock was saved while you slept, and the wounds a little later, when you were already awake.</summary>
     [Fact]
     public void A_sleep_that_ended_between_two_parts_of_a_save_is_over()

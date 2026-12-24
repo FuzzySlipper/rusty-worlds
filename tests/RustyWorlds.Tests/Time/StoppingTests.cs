@@ -170,6 +170,32 @@ public sealed class StoppingTests
         Assert.Equal((26.5, 5.0), (camp.Clock.Now, camp.Clock.Played));
     }
 
+    /// <summary>
+    /// Whatever happens in the middle of a step reads the seconds played up to then, as it reads the time. So a cooldown that
+    /// is asked about or begun there doesn't depend on how long a step is.
+    /// </summary>
+    [Theory]
+    [InlineData(8.0)]
+    [InlineData(3.0, 1.0, 4.0)]
+    [InlineData(1.0, 1.5, 1.0, 4.5)]
+    public void What_happens_in_a_step_of_play_reads_the_seconds_played_so_far(params double[] steps)
+    {
+        List<(string What, double Now, double Played)> read = [];
+        Camp camp = new() { VisitorAt = 23.5 };
+        camp.OnVisit = _ => Note("a visitor");
+        camp.Looks = _ =>
+        {
+            Note("a look");
+            return false;
+        };
+        camp.Clock.Pace = .5;
+        foreach (double seconds in steps) camp.Clock.Step(seconds);
+        Assert.Equal([("a look", 23, 2), ("a visitor", 23.5, 3), ("a look", 23.5, 3), ("a look", 24, 4)], read.Where(one => one.Now <= 24));
+        Assert.Equal(steps.Sum(), camp.Clock.Played);
+
+        void Note(string what) => read.Add((what, camp.Clock.Now, camp.Clock.Played));
+    }
+
     /// <summary>It is told of a stretch wherever time was cut, so whatever it said would happen at another time each night.</summary>
     [Fact]
     public void Something_steady_can_not_stop_begin_or_end_anything()

@@ -39,7 +39,16 @@ public sealed class Clock
     private readonly AtAStop[] stops;
     private readonly AtTheEnd[] ends;
     private readonly List<Passage> passages = [];
+
+    // When the clock itself was saved, and the furthest that anything following it had got by then.
+    private readonly double saved, latest;
+
+    // Everything has happened up to here. After loading that is where whoever is furthest behind had got to.
+    private double reached;
     private bool moving;
+
+    // The step of play that is passing, so that the seconds played keep up with the time.
+    private Stride? stride;
 
     // What the time that passes at this moment belongs to. One begun at this moment comes after it.
     private Passage? going;
@@ -60,7 +69,8 @@ public sealed class Clock
 
     /// <summary>
     /// Goes on from a save. If what follows the clock was saved at other times than the clock itself, this starts at the latest
-    /// of them, and the others are told of what they missed when time next passes.
+    /// of them, and the others are told of what they missed when time next passes. What happens in what they missed happens at
+    /// its own moment, and the clock reads that moment for as long.
     /// </summary>
     public Clock(ITimeRules rules, IEnumerable<Timed> list, ClockState saved)
     {
@@ -68,19 +78,30 @@ public sealed class Clock
         Timed[] all = [.. list];
         (dated, turns, steady) = ([.. all.OfType<Dated>()], [.. all.OfType<Turns>()], [.. all.OfType<Steady>()]);
         (looks, stops, ends) = ([.. all.OfType<LooksAgain>()], [.. all.OfType<AtAStop>()], [.. all.OfType<AtTheEnd>()]);
-        (Now, Played, StoppedBy) = (saved.Now, saved.Played, saved.StoppedBy);
+        (Played, StoppedBy) = (saved.Played, saved.StoppedBy);
+        this.saved = reached = latest = saved.Now;
         // Whatever says nothing of its own was saved with the clock.
-        foreach (Steady each in steady) if (double.IsNaN(each.Reached)) each.Reached = saved.Now;
-        foreach (Every each in dated.OfType<Every>()) if (double.IsNaN(each.Reached)) each.Reached = saved.Now;
-        foreach (Steady each in steady) Now = Math.Max(Now, each.Reached);
-        foreach (Every each in dated.OfType<Every>()) Now = Math.Max(Now, each.Reached);
+        foreach (Steady each in steady)
+        {
+            if (double.IsNaN(each.Reached)) each.Reached = saved.Now;
+            (reached, latest) = (Math.Min(reached, each.Reached), Math.Max(latest, each.Reached));
+        }
+        foreach (Every each in dated.OfType<Every>())
+        {
+            if (double.IsNaN(each.Reached)) each.Reached = saved.Now;
+            (reached, latest) = (Math.Min(reached, each.Reached), Math.Max(latest, each.Reached));
+        }
+        Now = latest;
         foreach (PassageState passage in saved.Passages) passages.Add(new Passage(this, passage.Inside ? Passage : null, passage));
     }
 
-    /// <summary>World time, in the game's own unit.</summary>
+    /// <summary>World time, in the game's own unit. While something happens, it is the moment at which that happens.</summary>
     public double Now { get; private set; }
 
-    /// <summary>Play time: how many seconds have been played. A night's sleep doesn't touch it.</summary>
+    /// <summary>
+    /// Play time: how many seconds have been played. A night's sleep doesn't touch it. While something happens in the middle of
+    /// a step, it is as much as had been played by that moment.
+    /// </summary>
     public double Played { get; private set; }
 
     /// <summary>How much world time goes by in a second of play.</summary>
@@ -115,15 +136,13 @@ public sealed class Clock
                 halfway.Wait();
                 foreach (AtAStop each in stops) each.Stop(halfway);
             }
-            Played += seconds;
             double until = Now + seconds * Pace;
+            stride = new Stride(Now, until, Pace, Played, seconds);
             int waiting = passages.Count;
             while (Reach(until, matters: false))
             {
                 while (Tidy()) { }
-                if (rules.HeldBy is null && passages.Count <= waiting) continue;
-                if (Now < until) Played -= (until - Now) / Pace;
-                break;
+                if (rules.HeldBy is not null || passages.Count > waiting) break;
             }
         }
         finally
@@ -173,6 +192,7 @@ public sealed class Clock
         try
         {
             double until = Now + piece;
+            Now = Own;
             while (true)
             {
                 bool over = passages.Count <= below;
@@ -181,7 +201,7 @@ public sealed class Clock
                 {
                     if (Tidy()) continue;
                     if (going is null) return Passing.Over;
-                    if (going.Ends <= Now)
+                    if (going.Ends <= reached)
                     {
                         End(going);
                         continue;
@@ -192,7 +212,7 @@ public sealed class Clock
                         foreach (AtAStop each in stops) each.Stop(going);
                         return StoppedBy is null ? Passing.Held : Passing.Stopped;
                     }
-                    if (Now >= until) return Passing.GoesOn;
+                    if (reached >= until) return Passing.GoesOn;
                 }
                 going!.GoOn();
                 double end = going.Ends ?? double.PositiveInfinity;
@@ -236,7 +256,8 @@ public sealed class Clock
         moving = true;
         try
         {
-            while (Reach(Now, matters: true)) { }
+            double now = Now;
+            while (Reach(now, matters: true)) { }
         }
         finally
         {
@@ -244,11 +265,14 @@ public sealed class Clock
         }
     }
 
-    /// <summary>What is worth saving of the clock itself. Whoever saves something else at another time notes <see cref="Now"/> beside it.</summary>
+    /// <summary>
+    /// What is worth saving of the clock itself. Whoever saves something else at another time notes beside it how far that had
+    /// got: <see cref="Now"/>, or what it was loaded with as long as no time has passed since.
+    /// </summary>
     public ClockState Read()
     {
         if (moving) throw new InvalidOperationException("Not everything at this moment has happened yet. Save when it has.");
-        return new ClockState(Now, Played) { Passages = [.. passages.Select(passage => passage.Read())], StoppedBy = StoppedBy };
+        return new ClockState(Own, Played) { Passages = [.. passages.Select(passage => passage.Read())], StoppedBy = StoppedBy };
     }
 
     internal void Close(Passage passage, bool givenUp)
@@ -262,13 +286,19 @@ public sealed class Clock
         Leave();
     }
 
-    /// <summary>Whether nobody has anything left to be told of or to do up to now.</summary>
+    /// <summary>
+    /// How far the clock itself has got, and with it all that was saved with it. While somebody who was saved earlier catches
+    /// up, that is further than everybody is.
+    /// </summary>
+    private double Own => Math.Max(reached, saved);
+
+    /// <summary>Whether nobody has anything left to be told of or to do up to here.</summary>
     private bool Settled
     {
         get
         {
-            foreach (Steady each in steady) if (each.Reached < Now) return false;
-            foreach (Dated each in dated) if (each.Next <= Now) return false;
+            foreach (Steady each in steady) if (each.Reached < reached) return false;
+            foreach (Dated each in dated) if (each.Next <= reached) return false;
             return true;
         }
     }
@@ -281,21 +311,21 @@ public sealed class Clock
     /// <param name="matters">Whether the limit is a moment that matters itself, and not only where time was cut.</param>
     private bool Reach(double limit, bool matters)
     {
-        // A passage may have ended before the time that something else had reached when it was saved.
-        limit = Math.Max(limit, Now);
-        double from = Now, next = double.PositiveInfinity;
-        foreach (Steady each in steady) from = Math.Min(from, each.Reached);
+        limit = Math.Max(limit, reached);
+        Now = Own;
+        double next = double.PositiveInfinity;
         foreach (Dated each in dated) if (each.Next is double at) next = Math.Min(next, at);
-        from = Math.Min(from, next);
         foreach (Turns each in turns)
         {
-            if (each.After(from) is not double at) continue;
-            if (!(at > from)) throw new InvalidOperationException($"'{each.Name}' was asked for its next change after {from}, and said {at}.");
+            if (each.After(reached) is not double at) continue;
+            if (!(at > reached)) throw new InvalidOperationException($"'{each.Name}' was asked for its next change after {reached}, and said {at}.");
             next = Math.Min(next, at);
         }
         if (next <= limit) matters = true;
-        double to = Math.Min(next, limit);
-        if (double.IsInfinity(to)) throw new InvalidOperationException($"'{Doing}' would never end: it has no length, and nothing is due that could end it.");
+        double moment = Math.Min(next, limit);
+        if (double.IsInfinity(moment)) throw new InvalidOperationException($"'{Doing}' would never end: it has no length, and nothing is due that could end it.");
+        // Whatever names a moment that has gone by happens now.
+        double to = Math.Max(moment, reached);
         foreach (Steady each in steady)
         {
             if (each.Reached >= to) continue;
@@ -304,13 +334,15 @@ public sealed class Clock
             told = null;
             each.Reached = to;
         }
-        Now = Math.Max(Now, to);
+        reached = Now = to;
+        if (stride is Stride step) Played = step.PlayedBy(to);
         if (matters)
         {
-            Happen(to);
-            AskAgain(to);
+            Happen(moment);
+            AskAgain(moment);
         }
-        return to < limit;
+        Now = Own;
+        return moment < limit;
     }
 
     /// <summary>Lets everything due by this moment happen, in the order of the list. Whatever becomes due through it takes its place in that order.</summary>
@@ -350,8 +382,10 @@ public sealed class Clock
             return true;
         }
         if (!asked) return false;
-        Happen(Now);
-        AskAgain(Now);
+        Now = reached;
+        Happen(reached);
+        AskAgain(reached);
+        Now = Own;
         return true;
     }
 
@@ -377,7 +411,9 @@ public sealed class Clock
         }
         finally
         {
-            moving = false;
+            // Whoever asks between two calls never sees the time go back, however far behind somebody still is.
+            Now = Math.Max(reached, latest);
+            (stride, moving) = (null, false);
         }
     }
 
@@ -389,5 +425,12 @@ public sealed class Clock
     private void RefuseSteady()
     {
         if (told is not null) throw new InvalidOperationException($"'{told.Name}' is told of a stretch wherever time was cut, so it can't say that something happens now. Name the moment as something due, or go in steps.");
+    }
+
+    /// <summary>A step of play: from when until when, how much world time goes by in a second of it, and the seconds played before it and in it.</summary>
+    private readonly record struct Stride(double From, double Until, double Pace, double Before, double Seconds)
+    {
+        /// <summary>The seconds played by this moment. All of the step is counted whole, so how time is cut leaves no crumbs.</summary>
+        internal double PlayedBy(double moment) => Before + (moment >= Until ? Seconds : moment <= From ? 0 : (moment - From) / Pace);
     }
 }
