@@ -34,7 +34,7 @@ public sealed partial class StreetTests
         ActorId neighbour = street.Of("neighbour");
         Vector3 before = Beside[door], behind = Behind[door], high = Vector3.UnitY * 1.4f;
         street.Roster.Walk(street.Of("keeper"), new(9, 0, 5), 0);
-        Assert.True(street.Things.Add("loaf", behind + (before - behind) * .3f + Vector3.UnitY * 1.2f, Cube(.2f), thing => thing.Give(new OneUse(new(new("nibble", "Eats a little of it."), "Nibble"), _ => null))));
+        Assert.True(street.Things.Add("loaf", new Spot(StreetMap.Street, behind + (before - behind) * .3f + Vector3.UnitY * 1.2f), Cube(.2f), thing => thing.Give(new OneUse(new(new("nibble", "Eats a little of it."), "Nibble"), _ => null))));
         Vector3 loaf = Middle(street, "loaf");
         foreach (bool open in door == "postern" ? (bool[])[false, true] : [false, true, false])
         {
@@ -245,7 +245,7 @@ public sealed partial class StreetTests
         for (int i = 0; i < crowd.Count; i++) if (street.Roster.TryGet(crowd[i], out Actor? actor)) actor.Add<IMind>(new ToAndFro(new(-3, 0, 6.65f), new(-8, 0, 6.65f), rest: 6 + i * .25f));
         Dictionary<ActorId, Vector3> stood = crowd.ToDictionary(who => who, who => street.Roster.StandingOf(who).Feet);
         (Vector3 min, Vector3 max) = (StreetMap.InnDoor.Box.Centre - StreetMap.InnDoor.Box.Size / 2, StreetMap.InnDoor.Box.Centre + StreetMap.InnDoor.Box.Size / 2);
-        Assert.True(street.Things.Move("bag", new(-5.65f, .175f, 6.4f)));
+        Assert.True(street.Things.Move("bag", new Spot(StreetMap.Street, new(-5.65f, .175f, 6.4f))));
         (int shut, int waited) = (0, 0);
         bool was = true;
         for (int step = 0; step < 3600; step++)
@@ -368,7 +368,7 @@ public sealed partial class StreetTests
     public void A_save_has_the_doors_as_they_stood() => Play(stage =>
     {
         Crossroads.Street.Street street = Fresh(stage);
-        Assert.Empty(street.Save().Things);
+        Assert.Empty(street.Save().Things.Changed);
         Part<KeyLock>(street, "house-door").Turn(locked: true);
         Part<KeyLock>(street, "house-door").Failed(street.Player, new("pick", ""), 0);
         Part<Bar>(street, "house-door").Restore("up");
@@ -383,6 +383,6 @@ public sealed partial class StreetTests
         Wait(stage, 1.7f);
         Assert.Equal((Opened.Open, Opened.Shut), (again.Opening("inn-door").State, again.Opening("shutter").State));
 
-        static string Of(Crossroads.Street.Street street) => $"{street.Hours.Hour:0.000} {string.Join('\n', street.Things.Read().Select(one => $"{one.Id} {string.Join(',', one.Parts.OrderBy(part => part.Key))}"))}";
+        static string Of(Crossroads.Street.Street street) => $"{street.Hours.Hour:0.000} {string.Join('\n', street.Things.Read().Changed.Select(one => $"{one.Id} {string.Join(',', one.Parts.OrderBy(part => part.Key))}"))}";
     });
 }

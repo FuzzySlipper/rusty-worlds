@@ -7,8 +7,9 @@ using RustyWorlds.Walking;
 namespace RustyWorlds.Handling;
 
 /// <summary>
-/// The part of a thing that lies about loose. A door that shuts pushes it aside, or is held open by it when it is too heavy
-/// for that. Given to a person, it counts once they are down: without it nobody's body gives way to a door.
+/// The part of a thing that lies about loose. It falls until it lies on something (<see cref="Things.Floor"/>). A door that
+/// shuts pushes it aside, or is held open by it when it is too heavy for that. Given to a person, it counts once they are down:
+/// without it nobody's body gives way to a door.
 /// </summary>
 public sealed record Loose(bool TooHeavy = false);
 
@@ -151,7 +152,7 @@ public sealed class Doorways(ClosedWays ways, Things things, People people, Barr
     {
         if (one.Person is not ActorId who)
         {
-            things.Move(one.Id, one.Placed.At + by, one.Placed.Turn);
+            things.MoveInScene(one.Id, one.Placed.At + by);
             return;
         }
         people.Roster.Walk(who, one.Placed.At + by, one.Placed.Turn);

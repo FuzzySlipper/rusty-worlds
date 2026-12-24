@@ -16,7 +16,7 @@ using RustyWorlds.Walking;
 namespace Crossroads.Parish;
 
 /// <summary>What a save has of the parish.</summary>
-internal sealed record ParishSave(LedgerState<object, object> People, double Played, bool Crouched, Spot Anchor, int Charges, Owed? Owed, IReadOnlyList<ThingState> Things, long Happened, IReadOnlyList<Happening> Happenings);
+internal sealed record ParishSave(LedgerState<object, object> People, double Played, bool Crouched, Spot Anchor, int Charges, Owed? Owed, ThingsState Things, long Happened, IReadOnlyList<Happening> Happenings);
 
 /// <summary>
 /// Walk about, and the page says which place you are in and what it is like there. A dog keeps you company. It goes over every
@@ -87,7 +87,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
             new AlsoMoves("the ways about", moved => ground.MoveOrigin(moved.LocalDelta)),
             new AlsoMoves("what there is to use", moved =>
             {
-                doors!.Things.MoveOrigin(moved.LocalDelta);
+                doors!.Things.OriginMoved();
                 doors.Uses.MoveOrigin(moved.LocalDelta);
             }),
             new AlsoMoves("the player", moved => withOrigin?.Invoke(moved.LocalDelta)));
@@ -98,7 +98,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         };
         Trips = new ParishTrips(Player, Atlas, ground, Roster, spots, () => now, why => happenings.Add(new Happening(0, now, "stay") { Why = why }));
         Trips.Crossings = new Crossings(Player, Atlas, Roster, edges, Trips, origin) { OriginWithin = OriginWithin };
-        Trips.Doors = doors = new ParishDoors(store, ledger, Roster, Ground.Barriers, Atlas, grounds, Trips, () => now, saved?.Things);
+        Trips.Doors = doors = new ParishDoors(store, ledger, Roster, this, Ground.Barriers, Atlas, grounds, Trips, () => now, saved?.Things);
         Trips.Folk = folk = new ParishFolk(Player, Dog, Wolf, Guard, Atlas, ground, Roster);
         bow = new ParishBow(Player, ledger, Roster, Ground.Barriers, Atlas, grounds, () => happenings.Add(new Happening(0, now, "hit")));
         play.Takes("your arrow", () => bow.Flies, canAct: true);
@@ -161,6 +161,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         Roster.Walk(Player, playerFeet, yaw);
         Roster.Step(now += seconds);
         folk.Step(seconds, playerFeet, step);
+        doors.Things.Step(seconds);
         doors.Uses.Step(seconds);
         bow.Step(seconds, looking);
         edges.Step();

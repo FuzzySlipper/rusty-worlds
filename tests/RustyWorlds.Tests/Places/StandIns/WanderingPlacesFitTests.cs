@@ -241,7 +241,7 @@ public sealed class WanderingPlacesFitTests
     public void A_ruins_door_leads_in_and_out_again_and_a_wolf_comes_after_you()
     {
         Spot outside = new(Land, Far + new Vector3(500, 0, 0), 2.3f), inside = new(Ruin, new(12.3f, 0, 7.1f), -1.1f), before = outside with { Feet = outside.Feet + Facing.Forward(outside.Yaw) };
-        (LedgerState<Kept, string> Ledger, double Now, IReadOnlyList<ThingState> Things) saved = default;
+        (LedgerState<Kept, string> Ledger, double Now, ThingsState Things) saved = default;
         ActorId wolf = default;
         Bed.Run([], bed =>
         {

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Places;
@@ -125,7 +126,7 @@ public sealed class LeadsToTests
         }));
     }
 
-    /// <summary>The two sides of the door as things in a game, with one lock on both.</summary>
+    /// <summary>The two sides of the door as things in a game, each there while its ground is, with one lock on both.</summary>
     private sealed class Doors : IUseRules, ILockRules
     {
         private readonly TripGame game;
@@ -133,12 +134,24 @@ public sealed class LeadsToTests
         internal Doors(TripGame game)
         {
             this.game = game;
-            Things = new Things(game.Game.Game.Store, warned => throw new InvalidOperationException(warned));
+            Things = new Things(game.Game.Game.Store, game.Game.Game, warned => throw new InvalidOperationException(warned));
             Uses = new Uses(game.Game.Game.Ledger, game.Roster, game.Game.Game.Barriers, this, Things);
             Locks = new Locks(Things, () => game.Roster.Now, this);
-            Shape leaf = new(new Extent(new(-.5f, 0, -.05f), new(.5f, 2, .05f)));
-            Things.Add("trapdoor", game.Atlas.In(Parish.Land, House).Feet, leaf, thing => thing.Give(new LeadsTo(game.Crossings, new(Down, "Go down"), House, Cellar)).Give(Locks.Of("trapdoor")));
-            Things.Add("ladder", Cellar.Feet, leaf, thing => thing.Give(new LeadsTo(game.Crossings, new(Up, "Go up"), Cellar, House) { Then = end => Came = end.Why }).Give(Locks.Of("trapdoor")), Cellar.Yaw);
+        }
+
+        /// <summary>What a game does as ground comes and goes.</summary>
+        private void Stand()
+        {
+            Side("trapdoor", House, new LeadsTo(game.Crossings, new(Down, "Go down"), House, Cellar));
+            Side("ladder", Cellar, new LeadsTo(game.Crossings, new(Up, "Go up"), Cellar, House) { Then = end => Came = end.Why });
+
+            void Side(string name, Spot at, LeadsTo way)
+            {
+                bool ground = game.Grounds.GroundAt(at) == Ground.Ready;
+                if (Things.TryGet(name, out Actor? _) == ground) return;
+                if (!ground) Things.Leave(name);
+                else Assert.True(Things.Add(name, at, new Shape(new Extent(new(-.5f, 0, -.05f), new(.5f, 2, .05f))), thing => thing.Give(way).Give(Locks.Of("trapdoor"))));
+            }
         }
 
         internal Things Things { get; }
@@ -148,11 +161,16 @@ public sealed class LeadsToTests
         internal string? Came { get; private set; }
 
         /// <summary>Has the player go through, and answers why they don't.</summary>
-        internal string? Go(string thing) => Uses.Begin(game.Player, thing)?.Why;
+        internal string? Go(string thing)
+        {
+            Stand();
+            return Uses.Begin(game.Player, thing)?.Why;
+        }
 
         /// <summary>Null for nothing at all, or else why they can't go through, which is empty when they can.</summary>
         internal string? Offered(ActorId who, string thing)
         {
+            Stand();
             List<Use> uses = [];
             Assert.True(Uses.TryGet(thing, out Usable its));
             Uses.Of(who, its, uses);

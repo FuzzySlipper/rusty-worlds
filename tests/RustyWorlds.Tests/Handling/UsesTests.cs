@@ -174,7 +174,7 @@ public sealed class UsesTests
             if (what == "strikes out") Assert.True(game.Village.Strikes.Begin(who, "cut"));
             if (what == "lets go") game.Uses.Stop(who);
             if (what is "it goes" or "it is another") game.Things.Remove("heap");
-            if (what == "it is another") game.Things.Restore([]);
+            if (what == "it is another") game.Restore([]);
             if (what == "it is another") game.Add("heap", new(0, 0, -1), heap);
             if (what == "it changes") heap.Offered[0] = heap.Offered[0] with { Words = "Dig deeper" };
             game.Step(9);
@@ -211,7 +211,7 @@ public sealed class UsesTests
         Refusal refusal = game.Uses.Begin(game.Player, open)!;
         Assert.Equal((RefusalKind.Changed, "It isn't as it was, and that can't be done any more."), (refusal.Kind, refusal.Why));
         game.Things.Leave("chest");
-        game.Things.Restore([]);
+        game.Restore([]);
         game.Add("chest", new(0, 0, -1), new Lid());
         Assert.Equal("It isn't there any more.", game.Uses.Begin(game.Player, open)!.Why);
         Assert.False(game.Of("chest").Get<Lid>().Open);
@@ -291,8 +291,7 @@ public sealed class UsesTests
         game.Add("door", new(0, 0, -1.1f), Cottage.Box, 0, new Tells(Tells.One("pick") with { Takes = 1, Carries = 12 }));
         Assert.Null(game.Uses.Begin(game.Player, "door"));
         Vector3 from = game.All[^1].Where, by = new(-40, 0, 8);
-        game.Things.MoveOrigin(by);
-        game.Uses.MoveOrigin(by);
+        game.MoveOrigin(by);
         game.Uses.Stop(game.Player);
         Assert.Equal((UsedHow.BrokeOff, from + by), (game.All[^1].How, game.All[^1].Where));
     }

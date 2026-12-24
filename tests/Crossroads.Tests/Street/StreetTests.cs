@@ -85,7 +85,7 @@ public sealed partial class StreetTests
         {
             List<Happening> all = [];
             street.HappenedSince(0, all);
-            string things = string.Join(' ', street.Things.Read().Select(one => $"{one.Id} {one.Found} {one.Gone} {string.Join(',', one.Parts.Where(part => part.Key != "writing"))}"));
+            string things = string.Join(' ', street.Things.Read().Changed.Select(one => $"{one.Id} {one.Found} {one.Gone} {string.Join(',', one.Parts.Where(part => part.Key != "writing"))}"));
             return $"{street.Gate.Shut} {street.HasBread(who)} {things} {string.Join(' ', all.Where(one => one.With is "draw" or "lie").Select(one => $"{one.What} {one.Who}"))}";
         }
     });
@@ -138,7 +138,7 @@ public sealed partial class StreetTests
                     {
                         street.Opening(door).Open();
                         Assert.True(street.Things.TryGet(door, out Usable its));
-                        Assert.True(street.Things.Add($"stone at the {door}", its.Placed.At, Cube(.3f), stone => stone.Give(new Loose(TooHeavy: true))));
+                        Assert.True(street.Things.Add($"stone at the {door}", new Spot(StreetMap.Street, its.Placed.At), Cube(.3f), stone => stone.Give(new Loose(TooHeavy: true))));
                     }
                     Wait(stage, 1.6f);
                     break;
@@ -160,7 +160,7 @@ public sealed partial class StreetTests
                 // They are at the well, and turn to the other things there at once, which are put beside it.
                 Stand(stage, "well");
                 Assert.Null(street.Uses.Begin(street.Player, "well"));
-                if (thing is not ("well" or "gate")) street.Things.Move(thing, new(3, .6f, 3));
+                if (thing is not ("well" or "gate")) street.Things.Move(thing, new Spot(StreetMap.Street, new(3, .6f, 3)));
                 if (street.Things.TryGet(thing, out Usable _)) stage.Player.LookAt(Middle(street, thing));
             }
             Hands hands = stage.Hands!;
@@ -318,7 +318,7 @@ public sealed partial class StreetTests
         Crossroads.Street.Street street = Fresh(stage);
         ActorId neighbour = street.Of("neighbour");
         Vector3 inside = new(0, 0, -5.3f), outside = new(0, 0, -6.8f);
-        Assert.True(street.Things.Add("loaf", inside + Vector3.UnitY * .2f, Cube(.2f), thing => thing.Give(new OneUse(new(new("nibble", "Eats a little of it."), "Nibble"), _ => null))));
+        Assert.True(street.Things.Add("loaf", new Spot(StreetMap.Street, inside + Vector3.UnitY * .2f), Cube(.2f), thing => thing.Give(new OneUse(new(new("nibble", "Eats a little of it."), "Nibble"), _ => null))));
         street.Roster.Walk(neighbour, outside, MathF.PI);
         foreach (bool up in (bool[])[false, true, false])
         {
@@ -376,7 +376,7 @@ public sealed partial class StreetTests
     {
         Crossroads.Street.Street street = Fresh(stage);
         Bell bell = new();
-        Assert.True(street.Things.Add("bell", new(3, 1.2f, 6), Cube(.3f), thing => thing.Give(bell)));
+        Assert.True(street.Things.Add("bell", new Spot(StreetMap.Street, new(3, 1.2f, 6)), Cube(.3f), thing => thing.Give(bell)));
         stage.Player.Place(new(3, .02f, 7), 0);
         for (int i = 0; i < 20; i++) stage.Step(default, Step);
         stage.Player.LookAt(new(3, 1.2f, 6));
@@ -521,7 +521,7 @@ public sealed partial class StreetTests
     public void A_save_keeps_what_has_changed_and_only_that() => Play(stage =>
     {
         Crossroads.Street.Street street = Fresh(stage);
-        Assert.Empty(street.Save().Things);
+        Assert.Empty(street.Save().Things.Changed);
         Assert.Null(Do(street, "lever", "pull"));
         Assert.Null(Do(street, "chest", "open"));
         Assert.Null(Do(street, "board", "read"));
@@ -530,7 +530,7 @@ public sealed partial class StreetTests
         street.Things.Find("hatch");
         Wait(stage, 1.1f);
         string kept = Things(street);
-        Assert.Equal(["bag", "board", "chest", "gate", "hatch", "lever"], street.Save().Things.Select(one => one.Id).Order());
+        Assert.Equal(["bag", "board", "chest", "gate", "hatch", "lever"], street.Save().Things.Changed.Select(one => one.Id).Order());
 
         stage.Reload();
         Crossroads.Street.Street again = Still(stage);
@@ -547,7 +547,7 @@ public sealed partial class StreetTests
         Wait(stage, 1.1f);
         Assert.True(again.Gate.Shut);
 
-        static string Things(Crossroads.Street.Street street) => string.Join('\n', street.Things.Read().Select(one => $"{one.Id} {one.Found} {one.Gone} {string.Join(',', one.Parts.OrderBy(part => part.Key))}"));
+        static string Things(Crossroads.Street.Street street) => string.Join('\n', street.Things.Read().Changed.Select(one => $"{one.Id} {one.Found} {one.Gone} {string.Join(',', one.Parts.OrderBy(part => part.Key))}"));
     });
 
     private sealed class Bell : IOffersUses

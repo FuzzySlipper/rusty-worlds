@@ -129,9 +129,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Posts = new Posts(Ledger, this);
         Posts.Found(StallPost, ActorOrigin.Seeded(VillageMap.Village, "keeper"));
         Posts.Restore(saved?.People.Posts ?? []);
-        Things = new Things(Store, Warned.Add);
-        Things.Add(VillageWords.InnDoor, VillageMap.InnDoor.Centre, VillageMap.InnDoor.Shape(-Vector3.UnitZ, reach: 2.5f), door => door.Give(new OneUse(new(AskForARoom, "Hire a room for a coin"), _ => Did(Hours.HireRoom)) { WhyNot = () => Hours.WhyNoRoom }));
-        Things.Add(VillageWords.Gateway, VillageMap.Signpost.Centre, VillageMap.Signpost.Shape(reach: 3), sign => sign.Give(new OneUse(new(SetOut, "Set out for the town"), _ => Did(() => Hours.SetOut(0))) { WhyNot = () => Hours.WhyNoRest(Hours.Journey) }));
+        Things = new Things(Store, this, Warned.Add);
+        Things.Add(VillageWords.InnDoor, new Spot(VillageMap.Village, VillageMap.InnDoor.Centre), VillageMap.InnDoor.Shape(-Vector3.UnitZ, reach: 2.5f), door => door.Give(new OneUse(new(AskForARoom, "Hire a room for a coin"), _ => Did(Hours.HireRoom)) { WhyNot = () => Hours.WhyNoRoom }));
+        Things.Add(VillageWords.Gateway, new Spot(VillageMap.Village, VillageMap.Signpost.Centre), VillageMap.Signpost.Shape(reach: 3), sign => sign.Give(new OneUse(new(SetOut, "Set out for the town"), _ => Did(() => Hours.SetOut(0))) { WhyNot = () => Hours.WhyNoRest(Hours.Journey) }));
         Uses = new Uses(Ledger, Roster, ground.Barriers, this, Things, new People(Roster, VillageWords.Lying, NameOf));
         Ledger.KnowHerd(Deer, HerdSize);
 

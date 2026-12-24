@@ -17,13 +17,14 @@ namespace RustyWorlds.Tests.Handling;
 internal sealed class Cottage : IUseRules, ISightRules
 {
     internal const float Seconds = .05f;
+    internal static readonly Shape Bag = new(new Extent(new(-.15f, 0, -.15f), new(.15f, .3f, .15f)));
     internal static readonly Shape Box = new(new Extent(new(-.4f, 0, -.3f), new(.4f, .8f, .3f)));
 
     internal Cottage(Barriers? barriers = null, ClosedWays? ways = null)
     {
         Ways = ways ?? new ClosedWays();
         Barriers = barriers ?? Village.Barriers;
-        Things = new Things(Village.Store, Warned.Add);
+        Things = new Things(Village.Store, Village, Warned.Add) { Floor = new WalkGround(Barriers), Makes = (kind, thing) => Made(kind, thing) };
         People = new People(Village.Roster, new BodySize(.9f, .3f), who => Names.GetValueOrDefault(who, $"{who}"));
         Doorways = new Doorways(Ways, Things, People, Barriers, Hamlet.Gate);
         Uses = new Uses(Village.Ledger, Village.Roster, Barriers, this, Things, People);
@@ -67,6 +68,13 @@ internal sealed class Cottage : IUseRules, ISightRules
     internal List<string> Warned { get; } = [];
     internal List<Asked> Asks { get; } = [];
 
+    /// <summary>What something is made of that was put down.</summary>
+    internal Func<string, Actor, Shape> Made { get; set; } = (kind, thing) =>
+    {
+        thing.Give(new Loose()).Give(new Called(Sort: kind));
+        return Bag;
+    };
+
     internal Func<Asking, Use, string?> FirstOf { get; set; } = (_, _) => null;
     internal Action<Asking, List<Use>> Arranged { get; set; } = (_, _) => { };
     internal Func<Asking, string?> Nothing { get; set; } = _ => null;
@@ -90,7 +98,7 @@ internal sealed class Cottage : IUseRules, ISightRules
     }
 
     internal void Add(string id, Vector3 at, params object[] parts) => Add(id, at, Box, 0, parts);
-    internal bool Add(string id, Vector3 at, Shape shape, float turn, params object[] parts) => Things.Add(id, at, shape, thing =>
+    internal bool Add(string id, Vector3 at, Shape shape, float turn, params object[] parts) => Things.Add(id, new Spot(Hamlet.Gate, at, turn), shape, thing =>
     {
         foreach (object part in parts)
             switch (part)
@@ -112,7 +120,21 @@ internal sealed class Cottage : IUseRules, ISightRules
                 case Hidden hidden: thing.Give(hidden); break;
                 default: throw new InvalidOperationException($"{part.GetType().Name} is no part of anything here");
             }
-    }, turn);
+    });
+
+    /// <summary>The scene's origin moves, and everything has other coordinates.</summary>
+    internal void MoveOrigin(Vector3 by)
+    {
+        Village.Offset += by;
+        Things.OriginMoved();
+        Uses.MoveOrigin(by);
+    }
+
+    internal static Spot Spot(Vector3 feet, float turn) => new(Hamlet.Gate, feet, turn);
+
+    /// <summary>What there is to save of the things here.</summary>
+    internal IReadOnlyList<ThingState> Changed => Things.Read().Changed;
+    internal void Restore(params IReadOnlyList<ThingState> changed) => Things.Restore(new(0, changed));
 
     internal void LookAt(Vector3 point)
     {
@@ -146,6 +168,7 @@ internal sealed class Cottage : IUseRules, ISightRules
         for (int i = 0; i < steps; i++)
         {
             Doorways.Step(Seconds);
+            Things.Step(Seconds);
             Uses.Step(Seconds);
         }
     }

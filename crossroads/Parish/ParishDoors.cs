@@ -30,10 +30,10 @@ internal sealed class ParishDoors : IUseRules, ILockRules
     private readonly ParishTrips trips;
     private readonly Locks locks;
 
-    internal ParishDoors(EntityStore store, Ledger ledger, Roster roster, Barriers barriers, Atlas atlas, Grounds grounds, ParishTrips trips, Func<double> played, IReadOnlyList<ThingState>? saved)
+    internal ParishDoors(EntityStore store, Ledger ledger, Roster roster, IRosterRules places, Barriers barriers, Atlas atlas, Grounds grounds, ParishTrips trips, Func<double> played, ThingsState? saved)
     {
         (this.atlas, this.grounds, this.roster, this.trips) = (atlas, grounds, roster, trips);
-        Things = new Things(store, Warned.Add);
+        Things = new Things(store, places, Warned.Add);
         if (saved is not null) Things.Restore(saved);
         Uses = new Uses(ledger, roster, barriers, this, Things);
         locks = new Locks(Things, played, this) { Turns = (new(new("bolt", "Bolts it."), "Bolt it"), new(new("unbolt", "Takes the bolt off."), "Take the bolt off")) };
@@ -51,12 +51,12 @@ internal sealed class ParishDoors : IUseRules, ILockRules
         foreach ((DoorSide side, DoorSide other) in Sides)
         {
             if (ParishMap.PartOf(atlas, side.At) != part) continue;
-            Things.Add(side.Name, Middle(side), Leaf, thing =>
+            Things.Add(side.Name, side.At with { Feet = side.At.Feet + OfLeaf(side) }, Leaf, thing =>
             {
                 Use use = new(new(side.Does, "Goes through it."), side.Words);
                 thing.Give(new LeadsTo(trips.Crossings, use, side.At, other.At) { Then = end => Through(side, end) }).Give(new Called(side.Name, Kind: ThingKind.Place));
                 if (side == ParishMap.RuinDoor || side == ParishMap.WayOut) thing.Give(Bolt);
-            }, side.At.Yaw);
+            });
         }
     }
 
@@ -76,7 +76,10 @@ internal sealed class ParishDoors : IUseRules, ILockRules
         things.AddRange(all.Where(thing => Array.Exists(Sides, one => one.Side.Name == thing.Name && ParishMap.PartOf(atlas, one.Side.At) == part)));
     }
 
-    private Vector3 Middle(DoorSide side) => grounds.InScene(side.At) + Facing.Forward(side.At.Yaw) * (Size.Z / 2) + Vector3.UnitY * (Size.Y / 2);
+    private Vector3 Middle(DoorSide side) => grounds.InScene(side.At) + OfLeaf(side);
+
+    /// <summary>From the foot of a door to the middle of its leaf.</summary>
+    private static Vector3 OfLeaf(DoorSide side) => Facing.Forward(side.At.Yaw) * (Size.Z / 2) + Vector3.UnitY * (Size.Y / 2);
 
     /// <summary>Whoever goes out takes the bolt off, for nobody shuts it behind them from the heath.</summary>
     private void Through(DoorSide side, in TripEnd end)

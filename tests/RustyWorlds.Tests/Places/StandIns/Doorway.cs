@@ -17,10 +17,10 @@ internal sealed class Doorway : IUseRules, ILockRules
     private readonly TripGame game;
     private readonly Spot outside, inside;
 
-    internal Doorway(TripGame game, Spot outside, Spot inside, IReadOnlyList<ThingState>? saved = null)
+    internal Doorway(TripGame game, Spot outside, Spot inside, ThingsState? saved = null)
     {
         (this.game, this.outside, this.inside) = (game, outside, inside);
-        Things = new Things(game.Game.Game.Store, Warn);
+        Things = new Things(game.Game.Game.Store, game.Game.Game, Warn);
         if (saved is not null) Things.Restore(saved);
         Uses = new Uses(game.Game.Game.Ledger, game.Roster, game.Game.Game.Barriers, this, Things);
         Locks = new Locks(Things, () => game.Roster.Now, this);
@@ -35,7 +35,7 @@ internal sealed class Doorway : IUseRules, ILockRules
     internal string? Go(bool goesIn)
     {
         (string name, Spot here, Spot there) = goesIn ? ("outside", outside, inside) : ("inside", inside, outside);
-        Things.Add(name, game.Grounds.InScene(here), Leaf, thing => thing.Give(new LeadsTo(game.Crossings, new(new("go", "Goes through."), "Go through"), here, there)).Give(Lock), here.Yaw);
+        Things.Add(name, here, Leaf, thing => thing.Give(new LeadsTo(game.Crossings, new(new("go", "Goes through."), "Go through"), here, there)).Give(Lock));
         string? why = Uses.Begin(game.Player, name)?.Why;
         Things.Leave(name);
         return why;

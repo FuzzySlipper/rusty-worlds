@@ -230,7 +230,7 @@ public sealed class DoorTests
         Assert.Equal("Locked. They open at eight.", WhyNot(game, game.Player));
         // Only the thing it began with keeps it.
         back.Failed(game.Player, Picks, 3);
-        Assert.Equal(["door"], game.Things.Read().Select(state => state.Id));
+        Assert.Equal(["door"], game.Changed.Select(state => state.Id));
     });
 
     /// <summary>Dagger #11413: a lock can have a very large number for a name. It is tried, picked and saved like any other.</summary>
@@ -242,10 +242,10 @@ public sealed class DoorTests
         KeyLock its = house.Locks.Of(id);
         Assert.True(game.Add(id, default, Leaf, 0, Door(game), its));
         its.Failed(game.Player, Picks, 12.5);
-        IReadOnlyList<ThingState> saved = game.Things.Read();
+        IReadOnlyList<ThingState> saved = game.Changed;
         its.Turn(locked: false);
         Assert.Null(WhyNot(game, game.Player, thing: id));
-        game.Things.Restore(saved);
+        game.Restore(saved);
         Assert.Equal("Locked. They open at eight.", WhyNot(game, game.Player, thing: id));
         Assert.False(its.IsWorthTrying(game.Player, Picks, 12.5));
         Assert.True(its.IsWorthTrying(game.Player, Picks, 12.6));
@@ -267,7 +267,7 @@ public sealed class DoorTests
         Assert.False(its.IsWorthTrying(game.Player, Picks, 12));
         // They unlock it from the inside, and leave.
         its.Turn(locked: false);
-        IReadOnlyList<ThingState> saved = game.Things.Read();
+        IReadOnlyList<ThingState> saved = game.Changed;
         Assert.Equal(["door"], saved.Select(state => state.Id));
         game.Things.Leave("within");
         Front();
@@ -278,11 +278,11 @@ public sealed class DoorTests
         Play((_, later) =>
         {
             House same = new(later) { Locked = true };
-            later.Things.Restore(saved);
+            later.Restore(saved);
             later.Add("within", new(0, 0, 2), Leaf, 0, Door(later), same.Locks.Of("door"));
             Assert.False(later.Of("within").Get<KeyLock>().Locked);
             // The street is forgotten, and the lock with it, on both sides.
-            later.Things.Restore([]);
+            later.Restore([]);
             Assert.True(later.Of("within").Get<KeyLock>().Locked);
         });
 
@@ -294,7 +294,7 @@ public sealed class DoorTests
 
         // The same from a save, in a scene where both sides stand already as they were at first.
         game.Of("within").Get<KeyLock>().Failed(game.Player, Picks, 7);
-        IReadOnlyList<ThingState> broken = game.Things.Read();
+        IReadOnlyList<ThingState> broken = game.Changed;
         Play((_, later) =>
         {
             House same = new(later) { Locked = true };
@@ -302,11 +302,11 @@ public sealed class DoorTests
             later.Add("within", new(0, 0, 2), Leaf, 0, Door(later), same.Locks.Of("door"));
             KeyLock left = later.Of("within").Get<KeyLock>();
             Assert.True(left.Locked);
-            later.Things.Restore(broken);
+            later.Restore(broken);
             Assert.False(later.Things.TryGet("door", out Actor? _));
             Assert.False(later.Barriers.Stops(Reaching.Body, new(0, 1, 1), new(0, 1, -1)));
             Assert.Equal((false, false), (left.Locked, left.IsWorthTrying(later.Player, Picks, 7)));
-            Assert.Equivalent(broken, later.Things.Read(), strict: true);
+            Assert.Equivalent(broken, later.Changed, strict: true);
         });
     });
 
@@ -317,19 +317,19 @@ public sealed class DoorTests
         Openable lid = new(game.Doorways, new(Opens, "Open"), new Use(Shuts, "Shut"));
         Hang(game);
         game.Add("chest", new(0, 0, 3), lid);
-        game.Things.Restore([State("door", "ajar"), State("chest", "open")]);
+        game.Restore([State("door", "ajar"), State("chest", "open")]);
         Assert.False(game.Things.TryGet("door", out Actor? _));
         Assert.Empty(game.Ways.All);
         Assert.Equal(Opened.Open, lid.State);
         Assert.Contains("'door' is left out", Assert.Single(game.Warned));
         // Nothing of it is lost by that.
-        Assert.Equal("ajar", game.Things.Read().Single(state => state.Id == "door").Parts["opens"]);
+        Assert.Equal("ajar", game.Changed.Single(state => state.Id == "door").Parts["opens"]);
 
         // A lock that can't be read is as it was at first for the other side, and that is said once.
         House house = new(game) { Locked = true };
         game.Add("within", new(0, 0, 2), Leaf, 0, Door(game), house.Locks.Of("door"));
         game.Warned.Clear();
-        game.Things.Restore([State("door", "unlocked", "lock")]);
+        game.Restore([State("door", "unlocked", "lock")]);
         Assert.True(game.Of("within").Get<KeyLock>().Locked);
         Assert.Equal("Locked. They open at eight.", WhyNot(game, game.Player, thing: "within"));
         Assert.Contains("The lock of 'door'", Assert.Single(game.Warned));
@@ -404,7 +404,7 @@ public sealed class DoorTests
         Assert.False(game.Things.TryGet("door", out Actor? _));
         Assert.False(game.Barriers.Stops(Reaching.Body, new(0, 1, 1), new(0, 1, -1)));
         Assert.Empty(game.Ways.All);
-        Assert.True(Assert.Single(game.Things.Read()).Gone);
+        Assert.True(Assert.Single(game.Changed).Gone);
     });
 
     /// <summary>It stops, and goes on when they have moved. Wandering #11640: whoever stands in a doorway stays there.</summary>
@@ -531,7 +531,7 @@ public sealed class DoorTests
     public void A_door_goes_on_from_a_save_as_it_stood() => Play((_, game) =>
     {
         Openable door = Hang(game);
-        Assert.Empty(game.Things.Read());
+        Assert.Empty(game.Changed);
         Check("shut", 0);
         door.Open();
         game.Step(3);
@@ -542,7 +542,7 @@ public sealed class DoorTests
         game.Step(3);
         Check("shutting", 1);
         game.Step(8);
-        Assert.Empty(game.Things.Read());
+        Assert.Empty(game.Changed);
         door.Open(forGood: true);
         game.Step(3);
         Check("opening for good", 1);
@@ -551,12 +551,12 @@ public sealed class DoorTests
 
         void Check(string state, int kept)
         {
-            IReadOnlyList<ThingState> saved = game.Things.Read();
+            IReadOnlyList<ThingState> saved = game.Changed;
             Assert.Equal(kept, saved.Count);
             if (kept > 0) Assert.StartsWith(state, saved[0].Parts["opens"]);
             Play((_, later) =>
             {
-                later.Things.Restore(saved);
+                later.Restore(saved);
                 Openable same = Hang(later);
                 Assert.Equal((door.State, door.Far, door.Read()), (same.State, same.Far, same.Read()));
                 Assert.Equal(!door.Shut, !later.Barriers.Stops(Reaching.Body, new(0, 1, 1), new(0, 1, -1)));
@@ -565,7 +565,7 @@ public sealed class DoorTests
                 // A save that is taken up where the door hangs already changes it at once.
                 Openable other = Door(later);
                 later.Add("other", new(4, 0, 0), Leaf, 0, other, new ClosesWay(later.Doorways));
-                later.Things.Restore([.. saved.Select(one => one with { Id = "other" })]);
+                later.Restore([.. saved.Select(one => one with { Id = "other" })]);
                 Assert.Equal((door.State, door.Far), (other.State, other.Far));
             });
         }
@@ -578,11 +578,11 @@ public sealed class DoorTests
         Openable lid = new(game.Doorways, new(Opens, "Open"), new Use(Shuts, "Shut")) { Begins = true };
         game.Add("chest", new(0, 0, .5f), lid);
         Assert.Equal((Opened.Open, 1), (lid.State, lid.Far));
-        Assert.Empty(game.Things.Read());
+        Assert.Empty(game.Changed);
         Assert.Empty(game.Ways.All);
         Assert.Null(Try(game, game.Player, "shut", "chest"));
         Assert.Equal(Opened.Shut, lid.State);
-        IReadOnlyList<ThingState> saved = game.Things.Read();
+        IReadOnlyList<ThingState> saved = game.Changed;
         game.Things.Leave("chest");
         Openable again = new(game.Doorways, new(Opens, "Open"), new Use(Shuts, "Shut")) { Begins = true };
         game.Add("chest", new(0, 0, .5f), again);
@@ -627,7 +627,7 @@ public sealed class DoorTests
     {
         Openable door = Hang(game);
         ulong revision = game.Ways.Revision;
-        game.Things.MoveOrigin(new(100, 0, 0));
+        game.MoveOrigin(new(100, 0, 0));
         Assert.NotEqual(revision, game.Ways.Revision);
         Assert.True(door.Shut);
         Assert.Equal(99.3f, Assert.Single(game.Ways.All).Min.X, .001f);

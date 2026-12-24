@@ -34,7 +34,7 @@ public sealed class ThingsTests
     [Fact]
     public void A_big_thing_is_found_once_from_every_end()
     {
-        game.Things.Add("counter", new(8, 0, 8), new Shape(new Extent(new(-10, 0, -.4f), new(10, 1, .4f))), _ => { });
+        game.Things.Add("counter", Cottage.Spot(new(8, 0, 8), 0), new Shape(new Extent(new(-10, 0, -.4f), new(10, 1, .4f))), _ => { });
         List<Usable> near = [];
         foreach (Vector3 at in new Vector3[] { new(-2, 0, 8), new(8, 0, 9), new(18, 0, 7), new(8, 0, 8) })
         {
@@ -56,12 +56,12 @@ public sealed class ThingsTests
         Assert.False(game.Add("inside-out", default, new Shape(new Extent(Vector3.One, Vector3.Zero)), 0));
         Assert.False(game.Add("nothing", default, new Shape(), 0));
         Assert.False(game.Add("chest", default, Cottage.Box, 0));
-        Assert.False(game.Things.Add("half", default, Cottage.Box, _ => throw new InvalidOperationException("it has no lid")));
+        Assert.False(game.Things.Add("half", Cottage.Spot(default, 0), Cottage.Box, _ => throw new InvalidOperationException("it has no lid")));
         Assert.Equal(5, game.Warned.Count);
         Assert.Contains("'half' is left out: it has no lid", game.Warned[4]);
         for (int i = 0; i < 5; i++) Assert.Equal("chest", game.At(new(0, .5f, -1)));
         Assert.Equal((1, 5), (game.Things.Count, game.Warned.Count));
-        Assert.False(game.Things.Move("chest", new(float.PositiveInfinity, 0, 0)));
+        Assert.False(game.Things.Move("chest", Cottage.Spot(new(float.PositiveInfinity, 0, 0), 0)));
         Assert.Equal("chest", game.At(new(0, .5f, -1)));
     }
 
@@ -89,13 +89,13 @@ public sealed class ThingsTests
     public void What_has_changed_is_kept_when_a_place_is_left_and_in_a_save()
     {
         Furnish(game);
-        Assert.Empty(game.Things.Read());
+        Assert.Empty(game.Things.Read().Changed);
         Assert.Null(game.Uses.Begin(game.Player, "chest"));
         Assert.Null(game.Uses.Begin(game.Player, "lever"));
         game.Things.Find("door");
         game.Things.Remove("bag");
-        IReadOnlyList<ThingState> state = game.Things.Read();
-        Assert.Equal(["bag", "chest", "door", "lever"], state.Select(one => one.Id));
+        ThingsState state = game.Things.Read();
+        Assert.Equal(["bag", "chest", "door", "lever"], state.Changed.Select(one => one.Id));
 
         foreach (string id in new[] { "chest", "barrel", "lever", "door" }) game.Things.Leave(id);
         Assert.Equal(0, game.Things.Count);
@@ -104,7 +104,7 @@ public sealed class ThingsTests
         Check(game);
 
         // A save, before and after the things are there again.
-        IReadOnlyList<ThingState> saved = JsonSerializer.Deserialize<IReadOnlyList<ThingState>>(JsonSerializer.Serialize(state))!;
+        ThingsState saved = JsonSerializer.Deserialize<ThingsState>(JsonSerializer.Serialize(state))!;
         Cottage later = new(), other = new();
         later.Things.Restore(saved);
         Furnish(later);
@@ -116,7 +116,7 @@ public sealed class ThingsTests
 
         // Put back as it was, it is no longer worth a line.
         Assert.Null(later.Uses.Begin(later.Player, "chest"));
-        Assert.Equal(["bag", "door", "lever"], later.Things.Read().Select(one => one.Id));
+        Assert.Equal(["bag", "door", "lever"], later.Things.Read().Changed.Select(one => one.Id));
         Assert.Empty(later.Warned);
 
         static void Furnish(Cottage game)
@@ -158,11 +158,14 @@ public sealed class ThingsTests
     public void A_thing_goes_where_it_is_put_and_along_with_the_worlds_origin()
     {
         game.Add("bag", new(0, 0, -1), new Lid());
-        Assert.True(game.Things.Move("bag", new(30, 0, -1)));
+        Assert.True(game.Things.Move("bag", Cottage.Spot(new(30, 0, -1), 0)));
         Assert.Null(game.At(new(0, .5f, -1)));
-        game.Things.MoveOrigin(new(-30, 0, 0));
+        game.MoveOrigin(new(-30, 0, 0));
         Assert.Equal("bag", game.At(new(0, .5f, -1)));
-        Assert.Empty(game.Things.Read());
+        // Where it is counts from its place, whatever the scene counts from.
+        Assert.Equal(new Vector3(30, 0, -1), Assert.Single(game.Things.Read().Changed).At!.Value.Feet);
+        Assert.True(game.Things.Move("bag", Cottage.Spot(new(0, 0, -1), 0)));
+        Assert.Empty(game.Things.Read().Changed);
     }
 
     /// <summary>A quarter turn takes what looked north to look east, as it does for anyone who walks.</summary>

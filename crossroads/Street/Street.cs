@@ -18,7 +18,7 @@ namespace Crossroads.Street;
 internal sealed record Kept(bool Bread = false, bool Fed = false, int Learned = 0, bool Key = false);
 
 /// <summary>Everything a save has of the street, as plain values: only what isn't as it was to begin with.</summary>
-internal sealed record StreetSave(LedgerState<Kept, string> People, IReadOnlyList<ThingState> Things, double Played, long Happened, IReadOnlyList<Happening> Happenings);
+internal sealed record StreetSave(LedgerState<Kept, string> People, ThingsState Things, double Played, long Happened, IReadOnlyList<Happening> Happenings);
 
 /// <summary>
 /// A small game made of things to use: a gate that a lever moves, houses with doors, a shop that opens and shuts, a chest, a
@@ -63,7 +63,7 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
         ways = new Wayfinder(Ground, new WalkRules { KeepApart = new BodiesApart(about, new()), Footing = new Footing(Ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
 
         Store.Register(EngineComponentTypes.Transform);
-        Things = new Things(Store, Warned.Add);
+        Things = new Things(Store, this, Warned.Add) { Floor = Ground };
         Ledger = new Ledger<Kept, string>(this);
         if (saved is not null)
         {
@@ -130,7 +130,7 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
             return null;
         })));
 
-        void Put(string id, Box box, Action<Actor> make, Vector3 facing = default) => Things.Add(id, box.Centre, box.Shape(facing), make);
+        void Put(string id, Box box, Action<Actor> make, Vector3 facing = default) => Things.Add(id, new Spot(StreetMap.Street, box.Centre), box.Shape(facing), make);
         void Way(string id, Box box, Openable opens, Action<Actor>? make = null) => Put(id, box, thing =>
         {
             thing.Give(opens).Give(new ClosesWay(Doorways)).Give(new Called(Kind: ThingKind.Place));
@@ -227,6 +227,7 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
         Roster.Walk(Player, playerFeet, playerYaw);
         Roster.Step(played);
         Doorways.Step(seconds);
+        Things.Step(seconds);
         grid.Update();
         Minds.Step(seconds);
         Uses.Step(seconds);

@@ -117,7 +117,7 @@ public sealed class UseKeyTests
             Assert.Equal(held ? "chest" : null, game.Key.Showing);
             if (how == "changed") game.Of("chest").Get<Lid>().Restore("open");
             else game.Things.Leave("chest");
-            game.Things.Restore([]);
+            game.Restore([]);
             if (how == "another") game.Add("chest", new(0, 0, -1), new Lid(), new Tells(Tells.One("kick")));
             Refusal? refusal = game.Key.Update(held, Seconds);
             Assert.Empty(game.Told);
@@ -333,7 +333,7 @@ public sealed class UseKeyTests
         Assert.Equal("lever", game.At(new(1.2f, .5f, 0)));
         Up();
         Assert.Equal("bag", game.Key.Showing);
-        if (far) game.Things.Move("bag", new(0, 0, -9));
+        if (far) game.Things.Move("bag", Cottage.Spot(new(0, 0, -9), 0));
         else game.Things.Remove("bag");
         Refusal? refusal = Down();
         Assert.Equal((RefusalKind.Changed, far ? "You are too far away from it now." : "It isn't there any more."), (refusal!.Kind, refusal.Why));
