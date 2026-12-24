@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Rusty.Engine;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
@@ -63,7 +64,8 @@ public sealed class Pointing(Uses uses, ActorId who, PointingTuning? tuning = nu
         Vector3 eyes = from.Eyes, way = Vector3.Normalize(from.Forward);
         uses.Near(who, eyes, Tuning.Far, near);
         (int through, float first, float best) = (-1, float.PositiveInfinity, float.PositiveInfinity);
-        float open = near.Count == 0 ? 0 : uses.Barriers.Clear(Reaching.Look, eyes, eyes + way * Tuning.Far);
+        SpatialHit met = default;
+        float open = near.Count == 0 ? 0 : uses.Barriers.Clear(Reaching.Look, eyes, eyes + way * Tuning.Far, out met);
         for (int i = 0; i < near.Count; i++)
         {
             Placed placed = near[i].Placed;
@@ -71,7 +73,7 @@ public sealed class Pointing(Uses uses, ActorId who, PointingTuning? tuning = nu
             Vector3 point;
             if (placed.Meets(eyes, way, Tuning.Far) is float along)
             {
-                if (along > open + placed.Slack) continue;
+                if (along > open + placed.Slack && !placed.Is(met)) continue;
                 point = eyes + way * along;
                 if (along < first) (first, through, best) = (along, candidates.Count, 0);
             }

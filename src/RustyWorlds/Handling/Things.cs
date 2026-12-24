@@ -44,6 +44,9 @@ public sealed class Things(EntityStore store, Action<string> warn) : IUsables
         internal Usable Usable => new(id, actor, Placed);
     }
 
+    /// <summary>Changes whenever it may be otherwise what is kept of things that aren't here, but for <see cref="Keep"/>.</summary>
+    internal ulong KeptChanges { get; private set; }
+
     /// <summary>How many things are here, hidden ones too.</summary>
     public int Count => here.Count;
 
@@ -66,7 +69,8 @@ public sealed class Things(EntityStore store, Action<string> warn) : IUsables
         Placed placed = new(at, turn, shape);
         if (here.ContainsKey(id)) return LeaveOut(id, "there is one of that name here already");
         if (!placed.Sound) return LeaveOut(id, $"it stands nowhere: at {at}, turned by {turn}, with {shape.Boxes.Count} boxes");
-        One one = new(id, new Actor(store, store.Create())) { Placed = placed };
+        Actor actor = new(store, store.Create());
+        One one = new(id, actor) { Placed = placed with { Own = actor.Entity.Value } };
         try
         {
             make(one.Actor);
@@ -78,8 +82,19 @@ public sealed class Things(EntityStore store, Action<string> warn) : IUsables
             return LeaveOut(id, wrong.Message);
         }
         kept.Remove(id);
+        KeptChanges++;
         here.Add(id, one);
         Enter(one);
+        try
+        {
+            Stood(one);
+        }
+        catch (Exception wrong)
+        {
+            Drop(one);
+            if (was is not null) kept[id] = was;
+            return LeaveOut(id, wrong.Message);
+        }
         return true;
     }
 
@@ -87,8 +102,11 @@ public sealed class Things(EntityStore store, Action<string> warn) : IUsables
     public void Remove(string id)
     {
         if (!here.TryGetValue(id, out One? one)) return;
+        // What it has together with other things goes on without it.
+        Dictionary<string, string>? shared = Changed(one, static part => part.KeptWith is not null);
         Drop(one);
-        kept[id] = new ThingState(id, Found: false, Gone: true, NoParts);
+        kept[id] = new ThingState(id, Found: false, Gone: true, shared ?? NoParts);
+        KeptChanges++;
     }
 
     /// <summary>Takes a thing away because its place isn't here any more. What became of it is kept until it is put here again.</summary>
@@ -98,6 +116,23 @@ public sealed class Things(EntityStore store, Action<string> warn) : IUsables
         ThingState? state = StateOf(one);
         Drop(one);
         if (state is not null) kept[id] = state;
+        KeptChanges++;
+    }
+
+    internal bool IsHere(string id) => here.ContainsKey(id);
+
+    /// <summary>How a part was left of a thing that isn't here now, or null while it is as it was when its place began.</summary>
+    internal string? KeptOf(string id, string part) => kept.GetValueOrDefault(id)?.Parts.GetValueOrDefault(part);
+
+    /// <summary>A part has changed that a thing has together with others, while that thing isn't here.</summary>
+    internal void Keep(string id, string part, string? state)
+    {
+        ThingState was = kept.GetValueOrDefault(id) ?? new(id, Found: false, Gone: false, NoParts);
+        Dictionary<string, string> parts = new(was.Parts);
+        if (state is null) parts.Remove(part);
+        else parts[part] = state;
+        if (parts.Count == 0 && !was.Found && !was.Gone) kept.Remove(id);
+        else kept[id] = was with { Parts = parts };
     }
 
     /// <summary>Puts a thing somewhere else. False, and it stays where it is, when that is nowhere.</summary>
@@ -109,7 +144,17 @@ public sealed class Things(EntityStore store, Action<string> warn) : IUsables
         Exit(one);
         one.Placed = to;
         Enter(one);
+        Stood(one);
         return true;
+    }
+
+    /// <summary>A thing has another shape where it stands, as a door has that is open.</summary>
+    internal void Reshape(string id, Shape shape)
+    {
+        if (!here.TryGetValue(id, out One? one) || ReferenceEquals(one.Placed.Shape, shape)) return;
+        Exit(one);
+        one.Placed = one.Placed with { Shape = shape };
+        Enter(one);
     }
 
     /// <summary>Everything here has other coordinates now, because the world's origin has moved.</summary>
@@ -121,6 +166,7 @@ public sealed class Things(EntityStore store, Action<string> warn) : IUsables
             one.Placed = one.Placed with { At = one.Placed.At + by };
             Enter(one);
         }
+        foreach (One one in here.Values) Stood(one);
     }
 
     /// <summary>Somebody has found a hidden thing. From now on it is like any other. False when it isn't here or wasn't hidden.</summary>
@@ -193,6 +239,7 @@ public sealed class Things(EntityStore store, Action<string> warn) : IUsables
     {
         ArgumentNullException.ThrowIfNull(states);
         kept.Clear();
+        KeptChanges++;
         foreach (ThingState state in states)
             if (!here.TryGetValue(state.Id, out One? one)) kept[state.Id] = state;
             else if (state.Gone) Remove(state.Id);
@@ -204,16 +251,23 @@ public sealed class Things(EntityStore store, Action<string> warn) : IUsables
         if (state.Found) one.Found = one.Actor.Remove<Hidden>() || one.Found;
         if (!one.Actor.TryGet(out Parts? parts)) return;
         foreach (IKeeps part in parts.Keeps)
-            if (state.Parts.TryGetValue(part.Part, out string? was)) part.Restore(was);
+            if ((part.KeptWith ?? one.Id) == one.Id && state.Parts.TryGetValue(part.Part, out string? was)) part.Restore(was);
     }
 
     private static ThingState? StateOf(One one)
     {
+        Dictionary<string, string>? changed = Changed(one, static _ => true);
+        return one.Found || changed is not null ? new ThingState(one.Id, one.Found, Gone: false, changed ?? NoParts) : null;
+    }
+
+    /// <summary>Its parts that aren't as they were, but for what another thing keeps for it.</summary>
+    private static Dictionary<string, string>? Changed(One one, Func<IKeeps, bool> which)
+    {
         Dictionary<string, string>? changed = null;
         if (one.Actor.TryGet(out Parts? parts))
             foreach (IKeeps part in parts.Keeps)
-                if (part.Read() is string now) (changed ??= []).Add(part.Part, now);
-        return one.Found || changed is not null ? new ThingState(one.Id, one.Found, Gone: false, changed ?? NoParts) : null;
+                if ((part.KeptWith ?? one.Id) == one.Id && which(part) && part.Read() is string now) (changed ??= []).Add(part.Part, now);
+        return changed;
     }
 
     private static Dictionary<string, string> NoParts { get; } = [];
@@ -225,10 +279,19 @@ public sealed class Things(EntityStore store, Action<string> warn) : IUsables
         return false;
     }
 
+    private static void Stood(One one)
+    {
+        if (!one.Actor.TryGet(out Parts? parts)) return;
+        // One of them may give it another shape, and the rest still hear of the one it came with.
+        Usable now = one.Usable;
+        foreach (IStands part in parts.Stands) part.Stood(now);
+    }
+
     private void Drop(One one)
     {
         here.Remove(one.Id);
         Exit(one);
+        if (one.Actor.TryGet(out Parts? parts)) foreach (IStands part in parts.Stands) part.Gone();
         store.Destroy(one.Actor.Entity);
     }
 

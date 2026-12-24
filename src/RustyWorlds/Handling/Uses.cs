@@ -157,7 +157,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         ArgumentNullException.ThrowIfNull(into);
         into.Clear();
         if (!roster.TryGet(who, out Actor? by)) return;
-        Asking asking = new(who, by, thing);
+        Asking asking = new(who, by, thing) { From = roster.StandingOf(who).Feet };
         if (thing.Actor.TryGet(out Parts? its))
             foreach (IOffersUses part in its.Offers) Ask(part, asking, into, static (part, in asking, into) => part.Offer(asking, into));
         if (by.TryGet(out Parts? own))
@@ -359,7 +359,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         if (!TryGet(id, out Usable thing) || named is Named was && thing.Actor.Entity != was.Made) return Gone;
         if (!roster.TryGet(who, out Actor? by) || !IsUp(who)) return new(RefusalKind.AgainstTheRules, "You can't while you are down.");
         if (Busy(who) || by.TryGet(out Doing? doing) && doing.Attack is not null) return new(RefusalKind.NotReady, "You are still at something else.");
-        asking = new Asking(who, by, thing);
+        asking = new Asking(who, by, thing) { From = roster.StandingOf(who).Feet };
         switch (Reaches(who, thing))
         {
             case InHand.TooFar:
@@ -381,7 +381,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
 
     /// <summary>Says that there is nothing to do with a thing, and why if the game knows.</summary>
     internal Refusal Nothing(ActorId who, in Usable thing) =>
-        new(RefusalKind.AgainstTheRules, (roster.TryGet(who, out Actor? by) ? rules.WhyNothing(new Asking(who, by, thing)) : null) ?? "There is nothing you can do with it.");
+        new(RefusalKind.AgainstTheRules, (roster.TryGet(who, out Actor? by) ? rules.WhyNothing(new Asking(who, by, thing) { From = roster.StandingOf(who).Feet }) : null) ?? "There is nothing you can do with it.");
 
     private static Refusal Gone { get; } = new(RefusalKind.Changed, "It isn't there any more.");
 

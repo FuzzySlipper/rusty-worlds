@@ -1,3 +1,4 @@
+using System.Numerics;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Playing;
@@ -23,7 +24,11 @@ public sealed record Verb(string Name, string Says)
 /// <param name="Who">Who asks.</param>
 /// <param name="By">Their parts, with what they carry and hold.</param>
 /// <param name="Of">The thing or person it is about.</param>
-public readonly record struct Asking(ActorId Who, Actor By, Usable Of);
+public readonly record struct Asking(ActorId Who, Actor By, Usable Of)
+{
+    /// <summary>Where they stand, for what depends on the side they are on.</summary>
+    public Vector3 From { get; init; }
+}
 
 /// <summary>One use, as it stands for whoever asks now.</summary>
 /// <param name="Verb">Which one it is.</param>
@@ -98,6 +103,34 @@ public interface IKeeps
     string? Read();
 
     void Restore(string kept);
+
+    /// <summary>The one thing that keeps it, for a part that several things have together, such as the lock of a house. Null for a part that is this thing's alone.</summary>
+    string? KeptWith => null;
+}
+
+/// <summary>
+/// A part that has to know where its thing stands, such as one that closes a way. Whatever it does about that ends when its
+/// thing goes.
+/// </summary>
+public interface IStands
+{
+    /// <summary>The thing has been put here, moved, or has other coordinates now because the world's origin has moved.</summary>
+    void Stood(in Usable thing);
+
+    /// <summary>The thing is no longer here.</summary>
+    void Gone();
+}
+
+/// <summary>
+/// A part that can hold a thing shut: a lock, a bar on one side, magic. Several may, and it opens once none of them does.
+/// </summary>
+public interface IHoldsShut
+{
+    /// <summary>
+    /// Why it doesn't open for whoever asks, in a sentence, or null when this part lets them. It is asked each time, so what
+    /// was true on their last visit doesn't count, and as often as <see cref="IOffersUses.Offer"/>.
+    /// </summary>
+    string? WhyShut(in Asking asking);
 }
 
 /// <summary>A part that others can see something of.</summary>
@@ -140,6 +173,24 @@ public static class Giving
         if (from.TryGet(out Parts? parts)) parts.Remove(part);
         return from.Remove<T>();
     }
+
+    /// <summary>
+    /// Why a thing doesn't open for whoever asks, or null when it does or stands open already: no hand moves it, or the first
+    /// of its parts that holds it (<see cref="IHoldsShut"/>). A part that leads somewhere asks this as well, so that a door
+    /// that doesn't open lets nobody in, and says why in the same words.
+    /// </summary>
+    public static string? WhyShut(this in Asking asking)
+    {
+        if (asking.Of.Actor.TryGet(out Openable? its))
+        {
+            if (!its.Shut) return null;
+            if (its.NoHand is string no) return no;
+        }
+        if (asking.Of.Actor.TryGet(out Parts? parts))
+            foreach (IHoldsShut part in parts.Holds)
+                if (part.WhyShut(asking) is string why) return why;
+        return null;
+    }
 }
 
 /// <summary>The parts of one thing or person, by what each of them can do, in the order in which they were given.</summary>
@@ -150,6 +201,8 @@ internal sealed class Parts
     internal List<IComesFirst> First { get; } = [];
     internal List<IKeeps> Keeps { get; } = [];
     internal List<IShows> Shows { get; } = [];
+    internal List<IStands> Stands { get; } = [];
+    internal List<IHoldsShut> Holds { get; } = [];
 
     internal void Add(object part)
     {
@@ -158,6 +211,8 @@ internal sealed class Parts
         if (part is IComesFirst first) First.Add(first);
         if (part is IKeeps keeps) Keeps.Add(keeps);
         if (part is IShows shows) Shows.Add(shows);
+        if (part is IStands stands) Stands.Add(stands);
+        if (part is IHoldsShut holds) Holds.Add(holds);
     }
 
     internal void Remove(object part)
@@ -167,5 +222,7 @@ internal sealed class Parts
         First.RemoveAll(one => ReferenceEquals(one, part));
         Keeps.RemoveAll(one => ReferenceEquals(one, part));
         Shows.RemoveAll(one => ReferenceEquals(one, part));
+        Stands.RemoveAll(one => ReferenceEquals(one, part));
+        Holds.RemoveAll(one => ReferenceEquals(one, part));
     }
 }

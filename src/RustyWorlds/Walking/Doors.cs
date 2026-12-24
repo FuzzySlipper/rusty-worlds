@@ -3,7 +3,10 @@ using Rusty.Engine;
 
 namespace RustyWorlds.Walking;
 
-/// <summary>One door: its key, the box it fills when shut, in the session's coordinates, and whether it is shut now.</summary>
+/// <summary>
+/// One door: its key, the box it fills when shut, in the session's coordinates, and whether it is shut now. One that stands
+/// askew is several upright boxes side by side with the same key.
+/// </summary>
 public readonly record struct Door(ulong Key, Vector3 Min, Vector3 Max, bool Shut);
 
 /// <summary>A game's doors, as walking reads them.</summary>
@@ -73,6 +76,8 @@ public sealed class ShutDoors(IDoors doors) : IGridCells
             bool thinAlongX = size.X <= size.Z;
             float middle = thinAlongX ? (door.Min.X + door.Max.X) * .5f : (door.Min.Z + door.Max.Z) * .5f;
             float from = (thinAlongX ? door.Min.Z : door.Min.X) + Jamb, to = (thinAlongX ? door.Max.Z : door.Max.X) - Jamb;
+            // A piece of a door that stands askew may be narrower than its jambs. It is over the cell of its middle.
+            if (from > to) from = to = (from + to) / 2;
             (long X, long Z) underFirst = cells.ColumnAt(thinAlongX ? new(middle - PlaneSlack, 0f, from) : new(from, 0f, middle - PlaneSlack)),
                 underLast = cells.ColumnAt(thinAlongX ? new(middle + PlaneSlack, 0f, to) : new(to, 0f, middle + PlaneSlack)),
                 first = cells.ColumnAt(door.Min - room), last = cells.ColumnAt(door.Max + room);

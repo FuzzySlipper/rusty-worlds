@@ -168,7 +168,7 @@ public sealed class UseKeyTests
     public void Each_use_is_an_action_from_when_the_thing_is_seen()
     {
         Assert.Equal(["use", "deal"], game.Actions.All.Select(action => action.Name));
-        game.Add("chest", new(0, 0, -1), new Lid(), new Lock(), new Tells(Tells.One("kick")));
+        game.Add("chest", new(0, 0, -1), new Lid(), new Latch(), new Tells(Tells.One("kick")));
         game.Of(game.Player).Give(new Pick());
         game.Sight.Look(game.Gaze, 0);
         Assert.Equal(["use", "deal", "open", "shut", "kick", "pick"], game.Actions.All.Select(action => action.Name));

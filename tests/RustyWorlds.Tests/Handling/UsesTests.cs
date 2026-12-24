@@ -94,7 +94,7 @@ public sealed class UsesTests
     public void What_someone_carries_adds_a_use_and_can_come_first()
     {
         ActorId keeper = game.Put("keeper", new(0, 0, -2));
-        game.Add("chest", new(0, 0, -1), new Lid(), new Lock());
+        game.Add("chest", new(0, 0, -1), new Lid(), new Latch());
         game.Add("barrel", new(1, 0, -1), new Lid());
         game.Of(game.Player).Give(new Pick());
         Assert.Equal("Pick the lock, Open", game.Offers(game.Player, "chest"));
@@ -104,7 +104,7 @@ public sealed class UsesTests
         game.Step(20);
         Assert.Equal(["player pick chest: Began", "player pick chest: Done"], game.Told);
         Assert.Equal("Open", game.Offers(game.Player, "chest"));
-        game.Of("chest").Get<Lock>().Shut = true;
+        game.Of("chest").Get<Latch>().Shut = true;
         Assert.True(game.Of(game.Player).Take<Pick>());
         Assert.False(game.Of(game.Player).Take<Pick>());
         Assert.Equal("Open", game.Offers(game.Player, "chest"));

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rusty.Engine;
 using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
@@ -34,6 +35,20 @@ public sealed class Shape(params Extent[] boxes)
     public static Shape Of(BodySize body) => new(new Extent(new(-body.Radius, 0, -body.Radius), new(body.Radius, body.Height, body.Radius)));
 
     internal ReadOnlySpan<Extent> All => boxes;
+
+    /// <summary>The same shape somewhere else about the point it stands at, such as a gate that was raised.</summary>
+    public Shape Moved(Vector3 by) => new([.. boxes.Select(box => new Extent(box.Min + by, box.Max + by))]) { Facing = Facing, Reach = Reach };
+
+    /// <summary>The same shape swung a quarter of the way round, such as a door that stands open.</summary>
+    /// <param name="hinge">What it turns about, from the point it stands at. Its height doesn't matter.</param>
+    /// <param name="right">Which way it goes as seen from above: to the right as a clock's hand does, or to the left.</param>
+    public Shape Swung(Vector3 hinge, bool right) => new([.. boxes.Select(box =>
+    {
+        (Vector3 one, Vector3 other) = (Round(box.Min), Round(box.Max));
+        return new Extent(Vector3.Min(one, other), Vector3.Max(one, other));
+
+        Vector3 Round(Vector3 point) => right ? new(hinge.X - (point.Z - hinge.Z), point.Y, hinge.Z + point.X - hinge.X) : new(hinge.X + point.Z - hinge.Z, point.Y, hinge.Z - (point.X - hinge.X));
+    })]) { Reach = Reach };
 }
 
 /// <summary>A shape where it stands now, in the scene's coordinates.</summary>
@@ -44,6 +59,9 @@ public readonly record struct Placed(Vector3 At, float Turn, Shape Shape)
 {
     /// <summary>How far before a thing a line to it ends, so that what is solid itself doesn't hide itself, and how far before one that hangs on a wall.</summary>
     private const float Before = .02f, OffTheWall = .1f;
+
+    /// <summary>What the collision calls it, for a thing that closes a way (<see cref="Door.Key"/>). It doesn't stand in its own way.</summary>
+    internal ulong Own { get; init; }
 
     /// <summary>The upright box round all of it.</summary>
     public Extent Bounds
@@ -72,6 +90,9 @@ public readonly record struct Placed(Vector3 At, float Turn, Shape Shape)
 
     /// <summary>Whether it can be used from here as far as its sides go.</summary>
     public bool Faces(Vector3 from) => Shape.Facing == Vector3.Zero || Vector3.Dot(Way(Shape.Facing), from - Bounds.Middle) > 0;
+
+    /// <summary>Whether somewhere is on this side of the point it stands at, with the side as the thing itself has it before it is turned.</summary>
+    public bool IsOn(Vector3 side, Vector3 from) => Vector3.Dot(Way(side), (from - At) with { Y = 0 }) > 0;
 
     /// <summary>The point of it nearest to another.</summary>
     public Vector3 Nearest(Vector3 to)
@@ -179,8 +200,13 @@ public readonly record struct Placed(Vector3 At, float Turn, Shape Shape)
         if (Shape.Facing != Vector3.Zero) point += Way(Shape.Facing) * OffTheWall;
         Vector3 way = point - from;
         float far = way.Length();
-        return far <= Before || !barriers.Stops(what, from, from + way * ((far - Before) / far));
+        if (far <= Before) return true;
+        barriers.Clear(what, from, from + way * ((far - Before) / far), out SpatialHit met);
+        return !met.Present || Is(met);
     }
+
+    /// <summary>Whether what a line has met is this thing itself.</summary>
+    internal bool Is(in SpatialHit met) => met.Present && met.Kind == SpatialHitKind.Entity && met.Entity == Own;
 
     /// <summary>How far before the thing a wall that it hangs on may begin.</summary>
     internal float Slack => Shape.Facing == Vector3.Zero ? Before : OffTheWall;
@@ -195,9 +221,9 @@ public readonly record struct Placed(Vector3 At, float Turn, Shape Shape)
         return Out(start + way * MathF.Min(enters, 1));
     }
 
-    private Vector3 In(Vector3 point) => Turned(point - At, -Turn);
+    internal Vector3 In(Vector3 point) => Turned(point - At, -Turn);
     private Vector3 Out(Vector3 point) => At + Turned(point, Turn);
-    private Vector3 Way(Vector3 way) => Turned(way, Turn);
+    internal Vector3 Way(Vector3 way) => Turned(way, Turn);
 
     /// <summary>A way turned about the upright, as <see cref="Facing"/> counts it: a quarter turn takes -Z to +X.</summary>
     private static Vector3 Turned(Vector3 way, float turn)

@@ -100,7 +100,7 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
             if (rules is null || what == Reaching.Body || surface == Most || !rules.Lets(what, met)) return at;
             gone = met.Kind switch
             {
-                SpatialHitKind.Entity => MathF.Max(at, Leaves(met.Entity, from, way)) + PastFace,
+                SpatialHitKind.Entity => MathF.Max(at, Leaves(met.Entity, from, way, from + way * at)) + PastFace,
                 SpatialHitKind.StaticMesh => at + PastFace,
                 _ => at + PastSolid,
             };
@@ -132,11 +132,12 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
         spatial.CastRay(new SpatialRaycastRequest(session, from, along, length, Anything, doors?.Colliders ?? default, default, default));
 
     /// <summary>How far along a line it comes out of a shut door.</summary>
-    private float Leaves(ulong door, Vector3 from, Vector3 way)
+    private float Leaves(ulong door, Vector3 from, Vector3 way, Vector3 met)
     {
         foreach (ref readonly SpatialEntityCollider leaf in doors!.Colliders.Span)
         {
-            if (leaf.Entity != door) continue;
+            // One that stands askew is several boxes, and the line has met one of them.
+            if (leaf.Entity != door || Vector3.DistanceSquared(met, Vector3.Clamp(met, leaf.Min, leaf.Max)) > Nothing) continue;
             float end = float.MaxValue;
             for (int axis = 0; axis < 3; axis++)
                 if (MathF.Abs(way[axis]) > .000001f) end = MathF.Min(end, ((way[axis] > 0 ? leaf.Max : leaf.Min)[axis] - from[axis]) / way[axis]);

@@ -47,10 +47,18 @@ public sealed class People(Roster roster, BodySize lying, Func<ActorId, string> 
     public void Near(ActorId who, Vector3 at, float reach, List<Usable> into)
     {
         ArgumentNullException.ThrowIfNull(into);
-        roster.Near(roster.StandingOf(who).Place, at, reach, near);
-        foreach (ref readonly Standing one in near.All)
-            if (one.Who != who && roster.TryGet(one.Who, out Actor? actor)) into.Add(Of(one, actor));
+        Near(roster.StandingOf(who).Place, who, at, reach, into);
     }
+
+    /// <summary>The same for everybody near a point of a place, but for one if it is given.</summary>
+    internal void Near(string place, ActorId? but, Vector3 at, float reach, List<Usable> into)
+    {
+        roster.Near(place, at, reach, near);
+        foreach (ref readonly Standing one in near.All)
+            if (one.Who != but && roster.TryGet(one.Who, out Actor? actor)) into.Add(Of(one, actor));
+    }
+
+    internal Roster Roster => roster;
 
     public bool TryGet(string id, out Usable usable)
     {

@@ -19,11 +19,13 @@ internal sealed class Cottage : IUseRules, ISightRules
     internal const float Seconds = .05f;
     internal static readonly Shape Box = new(new Extent(new(-.4f, 0, -.3f), new(.4f, .8f, .3f)));
 
-    internal Cottage(Barriers? barriers = null)
+    internal Cottage(Barriers? barriers = null, ClosedWays? ways = null)
     {
+        Ways = ways ?? new ClosedWays();
         Barriers = barriers ?? Village.Barriers;
         Things = new Things(Village.Store, Warned.Add);
         People = new People(Village.Roster, new BodySize(.9f, .3f), who => Names.GetValueOrDefault(who, $"{who}"));
+        Doorways = new Doorways(Ways, Things, People, Barriers, Hamlet.Gate);
         Uses = new Uses(Village.Ledger, Village.Roster, Barriers, this, Things, People);
         Player = Put("player", default);
         Pointing = new Pointing(Uses, Player);
@@ -43,6 +45,8 @@ internal sealed class Cottage : IUseRules, ISightRules
 
     internal Dictionary<ActorId, string> Names { get; } = [];
     internal Barriers Barriers { get; }
+    internal ClosedWays Ways { get; }
+    internal Doorways Doorways { get; }
     internal Things Things { get; }
     internal People People { get; }
     internal Uses Uses { get; }
@@ -92,7 +96,15 @@ internal sealed class Cottage : IUseRules, ISightRules
             switch (part)
             {
                 case Lid lid: thing.Give(lid); break;
-                case Lock its: thing.Give(its); break;
+                case Openable one: thing.Give(one); break;
+                case ClosesWay one: thing.Give(one); break;
+                case KeyLock one: thing.Give(one); break;
+                case OpensFrom one: thing.Give(one); break;
+                case Bar one: thing.Give(one); break;
+                case Breaks one: thing.Give(one); break;
+                case Loose one: thing.Give(one); break;
+                case Spell one: thing.Give(one); break;
+                case Latch its: thing.Give(its); break;
                 case Tells tells: thing.Give(tells); break;
                 case Warning warning: thing.Give(warning); break;
                 case Switch one: thing.Give(one); break;
@@ -131,7 +143,11 @@ internal sealed class Cottage : IUseRules, ISightRules
 
     internal void Step(int steps = 1)
     {
-        for (int i = 0; i < steps; i++) Uses.Step(Seconds);
+        for (int i = 0; i < steps; i++)
+        {
+            Doorways.Step(Seconds);
+            Uses.Step(Seconds);
+        }
     }
 
     public float Reach(ActorId who, Actor actor) => 1.5f;
@@ -195,8 +211,15 @@ internal sealed class Lid : IOffersUses, IKeeps, IShows
     public void Restore(string kept) => Open = kept == "open";
 }
 
+/// <summary>Magic that holds a thing shut until it wears off: something of a game's own beside what Worlds has.</summary>
+internal sealed class Spell : IHoldsShut
+{
+    internal bool Gone { get; set; }
+    public string? WhyShut(in Asking asking) => Gone ? null : "Something you can't see holds it.";
+}
+
 /// <summary>A lock. It offers nothing by itself: whoever carries a pick brings the use.</summary>
-internal sealed class Lock
+internal sealed class Latch
 {
     internal bool Shut { get; set; } = true;
 }
@@ -209,12 +232,12 @@ internal sealed class Pick : IBringsUses
 
     public void Bring(in Asking asking, List<Use> uses)
     {
-        if (asking.Of.Actor.TryGet(out Lock? its) && its.Shut) uses.Insert(0, new(Picks, "Pick the lock") { Takes = 1, Minded = true });
+        if (asking.Of.Actor.TryGet(out Latch? its) && its.Shut) uses.Insert(0, new(Picks, "Pick the lock") { Takes = 1, Minded = true });
     }
 
     public string? Do(in Asking asking, Verb verb)
     {
-        asking.Of.Actor.Get<Lock>().Shut = false;
+        asking.Of.Actor.Get<Latch>().Shut = false;
         return null;
     }
 }
