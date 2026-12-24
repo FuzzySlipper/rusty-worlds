@@ -273,6 +273,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         seen["spot"] = $"{Roster.Where(Player)}";
         seen["anchor"] = $"{Trips.Anchor}";
         foreach (ActorId who in new[] { Wolf, Guard }) seen[ledger.OriginOf(who).Name] = $"{Roster.PresenceOf(who)} {Roster.Where(who)}{(IsAfterYou(who) ? " after you" : "")}";
+        seen["arrows"] = new JsonArray([.. bow.Strikes.Shots.ToArray().Select(shot => JsonValue.Create(shot.ToString()))]);
         seen["things"] = JsonSerializer.SerializeToNode(doors.Things.Read());
         seen["trips"] = $"{Trips.Ended} {Trips.Crossings.UnderWay?.Why} {Trips.Owed}";
         return seen;

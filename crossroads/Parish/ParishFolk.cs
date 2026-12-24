@@ -70,7 +70,8 @@ internal sealed class ParishFolk(ActorId player, ActorId dog, ActorId wolf, Acto
     internal bool GivesUp(ActorId who, double waited, Func<Spot, bool> bolted)
     {
         One one = Array.Find(chasers, one => one.Who == who)!;
-        if (waited < Patience && !bolted(one.Door!.Value)) return false;
+        // Whoever isn't at the door any more has given up already.
+        if (waited < Patience && one.Door is Spot door && !bolted(door)) return false;
         (one.After, one.Door) = (false, null);
         return true;
     }

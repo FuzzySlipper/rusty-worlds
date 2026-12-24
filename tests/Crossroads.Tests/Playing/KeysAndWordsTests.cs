@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Parish;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
@@ -159,7 +160,7 @@ public sealed class KeysAndWordsTests
             };
             // Under the rules in which anyone can die nobody lies there beaten.
             if (asked == default || scene == "village-mortal" && action.Name == "aid") continue;
-            string? by = scene == "street" ? InTheStreet(action.Name) : action.Name switch { "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" => "guard", "search" => Hunted(), _ => null };
+            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : action.Name switch { "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -171,7 +172,7 @@ public sealed class KeysAndWordsTests
                 case "room": Village().Take(Village().Keeper, "coin", 1); break;
                 case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;
                 case "peace": Village().Ledger.Hold(Village().Guard, Village().Player, Attitude.Hostile); break;
-                case "deal": asked = new("deal", stage.Sight.Known.First(one => one.InView && stage.Actions.WouldRefuse(new("deal", one.Thing.Name)) is null).Thing.Name); break;
+                case "deal": asked = new("deal", stage.Sight.Known.ToArray().First(one => one.InView && stage.Actions.WouldRefuse(new("deal", one.Thing.Name)) is null).Thing.Name); break;
             }
             string before = All(stage);
             if (scene == "raid" && action.Name is ("rest" or "travel") && stage.Actions.WouldRefuse(asked) is Refusal near)
@@ -224,6 +225,24 @@ public sealed class KeysAndWordsTests
                 if (verb is "lock" or "unlock") you.Give(new HouseKey());
                 stage.Player.Place(new(x, .05f, -1.35f), x < 5.6f ? 90 : -90);
             }
+        }
+
+        // Before the door at which it can be done, on whichever ground that is. It is found by itself, being the nearest.
+        string? InTheParish(string verb)
+        {
+            DoorSide? door = verb switch { "use" or "deal" or "go-down" => ParishMap.CellarDoor, "go-up" => ParishMap.Ladder, "go-in" => ParishMap.RuinDoor, "go-out" or "bolt" or "unbolt" => ParishMap.WayOut, _ => null };
+            if (door is null) return null;
+            Assert.Null(stage.Ask(Asked.Read($"visit {(door == ParishMap.CellarDoor || door == ParishMap.RuinDoor ? ParishMap.Cottage : door.At.Place)}")!.Value));
+            Settle();
+            ParishScene parish = (ParishScene)stage.Scene;
+            Vector3 foot = parish.Roster.InScene(door.At.Place, door.At.Feet);
+            stage.Player.Place(foot + Facing.Forward(door.At.Yaw), 0, onFloor: true);
+            stage.Player.LookAt(foot + new Vector3(0, 1, 0));
+            Assert.Null(stage.Ask(new("wait", Much: .5)));
+            Settle();
+            stage.Sight.Look(stage.Player.Gaze, stage.Played);
+            Assert.True(stage.Sight.Knows(door.Name, out _), $"They never saw the {door.Name}.");
+            return null;
         }
 
         Crossroads.Village.Village Village() => ((VillageScene)stage.Scene).Village;
