@@ -1,7 +1,7 @@
 # The street, and everything that can be done in it: a gate that only a lever moves, a bag that a fox wants too, something
-# hidden at the inn, a chest with a warning on it, and a well that takes its time.
+# hidden at the inn, a chest with a warning on it, a well that takes its time, and doors with locks and a bar.
 start street
-expect gate down
+expect gate shut
 expect bag
 expect not hatch
 expect not fox
@@ -16,16 +16,20 @@ deal gate
 expect came Only the lever inside the wall moves it
 go lever
 pull lever
-expect gate up
+wait 1.5
+expect gate open
 wait 6
 expect fox fed false
-deal lever
-expect came Somebody stands under the gate
+# The fox has come for the bread and is under the gate, or was: it shuts once nobody is.
 deal fox
 expect came feed
 feed fox
 expect fox fed true
 expect bread false
+go inn-door
+open inn-door
+wait 1
+expect inn-door open
 go bed
 go bed
 use bed
@@ -38,8 +42,9 @@ expect hatch open
 reload
 expect hatch open
 expect not bag
+expect inn-door open
 go well
-expect gate up
+expect gate open
 draw well
 expect told You draw water at the well
 go barrel
@@ -47,10 +52,38 @@ deal barrel
 expect came kick, which somebody would mind
 kick barrel
 expect told You kick the barrel
-go chest
+# The house stands open or not, as the neighbour left it. The spare key on the well turns its lock, and its bar is inside.
+go key
+take key
+go house-door
+shut house-door
+wait 1
+bar house-door
+expect house-door shut
+expect house-door barred
+deal house-door
+expect came open (It is barred.)
+expect came break, which somebody would mind
+unbar house-door
+expect not house-door barred
 go chest
 use chest
 expect told Hands off
-expect chest shut
 use chest
 expect chest open
+go house-door
+lock house-door
+deal house-door
+expect came unlock
+expect came pick, which somebody would mind
+unlock house-door
+open house-door
+wait 1
+# From inside the town the small door opens for good.
+go postern
+open postern
+wait 1
+expect postern open
+reload
+expect postern open
+expect has-key true

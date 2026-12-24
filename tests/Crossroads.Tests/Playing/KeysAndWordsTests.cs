@@ -9,6 +9,7 @@ using Rusty.Engine;
 using Rusty.Engine.Testing;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
 
@@ -187,18 +188,37 @@ public sealed class KeysAndWordsTests
             Crossroads.Street.Street street = ((StreetScene)stage.Scene).Street;
             foreach (ActorId who in street.Roster.Here) if (street.Roster.TryGet(who, out Actor? actor) && actor.Has<IMind>()) actor.Remove<IMind>();
             street.Roster.Walk(street.Of("neighbour"), new(9, 0, 8), 0);
+            string? by = verb switch { "knock" or "pick" or "break" or "lock" or "unlock" or "bar" or "unbar" => "house-door", "use" or "pull" => "lever", "open" or "shut" or "kick" => "barrel", "draw" => "well", "read" => "board", "lie" or "search" => "bed", "take" => "bag", "talk" => "keeper", "feed" => "fox", _ => null };
+            // They come to each from where they began.
+            if (by is not null) stage.Player.Place(StreetMap.PlayerStart with { Y = .05f }, 0);
             switch (verb)
             {
                 case "open": Lid(false); break;
                 case "shut": Lid(true); break;
                 // Hungry, and near enough to be fed.
                 case "feed": street.Roster.Walk(street.Of("fox"), new(3, 0, 6), 0); stage.Player.Place(new(3, .05f, 8), 0); break;
+                case "knock" or "pick" or "break" or "unlock": AtTheHouse(4.6f, locked: true); break;
+                case "lock": AtTheHouse(4.6f, locked: false); break;
+                // The bar is on the inside.
+                case "bar" or "unbar": AtTheHouse(6.6f, locked: false, barred: verb == "unbar"); break;
             }
-            return verb switch { "use" or "pull" => "lever", "open" or "shut" or "kick" => "barrel", "draw" => "well", "read" => "board", "lie" or "search" => "bed", "take" => "bag", "talk" => "keeper", "feed" => "fox", _ => null };
+            return by;
 
             void Lid(bool open)
             {
-                if (street.Things.TryGet("barrel", out Actor? barrel)) barrel.Get<Lid>().Restore(open ? "open" : "");
+                if (street.Things.TryGet("barrel", out Actor? barrel)) barrel.Get<Openable>().Restore(open ? "open" : "shut");
+            }
+
+            void AtTheHouse(float x, bool locked, bool barred = false)
+            {
+                street.Things.TryGet("house-door", out Actor? door);
+                door!.Get<KeyLock>().Turn(locked);
+                door.Get<Bar>().Restore(barred ? "up" : "");
+                // Nobody breaks down a door that opens for them.
+                if (!street.Roster.TryGet(street.Player, out Actor? you)) return;
+                you.Take<HouseKey>();
+                if (verb is "lock" or "unlock") you.Give(new HouseKey());
+                stage.Player.Place(new(x, .05f, -1.35f), x < 5.6f ? 90 : -90);
             }
         }
 

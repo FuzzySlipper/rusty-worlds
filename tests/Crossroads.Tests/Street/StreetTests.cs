@@ -14,7 +14,7 @@ using RustyWorlds.Playing;
 namespace Crossroads.Tests.Street;
 
 /// <summary>What docs/things.md wants to see in Crossroads of things and their uses, in the street.</summary>
-public sealed class StreetTests
+public sealed partial class StreetTests
 {
     private const float Step = 1f / 60;
 
@@ -23,6 +23,7 @@ public sealed class StreetTests
     {
         ["lever"] = new(1.6f, 0, -4.7f), ["gate"] = new(0, 0, -5.1f), ["board"] = StreetMap.AtBoard, ["chest"] = StreetMap.AtChest, ["barrel"] = StreetMap.AtBarrel,
         ["well"] = StreetMap.AtWell, ["bed"] = StreetMap.AtBed, ["bag"] = new(-1.6f, 0, 4.4f), ["hatch"] = new(-9.6f, 0, 7.4f),
+        ["house-door"] = StreetMap.Rooms[1].Out, ["shop-door"] = StreetMap.Rooms[0].Out, ["inn-door"] = StreetMap.Rooms[2].Out, ["postern"] = new(3.5f, 0, -5.1f), ["shutter"] = StreetMap.AtCounter,
     };
 
     /// <summary>And where one sees it and is more than an arm's length off.</summary>
@@ -30,7 +31,10 @@ public sealed class StreetTests
     {
         ["lever"] = new(1.6f, 0, -3.2f), ["gate"] = new(0, 0, -3.6f), ["board"] = new(-2.1f, 0, -3.5f), ["chest"] = new(9.9f, 0, -1.2f), ["barrel"] = new(-2.3f, 0, 2.1f),
         ["well"] = new(2.2f, 0, 4.4f), ["bed"] = new(-6.3f, 0, 5.2f), ["bag"] = new(-1.6f, 0, 5.9f), ["hatch"] = new(-8.2f, 0, 7.4f),
+        ["house-door"] = new(3.2f, 0, -1.35f), ["shop-door"] = new(-3.3f, 0, .7f), ["inn-door"] = new(-3.3f, 0, 6.65f), ["postern"] = new(3.5f, 0, -3.6f), ["shutter"] = new(-3.4f, 0, -1.7f),
     };
+
+    private static readonly string[] Doors = ["house-door", "shop-door", "inn-door", "postern", "shutter"];
 
     /// <summary>The same thing by the key, by a controller's button, by a typed word and by one of the townspeople.</summary>
     [Theory]
@@ -93,6 +97,10 @@ public sealed class StreetTests
     [InlineData("someone under the gate")]
     [InlineData("everything open")]
     [InlineData("everything done")]
+    [InlineData("locked")]
+    [InlineData("barred")]
+    [InlineData("broken in")]
+    [InlineData("something heavy in every door")]
     [InlineData("from too far")]
     [InlineData("paused")]
     [InlineData("hands full")]
@@ -106,20 +114,45 @@ public sealed class StreetTests
             street.Things.Find("hatch");
             switch (state)
             {
-                case "gate up": street.Raise(true); break;
+                case "gate up":
+                    street.Raise(true);
+                    Wait(stage, 1.1f);
+                    break;
                 case "someone under the gate":
                     Assert.Null(Do(street, "lever", "pull"));
                     street.Roster.Walk(keeper, new(0, 0, StreetMap.WallZ), 0);
+                    Wait(stage, 1.1f);
+                    break;
+                case "locked":
+                    foreach (string door in (string[])["house-door", "shop-door"]) Part<KeyLock>(street, door).Turn(locked: true);
+                    street.Opening("shutter").Close();
+                    Wait(stage, 1.6f);
+                    break;
+                case "barred": Part<Bar>(street, "house-door").Restore("up"); break;
+                case "broken in":
+                    foreach (string door in (string[])["house-door", "shop-door"]) Assert.True(Part<Breaks>(street, door).Hit(1));
+                    Wait(stage, 1);
+                    break;
+                case "something heavy in every door":
+                    foreach (string door in Doors)
+                    {
+                        street.Opening(door).Open();
+                        Assert.True(street.Things.TryGet(door, out Usable its));
+                        Assert.True(street.Things.Add($"stone at the {door}", its.Placed.At, Cube(.3f), stone => stone.Give(new Loose(TooHeavy: true))));
+                    }
+                    Wait(stage, 1.6f);
                     break;
                 case "everything open":
                     foreach (string lid in (string[])["chest", "barrel", "hatch"]) Assert.Null(Do(street, lid, "open"));
+                    foreach (string door in Doors) street.Opening(door).Open();
+                    Wait(stage, 1.6f);
                     break;
                 case "everything done":
                     foreach ((string one, string verb) in ((string, string)[])[("chest", "open"), ("chest", "shut"), ("board", "read"), ("board", "read"), ("bag", "take")]) Assert.Null(Do(street, one, verb));
                     break;
             }
             // Taken, it is nowhere to be pointed at.
-            if (state == "everything done" && thing == "bag") continue;
+            if (state == "everything done" && thing == "bag" || state == "hands full" && Doors.Contains(thing)) continue;
             Stand(stage, thing, state == "from too far" ? Far[thing] : default);
             stage.Paused = state == "paused";
             if (state == "hands full")
@@ -146,6 +179,14 @@ public sealed class StreetTests
             {
                 // It says how far they are at the well, and turning to something else ends that.
                 Assert.StartsWith("Draw water: ", shown);
+                continue;
+            }
+            if (why is null && hands.Key.Showing == thing)
+            {
+                // Somebody would mind the first thing there is to do, so a tap only shows what there is.
+                Assert.Equal((thing, true, before), (thing, hands.Pointing.Offered[0].Minded, stage.Scene.Everything()));
+                hands.Key.Close();
+                done++;
                 continue;
             }
             if (why is null)
@@ -179,12 +220,14 @@ public sealed class StreetTests
         Assert.True(street.Gate.Shut);
 
         Assert.Null(Do(street, "lever", "pull"));
-        Assert.False(street.Gate.Shut);
+        Wait(stage, 1.1f);
+        Assert.Equal(Opened.Open, street.Gate.State);
         street.Roster.Walk(street.Of("keeper"), new(.4f, 0, StreetMap.WallZ), 0);
-        Assert.Equal("Somebody stands under the gate.", Do(street, "lever", "pull")?.Why);
-        Assert.False(street.Gate.Shut);
-        street.Roster.Walk(street.Of("keeper"), StreetMap.Counter, 0);
         Assert.Null(Do(street, "lever", "pull"));
+        Wait(stage, 2);
+        Assert.Equal((Opened.Shutting, true), (street.Gate.State, street.Gate.Waits));
+        street.Roster.Walk(street.Of("keeper"), StreetMap.Counter, 0);
+        Wait(stage, 1.1f);
         Assert.True(street.Gate.Shut);
     });
 
@@ -280,6 +323,7 @@ public sealed class StreetTests
         foreach (bool up in (bool[])[false, true, false])
         {
             if (street.Gate.Shut == up) Assert.Null(Do(street, "lever", "pull"));
+            Wait(stage, 1.1f);
             street.Grid.Update();
             street.Grid.PublishCells();
             Vector3 high = Vector3.UnitY * 1.2f;
@@ -345,7 +389,7 @@ public sealed class StreetTests
         street.Roster.Walk(street.Of("keeper"), new(3, 0, 5), 0);
         Assert.Null(street.Uses.Begin(street.Of("keeper"), "bell", "ring"));
         Assert.Equal("The keeper rings the bell.", street.Outcome);
-        Assert.StartsWith("You ring the bell.", stage.Scene.Notice);
+        Assert.Contains("You ring the bell.", stage.Scene.Notice);
         Assert.Equal(4, bell.Rang);
     });
 
@@ -484,8 +528,9 @@ public sealed class StreetTests
         Stand(stage, "bag");
         Assert.Null(stage.Ask(new("take", "bag")));
         street.Things.Find("hatch");
+        Wait(stage, 1.1f);
         string kept = Things(street);
-        Assert.Equal(["bag", "board", "chest", "hatch", "lever"], street.Save().Things.Select(one => one.Id).Order());
+        Assert.Equal(["bag", "board", "chest", "gate", "hatch", "lever"], street.Save().Things.Select(one => one.Id).Order());
 
         stage.Reload();
         Crossroads.Street.Street again = Still(stage);
@@ -499,6 +544,7 @@ public sealed class StreetTests
         Assert.StartsWith("The board says: \"Whoever left a bag", again.Outcome);
         // The lever goes on from where it stood.
         Assert.Null(Do(again, "lever", "pull"));
+        Wait(stage, 1.1f);
         Assert.True(again.Gate.Shut);
 
         static string Things(Crossroads.Street.Street street) => string.Join('\n', street.Things.Read().Select(one => $"{one.Id} {one.Found} {one.Gone} {string.Join(',', one.Parts.OrderBy(part => part.Key))}"));
@@ -549,7 +595,7 @@ public sealed class StreetTests
     private static Vector3 Middle(Crossroads.Street.Street street, string thing)
     {
         Assert.True(street.Things.TryGet(thing, out Usable usable), $"There is no {thing}.");
-        return usable.Placed.At;
+        return usable.Placed.Bounds.Middle;
     }
 
     /// <summary>Puts the player beside a thing, looking at it.</summary>
@@ -581,7 +627,14 @@ public sealed class StreetTests
         return down ?? up;
     }
 
-    private static bool IsOpen(Crossroads.Street.Street street, string thing) => street.Things.TryGet(thing, out Actor? its) && its.Get<Lid>().Open;
+    private static bool IsOpen(Crossroads.Street.Street street, string thing) => street.Things.TryGet(thing, out Actor? its) && !its.Get<Openable>().Shut;
+
+    private static T Part<T>(Crossroads.Street.Street street, string thing) where T : class => street.Things.TryGet(thing, out Actor? its) ? its.Get<T>() : throw new InvalidOperationException($"There is no {thing}.");
+
+    private static void Wait(Stage stage, float seconds)
+    {
+        for (float gone = 0; gone < seconds; gone += Step) stage.Step(default, Step);
+    }
 
     private static ProductInputEvent Pad(ControllerButton button, InputEdge edge) => new() { Kind = InputEventKind.ControllerButton, ControllerButton = button, Edge = edge };
     private static ProductInputEvent Key(KeyboardControl key, InputEdge edge) => new() { Kind = InputEventKind.Key, Keyboard = key, Edge = edge };

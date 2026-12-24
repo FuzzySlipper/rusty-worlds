@@ -20,7 +20,8 @@ internal sealed class StreetScene : IScene
 
     private readonly BoxWorld world;
     private readonly RosterThings everyone;
-    private readonly CharacterObstacle[] leaf = new CharacterObstacle[1];
+    private CharacterObstacle[] shut = [];
+    private ulong? shutAt;
     private Vector3 looking = -Vector3.UnitZ;
 
     internal StreetScene(IEngineContext engine, StreetSave? saved = null)
@@ -40,17 +41,17 @@ internal sealed class StreetScene : IScene
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }
     public (Uses, ActorId)? Usable => (Street.Uses, Street.Player);
-    public string Notice => $"{(Street.HasBread(Street.Player) ? "You carry a loaf of bread. " : "")}{Street.ForThePlayer}\nE uses what you point at. Hold it to see everything you can do.";
+    public string Notice => $"{StreetWords.Time(Street.Hours.Hour)}. {(Street.HasBread(Street.Player) ? "You carry a loaf of bread. " : "")}{Street.ForThePlayer}\nE uses what you point at. Hold it to see everything you can do.";
 
-    /// <summary>What the player's body meets beside the walls: the gate while it is down.</summary>
+    /// <summary>What the player's body meets beside the walls: every door that is shut.</summary>
     public ReadOnlyMemory<CharacterObstacle> Obstacles
     {
         get
         {
-            if (!Street.Gate.Shut) return default;
-            Door gate = Street.Gate.All[0];
-            leaf[0] = new CharacterObstacle(gate.Key, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One), gate.Min, gate.Max, true, Vector3.Zero, Vector3.Zero);
-            return leaf;
+            if (shutAt == Street.Closed.Revision) return shut;
+            shutAt = Street.Closed.Revision;
+            return shut = [.. Street.Closed.All.Where(door => door.Shut)
+                .Select(door => new CharacterObstacle(door.Key, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One), door.Min, door.Max, true, Vector3.Zero, Vector3.Zero))];
         }
     }
 
@@ -74,6 +75,8 @@ internal sealed class StreetScene : IScene
     {
         bool bread = Street.HasBread(Street.Player);
         facts.Add(new Fact("bread", bread, bread ? "you carry a loaf of bread" : "you carry nothing"));
+        if (Street.Roster.TryGet(Street.Player, out Actor? you) && you.Has<HouseKey>()) facts.Add(new Fact("has-key", true, "you have the key to the house"));
+        facts.Add(new Fact("hour", (int)Street.Hours.Hour, $"it is {StreetWords.Time(Street.Hours.Hour)}"));
     }
 
     public void HappenedSince(long number, List<Happening> happenings) => Street.HappenedSince(number, happenings);
@@ -83,13 +86,22 @@ internal sealed class StreetScene : IScene
     public void Publish()
     {
         ulong id = 1;
-        Draw(StreetMap.Gate, Street.Gate.Shut ? default : StreetMap.Raised);
+        Draw(StreetMap.Gate, StreetMap.Raised * Street.Gate.Far);
+        Door("postern", StreetMap.Postern);
+        Door("inn-door", StreetMap.InnDoor);
+        Door("shop-door", StreetMap.ShopDoor);
+        Door("house-door", StreetMap.HouseDoor);
+        if (Street.Things.TryGet("house-door", out Actor? barred) && barred.Get<Bar>().Up) Draw(new Box(StreetMap.HouseDoor.Box.Centre + new Vector3(.12f, 0, 0), new(.1f, .14f, 1.5f), StreetMap.Iron));
+        // The shutter rolls up to its top.
+        float down = MathF.Max(.15f, 1 - Street.Opening("shutter").Far);
+        Draw(new Box(StreetMap.Shutter.Centre + Vector3.UnitY * (StreetMap.Shutter.Size.Y * (1 - down) / 2), StreetMap.Shutter.Size with { Y = StreetMap.Shutter.Size.Y * down }, StreetMap.Timber));
         Draw(StreetMap.Board);
-        Draw(StreetMap.Lever, Street.Gate.Shut ? default : new(0, -.35f, 0));
-        if (Street.Things.TryGet("bag", out Usable _)) Draw(StreetMap.Bag);
+        Draw(StreetMap.Lever, Street.Things.TryGet("lever", out Actor? lever) && lever.Get<Switch>().On ? new(0, -.35f, 0) : default);
+        if (Street.Things.TryGet("key", out Usable _)) Draw(StreetMap.Key);
+        if (Street.Things.TryGet("bag", out Usable bag)) Draw(StreetMap.Bag with { Centre = bag.Placed.At });
         Lid("chest", StreetMap.Chest);
         Lid("barrel", StreetMap.Barrel);
-        if (Street.Things.TryGet("hatch", out Usable hatch)) Draw(StreetMap.Hatch with { Color = hatch.Actor.Get<Lid>().Open ? StreetMap.Dark : StreetMap.Timber });
+        if (Street.Things.TryGet("hatch", out Usable hatch)) Draw(StreetMap.Hatch with { Color = !hatch.Actor.Get<Openable>().Shut ? StreetMap.Dark : StreetMap.Timber });
         foreach (ActorId who in Street.Roster.Here)
         {
             if (who == Street.Player) continue;
@@ -103,10 +115,16 @@ internal sealed class StreetScene : IScene
 
         void Draw(Box box, Vector3 off = default) => world.Draw(id++, box with { Centre = box.Centre + off });
 
+        void Door(string thing, Leaf leaf)
+        {
+            (Box box, float yaw) = leaf.At(Street.Opening(thing).Far);
+            world.Draw(id++, box, yaw);
+        }
+
         // Open, a lid stands up at the back, and it is dark inside.
         void Lid(string thing, Box box)
         {
-            bool open = Street.Things.TryGet(thing, out Actor? its) && its.Get<Lid>().Open;
+            bool open = Street.Things.TryGet(thing, out Actor? its) && !its.Get<Openable>().Shut;
             float top = box.Centre.Y + box.Size.Y / 2;
             if (open) Draw(new Box(box.Centre with { Y = top + .01f }, new(box.Size.X - .1f, .02f, box.Size.Z - .1f), StreetMap.Dark));
             Draw(open ? new Box(new(box.Centre.X, top + box.Size.Z / 2, box.Centre.Z - box.Size.Z / 2), new(box.Size.X, box.Size.Z, .05f), StreetMap.Timber)
@@ -116,6 +134,7 @@ internal sealed class StreetScene : IScene
 
     public JsonObject Observe() => new()
     {
+        ["hour"] = Math.Round(Street.Hours.Hour, 2),
         ["gate"] = Street.Gate.Shut ? "down" : "up",
         ["things"] = JsonSerializer.SerializeToNode(Street.Things.Read()),
         ["people"] = new JsonArray([.. Street.Now().Select(one => (JsonNode)one)]),

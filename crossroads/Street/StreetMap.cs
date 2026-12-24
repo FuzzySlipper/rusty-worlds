@@ -1,22 +1,47 @@
 using System.Numerics;
 using Crossroads.Scenes;
 using Rusty.Engine;
+using RustyWorlds.Handling;
 
 namespace Crossroads.Street;
 
+/// <summary>A door as it fills its doorway, and how it swings.</summary>
+/// <param name="Box">Where it is when it is shut.</param>
+/// <param name="Hinge">What it turns about.</param>
+/// <param name="Right">Which way it opens as seen from above: as a clock's hand goes, or the other way.</param>
+internal readonly record struct Leaf(Box Box, Vector3 Hinge, bool Right)
+{
+    internal Shape WhenOpen => Box.Shape().Swung(Hinge - Box.Centre, Right);
+
+    /// <summary>Where it is drawn when it is open so far, from 0 to 1, and how far it is turned then.</summary>
+    internal (Box Box, float Yaw) At(float far)
+    {
+        float yaw = far * MathF.PI / 2 * (Right ? 1 : -1);
+        (float sin, float cos) = MathF.SinCos(yaw);
+        Vector3 off = Box.Centre - Hinge;
+        return (Box with { Centre = Hinge + new Vector3(off.X * cos - off.Z * sin, off.Y, off.X * sin + off.Z * cos) }, yaw);
+    }
+}
+
+/// <summary>A house that somebody can be in, the door they go in at, and where they stand on either side of it.</summary>
+internal readonly record struct Room(string Door, Vector3 Min, Vector3 Max, Vector3 Out, Vector3 In)
+{
+    internal bool Has(Vector3 at) => at.X > Min.X && at.X < Max.X && at.Z > Min.Z && at.Z < Max.Z;
+}
+
 /// <summary>
-/// A street inside a town's wall. To the west are a shop, open to the street, and an inn; to the east is a house. The gate in
-/// the wall to the north (-Z) leads out to a field with a fox in it.
+/// A street inside a town's wall. To the west are a shop, with a counter to the street, and an inn; to the east is a house. The
+/// gate in the wall to the north (-Z) leads out to a field with a fox in it, and so does a small door beside it.
 /// </summary>
 internal static class StreetMap
 {
     internal const string Street = "street";
     internal const float West = -12, East = 12, North = -14, South = 11, WallZ = -6, High = 2.6f, GateHigh = 2.2f;
 
-    internal static readonly Vector3 PlayerStart = new(0, 0, 8), Counter = new(-7.2f, 0, -1.5f), Den = new(4, 0, -11.5f);
+    internal static readonly Vector3 PlayerStart = new(0, 0, 8), Counter = new(-7, 0, -1.5f), Den = new(4, 0, -11.5f);
 
     /// <summary>Where one stands to use a thing. Townspeople go there, and no such place is in the way of anybody else for long.</summary>
-    internal static readonly Vector3 AtBarrel = new(-4.1f, 0, 2.6f), AtWell = new(2.2f, 0, 2.7f), AtBoard = new(-2.1f, 0, -4.7f), AtCounter = new(-5.2f, 0, -1.5f), AtChest = new(9.9f, 0, -2.8f), AtBed = new(-8.2f, 0, 5.9f);
+    internal static readonly Vector3 AtBarrel = new(-4.1f, 0, 2.6f), AtWell = new(2.2f, 0, 2.7f), AtBoard = new(-2.1f, 0, -4.7f), AtCounter = new(-5.1f, 0, -1.5f), AtChest = new(9.9f, 0, -2.8f), AtBed = new(-8.2f, 0, 5.9f);
 
     private static readonly Color Cobbles = new(.40f, .38f, .35f, 1), Field = new(.27f, .34f, .20f, 1), Stone = new(.52f, .51f, .48f, 1), Plaster = new(.62f, .56f, .45f, 1), Brick = new(.50f, .33f, .27f, 1);
     internal static readonly Color Timber = new(.42f, .30f, .19f, 1), Iron = new(.22f, .23f, .26f, 1), Paper = new(.80f, .76f, .62f, 1), Sack = new(.55f, .46f, .28f, 1), Linen = new(.72f, .70f, .66f, 1), Dark = new(.08f, .07f, .07f, 1);
@@ -27,7 +52,8 @@ internal static class StreetMap
 
     // And what isn't.
     internal static readonly Box Board = Solid(new(-2.6f, 1, -5.7f), new(-1.6f, 1.8f, -5.64f), Paper), Lever = Solid(new(1.5f, 1, -5.7f), new(1.7f, 1.5f, -5.5f), Iron),
-        Bag = Solid(new(-1.8f, 0, 3.3f), new(-1.4f, .35f, 3.7f), Sack), Hatch = Solid(new(-10.7f, .2f, 7), new(-10.64f, .9f, 7.8f), Timber);
+        Bag = Solid(new(-1.8f, 0, 3.3f), new(-1.4f, .35f, 3.7f), Sack), Hatch = Solid(new(-10.7f, .2f, 7), new(-10.64f, .9f, 7.8f), Timber),
+        Key = Solid(new(2.35f, .8f, 1.75f), new(2.6f, .86f, 1.85f), Iron);
 
     /// <summary>The gate as it fills its opening when it is down.</summary>
     internal static readonly Box Gate = Solid(new(-1, 0, WallZ - .06f), new(1, GateHigh, WallZ + .06f), Iron);
@@ -35,33 +61,60 @@ internal static class StreetMap
     /// <summary>How far up it goes.</summary>
     internal static readonly Vector3 Raised = new(0, GateHigh - .3f, 0);
 
+    /// <summary>The shutter over the shop's counter when it is down, and what is left of it to be seen when it is rolled up.</summary>
+    internal static readonly Box Shutter = Solid(new(-5.7f, 1, -3.4f), new(-5.6f, GateHigh, 0), Timber), RolledUp = Solid(new(-5.75f, GateHigh - .2f, -3.4f), new(-5.55f, GateHigh, 0), Timber);
+
+    /// <summary>The rolled up shutter, about where it hangs when it is down.</summary>
+    internal static Shape RolledUpShape => RolledUp.Shape().Moved(RolledUp.Centre - Shutter.Centre);
+
+    // The house's doors open into it, and the small door in the wall opens outward.
+    internal static readonly Leaf HouseDoor = new(Solid(new(5.6f, 0, -2), new(5.7f, GateHigh, -.7f), Timber), new(5.65f, 0, -.7f), Right: true),
+        ShopDoor = new(Solid(new(-5.7f, 0, .2f), new(-5.6f, GateHigh, 1.2f), Timber), new(-5.65f, 0, 1.2f), Right: false),
+        InnDoor = new(Solid(new(-5.7f, 0, 6), new(-5.6f, GateHigh, 7.3f), Timber), new(-5.65f, 0, 7.3f), Right: false),
+        Postern = new(Solid(new(3, 0, WallZ - .05f), new(4, GateHigh, WallZ + .05f), Iron), new(4, 0, WallZ), Right: true);
+
+    /// <summary>The houses with a door, for whoever goes in and out of them.</summary>
+    internal static readonly Room[] Rooms =
+    [
+        new("shop-door", new(-11, 0, -4.5f), new(-5.65f, High, 1.5f), Out: new(-4.9f, 0, .7f), In: new(-6.5f, 0, .7f)),
+        new("house-door", new(5.65f, 0, -4.5f), new(11, High, 1.5f), Out: new(4.8f, 0, -1.35f), In: new(6.5f, 0, -1.35f)),
+        new("inn-door", new(-11, 0, 4), new(-5.65f, High, 9.5f), Out: new(-4.8f, 0, 6.65f), In: new(-6.5f, 0, 6.65f)),
+    ];
+
     internal static readonly Box[] Boxes =
     [
         Solid(new(West - 1, -.5f, WallZ), new(East + 1, 0, South + 1), Cobbles),
         Solid(new(West - 1, -.5f, North - 1), new(East + 1, 0, WallZ), Field),
-        // The edges of the scene, and the town's wall with the opening for its gate.
+        // The edges of the scene, and the town's wall with the openings for its gate and its small door.
         Solid(new(West - .5f, 0, North), new(West, High, South), Stone),
         Solid(new(East, 0, North), new(East + .5f, High, South), Stone),
         Solid(new(West, 0, North - .5f), new(East, High, North), Stone),
         Solid(new(West, 0, South), new(East, High, South + .5f), Stone),
         Solid(new(West, 0, WallZ - .3f), new(-1, High, WallZ + .3f), Stone),
-        Solid(new(1, 0, WallZ - .3f), new(East, High, WallZ + .3f), Stone),
+        Solid(new(1, 0, WallZ - .3f), new(3, High, WallZ + .3f), Stone),
+        Solid(new(4, 0, WallZ - .3f), new(East, High, WallZ + .3f), Stone),
+        Solid(new(3, GateHigh, WallZ - .3f), new(4, High, WallZ + .3f), Stone),
         Solid(new(-1, GateHigh, WallZ - .3f), new(1, High, WallZ + .3f), Stone),
-        // The shop, open to the street, with its counter.
-        .. Room(-11, -5.5f, -4.5f, 1.5f, Plaster),
-        Solid(new(-6.3f, 0, -3.4f), new(-5.8f, 1, .2f), Timber),
+        // The shop, with its counter to the street and a doorway beside it.
+        .. Walls(-11, -5.5f, -4.5f, 1.5f, Plaster),
+        Solid(new(-6.3f, 0, -3.4f), new(-5.5f, 1, 0), Timber),
+        Solid(new(-5.8f, 0, -4.5f), new(-5.5f, High, -3.4f), Plaster),
+        Solid(new(-5.8f, 0, 0), new(-5.5f, High, .2f), Plaster),
+        Solid(new(-5.8f, GateHigh, -3.4f), new(-5.5f, High, 1.2f), Plaster),
         // The house, with a doorway to the street, and the inn with another.
-        .. Room(5.5f, 11, -4.5f, 1.5f, Brick),
+        .. Walls(5.5f, 11, -4.5f, 1.5f, Brick),
         Solid(new(5.5f, 0, -4.5f), new(5.8f, High, -2), Brick),
         Solid(new(5.5f, 0, -.7f), new(5.8f, High, 1.5f), Brick),
-        .. Room(-11, -5.5f, 4, 9.5f, Plaster),
+        Solid(new(5.5f, GateHigh, -2), new(5.8f, High, -.7f), Brick),
+        .. Walls(-11, -5.5f, 4, 9.5f, Plaster),
         Solid(new(-5.8f, 0, 4), new(-5.5f, High, 6), Plaster),
         Solid(new(-5.8f, 0, 7.3f), new(-5.5f, High, 9.5f), Plaster),
+        Solid(new(-5.8f, GateHigh, 6), new(-5.5f, High, 7.3f), Plaster),
         Chest, Barrel, Well, Bed,
     ];
 
     /// <summary>The three walls of a house that have no opening: its back, and those either side.</summary>
-    private static Box[] Room(float west, float east, float north, float south, Color color) =>
+    private static Box[] Walls(float west, float east, float north, float south, Color color) =>
     [
         Solid(new(west, 0, north), new(east, High, north + .3f), color),
         Solid(new(west, 0, south - .3f), new(east, High, south), color),

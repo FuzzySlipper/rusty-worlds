@@ -10,15 +10,20 @@ using RustyWorlds.Walking;
 
 namespace Crossroads.Street;
 
-/// <summary>What the street keeps of someone: whether they carry the bread, and whether they have eaten.</summary>
-internal sealed record Kept(bool Bread = false, bool Fed = false);
+/// <summary>What the street keeps of someone: whether they carry the bread, whether they have eaten, and what they know of locks.</summary>
+/// <param name="Bread">Whether they carry the bread.</param>
+/// <param name="Fed">Whether they have eaten.</param>
+/// <param name="Learned">How many locks they have picked.</param>
+/// <param name="Key">Whether they carry the neighbour's spare key.</param>
+internal sealed record Kept(bool Bread = false, bool Fed = false, int Learned = 0, bool Key = false);
 
 /// <summary>Everything a save has of the street, as plain values: only what isn't as it was to begin with.</summary>
 internal sealed record StreetSave(LedgerState<Kept, string> People, IReadOnlyList<ThingState> Things, double Played, long Happened, IReadOnlyList<Happening> Happenings);
 
 /// <summary>
-/// A small game made of things to use: a gate that a lever moves, a chest, a barrel, a well, a bed, a board, a bag, and
-/// something hidden. The player, a shopkeeper, a neighbour and a fox all use them the same way.
+/// A small game made of things to use: a gate that a lever moves, houses with doors, a shop that opens and shuts, a chest, a
+/// barrel, a well, a bed, a board, a bag, and something hidden. The player, a shopkeeper, a neighbour and a fox all use them
+/// the same way.
 /// </summary>
 internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRules, IUseRules
 {
@@ -28,8 +33,12 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     internal static readonly BodySize Lying = new(.3f, .3f);
     private static readonly ActorOrigin PlayerOrigin = ActorOrigin.Named("player");
     private static readonly Verb Pull = new("pull", "Pulls it."), Draw = new("draw", "Draws a bucket of water, and drinks.") { Takes = Verb.AtIt },
-        Take = new("take", "Takes it along."), Talk = new("talk", "Talks to them."), Kick = new("kick", "Kicks it.");
+        Take = new("take", "Takes it along."), Talk = new("talk", "Talks to them."), Kick = new("kick", "Kicks it."),
+        Opens = new("open", "Opens it."), Shuts = new("shut", "Shuts it."), Knock = new("knock", "Knocks at it."), Break = new("break", "Goes at it until it gives way.") { Takes = Verb.AtIt };
+    private static readonly Use ToOpen = new(Opens, "Open"), ToShut = new(Shuts, "Shut");
 
+    private readonly ClosedWays closed = new();
+    private readonly Locks locks;
     private readonly WalkGrid grid;
     private readonly Wayfinder ways;
     private readonly Nearby about = new();
@@ -41,8 +50,7 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
 
     internal Street(IEngineContext engine, SpatialSession session, StreetSave? saved = null)
     {
-        Gate = new Gate(StreetMap.Gate.Centre - StreetMap.Gate.Size / 2, StreetMap.Gate.Centre + StreetMap.Gate.Size / 2);
-        ShutDoors shut = new(Gate);
+        ShutDoors shut = new(closed);
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
         grid = new WalkGrid(engine.Spatial, session, engine.Spatial.DefaultCollisionNavigationConfig() with
         {
@@ -66,7 +74,11 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
         }
         Roster = new Roster(Store, Ledger, this, played);
         Minds = new Minds(Ledger, Roster, this);
-        Uses = new Uses(Ledger, Roster, Ground.Barriers, this, Things, new People(Roster, Lying, NameOf));
+        People people = new(Roster, Lying, NameOf);
+        Uses = new Uses(Ledger, Roster, Ground.Barriers, this, Things, people);
+        Doorways = new Doorways(closed, Things, people, Ground.Barriers, StreetMap.Street);
+        Hours = new StreetLocks(Of("keeper"), Of("neighbour"), () => StreetLocks.Begins + played / StreetLocks.SecondsAnHour);
+        locks = new Locks(Things, () => StreetLocks.Begins + played / StreetLocks.SecondsAnHour, Hours) { Turns = (new(new("lock", "Locks it."), "Lock"), new(new("unlock", "Unlocks it."), "Unlock")) };
 
         Player = Ledger.Know(PlayerOrigin);
         Roster.Send(Player, Whereabouts.At(Ledger.WhereaboutsOf(Player)?.Spot ?? new Spot(StreetMap.Street, StreetMap.PlayerStart)));
@@ -80,36 +92,71 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     /// <summary>Puts everything there is to use in its place, made of its parts. What the save has of it is so again.</summary>
     private void Furnish()
     {
-        Put("gate", StreetMap.Gate, thing => thing.Give(Gate).Give(new Called(Kind: ThingKind.Place)));
-        Put("lever", StreetMap.Lever, thing => thing.Give(new Switch(new(Pull, "Raise the gate") { Carries = 16 }, new(Pull, "Lower the gate") { Carries = 16 }, Raise)
+        Way("gate", StreetMap.Gate, new Openable(Doorways, new(Opens, "Shut fast"), new Use(Shuts, "Up"))
         {
-            Holds = up => up && SomebodyIsUnderTheGate ? "Somebody stands under the gate." : null,
-        }));
+            Takes = 1, NoHand = "Only the lever inside the wall moves it.", WhenOpen = StreetMap.Gate.Shape().Moved(StreetMap.Raised),
+        });
+        Put("lever", StreetMap.Lever, thing => thing.Give(new Switch(new(Pull, "Raise the gate") { Carries = 16 }, new(Pull, "Lower the gate") { Carries = 16 }, Raise)));
+        Way("postern", StreetMap.Postern.Box, new Openable(Doorways, ToOpen with { Carries = 6 }) { Takes = .8f, WhenOpen = StreetMap.Postern.WhenOpen },
+            door => door.Give(new OpensFrom(Vector3.UnitZ, "It doesn't open from out here.")));
+        Way("inn-door", StreetMap.InnDoor.Box, Door(StreetMap.InnDoor));
+        Way(StreetLocks.House, StreetMap.HouseDoor.Box, Door(StreetMap.HouseDoor), door => Locked(door, StreetLocks.House)
+            .Give(new Bar(Vector3.UnitX, new(new("bar", "Puts the bar across it."), "Bar it"), new(new("unbar", "Takes the bar off."), "Take the bar off"), "It is barred.")));
+        Way(StreetLocks.Shop, StreetMap.ShopDoor.Box, Door(StreetMap.ShopDoor), door => Locked(door, StreetLocks.Shop));
+        // The shutter is as good as a door of the shop, and has the same lock.
+        Way("shutter", StreetMap.Shutter, new Openable(Doorways, ToOpen with { Carries = 10 }, ToShut with { Carries = 10 }) { Takes = 1.5f, Begins = true, WhenOpen = StreetMap.RolledUpShape },
+            shutter => shutter.Give(locks.Of(StreetLocks.Shop)));
         Put("board", StreetMap.Board, thing => thing.Give(new NoticeBoard(Say, "\"Keep the gate down. There is a fox about.\"", "\"Whoever left a bag in the street, please come for it.\"")), Vector3.UnitZ);
-        Put("chest", StreetMap.Chest, thing => thing.Give(new Lid()).Give(new Writing("Painted on the lid is \"Mine. Hands off.\"", Player)));
-        Put("barrel", StreetMap.Barrel, thing => thing.Give(new Lid()).Give(new OneUse(new(Kick, "Kick it") { Minded = true, Carries = 14 }, _ => null)));
+        Put("chest", StreetMap.Chest, thing => thing.Give(Lid()).Give(new Writing("Painted on the lid is \"Mine. Hands off.\"", Player)));
+        Put("barrel", StreetMap.Barrel, thing => thing.Give(Lid()).Give(new OneUse(new(Kick, "Kick it") { Minded = true, Carries = 14 }, _ => null)));
         Put("well", StreetMap.Well, thing => thing.Give(new OneUse(new(Draw, "Draw water") { Takes = 2, Carries = 10 }, _ => null)));
         Put("bed", StreetMap.Bed, thing => thing.Give(new Bed(() => Things.TryGet("hatch", out Actor? hatch) && hatch.Has<Hidden>(), by =>
         {
             Things.Find("hatch");
             Say(by, "Behind the bed there is a hatch in the wall.");
         })));
-        Put("hatch", StreetMap.Hatch, thing => thing.Give(new Lid()).Give(new Hidden()), Vector3.UnitX);
-        Put("bag", StreetMap.Bag, thing => thing.Give(new Food()).Give(new OneUse(new(Take, "Take the bag"), asking =>
+        Put("hatch", StreetMap.Hatch, thing => thing.Give(Lid()).Give(new Hidden()), Vector3.UnitX);
+        Put("bag", StreetMap.Bag, thing => thing.Give(new Food()).Give(new Loose()).Give(new OneUse(new(Take, "Take the bag"), asking =>
         {
             Things.Remove("bag");
             asking.By.Give(new Bread());
             return null;
         })));
 
+        Put("key", StreetMap.Key, thing => thing.Give(new Loose()).Give(new OneUse(new(Take, "Take the key"), asking =>
+        {
+            Things.Remove("key");
+            asking.By.Give(new HouseKey());
+            return null;
+        })));
+
         void Put(string id, Box box, Action<Actor> make, Vector3 facing = default) => Things.Add(id, box.Centre, box.Shape(facing), make);
+        void Way(string id, Box box, Openable opens, Action<Actor>? make = null) => Put(id, box, thing =>
+        {
+            thing.Give(opens).Give(new ClosesWay(Doorways)).Give(new Called(Kind: ThingKind.Place));
+            make?.Invoke(thing);
+        });
+        Openable Lid() => new(Doorways, ToOpen, ToShut);
+        Openable Door(Leaf leaf) => new(Doorways, ToOpen with { Carries = 6 }, ToShut with { Carries = 6 }) { Takes = .8f, WhenOpen = leaf.WhenOpen };
+        // Its lock, a knock for whoever is inside, and three good blows.
+        Actor Locked(Actor door, string its) => door.Give(locks.Of(its))
+            .Give(new OneUse(new(Knock, "Knock") { Carries = 18 }, by => Said(by, Answer(its))) { When = () => door.Get<Openable>().Shut })
+            .Give(new Breaks(Things, new(Break, "Break it down") { Takes = 1, Carries = 30, Minded = true }, _ => .34f));
     }
 
-    /// <summary>Moves the gate. Up, it hangs over its opening, and that is where it is pointed at.</summary>
+    /// <summary>What comes back from behind a door that somebody knocks at.</summary>
+    private string Answer(string door)
+    {
+        string who = door == StreetLocks.Shop ? "keeper" : "neighbour";
+        bool home = StreetMap.Rooms.First(room => room.Door == door).Has(Roster.StandingOf(Of(who)).Feet);
+        return !home ? "Nobody answers." : (door == StreetLocks.Shop ? Hours.ShopHours : Hours.HouseHours) ? $"The {who} calls: \"Come in!\"" : $"The {who} calls: \"Come back in the morning!\"";
+    }
+
+    /// <summary>Moves the gate, which comes down on nobody.</summary>
     internal void Raise(bool up)
     {
-        Gate.Shut = !up;
-        Things.Move("gate", StreetMap.Gate.Centre + (up ? StreetMap.Raised : default));
+        if (up) Gate.Open();
+        else Gate.Close();
     }
 
     internal EntityStore Store { get; } = new();
@@ -118,7 +165,10 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     internal Minds Minds { get; }
     internal Things Things { get; }
     internal Uses Uses { get; }
-    internal Gate Gate { get; }
+    internal Doorways Doorways { get; }
+    internal StreetLocks Hours { get; }
+    internal Openable Gate => Opening("gate");
+    internal IDoors Closed => closed;
     internal WalkGround Ground { get; }
     internal WalkGrid Grid => grid;
     internal ActorId Player { get; }
@@ -132,6 +182,9 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     /// <summary>What came last of anything somebody did, and what came last to the player, by their own doing or in words.</summary>
     internal string Outcome => happenings.Last is [.., Happening last] ? StreetWords.Say(last) : "";
     internal string ForThePlayer => happenings.Last.LastOrDefault(one => one.What == "said" || one.By == NameOf(Player)) is Happening last ? StreetWords.Say(last) : "";
+
+    /// <summary>One of the things here that open and shut.</summary>
+    internal Openable Opening(string thing) => Things.TryGet(thing, out Actor? its) ? its.Get<Openable>() : throw new InvalidOperationException($"There is no {thing}.");
 
     internal ActorId Of(string who) => Ledger.Know(who == "player" ? PlayerOrigin : ActorOrigin.Seeded(StreetMap.Street, who));
     internal string NameOf(ActorId who) => Ledger.OriginOf(who).Name;
@@ -154,9 +207,10 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     {
         step++;
         played += seconds;
-        grid.Update();
         Roster.Walk(Player, playerFeet, playerYaw);
         Roster.Step(played);
+        Doorways.Step(seconds);
+        grid.Update();
         Minds.Step(seconds);
         Uses.Step(seconds);
     }
@@ -168,14 +222,24 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
         actor.Add(new Being(origin.Name, Hands: origin.Name != "fox"));
         actor.Add(new Body(origin.Name == "fox" ? Small : Person));
         if (kept?.Bread == true) actor.Give(new Bread());
+        if (kept?.Key == true) actor.Give(new HouseKey());
+        if (origin == PlayerOrigin) actor.Give(new Lockpicks(kept?.Learned ?? 0));
         switch (origin.Name)
         {
             case "keeper":
-                actor.Add<IMind>(new Rounds(new Errand("barrel", "open", StreetMap.AtBarrel, 2), new("barrel", "shut", StreetMap.AtBarrel, 1), new("bed", "lie", StreetMap.AtBed, 1), new("board", "read", StreetMap.AtBoard, 20)));
+                // They open the shop in the morning, and at night they lock it and go to the inn to sleep.
+                Room shop = StreetMap.Rooms[0];
+                actor.Add<IMind>(new Rounds(new Comings(Things), () => Hours.ShopHours ? 0 : 1,
+                    new Duty([new(shop.Out, 0, "shop-door", "unlock") { Unless = () => !locks.Of(StreetLocks.Shop).Locked }, new(StreetMap.Counter, 20, "shutter", "open") { Unless = () => !Opening("shutter").Shut }],
+                        [new(StreetMap.AtBarrel, 2, "barrel", "open"), new(StreetMap.AtBarrel, 1, "barrel", "shut"), new(StreetMap.AtBoard, 1, "board", "read"), new(StreetMap.Counter, 30)]),
+                    new Duty([new(StreetMap.Counter, 1, "shutter", "shut") { Unless = () => Opening("shutter").Shut }, new(shop.Out, 0, "shop-door", "lock") { Unless = () => locks.Of(StreetLocks.Shop).Locked }, new(StreetMap.AtBed, 0, "bed", "lie")], [])));
                 actor.Give(new OneUse(new(Talk, "Talk to the keeper"), by => Said(by, HasBread(by.Who) ? "\"That's my bread, but keep it. The fox gets it otherwise.\"" : "\"I left my bag in the street. Mind the fox, if you raise the gate.\"")));
                 break;
             case "neighbour":
-                actor.Add<IMind>(new Rounds(new Errand("well", "draw", StreetMap.AtWell, 2), new("keeper", "talk", StreetMap.AtCounter, 3), new("chest", "open", StreetMap.AtChest, 3), new("chest", "shut", StreetMap.AtChest, 2)));
+                // At night they are at home behind a barred door.
+                actor.Add<IMind>(new Rounds(new Comings(Things), () => Hours.HouseHours ? 0 : 1,
+                    new Duty([], [new(StreetMap.AtWell, 2, "well", "draw"), new(StreetMap.AtCounter, 3, "keeper", "talk"), new(StreetMap.AtChest, 3, "chest", "open"), new(StreetMap.AtChest, 2, "chest", "shut")]),
+                    new Duty([new(StreetMap.Rooms[1].In, 1, StreetLocks.House, "bar"), new(StreetMap.AtChest, 0)], [])));
                 actor.Give(new OneUse(new(Talk, "Talk to the neighbour"), by => Said(by, "\"Somebody at the inn hid something behind the bed.\"")));
                 break;
             case "fox":
@@ -187,13 +251,13 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
 
     public Kept? Read(ActorId who, Actor actor, ActorOrigin origin)
     {
-        Kept now = new(actor.Has<Bread>(), actor.TryGet(out Hunger? hunger) && hunger.Fed);
+        Kept now = new(actor.Has<Bread>(), actor.TryGet(out Hunger? hunger) && hunger.Fed, actor.TryGet(out Lockpicks? picks) ? picks.Learned : 0, actor.Has<HouseKey>());
         return now == new Kept() ? null : now;
     }
 
-    /// <summary>What the fox is after: the bag, or else the bread that the player carries, once the gate is up. Nothing when it has eaten.</summary>
+    /// <summary>What the fox is after: the bag, or else the bread that the player carries, once there is a way through the wall. Nothing when it has eaten.</summary>
     private (Vector3, string?)? FoodInReach() =>
-        Gate.Shut || Roster.TryGet(Of("fox"), out Actor? fox) && fox.Get<Hunger>().Fed ? null
+        Gate.Shut && Opening("postern").Shut || Roster.TryGet(Of("fox"), out Actor? fox) && fox.Get<Hunger>().Fed ? null
         : Things.TryGet("bag", out Usable bag) ? (bag.Placed.At with { Y = 0 }, "bag")
         : HasBread(Player) ? (Roster.StandingOf(Player).Feet, null) : null;
 
@@ -224,7 +288,15 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     // Using things.
 
     public string? Unable(in Asking asking, in Use use) => asking.By.Get<Being>().Hands || use.Verb == Hunger.Eats ? null : "That takes hands.";
-    public string? WhyNothing(in Asking asking) => asking.Of.Id switch { "gate" => "The gate is up. The lever moves it.", "fox" => "It looks at you, and wants something to eat.", _ => null };
+    public string? WhyNothing(in Asking asking) => asking.Of.Id switch { "postern" => "It stands open, and nothing shuts it any more.", "fox" => "It looks at you, and wants something to eat.", _ => null };
+
+    /// <summary>The shutter is the keeper's to let down.</summary>
+    public void Arrange(in Asking asking, List<Use> uses)
+    {
+        if (asking.Of.Id != "shutter" || asking.Who == Of("keeper")) return;
+        for (int i = 0; i < uses.Count; i++) if (uses[i].Verb == Shuts) uses[i] = uses[i] with { Minded = true };
+    }
+
     public float Order(in Usable thing) => thing.Person is null ? 0 : 1;
     public void Warn(string what) => Warned.Add(what);
 
@@ -266,19 +338,4 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     }
 
     private void Tell(string what, string who, string why) => happenings.Add(new Happening(0, played, what) { Who = who, Why = why });
-
-    private bool SomebodyIsUnderTheGate
-    {
-        get
-        {
-            Vector3 half = StreetMap.Gate.Size / 2;
-            foreach (ActorId who in Roster.Here)
-            {
-                Standing one = Roster.StandingOf(who);
-                Vector3 off = Vector3.Abs(one.Feet - StreetMap.Gate.Centre);
-                if (off.X < half.X + one.Body.Radius && off.Z < half.Z + one.Body.Radius) return true;
-            }
-            return false;
-        }
-    }
 }

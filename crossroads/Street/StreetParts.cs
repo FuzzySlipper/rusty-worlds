@@ -2,68 +2,75 @@ using System.Numerics;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
-using RustyWorlds.Walking;
+
 
 namespace Crossroads.Street;
 
 /// <summary>What the street is made of that things and people have in common: who has which name, and who has hands.</summary>
 internal sealed record Being(string Name, bool Hands);
 
-/// <summary>
-/// The gate in the wall. It is the one door that walking, looks and hands ask about, and a thing to point at. It is moved from
-/// the lever alone, and says so.
-/// </summary>
-internal sealed class Gate(Vector3 min, Vector3 max) : IDoors, IOffersUses, IShows
+/// <summary>What the hours are in the street, and who has the key to what. The street's day takes eight minutes.</summary>
+internal sealed class StreetLocks(ActorId keeper, ActorId neighbour, Func<double> now) : ILockRules
 {
-    internal const ulong Key = 1;
-    private static readonly Verb Open = new("open", "Opens it.");
-    private readonly Door[] doors = [new(Key, min, max, Shut: true)];
+    internal const string Shop = "shop-door", House = "house-door";
+    internal const double SecondsAnHour = 20, Begins = 9, ShopOpens = 8, ShopShuts = 20, HouseOpens = 7, HouseShuts = 21;
 
-    public ulong Revision { get; private set; } = 1;
-    public IReadOnlyList<Door> All => doors;
+    internal double Hour => now() % 24;
+    internal bool ShopHours => Hour is >= ShopOpens and < ShopShuts;
+    internal bool HouseHours => Hour is >= HouseOpens and < HouseShuts;
 
-    internal bool Shut
+    /// <summary>The shop is locked once its keeper has locked it. The house goes by the hour, whether anybody is home or not.</summary>
+    public bool IsLocked(KeyLock its) => its.Id == House && !HouseHours;
+
+    public bool HasKey(in Asking asking, KeyLock its) => asking.Who == (its.Id == Shop ? keeper : neighbour) || its.Id == House && asking.By.Has<HouseKey>();
+
+    /// <summary>Whoever picks the lock of the house has until the morning.</summary>
+    public double Until(KeyLock its, bool locked)
     {
-        get => doors[0].Shut;
-        set
-        {
-            if (value == Shut) return;
-            doors[0] = doors[0] with { Shut = value };
-            Revision++;
-        }
+        if (its.Id == Shop) return double.PositiveInfinity;
+        double morning = Math.Floor(now() / 24) * 24 + HouseOpens;
+        return morning > now() ? morning : morning + 24;
     }
 
-    public IReadOnlyList<Verb> Verbs { get; } = [Open];
+    public string Says(in Asking asking, KeyLock its) => its.Id == Shop ? "Locked. They open at eight." : "Locked. They are up at seven.";
 
-    public void Offer(in Asking asking, List<Use> uses)
-    {
-        if (Shut) uses.Add(new(Open, "Shut fast") { WhyNot = "Only the lever inside the wall moves it." });
-    }
-
-    public string? Do(in Asking asking, Verb verb) => "It doesn't move.";
-    public void Show(List<Fact> facts) => facts.Add(new Fact("gate", Shut ? "down" : "up", Shut ? "down, with the way shut" : "up, with the way open"));
+    /// <summary>How well somebody has to know locks to pick this one.</summary>
+    internal static int Hard(KeyLock its) => its.Id == Shop ? 2 : 1;
 }
 
-/// <summary>A lid that opens and shuts.</summary>
-internal sealed class Lid : IOffersUses, IKeeps, IShows
+/// <summary>The neighbour's spare key, in somebody's pocket.</summary>
+internal sealed record HouseKey;
+
+/// <summary>A few bent wires in the player's pocket. Every lock they pick teaches them something.</summary>
+/// <param name="learned">How many that were.</param>
+internal sealed class Lockpicks(int learned) : IBringsUses
 {
-    private static readonly Verb Opens = new("open", "Opens it."), Shuts = new("shut", "Shuts it.");
+    private static readonly Verb Picks = new("pick", "Picks the lock.") { Takes = Verb.AtIt };
 
-    internal bool Open { get; private set; }
+    internal int Learned { get; private set; } = learned;
+    public IReadOnlyList<Verb> Verbs { get; } = [Picks];
 
-    public IReadOnlyList<Verb> Verbs { get; } = [Opens, Shuts];
-    public string Part => "lid";
-    public void Offer(in Asking asking, List<Use> uses) => uses.Add(Open ? new(Shuts, "Shut") : new(Opens, "Open"));
+    public void Bring(in Asking asking, List<Use> uses)
+    {
+        if (!asking.Of.Actor.TryGet(out KeyLock? its) || !its.Locked || asking.Of.Actor.TryGet(out Openable? door) && !door.Shut) return;
+        Use pick = new(Picks, "Pick the lock") { Takes = 2, Carries = 3, Minded = true, WhyNot = its.IsWorthTrying(asking.Who, Picks, Learned) ? null : "You have tried, and have learned nothing since." };
+        // Before the breaking of it, which comes last.
+        int last = uses.Count > 0 && uses[^1].Minded ? uses.Count - 1 : uses.Count;
+        uses.Insert(last, pick);
+    }
 
     public string? Do(in Asking asking, Verb verb)
     {
-        Open = verb == Opens;
+        KeyLock its = asking.Of.Actor.Get<KeyLock>();
+        if (Learned + 1 < StreetLocks.Hard(its))
+        {
+            its.Failed(asking.Who, verb, Learned);
+            return "This lock is beyond you. An easier one might teach you how.";
+        }
+        Learned++;
+        its.Turn(locked: false);
         return null;
     }
-
-    public void Show(List<Fact> facts) => facts.Add(new Fact("lid", Open ? "open" : "shut", Open ? "open" : "shut"));
-    public string? Read() => Open ? "open" : null;
-    public void Restore(string kept) => Open = kept == "open";
 }
 
 /// <summary>Something written on a thing. The player reads it before they use the thing for the first time. Whoever lives here knows what it says.</summary>

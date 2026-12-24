@@ -10,7 +10,15 @@ internal sealed class OneUse(Use use, Func<Asking, string?> does) : IOffersUses
     /// <summary>Why it can't be done now, in a sentence that is ready made, or null when it can.</summary>
     internal Func<string?>? WhyNot { get; init; }
 
+    /// <summary>Whether there is such a use at all now, or null when there always is.</summary>
+    internal Func<bool>? When { get; init; }
+
     public IReadOnlyList<Verb> Verbs { get; } = [use.Verb];
-    public void Offer(in Asking asking, List<Use> uses) => uses.Add(WhyNot is null ? use : use with { WhyNot = WhyNot() });
+
+    public void Offer(in Asking asking, List<Use> uses)
+    {
+        if (When?.Invoke() != false) uses.Add(WhyNot is null ? use : use with { WhyNot = WhyNot() });
+    }
+
     public string? Do(in Asking asking, Verb verb) => does(asking);
 }
