@@ -130,7 +130,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     /// <summary>Its places, for a test that has more than names for them.</summary>
     internal Atlas? Atlas { get; init; }
 
-    public Vector3 SceneOffset(string place) => Atlas is null ? Offset : Offset + Atlas[place].Lies;
+    public Vector3 SceneOffset(string place) => Atlas is null ? Offset : Offset + Atlas.Lies(place);
     public bool Together(string place, string other) => Atlas?.Together(place, other) ?? (place == other || Alone != place && Alone != other);
     public bool Within(string place, string around) => Atlas?.Within(place, around) ?? place == around;
     public Spot? Room(ActorId who, in Spot near, BodySize body) => HasRoom(near) ? near : null;

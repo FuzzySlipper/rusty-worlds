@@ -17,7 +17,7 @@ public sealed class Atlas
     private readonly Dictionary<string, Place> places = [];
     private readonly Dictionary<string, Place>.AlternateLookup<ReadOnlySpan<char>> byLetters;
     private readonly Dictionary<object, object> lookers = [];
-    private readonly HashSet<Place> stoodIn = [];
+    private readonly HashSet<string> stoodIn = [];
     private readonly List<Place> squares = [];
     private ulong made;
 
@@ -28,7 +28,8 @@ public sealed class Atlas
     /// <param name="squares">
     /// The side of the squares it is divided into, in whole metres, or 0 for none. Each of them is a joined place with a name and
     /// coordinates of its own, wherever no other place lies, so that a spot stays exact however far out it is, and so that the
-    /// land is remembered and forgotten a square at a time. They are made when somebody comes there, and go again (<see cref="Tidy"/>).
+    /// land is remembered and forgotten a square at a time. They are made where ground is loaded (<see cref="LoadedSquares"/>) or
+    /// else when somebody comes there, and go again (<see cref="Tidy"/>).
     /// </param>
     public Place Outermost(string name, int squares = 0)
     {
@@ -62,13 +63,9 @@ public sealed class Atlas
     public void Remove(Place place)
     {
         if (Known(place).Inside.Count > 0) throw new InvalidOperationException($"Other places still lie in '{place}'.");
-        places.Remove(place.Name);
-        if (place.Square is (int, int) square)
-        {
-            place.Around!.Inside.Squares.Remove(square);
-            squares.Remove(place);
-        }
-        else place.Around?.Inside.Remove(place);
+        if (place.Loaded > 0) throw new InvalidOperationException($"The ground of '{place}' is still loaded.");
+        squares.Remove(place);
+        Drop(place);
     }
 
     /// <summary>The place of this name.</summary>
@@ -80,14 +77,16 @@ public sealed class Atlas
     /// <summary>
     /// The one answer to which place a spot is in: the innermost, of all those on the ground of the place it names. Someone here
     /// is asked for with <see cref="Roster.Where"/>, which knows it already.
+    /// <para>It makes nothing new, but for a square of a land where nobody has been and whose ground isn't loaded
+    /// (<see cref="LoadedSquares"/>).</para>
     /// </summary>
     public Place At(in Spot spot)
     {
-        Place from = this[spot.Place], now = from.Ground;
+        Place now = GroundOf(spot.Place, out Vector3 lies);
         while (true)
         {
-            Place? further = now.Inside.Holding(now, from, spot.Feet);
-            if (further is null && now.Squares > 0) further = Square(now, Inside.SquareOf(spot.Feet + (from.Lies - now.Lies), now.Squares));
+            Place? further = now.Inside.Holding(now, lies, spot.Feet);
+            if (further is null && now.Squares > 0) further = Square(now, Inside.SquareOf(spot.Feet, lies - now.Lies, now.Squares));
             if (further is null) return now;
             now = further;
         }
@@ -96,9 +95,15 @@ public sealed class Atlas
     /// <summary>The same spot as another place on the same ground has it, so that one place's points can be held against another's.</summary>
     public Spot In(string place, in Spot spot)
     {
-        Place from = this[spot.Place], to = this[place];
-        if (from.Ground != to.Ground) throw new ArgumentException($"'{from}' and '{to}' don't share any ground.", nameof(place));
-        return new Spot(place, spot.Feet + (from.Lies - to.Lies), spot.Turn);
+        if (GroundOf(spot.Place, out Vector3 from) != GroundOf(place, out Vector3 to)) throw new ArgumentException($"'{spot.Place}' and '{place}' don't share any ground.", nameof(place));
+        return new Spot(place, spot.Feet + (from - to), spot.Turn);
+    }
+
+    /// <summary>Where a place's coordinates begin in those of its ground: <see cref="Place.Lies"/>, also for a square that isn't there now.</summary>
+    public Vector3 Lies(string place)
+    {
+        GroundOf(place, out Vector3 lies);
+        return lies;
     }
 
     /// <summary>
@@ -129,21 +134,30 @@ public sealed class Atlas
     /// What it is like at a spot. The spot itself answers first, if it can tell, then the place it is in, and then each place
     /// around that one. It makes nothing new, so it may be asked many times a step.
     /// </summary>
-    public T Ask<T>(Question<T> question, in Spot at) =>
-        lookers.TryGetValue(question, out object? looks) && ((LooksThere<T>)looks)(at, out T answer) ? answer : AnswerOf(this[at.Place], question, at);
+    public T Ask<T>(Question<T> question, in Spot at)
+    {
+        if (lookers.TryGetValue(question, out object? looks) && ((LooksThere<T>)looks)(at, out T answer)) return answer;
+        if (places.TryGetValue(at.Place, out Place? place)) return AnswerOf(place, question, at);
+        // A square that isn't there has nothing to say, so the land it lies in answers.
+        Place land = GroundOf(at.Place, out Vector3 lies);
+        return AnswerOf(land, question, new Spot(land.Name, at.Feet + lies, at.Turn));
+    }
 
     /// <summary>
-    /// Lets go of the squares that nobody here stands in and that the game has said nothing about. Whoever is away in one, and
-    /// what is remembered of it, goes by its name, and it is made again when somebody comes. <see cref="Edges"/> does this
-    /// when there are many more than there were.
+    /// Lets go of the squares that nobody here stands in, whose ground isn't loaded and that the game has said nothing about.
+    /// Whoever is away in one, and what is remembered of it, goes by its name, and it is made again when somebody comes.
+    /// <see cref="Edges"/> does this when there are many more than there were.
     /// </summary>
     public void Tidy(Roster roster)
     {
         stoodIn.Clear();
-        foreach (ActorId who in roster.Here)
-            if (places.TryGetValue(roster.StandingOf(who).Place, out Place? place)) stoodIn.Add(place);
+        roster.StoodIn(stoodIn);
         for (int i = squares.Count - 1; i >= 0; i--)
-            if (squares[i].Plain && !stoodIn.Contains(squares[i])) Remove(squares[i]);
+            if (squares[i] is { Plain: true, Loaded: 0 } gone && !stoodIn.Contains(gone.Name))
+            {
+                squares.RemoveAt(i);
+                Drop(gone);
+            }
     }
 
     /// <summary>How many squares there are now.</summary>
@@ -171,16 +185,38 @@ public sealed class Atlas
         return place;
     }
 
-    private Place Known(Place place) => places.GetValueOrDefault(place.Name) == place ? place : throw new ArgumentException($"'{place}' isn't one of these places, or no longer.", nameof(place));
+    private void Drop(Place place)
+    {
+        places.Remove(place.Name);
+        if (place.Square is (int, int) square) place.Around!.Inside.Squares.Remove(square);
+        else place.Around?.Inside.Remove(place);
+    }
 
-    private Place Square(Place land, (int X, int Z) square)
+    internal Place Known(Place place) => places.GetValueOrDefault(place.Name) == place ? place : throw new ArgumentException($"'{place}' isn't one of these places, or no longer.", nameof(place));
+
+    internal Place Square(Place land, (int X, int Z) square)
     {
         if (land.Inside.Squares.TryGetValue(square, out Place? place)) return place;
-        place = new Place(string.Create(CultureInfo.InvariantCulture, $"{land.Name} {square.X},{square.Z}"), land, true, new Vector3((float)square.X * land.Squares, 0, (float)square.Z * land.Squares), null, 0, 0, ++made) { Square = square };
+        place = new Place(string.Create(CultureInfo.InvariantCulture, $"{land.Name} {square.X},{square.Z}"), land, true, CornerOf(land, square), null, 0, 0, ++made) { Square = square };
         land.Inside.Squares.Add(square, place);
         places.Add(place.Name, place);
         squares.Add(place);
         return place;
+    }
+
+    private static Vector3 CornerOf(Place land, (int X, int Z) square) => new((float)square.X * land.Squares, 0, (float)square.Z * land.Squares);
+
+    /// <summary>The ground a place is part of, and where the place lies on it, also for a square that isn't there. It makes none.</summary>
+    internal Place GroundOf(string name, out Vector3 lies)
+    {
+        if (places.TryGetValue(name, out Place? place))
+        {
+            lies = place.Lies;
+            return place.Ground;
+        }
+        if (!SquareNamed(name, out Place? land, out (int, int) square)) throw new KeyNotFoundException($"There is no place '{name}'.");
+        lies = CornerOf(land, square);
+        return land;
     }
 
     /// <summary>The place of this name, or for a square that hasn't been made the land it lies in, so that asking makes nothing.</summary>

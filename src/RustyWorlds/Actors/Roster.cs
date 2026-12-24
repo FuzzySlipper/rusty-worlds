@@ -54,6 +54,12 @@ public sealed class Roster
     /// <summary>Everyone here, awake, asleep or dead.</summary>
     public IReadOnlyCollection<ActorId> Here => here.Keys;
 
+    /// <summary>Adds the name of every place that someone here stands in.</summary>
+    internal void StoodIn(HashSet<string> places)
+    {
+        foreach (Stay stay in here.Values) places.Add(stay.Place);
+    }
+
     public Presence PresenceOf(ActorId who) => here.TryGetValue(who, out Stay? stay) ? stay.Presence : Presence.Away;
 
     /// <summary>The parts of someone here, as they are now. Don't keep them past the step: look them up again.</summary>

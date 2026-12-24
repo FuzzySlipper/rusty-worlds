@@ -53,6 +53,8 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
             Vector3 head = Roster.InScene(at.Place, at.Feet) + Vector3.UnitY * Person.Height;
             return roof = Ground.Barriers.Stops(Reaching.Look, head, head + Vector3.UnitY * 8);
         });
+        // All of it is loaded at once, and for as long as the scene is.
+        new LoadedSquares(Atlas, Atlas[ParishMap.Heath]).Around(new Spot(ParishMap.Heath, new((ParishMap.West + ParishMap.East) / 2, 0, (ParishMap.North + ParishMap.South) / 2)), (ParishMap.East - ParishMap.West) / 2);
         Player = ledger.Know(ActorOrigin.Named("player"));
         Dog = ledger.Know(ActorOrigin.Named("dog"));
         Roster.Send(Player, Whereabouts.At(SpotAt(ParishMap.PlayerStart)));
@@ -167,7 +169,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public void CatchUp(ActorId who, Actor actor, in Lapse lapse) { }
     public bool Together(string place, string other) => Atlas.Together(place, other);
     public bool Within(string place, string around) => Atlas.Within(place, around);
-    public Vector3 SceneOffset(string place) => Atlas[place].Lies;
+    public Vector3 SceneOffset(string place) => Atlas.Lies(place);
 
     public void Make(ActorId who, Actor actor, ActorOrigin origin, object? kept, object? notes) => actor.Add(new Body(origin.Name == "dog" ? Hound : Person));
     public object? Read(ActorId who, Actor actor, ActorOrigin origin) => null;

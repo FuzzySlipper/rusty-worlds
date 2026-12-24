@@ -280,6 +280,34 @@ public sealed class EdgesTests
         Assert.Equal([Loosening.Moved], hold.Heard);
     }
 
+    /// <summary>
+    /// A hair's breadth before an edge the one place still has them before it, and the other has rounded them onto it. They are
+    /// in one of the two then, and don't change places at every step while they stand still.
+    /// </summary>
+    [Theory]
+    [InlineData("land 0,0", 0)]
+    [InlineData("land 7,0", 448)]
+    [InlineData(Parish.House, 10)]
+    public void Whoever_stands_right_on_an_edge_does_not_waver(string place, float corner)
+    {
+        List<string> told = [];
+        ParishGame game = new(new Parish(village: place == Parish.House ? default : new(-5000, 0, 0)), told: [new Leaves("list", edge => told.Add(edge.Place.Name))]);
+        // The scene begins right at the corner of the place, where the smallest numbers are.
+        game.Game.Offset = new(-corner, 0, 0);
+        ActorId who = game.Put("guard", new Spot(place, new(1, 0, 2)));
+        foreach (float east in new[] { -1e-9f, -4.4e-8f, -1e-6f, 0 })
+        {
+            game.Roster.Walk(who, game.Roster.StandingOf(who).Feet with { X = east }, 0);
+            game.Edges.Step();
+            told.Clear();
+            for (int i = 0; i < 5; i++) game.Edges.Step();
+            Assert.Empty(told);
+        }
+        game.Roster.Walk(who, game.Roster.StandingOf(who).Feet with { X = -.001f }, 0);
+        game.Edges.Step();
+        Assert.Single(told);
+    }
+
     [Theory]
     [MemberData(nameof(Grounds))]
     public void Neither_asking_nor_walking_over_an_edge_uses_new_memory(Ground ground)
@@ -308,6 +336,37 @@ public sealed class EdgesTests
                 dark += parish.Atlas.Ask(Parish.Dark, at);
                 if (parish.Atlas.Ask(Parish.Roof, at) && parish.Atlas.Ask(Parish.Law, at) is null) throw new InvalidOperationException();
             }
+        }
+    }
+
+    /// <summary>Through forty squares where nobody has been, one after another, with the squares made when the ground was loaded.</summary>
+    [Fact]
+    public void Walking_into_squares_where_nobody_has_been_uses_no_new_memory_where_the_ground_is_loaded()
+    {
+        int told = 0;
+        Atlas atlas = new Parish(village: new(-5000, 0, 0)).Atlas;
+        ParishGame game = new(atlas, told: [new Leaves("count", _ => told++), new Enters("count again", _ => told++)]);
+        using LoadedSquares near = new(atlas, atlas[Parish.Land]);
+        near.Around(new Spot("land 50,7", new(32, 0, 32)), 50 * Parish.Side);
+        ActorId walker = game.Put("guard", new Spot("land 1,7", new(1, 0, 1)));
+        float dark = Walk(3);
+        (int squares, told) = (atlas.SquareCount, 0);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        dark += Walk(40);
+        atlas.Tidy(game.Roster);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(("land 44,7", 80, squares, 0), (game.PlaceOf(walker), told, atlas.SquareCount, dark));
+
+        float Walk(int squares)
+        {
+            float all = 0;
+            for (int i = 0; i < squares * 8; i++)
+            {
+                game.Roster.Walk(walker, game.Roster.StandingOf(walker).Feet + new Vector3(Parish.Side / 8, 0, 0), 0);
+                game.Edges.Step();
+                all += atlas.Ask(Parish.Dark, game.Roster.Where(walker)!.Value);
+            }
+            return all;
         }
     }
 

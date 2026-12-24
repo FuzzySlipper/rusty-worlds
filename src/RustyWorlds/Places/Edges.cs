@@ -70,6 +70,9 @@ public sealed class Edges(Atlas atlas, Roster roster, params IReadOnlyList<AtAnE
         if (roster.Where(who) is not Spot spot) return;
         Place to = atlas.At(spot);
         if (to.Name == spot.Place) return;
+        // Within a hair's breadth of an edge each of the two places may round them to the other side of it. They have crossed
+        // when the other has them inside too, or they would go back and forth while they stand still.
+        if (atlas.At(new Spot(to.Name, roster.InPlace(to.Name, roster.StandingOf(who).Feet))) != to) return;
         Place from = atlas[spot.Place];
         roster.Enter(who, to.Name);
         Tell(who, from, to);

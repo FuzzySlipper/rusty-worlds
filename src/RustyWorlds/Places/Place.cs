@@ -72,6 +72,9 @@ public sealed class Place
     /// <summary>For one of those squares, which one.</summary>
     internal (int X, int Z)? Square { get; init; }
 
+    /// <summary>For one of those squares, how many stretches of loaded ground it is part of.</summary>
+    internal int Loaded { get; set; }
+
     /// <summary>How many places lie around it.</summary>
     internal int Depth { get; }
 
@@ -101,56 +104,57 @@ public sealed class Place
 internal sealed class Inside
 {
     /// <summary>The side of a square in metres, and across how many of them a place is still written into each.</summary>
-    private const float Side = 64;
+    private const int Side = 64;
     private const int Most = 256;
 
     private readonly Dictionary<(int, int), Place[]> near = [];
     private Place[] wide = [];
+    private int others;
 
     /// <summary>How many lie in it, joined or apart, and its own squares that have been made.</summary>
-    internal int Count { get; private set; }
+    internal int Count => others + Squares.Count;
 
     internal Dictionary<(int X, int Z), Place> Squares { get; } = [];
 
     internal void Add(Place place)
     {
-        Count++;
+        others++;
         Write(place, static (list, one) => [.. list, one]);
     }
 
     internal void Remove(Place place)
     {
-        Count--;
+        others--;
         Write(place, static (list, one) => [.. list.Where(other => other != one)]);
     }
 
     /// <summary>The joined place that holds this spot, if any does. Of several it is the one that comes first, and of equals the one made first.</summary>
     /// <param name="around">The place whose inside this is.</param>
-    /// <param name="from">The place in whose coordinates the spot is given.</param>
+    /// <param name="from">Where the coordinates begin in which the spot is given, on the same ground.</param>
     /// <param name="feet">The spot.</param>
-    internal Place? Holding(Place around, Place from, Vector3 feet)
+    internal Place? Holding(Place around, Vector3 from, Vector3 feet)
     {
         Place? first = null;
         Look(wide, from, feet, ref first);
-        Vector3 here = feet + (from.Lies - around.Lies);
-        if (near.TryGetValue(SquareOf(here, Side), out Place[]? close)) Look(close, from, feet, ref first);
+        if (near.TryGetValue(SquareOf(feet, from - around.Lies, Side), out Place[]? close)) Look(close, from, feet, ref first);
         return first;
     }
 
-    internal static (int X, int Z) SquareOf(Vector3 at, float side) => ((int)MathF.Floor(at.X / side), (int)MathF.Floor(at.Z / side));
+    /// <summary>The square a point is in, given from a corner at whole metres. The two are put together in more digits than either has, or a point far out would be rounded over the edge.</summary>
+    internal static (int X, int Z) SquareOf(Vector3 at, Vector3 corner, int side) => ((int)Math.Floor(((double)at.X + corner.X) / side), (int)Math.Floor(((double)at.Z + corner.Z) / side));
 
-    private static void Look(Place[] places, Place from, Vector3 feet, ref Place? first)
+    private static void Look(Place[] places, Vector3 from, Vector3 feet, ref Place? first)
     {
         foreach (Place place in places)
             // From the one to the other directly: both begin at whole metres, so a spot far out isn't rounded on the way.
-            if ((first is null || place.ComesFirst > first.ComesFirst || place.ComesFirst == first.ComesFirst && place.Number < first.Number) && place.Bounds!.Holds(feet + (from.Lies - place.Lies))) first = place;
+            if ((first is null || place.ComesFirst > first.ComesFirst || place.ComesFirst == first.ComesFirst && place.Number < first.Number) && place.Bounds!.Holds(feet + (from - place.Lies))) first = place;
     }
 
     private void Write(Place place, Func<Place[], Place, Place[]> change)
     {
         if (place.Bounds is not Bounds bounds) return;
-        // A metre more all round, because a spot far out is rounded when its square is looked up.
-        (int X, int Z) from = SquareOf(place.At + bounds.Min - Vector3.One, Side), to = SquareOf(place.At + bounds.Max + Vector3.One, Side);
+        // A metre more all round, because whether the bounds hold a spot is reckoned in their own coordinates, and rounded there.
+        (int X, int Z) from = SquareOf(bounds.Min - Vector3.One, place.At, Side), to = SquareOf(bounds.Max + Vector3.One, place.At, Side);
         if ((long)(to.X - from.X + 1) * (to.Z - from.Z + 1) > Most)
         {
             wide = change(wide, place);

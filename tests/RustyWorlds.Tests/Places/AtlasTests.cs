@@ -85,6 +85,46 @@ public sealed class AtlasTests
         Assert.InRange(Vector3.Distance(door.Feet, parish.Atlas.In(Parish.House, outside).Feet), 0, .0001f);
     }
 
+    /// <summary>A square ends where the next begins and not a finger's breadth before, however far out: reckoned from the middle of the land, 300 km is right only to three centimetres.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4688)]
+    [InlineData(-4689)]
+    [InlineData(100_000)]
+    public void A_square_far_out_ends_exactly_at_its_edge(int square)
+    {
+        Atlas atlas = new Parish(village: new(-5000, 0, -5000)).Atlas;
+        float last = MathF.BitDecrement(Parish.Side);
+        Assert.All(new[] { 0, .001f, 63.999f, last }, at => Assert.Equal((Square(0), Square(0)), At(at)));
+        Assert.All(new[] { Parish.Side, 64.001f }, at => Assert.Equal((Square(1), Square(1)), At(at)));
+        Assert.All(new[] { -.001f, -last }, at => Assert.Equal((Square(-1), Square(-1)), At(at)));
+
+        int Square(int further) => square + further;
+        (int, int) At(float at)
+        {
+            string[] name = atlas.At(new Spot($"land {square},{square}", new(at, 0, at))).Name.Split(' ', ',');
+            return (int.Parse(name[1]), int.Parse(name[2]));
+        }
+    }
+
+    /// <summary>What is remembered of a square goes by its name, so it is asked about when nobody is near and it isn't there.</summary>
+    [Fact]
+    public void Asking_about_a_square_that_is_not_there_makes_none()
+    {
+        Atlas atlas = new Parish().Atlas;
+        atlas[Parish.Land].Varies(Parish.Dark, at => at.Feet.X / 1000);
+        Spot far = new("land 100,3", new(8, 0, 1));
+        Ask();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        (float dark, string? law, bool roof, Vector3 feet) = Ask();
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal((6.408f, "the king", false, new Vector3(6408, 0, 193)), (dark, law, roof, feet));
+        Assert.Equal(new Vector3(6400, 0, 192), atlas.Lies("land 100,3"));
+        Assert.Equal(0, atlas.SquareCount);
+
+        (float, string?, bool, Vector3) Ask() => (atlas.Ask(Parish.Dark, far), atlas.Ask(Parish.Law, far), atlas.Ask(Parish.Roof, far), atlas.In(Parish.Land, far).Feet);
+    }
+
     [Fact]
     public void Places_that_lie_in_one_another_say_so_and_those_on_one_ground_do_too()
     {
@@ -123,9 +163,46 @@ public sealed class AtlasTests
         Assert.Equal(new Vector3(3 * 64, 0, 2 * 64), parish.Atlas["land 3,2"].Lies);
 
         Assert.Throws<InvalidOperationException>(() => parish.Atlas.Remove(parish.Atlas["land 5,5"]));
+        Place moor = parish.Atlas.Outermost("moor", 64), corner = parish.Atlas["moor 0,0"];
+        Assert.Throws<InvalidOperationException>(() => parish.Atlas.Remove(moor));
+        parish.Atlas.Remove(corner);
+        parish.Atlas.Remove(moor);
+        Assert.Null(parish.Atlas.Find("moor 0,0"));
         parish.Atlas.Remove(tent);
         parish.Atlas.Tidy(game.Roster);
         Assert.Equal(2, parish.Atlas.SquareCount);
+    }
+
+    /// <summary>Two stretches of one land are loaded, and one of them moves along with the player.</summary>
+    [Fact]
+    public void The_squares_of_loaded_ground_are_there_as_long_as_it_is()
+    {
+        ParishGame game = new(new Parish());
+        Atlas atlas = new Parish().Atlas;
+        LoadedSquares near = new(atlas, atlas[Parish.Land]), far = new(atlas, atlas[Parish.Land]);
+        near.Around(new Spot(Parish.Land, new(32, 0, 32)), 64);
+        Assert.Equal(9, Left());
+        far.Around(new Spot("land 2,0", new(32, 0, 32)), 64);
+        Assert.Equal(15, Left());
+        // Each stretch still has the three they shared, and the other's own have gone.
+        near.Around(new Spot("land 900,0", new(32, 0, 32)), 0);
+        Assert.Equal(10, Left());
+        Assert.Throws<InvalidOperationException>(() => atlas.Remove(atlas["land 1,0"]));
+        far.Dispose();
+        far.Dispose();
+        Assert.Equal(1, Left());
+        near.Around(new Spot("land 900,0", new(1, 0, 32)), 2);
+        Assert.Equal(2, Left());
+        near.Dispose();
+        Assert.Equal(0, Left());
+        Assert.Throws<ArgumentException>(() => new LoadedSquares(atlas, atlas[Parish.Village]));
+        Assert.Throws<ArgumentException>(() => near.Around(new Spot(Parish.Cellar, default), 5));
+
+        int Left()
+        {
+            atlas.Tidy(game.Roster);
+            return atlas.SquareCount;
+        }
     }
 
     [Fact]
