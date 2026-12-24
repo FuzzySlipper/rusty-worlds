@@ -30,7 +30,8 @@
   "compare": "Dagger's tour of places and Wandering's wait-for-a-moment capture are each missing from the other game, and both are worth having in one tool. Each game keeps its answers about what the player can do.",
   "worlds": {
     "plan": "engine",
+    "tasks": [12453, 12454],
     "reason": "Pressing controls, stepping time and taking pictures are already the Engine's, and both games use them through the same commands. What is still written twice is general too: walk this far, visit this list, compare two pictures. That needs no knowledge of role-playing games, so Worlds would be the wrong place.",
-    "notes": "Worlds' own check needs no window or graphics card. A picture check of Crossroads is a separate task, 12366."
+    "notes": "Worlds' own check needs no window or graphics card. A picture check of Crossroads is a separate task, 12366. Playing a whole game by typing, with nothing drawn, is the part that does belong in Worlds: docs/playing-in-words.md."
   }
 }

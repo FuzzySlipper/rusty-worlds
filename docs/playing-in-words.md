@@ -1,6 +1,6 @@
 # Playing in words
 
-A proposal from the Worlds lead, 2026-12-24. Both game leads have looked for holes in it, and so has the agent that has sent the most models through Rusty Tales. What they found is worked in. Nothing here is built, and neither game changes until Patch agrees. What he has decided so far is at [the end](#what-patch-has-decided).
+Patch agreed on 2026-12-24 to build this in Crossroads. It starts once [the world can wait](time.md#does-the-world-move) there. The quick way comes first, and then the line in the window. Neither game changes until he agrees to that too. Both game leads have looked for holes in it, and so has the agent that has sent the most models through Rusty Tales. What they found is worked in. What Patch has decided is at [the end](#what-patch-has-decided).
 
 **The idea:** anything you can do in Crossroads can also be done by typing, and anything you need to know can be read. No window is open and no graphics card is used. A script can then test the game, and a small model can play it and say what's wrong. Rusty Tales works this way already.
 
@@ -92,10 +92,10 @@ A quick game stays open between commands and closes itself when left alone.
 
 ## The line in the window
 
-You open it with a key and type the same commands. It should be a better console than either game has today. Both use the Engine's, which knows only developer commands.
+You open it with a key and type the same commands. It should be a better console than either game has today. Both use the Engine's. That one already completes a command and remembers the last ones, but it knows only developer commands.
 
 - **Everything in one line:** what a player can do, and developer commands, clearly marked. A script in which one was used says so, because it is no longer a player's game.
-- **It helps you type:** it offers what fits here, fills in names you can see, says why something is refused, and remembers what you typed last time.
+- **It helps you type:** it offers what fits here, fills in the names of things you can see, and says why something is refused.
 - **What happened runs beside it,** in the same words a tester reads.
 - **Time is at hand:** run or wait, one step, half a second, until ready. Opening the line makes the world wait, unless you say otherwise.
 - **Whatever any game would want goes into the Engine's console.** Worlds adds the actions, the names and what happened.
@@ -153,5 +153,6 @@ On 2026-12-24:
 1. **Models play only when a person or an agent decides they should.** The check never starts one, and neither does anything else automatic. It is a judgement each time, usually about a thorny problem or a milestone. Scripts are ordinary tests and run in the check.
 2. **You can type in the window too,** in a better debug console than Dagger and Wandering have now.
 3. **The world waits for whoever is playing,** and lets an action's own time pass by itself. See [time](time.md#does-the-world-move).
+4. **It is built in Crossroads once the world can wait there.** The quick way comes first, and then the console in the window.
 
-Building it still needs his yes.
+What each game would change still needs his yes.

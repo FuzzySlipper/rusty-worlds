@@ -18,7 +18,7 @@ seen, played and tested without loading any of them.
 - [docs/actors.md](docs/actors.md): one kind of actor for both games, on trial in Crossroads.
 - [docs/time.md](docs/time.md): one clock and one way to pass time, on trial in Crossroads.
 - [docs/places.md](docs/places.md): everywhere you can be, and one way to get there, proposed.
-- [docs/playing-in-words.md](docs/playing-in-words.md): playing Crossroads by typing, with nothing drawn, proposed.
+- [docs/playing-in-words.md](docs/playing-in-words.md): playing Crossroads by typing, with nothing drawn. To be built once the world can wait.
 - [planning/](planning/README.md): every feature of both games, and which are meant
   to move here.
 - [AGENTS.md](AGENTS.md): how to work in this repository.
