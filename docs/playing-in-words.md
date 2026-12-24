@@ -46,7 +46,9 @@ Every command has the same plain form: what to do, to whom or what, and how much
 | `look`, `look keeper`, `map` | Tells you all you can see, more about one thing, or draws the ground you have seen from above |
 | `go keeper`, `go inn-door`, `go north 10` | Walks your real body there, finding the way round walls |
 | `strike`, `shoot wolf-1` | Turns to them and attacks. A blow is meant for whoever you name, and with the key for whoever you look at. An arrow meets whoever comes first in its way. Whether it lands is up to the rules |
-| `deal keeper`, `take chest`, `rest 6` | The scene's own actions |
+| `open chest`, `invite keeper`, `draw well` | What can be done with a thing or a person. Each word is known from the moment you have seen something that has it |
+| `use chest`, `deal with chest` | What the use key does: the first thing there is to do, as a tap does, or the list of everything, as holding it does |
+| `rest 6`, `door` | The scene's own actions |
 | `wait 0.5`, `wait ready`, `wait news` | Lets time pass: so long, until you can act again, or until you notice something happen |
 | `hold forward 0.5`, `turn 30` | The plain controls, for testing the controls themselves |
 | `note the wolf slid sideways`, `mark` | Writes something down for later, and takes no time |
@@ -66,7 +68,7 @@ Every command has the same plain form: what to do, to whom or what, and how much
 - **You see all round you,** because turning round takes no time, and the words say what is behind you. A game can hide what is behind you if it wants to. Whether you saw something is settled in the moment it happens, so nobody can look back later at what went on behind them.
 - **What you only hear has no name.** "You hear a blow, 12 m to the north", and not whose it was. When you see one side of a fight, the other is "someone". The game says only what happened, to whom and by whom. The sentence is made last, from what you know of that, so it can't say more.
 - **Where things are, in a way you can walk by:** "wolf-1, ahead to the left, 8 m, north-east". The map from above shows only ground you have seen, a metre to each mark, and a wall is on it however thin it is. In Tales nothing helped models explore as much as that map.
-- **What you can do with what is near:** "keeper: 0.8 m, ahead, north-east [strike, shoot, deal]". Nothing is offered that would be refused. If the keeper asks you to choose, the choices are listed.
+- **What you can do with what is near:** "keeper: 0.8 m, ahead, north-east [strike, shoot, search, invite]". Nothing is offered that would be refused. `use` and `deal` go with everything, so they aren't repeated each time. `deal with keeper` also lists what can't be done now, and why.
 - **What is under way.** For yourself, how long until you can act again. For others only what shows: a wolf has been drawing back to leap for a third of a second, but not when it will.
 - **What happened, once each, in order and numbered,** with the time, who did it and why. "Your arrow hit the counter" matters as much as a hit. In Dagger, testers have taken old news for new.
 - **What really happened, and not what was meant to.** Wandering says a storm cost you three health even while you can't be hurt.
