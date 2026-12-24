@@ -23,8 +23,9 @@ Patch agreed on 2026-12-24 to try this in Crossroads. Both game leads and the pl
 - **Three origins,** as in both games now: someone the world's seed puts in a place, someone named, or someone made on the spot.
 - **Only changes are kept, and any change can be:** wounds, strength, gear, a grudge. That holds for a deer as much as for a shopkeeper. An untouched villager takes no room in a save and is worked out again from the seed.
 - **Being away from home is one of those changes:** in another place, with the player, on the road, or out of the story for a reason the game gives.
+- **What someone holds against one other person is kept here,** and comes before what their sides think of each other. It lasts through a change of parts and a save.
 - **The game can add its own notes,** such as a hireling's contract, and an entry stays for as long as it has one. A note can be about someone you have never met: "ask Mara at the west gate".
-- **A herd is one entry:** how many it began with, how many are lost, and since when it has been recovering. A wounded animal gets its own entry, keeps its place in the herd so that it isn't made twice, and loses the entry once healed.
+- **A herd is one entry:** how many it began with, how many are lost, and since when it has been recovering. An animal counts as lost when it dies or leaves for good, wherever that happens. One born to replace it is someone new, with a number of its own. A wounded animal gets its own entry, keeps its place in the herd so that it isn't made twice, and loses the entry once healed.
 
 ### A post is not a person
 
@@ -39,16 +40,15 @@ A missing part is something that actor doesn't do. A ghost without health can't 
 | Health and other numbers, effects, pack, worn gear | The Engine, today |
 | Position, facing, movement | The Engine, today |
 | Body: its size, and whether it walks, flies, swims, crawls, hangs or is rooted | Worlds |
-| Side, and what it holds against particular others, which comes first | Worlds; the sides themselves are the game's |
+| Side: whom it fights beside | Worlds; the sides themselves are the game's |
 | Who may hurt it, if it has health: anyone, or ask the game at that moment | Worlds |
-| Protected: can be hurt and downed, but [not killed by chance](#hurt-but-not-killed) | Worlds has the rule; the game says who |
 | What it is doing now: standing, walking, striking, falling | Worlds |
 | Mind: what it wants to do next | Worlds has the place for it and some minds; games add theirs |
 | Group: its herd, pack or fight, and what they share, such as a leader, an alarm, or whose turn it is to strike | Worlds has turns in melee; the rest is the game's |
 | Out of sight: here, but can't be seen or hit, such as indoors or under water | Worlds |
 | Family, rank, speech, a glowing crest | The game |
 
-**An actor can change and stay the same one.** A promoted guard, a villager who joins you and a creature turned into another keep their number and their entry. What happens to wounds, gear and effects is a choice the game states each time: kept, scaled or fresh. Everything else refers to an actor by its number, so nothing breaks when its parts are replaced.
+**An actor can change and stay the same one.** A promoted guard, a villager who joins you and a creature turned into another keep their number and their entry. What happens to wounds, gear and effects is a choice the game states each time: kept, scaled or fresh. Everything else refers to an actor by its number, so nothing breaks when its parts are replaced. A game that saves someone's number leaves a note about them too, so that the number still means someone after loading.
 
 ### Roster
 
@@ -69,10 +69,11 @@ Being here is decided for each actor, not for a whole place, because a neighbour
 
 A game can protect someone from dying by chance. Everyone who lives in one of Wandering's towns is protected.
 
+- **It is a mark on who someone is,** not one of their parts, so no change of parts can lose it. The game can say it of everyone in a town at once, and can mark or unmark one person. That is saved, and anything can ask about it.
 - **They can be hurt and downed like anyone else.** Harm that would have killed them leaves them down, and more harm while they are down doesn't change that.
 - **It covers every kind of harm,** because all harm goes one way: a blade, a fall, the cold, a spell, a change of shape, the time you were away, a raid nobody saw.
 - **They get up again.** The game says when and how, such as after a day or when someone helps. Being down is saved, and it passes while you are away.
-- **Only a deliberate act can kill them.** It is a separate request that names its reason, such as a step in a story. No amount of damage turns into one, and ordinary harm has no way to ask for it.
+- **Only a deliberate act can kill them.** It is a separate request that names its reason, such as a step in a story. No amount of damage turns into one, and ordinary harm has no way to ask for it. Taking someone out of the world for good needs a reason too.
 - **Attackers can tell.** A mind sees that someone is down, so raiders move on and don't stand there hitting them.
 - **What lasts can be added later.** A scar or a lame leg would be one more change kept about that person, with its own time to heal. The trial leaves room for it and doesn't build it.
 
@@ -80,12 +81,12 @@ A raid on a village can then leave everyone on the ground and nobody missing.
 
 ## Seven rules
 
-1. **One door in and out.** The game can ask for two things: "these belong here", which makes each of them once, or "make this now, near here", which may answer that there is no room. It can ask at any time and gets the number at once, but the coming or going happens between steps. Nobody is set down or woken until the ground there is loaded.
+1. **One door in and out.** The game can ask for two things: "these belong here", which makes each of them once, or "make this now, near here", which may answer that there is no room. It can ask at any time and gets the number at once, but the coming or going happens between steps. Nobody is set down or woken until the ground there is loaded. Someone who goes through a door to a place that is ready is moved whole, not taken apart and made again.
 2. **One way to be hurt, healed or given new health.** A blade, a spell, a fall, the cold, a night's rest and a transformation all go through it. It names who did it and reports someone going down, or dying, once, and then the game does what follows in its own order. It also keeps the protected alive. Someone who is away can be hurt or healed too: their parts are brought back for the moment without a body, so the ground there never has to be loaded. Things that can be broken but aren't actors, such as a sealed doorway, can be hit the same way.
 3. **A mind chooses and never acts.** It is shown what the actor can know, answers with what it wants, and is told what came of it. The player's controls are one mind; a hunter, a grazing animal and a shopkeeper's day are others. Whoever drives, the same wish has the same cost and timing.
 4. **One position: where the body really is,** including which way it is turned, in the place's own coordinates. Those stay put when the scene's origin moves. The floor beneath is worked out only for finding a way, because some of Wandering's creatures live on ceilings.
 5. **Pictures and sounds follow the actor.** How it is drawn never decides how it fights. A drawn body may lend its shape so that blows land where they look like they land.
-6. **A jump in time is told to everyone here,** awake or asleep: how long it was, and what time it is now. Parts catch up with nobody there to be hurt by it, and each remembers how far it has been worked out, so no stretch of time counts twice. Then the mind may say where the actor would be by now. A shopkeeper woken at ten at night is at home. Each game says what runs on: Dagger pauses a poison on someone you leave behind, and that stays so.
+6. **A jump in time is told to everyone here,** awake or asleep: how long it was, and what time it is now. Everyone catches up with nobody there to be hurt by it. The ledger remembers how far each of them has been worked out, so no stretch of time counts twice, and the game is told whether they were here or away for it. Then the mind may say where the actor would be by now. A shopkeeper woken at ten at night is at home. Each game says what runs on: Dagger pauses a poison on someone you leave behind, and that stays so.
 7. **Ties are told.** Whatever is bound to an actor is told when it falls asleep, dies or leaves, while the actor can still be read. The game says whether the tie ends, and what happens to the things they carried. A held player is freed and a stolen light comes back, but a mage's spell on you keeps running when you walk away.
 
 ## The player
