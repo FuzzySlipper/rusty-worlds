@@ -17,7 +17,7 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "Four loops fade over about a second: wind, night, caves and under water. In a town, sounds of the river, hearths and work take over, and drop back while someone is talking. Waterfalls and drips in caves are heard from where they are.",
+      "how": "Four loops fade over about a second: wind, night, caves and under water. In a town, sounds of the river, hearths and work take over, and drop back while someone is talking. Waterfalls in caves are heard from where they are; cave drips are visual particles only and make no sound.",
       "gaps": "Rain makes no sound, and the wind sounds the same in a calm and a gale. There are no occasional single sounds. Caves that are entered on foot from the surface keep the outdoor sounds.",
       "code": [
         "src/CraftSurvive.Game/Modules/Audio/SoundPlayer.cs",

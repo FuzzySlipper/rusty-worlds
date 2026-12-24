@@ -11,7 +11,7 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "Nine places, chosen by number, mouse wheel or controller. They hold items from the pack, and also actions, combat techniques and formulas. Using the chosen place eats, bandages, sets down a torch or does the action. Using up things takes from the pack before the hotbar, so the row stays filled.",
+      "how": "Nine places, chosen by number, mouse wheel or controller. They hold items from the pack, and also actions, combat techniques and formulas. Using the chosen place eats, bandages, sets down a torch or does the action, spending from that hotbar slot first; other spends (crafting, map travel rations, bound place-light) take from the pack before the hotbar.",
       "code": [
         "src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs",
         "src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs",
@@ -20,7 +20,8 @@
       "tasks": [
         11785
       ],
-      "checked": "c425a015"
+      "checked": "c425a015",
+      "gaps": "Non-item hotbar bindings (actions, techniques and formulas) are not saved and reset on reload."
     }
   },
   "worlds": {

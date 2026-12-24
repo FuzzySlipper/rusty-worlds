@@ -18,14 +18,15 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "You build a boat on the bank of a large enough river: a raft in 8 hours or a canoe in 20. A raft only drifts down and carries the sled. A canoe can go up against a slow current, be hauled on a rope against a fast one, and be carried round rapids, but the sled stays behind. The map finds a way by river and lake as well as by land. High waves on open water keep you ashore. The boat stays where you leave it.",
-      "gaps": "It is only for rivers and lakes. Sailing boats for the coast are planned in #9903.",
+      "how": "You build a boat on the bank of a large enough river: a raft in 8 hours or a canoe in 20. A raft only drifts down on the map and carries the sled (in first person it can also be poled slowly). A canoe can go up against a slow current, be hauled on a rope against a fast one, and be carried round rapids, but the sled stays behind. The map finds a way by river and lake as well as by land, and stopping afloat seats you aboard. In first person the boat floats in 3D, can be boarded within 4 metres, paddled and steered, drifts with currents, grounds on banks and ice, and heaves, pitches and rolls on waves. High waves on open water keep you ashore. The boat stays where you leave it.",
+      "gaps": "Boats work only on continental worlds and only for rivers and lakes (sailing boats for the coast are planned in #9903). Only one boat exists at a time: building a new one replaces the old. First-person floating is kinematic height and tilt only, with no rigid-body buoyancy, load settling or capsizing.",
       "code": [
         "src/CraftSurvive.Game/Modules/Travel/Boat.cs",
         "src/CraftSurvive.Game/Modules/Travel/RiverRouter.cs",
         "src/CraftSurvive.Game/Modules/Travel/Windbound.cs",
         "src/CraftSurvive.Game/MapBoat.cs",
-        "src/CraftSurvive.Game/Modules/Places/BoatStore.cs"
+        "src/CraftSurvive.Game/Modules/Places/BoatStore.cs",
+        "src/CraftSurvive.Game/Modules/Water/BoatFloat.cs"
       ],
       "tasks": [
         9879,

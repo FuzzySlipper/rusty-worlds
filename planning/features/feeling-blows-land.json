@@ -23,7 +23,7 @@
     "wandering": {
       "state": "partly",
       "how": "The arms kick back when a blow or shot hits, harder when it kills.",
-      "gaps": "The view doesn't move, time doesn't catch, and being struck moves nothing. The jolt comes only with a hit, so a shot that misses has none beyond its firing movement.",
+      "gaps": "The view doesn't move, time doesn't catch, and being struck moves nothing. The jolt comes only with a hit (so misses have none beyond the swing or fire clip) and is scaled down to zero while fully aiming down sights.",
       "code": [
         "src/CraftSurvive.Game/Modules/Combat/FirstPersonHeldView.cs",
         "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs"

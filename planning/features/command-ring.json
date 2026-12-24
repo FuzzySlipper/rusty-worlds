@@ -17,13 +17,14 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "Opens with X, the middle mouse button or the controller's Y or Select. It works the same way but also has rings inside rings, for things like field tools and camping. The world keeps going while it is open. Dimmed commands give a reason. The middle shows the place, time, weather and load. A second, separate ring for casting is a trial that Patch expects to replace.",
+      "how": "Opens with X, the middle mouse button or the controller's Y or Select. It works the same way and has one submenu (Field Tools); Rest sits at the top level. The world keeps going while it is open. Dimmed commands give a reason. The middle shows the place, time, weather and load. A second, separate ring for casting (V) is a trial that Patch expects to replace.",
       "code": [
         "src/ui/command-radial.ts",
         "src/ui/radial.ts",
         "src/ui/main.ts"
       ],
-      "checked": "c425a015"
+      "checked": "c425a015",
+      "gaps": "On keyboard, X collides with readying or putting away the weapon."
     }
   },
   "compare": "Wandering's has rings inside rings and is about three times as long. Dagger's is simpler and gets its list and reasons ready-made from the game's rules. The shared one should take Wandering's nested list, and leave the commands, their order, what the middle shows and whether the world stops to each game. Dagger's stops it; Wandering's doesn't.",

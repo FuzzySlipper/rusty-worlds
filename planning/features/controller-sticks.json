@@ -19,7 +19,7 @@
     "wandering": {
       "state": "partly",
       "how": "Buttons cover jumping, crouching, sprinting, climbing, using, digging, placing, building and the hotbar. The sticks have a dead centre of 15 percent, judged by how far the stick is pushed in any direction. Looking turns up to 108 degrees a second.",
-      "gaps": "No button attacks, draws or puts away a weapon, or raises a gun to the eye, so a pad player can't fight. That was read in the code and hasn't been tried. Turning speed follows the stick in a straight line, there is no help with aiming, and neither the buttons nor the speed can be changed.",
+      "gaps": "No button attacks, draws or puts away a weapon, or raises a gun to the eye, so a pad player can't fight (though the Controls screen falsely lists Attack / Dig as RT / LT, when RT digs and LT places). Turning speed follows the stick in a straight line, there is no help with aiming, and neither the buttons nor the speed can be changed.",
       "code": [
         "src/CraftSurvive.Game/Modules/Player/PlayerInputState.cs",
         "src/CraftSurvive.Game/Modules/Player/PlayerConstants.cs"

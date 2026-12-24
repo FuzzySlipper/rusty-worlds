@@ -25,7 +25,8 @@
       "state": "no",
       "how": "Nothing can be bought or owned. The nearest plan is outposts in the wild with their own stores (#9555, #11803), which belong to travel and are built rather than bought.",
       "tasks": [
-        9555
+        9555,
+        11803
       ]
     }
   },

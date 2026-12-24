@@ -19,7 +19,7 @@
     "wandering": {
       "state": "partly",
       "how": "A few creatures have a sound of their own: the chiming grazers, the clicking needle creatures, the flutter of the ribbon ones and the pulse of the gulper. Being hit, striking and dying share one set of sounds.",
-      "gaps": "Most animals and all people are silent apart from their blows. No plan for this was found.",
+      "gaps": "Most animals and all people are silent apart from their blows, and three of the four bespoke creature sounds (needle-mouth, fade-ribbon, gulper) belong to mist creatures that currently appear only in test rooms or via developer commands. No plan for broader voices was found.",
       "code": [
         "src/CraftSurvive.Game/Modules/Audio/SoundCatalog.cs",
         "src/CraftSurvive.Game/Modules/Feedback/Cues.cs",

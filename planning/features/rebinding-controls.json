@@ -18,7 +18,7 @@
     },
     "wandering": {
       "state": "no",
-      "how": "Keys are fixed. The options show a table of them, written by hand into the page. Mouse speed can't be changed either. No open task or design page mentions it.",
+      "how": "Keys are fixed. The options show a table of them, written by hand into the page (with a mismatch on controller Attack / Dig, which lists RT / LT though RT digs and LT places). Mouse speed can't be changed either. No open task or design page mentions rebinding.",
       "code": [
         "src/ui/options.ts",
         "src/CraftSurvive.Game/Modules/Player/PlayerInputState.cs"

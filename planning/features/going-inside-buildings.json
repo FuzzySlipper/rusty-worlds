@@ -19,7 +19,7 @@
     "wandering": {
       "state": "partly",
       "how": "There is no loading. Shops are open counters on the street with a furnished room behind them, drawn from four room designs: a butcher's, a goods shop, an inn's common room and a provisioner's.",
-      "gaps": "Most doorways are blocked, because the house behind has no inside yet. Residents who go home step into the doorway and vanish. Whether the inn's common room can be walked into was not settled by reading.",
+      "gaps": "No town building can be walked into in play, including the inn: although inn pieces have furnished common rooms behind them, TownPresence plugs every non-counter doorway with a solid box without checking for an interior space, and places the keeper's solid body at the door. Residents who go home step into the doorway and vanish.",
       "code": [
         "src/CraftSurvive.Game/Modules/Towns/TownInteriors.cs",
         "src/CraftSurvive.Game/Modules/Towns/TownPresence.cs",

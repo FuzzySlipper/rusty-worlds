@@ -17,7 +17,7 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "The same strip, copied from Dagger. It marks discovered places within 500 metres, and the sled, camp, home and chosen waypoint within 4 kilometres. The two nearest to the centre are named. Underground it goes blank, because positions there don't match the map above.",
+      "how": "The same strip, copied from Dagger. It marks discovered places within 500 metres, and the sled, camp, home and chosen waypoint within 4 kilometres. The two nearest to the centre are named. Underground the compass ticks and cardinal directions stay visible while place and target markers hide, because positions there don't match the map above.",
       "code": [
         "src/ui/compass.ts",
         "src/ui/overlay.ts"

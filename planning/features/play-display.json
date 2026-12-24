@@ -18,7 +18,7 @@
     "wandering": {
       "state": "partly",
       "how": "Health always shows. Stamina shows only when it is below full or the player is climbing, and breath only under water or below full. Effects are small chips with two letters, a name and a detail. The last four messages show, with six more waiting, and they fade after 6.5 seconds without a new one. A centre dot hides while aiming down a gun's sights. The screen edge glows when health is under 30%. A nine-slot bar along the bottom holds items, techniques, formulas and actions.",
-      "gaps": "Effects have letters instead of drawn icons, and their fuller explanation on the character sheet isn't finished.",
+      "gaps": "Effects have two-letter chips instead of drawn icons.",
       "code": [
         "src/ui/overlay.ts",
         "src/ui/hotbar.ts",

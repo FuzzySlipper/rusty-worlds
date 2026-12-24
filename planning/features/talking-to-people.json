@@ -19,7 +19,7 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "Innkeepers and provisioners can be talked to. The host appears as a live, moving portrait, welcomes you with words that fit the weather and the hour, and offers a few choices: a little news, company, a meal, a bed, supplies. There is no tone and no skill in it, and no money changes hands.",
+      "how": "Four kinds of service keepers can be talked to: innkeepers, provisioners, butchers and general goods keepers. The host appears as a live, moving portrait, welcomes you with words that fit the weather and the hour, and offers a few choices: a little news, company, a meal, a bed, supplies. There is no tone and no skill in it, and no money changes hands.",
       "gaps": "Nobody else can be talked to beyond a nod. Deeper conversation was put off on purpose in the design of the towns.",
       "code": [
         "src/CraftSurvive.Game/Modules/Towns/TownModule.cs",

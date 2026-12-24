@@ -16,9 +16,9 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "yes",
+      "state": "partly",
       "how": "There are 12 recipes: rations, bandages, torches, and nine pieces of gear such as a coat, a spear and a lantern. All are known from the start and can be made anywhere, at once. A craft either happens whole or not at all. The page shows what is missing.",
-      "gaps": "No tools, workplace, time or skill are involved, and nothing is cooked. Whether that should change is open. The camping design warns against repeated crafting chores.",
+      "gaps": "Nine of the 12 recipes (bandage plus eight of the nine gear recipes) require hide or claw, which cannot be obtained in normal play without developer commands (weapon kills drop nothing, grazing animals cannot be struck, and no creature in kinds.json drops claw). Only three recipes (ration, torch and lantern) can actually be crafted in play. No tools, workplace, time or skill are involved, and nothing is cooked; whether that should change is open.",
       "code": [
         "src/CraftSurvive.Game/Modules/Inventory/Recipes.cs",
         "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs",

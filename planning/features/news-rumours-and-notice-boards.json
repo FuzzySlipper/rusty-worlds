@@ -24,7 +24,7 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "An innkeeper or provisioner has a line of local news, which changes with the weather, the hour and whether the town is a port.",
+      "how": "Innkeepers have a local-news choice, and all four kinds of service keepers vary their greetings with the weather, the hour and whether the town is a port.",
       "gaps": "The news is not about anything that has happened in your game. There are no boards, and nothing spreads.",
       "code": [
         "src/CraftSurvive.Game/Modules/Towns/TownServices.cs",

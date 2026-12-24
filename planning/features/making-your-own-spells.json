@@ -18,12 +18,13 @@
     "wandering": {
       "state": "partly",
       "how": "The player sets one of eight signs over another, which gives 64 formulas. One rule works out what each does: the number of solid lines decides whether it adds or takes away, and how much. It can be cast straight away.",
-      "gaps": "It is a tool for trying ideas, opened from the command ring. A composed formula isn't kept or named. The finished game may have only fixed formulas.",
+      "gaps": "It is a tool for trying ideas, opened with V (casting ring), from the command ring, or in the developer panel. A composed formula isn't kept or named. The finished game may have only fixed formulas.",
       "code": [
         "src/CraftSurvive.Game/Modules/Chemistry/ChemistryCasting.cs",
         "content/game/chemistry/bagua.json",
         "content/game/chemistry/formulas.json",
-        "src/ui/casting.ts"
+        "src/ui/casting.ts",
+        "src/ui/radial.ts"
       ],
       "tasks": [
         10529
