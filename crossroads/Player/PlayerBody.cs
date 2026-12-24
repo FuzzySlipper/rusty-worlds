@@ -1,0 +1,124 @@
+using System.Numerics;
+using Rusty.Engine;
+using Rusty.Engine.Input;
+
+namespace Crossroads.Player;
+
+/// <summary>
+/// The first-person body and camera: the Engine reads the controls, turns the view and moves the capsule one admitted
+/// step at a time; this class keeps where the body is and which way it looks.
+/// Look runs on host time, so turning keeps its speed while the world holds.
+/// Provenance: rusty-fptester <c>PlayerController</c>, trimmed to walking, looking and jumping in one still room. Its
+/// sprint, crouch, head bob, body events, moving supports and recovery from being stuck stay there until a scene needs them.
+/// </summary>
+internal sealed class PlayerBody : IDisposable
+{
+    private readonly IEngineContext engine;
+    private readonly SpatialSession session;
+    private readonly PlayerTuning tuning;
+    private readonly CharacterControllerConfig walking;
+    private readonly FpsInput input;
+    private readonly Camera camera;
+    private CharacterMotion motion;
+    private LookState look;
+    private ulong commandSequence;
+    private bool jumpPending;
+    private bool cut;
+
+    internal PlayerBody(IEngineContext engine, SpatialSession session, PlayerTuning tuning)
+    {
+        this.engine = engine;
+        this.session = session;
+        this.tuning = tuning;
+        CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
+        walking = standard with
+        {
+            Shape = standard.Shape with { StandingHeight = tuning.Height, Radius = tuning.Radius },
+            Ground = standard.Ground with { ForwardSpeed = tuning.Speed, BackwardSpeed = tuning.Speed, StrafeSpeed = tuning.Speed },
+            Air = standard.Air with { MaximumSpeed = tuning.Speed, WishSpeedCap = tuning.Speed },
+            Vertical = standard.Vertical with { Gravity = tuning.Gravity, JumpSpeed = tuning.JumpSpeed },
+        };
+        engine.Spatial.ValidateCharacterControllerConfig(walking);
+        input = new FpsInput(FpsInputConfig.Standard with
+        {
+            PointerLookConfig = FpsInputConfig.Standard.PointerLookConfig with
+            {
+                HorizontalRadiansPerUnit = tuning.PointerRadiansPerUnit,
+                VerticalRadiansPerUnit = tuning.PointerRadiansPerUnit,
+            },
+        });
+        Place(Vector3.Zero, 0);
+        camera = engine.CameraView.CreateCamera(Descriptor());
+        engine.CameraView.SetActiveCamera(camera);
+    }
+
+    /// <summary>The middle of the capsule.</summary>
+    internal Vector3 Position { get; private set; }
+    internal Vector3 Feet => Position - Vector3.UnitY * (tuning.Height / 2);
+    internal bool Grounded => motion.Grounded;
+    internal float YawDegrees => look.YawRadians * 180 / MathF.PI;
+    internal float PitchDegrees => look.PitchRadians * 180 / MathF.PI;
+
+    /// <summary>Takes this update's input and turns the view. Call it every update, whether or not the world steps.</summary>
+    internal FpsInputFrame ReadInput(ReadOnlySpan<ProductInputEvent> events, float hostSeconds)
+    {
+        FpsInputFrame frame = input.Consume(events, hostSeconds);
+        look = input.IntegrateLook(look, frame).After;
+        jumpPending |= frame.JumpPressed;
+        return frame;
+    }
+
+    /// <summary>One admitted step of the body.</summary>
+    internal void Step(FpsInputFrame frame, float seconds)
+    {
+        CharacterStepReceipt moved = engine.Spatial.ProposeCharacterStep(new CharacterStepRequest(session, Position, motion, default,
+            ReadOnlyMemory<CharacterObstacle>.Empty, ReadOnlyMemory<CharacterMeshInstance>.Empty, walking,
+            new CharacterControllerCommand(frame.Movement, look.YawRadians, jumpPending, frame.JumpHeld, false,
+                Vector3.Zero, Vector3.Zero, seconds, ++commandSequence)));
+        jumpPending = false;
+        Position = moved.Transform.Translation;
+        motion = moved.Motion;
+    }
+
+    /// <summary>Stands the body at rest with its feet here. Yaw 0 faces -Z.</summary>
+    internal void Place(Vector3 feet, float yawDegrees)
+    {
+        Position = feet + Vector3.UnitY * (tuning.Height / 2 + walking.Shape.ContactSkin);
+        motion = new CharacterMotion(Vector3.Zero, Vector3.Zero, false, CharacterStance.Standing, 0, 0, 0, false, 0,
+            Vector3.Zero, Vector3.Zero, Quaternion.Identity, Vector3.Zero, Position.Y, Position.Y, 0, 0);
+        look = new LookState(yawDegrees * MathF.PI / 180, 0);
+        ReleaseInput();
+        cut = true;
+    }
+
+    internal void LookBy(double yawDegrees, double pitchDegrees) =>
+        look = Look.IntegrateClamped(new LookRequest(look,
+            new Vector2((float)(yawDegrees * Math.PI / 180), (float)(pitchDegrees * Math.PI / 180)),
+            input.Config.PointerLookConfig with { HorizontalRadiansPerUnit = 1, VerticalRadiansPerUnit = 1, InvertVertical = false })).After;
+
+    /// <summary>Forgets held keys, so nothing stays pressed across a pause or a restart.</summary>
+    internal void ReleaseInput()
+    {
+        input.Physical.Clear();
+        jumpPending = false;
+    }
+
+    internal void Publish(double worldSeconds)
+    {
+        engine.CameraView.UpdateCameraSample(new CameraSampleRequest(camera, Descriptor(), worldSeconds, 1d / 60,
+            CameraInterpolation.Position, cut ? (byte)1 : (byte)0));
+        cut = false;
+    }
+
+    public void Dispose()
+    {
+        engine.CameraView.ClearActiveCamera(new ClearActiveCameraRequest(0));
+        camera.Dispose();
+    }
+
+    private CameraDescriptor Descriptor() => new(
+        new CameraPose(Position + Vector3.UnitY * (tuning.Height / 2 - tuning.EyeBelowTop), PitchDegrees, YawDegrees),
+        CameraBasisMode.Derived, default,
+        new CameraProjection(CameraProjectionKind.Perspective, tuning.FieldOfViewDegrees, 0, .05, 120),
+        new CameraViewport(0, 0, 1, 1));
+}

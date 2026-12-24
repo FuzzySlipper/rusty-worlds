@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RustyEngineProductEntryType>Crossroads.CrossroadsProduct</RustyEngineProductEntryType>
+    <RustyEngineProductId>crossroads</RustyEngineProductId>
+    <RustyEngineProductTitle>Crossroads</RustyEngineProductTitle>
+    <RustyEngineProductContentRoot>$(MSBuildProjectDirectory)/content</RustyEngineProductContentRoot>
+    <!-- The room brings its own lamp and sky light. -->
+    <RustyEngineProductDefaultWorldLights>disabled</RustyEngineProductDefaultWorldLights>
+    <RustyEngineProductUiProjectionStream>crossroads</RustyEngineProductUiProjectionStream>
+    <RustyEngineProductUiProjectionContract>crossroads.room.v1</RustyEngineProductUiProjectionContract>
+    <RustyEngineProductUiSourceRoot>$(MSBuildProjectDirectory)/ui</RustyEngineProductUiSourceRoot>
+    <RustyEngineProductUiRoot>$(MSBuildProjectDirectory)/obj/ui</RustyEngineProductUiRoot>
+    <TypeScriptRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/..'))</TypeScriptRoot>
+    <RustyEngineProductUiBuildCommand>node "$(TypeScriptRoot)/node_modules/typescript/bin/tsc" -p "$(RustyEngineProductUiSourceRoot)/tsconfig.json" --outDir "$(RustyEngineProductUiRoot)"</RustyEngineProductUiBuildCommand>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Rusty.Engine" Version="[$(RustyEnginePackageVersion)]">
+      <ExcludeAssets Condition="'$(RustyEngineUseSourceDevelopment)' == 'true'">compile;runtime</ExcludeAssets>
+    </PackageReference>
+    <PackageReference Include="RustyWorlds" Version="[$(WorldsVersion)]" Condition="'$(WorldsSource)' == ''" />
+    <ProjectReference Include="$(WorldsSource)/src/RustyWorlds.Presentation/RustyWorlds.Presentation.csproj" Condition="'$(WorldsSource)' != ''" />
+    <InternalsVisibleTo Include="Crossroads.Tests" />
+    <RustyEngineProductUiInput Include="$(TypeScriptRoot)/package-lock.json" />
+  </ItemGroup>
+
+  <!-- TypeScript comes from npm at the version package-lock.json pins, the first time a UI build needs it. -->
+  <Target Name="InstallTypeScript" BeforeTargets="BuildRustyEngineProductUi"
+          Inputs="$(TypeScriptRoot)/package-lock.json" Outputs="$(TypeScriptRoot)/node_modules/.package-lock.json">
+    <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(TypeScriptRoot)" />
+  </Target>
+
+  <!-- The pinned Engine's declarations, beside the source so an editor finds them too. -->
+  <Target Name="CopyEngineUiTypes" BeforeTargets="BuildRustyEngineProductUi">
+    <Copy SourceFiles="$(RustyEngineProductUiTypes)" DestinationFolder="$(RustyEngineProductUiSourceRoot)/engine-types" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

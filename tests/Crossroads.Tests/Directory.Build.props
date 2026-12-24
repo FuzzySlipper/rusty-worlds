@@ -1,0 +1,4 @@
+<Project>
+  <!-- Crossroads and its tests take their pins from Crossroads, not from the Worlds source beside it. -->
+  <Import Project="../../crossroads/Directory.Build.props" />
+</Project>
