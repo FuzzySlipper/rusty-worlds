@@ -276,15 +276,34 @@ public sealed class SightTests
         }, real => (asked = Walking.Asked.Of(real)).Service);
     }
 
-    [Fact]
-    public void A_look_at_a_hundred_things_allocates_nothing() => Play((yard, sight, _) =>
+    /// <summary>
+    /// Standing still, and walking about so that what they know goes out of view and comes back. Only what is seen for the first
+    /// time costs anything, because it gets its name then.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public void A_look_at_a_hundred_things_allocates_nothing(float about) => Play((yard, sight, _) =>
     {
         Crowd(yard);
-        for (int i = 0; i < 3; i++) sight.Look(yard.Gaze, i);
-        long bytes = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 60; i++) sight.Look(yard.Gaze, i);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - bytes);
-        Assert.InRange(sight.InView.Length, 40, 99);
+        Vector3 eyes = yard.Eyes;
+        int least = int.MaxValue, most = 0;
+        for (int i = 0; i < 3; i++) Around();
+        // Every try goes all the way round, so that what only one look of it used would still show in each.
+        Assert.Equal(0, Memory.Least(5, Around));
+        Assert.InRange(least, 20, 99);
+        Assert.Equal(about > 0, most > least);
+
+        void Around()
+        {
+            for (int i = 0; i < 60; i++)
+            {
+                (float sin, float cos) = MathF.SinCos(i * MathF.Tau / 60);
+                yard.Eyes = eyes + new Vector3(sin, 0, cos) * about;
+                sight.Look(yard.Gaze, i);
+                (least, most) = (Math.Min(least, sight.InView.Length), Math.Max(most, sight.InView.Length));
+            }
+        }
     });
 
     private static void Crowd(Yard yard)

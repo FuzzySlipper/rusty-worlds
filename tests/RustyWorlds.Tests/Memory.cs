@@ -1,4 +1,4 @@
-namespace RustyWorlds.Tests.Places;
+namespace RustyWorlds.Tests;
 
 internal static class Memory
 {

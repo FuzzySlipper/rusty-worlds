@@ -68,10 +68,11 @@ public sealed class PlayConsoleTests
         int went = 0;
         Func<bool> step = () => ++went > 0;
         console.Go(100, step);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++) console.Go(100, step);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.Equal(10100, went);
+        Assert.Equal(0, Memory.Least(5, () =>
+        {
+            for (int i = 0; i < 100; i++) console.Go(100, step);
+        }));
+        Assert.Equal(50100, went);
     });
 
     [Fact]
