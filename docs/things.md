@@ -1,6 +1,6 @@
 # Things you can use
 
-A proposal from the Worlds lead, 2026-12-24. Neither game lead has looked for holes in it yet. Nothing here is built, and neither game changes until Patch agrees. What he has to decide is at [the end](#what-patch-has-to-decide).
+A proposal from the Worlds lead, 2026-12-24. Neither game lead has looked for holes in it yet. Nothing here is built, and neither game changes until Patch agrees. What he has decided so far is at [the end](#what-patch-has-decided).
 
 **The idea:** a door, a chest, a lever, a boat, a body on the floor and a shopkeeper are all things you can use. Each says what can be done with it now, and why not. One key does the first of those. A typed word, a townsperson and a creature go the same way. A thing can also belong to someone, and people act on that.
 
@@ -77,7 +77,7 @@ A thing can belong to a person, a household, a shop, a town, you, or nobody. In 
 - **What isn't said is taken from what is around it.** A cup is whoever's the table is, and the table is whoever's the house is. So a house needs one line and not a hundred, and only exceptions are kept in a save.
 - **A shop's goods belong to the shop, not to its keeper.** When the keeper is arrested, the cousin at the counter can sell them.
 - **A thing stays its owner's when it is taken.** There is no mark for "stolen". A ring is stolen when you have it, it belongs to a woman called Mara, and she didn't give it to you. So she can know it when she sees it, and a guard can take it back to her.
-- **It changes hands** by a gift, a sale, a loan, an inheritance, or a court.
+- **It changes hands** by a gift, a sale, a loan, an inheritance, or a court. A fence who buys it ends the first owner's claim. Time alone never does.
 - **You ask the owner, not the thing.** May I come in, sit here, sleep here, take this? The game gives the answer: a well is free to all, a bed is yours once you have paid, and a cupboard is never yours.
 - **You are told before you touch it.** The words say "Open" on your own chest and "Open (Mara's)" on hers. Dagger tells you only once it is open.
 - **Worlds only says what was done:** who took what, whose it was, and who noticed. Whether anyone noticed is asked of the one system for noticing. The law, the price and the grudge stay in the game.
@@ -155,10 +155,12 @@ What you are pointing at is worked out at every step, so only things nearby are 
 - **Carrying and throwing things, and building.** A thing you build can be made of these parts.
 - **Riding, and boats under way.** Getting on is a use. What comes after isn't.
 
-## What Patch has to decide
+## What Patch has decided
 
-1. **Pressing the key does the plain thing, and holding it shows the rest.** Dagger's crouching stays as a short way to the quiet one. Suggested: yes, in both games.
-2. **The words say whose a thing is before you touch it.** Suggested: yes, in both games. It makes stealing by mistake nearly impossible, and it tells you more than your character might know.
-3. **If you are caught taking something in Dagger, you have it and they saw you,** at the counter as at the shelf. Today the counter gives you nothing. Suggested: yes, one rule.
-4. **How long does a stolen thing stay its owner's?** Suggested: until it is given back, or a fence buys it. The other choice is that the game lets it be forgotten after a while.
-5. **People use things from the start:** their own doors, shops and beds. Suggested: doors and shops first, because both games need them. Beds and tools come with people's daily routines.
+On 2026-12-24:
+
+1. **Pressing the key does the plain thing, and holding it shows the rest,** in both games. Dagger's crouching stays as a short way to the quiet one.
+2. **The words say whose a thing is before you touch it,** in both games. That makes stealing by mistake nearly impossible, and it tells you more than your character might know.
+3. **If you are caught taking something in Dagger, you have it and they saw you,** at the counter as at the shelf. Today the counter gives you nothing.
+4. **A stolen thing stays its owner's until it is given back or a fence buys it.** It isn't forgotten with time.
+5. **People use doors and shops from the start.** Beds and tools come with their daily routines.
