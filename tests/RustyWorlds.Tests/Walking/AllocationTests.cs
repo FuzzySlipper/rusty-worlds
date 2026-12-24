@@ -11,8 +11,13 @@ namespace RustyWorlds.Tests.Walking;
 public sealed class AllocationTests
 {
     private const float Seconds = 1f / 60, Stride = Bed.Speed * Seconds;
-    /// <summary>How many steps are thrown away first, while what is allocated once and kept is allocated.</summary>
-    private const int Warm = 5;
+    private const int Compared = 20;
+
+    /// <summary>
+    /// Bytes a walker a step that count as none. .NET's count is out by up to 24 for every 8 KB a thread allocates, while
+    /// the smallest object takes 24, so one for each walker each step is still far over this.
+    /// </summary>
+    private const double None = 4;
 
     [Fact]
     public void A_walker_on_a_whole_route_allocates_nothing_and_asks_the_engine_nothing() => Bed.Run([], bed =>
@@ -32,7 +37,7 @@ public sealed class AllocationTests
         asked.Clear();
         long before = GC.GetAllocatedBytesForCurrentThread();
         Walk(200);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, None * 200);
         Assert.Empty(asked.Steps);
         Assert.Empty(asked.Rays);
         Assert.True(figure.Feet.X > -2, $"It stands at {figure.Feet}.");
@@ -56,30 +61,22 @@ public sealed class AllocationTests
 
         Assert.True(direct.Waiting >= waiting, $"Only {direct.Waiting} wait their turn.");
 
-        // The Engine's rays stop allocating once .NET has optimised them, which may happen at any moment here. So the
-        // Engine's own calls for a step are measured before and after the pack takes it, and the step counts once both
-        // came to the same.
-        for (int step = 0; step < 200; step++)
+        // What each step allocates is set beside what the same questions to the Engine allocate by themselves.
+        long all = 0, engines = 0;
+        for (int step = 0; step < Compared; step++)
         {
             asked.Clear();
             recorded.Step(place: false);
-            long engines = Engines(), before = GC.GetAllocatedBytesForCurrentThread();
-            direct.Step(place: false);
-            long all = GC.GetAllocatedBytesForCurrentThread() - before;
-            if (Engines() != engines || step < Warm) continue;
-            Assert.True(asked.Steps.Count >= count && asked.Rays.Count > 0);
-            Assert.True(all == engines, $"Worlds allocated {(all - engines) / (double)count:0.0} bytes a walker a step, beside the Engine's {engines / count}.");
-            return;
-        }
-        Assert.Fail("The Engine's own calls never allocated the same twice running.");
-
-        long Engines()
-        {
             long before = GC.GetAllocatedBytesForCurrentThread();
+            direct.Step(place: false);
+            long after = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < asked.Steps.Count; i++) bed.Engine.Spatial.EvaluateNavigationStep(asked.Steps[i]);
             for (int i = 0; i < asked.Rays.Count; i++) bed.Engine.Spatial.CastRay(asked.Rays[i]);
-            return GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.True(asked.Steps.Count >= count && asked.Rays.Count > 0);
+            (all, engines) = (all + after - before, engines + GC.GetAllocatedBytesForCurrentThread() - after);
         }
+        double worlds = (all - engines) / (double)(count * Compared);
+        Assert.True(worlds < None, $"Worlds allocated {worlds:0.0} bytes a walker a step, beside the Engine's {engines / (count * Compared)}.");
     });
 
     private sealed class Pack
