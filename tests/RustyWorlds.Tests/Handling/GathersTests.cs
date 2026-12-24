@@ -134,13 +134,9 @@ public sealed class GathersTests
         for (int i = 0; i < 200; i++) Find($"find-{i}", new(i % 20 * .15f - 1.5f, 0, i / 20 * .15f - .7f), (Larder.Apple, 1));
         Step(Vector3.Zero, 3);
         Assert.InRange(refused.Count, 100, 200);
-        long least = long.MaxValue;
-        for (int i = 0; i < 5; i++)
+        Assert.Equal(0, Memory.Least(5, () =>
         {
-            long before = GC.GetAllocatedBytesForCurrentThread();
             for (int step = 0; step < 50; step++) gathers.Step();
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
-        Assert.Equal(0, least);
+        }));
     }
 }

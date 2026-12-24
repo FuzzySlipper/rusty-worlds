@@ -519,19 +519,15 @@ public sealed class SearchingTests
         List<Use> uses = new(8);
         Assert.True(game.Uses.TryGet("bag", out Usable bag));
         Portion some = new(larder.Lot("bag", "apple"), 2);
-        long least = long.MaxValue;
-        for (int i = 0; i < 5; i++)
+        Assert.Equal(0, Memory.Least(5, () =>
         {
-            long before = GC.GetAllocatedBytesForCurrentThread();
             for (int step = 0; step < 50; step++)
             {
                 game.Uses.Of(game.Player, bag, uses);
                 game.Uses.Of(game.Player, bag, uses, some);
                 game.Contents.Step();
             }
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
-        Assert.Equal(0, least);
+        }));
     }
 
     private string? WhyNot(string thing, Portion? what = null)

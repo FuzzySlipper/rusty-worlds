@@ -663,9 +663,10 @@ public sealed class DoorTests
         long Each()
         {
             for (int i = 0; i < 3; i++) Ask();
-            long bytes = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++) Ask();
-            return GC.GetAllocatedBytesForCurrentThread() - bytes;
+            return Memory.Least(5, () =>
+            {
+                for (int i = 0; i < 100; i++) Ask();
+            });
         }
 
         void Ask()
