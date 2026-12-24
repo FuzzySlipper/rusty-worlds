@@ -66,7 +66,7 @@ public enum WalkKind
     Straight,
     /// <summary>It is set down at the point at once: a stand-in for a bad place close by.</summary>
     SetDown,
-    /// <summary>It stands in a cell that has closed around it. The point is the way out the game's rule gave.</summary>
+    /// <summary>It stands in a cell that has closed around it. The point is on the way out the game's rule gave, with no wall or shut door before it.</summary>
     WayOut,
 }
 
@@ -219,7 +219,10 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             case NavigationPathOutcome.StartBlocked or NavigationPathOutcome.StartNotTraversable:
                 // Not a failed route: nothing is counted against it, and it walks on by itself once it is out.
                 Vector3 outside = rules.WayOut.Toward(walker, floor, request.Goal, carrier);
-                return Toward(WalkKind.WayOut, walker, request, floor, outside, route.Outcome, carrier);
+                // Closed cells don't stop it, but a wall or a shut door does: there it waits, as at any other.
+                return ground.Walled(walker.Body, floor, Bodies.Within(floor, outside, request.Stride + walker.Body.Radius))
+                    ? Waiting(walker, request, floor, carrier, route.Outcome)
+                    : Toward(WalkKind.WayOut, walker, request, floor, outside, route.Outcome, carrier);
             default:
                 Vector3 nearest = route.NearestPresent ? route.Nearest : floor;
                 if (rules.Backoff is not null)
@@ -291,9 +294,12 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
                 return Onward(walker, request, floor, nearer.NextWaypoint, nearest, grid, why);
             }
         }
-        // It waits, facing what it waits for; a flyer still rises or sinks to its height.
-        return Placed(request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, floor, Facing.Yaw(request.Goal - floor, walker.Yaw), why, grid);
+        return Waiting(walker, request, floor, grid, why);
     }
+
+    /// <summary>It waits, facing what it waits for; a flyer still rises or sinks to its height.</summary>
+    private WalkStep Waiting(in Walker walker, in WalkRequest request, Vector3 floor, ulong grid, NavigationPathOutcome why) =>
+        Placed(request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, floor, Facing.Yaw(request.Goal - floor, walker.Yaw), why, grid);
 
     private WalkStep OffEveryGrid(in Walker walker, in WalkRequest request, Vector3 floor, NavigationPathOutcome why)
     {

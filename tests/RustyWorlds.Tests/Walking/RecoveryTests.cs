@@ -107,6 +107,36 @@ public sealed class RecoveryTests
         });
 
     [Fact]
+    public void One_making_straight_for_its_goal_from_a_closed_cell_stops_at_the_shut_door_before_it() =>
+        Bed.Run([new(new(-20, 0, -.2f), new(-.7f, 3, .2f)), new(new(.7f, 0, -.2f), new(20, 3, .2f))], bed =>
+        {
+            TestDoors doors = new(new Door(7, new(-.7f, 0, -.1f), new(.7f, 2.5f, .1f), Shut: false));
+            ShutDoors shut = new(doors);
+            WalkGrid grid = bed.Grid(1, Min, Max, .5, shut);
+            Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules());
+            // Its cell closes with the door, though the leaf is still before it.
+            Figure figure = new(1, new(.05f, 0, .3f), Bed.Person);
+            ulong[] grids = [1];
+            ulong step = 0;
+            void Walk(int steps)
+            {
+                for (int i = 0; i < steps; i++)
+                {
+                    grid.Update();
+                    figure.Place(ways.Step(figure.Walker, new WalkRequest(new(0, 0, -6), Bed.Speed / 60, 1f / 60, grids, 8192, ++step)));
+                }
+            }
+            doors.Set(7, shut: true);
+            grid.Update();
+            Assert.False(ways.Ground.Admits(1, figure.Feet));
+            Walk(120);
+            Assert.True(figure.Feet.Z > .1f, $"It went through the shut door to {figure.Feet}.");
+            doors.Set(7, shut: false);
+            Walk(180);
+            Assert.True(figure.Feet.Z < -5, $"It stands at {figure.Feet}.");
+        });
+
+    [Fact]
     public void With_no_route_it_asks_less_often_each_time_until_a_door_moves()
     {
         // A wall right across, its doorway shut.

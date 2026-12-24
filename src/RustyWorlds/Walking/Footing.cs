@@ -35,7 +35,10 @@ public interface IFooting
 /// <summary>How a walker gets out of a cell that has closed around it, such as one that flooded.</summary>
 public interface IWayOut
 {
-    /// <summary>The point it makes for, straight and whatever is closed, until it stands where routes start again.</summary>
+    /// <summary>
+    /// The point it makes for, straight and through whatever cells are closed, until it stands where routes start again.
+    /// It stops at a wall or a shut door on the way.
+    /// </summary>
     Vector3 Toward(in Walker walker, Vector3 floor, Vector3 goal, ulong grid);
 }
 

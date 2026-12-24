@@ -26,11 +26,11 @@ internal interface IMover
     void MoveOrigin(Vector3 by);
 }
 
-/// <summary>Puts each creature where its step ends.</summary>
+/// <summary>Puts each creature where its step ends, but for a step nothing has checked, which only a body that collides may take.</summary>
 internal sealed class Placing : IMover
 {
     public void Move(Creature creature, in WalkStep step, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles) =>
-        (creature.Feet, creature.Yaw) = (step.Feet, step.Yaw);
+        (creature.Feet, creature.Yaw) = (step.Kind == WalkKind.Straight ? creature.Feet : step.Feet, step.Yaw);
 
     public void MoveOrigin(Vector3 by) { }
 }

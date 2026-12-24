@@ -120,6 +120,27 @@ public sealed class WalkingSceneTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void A_door_shut_between_them_keeps_those_through_on_one_side_and_the_rest_on_the_other(bool pushed) => Play(pushed, watch =>
+    {
+        // Shut again the first step it can be, with some of the pack right up against it. Those through have the den
+        // behind the leaf, which is where the scene's rule sends one whose cell has closed.
+        watch.Scene.Take();
+        for (int step = 0; step < 400 && !watch.Scene.DoorShut; step++)
+        {
+            watch.Run(1, InTheRoom);
+            if (watch.Scene.Pack.Any(creature => creature.Feet.Z > Hall.Leaf.Max.Z)) watch.Scene.Take();
+        }
+        Assert.True(watch.Scene.DoorShut);
+        int through = watch.Scene.Pack.Count(creature => creature.Feet.Z > Hall.Leaf.Max.Z);
+        // Pushed, they come through so close together that the door finds no gap before the last.
+        Assert.InRange(through, 1, pushed ? 6 : 5);
+        watch.Run(300, InTheRoom);
+        Assert.Equal(through, watch.Scene.Pack.Count(creature => creature.Feet.Z > Hall.CorridorEnd));
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void The_pack_does_the_same_when_the_worlds_origin_moves_on_the_way(bool pushed)
     {
         // Two scenes alike, but that one's origin moves while its pack waits at the door, and again in the corridor.
