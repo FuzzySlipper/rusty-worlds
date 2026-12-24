@@ -1,0 +1,17 @@
+# The door opens on a pack that is put where walking says. It is shut on them once, and the corridor is flooded.
+start walking
+expect door shut
+expect not beast-2
+go north 3
+expect came as far as you meant to go
+door
+expect came comes into view and is hostile
+flood
+go south
+wait 5
+flood
+wait 5
+wait 10
+expect struck > 0
+wait 10
+expect told strikes you

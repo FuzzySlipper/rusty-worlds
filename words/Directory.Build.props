@@ -1,0 +1,4 @@
+<Project>
+  <!-- It is part of Crossroads and takes its pins from there. -->
+  <Import Project="../crossroads/Directory.Build.props" />
+</Project>

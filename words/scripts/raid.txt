@@ -1,0 +1,26 @@
+# Six raiders in the gate and a fight in the street, saved and gone on with in the middle of it. It ends badly, and they get
+# up again: nobody of the village dies under these rules.
+start raid
+expect raider-1 hostile
+go stall
+expect told guard goes down
+expect not guard fate alive
+wait 3
+go raider-2
+reload
+expect keeper hurt
+wait 2
+wait 2
+wait 2
+expect told raider-2 dies
+strike raider-1
+strike raider-1
+expect told hits you with sword
+wait 30
+wait 30
+expect fate down
+rest
+expect fate alive
+expect told keeper gets up
+wait 5
+wait 5

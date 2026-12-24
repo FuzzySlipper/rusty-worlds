@@ -32,6 +32,7 @@ internal static class VillageWords
             {
                 Body = up ? standing.Body : Lying,
                 Hostile = up && village.IsEnemy(who),
+                InCompany = village.Ledger.WhereaboutsOf(who)?.With == village.Player,
                 Attacks = up && Drawing(actor) is not null && actor.Get<Doing>().At == village.Player,
             });
         }
@@ -45,8 +46,9 @@ internal static class VillageWords
         facts.Add(new Fact("fate", fate.ToString().ToLowerInvariant(), fate switch { Fate.Down => "lies there beaten", Fate.Dead => "dead", _ => "" }));
         if (fate == Fate.Dead) return;
         double health = Math.Round(village.HealthOf(who), 2);
-        facts.Add(new Fact("health", health, health < 1 ? $"{health:0%} health" : ""));
-        if (village.IsEnemy(who)) facts.Add(new Fact("feeling", "hostile", "hostile"));
+        facts.Add(new Fact("health", health, health < 1 && fate == Fate.Alive ? $"{health:0%} health" : ""));
+        facts.Add(new Fact("hurt", health < 1, ""));
+        if (village.IsEnemy(who)) facts.Add(new Fact("feeling", "hostile", ""));
         else if (village.Ledger.WhereaboutsOf(who)?.With == village.Player) facts.Add(new Fact("feeling", "with you", "with you"));
         if (Drawing(actor) is float into) facts.Add(new Fact("drawing", Math.Round(into, 2), $"has been drawing back to strike for {into:0.0} s"));
     }

@@ -1,0 +1,17 @@
+# The same pack, but pushed as bodies: the door, the flood, and who gets to the player.
+start walking-pushed
+expect door shut
+expect not beast-2
+go north 3
+expect came as far as you meant to go
+door
+expect came comes into view and is hostile
+flood
+go south
+wait 5
+flood
+wait 5
+wait 10
+expect struck > 0
+wait 10
+expect told strikes you

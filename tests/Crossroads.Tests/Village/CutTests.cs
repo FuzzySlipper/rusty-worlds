@@ -110,7 +110,7 @@ public sealed class CutTests
                 List<Moment> parted = Live(play, new(saves[people].People, saves[-people].Ground), [play => play.Village.Hours.GoOn(0)], _ => double.PositiveInfinity, _ => false);
                 // Where the ground is the later part the clock stands at its time between two calls, so what the player does about the wolf comes that second later.
                 Same($"the ground written down {-people * 2} seconds after the rest, around {VillageFacts.TimeOf(change)}", [.. whole.Where((moment, i) => moment.At > change + people || i == whole.Count - 1)], parted,
-                    late: moment => people < 0 && moment.At == change && moment.Told is "player hits wolf-1 with sword for 100%." or "wolf-1 dies." ? 1 : 0);
+                    late: moment => people < 0 && moment.At == change && moment.Told is "You hit wolf-1 with sword for 100%." or "wolf-1 dies." ? 1 : 0);
             }
         }
     }, hour: 21);

@@ -36,6 +36,7 @@ internal sealed class ContainersScene : IScene
     private readonly List<Box> shown = [];
     private readonly Happenings happenings = new(kept: 40);
     private Container? near;
+    private WalkGrid? grid;
     private ulong drawnRevision;
 
     internal ContainersScene(IEngineContext engine)
@@ -47,6 +48,7 @@ internal sealed class ContainersScene : IScene
 
     public SpatialSession Session => world.Session;
     public WalkGround Ground { get; }
+    public WalkGrid Grid => grid ??= world.Ways(new(-HalfSize, -1, -HalfSize), new(HalfSize, 3, HalfSize));
     public Vector3 PlayerFeet => new(0, 0, 3);
     public float PlayerYawDegrees => 0;
     public string Notice { get; private set; } = "";
@@ -68,8 +70,9 @@ internal sealed class ContainersScene : IScene
 
         PlayerAction OnOne(string name, string says, Action<Container> does) => new(name, says, _ =>
         {
+            Dictionary<string, long> had = Counted(holdings.Save().Pack);
             does(near!);
-            happenings.Add(new Happening(0, 0, name, holdings.Outcome));
+            happenings.Add(new Happening(0, 0, name, $"{Changed(had, Counted(holdings.Save().Pack))} {holdings.Outcome}"));
             Show();
         })
         {
@@ -91,7 +94,39 @@ internal sealed class ContainersScene : IScene
     public void Here(List<Fact> facts) => facts.Add(Holds("pack", "you carry", holdings.Save().Pack));
     public void HappenedSince(long number, List<Happening> into) => happenings.Since(number, into);
     public long Happened => happenings.Count;
-    private static Fact Holds(string name, string words, SavedContainer held) => new(name, Describe(held), $"{words} {Describe(held)}");
+    private static Fact Holds(string name, string words, SavedContainer held)
+    {
+        string all = Counted(held) is { Count: > 0 } counted ? List(counted) : "nothing";
+        return new(name, all, $"{words} {all}");
+    }
+
+    /// <summary>How many there are of each thing, however they are stacked.</summary>
+    private static Dictionary<string, long> Counted(SavedContainer held)
+    {
+        Dictionary<string, long> all = [];
+        foreach (SavedStack stack in held.Stacks) Add(stack.Minutes is int left ? $"{stack.Item} ({left} min)" : stack.Item, (long)stack.Quantity);
+        foreach (SavedItem item in held.Items) Add($"{item.Item} ({item.Oil} min of oil)", 1);
+        return all;
+
+        void Add(string what, long many) => all[what] = all.GetValueOrDefault(what) + many;
+    }
+
+    private static string Changed(Dictionary<string, long> had, Dictionary<string, long> has)
+    {
+        Dictionary<string, long> got = Less(has, had), gave = Less(had, has);
+        return (got.Count, gave.Count) switch
+        {
+            (0, 0) => "Nothing changes hands.",
+            (_, 0) => $"You get {List(got)}.",
+            (0, _) => $"You give {List(gave)}.",
+            _ => $"You get {List(got)} and give {List(gave)}.",
+        };
+
+        static Dictionary<string, long> Less(Dictionary<string, long> one, Dictionary<string, long> other) =>
+            one.Select(each => (each.Key, Many: each.Value - other.GetValueOrDefault(each.Key))).Where(each => each.Many > 0).ToDictionary(each => each.Key, each => each.Many);
+    }
+
+    private static string List(Dictionary<string, long> things) => string.Join(", ", things.Select(thing => $"{thing.Value} {thing.Key}"));
 
     public void Publish()
     {

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Crossroads played by typing, over the Engine's own services and without a window. See scripts/play.sh. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Crossroads.Words</RootNamespace>
+    <!-- The Engine's native library beside the program, as for a tool. -->
+    <RustyEngineToolHost>true</RustyEngineToolHost>
+    <!-- Many games run side by side on one machine, so none takes a thread for each core. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../crossroads/Crossroads.csproj" />
+    <PackageReference Include="Rusty.Engine" Version="[$(RustyEnginePackageVersion)]" />
+    <InternalsVisibleTo Include="Crossroads.Tests" />
+    <AssemblyMetadata Include="Engine" Value="$(RustyEnginePackageVersion)" />
+  </ItemGroup>
+</Project>

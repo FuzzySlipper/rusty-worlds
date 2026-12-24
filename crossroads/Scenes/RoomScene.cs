@@ -30,6 +30,7 @@ internal sealed class RoomScene : IScene
     ];
 
     private readonly BoxWorld world;
+    private WalkGrid? grid;
 
     internal RoomScene(IEngineContext engine)
     {
@@ -39,6 +40,7 @@ internal sealed class RoomScene : IScene
 
     public SpatialSession Session => world.Session;
     public WalkGround Ground { get; }
+    public WalkGrid Grid => grid ??= world.Ways(new(-HalfSize, -1, -HalfSize), new(HalfSize, 3, HalfSize));
     public Vector3 PlayerFeet => SpawnFeet;
     public float PlayerYawDegrees => 0;
     public void Step(float seconds, Vector3 playerFeet) { }

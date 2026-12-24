@@ -51,5 +51,13 @@ internal static class Keys
     internal static readonly (string Name, string Why)[] LeftOut =
     [
         ("Escape", "It lets go of the mouse, which belongs to the window."),
+        ("go", "With keys you find the way yourself."),
+        ("look", "In the window you see it."),
+        ("map", "In the window you see it."),
+        ("reload", "It is for trying out the save. The window has no menu to save in."),
+        ("help", "The window shows its keys."),
+        ("note", "There is nowhere to type in the window yet."),
+        ("mark", "There is nowhere to type in the window yet."),
+        ("expect", "It is for scripts."),
     ];
 }

@@ -18,7 +18,11 @@ internal interface IRuleset
     StatsComponent Numbers(string kind);
 
     /// <summary>What a blow with a weapon does to one of a kind, or null when it goes wide.</summary>
-    double? Hurts(string weapon, string kind);
+    /// <param name="weapon">What it is struck with.</param>
+    /// <param name="kind">Whom it meets.</param>
+    /// <param name="by">Whose blow it is.</param>
+    /// <param name="number">How many of theirs have met someone before it. Dice go by this, which is saved, and by nothing that isn't.</param>
+    double? Hurts(string weapon, string kind, string by, int number);
 
     bool Protects(ActorOrigin origin);
 
@@ -53,7 +57,7 @@ internal sealed class HomelyRules : IRuleset
         return numbers;
     }
 
-    public double? Hurts(string weapon, string kind) => weapon switch { "sword" => 26, "hammer" => 22, "bow" => 30, "teeth" => 14, _ => 8 };
+    public double? Hurts(string weapon, string kind, string by, int number) => weapon switch { "sword" => 26, "hammer" => 22, "bow" => 30, "teeth" => 14, _ => 8 };
     public bool Protects(ActorOrigin origin) => origin.Place == VillageMap.Village && origin.Kind == OriginKind.Seeded;
 
     /// <summary>What a wolf brings down lies there and gets up again. People kill what they hunt.</summary>
@@ -69,8 +73,6 @@ internal sealed class HomelyRules : IRuleset
 internal sealed class MortalRules(int seed) : IRuleset
 {
     private static readonly StatId Toughness = StatId.Parse("toughness"), Most = StatId.Parse("most-hit-points");
-    private readonly Random dice = new(seed);
-
     public string Name => "mortal";
     public TrackId Health { get; } = TrackId.Parse("hit-points");
 
@@ -85,14 +87,23 @@ internal sealed class MortalRules(int seed) : IRuleset
         return numbers;
     }
 
-    public double? Hurts(string weapon, string kind)
+    public double? Hurts(string weapon, string kind, string by, int number)
     {
+        Random dice = new(Of(by, number));
         int armour = kind switch { "guard" => 9, "player" => 7, "raider" => 6, _ => 3 };
         if (dice.Next(1, 21) + 6 < armour) return null;
         (int count, int sides) = weapon switch { "sword" => (2, 6), "hammer" => (1, 8), "bow" => (1, 10), "teeth" => (1, 6), _ => (1, 2) };
         double sum = 0;
         for (int i = 0; i < count; i++) sum += dice.Next(1, sides + 1);
         return sum;
+    }
+
+    /// <summary>A seed of its own for each blow, so that one more or less by somebody else changes nothing for this one.</summary>
+    private int Of(string by, int number)
+    {
+        uint mixed = 2166136261;
+        foreach (char letter in $"{seed} {by} {number}") mixed = (mixed ^ letter) * 16777619;
+        return (int)(mixed ^ mixed >> 15);
     }
 
     public bool Protects(ActorOrigin origin) => false;

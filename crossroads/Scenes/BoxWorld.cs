@@ -1,5 +1,7 @@
 using System.Numerics;
+using Crossroads.Player;
 using Rusty.Engine;
+using RustyWorlds.Walking;
 
 namespace Crossroads.Scenes;
 
@@ -47,6 +49,21 @@ internal sealed class BoxWorld : IDisposable
     }
 
     internal SpatialSession Session { get; }
+
+    /// <summary>A grid of where the player can walk between two corners, for a scene in which nobody else walks.</summary>
+    internal WalkGrid Ways(Vector3 min, Vector3 max)
+    {
+        PlayerTuning body = new();
+        CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
+        WalkGrid grid = new(engine.Spatial, Session, engine.Spatial.DefaultCollisionNavigationConfig() with
+        {
+            GridId = 1,
+            CellSize = .25,
+            Character = standard with { Shape = standard.Shape with { StandingHeight = body.Height, Radius = body.Radius } },
+        });
+        grid.Derive(min, max);
+        return grid;
+    }
 
     /// <summary>
     /// Moves every still box this far, as when the world's origin moves the other way. The scene moves the rest. The lamp

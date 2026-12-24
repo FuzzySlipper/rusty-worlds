@@ -1,0 +1,24 @@
+# A morning in the village: the keeper comes along, and out on the moor the two of them meet the wolves.
+start village
+expect hour 9
+expect not wolf-1
+go keeper
+deal keeper
+expect keeper feeling with you
+go gateway
+expect came comes into view and is hostile
+go gateway
+go gateway
+expect came You are at gateway
+go north 15
+go north 15
+expect told hits deer-2 with teeth
+wait news
+strike
+expect told Your sword meets nobody
+wait 10
+wait 10
+shoot
+wait 10
+expect told wolf-1 dies
+expect not wolf-1 hostile

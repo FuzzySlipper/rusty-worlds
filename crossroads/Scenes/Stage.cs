@@ -5,6 +5,7 @@ using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
+using RustyWorlds.Walking;
 
 namespace Crossroads.Scenes;
 
@@ -12,7 +13,7 @@ namespace Crossroads.Scenes;
 /// The scene now playing, the player in it, and whether its world goes on. The window, a program without one and the tests all
 /// start scenes and let their time pass here.
 /// </summary>
-internal sealed class Stage : IDisposable
+internal sealed class Stage : ITypedGame, IDisposable
 {
     private readonly IEngineContext engine;
     private readonly PlayerTuning tuning;
@@ -21,11 +22,15 @@ internal sealed class Stage : IDisposable
     // A way the player was asked to hold, and for how much longer.
     private (Vector2 Way, double Left)? holding;
 
+    // A walk they were asked to go on, made only once somebody asks for one, and whether they wait for something to happen.
+    private Going? going;
+    private bool listens;
+
     internal Stage(IEngineContext engine, PlayerTuning tuning, string first)
     {
         this.engine = engine;
         this.tuning = tuning;
-        (Name, Scene, Player, Play, Sight, Actions, Keys) = Make(first, waits: false);
+        (Name, Scene, Player, Play, Sight, Actions, Keys) = Make(first, MakerOf(first), waits: false);
     }
 
     internal string Name { get; private set; }
@@ -48,6 +53,9 @@ internal sealed class Stage : IDisposable
     /// <summary>How long the world has gone on since the scene began, in seconds of play.</summary>
     internal double Played { get; private set; }
 
+    /// <summary>Whoever plays by typing, or null. Only for them does the player look about at every step.</summary>
+    internal Typist? Typist { get; set; }
+
     /// <summary>Whether the player has paused. Time can still be let pass by hand.</summary>
     internal bool Paused { get; set; }
 
@@ -55,10 +63,24 @@ internal sealed class Stage : IDisposable
     internal void Start(string name)
     {
         // Asked first, so a wrong name leaves the scene now playing alone.
-        if (!SceneList.Has(name)) throw Unknown(name);
+        Begin(name, MakerOf(name));
+        Played = 0;
+    }
+
+    /// <summary>Saves the scene and goes on from that save alone, as after leaving the game and coming back.</summary>
+    internal void Reload()
+    {
+        Func<IEngineContext, PlayTime, IScene> kept = Scene.Kept() ?? throw new InvalidOperationException($"The {Name} has no save.");
+        SightState seen = Sight.Read();
+        Begin(Name, kept);
+        Sight.Restore(seen);
+    }
+
+    private void Begin(string name, Func<IEngineContext, PlayTime, IScene> make)
+    {
         Dispose();
-        (held, holding, Paused, Played) = (default, null, false, 0);
-        (Name, Scene, Player, Play, Sight, Actions, Keys) = Make(name, Play.Waits);
+        (held, holding, going, listens, Paused) = (default, null, null, false, false);
+        (Name, Scene, Player, Play, Sight, Actions, Keys) = Make(name, make, Play.Waits);
     }
 
     /// <summary>Starts the scene now playing again.</summary>
@@ -67,7 +89,8 @@ internal sealed class Stage : IDisposable
     /// <summary>The one way for the player to do anything, whether a key, a typed word or a test asks.</summary>
     internal Refusal? Ask(Asked asked)
     {
-        if (asked.To is not null) Sight.Look(Player.Eyes, Played);
+        // Whoever types has looked already, after the last step.
+        if (asked.To is not null && Typist is null) Sight.Look(Player.Eyes, Played);
         return Refused = Actions.Ask(asked);
     }
 
@@ -75,7 +98,7 @@ internal sealed class Stage : IDisposable
     internal void Hold(FpsInputFrame frame)
     {
         held = frame;
-        if (frame.Movement != Vector2.Zero) holding = null;
+        if (frame.Movement != Vector2.Zero) CallOff();
         Scene.Look(Player.Forward);
     }
 
@@ -83,14 +106,41 @@ internal sealed class Stage : IDisposable
     internal bool Step(float seconds)
     {
         if (!Play.Goes) return false;
+        if (Scene.Held is not null) CallOff();
+        FpsInputFrame frame = Scene.Held is not null ? default : holding is { Way: Vector2 way } ? held with { Movement = way } : going is { UnderWay: true } ? held with { Movement = Steer(going, seconds) } : held;
         Scene.Look(Player.Forward);
-        if (Scene.Held is not null) holding = null;
-        Player.Step(Scene.Held is not null ? default : holding is { Way: Vector2 way } ? held with { Movement = way } : held, seconds, Scene.Obstacles);
+        Player.Step(frame, seconds, Scene.Obstacles);
         Scene.Step(seconds, Player.Feet);
         Played += seconds;
         if (holding is { } on) holding = on.Left - seconds < seconds * .001 ? null : on with { Left = on.Left - seconds };
+        if (Typist is not null || listens || going is { UnderWay: true }) Sight.Look(Player.Eyes, Played);
         Play.Passed(seconds);
+        listens &= Play.ByHand;
+        Typist?.Stepped(seconds);
         return true;
+    }
+
+    /// <summary>Holds the stick the way the walk goes, however the player faces, and turns the view that way as somebody would who walks.</summary>
+    private Vector2 Steer(Going going, float seconds)
+    {
+        Vector3 way = going.Step(Player.Feet, tuning.Speed, seconds);
+        if (way == Vector3.Zero)
+        {
+            if (going is { State: GoingState.There, To: string to } && Sight.Knows(to, out Sighting there) && there.Thing.Kind != ThingKind.Place) Player.LookAt(there.Thing.Middle);
+            return Vector2.Zero;
+        }
+        const float degrees = 180 / MathF.PI;
+        double most = 480 * seconds, off = Math.IEEERemainder(Facing.Yaw(way) * degrees - Player.YawDegrees, 360);
+        // The last little way may lead back or aside, and nobody turns round for that.
+        if (going.Left > .75f) Player.LookBy(Math.Clamp(off, -most, most), Math.Clamp(-Player.PitchDegrees, -most, most));
+        (float sin, float cos) = MathF.SinCos(Player.YawDegrees / degrees);
+        return new Vector2(way.X * cos + way.Z * sin, way.X * sin - way.Z * cos);
+    }
+
+    private void CallOff()
+    {
+        holding = null;
+        going?.Stop();
     }
 
     internal bool Step(FpsInputFrame frame, float seconds)
@@ -103,9 +153,32 @@ internal sealed class Stage : IDisposable
     internal bool LetPassUntilReady(double atMost) => Play.LetPass(atMost, () => Play.BusyWith is null);
     internal bool LetPassUntilNews(double atMost)
     {
-        long before = Scene.Happened;
-        return Play.LetPass(atMost, () => Scene.Happened != before);
+        // Until something the player notices, or they would be told of what happens behind a wall.
+        Sight.Look(Player.Eyes, Played);
+        long before = Sight.Noticed;
+        return listens = Play.LetPass(atMost, () => Sight.Noticed != before);
     }
+
+    private Going Going => going ??= new Going(Sight, Scene.Grid, new BodySize(tuning.Radius, tuning.Height));
+
+    string ITypedGame.Scene => Name;
+    double ITypedGame.Played => Played;
+    Sight ITypedGame.Sight => Sight;
+    Actions ITypedGame.Actions => Actions;
+    PlayTime ITypedGame.Time => Play;
+    Going ITypedGame.Going => Going;
+    WalkGrid ITypedGame.Grid => Scene.Grid;
+    Vector3 ITypedGame.Feet => Player.Feet;
+    Vector3 ITypedGame.Eyes => Player.Eyes;
+    float ITypedGame.Yaw => Player.YawDegrees * MathF.PI / 180;
+    Refusal? ITypedGame.Ask(Asked asked) => Ask(asked);
+    void ITypedGame.Stop()
+    {
+        CallOff();
+        Play.Stop();
+    }
+
+    string ITypedGame.Everything() => $"{Name} {Player.Everything} {Scene.Everything()}";
 
     /// <summary>Whether the world runs, waits or is held, and by what, in a few words.</summary>
     internal string TimeInWords => Play switch
@@ -135,14 +208,16 @@ internal sealed class Stage : IDisposable
         Scene.Dispose();
     }
 
-    private (string, IScene, PlayerBody, PlayTime, Sight, Actions, Key[]) Make(string name, bool waits)
+    private static Func<IEngineContext, PlayTime, IScene> MakerOf(string name) => Array.Find(SceneList.All, entry => entry.Name == name).Make ?? throw Unknown(name);
+
+    private (string, IScene, PlayerBody, PlayTime, Sight, Actions, Key[]) Make(string name, Func<IEngineContext, PlayTime, IScene> make, bool waits)
     {
         PlayTime play = new() { Waits = waits };
-        IScene scene = (Array.Find(SceneList.All, entry => entry.Name == name).Make ?? throw Unknown(name))(engine, play);
+        IScene scene = make(engine, play);
         PlayerBody player = new(engine, scene.Session, tuning);
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees);
         play.Holds("the pause key", () => Paused, alsoByHand: false);
-        play.Takes("walking", () => player.Moving || holding is not null || scene.Held is null && held.Movement != Vector2.Zero, canAct: true);
+        play.Takes("walking", () => player.Moving || holding is not null || going is { UnderWay: true } || scene.Held is null && held.Movement != Vector2.Zero, canAct: true);
         play.Takes("a jump or a fall", () => player.InTheAir, canAct: true);
         Sight sight = new(scene, scene.Ground);
         Actions actions = new(sight, player.LookAt);
@@ -154,13 +229,18 @@ internal sealed class Stage : IDisposable
     /// <summary>What the player can do in every scene.</summary>
     private IEnumerable<PlayerAction> Everywhere() =>
     [
+        new("go", "Walks you to someone or something you have seen, or toward a wind for as far as you see. It finds the way round what stands in between.", Go)
+        {
+            Plain = true, On = ActsOn.WhatIsKnown, NeedsOne = true, Choices = () => Bearing.Winds, Much = new("metres", 1, 100), Takes = "walking", Refuses = CantGo,
+        },
         new("hold", "Walks that way for so long, as with the key held down.", asked => holding = (Ways[asked.To!], asked.Much!.Value))
         {
-            On = ActsOn.AChoice, NeedsOne = true, Choices = () => Ways.Keys, Much = new("seconds", 0, Longest), NeedsMuch = true,
+            Plain = true, On = ActsOn.AChoice, NeedsOne = true, Choices = () => Ways.Keys, Much = new("seconds", 0, Longest), NeedsMuch = true,
             Takes = "walking", Refuses = _ => CantMove,
         },
         new("jump", "Jumps.", _ => Player.Jump())
         {
+            Plain = true,
             Takes = "a jump or a fall",
             Refuses = _ => CantMove ?? (!Player.InTheAir ? null : new(RefusalKind.NotReady, "You are in the air.")),
         },
@@ -169,28 +249,32 @@ internal sealed class Stage : IDisposable
             double by = asked.Much!.Value;
             (double yaw, double pitch) = asked.To switch { "left" => (-by, 0), "up" => (0, by), "down" => (0, -by), _ => (by, 0d) };
             Player.LookBy(yaw, pitch);
-        }) { On = ActsOn.AChoice, Choices = () => ["left", "right", "up", "down"], Much = new("degrees", -360, 360), NeedsMuch = true },
+        }) { Plain = true, On = ActsOn.AChoice, Choices = () => ["left", "right", "up", "down"], Much = new("degrees", -360, 360), NeedsMuch = true },
         new("wait", "Lets time pass: so many seconds, one step, until you can act again, or until something happens.", Wait)
         {
-            On = ActsOn.AChoice, Choices = () => ["step", "ready", "news"], Much = new("seconds", 0, 600), Takes = "time by hand",
+            Plain = true, On = ActsOn.AChoice, Choices = () => ["step", "ready", "news"], Much = new("seconds", 0, 600), Takes = "time by hand",
             Refuses = asked => asked is { To: null, Much: null } ? new(RefusalKind.NoSuchCommand, "Say how many seconds, or until when.") { Meant = ["wait 0.5", "wait ready", "wait news", "wait step"] }
                 : Play.HeldFast is string by ? new(RefusalKind.QuestionWaiting, $"The world is held by {by}.") : null,
         },
         new("world", "Has the world wait for you, or run by itself.", asked => Play.Waits = asked.To is string to ? to == "waits" : !Play.Waits)
         {
-            On = ActsOn.AChoice, Choices = () => ["waits", "runs"],
+            Plain = true, On = ActsOn.AChoice, Choices = () => ["waits", "runs"],
         },
         new("pause", "Pauses the world, or lets it go on.", _ =>
         {
             // Pausing also ends what was let pass by hand.
             Paused = !Paused || Play.ByHand;
             Play.Stop();
-        }),
+        }) { Plain = true },
         new("start", "Leaves this scene and begins another.", asked => Start(asked.To!))
         {
-            On = ActsOn.AChoice, NeedsOne = true, Choices = () => SceneList.All.Select(scene => scene.Name),
+            Plain = true, On = ActsOn.AChoice, NeedsOne = true, Choices = () => SceneList.All.Select(scene => scene.Name),
         },
-        new("restart", "Begins this scene again.", _ => Reset()),
+        new("restart", "Begins this scene again.", _ => Reset()) { Plain = true },
+        new("reload", "Saves the game and goes on from the save, as if you had left and come back. A blow under way is lost.", _ => Reload())
+        {
+            Plain = true, Refuses = _ => Scene.Kept() is null ? new(RefusalKind.AgainstTheRules, "This scene has no save. Its script brings it back.") : null,
+        },
     ];
 
     private static readonly Dictionary<string, Vector2> Ways = new()
@@ -202,6 +286,21 @@ internal sealed class Stage : IDisposable
     private const double Longest = 30;
 
     private Refusal? CantMove => Scene.Held is string why ? new(RefusalKind.AgainstTheRules, why) : null;
+
+    private void Go(Asked asked)
+    {
+        holding = null;
+        if (Toward(asked) is { } way) Going.Begin(way.Floor, Player.Feet);
+        else Going.Begin(asked.To!, Player.Feet);
+    }
+
+    private Refusal? CantGo(Asked asked) => CantMove
+        ?? (!Bearing.Winds.Contains(asked.To) ? asked.Much is null ? null : new(RefusalKind.NoSuchCommand, "So many metres go with a wind, and you go to a thing all the way.") { Meant = [$"go {asked.To}", $"go north {asked.Much:0.##}"] }
+            : Toward(asked) is null ? new(RefusalKind.AgainstTheRules, $"Something stands right before you to the {asked.To}.") : null);
+
+    /// <summary>How far one can go toward a wind, or null when it isn't a wind that was asked for or there is no going that way.</summary>
+    private (float Far, Vector3 Floor)? Toward(Asked asked) =>
+        Bearing.Winds.Contains(asked.To) ? Going.Along(Player.Eyes, Player.Feet, Bearing.Toward(asked.To!), (float)(asked.Much ?? 100)) : null;
 
     private void Wait(Asked asked)
     {

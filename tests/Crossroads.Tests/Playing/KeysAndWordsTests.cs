@@ -21,7 +21,7 @@ public sealed class KeysAndWordsTests
     public void Every_key_has_its_action_and_every_action_its_key(string scene) => Play(scene, stage =>
     {
         string[] asked = [.. stage.Keys.SelectMany(key => key.Actions), .. Keys.Held.Select(held => held.Asked.Do)];
-        string[] listed = [.. stage.Actions.All.Select(action => action.Name)], left = [.. Keys.LeftOut.Select(one => one.Name)];
+        string[] listed = [.. stage.Actions.All.Select(action => action.Name), .. Typist.Asides.Select(aside => aside.Form.Split(' ')[0])], left = [.. Keys.LeftOut.Select(one => one.Name)];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(asked).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -140,8 +140,9 @@ public sealed class KeysAndWordsTests
                 "hold" => new("hold", "back", .5),
                 "turn" => new("turn", Much: 15),
                 "wait" => new("wait", Much: .5),
+                "go" => new("go", "south", 1),
                 // Whether the world waits is what the rest is measured by, and another scene begins in the air.
-                "world" or "pause" or "start" or "restart" => default,
+                "world" or "pause" or "start" or "restart" or "reload" => default,
                 _ => new(action.Name),
             };
             if (asked == default) continue;

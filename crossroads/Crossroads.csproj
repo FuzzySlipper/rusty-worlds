@@ -21,6 +21,7 @@
     <PackageReference Include="RustyWorlds" Version="[$(WorldsVersion)]" Condition="'$(WorldsSource)' == ''" />
     <ProjectReference Include="$(WorldsSource)/src/RustyWorlds.Presentation/RustyWorlds.Presentation.csproj" Condition="'$(WorldsSource)' != ''" />
     <InternalsVisibleTo Include="Crossroads.Tests" />
+    <InternalsVisibleTo Include="Crossroads.Words" />
     <RustyEngineProductUiInput Include="$(TypeScriptRoot)/package-lock.json" />
   </ItemGroup>
 

@@ -1,0 +1,14 @@
+# What the chest wants a coin for, what the corpse gives, and what the pack can't carry.
+start containers
+expect chest
+go chest
+take
+expect told You get 4 apple and give 4 coin
+stow
+expect told You give 2 apple
+go corpse
+take
+expect told It is too heavy
+stow
+go chest
+take

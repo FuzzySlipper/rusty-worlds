@@ -14,10 +14,10 @@ namespace Crossroads.Walking;
 /// </summary>
 internal sealed class WalkingScene : IScene
 {
-    private const ulong Grid = 1, Player = 1;
+    private const ulong GridId = 1, Player = 1;
     private const float Pace = 3, Reach = 1.5f, StrikeSeconds = 1;
     private static readonly BodySize OnFoot = new(.3f, 1.7f), Winged = new(.25f, .7f), PlayerBody = new(.3f, 1.8f);
-    private static readonly ulong[] Grids = [Grid];
+    private static readonly ulong[] Grids = [GridId];
     private static readonly Color Leaf = new(.45f, .28f, .14f, 1), Water = new(.16f, .34f, .48f, 1),
         Coming = new(.50f, .20f, .18f, 1), Waiting = new(.62f, .50f, .22f, 1), Striking = new(.85f, .25f, .15f, 1), Wings = new(.30f, .30f, .42f, 1);
 
@@ -48,7 +48,7 @@ internal sealed class WalkingScene : IScene
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
         grid = new WalkGrid(engine.Spatial, Session, engine.Spatial.DefaultCollisionNavigationConfig() with
         {
-            GridId = Grid,
+            GridId = GridId,
             CellSize = .25,
             Character = standard with { Shape = standard.Shape with { StandingHeight = OnFoot.Height, Radius = OnFoot.Radius } },
         }, shut, flood);
@@ -67,6 +67,7 @@ internal sealed class WalkingScene : IScene
 
     public SpatialSession Session => world.Session;
     public WalkGround Ground => ways.Ground;
+    public WalkGrid Grid => grid;
     public Vector3 PlayerFeet => new(0, 0, 9);
     public float PlayerYawDegrees => 0;
     public string Notice => $"E: {(door.Shut ? "open" : "shut")} the door. F: {(flood.Risen ? "drain" : "flood")} the corridor. Struck {Strikes} times.";
@@ -105,7 +106,7 @@ internal sealed class WalkingScene : IScene
             if (next.StrikeDue && creature.UntilStrike == 0)
             {
                 Strikes++;
-                happenings.Add(new Happening(0, 0, "hit", $"{creature.Name} strikes you.") { Who = "player", By = creature.Name });
+                happenings.Add(new Happening(0, 0, "hit", $"{creature.Name} strikes you.") { Who = "player", By = creature.Name, Hurts = true });
                 creature.UntilStrike = StrikeSeconds;
             }
             mover.Move(creature, next.Walk, seconds, Obstacles);
@@ -145,7 +146,7 @@ internal sealed class WalkingScene : IScene
         else if (name == "corridor") facts.Add(new Fact("flooded", flood.Risen, flood.Risen ? "flooded" : ""));
         else if (Array.Find(pack, creature => creature.Name == name) is Creature creature)
         {
-            facts.Add(new Fact("feeling", "hostile", "hostile"));
+            facts.Add(new Fact("feeling", "hostile", ""));
             if (creature.Flies is not null) facts.Add(new Fact("flies", true, "flies"));
         }
     }

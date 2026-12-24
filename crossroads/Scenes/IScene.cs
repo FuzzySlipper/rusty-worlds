@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using Rusty.Engine;
 using RustyWorlds.Playing;
+using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Scenes;
@@ -15,6 +16,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>What the scene's bodies, the player's among them, collide with, and what stands between two points of it.</summary>
     SpatialSession Session { get; }
     WalkGround Ground { get; }
+
+    /// <summary>The grid the player is shown the way by.</summary>
+    WalkGrid Grid { get; }
 
     /// <summary>Where the player's feet start, and which way they face: 0 is -Z, a quarter turn is +X.</summary>
     Vector3 PlayerFeet { get; }
@@ -47,6 +51,12 @@ internal interface IScene : ISightRules, IDisposable
 
     /// <summary>What a tool reads of the scene, or null when there is nothing to say.</summary>
     JsonObject? Observe();
+
+    /// <summary>Everything there is to the scene but the player's body, to the last digit, so that two games can be told apart.</summary>
+    string Everything() => Observe()?.ToJsonString() ?? "";
+
+    /// <summary>Makes the scene again from what its own save has of it, or null when it has none.</summary>
+    Func<IEngineContext, PlayTime, IScene>? Kept() => null;
 
     string ISightRules.Self => "player";
 }

@@ -1,0 +1,16 @@
+# The bare room: a walk, a jump, a turn, and a wall that stops you.
+start room
+expect post
+go post
+expect came You are at post
+hold left 1
+go north 3
+jump
+turn 90
+hold forward 5
+expect came You walk
+hold forward 1
+expect came You get nowhere
+go south
+go post
+expect came You are at post

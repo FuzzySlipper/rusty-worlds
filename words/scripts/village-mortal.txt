@@ -1,0 +1,16 @@
+# The same village under rules in which a blow can go wide and anyone can die: the guard comes out to the wolves, and the
+# game is saved and gone on with while they fight.
+start village-mortal
+go guard
+deal guard
+expect guard feeling with you
+go gateway
+go gateway
+go north 15
+go north 15
+wait 10
+wait 10
+reload
+expect guard feeling with you
+wait 10
+wait 10

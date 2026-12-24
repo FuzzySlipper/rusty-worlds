@@ -152,7 +152,7 @@ public sealed class NightTests
         play.Village.Controls.Press("shoot");
         play.Step(180);
         Happening[] shots = [.. play.Village.Happenings.Where(one => one.Number > before && one.What is "hit" or "miss" && one.By == "player")];
-        Assert.Equal(["Your arrow is stopped by the counter.", "player hits keeper with bow for 30%.", "Your arrow flies on and meets nobody."], shots.Select(one => one.Said));
+        Assert.Equal(["Your arrow is stopped by the counter.", "You hit keeper with bow for 30%.", "Your arrow flies on and meets nobody."], shots.Select(one => one.Said));
         Assert.Equal(["the counter", "bow", "too far"], shots.Select(one => one.Why));
         Assert.True(shots[0].At < shots[1].At && shots[1].At < shots[2].At);
         // The numbers go on after a save.

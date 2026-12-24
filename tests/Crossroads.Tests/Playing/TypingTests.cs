@@ -1,0 +1,158 @@
+using System.Diagnostics;
+using System.Numerics;
+using System.Text.Json;
+using Crossroads.Player;
+using Crossroads.Scenes;
+using Crossroads.Words;
+using Rusty.Engine.Testing;
+using RustyWorlds.Playing;
+
+namespace Crossroads.Tests.Playing;
+
+/// <summary>Crossroads played by typing: when a command stops, what it tells, and the program that stays open.</summary>
+public sealed class TypingTests
+{
+    /// <summary>
+    /// Out of the gate and to the wolves. Each wolf stops the walk once, when it comes into view, and never by still being there.
+    /// Later they bite, and each time that stops what is going on.
+    /// </summary>
+    [Fact]
+    public void Going_stops_when_a_wolf_first_comes_into_view_and_when_it_bites_but_not_because_it_is_still_there()
+    {
+        using Game game = new();
+        game.Do("start village");
+        Dictionary<string, double> seen = [];
+        int bites = 0, inPeace = 0;
+        // To the gateway, then on northwards, and on until the wolves have found them.
+        for (int i = 0; i < 80 && bites < 3; i++)
+        {
+            Answer before = game.Do("look"), answer = game.Do(i < 5 ? "go gateway" : i < 8 ? "go north 12" : "wait 5");
+            Assert.True(answer.Refused is null, answer.Refused?.Why);
+            foreach (Alert alert in answer.New)
+            {
+                if (alert.Kind == AlertKind.Hostile)
+                {
+                    Assert.False(seen.TryGetValue(alert.Who!, out double last) && before.Now.Played - last < 5, $"{alert.Who} was in view just before, and stops them at {answer.Now.Played}.");
+                    Assert.Contains(answer.Now.Sees, one => one.Name == alert.Who && one.Hostile);
+                }
+                if (alert.Kind == AlertKind.Hurt) bites++;
+            }
+            Assert.True(!answer.CutShort || answer.New.Count > 0, "It was cut short for no reason.");
+            if (!answer.CutShort && answer.Took > 1 && answer.Now.Sees.Any(one => one.Hostile) && before.Now.Sees.Any(one => one.Hostile)) inPeace++;
+            foreach (Shown one in answer.Now.Sees) if (one.Hostile) seen[one.Name] = answer.Now.Played;
+        }
+        Assert.Equal(["wolf-1", "wolf-2"], seen.Keys.Order());
+        Assert.True(bites >= 3 && inPeace >= 2, $"{bites} bites, and {inPeace} commands that ended by themselves with a wolf in view.");
+    }
+
+    /// <summary>
+    /// Whoever an answer names in what happened, on the map, on offer or in a refusal is among those it says they see or have seen.
+    /// That nobody comes to be seen through a wall is measured in <see cref="SeenTests"/>.
+    /// </summary>
+    [Fact]
+    public void Nobody_is_named_before_they_were_seen()
+    {
+        using Game game = new();
+        HashSet<string> seen = [];
+        string[] all = ["wolf-1", "wolf-2", "deer-1", "deer-2", "deer-3", "deer-4", "deer-5", "deer-6", "cousin"];
+        int hidden = 0;
+        foreach (string line in (string[])["start village", "map", "go folk-2", "wait 10", "strike wolf-1", "look deer-3", "help", "go inn-door", "wait 20", "map", "go gateway", "go gateway", "go gateway", "map", "look"])
+        {
+            Answer answer = game.Do(line);
+            foreach (Shown one in answer.Now.Sees.Concat(answer.Now.Knows)) seen.Add(one.Name);
+            string told = AnswerWords.Json(answer with { Asked = "", Refused = answer.Refused is null ? null : answer.Refused with { Why = "" } }) + AnswerWords.Of(answer with { Refused = null });
+            foreach (string name in all.Except(seen))
+            {
+                hidden++;
+                Assert.False(told.Contains(name), $"{line}: {name} is named and was never seen.\n{told}");
+            }
+        }
+        Assert.True(hidden > 40, $"{hidden}");
+        Assert.Contains(seen, name => name.StartsWith("wolf"));
+    }
+
+    /// <summary>Looking round is work for whoever reads. With nobody at the keyboard of a typed game no step does any.</summary>
+    [Theory]
+    [InlineData("raid")]
+    [InlineData("walking")]
+    public void An_ordinary_game_never_looks_about_for_anyone(string scene)
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            using Stage stage = new(engine, new PlayerTuning(), scene);
+            for (int i = 0; i < 300; i++) stage.Step(new(new Vector2(0, 1), false, false, false, false, false, false, Vector2.Zero, Vector2.Zero), 1f / 60);
+            Assert.Empty(stage.Sight.Known);
+            Assert.Equal((default, 0), (stage.Sight.Eyes, stage.Sight.Noticed));
+        });
+    }
+
+    [Theory]
+    [InlineData("village", "go wolf-1", RefusalKind.NothingByThatName)]
+    [InlineData("village", "go folk", RefusalKind.WhichOne)]
+    [InlineData("village", "strike keeper", RefusalKind.TooFar)]
+    [InlineData("village", "go keeper 3", RefusalKind.NoSuchCommand)]
+    [InlineData("village", "attack keeper", RefusalKind.NoSuchCommand)]
+    [InlineData("village", "room", RefusalKind.TooFar)]
+    [InlineData("village", "strike gateway", RefusalKind.AgainstTheRules)]
+    [InlineData("containers", "take", RefusalKind.TooFar)]
+    [InlineData("containers", "take chest 3", RefusalKind.NoSuchCommand)]
+    [InlineData("walking", "reload", RefusalKind.AgainstTheRules)]
+    public void A_refusal_says_of_which_kind_it_is_and_nothing_has_changed(string scene, string line, RefusalKind kind)
+    {
+        using Game game = new(marks: true);
+        game.Do($"start {scene}");
+        Answer before = game.Do("wait 0.5"), refused = game.Do(line), after = game.Do($"= {before.Print}");
+        Assert.Equal((kind, 0.0), (refused.Refused?.Kind, refused.Took));
+        Assert.True(after.Holds, after.Came);
+        Assert.Contains($"\"kind\":\"{char.ToLowerInvariant($"{kind}"[0])}{$"{kind}"[1..]}\"", AnswerWords.Json(refused));
+    }
+
+    /// <summary>
+    /// The program as it is run: a game stays open between commands, tells what it was asked, writes its script and its log, goes
+    /// on from a script, and closes itself when it is left alone.
+    /// </summary>
+    [Fact]
+    public void A_game_stays_open_between_commands_and_closes_itself_when_left_alone()
+    {
+        string folder = Directory.CreateTempSubdirectory("cw").FullName;
+        try
+        {
+            string log = Path.Combine(folder, "log");
+            Assert.Contains("Now: containers", Run("open", "containers", "--marks", "--log", log));
+            Assert.Contains("You are at chest.", Run("1", "go", "chest"));
+            Assert.Contains("You get 4 apple and give 4 coin.", Run("1", "take"));
+            Assert.Equal("take", JsonDocument.Parse(Run("1", "look", "--json")).RootElement.GetProperty("now").GetProperty("sees")[0].GetProperty("can")[0].GetString());
+            string script = Run("close", "1").Trim().TrimEnd('.').Split(' ')[^1];
+            Assert.Equal(["start containers", "go chest", "take"], ScriptTests.Lines(File.ReadAllText(script)).Where(line => line[0] != '='));
+            Assert.Equal(4, File.ReadLines(log).Count(line => JsonDocument.Parse(line).RootElement.TryGetProperty("now", out _)));
+            Assert.Contains("as expected", Run("run", script));
+
+            // It goes on from there under another number, and is gone after three seconds without a word.
+            string on = Run("open", "--from", script, "--alone", "0.05");
+            Assert.Contains("Game 2 is open", on);
+            Assert.Contains("chest: 0.8 m", on);
+            Assert.Contains("1 coin", Run("2", "look"));
+            Stopwatch waited = Stopwatch.StartNew();
+            while (File.Exists(Path.Combine(folder, $"crossroads-{Environment.UserName}", "2.sock")) && waited.Elapsed.TotalSeconds < 60) Thread.Sleep(50);
+            Assert.InRange(waited.Elapsed.TotalSeconds, 2, 59);
+            Assert.Contains("No game 2 is open. Its script is ", Run("2", "look"));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        string Run(params string[] words)
+        {
+            ProcessStartInfo start = new("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            foreach (string word in (string[])[Path.Combine(AppContext.BaseDirectory, "Crossroads.Words.dll"), .. words]) start.ArgumentList.Add(word);
+            // Its games and scripts are kept apart from anyone else's.
+            start.Environment["TMPDIR"] = folder;
+            using Process process = Process.Start(start)!;
+            Task<string> said = process.StandardOutput.ReadToEndAsync(), wrong = process.StandardError.ReadToEndAsync();
+            Assert.True(process.WaitForExit(60000), string.Join(' ', words));
+            return said.Result + wrong.Result;
+        }
+    }
+}

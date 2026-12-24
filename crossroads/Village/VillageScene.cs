@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
@@ -18,6 +19,7 @@ namespace Crossroads.Village;
 internal sealed class VillageScene : IScene
 {
     private const float LabelHeight = .06f;
+    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
     private static readonly Color Dead = new(.22f, .20f, .20f, 1), Striking = new(.95f, .85f, .55f, 1), Skin = new(.80f, .62f, .48f, 1), Arrow = new(.85f, .80f, .65f, 1), Health = new(.35f, .72f, .30f, 1), Low = new(.80f, .25f, .18f, 1);
 
     private readonly BoxWorld world;
@@ -26,22 +28,25 @@ internal sealed class VillageScene : IScene
     // Whether a key for an attack went down since the last step.
     private bool pressed;
 
-    internal VillageScene(IEngineContext engine, PlayTime play, IRuleset ruleset, int raiders = 0)
+    internal VillageScene(IEngineContext engine, PlayTime play, IRuleset ruleset, int raiders = 0, VillageSave? saved = null)
     {
         world = new BoxWorld(engine, VillageMap.Boxes);
-        Village = new Village(engine, Session, ruleset, play);
-        if (raiders > 0) Village.Raid(raiders);
+        Village = new Village(engine, Session, ruleset, play, saved);
+        if (saved is null && raiders > 0) Village.Raid(raiders);
         play.Takes("your attack", () => pressed || Village.Attacking);
         play.Takes("your arrow", () => Village.ArrowFlies, canAct: true);
         play.Takes("the way to the town", () => Village.Hours.OnTheWay);
+        Spot start = Village.Roster.Where(Village.Player)!.Value;
+        (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
     }
 
     internal Village Village { get; }
 
     public SpatialSession Session => world.Session;
     public WalkGround Ground => Village.Walkable;
-    public Vector3 PlayerFeet => VillageMap.PlayerStart;
-    public float PlayerYawDegrees => 0;
+    public WalkGrid Grid => Village.WalkedOn;
+    public Vector3 PlayerFeet { get; }
+    public float PlayerYawDegrees { get; }
     public string? Held => Village.Hours.OnTheWay ? "You are on the way to the town." : Village.Ledger.FateOf(Village.Player) switch
     {
         Fate.Alive => Village.Driven == Village.Player ? null : "Someone else has the controls.",
@@ -87,8 +92,8 @@ internal sealed class VillageScene : IScene
     public void Offer(Actions actions)
     {
         Hours hours = Village.Hours;
-        actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead."));
-        actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead."));
+        actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead.", Village.Sword));
+        actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead.", Village.Bow));
         actions.Add(new("deal", "Deals with whoever is at hand: searches a body, helps someone up, makes peace, asks them along, or parts from them.", asked => Village.Deal(Who(asked)))
         {
             On = ActsOn.WhatIsSeen,
@@ -112,10 +117,11 @@ internal sealed class VillageScene : IScene
             Refuses = asked => Rules(hours.WhyNoRest(asked.Much is null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? Hours.Lies : Hours.Sleep)),
         });
 
-        PlayerAction Attack(string deed, string says) => new(deed, says, _ => Press(deed))
+        PlayerAction Attack(string deed, string says, Attack with) => new(deed, says, _ => Press(deed))
         {
             On = ActsOn.WhatIsSeen,
             Fits = thing => thing.Kind == ThingKind.Someone,
+            Reach = with.Reach,
             Takes = "your attack",
             Refuses = _ => Cant ?? (pressed || Village.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : null),
         };
@@ -161,6 +167,15 @@ internal sealed class VillageScene : IScene
 
     public long Happened => Village.Happened;
     public JsonObject Observe() => VillageFacts.Of(Village);
+    public string Everything() => $"{Village.Hours.Clock.Played:R} {string.Join('\n', Village.Now())} {JsonSerializer.Serialize(Village.Save(), Plain)}";
+
+    /// <summary>The village from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
+    public Func<IEngineContext, PlayTime, IScene> Kept()
+    {
+        string text = JsonSerializer.Serialize(Village.Save(), Plain);
+        IRuleset ruleset = Village.Rules;
+        return (engine, play) => new VillageScene(engine, play, ruleset, saved: JsonSerializer.Deserialize<VillageSave>(text, Plain));
+    }
 
     public void Dispose() => world.Dispose();
 

@@ -24,7 +24,11 @@ internal sealed record Changes(double? Health = null, Held? Pack = null, string?
 internal sealed record VillageSave(PeopleSave People, GroundSave Ground);
 
 /// <summary>Everyone, who holds which post, their hours, and what has happened, all at the time of the clock.</summary>
-internal sealed record PeopleSave(LedgerState<Changes, string> Ledger, IReadOnlyList<PostEntry> Posts, HoursSave Hours, long Happened, IReadOnlyList<Happening> Happenings);
+internal sealed record PeopleSave(LedgerState<Changes, string> Ledger, IReadOnlyList<PostEntry> Posts, HoursSave Hours, long Happened, IReadOnlyList<Happening> Happenings)
+{
+    /// <summary>How many blows of each have met someone, by name. The next one's dice go by it.</summary>
+    public IReadOnlyDictionary<string, int> Blows { get; init; } = new Dictionary<string, int>();
+}
 
 /// <summary>The part that says what someone is, by the village's word, and which of them.</summary>
 internal sealed record Trade(string Kind, string Who);
@@ -72,6 +76,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     private readonly Dictionary<ActorId, string> names = [];
     private readonly List<Shot> flying = [];
     private readonly HashSet<ActorId> shotSomeone = [];
+    private readonly SortedDictionary<string, int> blows = new(StringComparer.Ordinal);
     private ulong step;
 
     // Who gets up next of those lying here, worked out again when anything but time has changed that, and whether it is time
@@ -103,6 +108,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Roster = new Roster(Store, Ledger, this, saved?.People.Hours.Clock.Now ?? hour * 3600);
         Hours = new Hours(this, Roster.Now, saved?.People.Hours, saved?.Ground);
         if (saved is not null) happenings.Restore(saved.People.Happened, saved.People.Happenings);
+        foreach ((string by, int many) in saved?.People.Blows ?? new Dictionary<string, int>()) blows[by] = many;
         Harm = new Harm(Ledger, Roster, this);
         Sides = new Sides(Ledger, Roster, Between);
         Minds = new Minds(Ledger, Roster, this);
@@ -121,6 +127,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Roster.Step(Roster.Now);
         foreach (string place in near) Arrive(place);
         Roster.Step(Roster.Now);
+        // A raid goes on after a save, and still has to end.
+        foreach (LedgerEntry<Changes, string> entry in saved?.People.Ledger.Entries ?? [])
+            if (entry is { Origin: { Kind: OriginKind.Made, Name: "raider" }, Fate: Fate.Alive }) raiders.Add(entry.Id);
     }
 
     internal EntityStore Store { get; } = new();
@@ -173,6 +182,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 
     /// <summary>What stands between two points here, and where one can stand.</summary>
     internal WalkGround Walkable => ground;
+    internal WalkGrid WalkedOn => grid;
 
     internal ActorId Of(string who) => Ledger.Know(ActorOrigin.Seeded(who.StartsWith("wolf") ? VillageMap.Moor : VillageMap.Village, who));
 
@@ -205,13 +215,29 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         return packs.Read(visit.Actor.Get<Container>());
     }
 
-    internal VillageSave Save() => new(new PeopleSave(Ledger.Read(), Posts.Read(), Hours.Save(), happenings.Count, [.. happenings.Last]), Hours.SaveGround());
+    internal VillageSave Save() => new(new PeopleSave(Ledger.Read(), Posts.Read(), Hours.Save(), happenings.Count, [.. happenings.Last])
+    {
+        Blows = new SortedDictionary<string, int>(blows, StringComparer.Ordinal),
+    }, Hours.SaveGround());
+
+    /// <summary>What there is of the moment and is in no save: where everyone here stands, what they are at, and what is in the air.</summary>
+    internal IEnumerable<string> Now()
+    {
+        foreach (ActorId who in Roster.Here)
+        {
+            Standing standing = Roster.StandingOf(who);
+            Roster.TryGet(who, out Actor? actor);
+            Doing doing = actor!.Get<Doing>();
+            yield return $"{NameOf(who)} {standing.Feet} {standing.Yaw:R} {standing.Fate} {Roster.PresenceOf(who)} {doing.Now} {doing.Attack?.Name} {doing.Into:R}";
+        }
+        foreach (Shot shot in Strikes.Shots.ToArray()) yield return shot.ToString();
+    }
 
     /// <summary>Writes down that something has happened now. A sound is what is heard of it, where it happened to someone.</summary>
-    internal void Tell(string what, string said, ActorId? who = null, string? by = null, string? why = null, string? sound = null) =>
+    internal void Tell(string what, string said, ActorId? who = null, string? by = null, string? why = null, string? sound = null, bool hurts = false) =>
         happenings.Add(new Happening(0, Hours.Now, what, said)
         {
-            Who = who is ActorId one ? NameOf(one) : null, By = by, Why = why,
+            Who = who is ActorId one ? NameOf(one) : null, By = by, Why = why, Hurts = hurts,
             Sound = sound, Carries = 20, Where = sound is not null && who is ActorId at && Roster.PresenceOf(at) != Presence.Away ? Roster.StandingOf(at).Middle : default,
         });
 
@@ -244,6 +270,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         flying.AddRange(Strikes.Shots);
         Strikes.Step(seconds);
         foreach (Shot shot in flying) Follow(shot, seconds);
+        // The step in which the player's swing is over, and has met nobody.
+        if (driven == Player && Roster.TryGet(Player, out Actor? player) && player.Get<Doing>() is { Attack: { Speed: <= 0 } swing, Into: float into } && into >= swing.WindUp + swing.Lasts
+            && into - seconds < swing.WindUp + swing.Lasts && Controls.Last is { Kind: NewsKind.Missed, Who: null }) Tell("miss", $"Your {swing.Name} meets nobody.", null, NameOf(Player), swing.Name);
         EndRaid();
     }
 
@@ -691,7 +720,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         if (who == Player && blow.Cause == Teeth.Name) Hours.Bitten();
         string? striker = blow.By is ActorId one && Ledger.Knows(one) ? NameOf(one) : null;
         double share = lost / actor.Get<StatsComponent>().GetTrack(ruleset.Health).MaximumValue;
-        Tell("hit", $"{striker ?? blow.Cause} {(striker is null ? "hurts" : "hits")} {NameOf(who)}{(striker is null ? "" : $" with {blow.Cause}")} for {share:0%}.", who, striker, blow.Cause, striker is null ? null : "a blow");
+        Tell("hit", $"{(blow.By == Player ? "You" : striker ?? blow.Cause)} {(striker is null ? "hurts" : blow.By == Player ? "hit" : "hits")} {(who == Player ? "you" : NameOf(who))}{(striker is null ? "" : $" with {blow.Cause}")} for {share:0%}.", who, striker, blow.Cause, striker is null ? null : "a blow", hurts: true);
     }
 
     public void FateChanged(in FateChange change, Actor actor)
@@ -699,8 +728,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         // A post is not filled again in the middle of things, but when the player comes back or time has passed.
         Changed.Add(change);
         upChanged = true;
-        string said = $"{NameOf(change.Who)} {change.Is switch { Fate.Down => "goes down", Fate.Alive => "gets up", _ => "dies" }}.";
-        Tell(change.Is switch { Fate.Down => "down", Fate.Alive => "up", _ => "death" }, said, change.Who, change.By is ActorId by && Ledger.Knows(by) ? NameOf(by) : null, change.Cause, change.Is == Fate.Alive ? null : "a cry");
+        string said = change.Who == Player ? change.Is switch { Fate.Down => "You go down.", Fate.Alive => "You get up.", _ => "You die." }
+            : $"{NameOf(change.Who)} {change.Is switch { Fate.Down => "goes down", Fate.Alive => "gets up", _ => "dies" }}.";
+        Tell(change.Is switch { Fate.Down => "down", Fate.Alive => "up", _ => "death" }, said, change.Who, change.By is ActorId by && Ledger.Knows(by) ? NameOf(by) : null, change.Cause, change.Is == Fate.Alive ? null : "a cry", hurts: change.Is != Fate.Alive);
         if (change.Who == Player) Hours.Became(change.Is, said);
     }
 
@@ -796,7 +826,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 
     // The mark is at the player's eyes, so an arrow starts there.
     private static readonly PlayerTuning Eyes = new();
-    private static readonly Attack Sword = new("sword", 1.6f, .25f, .35f) { HalfArc = .8f }, Hammer = new("hammer", 1.4f, .35f, .45f), Fists = new("fists", 1.2f, .2f, .3f),
+    internal static readonly Attack Sword = new("sword", 1.6f, .25f, .35f) { HalfArc = .8f }, Hammer = new("hammer", 1.4f, .35f, .45f), Fists = new("fists", 1.2f, .2f, .3f),
         Teeth = new("teeth", 1.2f, .25f, .75f), Bow = new("bow", 40, .4f, .6f) { Speed = 26, Starts = Eyes.EyeHeight / Eyes.Height };
 
     public Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal)
@@ -817,8 +847,11 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     public Blow? BlowOf(ActorId who, Attack attack, ActorId met)
     {
         if (attack.Speed > 0) shotSomeone.Add(who);
-        if (ruleset.Hurts(attack.Name, KindOf(Ledger.OriginOf(met))) is double amount) return new Blow(amount, attack.Name, who);
-        Tell("miss", $"{Whose(who)} {attack.Name} goes wide of {NameOf(met)}.", met, NameOf(who), attack.Name);
+        string by = NameOf(who);
+        int number = blows.GetValueOrDefault(by);
+        blows[by] = number + 1;
+        if (ruleset.Hurts(attack.Name, KindOf(Ledger.OriginOf(met)), by, number) is double amount) return new Blow(amount, attack.Name, who);
+        Tell("miss", $"{Whose(who)} {attack.Name} goes wide of {(met == Player ? "you" : NameOf(met))}.", met, NameOf(who), attack.Name);
         return null;
     }
 

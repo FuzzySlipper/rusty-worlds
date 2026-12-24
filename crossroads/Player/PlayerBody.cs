@@ -61,6 +61,9 @@ internal sealed class PlayerBody : IDisposable
     /// <summary>Whether the body has yet to come to rest across the floor.</summary>
     internal bool Moving => Across(motion.ControlledVelocity) || Across(motion.ExternalVelocity);
 
+    /// <summary>Everything there is to the body and the view, to the last digit.</summary>
+    internal string Everything => $"{Position} {motion.ControlledVelocity} {motion.ExternalVelocity} {motion.Grounded} {jumpPending} {look.YawRadians:R} {look.PitchRadians:R}";
+
     /// <summary>Whether it is off the floor, or about to leave it for a jump that was asked for.</summary>
     internal bool InTheAir => jumpPending || !motion.Grounded;
     internal float YawDegrees => look.YawRadians * 180 / MathF.PI;
