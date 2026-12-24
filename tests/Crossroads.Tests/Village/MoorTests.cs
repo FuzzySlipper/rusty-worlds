@@ -47,14 +47,22 @@ public sealed class MoorTests
         Assert.DoesNotContain(target, Herd(play).Members.Select(play.Village.Ledger.Know));
     });
 
-    [Fact]
-    public void Wolves_hunt_the_herd_with_the_player_only_looking_on() => VillagePlay.Run(homely: true, play =>
+    /// <summary>Who struck decides whether it is dead: a wolf only ever brings a deer down under the homely rules.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Wolves_hunt_the_herd_with_the_player_only_looking_on(bool homely) => VillagePlay.Run(homely, play =>
     {
         play.Go(new Vector3(-14, 0, 10));
-        play.Until(() => play.Changes.Any(change => change.Is == Fate.Dead && play.Village.NameOf(change.Who).StartsWith("deer")), 7200, "a deer killed by a wolf");
-        FateChange kill = play.Changes.First(change => change.Is == Fate.Dead);
-        Assert.StartsWith("wolf", play.Village.NameOf(kill.By!.Value));
-        Assert.Equal(1, Herd(play).Lost);
+        play.Until(() => play.Changes.Count > 0, 7200, "a deer caught by a wolf");
+        FateChange caught = play.Changes[0];
+        Assert.StartsWith("deer", play.Village.NameOf(caught.Who));
+        Assert.StartsWith("wolf", play.Village.NameOf(caught.By!.Value));
+        Assert.Equal((homely ? Fate.Down : Fate.Dead, homely ? 0 : 1), (caught.Is, Herd(play).Lost));
+
+        // The player kills it where it lies.
+        play.Village.Harm.Hurt(caught.Who, new Blow(1, "sword", play.Village.Player));
+        Assert.Equal((Fate.Dead, 1), (play.Village.Ledger.FateOf(caught.Who), Herd(play).Lost));
     });
 
     [Fact]

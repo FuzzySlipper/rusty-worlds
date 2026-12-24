@@ -432,7 +432,8 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 
     public TrackId Health => ruleset.Health;
     public bool Protects(ActorId who, ActorOrigin origin) => ruleset.Protects(origin);
-    public Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => ruleset.WithoutHealth(actor.Get<Trade>().Kind);
+    public Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => 
+        ruleset.WithoutHealth(actor.Get<Trade>().Kind, blow.By is ActorId by && Ledger.Knows(by) ? KindOf(Ledger.OriginOf(by)) : null);
     public bool GetsUp(ActorId who, Actor actor, Track health) => ruleset.GetsUp(health);
 
     /// <summary>People hold it against whoever hurt them. A deer only runs.</summary>
