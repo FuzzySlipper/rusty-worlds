@@ -245,7 +245,7 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
                 // One that comes no nearer its place, queued behind others, waits where it stands rather than be slid
                 // about by the bodies in its way.
                 state = PursuitState.Wait;
-                step = Facing(ways.Hover(walker, gait.To(walker.Feet)), walker, quarry!.Value.Feet);
+                step = Facing(ways.Hover(walker, gait.To(walker.Feet)), walker, quarry!.Value.Feet) with { Waypoint = step.Waypoint };
             }
             else if (step.Kind == WalkKind.Straight ? !stuck : step.Joined || step.Kind is WalkKind.WayOut or WalkKind.SetDown)
             {

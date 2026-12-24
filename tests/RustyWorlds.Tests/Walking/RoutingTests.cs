@@ -42,6 +42,53 @@ public sealed class RoutingTests
         Assert.True(widest > 3, $"The walker went no wider than {widest} m, through the wall's 3 m half-width.");
     });
 
+    /// <summary>In a crowd, and round a shut door, the feet go elsewhere than the route does.</summary>
+    [Fact]
+    public void A_step_names_the_next_point_of_its_route_before_other_bodies_and_shut_doors_are_thought_of() => Bed.Run([new(new(-20, 0, -.2f), new(-1.5f, 3, .2f))], bed =>
+    {
+        const float stride = Bed.Speed * Seconds;
+        // It stands open into their way, a leaf of its own.
+        ShutDoors doors = new(new TestDoors(new Door(7, new(-1.5f, 0, -.05f), new(-.4f, 2.5f, .05f), true)));
+        bed.Grid(Derived, new(-6, -2, -8), new(2, 4, 8), .5, doors);
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session, doors));
+        Figures crowd = new([.. Enumerable.Range(0, 6).Select(i => new Figure((ulong)i + 1, new(i % 3 * .9f - 2.5f, 0, 4 + i / 3), i == 1 ? new(.7f, 1.8f) { WalksIn = .3f } : Bed.Person))]);
+        Wayfinder ways = new(ground, new WalkRules { KeepApart = new BodiesApart(crowd, new()) });
+        (int elsewhere, int waiting) = (0, 0);
+        for (ulong step = 1; step <= 150; step++)
+            foreach (Figure figure in crowd.All)
+            {
+                NavigationWaypointReadout route = ground.Ask(Derived, figure.Feet, Goal, stride, 4096);
+                Assert.Equal(NavigationPathOutcome.Reached, route.Outcome);
+                WalkStep next = ways.Step(figure.Walker, Request(Goal, step, Derived));
+                Assert.Equal(route.NextWaypoint, next.Waypoint);
+                if (Vector3.Distance(next.Feet, route.NextWaypoint) > .01f) elsewhere++;
+                if (next.Kind == WalkKind.Stay) waiting++;
+                figure.Place(next);
+            }
+        Assert.True(elsewhere > 100 && waiting > 10, $"Their feet went elsewhere {elsewhere} times, and they stood {waiting} times: {crowd.Where()}");
+    });
+
+    [Fact]
+    public void A_step_by_no_route_names_no_next_point() => Bed.Run([new(new(-12, 0, -.2f), new(12, 3, .2f))], bed =>
+    {
+        Patch flood = new(new(4, 0, 4), new(6, 1, 6)) { Closed = true };
+        bed.Grid(Derived, new(-12, -2, -12), new(12, 4, 12), .5, flood);
+        Wayfinder ways = Ways(bed);
+        (WalkKind, Vector3?) Of(Vector3 from, WalkRequest request)
+        {
+            WalkStep next = ways.Step(new(1, from, 0, Bed.Person), request);
+            return (next.Kind, next.Waypoint);
+        }
+        // As near as it can come to someone behind the wall, it goes by a route, and then waits.
+        Assert.NotNull(Of(Start, Request(Goal, 1, Derived)).Item2);
+        Assert.Equal((WalkKind.Stay, null), Of(Start, Request(Goal, 1, Derived) with { NoRoute = NoRoute.Wait }));
+        Assert.Equal((WalkKind.Straight, null), Of(Start, Request(Goal, 1, Absent)));
+        Assert.Equal((WalkKind.Straight, null), Of(Start, Request(Goal, 1)));
+        Assert.Equal((WalkKind.WayOut, null), Of(new(5, 0, 5), Request(Start, 1, Derived)));
+        Vector3 aside = Start + Vector3.UnitX * .05f;
+        Assert.Equal((WalkKind.Walk, null), Of(Start, Request(Start + Vector3.UnitX * 3, 1, Derived) with { Straight = aside }));
+    });
+
     [Fact]
     public void Off_every_grid_the_step_is_straight_on_and_a_pushed_body_is_stopped_by_the_wall() => Bed.Run(Wall, bed =>
     {

@@ -88,6 +88,13 @@ public enum WalkKind
 /// <param name="Grid">The grid it goes by; none, no grid had it.</param>
 public readonly record struct WalkStep(WalkKind Kind, Vector3 Feet, float Yaw, NavigationPathOutcome Route, ulong? Grid)
 {
+    /// <summary>
+    /// Where its route goes next, on the floor and no further than a stride, before other bodies and shut doors are thought
+    /// of. <see cref="Feet"/> is where it goes after that. None, it goes by no route: it stands, or goes straight on, or the
+    /// way out, or by the very step it asked for (<see cref="WalkRequest.Straight"/>). One held up by others still has it.
+    /// </summary>
+    public Vector3? Waypoint { get; init; }
+
     /// <summary>Whether a route joins it to its goal.</summary>
     public bool Joined => Route == NavigationPathOutcome.Reached;
 }
@@ -212,7 +219,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             straight = Bodies.Within(floor, straight, request.Stride);
             for (int i = 0; i < request.Grids.Count; i++)
                 if (ground.Admits(request.Grids[i], floor) && ground.Admits(request.Grids[i], straight) && !ground.Walled(walker.Body, floor, straight))
-                    return Onward(walker, request, floor, straight, request.Goal, request.Grids[i], NavigationPathOutcome.Reached);
+                    return Onward(walker, request, floor, straight, request.Goal, request.Grids[i], NavigationPathOutcome.Reached) with { Waypoint = null };
         }
 
         Way route = default, first = default;
@@ -370,13 +377,13 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// </summary>
     internal WalkStep Onward(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 waypoint, Vector3 goal, ulong grid, NavigationPathOutcome route)
     {
+        Vector3 next = waypoint;
         if (walker.Body.WalksIn is not null) waypoint = PastDoors(walker.Body, request, floor, waypoint, goal, grid);
         else (waypoint, goal) = (HeldOff(walker.Body, floor, waypoint, request.Stride), ground.ClearOfDoors(walker.Body, goal));
-        if (rules.KeepApart is null)
-            return Placed(waypoint == floor && request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, waypoint, Facing.Yaw(waypoint - floor, walker.Yaw), route, grid);
-        ApartStep apart = rules.KeepApart.Step(walker, new WalkWay(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), ground);
+        ApartStep apart = rules.KeepApart?.Step(walker, new WalkWay(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), ground)
+            ?? new(waypoint, Facing.Yaw(waypoint - floor, walker.Yaw), Held: false);
         bool still = apart.Held || apart.Floor == floor;
-        return Placed(still && request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, apart.Floor, apart.Yaw, route, grid);
+        return Placed(still && request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, apart.Floor, apart.Yaw, route, grid) with { Waypoint = next };
     }
 
     /// <summary>The step of a walker nothing joins to its goal: as near as the grid takes it, or none.</summary>

@@ -177,6 +177,36 @@ public sealed class PursuitTests
             Assert.Equal(4U, memory.Failures);
         });
 
+    /// <summary>Someone stands in the passage to its place on the waiting ring. It waits behind them, and still says where its route goes.</summary>
+    [Fact]
+    public void One_that_waits_in_a_queue_still_names_the_next_point_of_its_route() => Bed.Run([new(new(-6, 0, -8), new(-.5f, 3, 8)), new(new(.5f, 0, -8), new(6, 3, 8))], bed =>
+    {
+        bed.Grid(1, new(-6, -2, -8), new(6, 4, 8), .25);
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+        Figures both = new(new Figure(1, new(0, 0, 4), Bed.Person), new Figure(2, new(0, 0, 1), Bed.Person));
+        Vector3 place = new(0, 0, -1);
+        Pursuit pursuit = new(new Wayfinder(ground, new WalkRules { KeepApart = new BodiesApart(both, new()) }), new WaitsAt(place));
+        PursuitMemory memory = default;
+        Figure figure = both.All[0];
+        PursuitStep next = default;
+        for (ulong step = 1; step <= 60; step++)
+        {
+            NavigationWaypointReadout route = ground.Ask(1, figure.Feet, place, Stride, 8192);
+            next = pursuit.Step(figure.Walker, ref memory, Seen(figure.Feet, 0, -3), Chase with { TakesTurn = true }, Gait(step));
+            Assert.Equal(route.NextWaypoint, next.Walk.Waypoint);
+            figure.Place(next.Walk);
+        }
+        Assert.Equal((PursuitState.Wait, WalkKind.Stay), (next.State, next.Walk.Kind));
+        Assert.InRange(figure.Feet.Z, 1.6f, 2);
+    });
+
+    /// <summary>Turns that have everyone wait at one place.</summary>
+    private sealed class WaitsAt(Vector3 place) : IMeleeTurns
+    {
+        public MeleeTurn Claim(in MeleeClaim claim) => new(MeleeTurnKind.Wait, place);
+        public void Release(ulong attacker) { }
+    }
+
     /// <summary>
     /// Off every grid, or given none, it goes straight on and its body finds out what stands there. It is on its way as long
     /// as the body gets on, along a wall too, and blocked where that is held.
