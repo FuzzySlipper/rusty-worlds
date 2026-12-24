@@ -2,10 +2,13 @@ using System.Numerics;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
+using Crossroads.Tests.Village;
 using Crossroads.Village;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
+using RustyWorlds.Actors;
 using RustyWorlds.Playing;
+using RustyWorlds.Walking;
 
 namespace Crossroads.Tests.Playing;
 
@@ -182,6 +185,80 @@ public sealed class KeysAndWordsTests
             stage.Player.Place(there.Thing.Feet with { Y = .05f } + Vector3.Normalize(way) * (there.Thing.Body.Radius + .8f), 0);
             Assert.Null(stage.Ask(new("wait", Much: .5)));
             Settle();
+        }
+    });
+
+    /// <summary>
+    /// Two wolves as far off as each other, one straight ahead and one at the side of it. A blow meets the one that was named, or
+    /// with the key the one the view points at, and both ways end the same.
+    /// </summary>
+    [Theory]
+    [InlineData("wolf-1")]
+    [InlineData("wolf-2")]
+    public void Of_two_wolves_the_one_that_is_meant_is_hit(string meant)
+    {
+        (string Ends, float Yaw, float Pitch) named = Strike(null);
+        Assert.Equal(named, Strike(named));
+
+        // By name, or with the key once the view points as it did then.
+        (string Ends, float Yaw, float Pitch) Strike((string Ends, float Yaw, float Pitch)? view)
+        {
+            (string, float, float) end = default;
+            Play("village", stage =>
+            {
+                Crossroads.Village.Village village = ((VillageScene)stage.Scene).Village;
+                Vector3 feet = VillagePlay.FarMoor + Vector3.UnitY * .02f;
+                stage.Player.Place(feet, 0);
+                for (int i = 0; i < 30; i++) stage.Step(default, Step);
+                (string Id, Vector3 Way)[] wolves = [("wolf-1", new(-.35f, 0, -.94f)), ("wolf-2", new(.35f, 0, -.94f))];
+                foreach ((string id, Vector3 way) in wolves) village.Roster.Walk(village.Of(id), feet with { Y = 0 } + Vector3.Normalize(way) * 1.4f, MathF.PI);
+                village.Roster.Step(village.Hours.Now);
+                stage.Sight.Look(stage.Player.Gaze, 0);
+                string name = stage.Sight.Known.Single(one => one.Thing.Id == meant).Thing.Name;
+                if (view is { } seen) stage.Player.LookBy(seen.Yaw - stage.Player.YawDegrees, seen.Pitch - stage.Player.PitchDegrees);
+                Assert.Null(stage.Ask(view is null ? new("strike", name) : Assert.Single(stage.Keys, key => key.Name == nameof(KeyboardControl.KeyJ)).Asks()));
+                for (int i = 0; i < 40 && village.HealthOf(village.Of("wolf-1")) + village.HealthOf(village.Of("wolf-2")) == 2; i++) stage.Step(default, Step);
+                Assert.True(village.HealthOf(village.Of(meant)) < 1, $"{meant} is not hurt.");
+                Assert.Equal(1, village.HealthOf(village.Of(meant == "wolf-1" ? "wolf-2" : "wolf-1")));
+                end = (string.Join('\n', village.Now()), stage.Player.YawDegrees, stage.Player.PitchDegrees);
+            });
+            return end;
+        }
+    }
+
+    /// <summary>An animal that lives, one that wolves have beaten, and what is left when the player strikes it again.</summary>
+    [Fact]
+    public void Why_an_animal_cannot_be_dealt_with_is_said() => Play("village", stage =>
+    {
+        Crossroads.Village.Village village = ((VillageScene)stage.Scene).Village;
+        stage.Player.Place(VillageMap.Herd + new Vector3(0, .02f, 5), 0);
+        for (int i = 0; i < 30; i++) stage.Step(default, Step);
+        ActorId deer = village.Called("deer-4")!.Value;
+        Beside();
+        Assert.Equal($"You can't deal with {Name()}: it is an animal, and it lives. Once it is dead, you can search it.", stage.Ask(new("deal", Name()))?.Why);
+        village.Harm.Hurt(deer, Blow.Everything("teeth", village.Of("wolf-1")));
+        Assert.Equal(Fate.Down, village.Ledger.FateOf(deer));
+        Beside();
+        Assert.Equal($"You can't deal with {Name()}: it lies beaten, but it isn't dead, and an animal can't be helped up. Once you have killed it, you can search it.", stage.Ask(new("deal", Name()))?.Why);
+        Assert.Contains($"strike {Name()}", stage.Refused!.Meant);
+        for (int blow = 0; blow < 20 && village.Ledger.FateOf(deer) == Fate.Down; blow++)
+        {
+            Assert.Null(stage.Ask(new("strike", Name())));
+            for (int i = 0; i < 60; i++) stage.Step(default, Step);
+        }
+        Assert.Equal(Fate.Dead, village.Ledger.FateOf(deer));
+        Beside();
+        Assert.Equal($"{Name()} is dead already.", stage.Ask(new("strike", Name()))?.Why);
+        Assert.Null(stage.Ask(new("deal", Name())));
+        Assert.Contains("venison", $"{village.PackOf(village.Player)}");
+
+        string Name() => stage.Sight.Known.Single(one => one.Thing.Id == "deer-4").Thing.Name;
+
+        void Beside()
+        {
+            stage.Player.Place(village.Roster.StandingOf(deer).Feet + new Vector3(0, .02f, 1.2f), 0);
+            stage.Step(default, Step);
+            stage.Sight.Look(stage.Player.Gaze, stage.Played);
         }
     });
 

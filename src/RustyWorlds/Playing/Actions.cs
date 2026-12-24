@@ -120,7 +120,7 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
         if (found.Count > 1) return new(RefusalKind.WhichOne, $"Which one do you mean by '{word}'?") { Meant = found };
         sight.Knows(found[0], out Sighting one);
         if (action.On == ActsOn.WhatIsSeen && !one.InView) return new(RefusalKind.NothingByThatName, $"You don't see {found[0]} now.") { Meant = Names(action) };
-        if (action.Fits?.Invoke(one.Thing) == false) return new(RefusalKind.AgainstTheRules, $"'{action.Name}' can't be done to {found[0]}.") { Meant = [.. For(one.Thing).Select(other => $"{other.Name} {found[0]}")] };
+        if (action.Fits?.Invoke(one.Thing) == false) return new(RefusalKind.AgainstTheRules, action.Unfit?.Invoke(one.Thing) ?? $"'{action.Name}' can't be done to {found[0]}.") { Meant = [.. For(one.Thing).Where(other => WouldRefuse(new(other.Name, found[0])) is null).Select(other => $"{other.Name} {found[0]}")] };
         if (action.Reach is float reach && Off(one.Thing) is float off && off > reach)
             return new(RefusalKind.TooFar, $"{found[0]} is {off:0.#} m away, and to {action.Name} you have to be within {reach:0.#} m.");
         (meant, id) = (found[0], one.Thing.Id);

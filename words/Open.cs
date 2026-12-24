@@ -13,6 +13,7 @@ internal static class Open
 {
     /// <summary>For how many minutes a game waits for the next line, unless it was told how long.</summary>
     internal const double LeftAlone = 15;
+    private const string Elsewhere = "That game isn't yours.";
     private static readonly TimeSpan ToOpen = TimeSpan.FromSeconds(30);
 
     /// <summary>Where the games of this user are. A socket's path can't be longer than about a hundred letters, and some have a longer one to their own temporary folder.</summary>
@@ -22,6 +23,12 @@ internal static class Open
 
     /// <summary>What is said of a game that is over: where its script is, and how to go on from it.</summary>
     internal static string After(string name) => $"Its script is {ScriptOf(name)}. To go on from there: open --from {ScriptOf(name)}";
+
+    /// <summary>
+    /// The program that plays, which every checkout has its own of. Each line says which one sends it, so that a wrong number
+    /// can't land in a game that somebody opened from another checkout.
+    /// </summary>
+    private static string Here => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
 
     /// <summary>Opens a game in the background and answers with its name once it listens.</summary>
     /// <param name="scene">Which scene.</param>
@@ -62,10 +69,11 @@ internal static class Open
             throw new InvalidOperationException($"Game {name} broke without a word, and the last line of its script is what it broke at. {After(name)}");
         }
         using NetworkStream stream = new(socket);
-        stream.Write(Encoding.UTF8.GetBytes($"{(json ? "json" : "words")} {line.ReplaceLineEndings(" ")}\n"));
+        stream.Write(Encoding.UTF8.GetBytes($"{Here}\n{(json ? "json" : "words")} {line.ReplaceLineEndings(" ")}\n"));
         socket.Shutdown(SocketShutdown.Send);
         using StreamReader reader = new(stream, Encoding.UTF8);
         string answer = reader.ReadToEnd();
+        if (answer.StartsWith(Elsewhere, StringComparison.Ordinal)) throw new InvalidOperationException(answer);
         return answer.Length > 0 ? answer : throw new InvalidOperationException($"Game {name} broke at that line, which is the last one of its script. {After(name)}");
     }
 
@@ -93,8 +101,14 @@ internal static class Open
                 using Socket caller = listener.Accept();
                 using NetworkStream stream = new(caller);
                 using StreamReader reader = new(stream, Encoding.UTF8, leaveOpen: true);
+                string? sender = reader.ReadLine();
                 string[] asked = (reader.ReadLine() ?? "").Split(' ', 2);
                 if (asked.Length < 2) continue;
+                if (sender != Here)
+                {
+                    Answer(stream, $"{Elsewhere} Game {name} was opened from {Here}, and you type from {sender}. Nothing was done.");
+                    continue;
+                }
                 bool close = asked[1] == "close";
                 string answer;
                 try
@@ -108,14 +122,7 @@ internal static class Open
                     (answer, close, why) = ($"The game broke at that line, which is the last one of its script: {broken.Message} {After(name)}", true, "Closed, because it broke at the line above.");
                     script.Remark(broken.ToString().ReplaceLineEndings("\n# "));
                 }
-                try
-                {
-                    stream.Write(Encoding.UTF8.GetBytes(answer));
-                }
-                catch (IOException)
-                {
-                    // Whoever asked has gone. The game stays.
-                }
+                Answer(stream, answer);
                 if (!close) continue;
                 why ??= "Closed by whoever played it.";
                 return;
@@ -127,6 +134,18 @@ internal static class Open
         {
             script.Remark(why ?? "Closed, because the program itself broke.");
             File.Delete(socket);
+        }
+
+        static void Answer(NetworkStream stream, string answer)
+        {
+            try
+            {
+                stream.Write(Encoding.UTF8.GetBytes(answer));
+            }
+            catch (IOException)
+            {
+                // Whoever asked has gone. The game stays.
+            }
         }
     }
 }

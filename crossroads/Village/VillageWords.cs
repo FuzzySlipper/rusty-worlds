@@ -43,6 +43,12 @@ internal static class VillageWords
         if (RosterThings.DrawsBack(actor) is float into) facts.Add(new Fact("drawing", Math.Round(into, 2), $"has been drawing back to strike for {into:0.0} s"));
     }
 
+    /// <summary>Why there is nothing to deal with someone about, and what there is to do instead.</summary>
+    internal static string? NoDealing(Village village, Thing thing) => village.Called(thing.Id) is not ActorId who ? null
+        : thing.Sort == "raider" ? $"You can't deal with {thing.Name}: raiders make no peace. You can search the dead."
+        : village.Ledger.FateOf(who) == Fate.Down ? $"You can't deal with {thing.Name}: it lies beaten, but it isn't dead, and an animal can't be helped up. Once you have killed it, you can search it."
+        : $"You can't deal with {thing.Name}: it is an animal, and it lives. Once it is dead, you can search it.";
+
     /// <summary>What the player knows of themselves, the hour and the weather.</summary>
     internal static void Here(Village village, List<Fact> facts)
     {

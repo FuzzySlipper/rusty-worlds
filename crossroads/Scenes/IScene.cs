@@ -33,6 +33,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Why the player can't move or do anything, in a sentence, or null when they can.</summary>
     string? Held => null;
 
+    /// <summary>What came of an action the player just did here, when it isn't what they asked for.</summary>
+    string? CameOf(string action) => null;
+
     /// <summary>Adds what the player can do here and nowhere else, and says which keys ask for it.</summary>
     void Offer(Actions actions) { }
     IReadOnlyList<Key> Keys => [];

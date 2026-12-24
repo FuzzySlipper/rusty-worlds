@@ -84,6 +84,8 @@ public readonly record struct Shot(ActorId By, Attack Attack, string Place, Vect
 /// </summary>
 public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, IStrikeRules rules)
 {
+    private const float InLine = .001f;
+
     private readonly Nearby near = new();
     private readonly List<Breakable> breakables = [];
     private readonly List<Shot> shots = [];
@@ -154,6 +156,37 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, IStrikeRule
             }
             if (doing.Into >= attack.Whole) doing.Stop();
         }
+    }
+
+    /// <summary>
+    /// Whom an attack would be meant for when someone only points it: of those within its reach, whoever a line that way goes
+    /// through most nearly at the middle, and the nearest of several in one line. Null when it goes through nobody.
+    /// </summary>
+    /// <param name="who">Who strikes.</param>
+    /// <param name="attack">With what, for how far it reaches and where it starts.</param>
+    /// <param name="aim">Which way they point it. Only the way across the floor counts, as for a swing.</param>
+    public ActorId? Ahead(ActorId who, Attack attack, Vector3 aim)
+    {
+        ArgumentNullException.ThrowIfNull(attack);
+        Vector2 way = new(aim.X, aim.Z);
+        if (way.LengthSquared() < .000001f || roster.PresenceOf(who) == Presence.Away) return null;
+        way = Vector2.Normalize(way);
+        Standing own = StandingOf(who);
+        Vector3 from = StartOf(attack, own);
+        roster.Near(own.Place, from, attack.Reach, near);
+        ActorId? ahead = null;
+        (float least, float nearest) = (float.MaxValue, float.MaxValue);
+        foreach (Standing met in near.All)
+        {
+            Vector2 there = new(met.Feet.X - from.X, met.Feet.Z - from.Z);
+            float far = there.Length(), beside = MathF.Abs(way.X * there.Y - way.Y * there.X);
+            if (met.Who == who || met.Fate is Fate.Dead or Fate.Removed || Vector2.Dot(way, there) <= 0 || beside > met.Body.Radius) continue;
+            // Two who stand in one line are as good as equally far beside it.
+            float off = beside / far;
+            if (off > least + InLine || off > least - InLine && far >= nearest || rules.Clear(own.Place, from, met.Middle) < 1) continue;
+            (ahead, least, nearest) = (met.Who, off, far);
+        }
+        return ahead;
     }
 
     /// <summary>Turns an attack that hasn't fallen yet, as someone at the controls looks elsewhere.</summary>

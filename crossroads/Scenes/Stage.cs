@@ -27,7 +27,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     private bool listens;
 
     // What there is to say of what was asked for last, beside what happened.
-    private string? outcome;
+    private string? outcome, asked;
 
     internal Stage(IEngineContext engine, PlayerTuning tuning, string first)
     {
@@ -96,7 +96,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// <summary>The one way for the player to do anything, whether a key, a typed word or a test asks.</summary>
     internal Refusal? Ask(Asked asked)
     {
-        outcome = null;
+        (outcome, this.asked) = (null, asked.Do);
         return Refused = Actions.Ask(asked);
     }
 
@@ -190,7 +190,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         Play.Stop();
     }
 
-    string? ITypedGame.Outcome => outcome;
+    string? ITypedGame.Outcome => outcome ?? (asked is string last ? Scene.CameOf(last) : null);
     string ITypedGame.Everything() => $"{Name} {Played:R} {Paused} {Play.Waits} {Play.ByHand} {held.Movement} {holding} {going?.State} {Player.Everything} {Scene.Everything()}";
 
     /// <summary>Whether the world runs, waits or is held, and by what, in a few words.</summary>

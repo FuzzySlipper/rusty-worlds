@@ -17,7 +17,7 @@ scripts/play.sh run FILE           plays a script and says what isn't as it expe
 scripts/play.sh open --from FILE   goes on from where a script ends
 ```
 
-`scripts/play.sh` alone lists the rest. Each scene has a script of its own in `words/scripts`, and the check plays them all.
+Games opened from any checkout are numbered together, and a game takes lines only from the checkout that opened it. `scripts/play.sh` alone lists the rest. Each scene has a script of its own in `words/scripts`, and the check plays them all.
 
 ## Why
 
@@ -36,7 +36,7 @@ Every command has the same plain form: what to do, to whom or what, and how much
 | --- | --- |
 | `look`, `look keeper`, `map` | Tells you all you can see, more about one thing, or draws the ground you have seen from above |
 | `go keeper`, `go inn-door`, `go north 10` | Walks your real body there, finding the way round walls |
-| `strike`, `shoot wolf-1` | Turns to them and attacks. Whether it lands is up to the rules |
+| `strike`, `shoot wolf-1` | Turns to them and attacks. A blow is meant for whoever you name, and with the key for whoever you look at. An arrow meets whoever comes first in its way. Whether it lands is up to the rules |
 | `deal keeper`, `take chest`, `rest 6` | The scene's own actions |
 | `wait 0.5`, `wait ready`, `wait news` | Lets time pass: so long, until you can act again, or until you notice something happen |
 | `hold forward 0.5`, `turn 30` | The plain controls, for testing the controls themselves |
@@ -155,7 +155,7 @@ Nothing now. Later, and only with Patch's yes:
 ## What it should cost
 
 - The first answer comes within a second, and the raid runs at least twenty times faster than real time with eight games running. How much of the machine is free decides that. With about three programs waiting for each processor, the first answer took 0.4 seconds, a later one 0.2, and eight raids at once ran 22 to 35 times faster than real time in their first minute. With about six waiting, the first answer took one to five seconds, a later one about one, and eight raids ran 8 to 13 times faster.
-- To go on from a script costs two to three seconds for a minute of play in the village, and two to fourteen for a minute of the raid, on a machine that busy. An hour in the village is then two to three minutes of waiting.
+- To go on from a script costs two to three seconds for a minute of play in the village, and two to fourteen for a minute of the raid, on a machine that busy. An hour in the village is then two to three minutes of waiting. Nights cost next to nothing, about four hundredths of a second each. A short game costs more than its length says, because the first half minute of play takes about a second more while the program warms up.
 - A look round costs a tenth of a millisecond with a hundred people and things about. It is limited by a count, two lines of sight for each, and never by time.
 - Nothing in an ordinary game when nobody is reading.
 

@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net.Sockets;
+using System.Text;
 using Crossroads.Words;
 
 namespace Crossroads.Tests.Playing;
@@ -34,6 +36,28 @@ public sealed class ScriptFileTests : IDisposable
             Assert.Equal([$"start {scene}", "wait 1"], ScriptTests.Lines(script).Where(line => line[0] != '='));
             Assert.EndsWith("# Closed by whoever played it.\n", script);
             Assert.Contains($"No game {game} is open. Closed by whoever played it.", await Program(game, "look"));
+        }
+    }
+
+    /// <summary>All games of one user are numbered in one folder, so a wrong number may well be somebody else's game.</summary>
+    [Fact]
+    public async Task A_line_typed_from_another_checkout_is_refused_and_does_nothing()
+    {
+        string game = (await Program("open", "room", "--alone", "0.5")).Split(' ')[1], here = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+        foreach (string line in (string[])["wait 1", "close"])
+            Assert.Equal($"That game isn't yours. Game {game} was opened from {here}, and you type from /another/checkout. Nothing was done.", Type("/another/checkout", line));
+        Assert.Contains("Now: room, 1.0 s played.", await Program(game, "wait", "1"));
+        await Program("close", game);
+        Assert.Equal(["start room", "wait 1"], ScriptTests.Lines(File.ReadAllText(Path.Combine(folder, $"crossroads-{Environment.UserName}", $"{game}.txt"))).Where(line => line[0] != '='));
+
+        string Type(string from, string line)
+        {
+            using Socket socket = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            socket.Connect(new UnixDomainSocketEndPoint(Path.Combine(folder, $"crossroads-{Environment.UserName}", $"{game}.sock")));
+            using NetworkStream stream = new(socket);
+            stream.Write(Encoding.UTF8.GetBytes($"{from}\nwords {line}\n"));
+            socket.Shutdown(SocketShutdown.Send);
+            return new StreamReader(stream, Encoding.UTF8).ReadToEnd();
         }
     }
 

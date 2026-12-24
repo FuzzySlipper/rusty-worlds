@@ -101,6 +101,29 @@ public sealed class StrikeTests
     }
 
     [Fact]
+    public void A_line_points_at_whoever_it_goes_through_most_nearly_and_at_the_nearest_of_those_in_one_line()
+    {
+        Hamlet game = Field();
+        game.Walls.Add((new(-3, 0, .9f), new(3, 3, 1)));
+        ActorId guard = Put(game, "guard", 0), ahead = Put(game, "captain", 1), further = Put(game, "captain", 1.4f), aside = Put(game, "captain", 1, aside: .5f), behind = Put(game, "captain", -1.4f);
+        Attack cut = game.Attacks["cut"];
+        Assert.Equal(ahead, Ahead(new(0, 0, -1)));
+        Assert.Equal(aside, Ahead(new(.5f, 0, -1)));
+        // How high it points makes no difference, and it goes through nobody at the side, behind a wall or beyond its reach.
+        Assert.Equal(ahead, Ahead(new(0, 5, -1)));
+        Assert.Null(Ahead(new(-1, 0, 0)));
+        Assert.Null(Ahead(new(0, 0, 1)));
+        Assert.Null(Ahead(new(0, 1, 0)));
+        Assert.Null(game.Strikes.Ahead(guard, cut with { Reach = .2f }, new(0, 0, -1)));
+        // Of the dead nobody is meant, and then it is the one beyond.
+        game.Harm.Hurt(ahead, Blow.Everything("a fall"));
+        Assert.Equal(Fate.Dead, game.Ledger.FateOf(ahead));
+        Assert.Equal(further, Ahead(new(0, 0, -1)));
+
+        ActorId? Ahead(Vector3 aim) => game.Strikes.Ahead(guard, cut, aim);
+    }
+
+    [Fact]
     public void Two_sides_fight_to_the_death_beside_the_player_and_neither_minds_him()
     {
         Hamlet game = new()

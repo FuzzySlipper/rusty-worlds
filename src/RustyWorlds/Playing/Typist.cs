@@ -368,7 +368,7 @@ public sealed class Typist
             case "look" when rest.Length == 0:
                 return answer;
             case "look":
-                return Meant(string.Join('-', words.Skip(1)), out string name) is Refusal unknown ? answer with { Refused = unknown } : answer with { About = About(name) };
+                return Meant(string.Join('-', Asked.Named(words)), out string name) is Refusal unknown ? answer with { Refused = unknown } : answer with { About = About(name) };
             case "map" when rest.Length == 0:
                 return answer with { Map = ground.Draw(game.Feet) };
             case "help":

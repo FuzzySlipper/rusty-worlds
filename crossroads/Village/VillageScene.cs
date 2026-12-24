@@ -29,6 +29,10 @@ internal sealed class VillageScene : IScene
     // Whether a key for an attack went down since the last step.
     private bool pressed;
 
+    // The attack asked for in this step, and whom it was meant for when they were named.
+    private (string Deed, Attack With)? asks;
+    private (ActorId Who, string Name)? meant;
+
     // What the player can do here, for the key that asks for whichever of three things there is to do.
     private Actions? offered;
 
@@ -59,6 +63,8 @@ internal sealed class VillageScene : IScene
         _ => "You are dead.",
     };
 
+    public string? CameOf(string action) => action is "strike" or "shoot" && meant is { } one && Village.Met is ActorId met && met != one.Who ? $"You meant {one.Name}, but someone else was in the way." : null;
+
     public string Notice
     {
         get
@@ -80,6 +86,9 @@ internal sealed class VillageScene : IScene
 
     public void Step(float seconds, Vector3 playerFeet)
     {
+        // A key names nobody, so it is meant for whoever the view points at. Whoever is named, the view has turned to them.
+        if (asks is { } one) Village.Controls.Press(one.Deed, meant?.Who ?? Village.Strikes.Ahead(Village.Driven, one.With, looking));
+        asks = null;
         Village.Step(seconds, playerFeet, Facing.Yaw(looking));
         pressed = false;
     }
@@ -98,12 +107,13 @@ internal sealed class VillageScene : IScene
     {
         offered = actions;
         Hours hours = Village.Hours;
-        actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead.", Village.Sword));
+        actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead. It meets whoever you name, if they are still within reach when it falls.", Village.Sword));
         actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead. It meets whoever is first in its way.", Village.Bow));
         actions.Add(new("deal", "Deals with whoever is at hand: searches a body, helps someone up, makes peace, asks them along, or parts from them.", asked => Village.Deal(Village.Called(asked.Id!)!.Value))
         {
             On = ActsOn.WhatIsSeen,
             Fits = thing => Village.Called(thing.Id) is ActorId who && Village.DealsWith(who),
+            Unfit = thing => VillageWords.NoDealing(Village, thing),
             Reach = Village.ArmsLength,
             Nearest = true,
             Refuses = _ => Cant,
@@ -125,10 +135,16 @@ internal sealed class VillageScene : IScene
                 : Rules(hours.WhyNoRest(asked.Much is null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? Hours.Lies : Hours.Sleep)),
         });
 
-        PlayerAction Attack(string deed, string says, Attack with) => new(deed, says, _ => Press(deed))
+        PlayerAction Attack(string deed, string says, Attack with) => new(deed, says, asked =>
+        {
+            asks = (deed, with);
+            meant = asked.Id is string id && Village.Called(id) is ActorId who ? (who, asked.To!) : null;
+            pressed = true;
+        })
         {
             On = ActsOn.WhatIsSeen,
-            Fits = thing => thing.Kind == ThingKind.Someone,
+            Fits = thing => Village.Called(thing.Id) is ActorId who && Village.Ledger.FateOf(who) != Fate.Dead,
+            Unfit = thing => thing.Kind == ThingKind.Someone ? $"{thing.Name} is dead already." : null,
             Reach = with.Reach,
             Takes = "your attack",
             Refuses = _ => Cant ?? (pressed || Village.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : null),
@@ -192,12 +208,6 @@ internal sealed class VillageScene : IScene
     }
 
     public void Dispose() => world.Dispose();
-
-    private void Press(string deed)
-    {
-        Village.Controls.Press(deed);
-        pressed = true;
-    }
 
     private static Color ColorOf(string side, string kind) => (side, kind) switch
     {

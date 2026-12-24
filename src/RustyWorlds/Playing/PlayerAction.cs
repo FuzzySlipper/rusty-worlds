@@ -16,7 +16,7 @@ public readonly record struct Asked(string Do, string? To = null, double? Much =
 
     /// <summary>
     /// What a typed line asks for, or null for an empty one: the action first, a number for how much, and whatever else there is
-    /// for whom or what. "go inn door" means the inn-door.
+    /// for whom or what. "go inn door" means the inn-door, and "deal with the keeper" the same as "deal keeper".
     /// </summary>
     public static Asked? Read(string line)
     {
@@ -24,13 +24,16 @@ public readonly record struct Asked(string Do, string? To = null, double? Much =
         if (words.Length == 0) return null;
         List<string> to = [];
         double? much = null;
-        foreach (string word in words.AsSpan(1))
+        foreach (string word in Named(words))
         {
             if (much is null && double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && double.IsFinite(number)) much = number;
             else to.Add(word);
         }
         return new Asked(words[0].ToLowerInvariant(), to.Count == 0 ? null : string.Join('-', to), much);
     }
+
+    /// <summary>What a line says after its first word, without the "to", "at", "with" and "the" one would say before a name.</summary>
+    internal static IEnumerable<string> Named(IEnumerable<string> words) => words.Skip(1).SkipWhile(word => word.ToLowerInvariant() is "to" or "at" or "with" or "the");
 
     /// <summary>The line that asks for the same.</summary>
     public override string ToString() =>
@@ -76,6 +79,9 @@ public sealed class PlayerAction(string name, string says, Action<Asked> does)
 
     /// <summary>Whether it is meant for such a thing. Null means anything.</summary>
     public Func<Thing, bool>? Fits { get; init; }
+
+    /// <summary>Why it can't be done to a thing it isn't meant for, in words that say what can be done instead. Null, or a null answer, leaves a plain no.</summary>
+    public Func<Thing, string?>? Unfit { get; init; }
 
     /// <summary>The words it offers now, for <see cref="ActsOn.AChoice"/>. An action done to things may offer some besides, such as "north".</summary>
     public Func<IEnumerable<string>>? Choices { get; init; }

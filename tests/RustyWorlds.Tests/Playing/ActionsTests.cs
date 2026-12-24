@@ -100,6 +100,8 @@ public sealed class ActionsTests
     [InlineData("wait 0.5", "wait", null, .5)]
     [InlineData("turn -30", "turn", null, -30d)]
     [InlineData("go wolf-1", "go", "wolf-1", null)]
+    [InlineData("deal with the keeper", "deal", "keeper", null)]
+    [InlineData("go to inn door", "go", "inn-door", null)]
     public void A_line_says_what_to_do_to_whom_and_how_much(string line, string what, string? to, double? much) =>
         Assert.Equal(new Asked(what, to, much), Asked.Read(line));
 

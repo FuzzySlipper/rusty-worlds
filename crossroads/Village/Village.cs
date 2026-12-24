@@ -278,7 +278,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         foreach (Shot shot in flying) Follow(shot, seconds);
         // The step in which the player's swing is over, and has met nobody.
         if (driven == Player && Roster.TryGet(Player, out Actor? player) && player.Get<Doing>() is { Attack: { Speed: <= 0 } swing, Into: float into } && into >= swing.WindUp + swing.Lasts
-            && into - seconds < swing.WindUp + swing.Lasts && Controls.Last is { Kind: NewsKind.Missed, Who: null }) Tell("miss", by: NameOf(Player), with: swing.Name);
+            && into - seconds < swing.WindUp + swing.Lasts && Met is null) Tell("miss", by: NameOf(Player), with: swing.Name);
         EndRaid();
     }
 
@@ -390,6 +390,14 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Vector3 from = Roster.InScene(shot.Place, shot.At), to = from + shot.Way * far;
         string? stopped = Clear(shot.Place, from, to) is < 1 and float clear ? VillageMap.SolidAt(Vector3.Lerp(from, to, clear)) : null;
         Tell("miss", by: NameOf(shot.By), with: "arrow", why: stopped ?? "too far");
+    }
+
+    /// <summary>Whom the player's last attack has met, or null when it has met nobody yet.</summary>
+    internal ActorId? Met { get; private set; }
+
+    public void Began(ActorId who, Actor actor, Attack attack)
+    {
+        if (who == Player) Met = null;
     }
 
     /// <summary>How near someone has to be to deal with them.</summary>
@@ -839,6 +847,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     public Blow? BlowOf(ActorId who, Attack attack, ActorId met)
     {
         if (attack.Speed > 0) shotSomeone.Add(who);
+        if (who == Player) Met = met;
         string by = NameOf(who);
         int number = blows.GetValueOrDefault(by);
         // Of someone who has gone and left an arrow in the air there is nothing to count on for.
