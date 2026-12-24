@@ -74,6 +74,7 @@ A game can protect someone from dying by chance. Everyone who lives in one of Wa
 - **It covers every kind of harm,** because all harm goes one way: a blade, a fall, the cold, a spell, a change of shape, the time you were away, a raid nobody saw.
 - **They get up again.** The game says when and how, such as after a day or when someone helps. Being down is saved, and it passes while you are away.
 - **Only a deliberate act can kill them.** It is a separate request that names its reason, such as a step in a story. No amount of damage turns into one, and ordinary harm has no way to ask for it. Taking someone out of the world for good needs a reason too.
+- **Who struck can matter too.** When someone has no health left, the game answers down or dead, knowing who did it. A wolf may only ever knock a deer down, while you can kill it.
 - **Attackers can tell.** A mind sees that someone is down, so raiders move on and don't stand there hitting them.
 - **What lasts can be added later.** A scar or a lame leg would be one more change kept about that person, with its own time to heal. The trial leaves room for it and doesn't build it.
 
@@ -170,7 +171,7 @@ Neither game switches before these work there, with a player, a hunter, a herd, 
 On 2026-12-24:
 
 1. **An animal is the same kind of actor as anyone else,** so what has changed about it is saved in the same way. A wounded animal stays wounded until it heals.
-2. **In Wandering, townspeople can be hurt and creatures can fight each other.** Both already happen in Dagger.
+2. **In Wandering, townspeople can be hurt and creatures can fight each other.** Both already happen in Dagger. How it plays out is the game's. As Wandering's lead has it from him: underground, different kinds really fight, such as a ruin's guardians and cave predators. Above ground, hunters and grazing animals mostly keep apart, and a chase later on may knock prey down but never kill it.
 3. **All of Wandering's townspeople are protected.** Anything that happens in play can hurt or down them. A raid downs everyone and doesn't empty the town. Killing one has to be a deliberate, intended act.
 
 How fast wounds heal, and how long someone stays down, are each game's numbers.
