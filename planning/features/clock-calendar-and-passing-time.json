@@ -31,7 +31,8 @@
   },
   "compare": "Dagger's day is six times as long. Its calendar is part of the setting. Wandering keeps its date bare on purpose for now.",
   "worlds": {
-    "plan": "stays",
-    "reason": "The clock is a single number. Everything of interest around it is each game's own: the calendar, the pace, and what may interrupt a rest. What passes during a jump is a list only the game can write. The one reusable piece, holding the world still until the player acts, already sits apart in Dagger, and Wandering has not asked for it."
+    "plan": "candidate",
+    "reason": "Rest, travel, camps, illness, snow and timed effects all have to cope when hours pass at once. One way to move time forward and stop at the first interruption would sit under all of them. The calendar and the length of a day stay with each game.",
+    "startFrom": "dagger"
   }
 }

@@ -6,12 +6,12 @@ const here = import.meta.dirname;
 const areas = new Set(JSON.parse(readFileSync(join(here, 'areas.json'), 'utf8')).map((area) => area.id));
 const GAMES = ['dagger', 'wandering'];
 const STATES = ['yes', 'partly', 'planned', 'no', 'unwanted'];
-const PLANS = ['planned', 'candidate', 'stays', 'engine'];
+export const PLANS = ['planned', 'candidate', 'stays', 'engine'];
 const STARTS = ['dagger', 'wandering', 'both', 'neither'];
 const FIELDS = {
   feature: ['id', 'title', 'area', 'summary', 'about', 'games', 'compare', 'worlds'],
   game: ['state', 'how', 'gaps', 'code', 'tasks', 'usesWorlds', 'checked'],
-  worlds: ['plan', 'reason', 'startFrom', 'needs', 'tasks', 'release', 'notes'],
+  worlds: ['plan', 'marked', 'reason', 'startFrom', 'needs', 'tasks', 'release', 'notes'],
 };
 
 const featureNames = () => readdirSync(join(here, 'features')).filter((name) => name.endsWith('.json')).map((name) => basename(name, '.json'));
@@ -61,7 +61,7 @@ export function problemsIn(feature, id, known = new Set(featureNames())) {
   text(worlds.reason, 'worlds.reason');
   if (worlds.startFrom !== undefined) oneOf(worlds.startFrom, STARTS, 'worlds.startFrom');
   numbers(worlds.tasks, 'worlds.tasks');
-  if (worlds.plan === 'planned' && !worlds.tasks?.length) say("worlds.plan is 'planned' but names no task");
+  if (worlds.marked !== undefined && !/^\d{4}-\d\d-\d\d$/.test(worlds.marked)) say('worlds.marked must be a date such as 2026-12-24');
   for (const need of worlds.needs ?? []) if (!known.has(need)) say(`worlds.needs names '${need}', which is not a feature`);
   return problems;
 }

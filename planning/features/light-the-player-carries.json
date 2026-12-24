@@ -30,7 +30,8 @@
   },
   "compare": "If both end up wanting fuel and a hand to hold it, those rules would come from items and equipment, not from light.",
   "worlds": {
-    "plan": "stays",
-    "reason": "A light that follows the player is one Engine call each frame. What makes it a feature is the rules around it: fuel, whether a hand is taken up, and what can put it out. Those differ, and neither game has settled them. Dagger first needs its lanterns and torches to give light at all."
+    "plan": "candidate",
+    "reason": "Neither game has settled this, and in both the lantern in the pack gives no light. Each needs the same rules: what is held, what it burns and what puts it out. Made once, both would have it.",
+    "startFrom": "neither"
   }
 }

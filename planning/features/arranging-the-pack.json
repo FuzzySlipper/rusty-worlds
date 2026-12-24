@@ -33,7 +33,7 @@
   },
   "compare": "In Dagger places are only for show and weight is the limit. In Wandering the number of places is a limit in itself. A shared version must allow both.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "Every container window in both games has the same small problem: remember where things are, find a free place, swap, sort. Dagger's answer is short, tested and names nothing from the game. Wandering lacks sorting and will need places for its outpost stores (#11803). It is worth little alone, so it should follow the containers.",
     "startFrom": "dagger",
     "needs": [

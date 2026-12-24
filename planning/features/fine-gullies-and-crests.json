@@ -28,7 +28,7 @@
   },
   "compare": "The calculation is the same, but each game scatters its gullies with its own random numbers, so the same settings give different land. In a test by the Worlds planner, the heights were about 5 metres apart on average. Given Wandering's numbers, Dagger's code matched it exactly. A shared version has to keep each game's numbers and settings. Dagger's copy also skips detail that far ground can't show, and Wandering's keeps clear of rivers, coasts and passes.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "One small calculation is in both games, and it needs only a place, a slope and a seed. Each copy has an improvement the other lacks. The gain is modest: it is about a hundred lines, and neither game is known to have trouble with it. It would be worth more if Wandering wanted gullies on the ground people walk on.",
     "startFrom": "both",
     "notes": "Dagger already keeps its copy in its reusable layer, so its side is mostly a move. Gullies on Wandering's walkable ground would change its land, and it refuses saves made with an older land generator."

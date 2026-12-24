@@ -28,7 +28,7 @@
   },
   "compare": "Dagger would supply its own birds, and say where and when they fly. Its wilderness has the open sky and the clearings for them.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "The rules ask only for the ground's height, the hour, the season and the kind of land, and they already stand apart from the rest of the game. It would do a lot for Dagger's countryside at little cost.",
     "startFrom": "wandering"
   }

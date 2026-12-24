@@ -23,7 +23,7 @@
   },
   "compare": "Dagger strikes by the kind of weather alone. Wandering would want the strength of the front and the distance to it. If the Engine's new storm clouds gain lightning of their own, only the timing and the sound would be left.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "The piece worth sharing is small and knows nothing of Daggerfall: when to strike, how the flash flickers, and when the thunder arrives. Wandering's storms are plainly missing it, and because they have a real place on the map, thunder could come later from farther off. The sounds, and which weather has storms, stay with the game.",
     "startFrom": "dagger",
     "notes": "The least certain of the sound and weather candidates. Wait to see what the Engine's new clouds do in a storm (rusty-engine #12350)."

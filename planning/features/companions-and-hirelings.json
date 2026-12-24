@@ -29,7 +29,12 @@
     }
   },
   "worlds": {
-    "plan": "stays",
-    "reason": "Hiring, wages and who will go where are Dagger's rules and depend on its guilds and introductions. The hard part, having someone follow you without getting stuck, comes with walking. Wandering has no plan for companions, so there is no second game to design for yet."
+    "plan": "candidate",
+    "reason": "Following, waiting, keeping out of the way and catching up are general, and most of that comes with walking. Hiring and wages stay in Dagger. Wandering has no plan for companions yet.",
+    "startFrom": "dagger",
+    "needs": [
+      "finding-a-way",
+      "sides-and-allies"
+    ]
   }
 }

@@ -27,7 +27,8 @@
   },
   "compare": "Wandering would first need creatures that can aim at something other than the player. Today each one's sight, routes and bites assume it.",
   "worlds": {
-    "plan": "stays",
-    "reason": "The sides come from Daggerfall's creatures, regions and hired people, and only Dagger has allies. Following a leader would already use the shared walking."
+    "plan": "candidate",
+    "reason": "Who is a friend, who is an enemy and who follows whom is a small table and a few rules. Dagger's lists fill it, but the rules are general. Wandering's creatures would first have to be able to aim at something other than the player.",
+    "startFrom": "dagger"
   }
 }

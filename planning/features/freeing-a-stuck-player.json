@@ -28,9 +28,9 @@
   },
   "compare": "Each has a part the other lacks. Remembering a good place suits a world that can be dug and built; searching around suits rooms. The best version tries the remembered place, then nearby, then above.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "Both games wrote their own answer to the same refusal from the Engine, and neither answer depends on the game. The Engine leaves the choice to games on purpose, so a shared default belongs here rather than there.",
     "startFrom": "both",
-    "notes": "The Worlds design says freeing a stuck body stays with whoever moves it. That line was written about walking characters, and Patch would have to widen it for this."
+    "notes": "The Worlds design says freeing a stuck body stays with whoever moves it. That line was written about walking characters and has to be widened before this moves."
   }
 }

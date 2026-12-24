@@ -31,7 +31,7 @@
   },
   "compare": "Wandering's layers can be added by any system, which suits parts from a library. Dagger keeps all of its overlays in one large file. Only the overlays and commands for shared parts should move. A command about guilds or caves stays where it is.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "The Engine already gives both games commands, a panel, a free camera and drawing. What each game then wrote again is a list of named overlays to switch on and off. Worlds will own creatures' walking, containers and timed effects, and those need overlays as much as anything in the games. If each part brings its own, every game gets them by using it, and Crossroads needs them too.",
     "startFrom": "wandering",
     "notes": "Each Worlds part should carry its own overlay from the start; adding it later is harder. Speeding up time in small steps, with saving turned off, would be useful in the Engine for every game."

@@ -36,7 +36,7 @@
   },
   "compare": "Wandering's guns want a much faster shot than an arrow and no drop at short range, so speed, range and spread would be set per weapon. Dagger's rules for who a shot passes through come from its townspeople and allies, and would stay there.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "A shot flying through a crowd, meeting the first thing in its way, and an archer leading a target are the same in any game. Wandering has the guns and no real shot to go with them. Ammunition, draw times and damage stay in the games.",
     "startFrom": "dagger"
   }

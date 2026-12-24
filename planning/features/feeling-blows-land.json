@@ -33,7 +33,7 @@
   },
   "compare": "Dagger's version is driven by its own attack list and combat messages, so those have to become plain inputs: a direction, a weight, and what happened. Guns need a kind of kick that Dagger never had to consider.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "It needs only which way the blow went, how hard, and whether it landed. That holds for a sword, an axe or a musket, and any first-person game with fighting wants it. Dagger's is tuned and Wandering is missing nearly all of it. How strong it is stays with the game.",
     "startFrom": "dagger",
     "notes": "The Engine already has the damped jolts for held things, so this should feed those and add the view and the caught moment."

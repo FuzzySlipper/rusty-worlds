@@ -30,7 +30,8 @@
     }
   },
   "worlds": {
-    "plan": "stays",
-    "reason": "Only Wandering has living countryside, and the animals are the heart of its world. Dagger could use a few deer, but it would want far less than this."
+    "plan": "candidate",
+    "reason": "Dagger's countryside has no animals at all. The habits are general: graze, notice, warn, then flee or charge, with alarm passing through the group. Which animals live where stays with each game.",
+    "startFrom": "wandering"
   }
 }

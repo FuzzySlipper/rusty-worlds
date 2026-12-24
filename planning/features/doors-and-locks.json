@@ -32,8 +32,12 @@
     }
   },
   "worlds": {
-    "plan": "stays",
-    "reason": "Dagger's lock levels, its odds, its break-ins and its magic locks all follow the old game. Wandering needs a door that opens and a gate that opens once, which is a few lines. Sharing would load it with rules it doesn't want.",
+    "plan": "candidate",
+    "reason": "Open, shut, locked and forced are the same few states in any game, and walkers already treat a shut door the same way. Dagger's odds and magic locks stay in Dagger. Wandering has no door that opens yet, so it has nothing to give up.",
+    "startFrom": "dagger",
+    "needs": [
+      "use-key-and-prompts"
+    ],
     "notes": "What the two could share is already listed: the use key, and doors as walking characters know them."
   }
 }

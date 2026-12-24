@@ -27,7 +27,8 @@
     }
   },
   "worlds": {
-    "plan": "stays",
-    "reason": "Only Wandering has it, and it is tied to its land, seasons and wildlife. Dagger has no use for it."
+    "plan": "candidate",
+    "reason": "Both games now want it: Dagger's design has supplies gathered on a slower journey, and Wandering plans foraging and hunting yields. Neither has built it, so it could be made once.",
+    "startFrom": "neither"
   }
 }

@@ -35,7 +35,8 @@
   },
   "compare": "Dagger's weather changes at midnight everywhere in a climate at once. Wandering's changes hour by hour and place by place.",
   "worlds": {
-    "plan": "stays",
-    "reason": "These are two different designs, both deliberate. Dagger keeps the original's daily draw by region. Wandering's fronts exist so a traveller can see weather coming and outwit it. A shared version would be one of the two with the other turned off. What they could share, how hills shape rain and fog, has been asked of the Engine (rusty-engine #12356)."
+    "plan": "candidate",
+    "reason": "The two designs clash. Dagger draws a day's weather at midnight for a whole climate, and Wandering has moving fronts you can see coming. Fronts could serve both, with Dagger keeping its odds for each season, but Dagger's days would feel different.",
+    "startFrom": "wandering"
   }
 }

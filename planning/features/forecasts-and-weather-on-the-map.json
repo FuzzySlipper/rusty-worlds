@@ -29,7 +29,11 @@
     }
   },
   "worlds": {
-    "plan": "stays",
-    "reason": "A forecast is only possible because Wandering's weather moves and can be worked out ahead. Dagger's is drawn fresh each midnight, so there is nothing to foresee. Sharing this would mean changing how Dagger's weather works."
+    "plan": "candidate",
+    "reason": "It follows from moving weather. If Dagger takes fronts, it can have forecasts too. If not, this stays in Wandering.",
+    "startFrom": "wandering",
+    "needs": [
+      "how-weather-is-chosen"
+    ]
   }
 }

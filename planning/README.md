@@ -27,6 +27,7 @@ file. How they differ goes inside it.
 | `games.dagger`, `games.wandering` | See below |
 | `compare` | How the two differ where it matters for sharing. Leave out if only one has it |
 | `worlds.plan` | `planned`, `candidate`, `stays`, `engine` |
+| `worlds.marked` | The date Patch ticked it to move on the page. Take it out once `reason` has been rewritten to match |
 | `worlds.reason` | Why |
 | `worlds.startFrom` | `dagger`, `wandering`, `both` or `neither`: whose version is the better start. Leave out for `stays` and `engine` |
 | `worlds.needs` | Ids of other features that would have to move first |
@@ -48,7 +49,8 @@ For each game:
 
 ## What the plans mean
 
-- **planned:** Patch has agreed to it or it is a task in the campaign.
+- **planned:** Patch wants it in Worlds. That is not yet a go-ahead to build it:
+  that comes with its Den task.
 - **candidate:** worth moving in someone's judgement. Nobody has decided.
 - **stays:** belongs to the game.
 - **engine:** belongs in Rusty Engine.

@@ -39,7 +39,8 @@
   },
   "compare": "Dagger rolls many kinds of item with details of their own. Wandering rolls counts of plain supplies.",
   "worlds": {
-    "plan": "stays",
-    "reason": "The tables are content, and the rule for rolling them is Daggerfall's in one game and a dozen lines in the other. Both already use the Engine's repeatable dice, which is the part that is hard to get right. The design for Worlds says the same."
+    "plan": "candidate",
+    "reason": "Rolling a table of chances is the same job in both, and Wandering's drops don't work at present. The tables stay with each game. docs/design.md leaves loot tables in the games, so that line would change.",
+    "startFrom": "dagger"
   }
 }

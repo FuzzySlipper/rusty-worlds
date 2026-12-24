@@ -29,7 +29,7 @@
   },
   "compare": "Wandering's has rings inside rings and is about three times as long. Dagger's is simpler and gets its list and reasons ready-made from the game's rules. The shared one should take Wandering's nested list, and leave the commands, their order, what the middle shows and whether the world stops to each game. Dagger's stops it; Wandering's doesn't.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "Both games settled on the same control, with the same key, the same hold-and-let-go and the same reasons on dimmed commands. The ring only needs a list of commands and says which one was picked. The hard part is getting mouse, keys, stick and D-pad to agree, and that is the same work in any game.",
     "startFrom": "wandering",
     "needs": [

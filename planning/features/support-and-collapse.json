@@ -27,7 +27,11 @@
     }
   },
   "worlds": {
-    "plan": "stays",
-    "reason": "It is part of Wandering's building and has no use without it. The rule itself is short: find what is connected to the ground. Its hard parts are about Wandering's own pieces and craters."
+    "plan": "candidate",
+    "reason": "It belongs with building and would move with it. The rule is general: anything with no chain of pieces down to the ground falls.",
+    "startFrom": "wandering",
+    "needs": [
+      "building-with-pieces"
+    ]
   }
 }

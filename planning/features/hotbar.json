@@ -25,7 +25,11 @@
     }
   },
   "worlds": {
-    "plan": "stays",
-    "reason": "Wandering is built around its hotbar, and Patch asked for that. Dagger chose a ring. The container task also leaves Wandering's fixed places in the game. If Patch ever wants a hotbar in Dagger, look at this again."
+    "plan": "candidate",
+    "reason": "A row of places for items and actions is a common control, and Wandering's works. Dagger chose a ring instead, so only a later game would gain at first.",
+    "startFrom": "wandering",
+    "needs": [
+      "remembering-key-presses"
+    ]
   }
 }

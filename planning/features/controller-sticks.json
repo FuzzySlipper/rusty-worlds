@@ -29,7 +29,7 @@
   },
   "compare": "Dagger judges each direction of a stick alone, which makes slanted pushes feel uneven; Wandering's way is better. Dagger lets players change buttons. Neither has a gentle start to the turn.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "How a stick should respond has nothing to do with either game's rules, and both have the same plain version. Doing it well once, with a gentle curve and the Engine's own aiming help switched on, improves both. Which button does what stays with the game.",
     "startFrom": "neither",
     "needs": [

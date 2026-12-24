@@ -34,7 +34,12 @@
   },
   "compare": "The two-sided view started as one piece of code and has since gone different ways: Dagger's handles shops, theft and prices, Wandering's handles load limits on the sled. The rules underneath are covered by moving items between containers.",
   "worlds": {
-    "plan": "stays",
-    "reason": "The plan for the small controls already draws this line: screens and transfer views stay in the games. The two screens show different things. Dagger has a dressed figure, tabs and a free layout; Wandering has fixed rows and a tool bar. The rules for what may move where are the part worth sharing, and those are already planned."
+    "plan": "candidate",
+    "reason": "Wandering's two-sided view was copied from Dagger and has drifted since. Its rules already move with the containers, and the view could follow once the shared screen parts exist. The dressed figure, the tabs and the look stay with each game.",
+    "startFrom": "dagger",
+    "needs": [
+      "moving-around-screens",
+      "dragging-items-on-screen"
+    ]
   }
 }

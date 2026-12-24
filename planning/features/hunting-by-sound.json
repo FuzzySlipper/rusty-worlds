@@ -32,7 +32,11 @@
   },
   "compare": "A measure of how loud the player is would improve Dagger's stealth, but it would change what its stealth skill is for.",
   "worlds": {
-    "plan": "stays",
-    "reason": "The Worlds design leaves hearing in the games. These creatures are built round Wandering's mist, and how loud each action is would be tuned separately anyway."
+    "plan": "candidate",
+    "reason": "How loud the player is, and how far that carries, is one measure that any stealth needs, and Dagger's sneaking would gain from it. Which creatures listen stays with each game.",
+    "startFrom": "wandering",
+    "needs": [
+      "noticing-a-target"
+    ]
   }
 }

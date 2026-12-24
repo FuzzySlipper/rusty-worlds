@@ -26,7 +26,8 @@
     }
   },
   "worlds": {
-    "plan": "stays",
-    "reason": "Only Wandering is about supplies. Daggerfall leaves hunger out, and adding it would change what kind of game Dagger is. The rules are small, clear, and full of Wandering's own numbers."
+    "plan": "candidate",
+    "reason": "Dagger's design now wants good meals to strengthen a traveller, and Wandering already has a working stomach. It is one idea with different costs: Dagger would leave starving out.",
+    "startFrom": "wandering"
   }
 }

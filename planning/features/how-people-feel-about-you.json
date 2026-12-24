@@ -27,7 +27,11 @@
     }
   },
   "worlds": {
-    "plan": "stays",
-    "reason": "Dagger's version is built on its families, ranks, courts and crimes, and on a world where people take revenge. Wandering wants very little human villainy, so its version would be about being known and welcome. The place where a feeling is stored could be shared. That is part of remembering what changed about people."
+    "plan": "candidate",
+    "reason": "A feeling that rises and falls for known reasons and is remembered is general, and Wandering's saved list of people has an empty place waiting for it. Dagger's families, courts and revenge stay in Dagger.",
+    "startFrom": "dagger",
+    "needs": [
+      "what-the-game-remembers-about-people"
+    ]
   }
 }

@@ -28,7 +28,7 @@
   },
   "compare": "Dagger runs its steps between updates; Wandering does most work in the background and only reports on it. A shared version has to allow both, which Dagger's already does by letting a step wait for background work. Each game would draw the screen its own way.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "Dagger's version has no Dagger in it: it takes a list of named steps and runs them one at a time. Every game that loads a world needs a click to be answered at once and a failure to leave the player where they were, and both are easy to get wrong.",
     "startFrom": "dagger",
     "notes": "Worlds says its parts don't run a loop or a schedule of their own. This fits if the game calls it once per update, as Dagger's does."

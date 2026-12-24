@@ -27,7 +27,8 @@
     }
   },
   "worlds": {
-    "plan": "stays",
-    "reason": "Only Wandering builds, and Dagger has no wish to. Most of what is there is Wandering's own set of pieces and how they feel to place. If another game wants building, the snapping, ghost and undo would be worth moving then, with that game's needs known."
+    "plan": "candidate",
+    "reason": "Only Wandering builds. Snapping, the ghost piece and undo are general, though, and a later sandbox game would want them. Dagger wouldn't use it.",
+    "startFrom": "wandering"
   }
 }

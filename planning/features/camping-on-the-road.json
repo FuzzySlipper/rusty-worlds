@@ -30,7 +30,11 @@
   },
   "compare": "Dagger's night costs gold and Wandering's costs food and daylight.",
   "worlds": {
-    "plan": "stays",
-    "reason": "Stopping and going on is part of travelling on the map and would move with it. What a night does for you is each game's own survival rules, and Wandering means to make camping a large part of its game, with choices Dagger has no use for."
+    "plan": "candidate",
+    "reason": "Stopping for the night is part of a journey on the map and would move with it. What a night costs and gives stays with each game. Both designs want camps to matter more than they do now.",
+    "startFrom": "both",
+    "needs": [
+      "travelling-on-the-map"
+    ]
   }
 }

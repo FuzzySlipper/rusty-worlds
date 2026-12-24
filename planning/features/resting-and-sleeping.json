@@ -33,8 +33,12 @@
   },
   "compare": "Dagger steps the whole world through the night; Wandering does a sum and moves the clock. The first allows a night attack and the second is simple. Wandering's design wants campsites to matter, which leans towards Dagger's way.",
   "worlds": {
-    "plan": "stays",
-    "reason": "Resting reaches into everything a game has: its clock, enemies, quests, illnesses and food. The part they could share is only a loop that passes time in pieces, and it would be useless without all of that.",
+    "plan": "candidate",
+    "reason": "Both games let hours pass at once and have to settle healing, hunger, illness and interruptions on the way. Dagger steps the world through the night and Wandering does a sum. Wandering wants campsites to matter, which leans towards Dagger's way.",
+    "startFrom": "dagger",
+    "needs": [
+      "clock-calendar-and-passing-time"
+    ],
     "notes": "The shared timed effects, task 12370, must cope with hours passing at once, because both games do it here."
   }
 }

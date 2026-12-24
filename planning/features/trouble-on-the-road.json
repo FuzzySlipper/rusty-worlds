@@ -33,7 +33,7 @@
   },
   "compare": "In Dagger you see trouble coming and can avoid it by skill. In Wandering it comes as a card and you choose from a list. Adding either to the other game would change how its journeys feel, so each has to be able to leave it off.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "Each game has the half the other is missing. Dagger has bands you can see and dodge, and Wandering has choices that are not fights. What moves is when something may happen, how it stops the journey and how your answer lets it go on. What happens, how often and what it costs stay with each game.",
     "startFrom": "both",
     "needs": [

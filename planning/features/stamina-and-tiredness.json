@@ -30,7 +30,8 @@
   },
   "compare": "The same two words mean different things. Dagger's stamina limits fighting and its fatigue can kill. Wandering's stamina limits climbing and its tiredness only slows the journey.",
   "worlds": {
-    "plan": "stays",
-    "reason": "The shared core is a bar that waits a moment and refills, which is a few lines. Everything that makes it matter, what it costs and what happens at nothing, is a rule of the game."
+    "plan": "candidate",
+    "reason": "Both have a bar that empties, waits a moment and refills, with a slower tiredness beside it. What spends each can be settings. The open question is whether fighting should cost stamina in Wandering.",
+    "startFrom": "dagger"
   }
 }

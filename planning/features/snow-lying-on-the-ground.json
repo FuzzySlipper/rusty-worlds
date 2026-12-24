@@ -31,7 +31,7 @@
   },
   "compare": "Dagger keeps snow all winter once it has settled, and its winter also changes whole sets of pictures. Wandering's snow follows the temperature hour by hour. A shared version needs both ways of melting, and has to agree with Dagger's winter look about when ground is white.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "How snow piles up and melts is the same in any game: it needs only how hard it is snowing, how warm it is and how much time passed. The Engine already draws snow of a given amount. Both games already build, melt and save snow, each by its own rule. Wandering's is the fuller one: a real depth, patch by patch, that catches up on time passed. Dagger would gain depth and tracks. What snow does to walking speed, and when a game counts as winter, stay with the game.",
     "startFrom": "wandering"
   }

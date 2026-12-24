@@ -39,7 +39,11 @@
   },
   "compare": "Wandering can say where an explorer is on any day without playing it out. Dagger has to play it out, because its travellers can be robbed on the way.",
   "worlds": {
-    "plan": "stays",
-    "reason": "Dagger's travellers exist to carry its politics, trade and news. Wandering's are three quiet figures on a path, whose place is worked out from the date. They have little in common yet. If travelling on the map moves, look again at whether other travellers should use the same journey."
+    "plan": "candidate",
+    "reason": "Others on the road could use the same journey the player does: a way, a speed and stops. Dagger plays its caravans out, and Wandering works its explorers out from the date. Both should stay possible.",
+    "startFrom": "dagger",
+    "needs": [
+      "travelling-on-the-map"
+    ]
   }
 }

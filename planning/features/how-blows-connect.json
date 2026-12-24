@@ -32,7 +32,11 @@
   },
   "compare": "Dagger's way makes aim and footwork decide a hit. Wandering's cone is forgiving, and its roll can miss a creature the blade plainly crossed. Changing either changes how every fight feels.",
   "worlds": {
-    "plan": "stays",
-    "reason": "The Worlds design leaves strike contact in the games. It depends on how each game draws and poses its bodies, and the two disagree on whether a hit is rolled."
+    "plan": "candidate",
+    "reason": "This is the biggest clash between the two. Dagger's blade has to cross a body; Wandering's cone picks a target and then rolls. Sharing it means choosing one. docs/design.md leaves strike contact in the games, so that line would change.",
+    "startFrom": "dagger",
+    "needs": [
+      "attack-moves"
+    ]
   }
 }

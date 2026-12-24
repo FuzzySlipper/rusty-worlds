@@ -35,7 +35,7 @@
   },
   "compare": "Dagger's fixed song for each dungeon must survive the move; Wandering's list can already fix a song to a place. Fades and gaps between songs would change how Dagger feels, so Patch should hear them first.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "Wandering has built the general machine and has nothing to play on it. Dagger has the songs and a simple player with no fades. The machine takes a situation and a list of songs and knows nothing of either world, so moving it gives Dagger its fades and quiet spells and lets the code be used for real. What counts as a situation, and the original's rules for dungeon and tavern songs, stay with each game.",
     "startFrom": "wandering"
   }

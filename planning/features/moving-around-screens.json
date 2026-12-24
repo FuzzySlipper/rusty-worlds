@@ -34,9 +34,9 @@
   },
   "compare": "Over a third of the lines differ, but mostly in names and layout. Each side has fixes the other lacks. The shared version would need Dagger's letters and Wandering's three additions, and it must leave to each game whether an open window stops the world.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "This is the biggest piece of screen code the two games have in common, about 600 lines each, and the hardest to get right: nearly every fault in it shows up only with a controller. It knows about windows and buttons, not about either game. Any new game would otherwise copy it a third time.",
     "startFrom": "both",
-    "notes": "Task 12369 limits itself to six controls and rules out a UI framework. This is a step past that line, so Patch should decide it on purpose and not let it slip in with the controls. The controls are easier to share first."
+    "notes": "Task 12369 limits itself to six controls and rules out a UI framework. This is a step past that line, so it needs a task of its own. The controls are easier to share first."
   }
 }

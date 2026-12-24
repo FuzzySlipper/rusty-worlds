@@ -27,7 +27,7 @@
   },
   "compare": "About 250 lines each, with the same behaviour. Wandering's half-stack drag is the only real addition, and it should become an option.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "The desktop window doesn't support the browser's own dragging, so every game with an inventory has to write this, and two have. It knows nothing about items: the game says what can be picked up, what a slot accepts and what to do on a drop.",
     "startFrom": "both",
     "needs": [

@@ -107,6 +107,9 @@ const STYLE = `
 .wf-row button { all: unset; cursor: pointer; font-weight: 600; }
 .wf-row button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
 .wf-row p { margin: 1px 0 0; color: var(--text-dim); font-size: 14px; max-width: 90ch; }
+.wf-row .wf-tick { padding: 9px 14px; margin: -9px 0; line-height: 0; border-radius: 7px; }
+.wf-row .wf-tick:hover { background: var(--surface-3); }
+.wf-row .wf-tick[disabled] { opacity: .5; }
 .wf-box { display: inline-block; position: relative; width: 19px; height: 19px; flex: none; border: 1.5px solid var(--border-hi); border-radius: 5px; vertical-align: middle; }
 .wf-yes { background: var(--teal); border-color: var(--teal); }
 .wf-yes::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid var(--bg); border-width: 0 2.5px 2.5px 0; transform: rotate(42deg); }
@@ -153,6 +156,23 @@ export async function mount(container, ctx) {
     if (ids.length) Object.assign(tasks, await read(`tasks?ids=${[...new Set(ids)].join(',')}`));
   };
 
+  // Unticking goes back to what a feature was before it was ticked here, or to undecided.
+  const before = new Map();
+  async function toggle(feature) {
+    const { plan } = feature.worlds, next = plan === 'planned' ? before.get(feature.id) ?? 'candidate' : 'planned';
+    try {
+      const response = await fetch(`${ctx.extBase}/plan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: feature.id, plan: next }) });
+      const saved = await response.json();
+      if (!response.ok) throw new Error(saved.error ?? `The helper answered ${response.status}`);
+      if (next === 'planned') before.set(feature.id, plan);
+      feature.worlds = saved.worlds;
+      return true;
+    } catch (error) {
+      ctx.toast(`${feature.title} wasn't changed: ${error.message}`);
+      return false;
+    }
+  }
+
   const wanted = () => {
     const words = view.search.toLowerCase().split(/\s+/).filter(Boolean);
     const test = FILTERS.find((filter) => filter.id === view.filter).test;
@@ -162,18 +182,39 @@ export async function mount(container, ctx) {
 
   const open = (id) => { view.scroll = root.scrollTop; ctx.navigate(`/${id}`); draw(`/${id}`); };
 
-  function table() {
+  /** The box that marks a feature to move. Its row stays put when ticked, so a second press undoes the first. */
+  function tick(feature, changed) {
+    const plan = PLAN[feature.worlds.plan];
+    const button = h('button', {
+      type: 'button', class: 'wf-tick', role: 'checkbox', title: plan.text,
+      'aria-checked': { yes: 'true', maybe: 'mixed' }[plan.mark] ?? 'false', 'aria-label': `Move ${feature.title} to Worlds. ${plan.text}`,
+      onclick: async (event) => {
+        event.stopPropagation();
+        button.disabled = true;
+        const saved = await toggle(feature);
+        button.disabled = false;
+        if (!saved) return;
+        const fresh = tick(feature, changed);
+        button.replaceWith(fresh);
+        fresh.focus();
+        changed();
+      },
+    }, box(plan.mark, plan.text));
+    return button;
+  }
+
+  function table(changed) {
     const list = wanted();
     if (!list.length) return h('p', { class: 'wf-dim' }, 'No feature matches. Clear the search or choose All.');
     const row = (feature) => {
-      const plan = PLAN[feature.worlds.plan], done = progress(feature, tasks);
+      const done = progress(feature, tasks);
       return h('tr', { class: 'wf-row', onclick: () => open(feature.id) },
         h('td', {}, h('button', { type: 'button' }, feature.title), h('p', {}, feature.summary)),
         GAMES.map((game) => {
           const state = STATE[feature.games[game.id].state], uses = feature.games[game.id].usesWorlds;
           return h('td', { class: 'wf-mark' }, box(state.mark, `${game.title}: ${state.text}${uses ? ', using the Worlds version' : ''}`));
         }),
-        h('td', { class: 'wf-mark' }, box(plan.mark, plan.text)),
+        h('td', { class: 'wf-mark', onclick: (event) => event.stopPropagation() }, tick(feature, changed)),
         h('td', { class: 'wf-mark' }, box(done.mark, done.text)));
     };
     return h('table', { class: 'wf-table' },
@@ -189,8 +230,9 @@ export async function mount(container, ctx) {
 
   function overview() {
     const count = (test) => data.features.filter(test).length;
-    const results = h('div', {}, table());
-    const again = () => results.replaceChildren(table());
+    const recount = () => picks.forEach((pick, at) => { pick.textContent = `${FILTERS[at].title} ${count(FILTERS[at].test)}`; });
+    const results = h('div', {}, table(recount));
+    const again = () => results.replaceChildren(table(recount));
     const picks = FILTERS.map((filter) => h('button', {
       type: 'button', class: 'wf-pick', 'aria-pressed': String(view.filter === filter.id),
       onclick: (event) => {
@@ -206,7 +248,7 @@ export async function mount(container, ctx) {
     search.value = view.search;
     show(
       h('h1', {}, 'Features'),
-      h('p', { class: 'wf-dim' }, 'Everything Dagger and Wandering do, listed once, and what is meant to move to Rusty Worlds. Choose a feature to read about it.'),
+      h('p', { class: 'wf-dim' }, 'Everything Dagger and Wandering do, listed once, and what is meant to move to Rusty Worlds. Choose a feature to read about it, or tick its box to mark it to move.'),
       data.unreadable.length > 0 && h('div', { class: 'wf-problem' }, `These files can't be read, so their features are missing: ${data.unreadable.map((file) => file.file).join(', ')}.`),
       h('div', { class: 'wf-tools' }, search, area),
       h('div', { class: 'wf-tools' }, picks),
@@ -247,6 +289,7 @@ export async function mount(container, ctx) {
       h('div', { class: 'wf-head' },
         h('div', {}, h('h1', {}, feature.title), h('p', { class: 'wf-dim' }, data.areas.find((area) => area.id === feature.area)?.title)),
         h('div', { class: 'wf-tools', style: 'margin:0' }, step(-1, 'Previous'), step(1, 'Next'),
+          h('button', { type: 'button', class: 'wf-pick', onclick: async () => { if (await toggle(feature)) detail(feature); } }, worlds.plan === 'planned' ? "Don't move it" : 'Move to Worlds'),
           h('button', { type: 'button', class: 'wf-pick', onclick: () => ctx.openDataRecord('features', feature.id) }, 'Edit'))),
       h('div', { class: 'wf-now' },
         GAMES.map((game) => { const state = STATE[feature.games[game.id].state]; return h('div', {}, box(state.mark, state.text), `${game.title}: ${state.text.toLowerCase()}`); }),
@@ -254,7 +297,8 @@ export async function mount(container, ctx) {
         h('div', {}, box(done.mark, done.text), done.text)),
       h('div', { class: 'wf-section' }, prose(feature.about)),
       h('div', { class: 'wf-section' },
-        h('h2', {}, { planned: 'Why it moves to Worlds', candidate: 'Why it could move to Worlds', stays: 'Why it stays in the games', engine: 'Why it belongs in the Engine' }[worlds.plan]),
+        worlds.marked && h('p', {}, h('strong', {}, `Marked to move on ${worlds.marked}.`), ' What follows was written before that.'),
+        h('h2', {}, { planned: worlds.marked ? 'What was said before' : 'Why it moves to Worlds', candidate: 'Why it could move to Worlds', stays: 'Why it stays in the games', engine: 'Why it belongs in the Engine' }[worlds.plan]),
         prose(worlds.reason),
         worlds.startFrom && h('p', {}, `The better start is ${START[worlds.startFrom]}.`),
         worlds.needs?.length > 0 && [h('h3', {}, 'Has to move first'), h('ul', { class: 'wf-list' }, worlds.needs.map((id) => {

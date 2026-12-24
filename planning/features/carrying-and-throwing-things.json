@@ -29,9 +29,9 @@
     }
   },
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "The hard part is making small objects lie still, wake near the player and follow the hand without shaking, and none of it is about Daggerfall. It would give Wandering something better than destroying what is dropped. Weights, strength and who owns the item stay with the game.",
     "startFrom": "dagger",
-    "notes": "Wandering hasn't asked for it, so Patch should first say whether he wants loose items there. Its moving world origin and its huge open ground are the parts Dagger never had to deal with."
+    "notes": "Whether Wandering uses it is still open. Its moving world origin and its huge open ground are the parts Dagger never had to deal with."
   }
 }

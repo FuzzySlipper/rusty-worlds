@@ -33,7 +33,7 @@
   },
   "compare": "Dagger's list of what a link can do follows the original data's own codes. A shared version should have a few plain kinds, such as move, open, lock, carry and say, with room for a game's own. It must drive moving solid pieces, which in Wandering means pieces placed in solid ground.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "Dagger's version already runs the original dungeons' own levers and walls, and at heart has little to do with Daggerfall: something sets off a chain, each link does one thing, and the state is saved. Wandering's ruins and towers have locked gates and vaults but no way to connect a cause to an effect. Any later dungeon game will need the same. What each link does in rules terms, such as a spell or an amount of harm, would be supplied by the game.",
     "startFrom": "dagger"
   }

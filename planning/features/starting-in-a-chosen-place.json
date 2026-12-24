@@ -29,7 +29,7 @@
   },
   "compare": "Dagger's starts are places in the real world. Wandering's rooms are made for one question each, which is closer to Crossroads. The list of scenes and how they start could be shared; what is in them, and the towns, stay with each game.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "Crossroads already works this way: named scenes that a person, a command and a test all start by the same name. Small made rooms are the best way to check a shared part, and a game taking that part could use the same rooms. Then a fault can be seen in Crossroads and in the game side by side.",
     "startFrom": "neither",
     "notes": "Start from the scene list Crossroads already has. It is worth moving only if one of the games wants to run Worlds' scenes inside itself."

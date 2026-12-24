@@ -36,7 +36,7 @@
   },
   "compare": "Both use the same wave lengths, wind range and building time. They differ in the height cap (2 metres against 1) and in where waves fade. Those should be settings. Dagger has the wider set of water in one shader, including its travel map; Wandering has the heights that play needs.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "Dagger's waves were copied from Wandering by hand (Den #10910) and have already drifted: another cap, another depth where they fade, and no heights the game can read. The rule is plain arithmetic from wind, open water and depth, and it depends on neither world. One version would give Dagger floating swimmers and boats at no extra cost, and a fix would reach both seas.",
     "startFrom": "wandering",
     "notes": "The arithmetic in the code and the arithmetic in the shader must stay in step, so they should move together: the shader part in the presentation library, the rest in the plain one."

@@ -35,12 +35,12 @@
   },
   "compare": "Wandering's day has more parts to it. Dagger has rules Wandering lacks: holidays, quest people who must stay put, and people who are away travelling. A shared version has to let the game say that someone is spoken for.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "Both games answer the same question the same way: given a person, an hour and the weather, where are they? Wandering's timing for going in out of the rain was copied from Dagger's, so there are already two copies of one rule. What moves is the working out, the early and late, the full inn and the shelter timing. The timetables, the jobs and the places stay with each game.",
     "startFrom": "wandering",
     "needs": [
       "townspeople-walking-about"
     ],
-    "notes": "The Worlds design says daily schedules stay in the games. That line was about the walking work, so moving this would mean changing it, which is for Patch to decide."
+    "notes": "The Worlds design says daily schedules stay in the games. That line was about the walking work and has to change before this moves."
   }
 }

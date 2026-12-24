@@ -30,7 +30,7 @@
   },
   "compare": "Dagger places its single sounds at random around the player, as the original did. Wandering lets a town take over from the outdoors, which a shared version should keep.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "Each game has the half the other lacks. Dagger has weather and occasional sounds but cuts between them; Wandering has smooth fades and layers but ignores the weather. The shared part is a small mixer: the game names the loops and occasional sounds that belong here now, and it fades, times and places them. Which sounds suit which place stays with the game.",
     "startFrom": "both"
   }

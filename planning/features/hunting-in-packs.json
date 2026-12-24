@@ -28,7 +28,7 @@
   },
   "compare": "It would make Dagger's rats, orcs and roadside bands far more dangerous outdoors, so it would need to be switched on for each creature. It has to agree with taking turns, since both decide where the waiting ones stand.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "The call, the wide approach and the ring need only positions and a place in the group. It builds straight on the walking and melee turns already going to Worlds, and Dagger's groups have nothing like it.",
     "startFrom": "wandering",
     "needs": [

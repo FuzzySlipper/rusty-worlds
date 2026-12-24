@@ -30,9 +30,9 @@
   },
   "compare": "The size setting is alike down to its steps. The other options belong to other systems: camera motion to the camera, weather strength to the weather.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "The size setting does the same job in both games in about 60 lines, and nothing in it belongs to either. Later options, such as text size or stronger contrast, would then reach every game at once instead of being done twice or not at all.",
     "startFrom": "both",
-    "notes": "Small enough to go with the six page controls if Patch agrees, since they rely on the same sizes. Whether the world waits for the player is a rule of the game, not an interface option."
+    "notes": "Small enough to go with the six page controls, since they rely on the same sizes. Whether the world waits for the player is a rule of the game, not an interface option."
   }
 }

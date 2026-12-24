@@ -1,11 +1,11 @@
 // Gives the Features page its records and the live state of their Den tasks. Asset Studio starts it.
 // usage: node planning/server.mjs --port <port>
 import { execFile } from 'node:child_process';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { problemsIn } from './check.mjs';
+import { PLANS, problemsIn } from './check.mjs';
 
 const run = promisify(execFile);
 const here = import.meta.dirname;
@@ -51,10 +51,32 @@ async function readTasks(text) {
   return found;
 }
 
-async function check(request) {
+async function body(request) {
   let text = '';
   for await (const part of request) text += part;
-  const { record, recordId } = JSON.parse(text);
+  return JSON.parse(text);
+}
+
+/** Writes one feature's plan, as ticking its box on the page does. Everything else in the record stays as it was. */
+async function setPlan(request) {
+  const { id, plan } = await body(request);
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id ?? '')) throw new Error('That is not a feature.');
+  if (!PLANS.includes(plan)) throw new Error(`'${plan}' is not a plan.`);
+  const feature = await json('features', `${id}.json`);
+  const { plan: before, marked, ...rest } = feature.worlds;
+  if (before === 'planned' && plan !== 'planned' && (rest.release || rest.tasks?.length)) throw new Error('Work on this has started, so it has to be changed with Edit.');
+  const day = new Date(), today = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+  feature.worlds = { plan, ...(plan === 'planned' && { marked: before === 'planned' ? marked : today }), ...rest };
+  const problems = problemsIn(feature, id);
+  if (problems.length) throw new Error(problems.join('; '));
+  const file = join(here, 'features', `${id}.json`);
+  await writeFile(`${file}.new`, `${JSON.stringify(feature, null, 2)}\n`);
+  await rename(`${file}.new`, file);
+  return feature;
+}
+
+async function check(request) {
+  const { record, recordId } = await body(request);
   const errors = problemsIn(record, recordId || record.id).map((message) => ({ message }));
   return { ok: !errors.length, errors };
 }
@@ -67,7 +89,8 @@ createServer(async (request, response) => {
   };
   try {
     if (request.method === 'POST' && url.pathname === '/check') send(200, await check(request));
-    else if (request.method !== 'GET') send(405, { error: 'This helper changes nothing.' });
+    else if (request.method === 'POST' && url.pathname === '/plan') send(200, await setPlan(request));
+    else if (request.method !== 'GET') send(405, { error: `Nothing to change at ${url.pathname}` });
     else if (url.pathname === '/health') send(200, { ok: true });
     else if (url.pathname === '/features') send(200, await features());
     else if (url.pathname === '/tasks') send(200, await readTasks(url.searchParams.get('ids')));

@@ -30,7 +30,7 @@
   },
   "compare": "In Wandering most attackers are animals that bite once and draw off, so a guard would be worth raising at the moment of the bite. It would have to work with a roll to hit rather than a chance to turn a blow.",
   "worlds": {
-    "plan": "candidate",
+    "plan": "planned",
     "reason": "When a guard goes up, what it costs and what it interrupts belong with the other attack moves, and move with them. What a raised guard does to a blow stays each game's rule.",
     "startFrom": "dagger",
     "needs": [
