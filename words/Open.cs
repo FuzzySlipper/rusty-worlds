@@ -14,7 +14,9 @@ internal static class Open
     /// <summary>For how many minutes a game waits for the next line, unless it was told how long.</summary>
     internal const double LeftAlone = 15;
     private static readonly TimeSpan ToOpen = TimeSpan.FromSeconds(30);
-    internal static string Folder => Path.Combine(Path.GetTempPath(), $"crossroads-{Environment.UserName}");
+
+    /// <summary>Where the games of this user are. A socket's path can't be longer than about a hundred letters, and some have a longer one to their own temporary folder.</summary>
+    internal static string Folder { get; } = Path.Combine(Path.GetTempPath().Length < 60 ? Path.GetTempPath() : "/tmp", $"crossroads-{Environment.UserName}");
     private static string SocketOf(string name) => Path.Combine(Folder, $"{name}.sock");
     internal static string ScriptOf(string name) => ScriptFile.In(Folder, name);
 

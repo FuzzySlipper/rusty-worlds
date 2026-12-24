@@ -45,7 +45,7 @@ Every command has the same plain form: what to do, to whom or what, and how much
 
 - **Doors, stairs, exits and openings you have seen are places to go,** like people and things. In Tales, models that could only say "north 10" kept catching on corners and lost track of where they had been.
 - **You can go only to what you have seen.** Asking for someone you don't know about is refused. If you don't see them now, you go to where you last saw them, and are told if they have gone.
-- **`go` only steers.** It asks Worlds for a route and holds the stick that way. If you get less than 20 cm further in a second, it stops and says you are stuck, and that is worth reporting. Where Worlds knows no way, such as over a cliff or under water, it says so and you steer by hand. `go north` ends where you can't see further, or where the floor ends.
+- **`go` only steers.** It holds the stick straight toward where you want to go, or along a route from Worlds when something is in between. If you get less than 20 cm further in a second, it stops and says you are stuck, and that is worth reporting. Where Worlds knows no way, such as over a cliff or under water, it says so and you steer by hand. `go north` ends where you can't see further, or where the floor ends.
 - **Names are given on first sight, and stay.** The first wolf you see is `wolf-1` all game, also after a save, whoever else comes into view. So a number never tells you how many there are that you haven't seen. The keeper and the inn's door have names of their own.
 - **A refusal costs nothing, and says why and of which kind.** The kinds are: no such command, nothing here by that name, which one do you mean, too far away, against the rules, not ready yet, and a question is waiting. The first three are faults of the words, and the rest belong to the game.
 - **Some actions are left out on purpose,** such as the volume. They are on a written list, so nothing is missing by accident.
@@ -84,7 +84,7 @@ A fight in words says nothing about whether the fight is too fast for a person.
 
 - **A script can say what should be true:** `expect folk-3 hurt`, `expect hour 15`, `expect not wolf-1`, `expect told guard goes down`, `expect came stuck`. That turns a bug report into a test. Only what the player knows can be expected.
 - **It keeps your notes and marks,** and refused commands only as comments.
-- **It can be left and gone on with** anywhere, also in the middle of a fight, and the rest comes out the same as without stopping. The script is the save for that: it plays itself up to there. On a very busy machine that took about three seconds for each minute of play in the village, and up to sixteen for a minute of fighting.
+- **It can be left and gone on with** anywhere, also in the middle of a fight, and the rest comes out the same as without stopping. The script is the save for that: it plays itself up to there, [much faster than real time](#what-it-should-cost).
 - **The game's own save is another matter.** It doesn't keep a blow that is half done, or whose turn it is to step in, and no planned game needs it to. So a fight goes on from it, but not to the same end. `reload` tries it: what a save does keep has to be the same afterwards, and the same script gives the same game with a `reload` in it. It tells you what was under way and is lost, such as an arrow in the air or a raider's blow.
 - **So dice go by something that is saved,** such as this wolf's fourteenth bite, and never by how many steps have run. Otherwise one more step of waiting changes every roll after it. Each question has a roll of its own, whether it hits and how much, so a die added later doesn't change the others.
 - **It never goes another way in silence.** Every ten commands, and when it is left, a game adds a short fingerprint of the whole world to its script. If the world comes out another one when the script is played again, you are told between which commands. With `--marks` there is a fingerprint after every command, and that finds the very one.
@@ -154,7 +154,9 @@ Nothing now. Later, and only with Patch's yes:
 
 ## What it should cost
 
-- The first answer comes within a second, and the raid runs at least twenty times faster than real time with eight games running. On a busy machine the first answer takes 0.4 seconds and a later one 0.2. The first minute of the raid, from opening the program, runs 22 to 35 times faster than real time with eight games at once, and after that 58 to 93 times.
+- The first answer comes within a second, and the raid runs at least twenty times faster than real time with eight games running. How much of the machine is free decides that. With about three programs waiting for each processor, the first answer took 0.4 seconds, a later one 0.2, and eight raids at once ran 22 to 35 times faster than real time in their first minute. With about six waiting, the first answer took one to five seconds, a later one about one, and eight raids ran 8 to 13 times faster.
+- To go on from a script costs two to three seconds for a minute of play in the village, and two to fourteen for a minute of the raid, on a machine that busy. An hour in the village is then two to three minutes of waiting.
+- A look round costs a tenth of a millisecond with a hundred people and things about. It is limited by a count, two lines of sight for each, and never by time.
 - Nothing in an ordinary game when nobody is reading.
 
 ## Left out
