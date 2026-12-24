@@ -48,8 +48,8 @@ The base is the version that works in play today, has tests, and has the least o
 its own game tied into it. For the 116 features marked to move, that is Dagger's
 for 48, Wandering's for 24, the best of both for 26, and a new one for 18.
 
-Taking the other game's behaviour can end old saves, because neither game
-converts them.
+Old saves needn't be kept. Quick starts are scripted in both games, so neither
+game converts anything.
 
 ### The clashes
 
@@ -89,7 +89,7 @@ places come with each effort.
 ## The order
 
 1. **Prove the whole path once, with containers.** They are built, but neither game uses them. Line the games and Worlds up on one Engine version, switch both games and delete the old copies. This shows what a switch really costs. Dagger can take walking next. Wandering's waits for actors, or it would be connected to several classes and then done again.
-2. **Actors,** designed and tried in Crossroads while the containers switch.
+2. **Actors,** built and tried in Crossroads. Both games move to them before places, because actors only need a name for the place someone is in, and until places are built each game gives that itself. In Wandering they come straight after containers, and in Dagger after walking. The move goes one kind at a time, such as creatures, then townspeople.
 3. **Actions, Screens, and Time and effects.** The most other work stands on these, and they touch different files, so they can run side by side.
 4. **Fighting, Noticing and minds, and People.** Fighting first: Wandering's was only ever test code, so it has nothing to lose by changing.
 5. **Things, Trade, and Quests.** Trade needs somebody to own the goods, and quests need people, time and a journal.
