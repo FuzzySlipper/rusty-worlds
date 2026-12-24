@@ -16,6 +16,9 @@ internal enum RouteEnd
     Nearest,
 }
 
+/// <summary>What the place a route ends in was settled for: one body, one goal, and the doors as they stood.</summary>
+internal readonly record struct RouteStop(BodySize Body, Vector3 Goal, bool ClosesIn, ulong Doors);
+
 /// <summary>
 /// One walker's whole route over a grid, for a game that plans one and follows it. Give it with each request
 /// (<see cref="WalkRequest.Route"/>) and the walker keeps to it, searching again only when the grid or its goal has
@@ -23,6 +26,10 @@ internal enum RouteEnd
 /// <para>
 /// It is followed cell by cell, as the Engine searched it: it serves a walker only while that stands in the cell its leg
 /// starts from or the one it leads to, and the walker turns for the next as it enters a cell.
+/// </para>
+/// <para>
+/// One that walks in less than its whole body (<see cref="BodySize.WalksIn"/>) stops only where all of it is clear of shut
+/// doors. Its route is searched again when that is no longer where it ends.
 /// </para>
 /// </summary>
 /// <param name="grid">The grid it runs over.</param>
@@ -38,6 +45,9 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     // The floor of the cell it ends in.
     private float lastFloor;
     private RouteEnd end;
+    // Where it was to end before shut doors were thought of, if not at the goal itself.
+    private Vector3? beside;
+    private RouteStop? settled;
 
     public WalkGrid Grid => grid;
 
@@ -71,17 +81,19 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
         for (int i = 0; i < points.Count; i++) points[i] += by;
         plannedFrom += by;
         plannedFor += by;
+        beside += by;
+        settled = null;
         lastFloor += by.Y;
     }
 
     /// <summary>Takes the cells the Engine found from a floor as this route, ending at a point, for a walker that asked for a goal.</summary>
-    internal void Take(ReadOnlySpan<PlanarNavCell> cells, Vector3 from, Vector3 last, Vector3 goal, RouteEnd ends)
+    internal void Take(ReadOnlySpan<PlanarNavCell> cells, Vector3 from, Vector3 last, Vector3 goal, RouteEnd ends, Vector3? instead = null, RouteStop? stop = null)
     {
         Clear();
         // The first cell is the one it stands in.
         for (int i = 1; i < cells.Length - 1; i++) points.Add(PointOf(cells[i]));
         points.Add(last);
-        (revision, plannedFrom, plannedFor, end) = (grid.Revision, from, goal, ends);
+        (revision, plannedFrom, plannedFor, end, beside, settled) = (grid.Revision, from, goal, ends, instead, stop);
         lastFloor = cells.IsEmpty ? last.Y : PointOf(cells[^1]).Y;
     }
 
@@ -110,6 +122,21 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
 
     /// <summary>Where it takes one that asked for a goal: there, or to where it ends instead.</summary>
     internal Vector3 EndFor(Vector3 goal) => end == RouteEnd.Goal ? goal : points[^1];
+
+    /// <summary>Whether it only leads to another grid, which has the rest of the way.</summary>
+    internal bool Crosses => end == RouteEnd.Crossing;
+
+    /// <summary>The place it leads to for one that asked for a goal, before shut doors are thought of.</summary>
+    internal Vector3 PlaceFor(Vector3 goal) => beside ?? goal;
+
+    /// <summary>
+    /// Whether where it ends is settled for a stop. A goal that moves counts only on the last leg if the route ends beside
+    /// it: until then the walker is let off as many searches as its drift allows.
+    /// </summary>
+    internal bool Settled(in RouteStop stop) => settled is RouteStop was
+        && (was == stop || end == RouteEnd.Beside && Index < points.Count - 1 && was == stop with { Goal = was.Goal });
+
+    internal void Settle(in RouteStop stop) => settled = stop;
 
     /// <summary>Whether a height still stands on floors this low to this high, by the grid's own reckoning.</summary>
     private bool Level(float height, float low, float high) => height >= low - grid.Config.SnapBelow && height <= high + grid.Config.SnapAbove;

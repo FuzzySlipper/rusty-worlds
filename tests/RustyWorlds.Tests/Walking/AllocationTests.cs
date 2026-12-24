@@ -78,6 +78,25 @@ public sealed class AllocationTests
         Assert.True(beside > 300, $"They were beside the door {beside} times: {file.Where()}");
     });
 
+    /// <summary>On a route the game planned to a place beside the door: it is searched once more, for where all of the body is clear.</summary>
+    [Fact]
+    public void A_wide_body_on_a_planned_route_past_a_shut_door_allocates_nothing() => Bed.Run([new(new(-.9f, 0, -16), new(-.6f, 3, 16)), new(new(.6f, 0, -16), new(.9f, 3, -.7f)), new(new(.6f, 0, .7f), new(.9f, 3, 16))], bed =>
+    {
+        ShutDoors doors = new(new TestDoors(new Door(7, new(.6f, 0, -.7f), new(.7f, 2.5f, .7f), true)));
+        WalkGrid grid = bed.Grid(1, new(-2, -2, -14), new(2, 4, 14), .5, doors);
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, doors)), new WalkRules());
+        Figure figure = new(1, new(0, 0, 4), new(.99f, 1.8f) { WalksIn = .3f });
+        WalkRoute route = new(grid, drift: 1);
+        Vector3 goal = new(0, 0, -.9f);
+        Assert.Equal(NavigationPathOutcome.Reached, route.Plan(bed.Engine.Spatial, figure.Feet, goal, 8192));
+        ulong[] grids = [1];
+        ulong step = 0;
+        void Step() => figure.Place(ways.Step(figure.Walker, new(goal, Stride, Seconds, grids, 8192, ++step) { Route = route }));
+        for (int i = 0; i < 5; i++) Step();
+        AssertNothing(200, () => Bytes(Step));
+        Assert.True(Figures.Planar(figure.Feet - new Vector3(.6f, 0, -.7f)) >= .988f && figure.Feet.Z < -.9f, $"It stands at {figure.Feet}.");
+    });
+
     [Theory]
     [InlineData("flooded")]
     [InlineData("off the grid")]

@@ -22,8 +22,14 @@ public sealed class WideBodyTests
     private static BodySize Wide(float radius) => new(radius, 1.8f) { WalksIn = Walks };
 
     /// <summary>A passage along z with a door in its east side, the middle of it so far off the grid's cell lines.</summary>
-    private sealed record Passage(Bed Bed, WalkGrid Grid, WalkGround Ground, Door Leaf, Solid[] Walls, float Middle, float Width)
+    private sealed record Passage(Bed Bed, WalkGrid Grid, WalkGround Ground, TestDoors Doors, Door Leaf, Solid[] Walls, float Middle, float Width)
     {
+        internal void Set(bool shut)
+        {
+            Doors.Set(Leaf.Key, shut);
+            Grid.Update();
+        }
+
         internal float Most(float radius) => MathF.Min(radius, Width - Walks);
 
         internal static void Run(double cell, float width, float middle, bool shut, Action<Passage> test, float end = -16)
@@ -33,10 +39,11 @@ public sealed class WideBodyTests
             Bed.Run(walls, bed =>
             {
                 Door leaf = new(7, new(east, 0, .13f - HalfWidth), new(east + Thick, 2.5f, .13f + HalfWidth), shut);
-                ShutDoors doors = new(new TestDoors(leaf));
+                TestDoors door = new(leaf);
+                ShutDoors doors = new(door);
                 // Nothing beyond the walls is on the grid, so no route goes round them.
                 WalkGrid grid = bed.Grid(1, new(west - .3f, -2, -15), new(east + .3f, 4, 15), cell, doors);
-                test(new(bed, grid, new(new Barriers(bed.Engine.Spatial, bed.Session, doors)), leaf, walls, middle, width));
+                test(new(bed, grid, new(new Barriers(bed.Engine.Spatial, bed.Session, doors)), door, leaf, walls, middle, width));
             });
         }
     }
@@ -170,6 +177,48 @@ public sealed class WideBodyTests
             });
     }
 
+    /// <summary>Planned by the game, or kept while the goal moves a little or the door shuts, a route ends where a new search would.</summary>
+    [Theory]
+    [InlineData(.25)]
+    [InlineData(.5)]
+    [InlineData(.8)]
+    public void A_wide_body_on_a_route_it_was_given_or_keeps_stops_where_all_of_it_is_clear(double cell)
+    {
+        foreach (float width in new[] { 1.2f, 1.6f, 2.4f })
+            foreach (string turn in new[] { "planned", "goal moves", "door shuts", "door opens" })
+                Passage.Run(cell, width, cell == .25 ? 0 : (float)cell / 3, shut: turn != "door shuts", passage =>
+                {
+                    foreach (float radius in Radii)
+                        foreach (float from in new[] { .14f, 1.1f, 4 })
+                        {
+                            passage.Set(shut: turn != "door shuts");
+                            Vector3 goal = new(passage.Middle, 0, .13f), first = goal;
+                            if (turn == "goal moves")
+                            {
+                                // From where all of it is only just clear to a little nearer the leaf.
+                                float edge = passage.Leaf.Max.Z + MathF.Sqrt(MathF.Max(0, radius * radius - width * width / 4));
+                                (first, goal) = (goal with { Z = edge + .03f }, goal with { Z = edge - .06f });
+                            }
+                            Wayfinder ways = new(passage.Ground, new WalkRules());
+                            Figure figure = new(1, new(passage.Middle, 0, from), Wide(radius));
+                            WalkRoute route = new(passage.Grid, drift: 1);
+                            if (turn == "planned") Assert.Equal(NavigationPathOutcome.Reached, route.Plan(passage.Bed.Engine.Spatial, figure.Feet, goal, 4096));
+                            WalkStep next = default;
+                            void Go(Vector3 to, ulong first)
+                            {
+                                for (ulong step = first; step < first + 200; step++) figure.Place(next = ways.Step(figure.Walker, To(to, step) with { Route = route }));
+                            }
+                            if (turn != "planned") Go(first, 1);
+                            if (turn.StartsWith("door")) passage.Set(shut: turn == "door shuts");
+                            Go(goal, 201);
+                            string walk = $"{turn}: a body of {radius} from {from} in a passage of {width} on cells of {cell} stands at {figure.Feet}";
+                            Assert.True(next.Kind == WalkKind.Stay && next.Joined, walk);
+                            if (turn == "door opens") Assert.True(Figures.Planar(figure.Feet - goal) <= Touching, walk);
+                            else Assert.True(Room(figure.Feet, passage.Leaf) >= radius - Touching, walk);
+                        }
+                });
+    }
+
     [Theory]
     [InlineData(.25)]
     [InlineData(.8)]
@@ -200,17 +249,26 @@ public sealed class WideBodyTests
     });
 
     /// <summary>With no way to its goal it waits at the nearest place to it, here beside the door.</summary>
-    [Fact]
-    public void A_wide_body_with_no_way_on_waits_where_all_of_it_is_clear()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_wide_body_with_no_way_on_waits_where_all_of_it_is_clear(bool keepsRoute, bool shutsLater)
     {
         foreach (float radius in Radii)
-            Passage.Run(.25, 1.6f, 0, shut: true, end: -1f, test: passage =>
+            Passage.Run(.25, 1.6f, 0, shut: !shutsLater, end: -1f, test: passage =>
             {
                 Wayfinder ways = new(passage.Ground, new WalkRules { Backoff = new(8, 64) });
                 Figure figure = new(1, new(0, 0, 5), Wide(radius));
+                WalkRoute? route = keepsRoute ? new(passage.Grid, drift: 1) : null;
                 WalkStep next = default;
-                for (ulong step = 1; step <= 300; step++)
-                    figure.Place(next = ways.Step(figure.Walker, To(new(0, 0, -5), step)));
+                for (ulong step = 1; step <= 500; step++)
+                {
+                    // Once while it is on its way there, and for good when it has long arrived.
+                    if (shutsLater && step is 60 or 90 or 300) passage.Set(shut: step != 90);
+                    figure.Place(next = ways.Step(figure.Walker, To(new(0, 0, -5), step) with { Route = route }));
+                }
                 Assert.Equal(WalkKind.Stay, next.Kind);
                 Assert.False(next.Joined);
                 Assert.True(Room(figure.Feet, passage.Leaf) >= radius - Touching && figure.Feet.Z < 3, $"A body of {radius} waits at {figure.Feet}, {next.Route}.");
