@@ -106,17 +106,25 @@ public sealed class DoorTests
         void See() => seen.Add($"{Shows(game)}: {game.Offers(game.Player, "door")}, {(game.Barriers.Stops(Reaching.Body, new(0, 1, 1), new(0, 1, -1)) ? "closed" : "clear")}");
     });
 
-    /// <summary>A door that only a lever moves says so and nothing else. Dagger's says "Open".</summary>
+    /// <summary>A door that only a lever moves says so and nothing else, also on its way and while it waits for somebody. Dagger's says "Open".</summary>
     [Fact]
-    public void What_no_hand_moves_says_so_open_or_shut() => Play((_, game) =>
+    public void What_no_hand_moves_says_so_however_it_stands() => Play((_, game) =>
     {
         const string why = "Only the lever moves it.";
         Openable gate = Hang(game, Door(game, noHand: why));
         Assert.Equal(why, Try(game, game.Player));
         gate.Open();
+        game.Step(3);
+        Assert.Equal((Opened.Opening, why), (gate.State, Try(game, game.Player, "shut")));
+        game.Step(8);
+        Assert.Equal((Opened.Open, why), (gate.State, Try(game, game.Player, "shut")));
+        gate.Close();
+        game.Step(3);
+        Assert.Equal((Opened.Shutting, why), (gate.State, Try(game, game.Player)));
+        game.Put("keeper", default);
         game.Step(11);
-        Assert.Equal(why, Try(game, game.Player, "shut"));
-        Assert.Equal(Opened.Open, gate.State);
+        Assert.Equal((true, why), (gate.Waits, Try(game, game.Player)));
+        Assert.Equal(Opened.Shutting, gate.State);
     });
 
     /// <summary>Several can hold it, each is asked each time, and it opens once none of them does.</summary>

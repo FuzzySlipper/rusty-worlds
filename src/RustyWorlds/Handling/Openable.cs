@@ -65,7 +65,8 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
         switch (State)
         {
             case Opened.Shut or Opened.Shutting:
-                uses.Add(asking.WhyShut() is string held ? open with { WhyNot = held } : open);
+                // Half shut, a lock doesn't hold it yet, but it takes no hand any more than before.
+                uses.Add((NoHand ?? asking.WhyShut()) is string held ? open with { WhyNot = held } : open);
                 break;
             case Opened.Open or Opened.Opening when shut is Use use:
                 uses.Add((NoHand ?? (way is not null && doorways.In(way) == InTheWay.Something ? Blocked : null)) is string why ? use with { WhyNot = why } : use);
