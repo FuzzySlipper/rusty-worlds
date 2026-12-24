@@ -69,6 +69,13 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Whether something that is under way now goes on from a save, by its line in the play time.</summary>
     bool Keeps(string underWay) => false;
 
+    /// <summary>What things here hold, in a scene where some do. What the player opens of it is told to the scene, which tells it in turn of all they use.</summary>
+    Contents? Contents => null;
+    void Opens(Search search) { }
+
+    /// <summary>A line of a list as it is shown, such as "apple 5".</summary>
+    string Say(in Lot lot) => $"{lot.Item.Value} {lot.Count}";
+
     /// <summary>One admitted step of everything in the scene but the player.</summary>
     void Step(float seconds, Vector3 playerFeet);
 

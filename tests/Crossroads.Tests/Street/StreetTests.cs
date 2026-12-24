@@ -81,11 +81,12 @@ public sealed partial class StreetTests
         Assert.True(came.Values.Distinct().Count() == 1, string.Join('\n', came));
 
         // How everything stands, and what is told of whoever did it, by "they" since that is all that differs.
+        // The player looks into what they open, and so only they have settled what is in it.
         static string State(Crossroads.Street.Street street, ActorId who)
         {
             List<Happening> all = [];
             street.HappenedSince(0, all);
-            string things = string.Join(' ', street.Things.Read().Changed.Select(one => $"{one.Id} {one.Found} {one.Gone} {string.Join(',', one.Parts.Where(part => part.Key != "writing"))}"));
+            string things = string.Join(' ', street.Things.Read().Changed.Select(one => $"{one.Id} {one.Found} {one.Gone} {string.Join(',', one.Parts.Where(part => part.Key is not ("writing" or "holds")))}"));
             return $"{street.Gate.Shut} {street.HasBread(who)} {things} {string.Join(' ', all.Where(one => one.With is "draw" or "lie").Select(one => $"{one.What} {one.Who}"))}";
         }
     });
@@ -458,9 +459,10 @@ public sealed partial class StreetTests
         product.Console.Close();
         window.Update(2);
         Assert.True(IsOpen(street, "barrel"));
+        // With the keys back, E takes what is chosen in it.
         window.Tap(KeyboardControl.KeyE);
         window.Update(1);
-        Assert.False(IsOpen(street, "barrel"));
+        Assert.Equal("10 apple", street.Carries(street.Player));
     });
 
     /// <summary>A list is asked for by name, from afar as well. It comes as lines that can be typed, and does nothing.</summary>
@@ -475,8 +477,8 @@ public sealed partial class StreetTests
         Assert.Null(stage.Ask(new("deal", "barrel")));
         Assert.Equal([new("open barrel", "Open"), new("kick barrel", "Kick it")], game.Offered!);
         Assert.Null(stage.Ask(new("deal", "bag")));
-        Offer far = Assert.Single(game.Offered!);
-        Assert.Equal("take bag", far.Line);
+        Offer far = game.Offered![0];
+        Assert.Equal(["take bag", "search bag"], game.Offered.Select(offer => offer.Line));
         Assert.StartsWith("It is ", far.Refused);
         Assert.Equal(stood, stage.Scene.Everything());
         Assert.Null(stage.Ask(Asked.Read("kick barrel")!.Value));

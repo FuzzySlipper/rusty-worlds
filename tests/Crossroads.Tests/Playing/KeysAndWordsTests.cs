@@ -156,6 +156,7 @@ public sealed class KeysAndWordsTests
                 "go" => new("go", "south", 1),
                 // Whether the world waits is what the rest is measured by, and another scene begins in the air.
                 "world" or "pause" or "start" or "restart" or "reload" => default,
+                "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
                 _ => new(action.Name),
             };
             // Under the rules in which anyone can die nobody lies there beaten.
@@ -168,6 +169,10 @@ public sealed class KeysAndWordsTests
             {
                 // The ring has just brought them to the spot it knows.
                 case "anchor": Assert.Null(stage.Ask(new("go", "south", 1))); Settle(); break;
+                case "put":
+                    Assert.Null(stage.Ask(new("search", "barrel")));
+                    Settle();
+                    break;
                 // A room costs a coin.
                 case "room": Village().Take(Village().Keeper, "coin", 1); break;
                 case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;
@@ -183,8 +188,8 @@ public sealed class KeysAndWordsTests
             Assert.True(stage.Ask(asked) is null, $"{asked}: {stage.Refused?.Why}");
             Assert.Equal((asked, action.Takes), (asked, stage.Play.ByHand ? "time by hand" : stage.Play.TakenBy));
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
-            // Where there is nothing to use, that is only an answer.
-            if (action.Name != "deal" || stage.Hands is not null) Assert.NotEqual((asked, before), (asked, All(stage)));
+            // Where there is nothing to use, that is only an answer, and so is what they carry.
+            if (action.Name is not "pack" && (action.Name != "deal" || stage.Hands is not null)) Assert.NotEqual((asked, before), (asked, All(stage)));
         }
 
         // Where each thing of the street can be done, with its people standing still and out of the way.
@@ -193,21 +198,28 @@ public sealed class KeysAndWordsTests
             Crossroads.Street.Street street = ((StreetScene)stage.Scene).Street;
             foreach (ActorId who in street.Roster.Here) if (street.Roster.TryGet(who, out Actor? actor) && actor.Has<IMind>()) actor.Remove<IMind>();
             street.Roster.Walk(street.Of("neighbour"), new(9, 0, 8), 0);
-            string? by = verb switch { "knock" or "pick" or "break" or "lock" or "unlock" or "bar" or "unbar" => "house-door", "use" or "pull" => "lever", "open" or "shut" or "kick" => "barrel", "draw" => "well", "read" => "board", "lie" or "search" => "bed", "take" => "bag", "talk" => "keeper", "feed" => "fox", _ => null };
+            string? by = verb switch { "knock" or "pick" or "break" or "lock" or "unlock" or "bar" or "unbar" => "house-door", "use" or "pull" => "lever", "open" or "shut" or "kick" => "barrel", "draw" => "well", "read" => "board", "lie" => "bed", "take" => "bag", "put" or "search" => "barrel", "talk" => "keeper", "feed" => "fox", _ => null };
             // They come to each from where they began.
             if (by is not null) stage.Player.Place(StreetMap.PlayerStart with { Y = .05f }, 0);
             switch (verb)
             {
                 case "open": Lid(false); break;
-                case "shut": Lid(true); break;
+                case "shut" or "search": Lid(true); break;
                 // Hungry, and near enough to be fed.
-                case "feed": street.Roster.Walk(street.Of("fox"), new(3, 0, 6), 0); stage.Player.Place(new(3, .05f, 8), 0); break;
+                case "feed": Bread(); street.Roster.Walk(street.Of("fox"), new(3, 0, 6), 0); stage.Player.Place(new(3, .05f, 8), 0); break;
+                // From their own pack, or into the barrel.
+                case "drop" or "eat" or "put":
+                    Bread();
+                    if (verb == "put") Lid(true);
+                    break;
                 case "knock" or "pick" or "break" or "unlock": AtTheHouse(4.6f, locked: true); break;
                 case "lock": AtTheHouse(4.6f, locked: false); break;
                 // The bar is on the inside.
                 case "bar" or "unbar": AtTheHouse(6.6f, locked: false, barred: verb == "unbar"); break;
             }
             return by;
+
+            void Bread() => Assert.True(street.Contents.Change(street.Player, (edit, pack) => street.Goods.Put(edit, pack, StreetGoods.Bread, 1)));
 
             void Lid(bool open)
             {
@@ -220,9 +232,11 @@ public sealed class KeysAndWordsTests
                 door!.Get<KeyLock>().Turn(locked);
                 door.Get<Bar>().Restore(barred ? "up" : "");
                 // Nobody breaks down a door that opens for them.
-                if (!street.Roster.TryGet(street.Player, out Actor? you)) return;
-                you.Take<HouseKey>();
-                if (verb is "lock" or "unlock") you.Give(new HouseKey());
+                Assert.True(street.Contents.Change(street.Player, (edit, pack) =>
+                {
+                    edit.Empty(pack);
+                    if (verb is "lock" or "unlock") street.Goods.Put(edit, pack, StreetGoods.HouseKey, 1);
+                }));
                 stage.Player.Place(new(x, .05f, -1.35f), x < 5.6f ? 90 : -90);
             }
         }

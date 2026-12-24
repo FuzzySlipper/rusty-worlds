@@ -22,6 +22,9 @@ internal static class StreetWords
 
     internal static string Of(UsedHow how) => how switch { UsedHow.Began => "began", UsedHow.Done => "done", UsedHow.Failed => "failed", _ => "broken off" };
 
+    /// <summary>What changed hands, and what stayed and why.</summary>
+    internal static string Of(Handover hands) => $"{StreetGoods.Say(hands.Went.Select(one => (one.Item, one.Count)))}{(hands.WhyStayed is string why ? $"|{why}" : "")}";
+
     /// <summary>What is heard of it by whoever doesn't see it.</summary>
     internal static string SoundOf(string verb) => verb switch { "pull" => "a heavy gate moving", "draw" => "a bucket going down a well", "kick" => "a kick against wood",
         "knock" => "a knock at a door", "break" => "somebody breaking down a door", "pick" => "a scratching in a lock", "open" or "shut" => "a door", _ => "something being used" };
@@ -30,17 +33,24 @@ internal static class StreetWords
     {
         if (one.What == "said") return one.Why!;
         (string by, string s) = one.By switch { Player => ("You", ""), null or Sight.Someone => ("Someone", "s"), string name => ($"The {name}", "s") };
+        // What changed hands. Of a thing taken whole it is said what was in it.
+        string goods = one.Why?.Split('|')[0] ?? "";
         string thing = one.Who is null or Sight.Someone ? "something" : one.Who == Player ? "you" : $"the {one.Who}";
         return one.What switch
         {
             "began" => $"{by} begin{s} to {Does("")}.",
-            "done" => $"{by} {Does(s)}.",
+            "done" => $"{by} {Does(s)}.{(one.Why?.Split('|') is [_, string stays] ? $" The rest stays: {stays}" : "")}",
             "failed" => $"Nothing comes of it: {one.Why}",
             _ => $"{by} meant to {Does("")}, and nothing has come of it. {one.Why}",
         };
 
         string Does(string s) => one.With switch
         {
+            "take" when one.What == "done" => one.Much is null ? $"take{s} {thing} ({goods})" : $"take{s} {goods} from {thing}",
+            "put" when one.What == "done" => $"put{s} {goods} into {thing}",
+            "drop" when one.What == "done" => $"put{s} down {goods}",
+            "eat" when one.What == "done" && one.Much is not null => $"eat{s} {goods}",
+            "search" when one.Who is not "bed" => one.Who is "traveller" or "keeper" or "cousin" or "neighbour" ? $"search{(s.Length > 0 ? "es" : "")} {thing}" : $"look{s} into {thing}",
             "talk" => $"talk{s} to {thing}",
             "draw" => $"draw{s} water at {thing}",
             "knock" => $"knock{s} at {thing}",

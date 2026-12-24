@@ -130,6 +130,14 @@ internal sealed class Stage : ITypedGame, IDisposable
         return open;
     }
 
+    /// <summary>What they point at and what they have open, as it is now. Given at every update after everything has moved, and before it is shown.</summary>
+    internal void Look()
+    {
+        if (Hands is null) return;
+        Hands.Pointing.Look(Player.Gaze);
+        if (Hands.Search?.Update() is Refusal closed) (outcome, asked, Refused, refusedAt) = (null, null, closed, (closed, Hands.Pointing.At?.Id));
+    }
+
     /// <summary>One step of the player's body and then the rest of the scene, if the world goes on. Returns whether it did.</summary>
     internal bool Step(float seconds)
     {
@@ -218,8 +226,11 @@ internal sealed class Stage : ITypedGame, IDisposable
     }
 
     bool ITypedGame.Loads => Scene.Loads;
-    string? ITypedGame.Outcome => outcome ?? (asked is "use" or "deal" ? Hands?.Words.Came : asked is string last ? Scene.CameOf(last) : null);
-    IReadOnlyList<Offer>? ITypedGame.Offered => asked is "use" or "deal" ? offered ?? Hands?.Words.Offered : null;
+    string? ITypedGame.Outcome => outcome ?? (IsOfHands ? Hands!.Words.Came : asked is string last ? Scene.CameOf(last) : null);
+    IReadOnlyList<Offer>? ITypedGame.Offered => offered ?? (IsOfHands ? Hands!.Words.Offered : null);
+
+    /// <summary>Whether what was asked for last is something they do with things, which has an answer of its own when it shows them something.</summary>
+    private bool IsOfHands => Hands is not null && (asked == "deal" || Hands.Words.Names.Contains(asked));
     string ITypedGame.Everything() => $"{Name} {Played:R} {Paused} {Play.Waits} {Play.ByHand} {held.Movement} {holding} {going?.State} {Player.Everything} {Scene.Everything()}";
 
     /// <summary>Whether the world runs, waits or is held, and by what, in a few words.</summary>
@@ -293,9 +304,9 @@ internal sealed class Stage : ITypedGame, IDisposable
             }) { Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true });
             return (name, scene, player, play, sight, actions, null, [.. Scenes.Keys.Everywhere, .. scene.Keys]);
         }
-        Hands hands = new(usable.Uses, usable.Player, actions, sight, play, Ask);
+        Hands hands = new(usable.Uses, usable.Player, scene, actions, sight, play, Ask);
         play.Takes(Verb.AtIt, () => usable.Uses.Busy(usable.Player));
-        return (name, scene, player, play, sight, actions, hands, [.. Scenes.Keys.Everywhere, .. scene.Keys, Scenes.Keys.ForUse(hands, player)]);
+        return (name, scene, player, play, sight, actions, hands, [.. Scenes.Keys.Everywhere, .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? (Key[])[] : [Scenes.Keys.ForPack(hands)]]);
     }
 
     /// <summary>What the player can do in every scene.</summary>

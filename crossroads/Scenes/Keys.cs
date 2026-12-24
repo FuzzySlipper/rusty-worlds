@@ -41,6 +41,9 @@ internal static class Keys
     /// <summary>The one key for things. <see cref="Hands"/> works it, because it can be held, and asks for what it does. A tap is in words "use".</summary>
     internal static Key ForUse(Hands hands, PlayerBody player) => new(nameof(KeyboardControl.KeyE), _ => false, hands.Words.Names, () => new Asked("use", hands.At(player.Gaze)));
 
+    /// <summary>The key for what they carry. It closes what it has opened.</summary>
+    internal static Key ForPack(Hands hands) => new(nameof(KeyboardControl.KeyI), player => (player.Pressed(KeyboardControl.KeyI) || player.Pressed(ControllerButton.Button8)) && !hands.CloseIfOpen(), ["pack"], () => new Asked("pack"));
+
     /// <summary>What is held or moved for as long as it lasts, which the Engine reads, and the action that does the same in words.</summary>
     internal static readonly (string Name, Asked Asked)[] Held =
     [

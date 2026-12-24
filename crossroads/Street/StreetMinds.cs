@@ -12,6 +12,9 @@ namespace Crossroads.Street;
 /// <param name="Verb">What they do with it.</param>
 internal sealed record Errand(Vector3 At, float Rest, string? Thing = null, string? Verb = null)
 {
+    /// <summary>For taking something: one of which kind of thing.</summary>
+    internal string? Item { get; init; }
+
     /// <summary>When there is no need for it.</summary>
     internal Func<bool>? Unless { get; init; }
 }
@@ -31,6 +34,9 @@ internal sealed class Rounds(Comings ways, Func<int> due, params Duty[] duties) 
     private int duty, next;
     private bool asked;
     private float rest;
+
+    /// <summary>What they mean to take, if that is what they are at.</summary>
+    internal string? Item => asked ? duties[duty].At(next)?.Item : null;
 
     /// <summary>What they will do next and how long that has to wait.</summary>
     public override string ToString() => $"{duty} {next} {asked} {rest:R} {ways}";

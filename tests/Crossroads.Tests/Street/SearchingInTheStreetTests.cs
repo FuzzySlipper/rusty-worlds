@@ -1,0 +1,370 @@
+using System.Numerics;
+using Crossroads.Scenes;
+using Crossroads.Street;
+using Rusty.Engine;
+using Rusty.Engine.Entities;
+using RustyWorlds.Actors;
+using RustyWorlds.Handling;
+using RustyWorlds.Playing;
+using RustyWorlds.Walking;
+using Wares = Crossroads.Containers.Goods;
+
+namespace Crossroads.Tests.Street;
+
+/// <summary>What docs/things.md wants to see in Crossroads of searching and taking.</summary>
+public sealed partial class StreetTests
+{
+    private static readonly Vector3 AtTraveller = StreetMap.Lies + new Vector3(0, 0, 1.2f);
+
+    /// <summary>The chest, a body and a bag are opened, gone through, taken from, put into and closed with each of the three alone.</summary>
+    [Theory]
+    [InlineData("keys")]
+    [InlineData("mouse")]
+    [InlineData("controller")]
+    public void What_is_open_can_be_answered_by_keys_by_mouse_and_by_controller(string with) => InTheWindow((product, window) =>
+    {
+        Crossroads.Street.Street street = Fresh(product.Stage);
+        Search search = product.Stage.Hands!.Search!;
+        Look(StreetMap.AtChest, StreetMap.Chest.Centre);
+        // The first press reads what is painted on it.
+        Use();
+        Use();
+        Assert.Equal(("chest", "apple 6, bread 2, coin 8"), (search.Showing, Lines(search.Inside)));
+        Assert.StartsWith("In the chest:\n> apple 6, the neighbour's\n   bread 2, the neighbour's\n   coin 8, the neighbour's\nYou carry: nothing\nE or click: Take 6\nF: Take everything instead.", product.Stage.Hands.Shown);
+        Next();
+        Do();
+        Assert.Equal("2 bread", street.Carries(street.Player));
+        if (with != "mouse")
+        {
+            // Back at the apples, and four of them.
+            Press(with == "keys" ? Key(KeyboardControl.ArrowUp, default) : Pad(ControllerButton.Button12, default));
+            for (int i = 0; i < 2; i++) Press(with == "keys" ? Key(KeyboardControl.ArrowLeft, default) : Pad(ControllerButton.Button14, default));
+            Assert.Contains("E or click: Take 4\n", product.Stage.Hands.Shown);
+            Do();
+            Assert.Equal("4 apple, 2 bread", street.Carries(street.Player));
+        }
+        // Everything that is left, with one press more.
+        Press(with switch { "keys" => Key(KeyboardControl.KeyF, default), "mouse" => Mouse(PointerButton.Middle, default), _ => Pad(ControllerButton.Button3, default) });
+        Assert.Contains("E or click: Take everything\n", product.Stage.Hands.Shown);
+        Do();
+        Assert.Equal(("6 apple, 2 bread, 8 coin", ""), (street.Carries(street.Player), Lines(search.Inside)));
+        // Once too often puts nothing back.
+        Do();
+        Assert.Equal("6 apple, 2 bread, 8 coin", street.Carries(street.Player));
+        if (with != "mouse")
+        {
+            Press(with == "keys" ? Key(KeyboardControl.KeyX, default) : Pad(ControllerButton.Button5, default));
+            Do();
+            Assert.Equal("apple 6", Lines(search.Inside));
+        }
+        Press(with == "controller" ? Pad(ControllerButton.Button1, default) : Key(KeyboardControl.KeyQ, default));
+        Assert.False(search.IsOpen);
+
+        // Their own pack, anywhere.
+        ProductInputEvent pack = with == "controller" ? Pad(ControllerButton.Button8, default) : Key(KeyboardControl.KeyI, default);
+        Press(pack);
+        Assert.Equal((true, null, true), (search.IsOpen, search.Showing, product.Stage.Hands.Shown.StartsWith("You carry:\n> ", StringComparison.Ordinal)));
+        Press(pack);
+        Assert.False(search.IsOpen);
+        Assert.Empty(street.Warned);
+
+        void Look(Vector3 stand, Vector3 at)
+        {
+            product.Stage.Player.Place(stand with { Y = .02f }, 0);
+            window.Update(20);
+            product.Stage.Player.LookAt(at);
+            window.Update(1);
+        }
+
+        void Use() => Press(with == "controller" ? Pad(ControllerButton.Button2, default) : Key(KeyboardControl.KeyE, default));
+        void Do() => Press(with switch { "keys" => Key(KeyboardControl.KeyE, default), "mouse" => Mouse(PointerButton.Primary, default), _ => Pad(ControllerButton.Button2, default) });
+        void Next() => Press(with switch { "keys" => Key(KeyboardControl.ArrowDown, default), "mouse" => Mouse(PointerButton.Secondary, default), _ => Pad(ControllerButton.Button13, default) });
+
+        void Press(ProductInputEvent key)
+        {
+            window.Send(key with { Edge = InputEdge.Pressed });
+            window.Send(key with { Edge = InputEdge.Released });
+            window.Update(1);
+        }
+    });
+
+    /// <summary>The same by key and by word, for the player, and by the neighbour, who takes it by the same check.</summary>
+    [Fact]
+    public void An_apple_out_of_the_chest_is_the_same_apple_by_key_by_word_and_for_the_neighbour() => Play(stage =>
+    {
+        List<string> left = [];
+        foreach (string by in (string[])["key", "word", "neighbour"])
+        {
+            Crossroads.Street.Street street = Fresh(stage);
+            ActorId who = by == "neighbour" ? street.Of("neighbour") : street.Player;
+            Assert.Null(Do(street, "chest", "open"));
+            if (by == "neighbour")
+            {
+                street.Roster.Walk(who, StreetMap.AtChest, 0);
+                Assert.Null(street.Uses.Begin(who, "chest", "take", new Portion(LotIn(street, "chest", "apple"), 1)));
+            }
+            else
+            {
+                Stand(stage, "chest");
+                Assert.Null(stage.Ask(new("search", "chest")));
+                // What is painted on the lid came first.
+                Assert.False(stage.Hands!.Search!.IsOpen);
+                Assert.Null(stage.Ask(new("search", "chest")));
+                stage.Hands.Search.More(-5);
+                Assert.Null(by == "key" ? Tap(stage.Hands) : stage.Ask(Asked.Read("take apple 1")!.Value));
+            }
+            Assert.StartsWith("1 apple", street.Carries(who));
+            left.Add(InIt(street, "chest"));
+        }
+        Assert.Equal(["apple 5, bread 2, coin 8"], left.Distinct());
+    });
+
+    /// <summary>"The chest is emptied, or the body is cleared away" between the words and the key.</summary>
+    [Fact]
+    public void What_is_gone_between_the_words_and_the_key_is_told_and_nothing_else_is_taken() => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        ActorId neighbour = street.Of("neighbour");
+        Assert.Null(Do(street, "chest", "open"));
+        Stand(stage, "chest");
+        for (int i = 0; i < 2; i++) Assert.Null(stage.Ask(new("search", "chest")));
+        Hands hands = stage.Hands!;
+        stage.Look();
+        Assert.Contains("> apple 6, the neighbour's\n", hands.Shown);
+        street.Roster.Walk(neighbour, StreetMap.AtChest + new Vector3(.6f, 0, 0), 0);
+        Assert.Null(street.Uses.Begin(neighbour, "chest", "take", new Portion(LotIn(street, "chest", "apple"))));
+        Assert.Equal("It isn't there any more.", Tap(hands)?.Why);
+        Assert.Equal("nothing", street.Carries(street.Player));
+        Assert.Null(street.Uses.Begin(neighbour, "chest", "take", Portion.Everything));
+        stage.Look();
+        Assert.Contains("In the chest: nothing\n", hands.Shown);
+        // Whoever looks again reads that before they press.
+        hands.Search!.Close();
+        Assert.Equal("E: Look inside (empty) (hold for more)", Point(stage).Shown);
+
+        // The traveller is searched where he lies, and somebody carries him away.
+        stage.Player.Place(AtTraveller with { Y = .02f }, 0);
+        stage.Step(default, Step);
+        stage.Player.LookAt(StreetMap.Lies + Vector3.UnitY * .15f);
+        Assert.Equal("E: Search", Point(stage).Shown);
+        Assert.Equal(RefusalKind.AgainstTheRules, street.Uses.Begin(street.Player, "traveller", "talk")?.Kind);
+        Assert.Null(Tap(hands));
+        Assert.Equal("coin 14, ring 1", Lines(hands.Search.Inside));
+        street.Roster.ClearBody(street.Of("traveller"));
+        stage.Step(default, Step);
+        Assert.NotNull(Tap(hands));
+        stage.Look();
+        // The three coins that lay beside him came by themselves, and none of his.
+        Assert.Equal((false, "3 coin"), (hands.Search.IsOpen, street.Carries(street.Player)));
+        Assert.Empty(street.Warned);
+    });
+
+    /// <summary>Dagger #11350: they turn, and it stays open. They go, and it closes.</summary>
+    [Fact]
+    public void A_body_stays_open_while_they_turn_about() => InTheWindow((product, window) =>
+    {
+        Crossroads.Street.Street street = Fresh(product.Stage);
+        product.Stage.Player.Place(AtTraveller with { Y = .02f }, 0);
+        window.Update(20);
+        product.Stage.Player.LookAt(StreetMap.Lies + Vector3.UnitY * .15f);
+        window.Update(1);
+        window.Tap(KeyboardControl.KeyE);
+        Search search = product.Stage.Hands!.Search!;
+        Assert.Equal("traveller", search.Showing);
+        product.Stage.Player.LookBy(170, 20);
+        window.Update(30);
+        Assert.Equal("traveller", search.Showing);
+        window.Tap(KeyboardControl.KeyE);
+        // Fourteen of his, and the three that lay beside him and came by themselves.
+        Assert.Equal("17 coin", street.Carries(street.Player));
+        product.Stage.Player.Place(new(6, .02f, -9), 0);
+        window.Update(2);
+        Assert.Equal((false, "You are too far away from it now."), (search.IsOpen, product.Stage.Refused?.Why));
+    });
+
+    /// <summary>Wandering #11783: what comes by itself is told like anything else, also when it doesn't fit.</summary>
+    [Fact]
+    public void Coins_come_by_themselves_and_are_told_of() => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        stage.Player.Place(new(-2.5f, .02f, -11.5f), 0);
+        Wait(stage, .2f);
+        Assert.Equal("nothing", street.Carries(street.Player));
+        stage.Player.Place(new(-2.5f, .02f, -9.2f), 0);
+        Wait(stage, .2f);
+        Assert.Equal(("3 coin", "You take the coins (3 coin)."), (street.Carries(street.Player), street.Outcome));
+        Assert.False(street.Uses.TryGet("coins", out _));
+    });
+
+    /// <summary>
+    /// What doesn't fit stays where it is, what is eaten is of the stack that was chosen, and one's own never gets mixed up with
+    /// the shop's. After a load all of it is as it was, also in the other chest of the street.
+    /// </summary>
+    [Fact]
+    public void Part_of_it_is_taken_and_the_rest_is_there_after_a_load() => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        Assert.True(street.Contents.Change(street.Player, (edit, pack) => street.Goods.Put(edit, pack, Wares.Apple, 3)));
+        Assert.Null(Do(street, "barrel", "open"));
+        Stand(stage, "barrel");
+        Assert.Null(stage.Ask(new("search", "barrel")));
+        Assert.Equal("apple 10, apple 10", InIt(street, "barrel"));
+        Assert.Null(stage.Ask(Asked.Read("take apple 10")!.Value));
+        Assert.Equal("You take 9 apple from the barrel. The rest stays: You can't carry any more.", street.Outcome);
+        Assert.Equal(["apple 3", "apple 9, the shop's"], Pack(street));
+        Assert.Equal("You can't carry any more.", stage.Ask(Asked.Read("take all")!.Value)?.Why);
+        stage.Hands!.Search!.Close();
+
+        // Their own apples are eaten, and then two of the others.
+        Assert.Null(stage.Ask(new("pack")));
+        Assert.Equal(["apple", "apple-2"], stage.Hands.Search.Own.Select(line => line.Name));
+        Assert.Null(stage.Ask(Asked.Read("eat apple-2 2")!.Value));
+        Assert.Equal("You eat 2 apple.", street.Outcome);
+        Assert.Equal("There are only 7 left.", stage.Ask(Asked.Read("eat apple-2 8")!.Value)?.Why);
+        Assert.Null(stage.Ask(Asked.Read("eat apple")!.Value));
+        Assert.Equal(["apple 7, the shop's"], Pack(street));
+
+        stage.Reload();
+        street = Still(stage);
+        Assert.Equal(["apple 7, the shop's"], Pack(street));
+        Assert.Equal("apple 1, apple 10", InIt(street, "barrel"));
+        Assert.Equal("apple 6, bread 2, coin 8", InIt(street, "chest"));
+        Assert.Empty(street.Warned);
+    });
+
+    /// <summary>What is behind the hatch depends on when somebody looks first, and after that on nothing.</summary>
+    [Fact]
+    public void What_is_inside_is_decided_once_and_a_shop_fills_up_every_morning() => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        street.Things.Find("hatch");
+        Wait(stage, 3);
+        Stand(stage, "hatch");
+        Assert.Null(stage.Ask(new("open", "hatch")));
+        string behind = InIt(street, "hatch");
+        Wait(stage, 2.5f);
+        Assert.Equal(behind, InIt(street, "hatch"));
+        stage.Reload();
+        street = Still(stage);
+        Assert.Equal(behind, InIt(street, "hatch"));
+
+        Stand(stage, "shutter");
+        stage.Player.LookAt(StreetMap.Shelf.Centre);
+        Assert.Null(stage.Ask(new("search", "shelf")));
+        Assert.Null(stage.Ask(new("take", "all")));
+        Assert.Equal("bread 1", InIt(street, "shelf"));
+        // Until the evening nothing comes back, and in the morning everything has.
+        Assert.Equal("bread 1", Opened(20));
+        Assert.Equal("apple 8, bread 5", Opened(33));
+
+        string Opened(double hour)
+        {
+            while (StreetLocks.Begins + street.Save().Played / StreetLocks.SecondsAnHour < hour) street.Step(.25f, stage.Player.Feet, 0);
+            street.Opening("shutter").Open();
+            for (int i = 0; i < 10; i++) street.Step(.25f, stage.Player.Feet, 0);
+            stage.Player.LookAt(StreetMap.Shelf.Centre);
+            stage.Sight.Look(stage.Player.Gaze, stage.Played);
+            Assert.Null(stage.Ask(new("search", "shelf")));
+            return InIt(street, "shelf");
+        }
+    });
+
+    /// <summary>What is put down lies there for everybody. The fox eats the bread out of the bag and leaves the rest.</summary>
+    [Fact]
+    public void What_you_put_down_lies_there_and_the_fox_finds_the_bread_in_it() => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        Stand(stage, "bag");
+        Assert.Null(stage.Ask(new("take", "bag")));
+        Assert.Equal("You take the bag (1 bread).", street.Outcome);
+        Assert.True(street.Contents.Change(street.Player, (edit, pack) => street.Goods.Put(edit, pack, Wares.Coin, 6)));
+        stage.Player.Place(new(3, .02f, -8), 0);
+        stage.Step(default, Step);
+        Assert.Null(stage.Ask(Asked.Read("drop bread")!.Value));
+        Assert.Null(stage.Ask(Asked.Read("drop coin 4")!.Value));
+        Assert.Equal("You put down 4 coin.", street.Outcome);
+        Wait(stage, .5f);
+        string bag = Assert.Single(street.Things.Lying);
+        Assert.Equal("bread 1, coin 4", InIt(street, bag));
+        Assert.InRange(street.Things.WhereIs(bag)!.Value.Feet.Y, .1f, .2f);
+
+        stage.Reload();
+        street = ((StreetScene)stage.Scene).Street;
+        Wait(stage, .1f);
+        Assert.Equal("bread 1, coin 4", InIt(street, bag));
+        // There is a way for the fox, which has been out here all along.
+        street.Raise(true);
+        for (int i = 0; i < 1200 && InIt(street, bag) != "coin 4"; i++) stage.Step(default, Step);
+        Assert.Equal("coin 4", InIt(street, bag));
+        Assert.Contains("The fox eats the bag", string.Join(' ', Told(street)));
+        // Whoever takes the rest has taken the bag.
+        stage.Player.Place(new(3, .02f, -8), 0);
+        Wait(stage, .1f);
+        stage.Player.LookAt(street.Things.TryGet(bag, out Usable lies) ? lies.Placed.At : default);
+        Assert.Null(stage.Ask(new("take", "bag-1")));
+        Assert.Empty(street.Things.Lying);
+        Assert.Equal("6 coin", street.Carries(street.Player));
+    });
+
+    /// <summary>The goods are the shop's: when the keeper is taken away, the cousin stands there with the same.</summary>
+    [Fact]
+    public void Somebody_new_stands_at_the_counter_with_the_same_goods() => Play(stage =>
+    {
+        Crossroads.Street.Street street = ((StreetScene)stage.Scene).Street;
+        Stand(stage, "shutter");
+        stage.Player.LookAt(StreetMap.Shelf.Centre);
+        Assert.Null(stage.Ask(new("search", "shelf")));
+        Assert.Null(stage.Ask(Asked.Read("take bread 2")!.Value));
+        Assert.Equal("apple 8, bread 3", InIt(street, "shelf"));
+        street.Roster.Send(street.Of("keeper"), Whereabouts.Nowhere("arrested"));
+        Vector3 away = new(8, 0, 9);
+        for (int i = 0; i < 60 * 4; i++) street.Step(.25f, away, 0);
+        Assert.Equal(street.Of("cousin"), street.ShopKeeper);
+        Assert.True(StreetMap.Rooms[0].Has(street.Roster.StandingOf(street.Of("cousin")).Feet), $"The cousin is at {street.Roster.StandingOf(street.Of("cousin")).Feet}.");
+        Assert.Equal("apple 8, bread 3", InIt(street, "shelf"));
+        // They have the key of the shop too, and lock up for the night.
+        while (street.Hours.Hour < 22) street.Step(.25f, away, 0);
+        Assert.True(Part<KeyLock>(street, "shop-door").Locked);
+        Assert.Empty(street.Warned);
+    });
+
+    /// <summary>The neighbour takes an apple out of their own chest now and then, by the same check as everybody.</summary>
+    [Fact]
+    public void The_neighbour_takes_an_apple_on_their_round() => Play(stage =>
+    {
+        Crossroads.Street.Street street = ((StreetScene)stage.Scene).Street;
+        Vector3 away = new(8, 0, 9);
+        for (int i = 0; i < 60 * 4 && !street.Carries(street.Of("neighbour")).Contains("apple"); i++) street.Step(.25f, away, 0);
+        Assert.Equal(("1 apple, 5 coin", "apple 5, bread 2, coin 8"), (street.Carries(street.Of("neighbour")), InIt(street, "chest")));
+        Assert.Contains("The neighbour takes 1 apple from the chest.", Told(street));
+    });
+
+    /// <summary>In a game where the world waits while they look into something, that is one line, and they can still take what they see.</summary>
+    [Fact]
+    public void Whether_the_world_waits_meanwhile_is_one_line() => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        stage.Play.Holds(Hands.Looking, () => stage.Hands!.IsLooking);
+        Assert.Null(Do(street, "chest", "open"));
+        Stand(stage, "chest");
+        for (int i = 0; i < 2; i++) Assert.Null(stage.Ask(new("search", "chest")));
+        Assert.False(stage.Step(default, Step));
+        Assert.Null(stage.Ask(new("take", "coin")));
+        Assert.Equal("8 coin", street.Carries(street.Player));
+        Assert.False(stage.Step(default, Step));
+        stage.Hands!.Search!.Close();
+        Assert.True(stage.Step(default, Step));
+    });
+
+    private static string Lines(IReadOnlyList<SearchLine> lines) => string.Join(", ", lines.Select(line => $"{line.Name} {line.Lot.Count}"));
+    private static string InIt(Crossroads.Street.Street street, string thing) => street.Contents.TryGet(thing, out HoldsThings? its) ? string.Join(", ", its.Lots.Select(lot => $"{lot.Item.Value} {lot.Count}")) : "nothing there";
+    private static Lot LotIn(Crossroads.Street.Street street, string thing, string item) => street.Contents.TryGet(thing, out HoldsThings? its) ? its.Lots.First(lot => lot.Item.Value == item) : throw new InvalidOperationException($"There is no {thing}.");
+    private static IEnumerable<string> Pack(Crossroads.Street.Street street) => street.Roster.TryGet(street.Player, out Actor? you) ? Contents.PackOf(you)!.Lots.Select(lot => street.Goods.Say(lot)).Order(StringComparer.Ordinal) : [];
+
+    private static List<string> Told(Crossroads.Street.Street street)
+    {
+        List<Happening> all = [];
+        street.HappenedSince(0, all);
+        return [.. all.Select(StreetWords.Say)];
+    }
+}

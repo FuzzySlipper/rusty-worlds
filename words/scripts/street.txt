@@ -1,5 +1,6 @@
 # The street, and everything that can be done in it: a gate that only a lever moves, a bag that a fox wants too, something
-# hidden at the inn, a chest with a warning on it, a well that takes its time, and doors with locks and a bar.
+# hidden at the inn, a chest with a warning on it, a well that takes its time, doors with locks and a bar, and somebody dead
+# outside the wall. What is in things is looked into, taken by the piece, put back, put down and eaten.
 start street
 expect gate shut
 expect bag
@@ -8,6 +9,7 @@ expect not fox
 go bag
 take bag
 expect bread true
+expect told You take the bag (1 bread)
 expect not bag
 go board
 use board
@@ -39,15 +41,37 @@ expect told a hatch in the wall
 go hatch
 use hatch
 expect hatch open
+search hatch
+expect came coin
+take all
 reload
 expect hatch open
 expect not bag
+search hatch
+expect came hatch: nothing
 expect inn-door open
 go well
 expect gate open
 draw well
 expect told You draw water at the well
 go barrel
+open barrel
+wait 1
+search barrel
+expect came apple 10, apple-2 10
+take apple 3
+expect told You take 3 apple from the barrel
+pack
+expect came apple 3
+eat apple 1
+expect told You eat 1 apple
+put apple 1
+expect told You put 1 apple into the barrel
+# It goes back to the others, since it was the shop's all along.
+search barrel
+expect came apple 8
+shut barrel
+wait 1
 deal barrel
 expect came kick, which somebody would mind
 kick barrel
@@ -84,6 +108,23 @@ go postern
 open postern
 wait 1
 expect postern open
+# Somebody lies dead out there. He is searched where he lies, and the coins beside him come by themselves.
+go traveller
+expect told You take the coins (3 coin)
+search traveller
+expect came coin 14, ring
+take coin 4
+expect told You take 4 coin from the traveller
+drop coin 2
+expect told You put down 2 coin
+wait .5
+expect bag
 reload
 expect postern open
 expect has-key true
+expect bag
+search traveller
+expect came coin 10, ring
+take bag
+expect told You take the bag-1 (2 coin)
+expect not bag

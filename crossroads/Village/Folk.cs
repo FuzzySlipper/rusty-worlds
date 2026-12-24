@@ -19,6 +19,9 @@ internal sealed class Folk(Village village, ActorId who, bool person) : IOffersU
 
     public IReadOnlyList<Verb> Verbs => person ? OfPeople : OfAnyBody;
 
+    /// <summary>The dead can be searched, and what else there is it leaves out for them itself.</summary>
+    public bool ForTheDead => true;
+
     public void Offer(in Asking asking, List<Use> uses)
     {
         if (asking.Who != village.Player) return;

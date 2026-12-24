@@ -16,7 +16,7 @@ namespace Crossroads.Street;
 internal sealed class StreetScene : IScene
 {
     private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
-    private static readonly Color Skin = new(.80f, .62f, .48f, 1), Fur = new(.70f, .36f, .14f, 1), Keeper = new(.60f, .28f, .50f, 1), Neighbour = new(.50f, .52f, .34f, 1);
+    private static readonly Color Skin = new(.80f, .62f, .48f, 1), Fur = new(.70f, .36f, .14f, 1), Keeper = new(.60f, .28f, .50f, 1), Neighbour = new(.50f, .52f, .34f, 1), Traveller = new(.30f, .34f, .46f, 1);
 
     private readonly BoxWorld world;
     private readonly RosterThings everyone;
@@ -41,7 +41,10 @@ internal sealed class StreetScene : IScene
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }
     public (Uses, ActorId)? Usable => (Street.Uses, Street.Player);
-    public string Notice => $"{StreetWords.Time(Street.Hours.Hour)}. {(Street.HasBread(Street.Player) ? "You carry a loaf of bread. " : "")}{Street.ForThePlayer}{Street.Waiting}\nE uses what you point at. Hold it to see everything you can do.";
+    public Contents? Contents => Street.Contents;
+    public void Opens(Search search) => Street.Search = search;
+    public string Say(in Lot lot) => Street.Goods.Say(lot);
+    public string Notice => $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}. {Street.ForThePlayer}{Street.Waiting}\nE uses what you point at. Hold it to see everything you can do. I shows what you carry.";
 
     /// <summary>What the player's body meets beside the walls: every door that is shut.</summary>
     public ReadOnlyMemory<CharacterObstacle> Obstacles
@@ -74,9 +77,8 @@ internal sealed class StreetScene : IScene
 
     public void Here(List<Fact> facts)
     {
-        bool bread = Street.HasBread(Street.Player);
-        facts.Add(new Fact("bread", bread, bread ? "you carry a loaf of bread" : "you carry nothing"));
-        if (Street.Roster.TryGet(Street.Player, out Actor? you) && you.Has<HouseKey>()) facts.Add(new Fact("has-key", true, "you have the key to the house"));
+        facts.Add(new Fact("bread", Street.HasBread(Street.Player), $"you carry {Street.Carries(Street.Player)}"));
+        if (Street.Roster.TryGet(Street.Player, out Actor? you) && Provisions.Has(you, StreetGoods.HouseKey)) facts.Add(new Fact("has-key", true, "you have the key to the house"));
         facts.Add(new Fact("hour", (int)Street.Hours.Hour, $"it is {StreetWords.Time(Street.Hours.Hour)}"));
     }
 
@@ -100,6 +102,9 @@ internal sealed class StreetScene : IScene
         Draw(StreetMap.Lever, Street.Things.TryGet("lever", out Actor? lever) && lever.Get<Switch>().On ? new(0, -.35f, 0) : default);
         if (Street.Things.TryGet("key", out Usable _)) Draw(StreetMap.Key);
         if (Street.Things.TryGet("bag", out Usable bag)) Draw(StreetMap.Bag with { Centre = bag.Placed.At });
+        foreach (string lying in Street.Things.Lying) if (Street.Things.TryGet(lying, out Usable one)) Draw(StreetMap.Bag with { Centre = one.Placed.At });
+        if (Street.Things.TryGet("coins", out Usable coins)) Draw(StreetMap.Coins with { Centre = coins.Placed.At });
+        if (Street.Contents.TryGet("shelf", out HoldsThings? shelf) && shelf.Lots.Count > 0) Draw(StreetMap.Shelf);
         Lid("chest", StreetMap.Chest);
         Lid("barrel", StreetMap.Barrel);
         if (Street.Things.TryGet("hatch", out Usable hatch)) Draw(StreetMap.Hatch with { Color = !hatch.Actor.Get<Openable>().Shut ? StreetMap.Dark : StreetMap.Timber });
@@ -107,6 +112,11 @@ internal sealed class StreetScene : IScene
         {
             if (who == Street.Player) continue;
             Standing one = Street.Roster.StandingOf(who);
+            if (one.Fate != Fate.Alive)
+            {
+                world.Draw(id++, new Box(one.Feet + Vector3.UnitY * .15f, new(Street.Lying.Radius * 2, .3f, 1.6f), Traveller), one.Yaw);
+                continue;
+            }
             (float wide, float tall) = (one.Body.Radius * 1.5f, one.Body.Height);
             world.Draw(id++, new Box(one.Middle, new(wide, tall, wide), Street.NameOf(who) switch { "fox" => Fur, "keeper" => Keeper, _ => Neighbour }), one.Yaw);
             // A face, so that it can be seen which way they look.

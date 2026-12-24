@@ -97,7 +97,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
 
     public void RegisterDebugCommands(IDebugCommandModuleRegistrar registrar)
     {
-        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "crouch", "reset", "take", "stow", "strike", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news", "use", "uses", "next-use"], LookBy));
+        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "crouch", "reset", "take", "stow", "strike", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news", "use", "uses", "next-use", "pack", "fewer", "more", "another-use", "other-side", "close"], LookBy));
         registrar.Register(new SceneDebugModule(() => stage, Observe));
         registrar.Register(new TimeDebugModule(() => stage, Observe));
         registrar.Register(new ConsoleDebugModule(console));
@@ -141,7 +141,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private void Publish(double worldSeconds)
     {
         // Where they point is worked out last, so that the key does what the words on the screen say.
-        stage.Hands?.Pointing.Look(stage.Player.Gaze);
+        stage.Look();
         stage.Player.Publish(worldSeconds);
         stage.Scene.Publish();
         values.Clear();
@@ -194,6 +194,12 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         "use" => new(id, "KeyE", 100, false),
         "uses" => new(id, "KeyE", 600, false),
         "next-use" => new(id, "ArrowDown", 100, false),
+        "pack" => new(id, "KeyI", 100, false),
+        "fewer" => new(id, "ArrowLeft", 100, false),
+        "more" => new(id, "ArrowRight", 100, false),
+        "another-use" => new(id, "KeyF", 100, false),
+        "other-side" => new(id, "KeyX", 100, false),
+        "close" => new(id, "KeyQ", 100, false),
         _ => new(id, "", 0, false, false, "Unknown action"),
     };
 

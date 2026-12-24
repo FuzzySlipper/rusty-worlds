@@ -12,24 +12,48 @@ namespace Crossroads.Scenes;
 /// What the player uses things with, in a scene that has any: where they point, the one key, and the list it shows. While
 /// the list is open, the arrow keys go through it, E or a click does the line, a right click goes to the next one and Q closes
 /// it. On a controller the use button (Button2) does it, the cross goes through it and Button1 closes it.
+/// <para>With a chest open it is the same: E or a click does what is chosen, Up, Down or a right click goes to another line, Q
+/// closes it. Left and Right are for fewer and more, F or the middle button has the key do something else, such as take
+/// everything, and X goes over to their own pack. On a controller those are the cross, Button3 and Button5. I or Button8 opens
+/// their pack anywhere.</para>
 /// </summary>
 internal sealed class Hands
 {
     private readonly Uses uses;
     private readonly ActorId who;
     private readonly Sight sight;
+    private readonly IScene scene;
 
-    internal Hands(Uses uses, ActorId who, Actions actions, Sight sight, PlayTime play, Func<Asked, Refusal?> ask)
+    internal Hands(Uses uses, ActorId who, IScene scene, Actions actions, Sight sight, PlayTime play, Func<Asked, Refusal?> ask)
     {
-        (this.uses, this.who, this.sight) = (uses, who, sight);
+        (this.uses, this.who, this.sight, this.scene) = (uses, who, sight, scene);
+        if (scene.Contents is Contents contents) scene.Opens(Search = new Search(uses, contents, who, ask));
         Pointing = new Pointing(uses, who);
-        Key = new UseKey(uses, Pointing, who, ask);
-        Words = new UseActions(actions, sight, uses, Key, who) { Held = () => play.HeldBy is string by ? $"The world is held by {by}." : null };
+        Key = new UseKey(uses, Pointing, who, ask) { Search = Search };
+        Words = new UseActions(actions, sight, uses, Key, who, Search) { Held = () => play.HeldBy is string by && by != Looking ? $"The world is held by {by}." : null };
     }
+
+    /// <summary>
+    /// What the world is held by in a game where it waits while they look into something: <c>play.Holds(Hands.Looking, () => hands.IsLooking)</c>
+    /// is all it takes. It doesn't keep them from taking what they see.
+    /// </summary>
+    internal const string Looking = "what you look into";
+    internal bool IsLooking => Search is { IsOpen: true } && !uses.Busy(who);
+
+    /// <summary>What they have open, or null in a scene where nothing holds anything.</summary>
+    internal Search? Search { get; }
 
     internal Pointing Pointing { get; }
     internal UseKey Key { get; }
     internal UseActions Words { get; }
+
+    /// <summary>Closes what is open. False when nothing was.</summary>
+    internal bool CloseIfOpen()
+    {
+        bool open = Search is { IsOpen: true };
+        Search?.Close();
+        return open;
+    }
 
     /// <summary>What the player calls whatever they point at when they look this way, or null when they point at nothing they know.</summary>
     internal string? At(in Gaze gaze)
@@ -49,8 +73,43 @@ internal sealed class Hands
             if (player.Pressed(KeyboardControl.ArrowDown) || player.Pressed(ControllerButton.Button13) || player.Pressed(PointerButton.Secondary)) Key.Move(1);
             if (player.Pressed(KeyboardControl.KeyQ) || player.Pressed(ControllerButton.Button1)) Key.Close();
         }
+        else if (Search is { IsOpen: true } search)
+        {
+            open = true;
+            if (player.Pressed(KeyboardControl.ArrowUp) || player.Pressed(ControllerButton.Button12)) search.Move(-1);
+            if (player.Pressed(KeyboardControl.ArrowDown) || player.Pressed(ControllerButton.Button13) || player.Pressed(PointerButton.Secondary)) search.Move(1);
+            if (player.Pressed(KeyboardControl.ArrowLeft) || player.Pressed(ControllerButton.Button14)) search.More(-1);
+            if (player.Pressed(KeyboardControl.ArrowRight) || player.Pressed(ControllerButton.Button15)) search.More(1);
+            if (player.Pressed(KeyboardControl.KeyF) || player.Pressed(ControllerButton.Button3) || player.Pressed(PointerButton.Middle)) search.Another();
+            if (player.Pressed(KeyboardControl.KeyX) || player.Pressed(ControllerButton.Button5)) search.Turn();
+            if (player.Pressed(KeyboardControl.KeyQ) || player.Pressed(ControllerButton.Button1)) search.Close();
+        }
         refused = Key.Update(held || open && player.Pressed(PointerButton.Primary), seconds);
         return open;
+    }
+
+    /// <summary>What they have open, line by line, and what the key would do with the chosen one.</summary>
+    private string Lists(Search search)
+    {
+        StringBuilder all = new();
+        if (search.Showing is string thing) Side($"In the {thing}:", search.Inside, chosen: !search.OnOwn);
+        Side("You carry:", search.Own, chosen: search.OnOwn);
+        if (search.Offered.Count > 0)
+        {
+            Use use = search.Offered[search.Doing];
+            all.Append("E or click: ").Append(use.Words);
+            if (search.Many > 1 && use.Words != search.Offered[^1].Words) all.Append(' ').Append(search.Many);
+            if (use.WhyNot is string why) all.Append(": ").Append(why);
+            all.Append('\n');
+            if (search.Offered.Count > 1) all.Append("F: ").Append(search.Offered[(search.Doing + 1) % search.Offered.Count].Words).Append(" instead. ");
+        }
+        return all.Append("Arrows: another, fewer, more. ").Append(search.Showing is null ? "" : search.OnOwn ? $"X: the {search.Showing}. " : "X: your pack. ").Append("Q: close.").ToString();
+
+        void Side(string title, IReadOnlyList<SearchLine> lines, bool chosen)
+        {
+            all.Append(title).Append(lines.Count == 0 ? " nothing\n" : "\n");
+            for (int i = 0; i < lines.Count; i++) all.Append(chosen && i == search.Chosen ? "> " : "   ").Append(scene.Say(lines[i].Lot)).Append('\n');
+        }
     }
 
     /// <summary>What is shown under the mark: the list, or what the key would do now and why it can't.</summary>
@@ -71,6 +130,7 @@ internal sealed class Hands
                 }
                 return all.Append("E or click: do it. Arrows or right click: another. Q: close.").ToString();
             }
+            if (Search is { IsOpen: true } search) return Lists(search);
             if (uses.TryGetUnderway(who, out Underway at)) return $"{at.Named.Words}: {at.Into:0.0} of {at.Takes:0.#} s";
             if (Pointing.At is not Usable pointed || Pointing.Offered.Count == 0) return "";
             Use first = Pointing.Offered[0];
