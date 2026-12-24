@@ -35,6 +35,6 @@
     "plan": "planned",
     "reason": "Both games have solved the same problem, and it is the kind that goes wrong quietly. Dagger's version takes a list of named actions and knows nothing about Daggerfall. Which actions exist, and which key starts on which, stay with the game.",
     "startFrom": "dagger",
-    "notes": "The best moment for Wandering is with its use key, task 11308, which moves several keys anyway."
+    "notes": "The best moment for Wandering is with its use key, task 11308, which moves several keys anyway. The names come from the same list of actions that playing by typing uses (12453)."
   }
 }

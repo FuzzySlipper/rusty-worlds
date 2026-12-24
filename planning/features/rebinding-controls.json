@@ -31,6 +31,6 @@
     "plan": "planned",
     "reason": "Players expect it, some can't play without it, and no part of it depends on which game it is. Wandering will need it and would otherwise start again. The rules are the hard part: clashes, swaps, reserved keys, a separate set for the controller, and old choices when an action is added.",
     "startFrom": "dagger",
-    "notes": "Each game would keep its own actions, groups and starting keys, and would store the choices itself. The page could be built from the shared controls. Close the controller gaps before or during the move."
+    "notes": "Each game would keep its own actions, groups and starting keys, and would store the choices itself. The page could be built from the shared controls. Close the controller gaps before or during the move. The keys would be bound to the list of actions that Worlds has since playing by typing (12453): Crossroads' keys already ask for them by name."
   }
 }
