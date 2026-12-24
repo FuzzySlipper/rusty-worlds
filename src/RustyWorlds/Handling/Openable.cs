@@ -37,7 +37,16 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
     public Shape? WhenOpen { get; init; }
 
     /// <summary>Whether it stands open when its place begins.</summary>
-    public bool Begins { get; init; }
+    public bool Begins
+    {
+        get;
+        init
+        {
+            field = value;
+            // It is so from the first, since the way it closes may ask before this hears where it stands.
+            (State, Far) = value ? (Opened.Open, 1) : (Opened.Shut, 0);
+        }
+    }
 
     /// <summary>Why no hand moves it, such as "Only the lever inside the wall moves it." Null for what a hand does move.</summary>
     public string? NoHand { get; init; }
@@ -68,7 +77,8 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
                 // Half shut, a lock doesn't hold it yet, but it takes no hand any more than before.
                 uses.Add((NoHand ?? asking.WhyShut()) is string held ? open with { WhyNot = held } : open);
                 break;
-            case Opened.Open or Opened.Opening when shut is Use use:
+            // On its way open for good, nothing shuts it any more.
+            case Opened.Open or Opened.Opening when shut is Use use && !lasts:
                 uses.Add((NoHand ?? (way is not null && doorways.In(way) == InTheWay.Something ? Blocked : null)) is string why ? use with { WhyNot = why } : use);
                 break;
         }
@@ -145,11 +155,7 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
     void IStands.Stood(in Usable thing)
     {
         id = thing.Id;
-        if (shape is null)
-        {
-            shape = thing.Placed.Shape;
-            if (!restored && Begins) (State, Far) = (Opened.Open, 1);
-        }
+        shape ??= thing.Placed.Shape;
         if (State is Opened.Opening or Opened.Shutting) doorways.Move(this);
         Look();
     }
@@ -168,8 +174,6 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
         }
     }
 
-    private bool restored;
-
     public string? Read() => (State, Begins) switch
     {
         (Opened.Shut, false) or (Opened.Open, true) => null,
@@ -180,7 +184,6 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
     public void Restore(string kept)
     {
         ArgumentNullException.ThrowIfNull(kept);
-        restored = true;
         string[] words = kept.Split(' ');
         lasts = kept.Contains("for good", StringComparison.Ordinal);
         (State, Far) = words[0] switch
