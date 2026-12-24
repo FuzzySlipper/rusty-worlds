@@ -30,8 +30,11 @@
   "worlds": {
     "plan": "candidate",
     "design": "docs/places.md",
+    "tasks": [
+      12506
+    ],
     "reason": "It is one of the four pieces proposed to be designed afresh, because Dagger starts from one active site and Wandering adds separate spaces to an open world. The design is written and both leads have looked for holes in it. How land, towns and caves are made, and what each is like, would stay with each game.",
     "startFrom": "neither",
-    "notes": "Patch has settled two questions in the design. He has not said yes to building it."
+    "notes": "Patch has settled two questions in the design and approved a trial in Crossroads."
   }
 }

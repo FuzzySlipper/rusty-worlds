@@ -1,6 +1,6 @@
 # Places
 
-A proposal from the Worlds lead, 2026-12-24. Both game leads have looked for holes in it, and what they found is worked in. Nothing here is built, and neither game changes until Patch agrees. What he has decided so far is at [the end](#what-patch-has-decided).
+A proposal from the Worlds lead, 2026-12-24. Both game leads have looked for holes in it, and what they found is worked in. Patch has approved a trial in Crossroads, and neither game changes until he agrees. What he has decided so far is at [the end](#what-patch-has-decided).
 
 **The idea:** everywhere you can be is a place: the open land, a town, a house, a cave, a ship. A place has a name, lies inside another place, says what it is like, and remembers what has changed in it. There is one way to get from one to another.
 

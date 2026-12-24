@@ -29,6 +29,9 @@
   "compare": "Dagger holds play in the middle of a walk as well as on arrival, and counts everyone outdoors. Wandering's wait is mostly about arriving. A shared version should list the bodies that need ground and leave the distances to the game.",
   "worlds": {
     "plan": "planned",
+    "tasks": [
+      12506
+    ],
     "reason": "Both games met this problem and each wrote its own waiting rules. The rule is the same: know who must have ground, ask whether it is there, hold play if it is not, and say so if it takes too long. That is behaviour, not drawing, and it needs only a yes or no from the Engine for each place. A shared version would also cover other people and animals, which are the easy ones to forget.",
     "startFrom": "dagger"
   }
