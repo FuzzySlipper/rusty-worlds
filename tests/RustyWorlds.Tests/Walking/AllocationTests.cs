@@ -79,6 +79,58 @@ public sealed class AllocationTests
         Assert.True(worlds < None, $"Worlds allocated {worlds:0.0} bytes a walker a step, beside the Engine's {engines / (count * Compared)}.");
     });
 
+    [Theory]
+    [InlineData("flooded")]
+    [InlineData("off the grid")]
+    [InlineData("shut in")]
+    public void A_walker_in_trouble_allocates_only_the_engines_own_answers(string trouble) =>
+        Bed.Run([new(new(-20, 0, -.2f), new(20, 3, .2f))], bed =>
+        {
+            Patch flood = new(new(-2, 0, .2f), new(2, 1, 4)) { Closed = trouble == "flooded" };
+            WalkGrid grid = bed.Grid(1, new(-8, -2, -8), new(8, 4, 8), .5, flood);
+            Asked asked = Asked.Of(bed.Engine.Spatial);
+            ulong[] grids = [1];
+            Walker walker = new(1, new(0, 0, trouble == "off the grid" ? .3f : 2), 0, Bed.Person);
+            Vector3 goal = new(0, 0, trouble == "shut in" ? -5 : 5);
+            Wayfinder Of(ISpatialService spatial)
+            {
+                WalkGround ground = new(spatial, bed.Session);
+                return new(ground, new WalkRules
+                {
+                    WayOut = new NearestOut(ground, [grid], new(8, 1.5f)),
+                    // One set down there before now walks to its stand-in, and looks for it each step.
+                    Footing = new Footing(ground, [grid], new(4, 1.5f), within: 0, againAfter: 0, static (_, _, _) => true),
+                    Backoff = new(100_000, 100_000),
+                });
+            }
+            Wayfinder recorded = Of(asked.Service), direct = Of(bed.Engine.Spatial);
+            ulong step = 0;
+            WalkStep Step(Wayfinder ways) => ways.Step(walker, new WalkRequest(goal, Stride, Seconds, grids, 8192, step) { NoRoute = NoRoute.Wait });
+            WalkKind kind = trouble switch { "flooded" => WalkKind.WayOut, "off the grid" => WalkKind.Straight, _ => WalkKind.Stay };
+            for (int i = 0; i < 200; i++)
+            {
+                step++;
+                Assert.Equal((kind, kind), (Step(recorded).Kind, Step(direct).Kind));
+            }
+
+            const int steps = 200;
+            long all = 0, engines = 0;
+            for (int i = 0; i < steps; i++)
+            {
+                step++;
+                asked.Clear();
+                Step(recorded);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                Step(direct);
+                long after = GC.GetAllocatedBytesForCurrentThread();
+                for (int each = 0; each < asked.Steps.Count; each++) bed.Engine.Spatial.EvaluateNavigationStep(asked.Steps[each]);
+                for (int each = 0; each < asked.Rays.Count; each++) bed.Engine.Spatial.CastRay(asked.Rays[each]);
+                for (int each = 0; each < asked.Grids.Count; each++) bed.Engine.Spatial.ReadNavigationGrids(asked.Grids[each]);
+                (all, engines) = (all + after - before, engines + GC.GetAllocatedBytesForCurrentThread() - after);
+            }
+            Assert.True((all - engines) / (double)steps < None, $"Worlds allocated {(all - engines) / steps} bytes a step, beside the Engine's {engines / steps}.");
+        });
+
     private sealed class Pack
     {
         private readonly Pursuit pursuit;

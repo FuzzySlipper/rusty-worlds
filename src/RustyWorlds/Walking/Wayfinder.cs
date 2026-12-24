@@ -64,7 +64,7 @@ public enum WalkKind
     /// game moves it as a body that collides, or not at all.
     /// </summary>
     Straight,
-    /// <summary>It is set down at the point at once: a stand-in for a bad place close by.</summary>
+    /// <summary>It is set down at the point at once: a stand-in for a bad place close by, with no wall or shut door between them.</summary>
     SetDown,
     /// <summary>It stands in a cell that has closed around it. The point is on the way out the game's rule gave, with no wall or shut door before it.</summary>
     WayOut,
@@ -123,14 +123,17 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// <summary>How close to the nearest point it can reach a walker with no route counts as there, in metres.</summary>
     private const float NearestSlack = .05f;
 
+    /// <summary>How far a walker waiting where it stood may be shoved before it asks again, in metres.</summary>
+    private const float Shoved = .25f;
+
     /// <summary>How far above and below a flyer's feet its floor is looked for, in metres.</summary>
     private const float FloorAbove = .25f, FloorBelow = 16f;
 
     private readonly Dictionary<ulong, Wait> waits = [];
     private readonly GridCrossings crossings = new(ground);
 
-    /// <summary>A walker with no route: what for, until when it doesn't ask again, and where it can get nearest.</summary>
-    private readonly record struct Wait(Vector3 Goal, ulong Ground, ulong Until, ulong Steps, Vector3 Nearest, ulong Grid, NavigationPathOutcome Outcome);
+    /// <summary>A walker with no route: from where, what for, over what ground, until when it doesn't ask again, and where it can get nearest.</summary>
+    private readonly record struct Wait(Vector3 From, Vector3 Goal, ulong Ground, ulong Until, ulong Steps, Vector3 Nearest, ulong Grid, NavigationPathOutcome Outcome);
 
     public WalkGround Ground => ground;
     public WalkRules Rules => rules;
@@ -165,12 +168,12 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             if (ground.FloorUnder(walker.Feet, FloorAbove, FloorBelow + height) is not float under) return Straight(walker, request, NavigationPathOutcome.StartNotWalkable);
             floor.Y = under;
         }
-        if (rules.Backoff is not null && waits.TryGetValue(walker.Id, out Wait wait))
-        {
-            // A door that has moved, or a goal that has, is worth asking about at once.
-            if (request.Step < wait.Until && wait.Ground == ground.Revision && Vector3.DistanceSquared(wait.Goal, request.Goal) <= 1f)
-                return Near(walker, request, floor, wait.Nearest, wait.Grid, wait.Outcome);
-        }
+        // A door or a cell that has changed, or a goal that has moved, is worth asking about at once. So is another place
+        // to stand: it may be a cell that is closed.
+        if (rules.Backoff is not null && waits.TryGetValue(walker.Id, out Wait wait) && request.Step < wait.Until
+            && Vector3.DistanceSquared(wait.Goal, request.Goal) <= 1f && wait.Ground == ground.Published(request.Grids, request.Step)
+            && (request.NoRoute == NoRoute.GoNear || Vector3.DistanceSquared(wait.From, floor) <= Shoved * Shoved)
+            && Near(walker, request, floor, wait.Nearest, wait.Grid, wait.Outcome) is WalkStep near) return near;
 
         if (request.Route?.Next(floor, request.Goal) is Vector3 point)
             return Onward(walker, request, floor, Bodies.Within(floor, point, request.Stride), request.Goal, request.Route.Grid.Id, NavigationPathOutcome.Reached);
@@ -205,7 +208,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             (route, carrier) = (first, start);
             // No one grid holds both ends: the one that took the start carries the walker to where it overlaps one that
             // holds the goal, from where that one takes it on.
-            if (request.Grids.Count > 1 && crossings.Find(walker.Id, floor, goal, start, request.Grids, request.MostVisited) is Vector3 crossing)
+            if (request.Grids.Count > 1 && crossings.Find(walker.Id, floor, goal, start, request.Grids, request.MostVisited, request.Step) is Vector3 crossing)
                 (route, goal, end) = (ground.Ask(start, floor, crossing, request.Stride, request.MostVisited), crossing, RouteEnd.Crossing);
             else if (rules.Footing?.StandIn(new(start, walker, goal, goal, FootingFor.Goal)) is Vector3 beside)
                 (route, goal, end) = (ground.Ask(start, floor, beside, request.Stride, request.MostVisited), beside, RouteEnd.Beside);
@@ -214,7 +217,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         {
             case NavigationPathOutcome.Reached:
                 waits.Remove(walker.Id);
-                if (request.Route is WalkRoute whole && whole.Grid.Id == carrier) whole.Take(route.Path.Span, goal, request.Goal, end);
+                if (request.Route is WalkRoute whole && whole.Grid.Id == carrier) whole.Take(route.Path.Span, floor, goal, request.Goal, end);
                 return Onward(walker, request, floor, route.NextWaypoint, goal, carrier, route.Outcome);
             case NavigationPathOutcome.StartBlocked or NavigationPathOutcome.StartNotTraversable:
                 // Not a failed route: nothing is counted against it, and it walks on by itself once it is out.
@@ -228,9 +231,9 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
                 if (rules.Backoff is not null)
                 {
                     ulong steps = rules.Backoff.After(waits.TryGetValue(walker.Id, out Wait last) ? last.Steps : 0);
-                    waits[walker.Id] = new(request.Goal, ground.Revision, request.Step + steps, steps, nearest, carrier, route.Outcome);
+                    waits[walker.Id] = new(floor, request.Goal, ground.Published(request.Grids, request.Step), request.Step + steps, steps, nearest, carrier, route.Outcome);
                 }
-                return Near(walker, request, floor, nearest, carrier, route.Outcome);
+                return Near(walker, request, floor, nearest, carrier, route.Outcome) ?? Waiting(walker, request, floor, carrier, route.Outcome);
         }
     }
 
@@ -280,8 +283,11 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         return Placed(still && request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, apart.Floor, apart.Yaw, route, grid);
     }
 
-    /// <summary>The step of a walker nothing joins to its goal: as near as the grid takes it, or none.</summary>
-    private WalkStep Near(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 nearest, ulong grid, NavigationPathOutcome why)
+    /// <summary>
+    /// The step of a walker nothing joins to its goal: as near as the grid takes it, or none. Nothing is returned when the
+    /// cell it stands in is itself the trouble.
+    /// </summary>
+    private WalkStep? Near(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 nearest, ulong grid, NavigationPathOutcome why)
     {
         if (request.NoRoute == NoRoute.GoNear && Vector3.DistanceSquared(nearest, floor) > NearestSlack * NearestSlack)
         {
@@ -290,9 +296,10 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             NavigationStepResult nearer = ground.Ask(grid, floor, nearest, request.Stride, request.MostVisited);
             if (nearer.Outcome == NavigationPathOutcome.Reached)
             {
-                if (request.Route is WalkRoute whole && whole.Grid.Id == grid) whole.Take(nearer.Path.Span, nearest, nearest, RouteEnd.Nearest);
+                if (request.Route is WalkRoute whole && whole.Grid.Id == grid) whole.Take(nearer.Path.Span, floor, nearest, nearest, RouteEnd.Nearest);
                 return Onward(walker, request, floor, nearer.NextWaypoint, nearest, grid, why);
             }
+            if (nearer.Outcome is NavigationPathOutcome.StartBlocked or NavigationPathOutcome.StartNotTraversable or NavigationPathOutcome.StartNotWalkable) return null;
         }
         return Waiting(walker, request, floor, grid, why);
     }
@@ -307,12 +314,16 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         for (int i = 0; i < request.Grids.Count; i++)
         {
             if (rules.Footing.StandIn(new(request.Grids[i], walker, floor, request.Goal, FootingFor.Start)) is not Vector3 footing) continue;
-            return rules.Footing.SetDown(walker, floor, footing, request.Step)
-                ? new(WalkKind.SetDown, footing + Vector3.UnitY * (request.Height ?? 0f), walker.Yaw, why, request.Grids[i])
+            return !ground.Walled(walker.Body, floor, footing) && rules.Footing.SetDown(walker, floor, footing, request.Step)
+                ? new(WalkKind.SetDown, footing + Vector3.UnitY * Room(footing, request.Height ?? 0f, walker.Body), walker.Yaw, why, request.Grids[i])
                 : Toward(WalkKind.Straight, walker, request, floor, footing, why, request.Grids[i]);
         }
         return Straight(walker, request, why);
     }
+
+    /// <summary>How high over a floor a body may be, up to the height asked for, with its head under the ceiling.</summary>
+    private float Room(Vector3 floor, float height, BodySize body) =>
+        height > 0f ? Math.Clamp(ground.Headroom(floor, height + body.Height) - body.Height, 0f, height) : 0f;
 
     private static WalkStep Straight(in Walker walker, in WalkRequest request, NavigationPathOutcome why)
     {

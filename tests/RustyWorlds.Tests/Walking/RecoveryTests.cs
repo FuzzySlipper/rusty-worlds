@@ -16,7 +16,7 @@ public sealed class RecoveryTests
         Bed.Run([new(new(-20, 0, -.2f), new(20, 3, .2f))], bed =>
         {
             WalkGrid grid = bed.Grid(1, Min, Max);
-            Wayfinder ways = Ways(bed, new WalkRules { Footing = new Footing([grid], new(4, 1.5f), within: 2, againAfter: 600) });
+            Wayfinder ways = Ways(bed, new WalkRules { Footing = new Footing(new WalkGround(bed.Engine.Spatial, bed.Session), [grid], new(4, 1.5f), within: 2, againAfter: 600) });
             Figure figure = new(1, new(0, 0, .3f), Bed.Person);
             WalkStep first = ways.Step(figure.Walker, To(new(0, 0, 5), 1));
             Assert.Equal((WalkKind.SetDown, 1UL), (first.Kind, first.Grid));
@@ -36,14 +36,15 @@ public sealed class RecoveryTests
     public void The_game_may_refuse_a_place_and_the_next_nearest_is_offered() => Bed.Run([new(new(-20, 0, -.2f), new(20, 3, .2f))], bed =>
     {
         WalkGrid grid = bed.Grid(1, Min, Max);
-        // Only the wall's far side is joined to the street, though the near side is nearer.
-        Vector3 street = new(0, 0, -5);
-        Footing footing = new([grid], new(4, 1.5f), within: 2, againAfter: 600, (on, ask, place) => on.Joined(place, street, 4096) && on.Joined(street, place, 4096));
-        Walker walker = new(1, new(0, 0, .3f), 0, Bed.Person);
-        Vector3? found = footing.StandIn(new(1, walker, walker.Feet, street, FootingFor.Start));
-        Assert.True(found is { Z: < -.2f }, $"{found}");
-        Assert.Null(new Footing([grid], new(4, 1.5f), 2, 600, (_, _, _) => false).StandIn(new(1, walker, walker.Feet, street, FootingFor.Start)));
-        Assert.NotNull(new Footing([grid], new(4, 1.5f), 2, 600, (_, _, _) => false, orNearest: true).StandIn(new(1, walker, walker.Feet, street, FootingFor.Start)));
+        FootingAsk ask = new(1, new(1, new(0, 0, .3f), 0, Bed.Person), new(0, 0, .3f), new(0, 0, -5), FootingFor.Start);
+        Footing Rule(Func<Vector3, bool> takes, bool orNearest = false) =>
+            new(new WalkGround(bed.Engine.Spatial, bed.Session), [grid], new(4, 1.5f), within: 2, againAfter: 600, (_, _, place) => takes(place), orNearest);
+        // The nearer ground is taken, and the wall's far side is no one's stand-in.
+        Vector3? found = Rule(place => place.X > .5f).StandIn(ask);
+        Assert.True(found is { X: > .5f and < 1, Z: > .2f and < 1 }, $"{found}");
+        Assert.Null(Rule(place => place.Z < 0).StandIn(ask));
+        Assert.Null(Rule(_ => false).StandIn(ask));
+        Assert.True(Rule(_ => false, orNearest: true).StandIn(ask) is { Z: > .2f });
     });
 
     [Fact]
@@ -52,7 +53,7 @@ public sealed class RecoveryTests
         Bed.Run([new(new(-.3f, 0, -.3f), new(.3f, 1.2f, .3f))], bed =>
         {
             WalkGrid grid = bed.Grid(1, Min, Max);
-            Wayfinder ways = Ways(bed, new WalkRules { Footing = new Footing([grid], new(4, 1.5f), 2, 600) });
+            Wayfinder ways = Ways(bed, new WalkRules { Footing = new Footing(new WalkGround(bed.Engine.Spatial, bed.Session), [grid], new(4, 1.5f), 2, 600) });
             Figure figure = new(1, new(0, 0, 5), Bed.Person);
             for (ulong step = 1; step <= 120; step++) figure.Place(ways.Step(figure.Walker, To(new(0, 1.2f, 0), step)));
             Assert.InRange(Figures.Planar(figure.Feet), .4f, 1.3f);
@@ -167,6 +168,71 @@ public sealed class RecoveryTests
     }
 
     [Theory]
+    [InlineData(NoRoute.GoNear, false)]
+    [InlineData(NoRoute.Wait, false)]
+    [InlineData(NoRoute.GoNear, true)]
+    [InlineData(NoRoute.Wait, true)]
+    public void One_waiting_with_no_route_gets_out_at_once_when_it_is_flooded_or_pushed_into_a_flood(NoRoute choice, bool pushed) =>
+        Bed.Run([new(new(-20, 0, -.2f), new(20, 3, .2f))], bed =>
+        {
+            Patch flood = new(new(-3, 0, .2f), new(3, 1, 3)) { Closed = pushed };
+            WalkGrid grid = bed.Grid(1, Min, Max, .5, flood);
+            WalkGround ground = new(bed.Engine.Spatial, bed.Session);
+            Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(8, 1.5f)), Backoff = new(600, 600) });
+            Figure figure = new(1, new(0, 0, pushed ? 5 : 1), Bed.Person);
+            WalkRequest Behind(ulong step) => To(new(0, 0, -5), step) with { NoRoute = choice };
+            ulong step = 0;
+            // It has come as near as it can, and won't ask again for twenty seconds.
+            for (; step < 60; figure.Place(ways.Step(figure.Walker, Behind(++step)))) { }
+            Assert.Equal(WalkKind.Stay, ways.Step(figure.Walker, Behind(++step)).Kind);
+            if (pushed) figure.Feet = new(0, 0, 2);
+            flood.Closed = true;
+            grid.Update();
+            for (int wading = 0; wading < 60 && !ground.Admits(1, figure.Feet); wading++)
+            {
+                WalkStep next = ways.Step(figure.Walker, Behind(++step));
+                Assert.Equal((WalkKind.WayOut, NavigationPathOutcome.StartBlocked), (next.Kind, next.Route));
+                figure.Place(next);
+            }
+            Assert.True(ground.Admits(1, figure.Feet), $"It still stands in the flood at {figure.Feet}.");
+        });
+
+    [Fact]
+    public void A_flyer_is_set_down_no_higher_than_the_ceiling_leaves_room_for() =>
+        // A wall to stand too near, and a ceiling 2.4 m up.
+        Bed.Run([new(new(-20, 0, -.2f), new(20, 2.4f, .2f)), new(new(-20, 2.4f, -20), new(20, 3, 20))], bed =>
+        {
+            WalkGrid grid = bed.Grid(1, Min, new(8, 2.3f, 8));
+            Wayfinder ways = Ways(bed, new WalkRules { Footing = new Footing(new WalkGround(bed.Engine.Spatial, bed.Session), [grid], new(4, 1.5f), 2, 600) });
+            BodySize body = new(.3f, .8f);
+            WalkStep next = ways.Step(new(1, new(0, 1, .3f), 0, body), To(new(0, 0, 5), 1) with { Height = 2 });
+            Assert.Equal(WalkKind.SetDown, next.Kind);
+            Assert.InRange(next.Feet.Y + body.Height, 2.3f, 2.401f);
+        });
+
+    [Fact]
+    public void One_off_the_grid_is_never_set_down_past_a_wall() => Bed.Run([new(new(-20, 0, -.2f), new(20, 3, .2f))], bed =>
+    {
+        WalkGrid grid = bed.Grid(1, Min, Max);
+        // Only the wall's far side is joined to the street, though the near side is nearer.
+        Vector3 street = new(0, 0, -5);
+        bool near = false;
+        Footing footing = new(new WalkGround(bed.Engine.Spatial, bed.Session), [grid], new(4, 1.5f), within: 2, againAfter: 600, (on, _, place) => near || on.Joined(place, street, 4096));
+        // Nor when the game's own rule says to.
+        foreach (IFooting rule in new IFooting[] { footing, new Always(new(0, 0, -.75f)) })
+        {
+            Wayfinder ways = Ways(bed, new WalkRules { Footing = rule });
+            Figure figure = new(1, new(0, 0, .3f), Bed.Person);
+            Assert.Equal(WalkKind.Straight, ways.Step(figure.Walker, To(street, 1)).Kind);
+        }
+        // Nothing was set down, so nothing keeps it from the ground on its own side.
+        near = true;
+        WalkStep beside = Ways(bed, new WalkRules { Footing = footing }).Step(new(1, new(0, 0, .3f), 0, Bed.Person), To(street, 2));
+        Assert.Equal(WalkKind.SetDown, beside.Kind);
+        Assert.InRange(beside.Feet.Z, .4f, 1);
+    });
+
+    [Theory]
     [InlineData(NoRoute.GoNear)]
     [InlineData(NoRoute.Wait)]
     public void With_no_route_it_goes_near_or_waits_as_the_game_chose(NoRoute choice) =>
@@ -189,6 +255,14 @@ public sealed class RecoveryTests
                 Assert.True(Vector3.Dot(Facing.Forward(figure.Yaw), Vector3.Normalize(new Vector3(0, 0, -5) - figure.Feet)) > .99f);
             });
         });
+
+    /// <summary>A game's rule that sets everyone down at one place.</summary>
+    private sealed class Always(Vector3 place) : IFooting
+    {
+        public Vector3? StandIn(in FootingAsk ask) => place;
+        public bool SetDown(in Walker walker, Vector3 floor, Vector3 footing, ulong step) => true;
+        public void Forget(ulong walker) { }
+    }
 
     private static Wayfinder Ways(Bed bed, WalkRules rules) => new(new WalkGround(bed.Engine.Spatial, bed.Session), rules);
     private static WalkRequest To(Vector3 goal, ulong step) => new(goal, Bed.Speed * Seconds, Seconds, [1], 8192, step);

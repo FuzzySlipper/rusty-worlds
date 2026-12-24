@@ -11,6 +11,7 @@ public class Asked : DispatchProxy
     internal ISpatialService Service { get; private set; } = null!;
     internal List<NavigationStepRequest> Steps { get; } = [];
     internal List<SpatialRaycastRequest> Rays { get; } = [];
+    internal List<NavigationGridsRequest> Grids { get; } = [];
 
     internal static Asked Of(ISpatialService real)
     {
@@ -24,12 +25,14 @@ public class Asked : DispatchProxy
     {
         Steps.Clear();
         Rays.Clear();
+        Grids.Clear();
     }
 
     protected override object? Invoke(MethodInfo? method, object?[]? arguments)
     {
         if (arguments is [NavigationStepRequest step]) Steps.Add(step);
         if (arguments is [SpatialRaycastRequest ray]) Rays.Add(ray);
+        if (arguments is [NavigationGridsRequest grids]) Grids.Add(grids);
         return method!.Invoke(real, arguments);
     }
 }

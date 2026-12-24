@@ -28,9 +28,9 @@ internal sealed class GridCrossings(WalkGround ground)
 
     private readonly record struct Kept(Vector3 Goal, Vector3 Start, Vector3? Point, ulong Grid, ulong Other, ulong Published);
 
-    internal Vector3? Find(ulong walker, Vector3 start, Vector3 goal, ulong startGrid, IReadOnlyList<ulong> grids, uint visited)
+    internal Vector3? Find(ulong walker, Vector3 start, Vector3 goal, ulong startGrid, IReadOnlyList<ulong> grids, uint visited, ulong step)
     {
-        ulong published = ground.Published(grids);
+        ulong published = ground.Published(grids, step);
         if (kept.TryGetValue(walker, out Kept last) && last.Grid == startGrid && last.Published == published)
         {
             bool still = Vector3.Distance(last.Goal, goal) <= Drift;

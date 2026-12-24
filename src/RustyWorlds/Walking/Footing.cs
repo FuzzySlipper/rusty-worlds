@@ -26,7 +26,10 @@ public interface IFooting
     /// <summary>A point the walker can stand on near the one asked about, or none.</summary>
     Vector3? StandIn(in FootingAsk ask);
 
-    /// <summary>Whether the walker is set on its stand-in at once; otherwise it walks there.</summary>
+    /// <summary>
+    /// Whether the walker is set on its stand-in at once; otherwise it walks there. It is asked only when no wall or shut
+    /// door stands between the two.
+    /// </summary>
     bool SetDown(in Walker walker, Vector3 floor, Vector3 footing, ulong step);
 
     void Forget(ulong walker);
@@ -59,8 +62,7 @@ public sealed class NearestOut(WalkGround ground, IReadOnlyList<WalkGrid> grids,
         for (int i = 0; i < grids.Count; i++)
         {
             if (grids[i].Id != grid) continue;
-            BodySize body = walker.Body;
-            return grids[i].StandIn(floor, search, place => !ground.Walled(body, floor, place)) ?? floor;
+            return grids[i].StandIn(floor, search, (ground, walker.Body, floor), static (from, place) => !from.ground.Walled(from.Body, from.floor, place)) ?? floor;
         }
         return floor;
     }
@@ -74,8 +76,10 @@ public readonly record struct StandInSearch(int Rings, float Level, float Within
 
 /// <summary>
 /// Stand-ins from grids Worlds derived: the nearest ground nothing blocks, that the game doesn't refuse. A walker close
-/// to its stand-in is set on it, but not often; otherwise it walks there.
+/// to its stand-in is set on it, but not often; otherwise it walks there. Its stand-in is on its own side of every wall
+/// and shut door: one lodged inside something solid has none, and is the game's to free.
 /// </summary>
+/// <param name="ground">What tells of the walls and shut doors between.</param>
 /// <param name="grids">The grids it can look on, by id.</param>
 /// <param name="search">Where it looks.</param>
 /// <param name="within">How near a stand-in a walker is set on, in metres; nothing never sets one.</param>
@@ -86,7 +90,7 @@ public readonly record struct StandInSearch(int Rings, float Level, float Within
 /// someone else. None, any will do.
 /// </param>
 /// <param name="orNearest">Whether the nearest place serves when the game takes none of them.</param>
-public sealed class Footing(IReadOnlyList<WalkGrid> grids, StandInSearch search, float within, ulong againAfter,
+public sealed class Footing(WalkGround ground, IReadOnlyList<WalkGrid> grids, StandInSearch search, float within, ulong againAfter,
     Func<WalkGrid, FootingAsk, Vector3, bool>? accepts = null, bool orNearest = false) : IFooting
 {
     /// <summary>How far a goal may shift before its stand-in is looked for again, in metres.</summary>
@@ -97,6 +101,13 @@ public sealed class Footing(IReadOnlyList<WalkGrid> grids, StandInSearch search,
     private readonly Dictionary<ulong, Kept> goals = [];
 
     private readonly record struct Kept(ulong Grid, ulong Revision, Vector3 Near, Vector3? Found);
+
+    /// <summary>One search: what is asked, and what a place must pass.</summary>
+    private readonly record struct Look(WalkGround Ground, WalkGrid Grid, FootingAsk Ask, Func<WalkGrid, FootingAsk, Vector3, bool>? Accepts)
+    {
+        internal bool Takes(Vector3 place) => (Ask.For != FootingFor.Start || !Ground.Walled(Ask.Walker.Body, Ask.Near, place))
+            && (Accepts is null || Accepts(Grid, Ask, place));
+    }
 
     public Vector3? StandIn(in FootingAsk ask)
     {
@@ -114,11 +125,10 @@ public sealed class Footing(IReadOnlyList<WalkGrid> grids, StandInSearch search,
         return null;
     }
 
-    private Vector3? Search(WalkGrid grid, FootingAsk ask)
-    {
-        if (accepts is null) return grid.StandIn(ask.Near, search);
-        return grid.StandIn(ask.Near, search, place => accepts(grid, ask, place)) ?? (orNearest ? grid.StandIn(ask.Near, search) : null);
-    }
+    private Vector3? Search(WalkGrid grid, in FootingAsk ask) => Nearest(grid, ask, accepts) ?? (accepts is not null && orNearest ? Nearest(grid, ask, null) : null);
+
+    private Vector3? Nearest(WalkGrid grid, in FootingAsk ask, Func<WalkGrid, FootingAsk, Vector3, bool>? taken) =>
+        grid.StandIn(ask.Near, search, new Look(ground, grid, ask, taken), static (look, place) => look.Takes(place));
 
     public bool SetDown(in Walker walker, Vector3 floor, Vector3 footing, ulong step)
     {

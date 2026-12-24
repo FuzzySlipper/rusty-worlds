@@ -19,17 +19,21 @@ internal enum RouteEnd
 /// <summary>
 /// One walker's whole route over a grid, for a game that plans one and follows it. Give it with each request
 /// (<see cref="WalkRequest.Route"/>) and the walker keeps to it, searching again only when the grid or its goal has
-/// changed or it has strayed; without one, every step is a search. The object is used again for each route.
+/// changed or it is no longer on it; without one, every step is a search. The object is used again for each route.
 /// </summary>
 /// <param name="grid">The grid it runs over.</param>
 /// <param name="arrival">How near a point of it counts as there, in metres.</param>
-/// <param name="drift">How far the goal may go before the route is planned again, in metres.</param>
-/// <param name="stray">How far off its next point a walker pushed aside plans again, in metres.</param>
-public sealed class WalkRoute(WalkGrid grid, float arrival, float drift, float stray = 4f)
+/// <param name="drift">
+/// How far the goal may go before the route is planned again, in metres. On the last leg it is planned again as soon as
+/// the goal leaves the cell the route ends in.
+/// </param>
+public sealed class WalkRoute(WalkGrid grid, float arrival, float drift)
 {
     private readonly List<Vector3> points = [];
     private ulong revision;
-    private Vector3 plannedFor;
+    private Vector3 plannedFrom, plannedFor;
+    // The floor of the cell it ends in.
+    private float lastFloor;
     private RouteEnd end;
 
     public WalkGrid Grid => grid;
@@ -47,7 +51,7 @@ public sealed class WalkRoute(WalkGrid grid, float arrival, float drift, float s
     public NavigationPathOutcome Plan(ISpatialService spatial, Vector3 from, Vector3 goal, uint mostVisited)
     {
         NavigationStepResult found = spatial.EvaluateNavigationStep(new NavigationStepRequest(grid.Session, from, goal, float.MaxValue, mostVisited, grid.Id));
-        if (found.Outcome == NavigationPathOutcome.Reached) Take(found.Path.Span, goal, goal, RouteEnd.Goal);
+        if (found.Outcome == NavigationPathOutcome.Reached) Take(found.Path.Span, from, goal, goal, RouteEnd.Goal);
         else Clear();
         return found.Outcome;
     }
@@ -62,17 +66,20 @@ public sealed class WalkRoute(WalkGrid grid, float arrival, float drift, float s
     public void MoveOrigin(Vector3 by)
     {
         for (int i = 0; i < points.Count; i++) points[i] += by;
+        plannedFrom += by;
         plannedFor += by;
+        lastFloor += by.Y;
     }
 
-    /// <summary>Takes the cells the Engine found as this route, ending at a point, for a walker that asked for a goal.</summary>
-    internal void Take(ReadOnlySpan<PlanarNavCell> cells, Vector3 last, Vector3 goal, RouteEnd ends)
+    /// <summary>Takes the cells the Engine found from a floor as this route, ending at a point, for a walker that asked for a goal.</summary>
+    internal void Take(ReadOnlySpan<PlanarNavCell> cells, Vector3 from, Vector3 last, Vector3 goal, RouteEnd ends)
     {
         Clear();
         // The first cell is the one it stands in.
         for (int i = 1; i < cells.Length - 1; i++) points.Add(PointOf(cells[i]));
         points.Add(last);
-        (revision, plannedFor, end) = (grid.Revision, goal, ends);
+        (revision, plannedFrom, plannedFor, end) = (grid.Revision, from, goal, ends);
+        lastFloor = cells.IsEmpty ? last.Y : PointOf(cells[^1]).Y;
     }
 
     /// <summary>The next point for a walker standing here, or none when the route no longer serves and must be planned again.</summary>
@@ -82,12 +89,28 @@ public sealed class WalkRoute(WalkGrid grid, float arrival, float drift, float s
         // Past a point once near it, or nearer the one after than the point itself is.
         while (Index < points.Count - 1 && (Bodies.Planar(points[Index] - floor) <= arrival
             || Bodies.Planar(points[Index + 1] - floor) <= Bodies.Planar(points[Index + 1] - points[Index]))) Index++;
-        if (Bodies.Planar(points[Index] - floor) > stray + (float)grid.Config.CellSize) return null;
+        // Only the way from point to point was searched. A walker carried off it, or a goal gone on past its end, may have
+        // a wall or a shut door before it.
+        if (!OnLeg(floor)) return null;
         if (Index < points.Count - 1) return points[Index];
         if (end == RouteEnd.Crossing && Bodies.Planar(points[Index] - floor) <= arrival) return null;
-        // The goal is walked to as it stands now, not as it stood.
-        return end == RouteEnd.Goal ? goal : points[Index];
+        if (end != RouteEnd.Goal) return points[Index];
+        // Within its cell the goal is walked to as it stands now, not as it stood.
+        return grid.ColumnAt(goal) == grid.ColumnAt(plannedFor) && Level(goal.Y, lastFloor, lastFloor) ? goal : null;
     }
+
+    /// <summary>Whether a walker is beside the way to its next point, by no more than a cell, and on the floor of it.</summary>
+    private bool OnLeg(Vector3 floor)
+    {
+        Vector3 from = Index == 0 ? plannedFrom : points[Index - 1], to = points[Index];
+        Vector3 leg = (to - from) with { Y = 0f }, gone = (floor - from) with { Y = 0f };
+        float along = leg.LengthSquared() > 0f ? Math.Clamp(Vector3.Dot(gone, leg) / leg.LengthSquared(), 0f, 1f) : 0f;
+        return Bodies.Planar(gone - leg * along) <= MathF.Max(arrival, (float)grid.Config.CellSize)
+            && Level(floor.Y, MathF.Min(from.Y, to.Y), MathF.Max(from.Y, to.Y));
+    }
+
+    /// <summary>Whether a height still stands on floors this low to this high, by the grid's own reckoning.</summary>
+    private bool Level(float height, float low, float high) => height >= low - grid.Config.SnapBelow && height <= high + grid.Config.SnapAbove;
 
     private Vector3 PointOf(PlanarNavCell cell)
     {

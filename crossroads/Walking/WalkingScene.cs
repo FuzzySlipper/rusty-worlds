@@ -51,10 +51,11 @@ internal sealed class WalkingScene : IScene
             Character = standard with { Shape = standard.Shape with { StandingHeight = OnFoot.Height, Radius = OnFoot.Radius } },
         }, shut, flood);
         Rebuild();
-        ways = new Wayfinder(new WalkGround(engine.Spatial, Session, shut), new WalkRules
+        WalkGround ground = new(engine.Spatial, Session, shut);
+        ways = new Wayfinder(ground, new WalkRules
         {
             KeepApart = new BodiesApart(new Bodies(pack), new()),
-            Footing = new Footing([grid], new(6, 1), within: 2, againAfter: 600),
+            Footing = new Footing(ground, [grid], new(6, 1), within: 2, againAfter: 600),
             WayOut = wayOut,
             Backoff = new(8, 64),
         });

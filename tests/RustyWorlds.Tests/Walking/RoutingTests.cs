@@ -123,6 +123,78 @@ public sealed class RoutingTests
     });
 
     [Fact]
+    public void A_crossing_is_sought_again_once_cells_close_on_it() => Bed.Run([], bed =>
+    {
+        bed.Lay(new Solid(new(-200, -1, -20), new(200, 0, 20)));
+        Patch flood = new(new(-24, 0, -6), new(0, 1, 6));
+        WalkGrid town = bed.Grid(Absent, new(-150, -2, -6), new(0, 4, 6), 1, flood);
+        bed.Grid(Derived, new(-76, -2, -6), new(116, 4, 6), 1);
+        Wayfinder ways = Ways(bed);
+        Figure figure = new(42, new(-100, 0, 0), Bed.Person);
+        Vector3 goal = new(20, 0, 0);
+        ulong step = 0;
+        for (; step < 20; figure.Place(ways.Step(figure.Walker, Request(goal, ++step, Absent, Derived) with { Stride = .5f }))) { }
+        // The grids met nearest the goal, where the first is now closed. The other takes it on from before that.
+        flood.Closed = true;
+        town.Update();
+        for (; step < 600 && Figures.Planar(figure.Feet - goal) > .6f; figure.Place(ways.Step(figure.Walker, Request(goal, ++step, Absent, Derived) with { Stride = .5f }))) { }
+        Assert.True(Figures.Planar(figure.Feet - goal) <= .6f, $"The walker stopped at {figure.Feet}.");
+    });
+
+    [Fact]
+    public void A_goal_that_steps_past_a_shut_door_pulls_no_one_on_a_whole_route_through_it() =>
+        Bed.Run([new(new(-20, 0, .15f), new(-.7f, 3, .35f)), new(new(.7f, 0, .15f), new(20, 3, .35f))], bed =>
+        {
+            ShutDoors shut = new(new TestDoors(new Door(7, new(-.7f, 0, .15f), new(.7f, 2.5f, .35f), Shut: true)));
+            WalkGrid grid = bed.Grid(Derived, new(-8, -2, -8), new(8, 4, 8), .5, shut);
+            Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new());
+            WalkRoute route = new(grid, .3f, 1);
+            Figure figure = new(42, new(0, 0, -4), Bed.Person);
+            ulong step = 0;
+            void Walk(Vector3 goal, int steps)
+            {
+                for (int i = 0; i < steps; i++) figure.Place(ways.Step(figure.Walker, Request(goal, ++step, Derived) with { Route = route }));
+            }
+            Walk(new(0, 0, -.2f), 60);
+            Assert.InRange(figure.Feet.Z, -.7f, 0);
+            // Not a metre further on, but behind the door.
+            Walk(new(0, 0, .7f), 60);
+            Assert.True(figure.Feet.Z < .15f, $"It went through the shut door to {figure.Feet}.");
+        });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void One_carried_off_its_whole_route_plans_again_from_where_it_is(bool fallen)
+    {
+        // A wall along the way, open at its far end; or the way runs over a deck nothing leads up to.
+        Solid[] solids = fallen
+            ? [new(new(-6, 3, -1), new(6, 3.2f, 1))]
+            : [new(new(-8, 0, -.2f), new(5, 3, .2f))];
+        Bed.Run(solids, bed =>
+        {
+            float deck = fallen ? 3.2f : 0;
+            WalkGrid grid = bed.Grid(Derived, new(-8, -2, -8), new(8, 6, 8));
+            Wayfinder ways = Ways(bed);
+            WalkRoute route = new(grid, .3f, 1);
+            Figure figure = new(42, new(-5, deck, fallen ? 0 : 1), Bed.Person);
+            Vector3 goal = new(4, deck, fallen ? 0 : 1);
+            ulong step = 0;
+            bool Through() => fallen ? figure.Feet.Y > .5f : MathF.Abs(figure.Feet.Z) < .2f && figure.Feet.X < 5;
+            for (; step < 20; figure.Place(ways.Step(figure.Walker, Request(goal, ++step, Derived) with { Route = route }))) { }
+            Assert.True(route.Planned);
+            // Carried two metres over the wall, or dropped through the deck.
+            figure.Feet = fallen ? figure.Feet with { Y = 0 } : figure.Feet with { Z = -1 };
+            for (int more = 0; more < 200; more++)
+            {
+                figure.Place(ways.Step(figure.Walker, Request(goal, ++step, Derived) with { Route = route }));
+                Assert.False(Through(), $"It went through the {(fallen ? "deck" : "wall")} at {figure.Feet}.");
+            }
+            if (!fallen) Assert.True(Figures.Planar(figure.Feet - goal) <= .4f, $"It stopped at {figure.Feet}.");
+        });
+    }
+
+    [Fact]
     public void A_flyer_takes_the_walkers_route_at_its_height_and_comes_lower_under_a_lintel()
     {
         // A wall right across with a doorway 1.4 m wide and 2.4 m high.

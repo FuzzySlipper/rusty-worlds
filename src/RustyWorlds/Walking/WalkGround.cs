@@ -17,6 +17,10 @@ public sealed class WalkGround(ISpatialService spatial, SpatialSession session, 
 
     private static readonly SpatialQueryFilter Anything = new(uint.MaxValue, uint.MaxValue);
 
+    // The session's grids as last read, and the step that was for: everyone in a step shares one reading.
+    private ReadOnlyMemory<NavigationGridInfo> published;
+    private ulong? publishedAt;
+
     /// <summary>Changes when a door does.</summary>
     public ulong Revision => doors?.Revision ?? 0;
 
@@ -64,13 +68,17 @@ public sealed class WalkGround(ISpatialService spatial, SpatialSession session, 
         return ceiling.Present && !ceiling.StartSolid ? lift + (float)ceiling.Distance : height;
     }
 
-    /// <summary>The grids as published now: changes whenever one of them is published again with other cells.</summary>
-    internal ulong Published(IReadOnlyList<ulong> grids)
+    /// <summary>
+    /// Changes whenever one of these grids is derived again or has other cells blocked or costly, whoever published them,
+    /// and whenever a door moves.
+    /// </summary>
+    internal ulong Published(IReadOnlyList<ulong> grids, ulong step)
     {
-        ulong hash = 17;
-        foreach (NavigationGridInfo info in spatial.ReadNavigationGrids(new NavigationGridsRequest(session)).Span)
+        if (publishedAt != step) (published, publishedAt) = (spatial.ReadNavigationGrids(new NavigationGridsRequest(session)), step);
+        ulong hash = Revision;
+        foreach (NavigationGridInfo info in published.Span)
             for (int i = 0; i < grids.Count; i++)
-                if (grids[i] == info.GridId) hash = hash * 31 + info.ProjectionHash ^ info.GridId;
+                if (grids[i] == info.GridId) hash = (hash * 31 + info.GridId) * 31 + info.NavigationRevision;
         return hash;
     }
 

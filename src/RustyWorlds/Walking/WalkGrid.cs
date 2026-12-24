@@ -83,6 +83,8 @@ public sealed class WalkGrid
     // What the Engine said about each column asked of it, until the grid is derived again.
     private readonly Dictionary<(long X, long Z), GridSupport[]> columns = [];
     private readonly Dictionary<PlanarNavCell, NavigationTraversalCell> merged = [];
+    // Lists that searches have done with. What accepts a place may search again itself, so there can be several.
+    private readonly Stack<List<(float Distance, Vector3 At)>> spare = [];
     private Vector3 about, pendingMin, pendingMax, pendingAbout;
     private ulong collision, pendingCollision;
 
@@ -264,12 +266,25 @@ public sealed class WalkGrid
     /// The nearest ground to a point that nothing blocks and the game accepts, or none. Candidates are offered nearest
     /// first, until one is accepted.
     /// </summary>
-    public Vector3? StandIn(Vector3 near, in StandInSearch search, Func<Vector3, bool>? accepts = null)
+    public Vector3? StandIn(Vector3 near, in StandInSearch search, Func<Vector3, bool>? accepts = null) =>
+        StandIn(near, search, accepts, static (accepts, at) => accepts is null || accepts(at));
+
+    /// <summary>
+    /// The same, for a rule asked every step: it is handed what it needs to know, so a <c>static</c> one allocates nothing.
+    /// </summary>
+    public Vector3? StandIn<T>(Vector3 near, in StandInSearch search, T with, Func<T, Vector3, bool> accepts)
     {
         List<(float Distance, Vector3 At)> found = Candidates(near, search);
-        foreach ((_, Vector3 at) in found)
-            if (accepts is null || accepts(at)) return at;
-        return null;
+        try
+        {
+            foreach ((_, Vector3 at) in found)
+                if (accepts(with, at)) return at;
+            return null;
+        }
+        finally
+        {
+            spare.Push(found);
+        }
     }
 
     /// <summary>
@@ -298,13 +313,15 @@ public sealed class WalkGrid
             tried++;
             if (Joined(at, found[i].At, mostVisited)) reached++;
         }
+        spare.Push(found);
         return tried > 0 && reached >= Math.Max(1f, tried * share);
     }
 
-    /// <summary>The unblocked ground about a point, nearest first. Searching is for a walker in trouble, so it makes its own list.</summary>
+    /// <summary>The unblocked ground about a point, nearest first, in a list to be handed back to the spare ones.</summary>
     private List<(float Distance, Vector3 At)> Candidates(Vector3 near, in StandInSearch search)
     {
-        List<(float Distance, Vector3 At)> found = [];
+        if (!spare.TryPop(out List<(float Distance, Vector3 At)>? found)) found = [];
+        found.Clear();
         if (!Usable) return found;
         (long X, long Z) middle = ColumnAt(near);
         for (long z = middle.Z - search.Rings; z <= middle.Z + search.Rings; z++)
