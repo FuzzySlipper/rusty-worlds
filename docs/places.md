@@ -72,12 +72,12 @@ Walking into a joined place needs none of this. Only the answer to "where am I" 
 
 1. **One list of what is told when someone leaves or arrives.** The game writes it in one place. Nobody who sends the player somewhere has to remember it.
 2. **A door knows its other side,** and which way you face there. You leave by the door you use and come out at its other side, so no way back has to be remembered. A spell that takes you back keeps a spot of its own, and so does a ship, whose deck has no door to the land.
-3. **A place remembers only what has changed,** by the name of the thing: a door opened, a lever pulled, a hammer taken, a hole dug. The wilds are too big for one memory, so they are remembered in squares. The game says when each is forgotten, such as when a ruin fills up again.
+3. **A place remembers only what has changed,** by the name of the thing: a door opened, a lever pulled, a hammer taken, a hole dug. The wilds are too big for one memory, so they are remembered in squares, each a joined place of its own. Crossing from one square to the next, or into any joined place, is no departure: whoever holds you still does, and your company walks on. The game says when each is forgotten, such as when a ruin fills up again.
 4. **People and bodies are in the ledger, not in the place.** The ledger says which place they are in, so nobody is remembered twice.
 5. **A spot always names its place.** Each place has coordinates of its own. One owner knows where the loaded ones lie in the scene. When the scene's origin moves, that owner moves what the Engine was given as bare positions, such as lights and nets of paths, so no other part of the game keeps a list for it.
 6. **Several places can be ready at once,** and the game says which. That is what makes a failed crossing simple, because nothing has to be put back. Ready means that you could stand there. Whether the people in it are awake is decided for each of them, as actors says.
 
-**One thing isn't known yet.** Wandering can keep a separate ruin and the open land ready together, but not the ground of two far parts of the same land. It prepares what is slow first and only then moves you. Crossroads has to show whether the far part can be loaded beside the near one. If not, the last moment happens with the world held, and you are put back if it fails.
+**The far part of a land can be made ready beside the near one.** That was tried on the real Engine, with ground at 0 and at 300 km. Before you move, the far ground is already there to stand and walk on, a few centimetres off. Once the scene's origin has moved it is exact, and the near ground is still loaded. So a far journey needs neither a held world nor a way of putting you back.
 
 ## How it plays out
 
