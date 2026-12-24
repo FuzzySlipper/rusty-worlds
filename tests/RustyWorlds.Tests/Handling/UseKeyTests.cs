@@ -54,6 +54,23 @@ public sealed class UseKeyTests
         Assert.All(game.Asks, asked => Assert.Equal("chest", asked.Id));
     }
 
+    /// <summary>Somewhere to type opens while the key is down, and it comes up without the game's knowing.</summary>
+    [Fact]
+    public void A_key_that_was_let_go_of_does_nothing()
+    {
+        game.Add("chest", new(0, 0, -1), new Lid(), new Tells(Tells.One("kick")));
+        game.At(Chest);
+        Assert.Null(Down(5));
+        game.Key.LetGo();
+        Assert.Null(Up());
+        Assert.Empty(game.Told);
+        Down(30);
+        game.Key.LetGo();
+        Assert.Equal("chest", game.Key.Showing);
+        Assert.Null(Down());
+        Assert.Equal(["player open chest: Done"], game.Told);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]

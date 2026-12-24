@@ -390,6 +390,34 @@ public sealed class StreetTests
         }
     });
 
+    /// <summary>The key is down on a thing with several uses, somebody opens the line to type in, and it comes up.</summary>
+    [Fact]
+    public void The_key_does_nothing_while_somebody_types_and_words_typed_there_do() => InTheWindow((product, window) =>
+    {
+        Crossroads.Street.Street street = Fresh(product.Stage);
+        Stand(product.Stage, "barrel");
+        window.Update(20);
+        product.Stage.Player.LookAt(Middle(street, "barrel"));
+        window.Update(1);
+        window.Send(Key(KeyboardControl.KeyE, InputEdge.Pressed));
+        product.Console.Open();
+        product.Console.AtTheLine = true;
+        window.Update(2);
+        window.Send(Key(KeyboardControl.KeyE, InputEdge.Released));
+        window.Tap(KeyboardControl.KeyE);
+        window.Update(2);
+        Assert.Equal((false, null), (IsOpen(street, "barrel"), product.Stage.Hands!.Key.Showing));
+        product.Console.Type("use barrel");
+        window.Update(5);
+        Assert.True(IsOpen(street, "barrel"));
+        product.Console.Close();
+        window.Update(2);
+        Assert.True(IsOpen(street, "barrel"));
+        window.Tap(KeyboardControl.KeyE);
+        window.Update(1);
+        Assert.False(IsOpen(street, "barrel"));
+    });
+
     [Fact]
     public void In_a_paused_world_the_key_and_the_words_say_why_nothing_happens() => Play(stage =>
     {
