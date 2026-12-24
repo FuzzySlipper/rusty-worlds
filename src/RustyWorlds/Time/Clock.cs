@@ -5,7 +5,7 @@ public interface ITimeRules
 {
     /// <summary>
     /// What holds the world still just now, such as a menu, a conversation or ground that is still loading, or null when it
-    /// goes on. Meanwhile neither world time nor play time passes.
+    /// goes on. Meanwhile neither world time nor play time passes. Usually it is <see cref="PlayTime.HeldBy"/>.
     /// </summary>
     string? HeldBy => null;
 
