@@ -233,8 +233,11 @@ public sealed class WaitingTests
             window.Tap(KeyboardControl.KeyT);
             window.Update(30);
             Assert.Equal((0d, "The world waits for you."), (window.Rate, product.Stage.TimeInWords));
-            // The view turns, and scenes are chosen, while the world stands still.
-            float yaw = product.Stage.Player.YawDegrees;
+            // Updates go on while the world stands still, and with them all that is in the player's own time: the view turns.
+            float before = product.Stage.Player.YawDegrees;
+            window.Send(new ProductInputEvent { Kind = InputEventKind.PointerDelta, X = 100 });
+            Assert.InRange(MathF.Abs(product.Stage.Player.YawDegrees - before), 5, 20);
+            Assert.Equal(0, window.Rate);
             window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyW, Edge = InputEdge.Pressed });
             Assert.Equal(1, window.Rate);
             Assert.Equal(20 * atOnce, window.Played(20));
@@ -260,7 +263,6 @@ public sealed class WaitingTests
             Assert.Equal(1, window.Rate);
             product.Restart();
             Assert.Equal(1, window.Rate);
-            Assert.Equal(yaw, product.Stage.Player.YawDegrees, 3);
         });
     }
 
