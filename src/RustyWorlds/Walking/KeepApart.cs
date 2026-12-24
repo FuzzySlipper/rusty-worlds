@@ -42,7 +42,7 @@ public sealed record BodiesApartTuning(float Gap = .1f, float Near = .25f, float
 /// and a pack closes in around its goal. Held there, it goes around those holding it, keeping to one side, so a pack
 /// surrounds its goal rather than stand in rows, and settles once those holding it have arrived or settled. With no way around it waits, so walkers queue behind one ahead and
 /// through a doorway. The one in front never waits on those behind, so two never hold each other up. A step is taken only
-/// onto a cell the grid admits and through no wall or shut door. The walker faces where it heads, not the push, so it
+/// onto a cell the grid admits, through no wall and into no shut door. The walker faces where it heads, not the push, so it
 /// doesn't turn about as bodies jostle.
 /// </summary>
 /// <param name="crowd">
@@ -73,6 +73,9 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     /// however it has stepped about.
     /// </summary>
     private const float SettledWithin = .1f, SettledAfter = .25f;
+
+    /// <summary>How much further into a shut door than it stood a step may end for rounding alone, in metres.</summary>
+    private const float Touching = .0001f;
 
     /// <summary>One that hasn't asked for a step in this many has arrived, or gone.</summary>
     private const ulong AskedWithin = 10;
@@ -211,12 +214,20 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
         return (step, press.Span - Bodies.Planar(press.Ahead - step));
     }
 
-    /// <summary>Whether a crowded walker's step goes somewhere: far enough to count, onto the grid, through no wall.</summary>
+    /// <summary>Whether a crowded walker's step goes somewhere: far enough to count, onto the grid, through no wall and no further into a shut door.</summary>
     private static bool Free(in Press press, Vector3 step, WalkGround ground)
     {
         Vector3 floor = step with { Y = press.Way.Waypoint.Y };
         return Bodies.Planar(step - press.Way.Floor) >= press.Stride * LeastProgress
+            && !Deeper(press, floor, ground)
             && ground.Admits(press.Way.Grid, floor) && !ground.Walled(press.Own.Body, press.Way.Floor, floor);
+    }
+
+    /// <summary>Whether a step ends further into a shut door than the walker stands now, as one does that the door shut on.</summary>
+    private static bool Deeper(in Press press, Vector3 floor, WalkGround ground)
+    {
+        float into = ground.InDoor(press.Own.Body, floor);
+        return into > Touching && into > ground.InDoor(press.Own.Body, press.Way.Floor) + Touching;
     }
 
     /// <summary>Whether someone it gives way to, close enough to hold it, is itself still trying to get on.</summary>

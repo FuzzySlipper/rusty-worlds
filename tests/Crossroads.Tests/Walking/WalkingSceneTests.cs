@@ -7,7 +7,8 @@ namespace Crossroads.Tests.Walking;
 
 /// <summary>
 /// The pack in the walking scene, over the real Engine: every case with the creatures put where walking says and pushed
-/// there as bodies. At every step of every case no one may stand in a wall or cross the den's door while it is shut.
+/// there as bodies. At every step of every case no one may stand in a wall, or in the den's door or across it while it is
+/// shut.
 /// </summary>
 public sealed class WalkingSceneTests
 {
@@ -181,7 +182,7 @@ public sealed class WalkingSceneTests
         });
     }
 
-    /// <summary>Runs the scene, and looks at every step for someone standing in a wall or crossing the shut door.</summary>
+    /// <summary>Runs the scene, and looks at every step for someone standing in a wall, or in the shut door or across it.</summary>
     private sealed class Watch : IDisposable
     {
         private readonly Func<WalkingScene> make;
@@ -220,7 +221,10 @@ public sealed class WalkingSceneTests
                     Vector3 at = Scene.Pack[i].Feet - Origin;
                     Assert.True(Open(at), $"{Scene.Pack[i].Id} stands in a wall at {at}: {Where}");
                     float leaf = (Hall.Leaf.Min.Z + Hall.Leaf.Max.Z) / 2;
-                    if (Scene.DoorShut) Assert.True(before[i] < leaf == at.Z < leaf, $"{Scene.Pack[i].Id} went through the shut door: {Where}");
+                    if (!Scene.DoorShut) continue;
+                    Assert.True(before[i] < leaf == at.Z < leaf, $"{Scene.Pack[i].Id} went through the shut door: {Where}");
+                    Vector3 off = (at - Vector3.Clamp(at, Hall.Leaf.Min, Hall.Leaf.Max)) with { Y = 0 };
+                    Assert.True(off.Length() >= Scene.Pack[i].Body.Radius - .005f, $"{Scene.Pack[i].Id} stands in the shut door: {Where}");
                 }
             }
         }

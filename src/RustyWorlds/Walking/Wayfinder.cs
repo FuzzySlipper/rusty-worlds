@@ -126,6 +126,9 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// <summary>How far a walker waiting where it stood may be shoved before it asks again, in metres.</summary>
     private const float Shoved = .25f;
 
+    /// <summary>How far a body may reach into a shut door, or a step held off one go, and count as nothing, in metres.</summary>
+    private const float Touching = .0001f;
+
     /// <summary>How far above and below a flyer's feet its floor is looked for, in metres.</summary>
     private const float FloorAbove = .25f, FloorBelow = 16f;
 
@@ -255,8 +258,9 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
 
     /// <summary>
     /// Whether a body may stand at a place and strike one standing at <paramref name="from"/>, as a melee circle's slot
-    /// must allow: ground the grid holding <paramref name="from"/> lets it stand on, no wall or shut door between them,
-    /// and room for the body either side of the line between them. Off every grid only the walls count.
+    /// must allow: ground the grid holding <paramref name="from"/> lets it stand on, clear of every shut door, no wall or
+    /// shut door between them, and room for the body either side of the line between them. Off every grid only the walls
+    /// and doors count.
     /// </summary>
     public bool Reaches(Vector3 from, Vector3 place, BodySize body, IReadOnlyList<ulong> grids)
     {
@@ -266,7 +270,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             if (!ground.Admits(grids[i], place with { Y = from.Y })) return false;
             break;
         }
-        if (ground.Walled(body, from, place)) return false;
+        if (ground.InDoor(body, place with { Y = from.Y }) > Touching || ground.Walled(body, from, place)) return false;
         Vector3 way = (place - from) with { Y = 0f };
         if (way.LengthSquared() < .000001f) return true;
         Vector3 across = Vector3.Normalize(new Vector3(-way.Z, 0f, way.X)) * body.Radius;
@@ -289,9 +293,13 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         crossings.Clear();
     }
 
-    /// <summary>A step along a grid to the next point of a route, with the other bodies thought of.</summary>
+    /// <summary>
+    /// A step along a grid to the next point of a route, with shut doors and the other bodies thought of: beside a door a
+    /// cell's middle, and any goal, may be nearer it than the body fits.
+    /// </summary>
     internal WalkStep Onward(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 waypoint, Vector3 goal, ulong grid, NavigationPathOutcome route)
     {
+        (waypoint, goal) = (HeldOff(walker, floor, waypoint, request.Stride), ground.ClearOfDoors(walker.Body, goal));
         if (rules.KeepApart is null)
             return Placed(waypoint == floor && request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, waypoint, Facing.Yaw(waypoint - floor, walker.Yaw), route, grid);
         ApartStep apart = rules.KeepApart.Step(walker, new WalkWay(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), ground);
@@ -302,7 +310,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// <summary>The step of a walker nothing joins to its goal: as near as the grid takes it, or none.</summary>
     private WalkStep Near(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 nearest, ulong grid, NavigationPathOutcome why)
     {
-        if (request.NoRoute == NoRoute.GoNear && Vector3.DistanceSquared(nearest, floor) > NearestSlack * NearestSlack)
+        if (request.NoRoute == NoRoute.GoNear && Vector3.DistanceSquared(ground.ClearOfDoors(walker.Body, nearest), floor) > NearestSlack * NearestSlack)
         {
             if (request.Route?.Next(floor, nearest, nearest: true) is Vector3 point)
                 return Onward(walker, request, floor, Bodies.Within(floor, point, request.Stride), nearest, grid, why);
@@ -326,6 +334,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         for (int i = 0; i < request.Grids.Count; i++)
         {
             if (rules.Footing.StandIn(new(request.Grids[i], walker, floor, request.Goal, FootingFor.Start)) is not Vector3 footing) continue;
+            footing = ground.ClearOfDoors(walker.Body, footing);
             return !ground.Walled(walker.Body, floor, footing) && rules.Footing.SetDown(walker, floor, footing, request.Step)
                 ? new(WalkKind.SetDown, footing + Vector3.UnitY * Room(footing, request.Height ?? 0f, walker.Body), walker.Yaw, why, request.Grids[i])
                 : Toward(WalkKind.Straight, walker, request, floor, footing, why, request.Grids[i]);
@@ -343,10 +352,22 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         return new(WalkKind.Straight, to, Facing.Yaw(to - walker.Feet, walker.Yaw), why, null);
     }
 
+    /// <summary>
+    /// A step that would take a body into a shut door, held off it: the walker slides along the leaf, and one the door
+    /// shut on comes out of it, a stride at a time.
+    /// </summary>
+    private Vector3 HeldOff(in Walker walker, Vector3 floor, Vector3 to, float stride)
+    {
+        Vector3 clear = ground.ClearOfDoors(walker.Body, to);
+        if (clear == to) return to;
+        return Vector3.DistanceSquared(clear, floor) <= Touching * Touching ? floor : Bodies.Within(floor, clear, stride);
+    }
+
     /// <summary>A stride straight at a point no route was asked for.</summary>
     private WalkStep Toward(WalkKind kind, in Walker walker, in WalkRequest request, Vector3 floor, Vector3 point, NavigationPathOutcome why, ulong grid)
     {
         Vector3 to = Bodies.Within(floor, point, request.Stride);
+        if (kind == WalkKind.WayOut) to = HeldOff(walker, floor, to, request.Stride);
         return Placed(kind, walker, request, to, Facing.Yaw(to - floor, walker.Yaw), why, grid);
     }
 

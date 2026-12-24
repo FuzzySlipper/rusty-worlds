@@ -17,7 +17,9 @@ public interface IDoors
 
 /// <summary>
 /// The shut doors among a game's doors. A shut door is not in the collision a grid is derived from, so a grid derived
-/// while it stands open is right when it shuts: its cells are refused while it is shut, and it blocks a clear line.
+/// while it stands open is right when it shuts: its cells are refused while it is shut, and it blocks a clear line. Only
+/// the cells under it are, so a body may be sent nearer its leaf than it fits: <see cref="WalkGround.ClearOfDoors"/> says
+/// how near it does.
 /// </summary>
 public sealed class ShutDoors(IDoors doors) : IGridCells
 {

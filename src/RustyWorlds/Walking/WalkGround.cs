@@ -72,6 +72,26 @@ public sealed class WalkGround(ISpatialService spatial, SpatialSession session, 
         return hit.StartSolid ? 0 : (float)hit.Distance;
     }
 
+    /// <summary>
+    /// The nearest place to a point where a body stands clear of every shut door: the point itself, when none reaches into
+    /// it. A point inside a door's own leaf is given back as it is, because either side of it might be meant.
+    /// </summary>
+    public Vector3 ClearOfDoors(BodySize body, Vector3 floor)
+    {
+        if (doors is null) return floor;
+        foreach (ref readonly SpatialEntityCollider leaf in doors.Colliders.Span)
+        {
+            if (floor.Y >= leaf.Max.Y || floor.Y + body.Height <= leaf.Min.Y) continue;
+            Vector3 off = (floor - Vector3.Clamp(floor, leaf.Min, leaf.Max)) with { Y = 0f };
+            float distance = off.Length();
+            if (distance < body.Radius && distance > .0001f) floor += off * ((body.Radius - distance) / distance);
+        }
+        return floor;
+    }
+
+    /// <summary>How far a body standing at a point reaches into a shut door, in metres.</summary>
+    internal float InDoor(BodySize body, Vector3 floor) => Vector3.Distance(ClearOfDoors(body, floor), floor);
+
     /// <summary>The height of the scene's floor under a point, looked for from <paramref name="above"/> over it to <paramref name="below"/> under it.</summary>
     public float? FloorUnder(Vector3 point, float above, float below)
     {
