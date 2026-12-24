@@ -1,0 +1,39 @@
+{
+  "id": "going-inside-buildings",
+  "title": "Going inside buildings",
+  "area": "towns",
+  "summary": "Opening a door and stepping into a room that matches the house you saw from the street.",
+  "about": "Being able to walk into any house makes a town feel lived in. The inside has to fit the kind of building, hold the right people and things, and let you out again at the same door.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Every building that has an inside in the classic game can be entered. The inside is a separate place that loads when you use the door, and you come out where you went in. Shops and guild halls greet you as you enter. Going in also puts the building's name on your town map. Whether you are allowed in depends on the hour, the lock and who you are.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallSiteCrossing.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallInteriors.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallBuildingEntrance.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallBuildingGreeting.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "There is no loading. Shops are open counters on the street with a furnished room behind them, drawn from four room designs: a butcher's, a goods shop, an inn's common room and a provisioner's.",
+      "gaps": "Most doorways are blocked, because the house behind has no inside yet. Residents who go home step into the doorway and vanish. Whether the inn's common room can be walked into was not settled by reading.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Towns/TownInteriors.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownPresence.cs",
+        "content/game/towns/interiors/inn-common.json"
+      ],
+      "tasks": [
+        11406
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's insides are bigger than the house looks from outside, which only works because they are separate places. Wandering's have to fit inside the walls you see.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The two games answer the question in opposite ways, and each answer suits its game. Dagger has thousands of separate indoor places from the classic data. Wandering wants rooms you can see from the street, with no loading. The part both need, doors that people and the player can use, comes with walking."
+  }
+}

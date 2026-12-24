@@ -1,0 +1,37 @@
+{
+  "id": "starting-in-a-chosen-place",
+  "title": "Starting in a chosen place",
+  "area": "tools",
+  "summary": "Developers can start the game in a set scene, such as a fight or a wet slope, in one step.",
+  "about": "Instead of playing for ten minutes to reach the thing being worked on, a developer picks a start from a list or names it when launching. The same start gives the same place each time, so two people see the same thing.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Four developer starts are listed with the ordinary game on the title screen: a town, its market when closed, a fight and the wilderness. A start can also be named at launch. Commands then move the player to any place, building or person, and set the hour, season and weather.",
+      "code": [
+        "src/WorldRpg.Host/HostDefaults.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Developer/DaggerfallDeveloperScene.cs",
+        "content/worldrpg/bundles/daggerfall.combat-start.bundle.json",
+        "src/WorldRpg.Kit/DeveloperSceneCommands.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "A list on the title and pause menus: four town starts, four small made rooms and three landscapes. The rooms are for footing on ice, digging hardness, guide ropes and fighting. A start can set the hour, weather, speed of time and overlays. Each room can be reset and left again.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/World/StartupMenu.cs",
+        "src/CraftSurvive.Game/Modules/Debugging/DebugRoomCatalog.cs",
+        "src/ui/debugStarts.ts"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's starts are places in the real world. Wandering's rooms are made for one question each, which is closer to Crossroads. The list of scenes and how they start could be shared; what is in them, and the towns, stay with each game.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Crossroads already works this way: named scenes that a person, a command and a test all start by the same name. Small made rooms are the best way to check a shared part, and a game taking that part could use the same rooms. Then a fault can be seen in Crossroads and in the game side by side.",
+    "startFrom": "neither",
+    "notes": "Start from the scene list Crossroads already has. It is worth moving only if one of the games wants to run Worlds' scenes inside itself."
+  }
+}

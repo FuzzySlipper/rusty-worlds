@@ -1,0 +1,37 @@
+{
+  "id": "picking-up-and-searching",
+  "title": "Picking up and searching",
+  "area": "interaction",
+  "summary": "Taking a thing off the ground by hand, and opening a chest or a body to see what is inside.",
+  "about": "The player reaches out and takes something, or opens a container and chooses. It covers the act in the world: which things can be taken, and what opens. Moving items between pack and container once it is open is a separate feature.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Use on a loose thing takes it, and use on a chest, shelf, pile or body opens it beside the pack. What the player may take depends on whose it is; taking from a shop's shelf is stealing.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallActivationModule.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyLoot.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallLooseItems.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Nothing is taken by hand. What a beaten creature drops goes straight into the pack, and a place's supplies are given the first time the player reaches it.",
+      "gaps": "Outpost stores and loot caches that can be opened are planned. Dropping something destroys it, so there is never anything on the ground to pick up.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerProgress.cs"
+      ],
+      "tasks": [
+        11803
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger wants the player to look, choose and carry. Wandering hands over the reward so the trek goes on.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "What can be taken, whose it is, and whether it comes to the player by itself are choices each game has made differently. The useful shared parts are already listed: the use key and the container moves."
+  }
+}

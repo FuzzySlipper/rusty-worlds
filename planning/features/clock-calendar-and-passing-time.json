@@ -1,0 +1,37 @@
+{
+  "id": "clock-calendar-and-passing-time",
+  "title": "The clock, the calendar and passing time",
+  "area": "sky",
+  "summary": "The hour and date of the world, and the ways time jumps ahead: resting, waiting and travelling.",
+  "about": "Everything that depends on time reads one clock: light, shops, weather, hunger and quests. The player can spend time on purpose, and whatever should have happened in those hours does happen.\n\nWhat a night's rest heals belongs to survival. This is the clock itself and moving it.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "One real second is 12 game seconds, so a day lasts two hours. A year has twelve named months of 30 days, with weekdays and 53 holidays by region. Resting, waiting up to three hours, travelling, training and prison all push the same clock forward, stopping at the first thing that interrupts. An option holds the world still unless the player moves or acts.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallCalendar.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallWorldTime.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallRest.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallPlayerTime.cs",
+        "src/WorldRpg.Kit/Controls/ActionDrivenTime.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "A day and night take 20 minutes of play, and the date is a plain day number. The clock stops in menus and while talking in town. Travel on the map runs it forward. A camp at night lasts until morning, and by day it is a halt of a couple of hours.",
+      "gaps": "There is no way simply to wait an hour or two in first person. Months, weekdays and festivals have no names.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Sky/WorldClock.cs",
+        "src/CraftSurvive.Game/Modules/Survival/WorldConditionsModule.cs",
+        "src/CraftSurvive.Game/MapTravel.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's day is six times as long. Its calendar is part of the setting. Wandering keeps its date bare on purpose for now.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The clock is a single number. Everything of interest around it is each game's own: the calendar, the pace, and what may interrupt a rest. What passes during a jump is a list only the game can write. The one reusable piece, holding the world still until the player acts, already sits apart in Dagger, and Wandering has not asked for it."
+  }
+}

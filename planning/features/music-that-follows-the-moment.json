@@ -1,0 +1,42 @@
+{
+  "id": "music-that-follows-the-moment",
+  "title": "Music that follows place, hour and weather",
+  "area": "sound",
+  "summary": "Different music for a town, a dungeon, a snowstorm or a night on the road, changing without jarring.",
+  "about": "The music knows where the player is. It settles before it changes, so walking along a border does not flip it back and forth, and a special moment can break in and then hand back.\n\nWhich tunes exist and what they are for is each game's own. The choosing, waiting and fading are the same problem everywhere.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "About 20 situations are tried in order: the kind of dungeon, the building or guild, night, then the day's weather. A dungeon keeps its own song for good and a tavern has one each day. A quest can interrupt with its own tune and the old one comes back. Fighting does not change the music, on purpose.",
+      "gaps": "One song stops before the next begins, with no fade between them. The change is immediate, so crossing a doorway cuts the music. One song loops until the situation changes.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallMusicDirector.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallMusic.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallMusicBundle.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "A list in a data file has 60 slots, from named places and buildings down to region and weather, each with something to fall back on. A new situation has to hold for 4.5 seconds, or 0.6 for a definite place. Songs fade across each other over 2.5 seconds with 12 to 28 seconds of quiet between tracks. Music drops back during conversation, a special moment can interrupt, and the list can be changed while playing.",
+      "gaps": "There are no songs yet. The list names none, so the game is silent.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Audio/MusicDirector.cs",
+        "src/CraftSurvive.Game/Modules/Audio/MusicResolver.cs",
+        "src/CraftSurvive.Game/Modules/Audio/MusicCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Audio/MusicSystem.cs",
+        "content/game/music/catalog.json"
+      ],
+      "tasks": [
+        11719
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's fixed song for each dungeon must survive the move; Wandering's list can already fix a song to a place. Fades and gaps between songs would change how Dagger feels, so Patch should hear them first.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Wandering has built the general machine and has nothing to play on it. Dagger has the songs and a simple player with no fades. The machine takes a situation and a list of songs and knows nothing of either world, so moving it gives Dagger its fades and quiet spells and lets the code be used for real. What counts as a situation, and the original's rules for dungeon and tavern songs, stay with each game.",
+    "startFrom": "wandering"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "levitation-and-slow-falling",
+  "title": "Levitation and slow falling",
+  "area": "control",
+  "summary": "Rising and hovering in the air under a spell, or drifting down safely.",
+  "about": "A spell lets the player leave the ground and go up, down and across at will. A weaker one only slows a fall so that the landing doesn't hurt.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "While levitating, the jump and crouch keys move the player up and down at 4 metres a second. Climbing and swimming take priority over it. Slow falling holds the drop at 1.75 metres a second and prevents all fall damage.",
+      "gaps": "The controller has no buttons for going up and down.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallLevitationPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerMovement.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Nothing lifts the player or slows a fall, and no task or design page found asks for it.",
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "It exists because Daggerfall has the spells. The movement is a few lines on top of the Engine, and in Wandering it would undo cliffs, canyons and climbing, which are the point of its world."
+  }
+}

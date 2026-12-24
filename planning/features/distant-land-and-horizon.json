@@ -1,0 +1,36 @@
+{
+  "id": "distant-land-and-horizon",
+  "title": "Distant land and the horizon",
+  "area": "terrain",
+  "summary": "Hills and mountains stay in view for many kilometres and join the ground at your feet without a seam.",
+  "about": "Seeing a mountain and then walking to it is most of what makes a big world feel big. Far land has to be cheap to draw, true to the real map, and must never show a crack, a step or a sudden jump where it meets the near ground.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Near ground is drawn in steps of 3.2 metres out to about 400 metres, then 6.4 metres to about 1.2 kilometres, then 25.6 metres to about 3.3 kilometres. Beyond that, three rings carry on to about 205 kilometres. Far land is sunk 150 metres under the near ground and rises back to its true height between 2.9 and 3.7 kilometres. Distant mountain ranges are drawn up to 4.5 times taller, so they stand out as the classic game's painted ones did.",
+      "gaps": "It is switched off when the classic art is chosen.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallHorizon.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallHorizonGround.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Past the dug ground, a coarser surface with 8-metre steps runs to about 1.5 kilometres, sunk under the near ground. Beyond it, rings run to 4 and 64 kilometres, and then the whole continent at 1-kilometre steps, easing from one ring to the next. Heights are true. Known places such as home, ruins and viewpoints show as small shapes on the skyline.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Terrain/FarField.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/FarGround.cs",
+        "src/CraftSurvive.Game/Modules/Horizon/HorizonBackdrop.cs",
+        "src/CraftSurvive.Game/Modules/Horizon/HorizonGround.cs",
+        "src/CraftSurvive.Game/Modules/Horizon/HorizonLandmarks.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "The joins are done differently. Dagger hangs a skirt from each tile's edge, and Wandering blends between rings. Dagger also changes heights on purpose for looks. An Engine version has to allow for that and has to work at both games' distances.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "Both games separately wrote the same trick on top of the Engine's surface drawing: rings of coarser land, sunk under the near ground, easing back to true height, with something to hide the seams. None of it is about how a game behaves. It is drawing, so it belongs in the Engine as a ready-made set of rings that takes a height for any point. What stays with the games is the height itself, the colours, and choices such as Dagger's taller mountains."
+  }
+}

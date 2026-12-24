@@ -1,0 +1,41 @@
+{
+  "id": "finding-places",
+  "title": "Finding places and marking them",
+  "area": "travel",
+  "summary": "Places go on your map once you have seen, reached or been told about them.",
+  "about": "Filling in your own map is one of the best rewards for exploring. It should make a difference whether you saw a ruin from a hill, stood in it, or only heard of it.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "There are over 15,000 places in the province. Many are known from the start. The rest are put on the map when you arrive, when someone tells you, when a quest points you there, or when you read a map you found, which reveals one place in the region. In a town, buildings are named on the town map once you have been in or been told.",
+      "gaps": "Seeing a place from far off does not put it on the map. You have to reach it or hear of it.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallSiteContext.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallMapPosition.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallDialogueDirections.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallTravelMap.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The land itself is all on the map, but its places are not. A ruin, cave, dungeon entrance, spring or ring of stones is seen from within 128 metres if nothing is in the way, and counts as visited within 24 metres. Reaching a viewpoint for the first time shows you everything within 1,200 metres. Settlements are known from the start. The first visit to a place can turn up supplies.",
+      "gaps": "Places have only the name of their kind, and you cannot name them. More reasons to visit are planned in #8708.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Discovery/DiscoveryModule.cs",
+        "src/CraftSurvive.Game/Modules/Discovery/DiscoveryRules.cs",
+        "src/CraftSurvive.Game/Modules/Places/KnownPlaces.cs",
+        "src/CraftSurvive.Game/MapPlaces.cs"
+      ],
+      "tasks": [
+        8708
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering's way of spotting places would make Dagger's wilderness more rewarding to walk, but Dagger has thousands of places and would need its own distances.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "In Dagger a place becomes known through talk, papers and arrival, and in Wandering through your own eyes. The part they share is a saved list of what is known, and that is a few lines in each game. The ways of finding are what makes each one itself."
+  }
+}

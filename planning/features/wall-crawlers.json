@@ -1,0 +1,27 @@
+{
+  "id": "wall-crawlers",
+  "title": "Creatures that climb walls and ceilings",
+  "area": "creatures",
+  "summary": "Something that runs up the wall, across the ceiling and drops on you.",
+  "about": "Look up. It clings overhead, runs over any surface to get above you, and lets go. Hit it while it is on a wall and it falls.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "Spiders and scorpions keep to the floor like everything else.",
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "One ruin creature treats floor, wall and ceiling as a single surface. It rests overhead, makes for the ceiling above the player, and drops within 1.5 m for double its bite, landing dazed for a second. After a strike it runs back up. A blow on a wall knocks it loose.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/CrawlRules.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.Crawling.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "The hard part, holding to a surface and finding a way over it, is already the Engine's. What is left is one creature's habits. Dagger's spiders could use the Engine's part directly."
+  }
+}

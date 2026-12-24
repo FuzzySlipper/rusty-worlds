@@ -1,0 +1,36 @@
+{
+  "id": "automated-play-and-screenshots",
+  "title": "Automated play and screenshots",
+  "area": "tools",
+  "summary": "Programs that play the game, look at it and save pictures, with no person at the controls.",
+  "about": "A script or a testing agent can start the game, press the real controls, ask where the player is and take pictures. Time can be stepped, so a slow machine gives the same result as a fast one.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The game answers what the player is, what they can do and which control does it. One script presses Begin and fails if the game doesn't reach play. Another visits a list of places, sets season, hour and weather, and puts all the pictures on one sheet, with and without a chosen feature.",
+      "code": [
+        "docs/playtesting.md",
+        "scripts/play-smoke.mjs",
+        "scripts/tour/tour.py",
+        "src/WorldRpg.Kit/PlaytestInspection.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The game gives the same kind of answers. One script walks a number of counted steps and checks the distance, visits a new place to see that it is saved, waits for a brief moment and takes its picture, and walks a whole cave from one mouth to another. Every change is also started and drawn once by itself.",
+      "code": [
+        "scripts/live.mjs",
+        "src/CraftSurvive.Game/Modules/Debugging/CraftPlaytest.cs",
+        "scripts/ci-serve-product.sh"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's tour of places and Wandering's wait-for-a-moment capture are each missing from the other game, and both are worth having in one tool. Each game keeps its answers about what the player can do.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "Pressing controls, stepping time and taking pictures are already the Engine's, and both games use them through the same commands. What is still written twice is general too: walk this far, visit this list, compare two pictures. That needs no knowledge of role-playing games, so Worlds would be the wrong place.",
+    "notes": "Worlds' own check needs no window or graphics card. A picture check of Crossroads is a separate task, 12366."
+  }
+}

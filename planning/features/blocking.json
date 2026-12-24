@@ -1,0 +1,40 @@
+{
+  "id": "blocking",
+  "title": "Blocking",
+  "area": "combat",
+  "summary": "Raising a weapon or shield to turn blows aside.",
+  "about": "Hold the guard up and more blows glance off, most of all behind a shield. It drains stamina, and attacking drops it.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Holding the guard adds 25% to the chance of turning a blow aside, and 15% more with a shield, up to 85%. It costs 5 stamina a second, stays up for at least 0.3 s, and can cut the recovery of a swing short. It doesn't work with a bow or when winded.",
+      "gaps": "Only the player can block. Enemies never do, and there is no timed parry.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactGuard.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There is no guard to raise. Something carried in the off hand adds a few points to the player's evasion all the time.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Inventory/ItemCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Rpg/CharacterSheet.cs"
+      ],
+      "tasks": [
+        11310
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "In Wandering most attackers are animals that bite once and draw off, so a guard would be worth raising at the moment of the bite. It would have to work with a roll to hit rather than a chance to turn a blow.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "When a guard goes up, what it costs and what it interrupts belong with the other attack moves, and move with them. What a raised guard does to a blow stays each game's rule.",
+    "startFrom": "dagger",
+    "needs": [
+      "attack-moves"
+    ]
+  }
+}

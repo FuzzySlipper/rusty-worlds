@@ -1,0 +1,38 @@
+{
+  "id": "title-pause-and-help-screens",
+  "title": "Title, pause, death and help screens",
+  "area": "screens",
+  "summary": "The screens for starting, pausing, loading, quitting and learning the game.",
+  "about": "The first screen the player sees, the menu they pause with, what they see on dying, and the help that explains the controls.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The title starts or loads a game and lets the player pick which game set-up to play. The pause menu opens every screen, the shoulder buttons step between them, and it asks before quitting only if something is unsaved. Death fades to black, then offers a new game, a load or the title. Help is a set of pages that show the player's own keys, and a short tutorial can be started from it.",
+      "code": [
+        "src/ui/entry.ts",
+        "src/ui/menu.ts",
+        "src/ui/death.ts",
+        "src/ui/help.ts",
+        "src/ui/tutorial.ts"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The title starts or continues the one world. The pause menu has options, the world map, a new expedition (a seed and a width of 4, 8 or 16 kilometres, or a trial 551), return to title and quit. Developer starts are folded away on both. The pause menu stops the world, but opening the pack or journal doesn't.",
+      "gaps": "There is no help beyond a fixed table of controls, and no tutorial. The older pause menu in menu.ts is no longer opened by anything.",
+      "code": [
+        "src/ui/title.ts",
+        "src/ui/screens.ts",
+        "src/CraftSurvive.Game/GameMenu.cs",
+        "src/CraftSurvive.Game/Modules/World/StartupMenu.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Pausing differs: Dagger holds the world behind nearly every screen, Wandering behind the pause menu but not the pack or journal. That is a choice about how each game plays, so a shared part must not decide it.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "What a menu lists depends on what the game can do: Dagger has saved games and creation, Wandering has one world and seeds. Making them share one menu would mean a menu that is nothing but settings. Moving between the items is the part worth sharing, and it is listed separately."
+  }
+}

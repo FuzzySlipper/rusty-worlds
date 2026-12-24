@@ -1,0 +1,40 @@
+{
+  "id": "map-screens",
+  "title": "Map screens",
+  "area": "screens",
+  "summary": "Maps of the nearby area, the dungeon being explored and the wider world.",
+  "about": "Maps the player opens to see where they are, what they have found and where to go. A dungeon map fills in as the player explores.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The local map covers towns, buildings and dungeons. In a dungeon it draws only what has been explored. The player can pan, zoom, pick out buildings by name and pin notes. The world map is an atlas drawn from the land itself, with more places and names the closer it is zoomed, a search box and a pin. Both can be panned and zoomed with a controller.",
+      "code": [
+        "src/ui/maps.ts",
+        "src/ui/atlas.ts",
+        "src/ui/world-map.ts",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallMapPresentation.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The journal has a round map of discovered places, from 50 to 800 metres across, with a list by distance and direction that can be filtered. Filled marks are places already visited. The world map is a 3D model of the land with the page drawn over it, used for planning and following expeditions.",
+      "gaps": "There is no map of caves or dungeons. Task #9265 lists one as something to decide. The local map shows places only, not the shape of the land.",
+      "code": [
+        "src/ui/map.ts",
+        "src/ui/world.ts",
+        "src/ui/screens.ts"
+      ],
+      "checked": "c425a015",
+      "tasks": [
+        9265
+      ]
+    }
+  },
+  "compare": "Dagger's panning and zooming by controller is worth copying as an idea. What each map shows, and how the world is stored, have nothing in common.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Each map is drawn from that game's own land: Dagger's from its atlas and fixed towns, Wandering's from terrain it makes up. The only general part is remembering which bits of a dungeon the player has seen, and Wandering has no such map to share it with. If Wandering wants a cave map, that is the time to look at this again.",
+    "notes": "Travelling by map is listed under travel. This entry is only about the screens."
+  }
+}

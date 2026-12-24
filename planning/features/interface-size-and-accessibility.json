@@ -1,0 +1,38 @@
+{
+  "id": "interface-size-and-accessibility",
+  "title": "Interface size and easier reading",
+  "area": "screens",
+  "summary": "The size of menus and text, and options for players who need less motion or clearer screens.",
+  "about": "The player can make the whole interface larger or smaller. Other options help people who find some things hard to see or to sit through.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "The interface fits itself to the window, or can be fixed from 50 to 300% in steps of 25. Camera motion can be turned down in steps of 25%. The world can be set to move only when the player acts. Screens are labelled for screen readers, and one bar stops moving when the system asks for less motion.",
+      "gaps": "Text can't be sized apart from the rest. There are no colour or contrast options.",
+      "code": [
+        "src/ui/scale.ts",
+        "src/ui/controls.ts",
+        "src/ui/shell.ts"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The same interface size setting, from the same code. Weather effects can be turned down, and the field of view can be set.",
+      "gaps": "Text can't be sized apart from the rest. There is no option to calm camera motion, and none for colour or contrast.",
+      "code": [
+        "src/ui/scale.ts",
+        "src/ui/options.ts",
+        "src/CraftSurvive.Game/Modules/Options/GameOptions.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "The size setting is alike down to its steps. The other options belong to other systems: camera motion to the camera, weather strength to the weather.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "The size setting is the same 60 lines in both games and could be shared with no argument at all. Later options, such as text size or stronger contrast, would then reach every game at once instead of being done twice or not at all.",
+    "startFrom": "both",
+    "notes": "Small enough to go with the six page controls if Patch agrees, since they rely on the same sizes. Whether the world waits for the player is a rule of the game, not an interface option."
+  }
+}

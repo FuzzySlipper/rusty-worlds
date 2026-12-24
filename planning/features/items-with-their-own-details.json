@@ -1,0 +1,43 @@
+{
+  "id": "items-with-their-own-details",
+  "title": "Items with their own details",
+  "area": "items",
+  "summary": "One sword is not the next: each can have its own material, wear, maker, poison or story, and keeps it wherever it goes.",
+  "about": "Two swords in a pack can differ. One is steel and nearly broken, the other is stolen and coated in poison. The game remembers what is true of each, through selling, dropping, storing and saving. Things that are really the same pile up into one stack; things that differ don't.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Every item keeps its material, condition, whether it is identified, stolen or wanted by a quest, its enchantment, and where they apply a dye, book, recipe, poison, trapped soul, weight or value. Two stacks join only when all of that matches. One naming rule is used in the pack, shops and loot.",
+      "gaps": "When a stack moves between containers, its details are copied just after the move rather than in the same step.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallItemInstances.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallItemFactory.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallItemNames.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallInventorySaveBoundary.cs"
+      ],
+      "tasks": [
+        9280
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "An item is a kind and a count. Every coat is the same coat. Nothing in the design asks for more yet.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Inventory/ItemCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering needs none of this today, so details have to be optional.",
+  "worlds": {
+    "plan": "planned",
+    "reason": "The container work covers keeping whatever details a game gives an item, joining only stacks that match, and moving the details in the same step as the item. That closes Dagger's gap. What the details are, and how items are named, stays in Dagger.",
+    "startFrom": "dagger",
+    "tasks": [
+      12368
+    ],
+    "notes": "Only the keeping and moving of details is in the task. Wandering can leave them out altogether."
+  }
+}

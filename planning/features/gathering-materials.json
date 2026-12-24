@@ -1,0 +1,32 @@
+{
+  "id": "gathering-materials",
+  "title": "Gathering materials",
+  "area": "economy",
+  "summary": "Getting hide, meat, wood, plants and other raw things from the land.",
+  "about": "The land feeds and equips the player. They hunt, forage and cut, and what a place offers depends on where it is and what time of year.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "Ingredients come from loot and shops. Plants and rocks in the world can't be gathered, as in Daggerfall."
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Hunting gives meat, hides and claws. First visits to places give cloth and oil.",
+      "gaps": "Digging and felling trees give nothing, and building costs nothing. No plant can be picked. Hunting yields that fit the animal (#10571) and foraging on the map (#9554) are planned. The design wants yields to depend on land, season and what was taken before.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Rpg/EncounterRules.cs",
+        "content/game/wildlife/kinds.json",
+        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs"
+      ],
+      "tasks": [
+        10571,
+        9554
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Only Wandering has it, and it is tied to its land, seasons and wildlife. Dagger has no use for it."
+  }
+}

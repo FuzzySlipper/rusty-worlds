@@ -1,0 +1,44 @@
+{
+  "id": "casting-spells",
+  "title": "Casting spells",
+  "area": "magic",
+  "summary": "Readying a spell and letting it go: at oneself, by touch, at a distance or over an area, for a cost.",
+  "about": "The player picks a spell, readies it and releases it. It strikes themselves, someone within reach, a target far away, or everyone in an area. Magic costs something, so the player chooses when to use it. Creatures and traps can cast too.\n\nIt covers casting, paying and reaching a target. What a spell does afterwards is a timed effect or a hit.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A spell has one to three effects from six schools, one of five reaches and one of five elements. Its cost comes from how strong, long and likely the effects are. It falls as the player's skill in the school rises, goes up by half for a distant target and more for an area, and is never under 5. The player can be silenced, or lack the magicka. Potions, enchanted items, traps, enemies and quests all use the same path, and items cost no magicka. Spells are bought at guilds and need a spellbook.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallCasting.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallMagicCostPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallSpellFlights.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallSpellTargets.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallSpellSales.cs"
+      ],
+      "tasks": [
+        9281
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The player can cast a formula at the ground they are aiming at. It adds or takes away heat, moisture, smoke, charge, wind or binding there, and the ground reacts: grass catches fire, for example. It can be put on the hotbar.",
+      "gaps": "It is a tool for trying ideas, and the code says so. It costs nothing, has no cooldown and does nothing to creatures directly. Every number is a placeholder. One finished formula ships, a torch. The finished game may only have fixed formulas inside relics.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Chemistry/ChemistryCasting.cs",
+        "src/CraftSurvive.Game/Modules/Chemistry/ChemistryModule.cs",
+        "src/CraftSurvive.Game/Modules/Chemistry/ChemistryRules.cs",
+        "src/ui/casting.ts"
+      ],
+      "tasks": [
+        10529
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's spells act on people. Wandering's formulas act on places. Dagger pays in magicka; Wandering doesn't pay yet.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Dagger's magic is Daggerfall's, down to the costs. Wandering's isn't a spell system at all: it changes the ground, and the world does the rest. The part they could share, an effect that lasts and wears off, already moves as timed effects."
+  }
+}

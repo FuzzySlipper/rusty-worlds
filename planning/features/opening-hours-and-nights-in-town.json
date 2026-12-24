@@ -1,0 +1,40 @@
+{
+  "id": "opening-hours-and-nights-in-town",
+  "title": "Opening hours, locked doors and town nights",
+  "area": "towns",
+  "summary": "Shops close, gates shut, doors are locked and windows light up as evening comes.",
+  "about": "Night should change a town. By day you can shop and ask questions. After dark most doors are locked, the gates are shut, windows glow, and being inside someone's house is a crime.\n\nThe hours also make you plan. You arrive too late for the armourer, so you take a room and wait.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each kind of building has its own hours. Most shops open in the morning and close by evening, taverns and temples never close, and shops stay shut on one holiday. A closed door tells you the hours. Its lock is harder in a better building, and you can pick it, break it or be let in by a guild that trusts you. City gates stand open by day and shut at night. Windows glow after dark with a slight flicker. From 22:00 to 06:00 the lights are out in private homes and the residents are in bed. If they wake and find you there, they report you.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallBuildingEntryPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallCityGates.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallLocks.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallHomeNightRoutine.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.Surfaces.cs"
+      ],
+      "tasks": [
+        11139
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Residents go home at night and the inn offers a bed instead of a seat by the fire. Street lamps stand in the towns.",
+      "gaps": "Shops never close and nothing is locked. Lamps burn day and night at the same strength, and no window in a town lights up. No task for any of this was found.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Towns/TownServices.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownPresence.cs",
+        "content/game/towns/services.json"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "If Wandering wants shops to close, it needs only a table of hours. It already knows where each keeper is at each hour.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The hours, the locks and what counts as breaking in are rules of the Daggerfall world and are tied to its shops, guilds and law. Wandering has little human villainy by design, so locked doors and break-ins have no place there. Lamps that follow the dark are a small fix for Wandering to make itself."
+  }
+}

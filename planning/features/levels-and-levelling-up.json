@@ -1,0 +1,40 @@
+{
+  "id": "levels-and-levelling-up",
+  "title": "Levels and levelling up",
+  "area": "character",
+  "summary": "The step up that follows enough growth or experience: more health, more points, and in Wandering perhaps a winter breakthrough.",
+  "about": "Now and then the player has done enough to become clearly stronger. They get more health and points to place, and enemies and prices take note.\n\nIn Wandering the design ties the big steps to winter: the year's travels gather what is needed, and the winter indoors turns it into a breakthrough.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The level follows skills, not kills. It is worked out from the three primary skills, the best two major ones and the best minor one, against where they started. Every 15 points is a level. It comes at rest, with 4 to 6 attribute points to place and a health roll between half and all of the class's amount. The points wait safely in a save. One artifact gives 30 points without a level.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallLevelUpState.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallFormulaPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallCharacterState.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "A hostile creature killed gives 120 experience. Level 2 takes 100 in all, level 3 takes 300, level 4 takes 600, up to level 30. The level and experience are saved and shown on the character page.",
+      "gaps": "A level changes nothing in play: health is set when the game starts and never goes up. Nothing but kills gives experience. The design has winter as the time for levelling and breakthroughs, fed by what was gathered during the year, but how that fits with growth through use is an open question on the wiki (attributes-progression, yearly-cycle, decisions-and-questions).",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Player/PlayerProgress.cs",
+        "src/CraftSurvive.Game/Modules/Rpg/CharacterRules.cs",
+        "src/ui/character.ts"
+      ],
+      "tasks": [
+        8700,
+        8708,
+        11310
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's level is a sum of skills. Wandering has an experience count today and a yearly rhythm in its design. Only the word is shared.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "When a character steps up, and what they get for it, is the heart of each game's design. Dagger's rule only works with Daggerfall's classes, and Wandering's is still being designed around its winters."
+  }
+}

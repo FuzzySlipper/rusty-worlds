@@ -1,0 +1,28 @@
+{
+  "id": "stealing-by-hand",
+  "title": "Stealing by hand",
+  "area": "interaction",
+  "summary": "Picking a pocket or lifting goods from a shelf, with the risk of being seen.",
+  "about": "The player takes what isn't theirs from a person or a shop, unseen if their skill is good enough. Getting caught has consequences.\n\nWhat the law does about it is a separate feature.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Crouched use on a person tries their pocket, once each, for a few gold pieces. Taking from a shop's shelf uses the same skill. The odds come from the skill, the victim's level and the shop's quality. A failure is a crime that witnesses report.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallPersonActivationOwner.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyLoot.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallCrimes.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There is nothing to steal and no law to break. No task or design page found plans it.",
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "It is Daggerfall's skill, odds and law from start to finish. The one general part, a second way to use the same target, belongs to the use key."
+  }
+}

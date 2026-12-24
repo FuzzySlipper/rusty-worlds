@@ -1,0 +1,33 @@
+{
+  "id": "using-things-from-the-pack",
+  "title": "Eating, drinking and using things",
+  "area": "items",
+  "summary": "Food, drink, bandages, drugs, maps and the rest: what happens when the player uses something they carry.",
+  "about": "The player picks something in the pack and uses it. A ration fills, a bandage heals, a map shows a place. If using it now would be a waste, it says so and keeps the thing.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Potions are drunk, books open, maps mark a place, oil fills a lantern, enchanted items cast. Four drugs can be taken and always do something, not always something good. A use that would achieve nothing is refused and nothing is spent. Food isn't carried: a tavern sells a meal every four hours, which gives back 2 to 6 health.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallInventoryUseService.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallTavernService.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Meat gives 12 nourishment and a ration 40. A bandage heals 8 and is refused at full health. A torch is set down as a light. On the map a ration is eaten by itself when the player is hungry, from the pack or the sled.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/ItemCatalog.cs",
+        "src/CraftSurvive.Game/MapTravel.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Food is a small comfort in Dagger and a need in Wandering.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "What each thing does is the game's content. The way of asking, 'can this be used now, and what does it do', is only a few lines without the content."
+  }
+}

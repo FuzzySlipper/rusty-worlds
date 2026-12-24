@@ -1,0 +1,35 @@
+{
+  "id": "sleeping-when-far",
+  "title": "Creatures that sleep when far away",
+  "area": "combat-ai",
+  "summary": "Creatures cost nothing until the player is near enough for them to matter.",
+  "about": "The land can hold many creatures without slowing down. Those far off are asleep, and wake where they ought to be before you can see them.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "Every living creature in the loaded place thinks on every step, near or far. Numbers stay low because a dungeon or a stretch of country holds few.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyBehaviorModule.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Herds wake within 300 m of the player and sleep past 360 m, with at most four awake. A herd wakes where its day would have taken it. Within 60 m its animals move as solid bodies, and further out they follow the ground, which costs far less. Hunters sleep when the ground under them isn't loaded, and go after ten seconds more than 96 m away. At most 24 are up at once.",
+      "gaps": "A hunter that goes and comes back has its full health again.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeModule.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureGround.cs",
+        "src/CraftSurvive.Game/Modules/Rpg/EncounterPolicy.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/RoutingTimes.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger would gain most in large dungeons and in towns full of people. It would have to say what must stay awake, such as allies, quest characters and anything already in a fight.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Any game with more creatures than the player can see needs it. Worlds also has to stay cheap with many walkers, and leaving out the ones that don't matter is the largest saving. Distances and exceptions stay with each game.",
+    "startFrom": "wandering"
+  }
+}

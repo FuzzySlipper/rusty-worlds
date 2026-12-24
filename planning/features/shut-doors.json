@@ -1,0 +1,41 @@
+{
+  "id": "shut-doors",
+  "title": "Waiting at shut doors",
+  "area": "combat-ai",
+  "summary": "What a pursuer does when a door is in its way.",
+  "about": "Shut a door behind you and a rat waits on the other side. Someone with hands opens it. When it opens, the pack comes through one at a time.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A shut door closes its place on the map. A pursuer goes to the nearest spot it can reach and waits there, still hunting, and comes on when the door opens. Those that can use doors open it once they are stopped by it. Several queue through a doorway instead of jamming in it.",
+      "code": [
+        "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyBehaviorModule.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallIndoorNavigation.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "There are no doors that open and shut. In ruins, a creature that seals doorways with a membrane closes them to every hunter's route and to sight until the membrane is cut.",
+      "gaps": "Nothing opens a way for itself. A hunter with no route stands where it is and doesn't come up to the seal.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.Tenders.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/WaterAvoidance.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "In Wandering a sealed doorway would act as a shut door does in Dagger: hunters would gather at it and come through when it is cut.",
+  "worlds": {
+    "plan": "planned",
+    "reason": "A door is only a place on the map that can open and close. Which doors exist and who may open them stays with each game.",
+    "startFrom": "dagger",
+    "needs": [
+      "finding-a-way"
+    ],
+    "tasks": [
+      12367
+    ]
+  }
+}

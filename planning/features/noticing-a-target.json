@@ -1,0 +1,38 @@
+{
+  "id": "noticing-a-target",
+  "title": "Noticing the player",
+  "area": "combat-ai",
+  "summary": "How an enemy sees or hears someone, and how a player avoids it.",
+  "about": "Enemies notice you by sight and by sound. Keep out of view, move slowly and stay far enough away, and you can pass them or strike first.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "An enemy sees what is in front of it with nothing in between. A stealth check is made about once a game minute, half as often when the player moves slowly, and gets easier with distance and skill. An enemy hears only someone it already knows about, and only while they move. Sound goes round walls but not through a shut door. Invisibility and similar magic work against sight. A creature whose language the player speaks may be calmed on first meeting. A struck enemy knows where its attacker is for a game minute.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemySenses.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallPerceptionPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallActorSight.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "A hunter sees in every direction out to its own range, from 6 to 64 m, and half as far again at night if nothing is in the way. Cave and ruin creatures lie at rest and wake only when the player is much nearer, from about 3 to 16 m. Those in the mist go by sound instead.",
+      "gaps": "Crouching, cover and moving quietly make no difference to anything that hunts by sight.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs",
+        "src/CraftSurvive.Game/Modules/Rpg/CreatureBehavior.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.cs"
+      ],
+      "tasks": [
+        10571
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's stealth rests on a skill and a roll. Wandering's depends on distance and on which creature it is, which a player can learn by watching.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The Worlds design leaves stealth in the games. The Engine already answers whether one thing can see another, and the rest is each game's rules."
+  }
+}

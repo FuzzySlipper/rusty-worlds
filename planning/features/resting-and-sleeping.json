@@ -1,0 +1,40 @@
+{
+  "id": "resting-and-sleeping",
+  "title": "Resting and sleeping",
+  "area": "survival",
+  "summary": "Lying down to let hours pass and wake up mended, if nothing comes in the night.",
+  "about": "The player stops, lets time go by, and gets back health and strength. Where they sleep matters, enemies nearby forbid it, and something may wake them. The rest of the world moves on in the meantime.\n\nCamping on the travel map uses the same rest and is listed with travel.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The player rests for a set time, until healed, or just waits. Time passes ten minutes at a go, and everything else in the world moves with it, so enemies, quests and illnesses can break in. Health, fatigue and spell points come back by the hour, and a camp gives a quarter of a bed's fatigue. Resting isn't allowed in the open in towns, with enemies near, or indoors without a room or home of one's own.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallRest.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Condition/DaggerfallRestPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Condition/DaggerfallRestRecoveryModule.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "At night the player can sleep until morning, anywhere, unless something hostile is awake within 24 metres. A keeper's rest in town and a camp on the map also allow a few hours by day. The hours are worked out at once: health comes back as long as there is food for it, and in town or on the map the traveller eats from the pack as they go.",
+      "gaps": "Nothing can interrupt a sleep. Where the player sleeps makes no difference: the night's weather is left out of the sum, so a bare ridge is as good as a cave. The design wants the site to matter.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Survival/SurvivalModule.cs",
+        "src/CraftSurvive.Game/Modules/Survival/SurvivalRules.cs",
+        "src/CraftSurvive.Game/Towns.cs",
+        "src/CraftSurvive.Game/MapTravel.cs"
+      ],
+      "tasks": [
+        9469
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger steps the whole world through the night; Wandering does a sum and moves the clock. The first allows a night attack and the second is simple. Wandering's design wants campsites to matter, which leans towards Dagger's way.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Resting reaches into everything a game has: its clock, enemies, quests, illnesses and food. The part they could share is only a loop that passes time in pieces, and it would be useless without all of that.",
+    "notes": "The shared timed effects, task 12370, must cope with hours passing at once, because both games do it here."
+  }
+}

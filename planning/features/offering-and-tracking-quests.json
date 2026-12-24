@@ -1,0 +1,35 @@
+{
+  "id": "offering-and-tracking-quests",
+  "title": "Getting, tracking and finishing quests",
+  "area": "quests",
+  "summary": "People offer you work, the journal keeps track of it, and success or failure has results.",
+  "about": "The player needs to know who has work, what they agreed to, how long is left and what came of it. Finishing a job should pay, and it should change how people think of you.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Guilds, temples, knights, nobles and ordinary people give work. The ones in guilds pick quests that suit your rank and standing. Ask anyone else and about one in four has something for you. On about a quarter of days, a power's people offer political work instead, which helps their side and angers the other. Your journal lists each quest under its title with the nearest deadline. It keeps the last 100 finished ones and how they ended. Quests pay in gold, items and standing, and failing costs you.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallQuestOffers.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallQuestJournal.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallQuestRewards.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallPoliticalQuests.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallQuestSocial.cs"
+      ],
+      "tasks": [
+        11121
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Nobody gives work. The nearest thing is that the first visit to a found place can turn up a small cache of supplies. Better rewards for exploring are planned in #8708, but they are not quests.",
+      "tasks": [
+        8708
+      ]
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Who gives work and what it earns comes from Dagger's guilds, ranks and rival powers. Without a second game with quests, there is nothing to share. The page where a journal is shown is a matter for the screens."
+  }
+}

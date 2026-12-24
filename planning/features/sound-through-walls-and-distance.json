@@ -1,0 +1,36 @@
+{
+  "id": "sound-through-walls-and-distance",
+  "title": "Sounds that come from somewhere",
+  "area": "sound",
+  "summary": "Sounds that have a place, grow fainter with distance, and are dulled by walls and doors.",
+  "about": "The player can tell where a noise is, and roughly how far off. A growl behind a wall sounds like one behind a wall, and a great hall echoes.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "Creature calls are heard from where the creature stands, out to 16 metres. If a wall lies straight between them, the call plays at a quarter of its loudness.",
+      "gaps": "Only idle creature calls check for walls. A wall lowers the volume but does not dull the sound, an open door round the corner does not help, and nothing echoes. The Engine's own version is not switched on.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSoundCover.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallHostilityAudioBarks.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Some sounds have a place, with a range each: an explosion 96 metres, grazers 40, needles clicking 20, and cave waterfalls louder the more water they carry.",
+      "gaps": "Walls and floors change nothing: a waterfall is as clear through solid rock as through the air. The Engine's own version is not switched on.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Audio/SoundPlayer.cs",
+        "src/CraftSurvive.Game/Modules/Audio/SoundCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/CaveWaterfalls.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "The same Engine feature can say how loud a noise is at a given spot, which both games could use for creatures that hear.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "It already exists in the Engine (rusty-engine #10992 and #10994): walls dull a sound, open passages carry it round corners, and a closed space echoes. The Engine version each game is built on has it. Each game only has to say which space the listener is in, and neither does. Dagger could then drop its own wall check."
+  }
+}

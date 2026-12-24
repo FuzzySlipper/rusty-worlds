@@ -1,0 +1,43 @@
+{
+  "id": "small-page-controls",
+  "title": "Small page controls",
+  "area": "screens",
+  "summary": "The slider, picker, stepper, scroll bar, list and tooltip both games draw for themselves.",
+  "about": "Six small controls used all over the menus: a slider, a picker that steps through choices, a number with plus and minus, a scroll bar, a drop-down list and a tooltip. Each works with the mouse, the keys and a controller.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "All six are drawn by the game, because the desktop window lacks its own or draws them badly. Every screen uses them.",
+      "code": [
+        "src/ui/range.ts",
+        "src/ui/cycler.ts",
+        "src/ui/stepper.ts",
+        "src/ui/scrollbar.ts",
+        "src/ui/select-list.ts"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The same six, copied from Dagger and changed in places. One change matters: typing on the bar's action picker while it is closed never changes what is bound.",
+      "code": [
+        "src/ui/range.ts",
+        "src/ui/cycler.ts",
+        "src/ui/stepper.ts",
+        "src/ui/select-list.ts",
+        "src/ui/tooltip.ts"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Between 15 and 60 lines differ in each pair, mostly names and layout of the code. Each game keeps its own colours and frames. Wandering's rule about typing on a closed picker has to survive the move.",
+  "worlds": {
+    "plan": "planned",
+    "reason": "They are the same controls written twice, they know nothing about either game, and a fault fixed in one copy today stays in the other.",
+    "startFrom": "both",
+    "tasks": [
+      12369
+    ],
+    "notes": "The sixth file in each game is the tooltip in Dagger and the scroll bar in Wandering; both games have all six."
+  }
+}

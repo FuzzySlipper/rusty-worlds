@@ -1,0 +1,36 @@
+{
+  "id": "saving-changes-to-the-world",
+  "title": "Dug and built places that stay changed",
+  "area": "building",
+  "summary": "Holes you dug, walls you built and doors you opened are still that way when you return.",
+  "about": "A world that forgets feels fake. Only what differs from the original is stored, so a save stays small even though the world is huge. How the whole save is split up is a separate matter.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each dungeon, building and outdoor place keeps a list of what is different from its imported start: doors, moved walls, containers and people. It is put back when the player returns or loads.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSessionPersistence.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallSiteCrossing.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Only cells that differ from the made land are stored, up to 65,536 of them, and past that further digging is refused. Putting a cell back as it was frees its space. Built pieces, craters, burn marks and placed objects are saved beside them. Saving happens after a quiet moment and on leaving. It is tied to the world's seed and to the version of the land.",
+      "gaps": "Ruins remember nothing: task #9265. A large dig can reach the limit, and the world then takes no more changes.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainOverlayState.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainOverlayStore.cs",
+        "src/CraftSurvive.Game/Modules/Building/BuildPieceCodec.cs"
+      ],
+      "tasks": [
+        9265
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Both games store only the differences, and that idea is all they share. One stores single cells of ground, and the other stores doors, chests and people by name. The Engine already provides safe saving. Each shared system in Worlds is meant to give its own state to the save, so a second, general way of recording changes would only get in the way."
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "id": "sound-level-options",
+  "title": "Sound level options",
+  "area": "saves",
+  "summary": "Separate volume settings for music, surroundings, effects and the interface.",
+  "about": "The player turns the music down without losing footsteps, or turns everything off. The choice is remembered.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The settings page has a level for each kind of sound, in steps of 5%. Levels are kept with the player's other choices and passed to the Engine's sound channels at once.",
+      "code": [
+        "src/ui/controls.ts",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerControls.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallControlSettings.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "The player can't change any sound level. Each sound and piece of music has a level set by its maker. No open task or design page mentions it.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Options/GameOptions.cs",
+        "src/CraftSurvive.Game/Modules/Audio/SoundCatalog.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Both games already sort their sounds into the Engine's channels, so nothing about the sounds themselves would have to change.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "Every game with sound needs this, and the Engine already owns the channels these levels set. It also already supplies a ready page of picture settings that both games put in their menus. A sound page beside it would give Wandering the setting for free, and Worlds would have nothing to add.",
+    "notes": "Until the Engine has it, Wandering could copy Dagger's few rows. A game with no volume control is a real lack."
+  }
+}

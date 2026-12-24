@@ -1,0 +1,38 @@
+{
+  "id": "how-blows-connect",
+  "title": "How a blow connects",
+  "area": "combat",
+  "summary": "Whether a swing reaches a body: how far, how wide, how high, and what is in the way.",
+  "about": "You hit what your weapon passes through. Reach and width differ by weapon, walls stop a blow, and stepping out of the way in time means it misses.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "There is no roll to hit. The player's weapon sweeps an arc in front of them and lands on the first body it meets, tested against the boxes on a drawn figure's own bones where it has them. An enemy's blow fills a box 1.2 m wide and high, out to its reach, and hits every body in it. Reach runs from 1.6 m for fists to 2.3 m for long blades. The player's blows pass through allies, and through townspeople unless the player was aiming at one when the attack began.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactDelivery.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallStrikeAim.cs",
+        "src/WorldRpg.Kit/Combat/ActorContact.cs",
+        "src/WorldRpg.Kit/Combat/SwingSweep.cs",
+        "src/WorldRpg.Kit/Combat/PosedActorBodies.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "A swing checks a cone in front of the player during a short window and takes the nearest one or two hostile creatures whose middle is inside it, with no wall between and on the same floor. Reach runs from 1.95 m for a dirk to 3.65 m for a spear. The cone finds the target, and then a roll decides whether the blow lands. A creature's bite lands when its jaws close, if the player is still in reach and in sight.",
+      "gaps": "The weapon swing in play finds only hostile creatures. Grazing animals, the membranes that seal ruin doorways and the walls of a shut folding bower were struck by an older bare-handed swing, which only a test command still calls. Outdoors a swing is on its own key, because the left button digs.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs",
+        "src/CraftSurvive.Game/Modules/Combat/WeaponCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.Combat.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's way makes aim and footwork decide a hit. Wandering's cone is forgiving, and its roll can miss a creature the blade plainly crossed. Changing either changes how every fight feels.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The Worlds design leaves strike contact in the games. It depends on how each game draws and poses its bodies, and the two disagree on whether a hit is rolled."
+  }
+}

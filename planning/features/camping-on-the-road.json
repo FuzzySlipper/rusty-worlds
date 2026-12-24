@@ -1,0 +1,36 @@
+{
+  "id": "camping-on-the-road",
+  "title": "Camping and lodging on the road",
+  "area": "travel",
+  "summary": "Stop for the night in the wild or pay for a room, and set off again rested.",
+  "about": "Every long journey has nights in it. Where you stop should matter: a room costs money but is safe, and a camp is free but may be found.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "You can camp on dry land at any time, and time then runs six times faster. In a settlement you pay for a room: 30 gold in a city, 20 in a hamlet, 10 in a village or at a roadside tavern. A room or a ship gives a full rest, and rough ground only part of one. A camp in the wild is easier for a band to spot than a party on the move.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpedition.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpeditionTuning.cs"
+      ],
+      "tasks": [
+        10935
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "You camp from the map. At night you sleep until morning, and by day a rest takes two hours. Six hours in camp take away all your tiredness. An inn offers a bed for nothing.",
+      "gaps": "A camp is only a pause on the map. The design page wandering-years/camping describes real camps you set up, where the ground and shelter matter.",
+      "code": [
+        "src/CraftSurvive.Game/MapTravel.cs",
+        "src/CraftSurvive.Game/Modules/Travel/PartyTravel.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's night costs gold and Wandering's costs food and daylight.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Stopping and going on is part of travelling on the map and would move with it. What a night does for you is each game's own survival rules, and Wandering means to make camping a large part of its game, with choices Dagger has no use for."
+  }
+}

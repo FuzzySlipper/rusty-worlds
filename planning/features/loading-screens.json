@@ -1,0 +1,36 @@
+{
+  "id": "loading-screens",
+  "title": "Loading screens",
+  "area": "screens",
+  "summary": "Slow work is shown at once with what is being done, instead of a frozen picture.",
+  "about": "When a game starts, loads or enters a new place, the screen changes at once and says what is happening. A bar shows how far it has got when that can be measured, and just moves when it can't.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Slow work is cut into named steps, and each update of the game runs one. The first update only shows the screen, so a click is always answered. A step can hand work to the background and wait for it. The screen stays up one update after the last step, so the first picture is ready. Nothing underneath takes a key press meanwhile. If a step fails, the player stays where they were and is told why.",
+      "code": [
+        "src/WorldRpg.Kit/Presentation/LoadingScreen.cs",
+        "src/ui/loading.ts",
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.Loading.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "A page over the game shows a bar while a cave is made ready, and a moving bar with no figure while a new world is made. The work itself runs in the background.",
+      "code": [
+        "src/ui/loading.ts",
+        "src/ui/main.ts",
+        "src/CraftSurvive.Game/Modules/World/WorldCatalog.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger runs its steps between updates; Wandering does most work in the background and only reports on it. A shared version has to allow both, which Dagger's already does by letting a step wait for background work. Each game would draw the screen its own way.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Dagger's version has no Dagger in it: it takes a list of named steps and runs them one at a time. Every game that loads a world needs a click to be answered at once and a failure to leave the player where they were, and both are easy to get wrong.",
+    "startFrom": "dagger",
+    "notes": "Worlds says its parts don't run a loop or a schedule of their own. This fits if the game calls it once per update, as Dagger's does."
+  }
+}

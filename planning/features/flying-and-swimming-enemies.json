@@ -1,0 +1,47 @@
+{
+  "id": "flying-and-swimming-enemies",
+  "title": "Flying and swimming enemies",
+  "area": "combat-ai",
+  "summary": "Creatures that chase through the air or under the water.",
+  "about": "Bats and harpies come at you over the furniture and settle on the floor when nothing is happening. Things in the water follow while you swim, and can't follow you out.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "Flyers keep a set height above the floor, from 0.4 to 1.2 m, and come straight at the target in all three directions. The bat, the harpy and the imp land after 8 s with nothing in sight and take off again before they strike. Swimmers move only inside water. Ghosts drift.",
+      "gaps": "Flyers and swimmers find no way round things: they go in a straight line and stop at what they meet.",
+      "code": [
+        "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs",
+        "src/WorldRpg.Kit/Ai/PursuitCoordinator.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallFlyerPerches.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallSpectreDrift.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Creatures of the mist float about a metre up, bobbing, over the same routes walkers use, and never leave the mist. One cave hunter lies in shallow pools and lunges out of them.",
+      "gaps": "Nothing hunts in deep water, which is closed to every creature. The mist creatures are placed only in test rooms so far.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/FogRules.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.Fog.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/WaterAvoidance.cs"
+      ],
+      "tasks": [
+        10174
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Using walkers' routes would let Dagger's bats come round a pillar. Wandering already works that way for the mist.",
+  "worlds": {
+    "plan": "planned",
+    "reason": "The walking design gives flyers and swimmers the same routes as walkers. The game says what height they keep and whether they may enter or leave water. Landing and resting stay with Dagger.",
+    "startFrom": "both",
+    "needs": [
+      "finding-a-way"
+    ],
+    "tasks": [
+      12367
+    ]
+  }
+}

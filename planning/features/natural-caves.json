@@ -1,0 +1,38 @@
+{
+  "id": "natural-caves",
+  "title": "Natural caves you can walk into",
+  "area": "underground",
+  "summary": "Caves in the hillsides, with streams, glowing growths and strange life, entered on foot with no loading screen.",
+  "about": "You see a dark opening, walk in, and keep going down. Daylight fades, the passages twist and join, and what lives there gets stranger the deeper you are.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "Some imported dungeons are made of cave passages, but they are ordinary dungeons with a door and a loading screen. There are no caves in the land itself. The ground is a sheet of heights with nothing under it.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallLocationAssembly.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Caves are planned region by region from the rock, the climate and the height of the land. Up to 20 cave systems can join into one network. There are river caves, old dry ones, ones made by hot water and ice caves. They are built in the background as you come near, and the land above is let go as you go down. Inside are drips, streams, waterfalls, moss, glowing plants that really light the rock, and one to three kinds of strange community that change with depth and cold.",
+      "gaps": "Parts of many caves need climbs or drops a body cannot yet manage. Task #10126 adds climbing, ropes and ladders.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/UndergroundPlan.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/KarstCave.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainCaves.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/CaveEcology.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/CaveCommunities.cs"
+      ],
+      "tasks": [
+        10126,
+        11278
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "These caves are Wandering's own. They grow out of its rock, rivers and climate, and need solid ground that can be hollowed out, which Dagger does not have. Loading caves without a stop is already the Engine's work."
+  }
+}

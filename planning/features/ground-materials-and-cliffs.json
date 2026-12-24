@@ -1,0 +1,36 @@
+{
+  "id": "ground-materials-and-cliffs",
+  "title": "What the ground and cliffs are made of",
+  "area": "terrain",
+  "summary": "Grass, dirt, rock, sand and snow that blend into each other, with bare rock on steep slopes and cliffs.",
+  "about": "The ground should tell you where you are. Grass gives way to dirt and stone, steep slopes show bare rock, high ground is white, and a trodden path looks trodden. Close up it needs detail, and from far off it must not look like tiles.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Four grounds are mixed at every point: grass, dirt, rock and snow. They come from the climate's own classic pictures, redrawn sharper, and they meet with hard pixel edges to suit the old look. Rock shows through as a slope gets steep. Snow lies all year from 1,500 metres up and covers everything by 2,200. Towns use their own painted ground.",
+      "gaps": "The ground is a sheet of heights, so there are no overhangs.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallGroundBlend.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallGroundTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Each cell of ground has a material: grass, dry grass, dirt, stone, sand, gravel, snow, burnt ground, paving, trodden earth or layered rock. Neighbours are blended, and steep slopes lose their soil. Canyon walls show bands of rock that run level round the whole canyon, near and far. Natural ground is smooth and built ground keeps its square edges.",
+      "gaps": "Outside caves there are no overhangs, because the land has one height at each point.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainGroundMaterials.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainSurfaces.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainBlendSettings.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/BeddedRock.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger decides by slope, height and climate at each point of a surface. Wandering stores a material in every cell, because the player can dig it.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The blending itself is the Engine's. What is left is each game's look: Dagger's hard-edged classic pictures and Wandering's smooth painted ones. The rules for which ground goes where follow from each game's own map. Sharing would make both games look more alike and save little."
+  }
+}

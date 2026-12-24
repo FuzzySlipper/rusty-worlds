@@ -1,0 +1,33 @@
+{
+  "id": "cold-rain-and-shelter",
+  "title": "Cold, rain and shelter",
+  "area": "survival",
+  "summary": "Weather that soaks and chills the player until they find cover.",
+  "about": "Being out in bad weather should matter. Rain soaks, wind and cold chill, and the worst storms wound. A roof, an overhang or good clothes help. The player reads the sky and decides whether to press on.\n\nThe weather itself, and what it does to journeys and to other people, are separate features.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "On foot, rain, snow and storms are seen and heard but do nothing to the player's body. On the travel map they slow and tire a journey. No task was found that plans more.",
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Weather in the open wets, chills and, at its worst, wounds. Anything overhead within 30 metres counts as cover: a built roof, a cave, an overhang or a tree. Under cover nothing wets or wounds, and the player dries twice as fast. Going under water soaks at once. Worn gear blocks up to three quarters. In freezing air breath shows, and frost creeps in at the edges of the view.",
+      "gaps": "Being wet or freezing only makes the player hungrier. The freezing message warns of danger to health and advises a fire, but cold alone never wounds and no fire warms anyone.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Survival/SurvivalRules.cs",
+        "src/CraftSurvive.Game/Modules/Survival/SurvivalModule.cs",
+        "src/CraftSurvive.Game/Modules/Weather/WeatherModule.cs",
+        "src/CraftSurvive.Game/Modules/Weather/ColdModule.cs"
+      ],
+      "tasks": [
+        9683
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Weather as something to survive is Wandering's idea, and Dagger's weather is there to be looked at. The rules hang on Wandering's own weather and gear. If Dagger ever wants cold, this is where to look first."
+  }
+}

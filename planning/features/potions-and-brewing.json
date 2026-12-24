@@ -1,0 +1,27 @@
+{
+  "id": "potions-and-brewing",
+  "title": "Potions and brewing",
+  "area": "magic",
+  "summary": "Drinking a potion for its effect, and mixing one from ingredients at a guild.",
+  "about": "The player drinks a potion and something happens at once or for a while. They can buy potions, find them, or mix their own from ingredients when they know the recipe or guess it.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A potion is an effect in a bottle. It goes through the same path as a spell but costs no magicka and can't be resisted. Bottles of one recipe stack. At a guild or temple that offers it, the player mixes 1 to 8 ingredients from the pack or the wagon. If they match a recipe, a potion is made; if not, the ingredients are lost. Recipes found in the world show what is needed and whether the player has it.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPotionMaking.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallCasting.Potions.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallPotionRecipeEffects.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There are no potions. Bandages heal and food fills. An apothecary bottle and a surgeon's roll exist as items to hold, but they do nothing."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "The recipes and effects are Daggerfall's. The step that uses up ingredients and adds the bottle in one go is an ordinary inventory edit, which the shared containers already allow for."
+  }
+}

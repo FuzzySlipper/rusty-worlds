@@ -1,0 +1,31 @@
+{
+  "id": "felling-trees",
+  "title": "Felling trees",
+  "area": "plants",
+  "summary": "Cut through a trunk and the tree comes down, and stays down when you come back.",
+  "about": "Being able to fell a tree makes a forest a thing you can use and clear, not scenery. In a survival game it should also be where wood comes from.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "Trees are solid but cannot be harmed. Neither the original game nor any plan found asks for it.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFloraField.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Breaking any part of a trunk, or the ground it stands on, takes the whole tree away. Saving the world saves the change, so it is still gone later.",
+      "gaps": "The tree vanishes; it does not fall over. It gives no wood, because the game has no wood item at all. Trees do not grow back. No task for any of this was found.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Terrain/TreeFelling.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainEditService.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "The rule is tied to Wandering's diggable ground, where a trunk is part of the solid world. Dagger does not want it. The missing part, getting wood, is a decision about Wandering's items and survival."
+  }
+}

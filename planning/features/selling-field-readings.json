@@ -1,0 +1,21 @@
+{
+  "id": "selling-field-readings",
+  "title": "Selling weather and cave readings",
+  "area": "quests",
+  "summary": "Take readings in the wild and in caves, and sell them to the people who forecast the weather.",
+  "about": "Work that fits an explorer: go somewhere few people go, measure the air and the weather, and bring the numbers back to someone who needs them. It gives a reason to go far and a small income, and it ties the caves to the storms at sea.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "Dagger has no such work, and it wouldn't fit there."
+    },
+    "wandering": {
+      "state": "planned",
+      "how": "The design page wandering-years/naming-and-culture describes it. Towns and villages have a public signal house or almanac office, where anyone can check the outlook or sell readings. Readings from caves matter because the bad air there and the Foul at sea have the same cause. No task for it was found, and towns have no money or offices yet."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "It comes straight from Wandering's own world and has no match in Dagger."
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "id": "creature-bodies-and-animation",
+  "title": "How creatures are drawn and move",
+  "area": "creatures",
+  "summary": "The figures themselves: their shape, their gait, and how they stand on the ground.",
+  "about": "Animals plant their feet on a slope, turn no faster than their size allows, and no two look quite alike. Enemies swing, flinch, cast and fall in ways you can read from across a room.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "Many people and monsters are drawn as solid-looking figures built from a cloud of soft points, with skeletons, cloaks that swing, and idle, walking, striking, casting and hurt animations. The rest are the original flat pictures, turned to face the camera. A developer switch goes back to the pictures.",
+      "gaps": "Some creatures still have only their flat picture. Sword-carrying enemies run with their legs going backwards.",
+      "code": [
+        "src/WorldRpg.Kit/Presentation/EnemySplatCrowd.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Developer/DaggerfallEnemySplatSwitch.cs",
+        "src/WorldRpg.Kit/Presentation/PartsRigCrowd.cs"
+      ],
+      "tasks": [
+        11799,
+        12343,
+        12345
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Animals are solid models with their own clips for grazing, looking, threatening, running, biting and falling. Near the player up to eight plant their feet on the ground under them and tilt with the slope. Each differs a little in size and colour. Some wear different shells, and one breathes a haze. They are drawn out to 340 m, and only those near are fully animated.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeMeshBodies.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeClips.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureFeet.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeWornPieces.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "The two draw their creatures in different ways, so only small parts could cross over, such as planting feet on a slope.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "This is each game's look. Drawing and animating figures is already the Engine's."
+  }
+}

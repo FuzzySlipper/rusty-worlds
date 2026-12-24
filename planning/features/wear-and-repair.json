@@ -1,0 +1,27 @@
+{
+  "id": "wear-and-repair",
+  "title": "Wear and repair",
+  "area": "items",
+  "summary": "Gear wears down as it is used, breaks at last, and can be mended.",
+  "about": "A blade gets worse with every blow and armour with every hit taken. The player keeps an eye on it, pays a smith, or carries a spare. When something breaks it is no longer any use until it is mended.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Weapons, armour and enchanted items lose condition as they are used. At nothing left they break and come off. A smith or guild repairs for about a tenth of the item's value, adjusted for the shop and region, and keeps it for at least a day. Fighters Guild members pay less. One kind of enchantment mends slowly while worn. A lantern's fuel is kept the same way, and oil refills it.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallItemConditionService.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallMerchantService.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallRegionalEconomyPolicy.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Nothing wears out. The design pages don't mention it."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "How fast things wear and who mends them for how much is Daggerfall's own balance. Wandering hasn't asked for wear, and adding a chore like that to a survival game is a design choice for Patch."
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "id": "moving-around-screens",
+  "title": "Moving round screens by keys and controller",
+  "area": "screens",
+  "summary": "Every screen can be used without a mouse, and focus always lands somewhere sensible.",
+  "about": "The player can work every menu with arrows, a D-pad or a stick. Focus moves to the nearest thing in that direction, stays inside the open window, and goes back to where it was when the window closes. Hints at the bottom show the right keys or buttons for whatever they last touched.\n\nIt also includes the drawn yes-or-no question, which always starts on Cancel.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each window says when it opens and how it closes, and the top one holds focus. Accept, Back, stepping between tabs and turning pages have the same keys and buttons everywhere. Focus survives a screen being redrawn under it. Players with a controller type names on a drawn set of letters.",
+      "code": [
+        "src/ui/navigation.ts",
+        "src/ui/interaction.ts",
+        "src/ui/redraw.ts",
+        "src/ui/confirm.ts",
+        "src/ui/letter-picker.ts"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Copied from Dagger and adjusted. It adds a way to hide the hints, to act when a button is let go, and to block one window while another is up.",
+      "gaps": "There is no drawn set of letters, so a controller can't type a seed for a new expedition.",
+      "code": [
+        "src/ui/navigation.ts",
+        "src/ui/interaction.ts",
+        "src/ui/layers.ts",
+        "src/ui/redraw.ts",
+        "src/ui/confirm.ts"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Over a third of the lines differ, but mostly in names and layout. Each side has fixes the other lacks. The shared version would need Dagger's letters and Wandering's three additions, and it must leave to each game whether an open window stops the world.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "This is the biggest piece of screen code the two games have in common, about 600 lines each, and the hardest to get right: nearly every fault in it shows up only with a controller. It knows about windows and buttons, not about either game. Any new game would otherwise copy it a third time.",
+    "startFrom": "both",
+    "notes": "Task 12369 limits itself to six controls and rules out a UI framework. This is a step past that line, so Patch should decide it on purpose and not let it slip in with the controls. The controls are easier to share first."
+  }
+}

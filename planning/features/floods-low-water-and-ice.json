@@ -1,0 +1,38 @@
+{
+  "id": "floods-low-water-and-ice",
+  "title": "Floods, low water and ice",
+  "area": "water",
+  "summary": "Rivers rise after rain and snowmelt, run low in dry spells, and freeze hard enough to walk on in winter.",
+  "about": "The same crossing can be an easy ford one week, a dangerous flood the next, and a road of ice in the cold season. The player can read it from the bank and on the map, and plan around it.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "The sea, rivers and dungeon water stand at fixed heights all year. In winter puddles freeze and snow lies, but the rivers and the sea do not change.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallRiverWater.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherState.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Each stretch of river keeps a water store fed by rain, melting snow, the ground and lakes, passed downstream hour by hour and saved with the world. Crossings read as running, high, in flood, frozen or dry. Ice forms on lakes, rivers and cave pools when the air stays below freezing. It is glossy with cracks and frost, and frozen water becomes ground that can be walked on.",
+      "gaps": "A flood raises the river but does not yet spread across its plain.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Water/RiverStage.cs",
+        "src/CraftSurvive.Game/Modules/Water/RiverStageModule.cs",
+        "src/CraftSurvive.Game/Modules/Water/Floods.cs",
+        "src/CraftSurvive.Game/Modules/Water/IceLook.cs",
+        "content/game/shaders/ice.wgsl"
+      ],
+      "tasks": [
+        9907
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "It needs a full river network, the ground's store of water and air temperature, all of which come from Wandering's own world. Dagger's rivers have no flow behind them, and no Dagger rule asks for floods. The spreading water in the open task is an Engine service already."
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "id": "what-grows-where",
+  "title": "What grows where",
+  "area": "plants",
+  "summary": "Which trees, bushes, flowers and dead wood grow in a place, with forests, clearings and woodland edges.",
+  "about": "A forest should feel like a forest: closed overhead, with ferns and fallen logs beneath, lighter at its edges, and different in the north from the south. Plants should fit the climate and thin out on rock.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each climate has its own set of classic plant pictures, and plants are scattered by the kind of ground: nine chances in ten on grass, two in ten on dirt and one in twenty on stone. Deserts have far fewer. There are about three times as many plants as in the original game. Towns, water and steep rock are left clear.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFloraField.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFloraTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFloraArt.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Each kind of plant has a range of temperature and wetness it likes, and grows where the land suits it. The list has about 25 trees and shrubs, plus ferns, flowers, logs, stumps and rocks. Forests close over, with clearings about 100 metres across. Neighbouring trees are mostly the same kind. Ferns grow in shade, flowers at the edges, and saplings in the gaps. The soil under a closed wood is bare litter instead of meadow.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/Forest.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/FloraCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/PlantTiles.cs",
+        "content/game/flora/catalog.json"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger decides by kind of ground within a named climate. Wandering decides by temperature and wetness, then by how closed the forest is.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "What grows where is part of each world's character. Dagger places classic pictures by the classic rules, and Wandering models woodland from its own climate. Wandering's method could suit Dagger's land, but it would need a temperature and wetness range for every classic plant, and would move Dagger away from the look it keeps on purpose."
+  }
+}

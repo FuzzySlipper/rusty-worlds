@@ -1,0 +1,34 @@
+{
+  "id": "dying-and-coming-back",
+  "title": "Dying and coming back",
+  "area": "combat",
+  "summary": "What happens when the player runs out of health.",
+  "about": "Losing a fight has to cost something without ending the game for good. One game sends you to a death screen. The other wakes you back where you started.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The camera falls to the floor and the view fades to black over two seconds. The player can then load a save, start again or quit.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallDeathPresentation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallDeathScreen.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "After about three seconds the player returns to where they started, with half their health and full stamina. Nothing can hurt them for about a second and a half after that. The game counts the defeats.",
+      "gaps": "What a defeat should cost is not settled in the design. Permanent death is ruled out.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Rpg/PlayerDefeatRules.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerVitals.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerController.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger relies on saves and Wandering on carrying on in the same world. Neither rule would fit the other game.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "What death means is a choice about the whole game, and there is little to it besides that choice."
+  }
+}

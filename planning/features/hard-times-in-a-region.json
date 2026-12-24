@@ -1,0 +1,43 @@
+{
+  "id": "hard-times-in-a-region",
+  "title": "Hard times and good times in a region",
+  "area": "society",
+  "summary": "Famine, plague, war, raiders or a festival change prices, roads and streets, and you can help.",
+  "about": "A region should be able to have a bad year. The player notices because bread is dear, the roads are dangerous and the guards are nervous, and can do something about it.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A region can have a famine, a plague, a surge of monsters or raiders, a war front, unrest, a crackdown, a trade ban, a festival or a good year. Each has a strength and an end date. They change prices, who you meet on the road, how strict the guards are, what the notice board says and how the streets are dressed. Clear the lair behind a surge or beat the raiders, and the trouble eases. That also counts on the political board.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallConditionPrices.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallConditionCounterplay.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallBoardConditionWords.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallCrackdownGuards.cs",
+        "src/WorldRpg.Politics/Conditions.cs"
+      ],
+      "tasks": [
+        11055
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Hardship comes from nature: storms, floods, cold and the Foul. Each settlement has a fortune that shows in its houses and its crowds.",
+      "gaps": "A fortune never changes and has no effect on services or travel. What would make a town do well or badly is still an open question in the design.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Towns/TownWealth.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownDevelopment.cs"
+      ],
+      "tasks": [
+        11407,
+        11486
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "In Dagger the player can end a trouble by fighting it. In Wandering you wait it out or work around it, and that is on purpose.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Dagger's troubles come out of its politics and act on its shops, guards and quests. Wandering's come from weather and are already part of its weather and survival. The shared idea is only a named trouble with a strength and an end date, which is too small to be worth a dependency."
+  }
+}

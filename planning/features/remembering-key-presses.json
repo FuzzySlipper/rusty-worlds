@@ -1,0 +1,40 @@
+{
+  "id": "remembering-key-presses",
+  "title": "Remembering key presses",
+  "area": "control",
+  "summary": "A quick press always counts, once, and a held key doesn't stick when the player looks away.",
+  "about": "Drawing a frame and moving the world don't happen in step. A tap between two world steps has to be kept until the next one, and used only once. A held key has to stop when a menu opens or the window loses focus. When something the player asked for can't happen, the game should know why it was dropped.\n\nPlayers notice this only when it is wrong: a jump that didn't happen, or a character who keeps walking behind a menu. Letting players choose their own keys is a separate feature.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each press is noted once and taken by the next world step. Held keys and sticks last until let go. Losing focus, opening a screen and changing keys all clear everything. An action asked for during an enemy's blow waits its turn, and is then done or reported as dropped with the reason. Every key and nearly every pad button can be changed, and the choices are saved.",
+      "code": [
+        "src/WorldRpg.Kit/Controls/PlayerInputSystem.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerActs.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallInputRefusals.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallControlSettings.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Presses are kept until the next update, and a jump until the body next moves. A climb press stays good for half a second, so the player can press before reaching the wall. The map, the pause menu and the free camera clear everything when they take over.",
+      "gaps": "Keys are written into the code and players can't change them. The X key is read twice, by the page to open the ring of commands and by the game to put the weapon away; that was read in the code and hasn't been tried.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Player/PlayerInputState.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerController.cs"
+      ],
+      "tasks": [
+        11308
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger keeps actions by name, so any key can stand for any action. Wandering has a field for each key, and every new action is another special case. Moving over is also what would make changeable keys possible in Wandering.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Both games have solved the same problem, and it is the kind that goes wrong quietly. Dagger's version takes a list of named actions and knows nothing about Daggerfall. Which actions exist, and which key starts on which, stay with the game.",
+    "startFrom": "dagger",
+    "notes": "The best moment for Wandering is with its use key, task 11308, which moves several keys anyway."
+  }
+}

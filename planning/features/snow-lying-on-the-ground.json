@@ -1,0 +1,38 @@
+{
+  "id": "snow-lying-on-the-ground",
+  "title": "Snow that settles, melts and takes footprints",
+  "area": "terrain",
+  "summary": "Snow builds up while it falls, melts when it warms, lies at different depths, and shows where you walked.",
+  "about": "Snowfall should leave something behind. The ground slowly whitens, gets deep enough to matter, keeps tracks for a while, and clears again when the weather turns.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "In winter the ground, trees and buildings switch to snowy pictures. Snowfall also whitens open ground over about six hours. Once settled it lies all winter and melts outside it, and it buries the small bumps and the grass. Each climate has its own amount, which is saved. High ground is always white.",
+      "gaps": "Snow is only an amount from none to full for a whole climate. It has no depth, slows nobody, and takes no footprints. No plan for these was found.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherState.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorEnvironment.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallGroundCover.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Each 500-metre patch of land has its own depth of snow, up to 0.8 metres. It builds while snow falls, at up to 5 centimetres an hour, and melts with warmth and sun. A patch you reach for the first time is worked out from the eight days of weather before, so snow already lies where a storm has passed. Open ground is fully white at 12 centimetres. Frost forms over about three hours of cold. Walking leaves footprints that new snow fills. Up to 1,024 patches are saved.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Weather/SnowModule.cs",
+        "src/CraftSurvive.Game/Modules/Weather/SnowCover.cs",
+        "src/CraftSurvive.Game/Modules/Weather/SnowTracks.cs",
+        "src/CraftSurvive.Game/Modules/Weather/SnowCoverCodec.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger keeps snow all winter once it has settled, and its winter also changes whole sets of pictures. Wandering's snow follows the temperature hour by hour. A shared version needs both ways of melting, and has to agree with Dagger's winter look about when ground is white.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "How snow piles up and melts is the same in any game: it needs only how hard it is snowing, how warm it is and how much time passed. The Engine already draws snow of a given amount. Both games already build, melt and save snow, each by its own rule. Wandering's is the fuller one: a real depth, patch by patch, that catches up on time passed. Dagger would gain depth and tracks. What snow does to walking speed, and when a game counts as winter, stay with the game.",
+    "startFrom": "wandering"
+  }
+}

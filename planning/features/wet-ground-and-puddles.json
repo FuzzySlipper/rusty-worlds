@@ -1,0 +1,39 @@
+{
+  "id": "wet-ground-and-puddles",
+  "title": "Wet ground and puddles",
+  "area": "weather",
+  "summary": "Ground darkens, shines and holds puddles in rain, then dries out over the hours that follow.",
+  "about": "The land remembers the rain. After a storm the ground stays dark and glossy, puddles stand on the flat, and in a frost they turn to ice. Other rules can read it, such as slippery footing.\n\nSnow that lies on the ground is a separate feature.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each climate keeps one amount of wetness, saved with the game. Ground soaks in 2 hours of rain and dries in 10. Puddles gather as it soaks and freeze in winter.",
+      "gaps": "It is only a look. No rule reads how wet the ground is.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherState.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallWeatherPresentation.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Rain wets the ground as it falls, puddles stand once it is half soaked, and it dries over about 2 hours. In freezing air puddles turn to ice in 2 hours and thaw in 1. Wet and icy ground is slippery to walk on.",
+      "gaps": "Wetness is one amount for the whole view and is forgotten on loading, so the ground is dry if the game is loaded just after a storm.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Sky/DayNightSky.cs",
+        "src/CraftSurvive.Game/Modules/Weather/WeatherModule.cs",
+        "src/CraftSurvive.Game/Modules/Weather/WeatherLook.cs"
+      ],
+      "tasks": [
+        12358
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger keeps one amount for a whole climate and Wandering one for the view. Drying takes 10 hours in one and 2 in the other.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "The Engine already draws wetness and puddles. Its next step is to work out where the ground is wet from the weather that passed over it (rusty-engine #12356), which is the part each game now does by hand with one number. A shared version in Worlds would be thrown away when that arrives. What wet ground does to a walker stays with each game."
+  }
+}

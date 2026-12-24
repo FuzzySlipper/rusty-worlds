@@ -1,0 +1,44 @@
+{
+  "id": "use-key-and-prompts",
+  "title": "One use key that says what it will do",
+  "area": "interaction",
+  "summary": "A single key acts on whatever the player faces, and the words on screen say exactly what that will be.",
+  "about": "Looking at something shows a short line: open, search, take, talk to, or why it can't be done. Pressing use does exactly that. Crouching, or a similar second way of using, can offer another action on the same thing. The game never promises one thing and does another.\n\nChoosing the target is a separate feature, and so is each action.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each kind of thing says what use would do to it now, with a detail line for a shop's hours or how hard a lock is. The same answer drives the words and the action. Crouching turns use into the secret version: picking a lock or a pocket. The line hides while a screen is open and shows the right key or button.",
+      "gaps": "Levers and other dungeon machinery work with use but show no words, because they are found another way.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallActivation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallActivationModule.cs",
+        "src/WorldRpg.Kit/Targeting/InteractionTargetingService.cs"
+      ],
+      "tasks": [
+        11413
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Talking to a shopkeeper and going in or out of a dungeon show a line with the right key. The rest of the use key's work is to eat, heal or place a torch from the hotbar.",
+      "gaps": "No general use key. Talking is on R, boarding a boat shares E with climbing and shows no words, and dungeons are entered from the ring of commands. Patch has settled that E becomes use and climbing moves to F.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/World/ProductUiProjection.cs",
+        "src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownModule.cs"
+      ],
+      "tasks": [
+        11308
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's list of kinds of target is fixed in its code, so a shared one would need the game to add its own. Wandering also wants use to fall back to what is in the hand when nothing is faced.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Wandering is about to build what Dagger already has: a list of usable things, each saying what use does and why it can't. That idea depends on neither game. The things themselves and every word stay with the game, and choosing the target stays with the Engine.",
+    "startFrom": "dagger",
+    "notes": "Timing matters. If task 11308 goes ahead first, Wandering will have its own version to replace later."
+  }
+}

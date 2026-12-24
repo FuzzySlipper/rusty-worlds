@@ -1,0 +1,30 @@
+{
+  "id": "reputation-with-factions",
+  "title": "Reputation with groups and regions",
+  "area": "society",
+  "summary": "Every group and region has its own opinion of you, and pleasing one can anger its rivals.",
+  "about": "What you do should follow you. Work for the temple and the temple helps you. Steal in one region and you are wanted there but not in the next. Because groups have friends and enemies, a favour is never free.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "You have a standing from minus 100 to 100 with each group in the classic game's list, and a separate legal standing in each region. A change with one group spreads to those tied to it. If two powers are at odds, the rival takes off a quarter of what you gained, or all of it when the job was political. Standing decides prices, who talks to you, guild rank, quests and how the watch treats you.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallSocialState.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallBoardStandingRipple.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallSocialConsequences.cs"
+      ],
+      "tasks": [
+        11121
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There are no groups to have a standing with. No task or design page for it was found."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "It is the classic game's list of groups and its way of adding up. Without that list there is little left but a number that goes up and down. Wandering has no groups and wants none that are at war with each other."
+  }
+}

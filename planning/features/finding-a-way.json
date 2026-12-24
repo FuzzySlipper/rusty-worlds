@@ -1,0 +1,40 @@
+{
+  "id": "finding-a-way",
+  "title": "Finding a way to a target",
+  "area": "combat-ai",
+  "summary": "Walking round walls, up steps and through gaps to reach someone.",
+  "about": "An enemy that has seen you comes round the building, up the stairs and across the bridge. It doesn't walk into walls, and when there is no way through, it waits or gets as near as it can.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each walker asks for its next step toward the target over a map made from the ground around the player. There is one kind of map for indoors and one for open country, each reaching about 100 m, and walkers pass from one to the other where they overlap. With no way through, a walker goes to the nearest place it can reach and waits. Off every map it walks straight.",
+      "code": [
+        "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallIndoorNavigation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWildNavigation.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "A hunter asks for a whole route and follows it, asking again when the player has moved 3 m, the ground has changed, or it stops getting nearer. Each body size has its own map, reaching 32 m from the player. Deep water is closed. When no route is found it waits half a second before asking again, doubling up to eight. Beyond the map, a hunter heads straight for the player.",
+      "gaps": "Fords are marked as harder going than dry ground, but the search in use ignores that.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureNavigation.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/WaterAvoidance.cs",
+        "src/CraftSurvive.Game/Modules/People/TownPeopleNavigation.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger gains whole routes and separate maps for large bodies. Wandering gains a hand-over between maps, and going as near as possible when there is no way through. The risk is the cost of remaking a map where the ground can be dug up.",
+  "worlds": {
+    "plan": "planned",
+    "reason": "Both games built this on the same Engine search, and each solved problems the other still has. Each game keeps deciding when the ground has changed and how fast its creatures move.",
+    "startFrom": "both",
+    "tasks": [
+      12367
+    ]
+  }
+}

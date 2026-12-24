@@ -1,0 +1,40 @@
+{
+  "id": "lamps-and-lit-windows",
+  "title": "Lamps, fires and lit windows",
+  "area": "light",
+  "summary": "Street lamps and windows that light up at dusk, flames that flicker, and shadows from the nearest lamps.",
+  "about": "A town at night should look lived in. Lamps come on in the evening, windows glow, flames waver, and the lamps closest to the player cast real shadows without slowing the game.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Town lamps and windows are lit from 17:00 to 8:00, and lamps under a roof always burn. Flames flicker by about 12%, each in its own rhythm, within 60 metres. The player chooses which lamps may cast shadows; as shipped, the main lamps indoors within about 25 metres do. Hanging lanterns swing when pushed and carry their light with them.",
+      "gaps": "Windows glow but throw no light on the street.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteLighting.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallLampShadowChoice.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallHanging.cs"
+      ],
+      "tasks": [
+        10867,
+        10906
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The nearest 16 lamps the player has placed burn with flame, sparks and smoke, reach 12 metres and cast shadows. Town lamps give a warm light 7 metres around without shadows.",
+      "gaps": "Town lamps burn by day as well as by night, windows never light up, and the light of a flame does not flicker. No plan for these was found.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Manipulation/LampLights.cs",
+        "src/CraftSurvive.Game/Modules/Feedback/Fires.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownPresence.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's windows depend on a mask of the glass in each wall picture. Wandering's towns are built from meshes and would need glass marked in those.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The Engine already keeps the nearest shadows within a budget, which was the difficult part. What remains is when a town lights up and how its lamps look, which is each game's own. Dagger's flicker is three lines of arithmetic that Wandering can simply copy."
+  }
+}

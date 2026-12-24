@@ -1,0 +1,39 @@
+{
+  "id": "weather-affecting-play",
+  "title": "Weather that affects play",
+  "area": "weather",
+  "summary": "Storms slow a journey, tire the party, hide or reveal danger, and send townspeople indoors.",
+  "about": "Weather is something to plan for and not only something to look at. This covers journeys, danger on the road and how people behave. Getting wet and cold is part of survival.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "On the travel map fog, rain, thunder and snow make a march take 1.2 to 1.5 times as long, and rain, thunder and snow cost 1.25 to 1.5 times the fatigue. Fog and storms shorten how far roaming bands and the party can see each other. In towns people head indoors a while after rain or snow starts, the hardier ones only in a storm.",
+      "gaps": "In first person, outside towns, weather changes nothing but the picture and the sound.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpeditionTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpeditionBands.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallNpcSchedulePolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallScheduleShelterResolver.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Each front sets how much slower and hungrier a journey becomes and how likely trouble is. A glass storm wounds anyone in the open. Strong wind keeps boats ashore on large lakes. Townspeople take shelter from rain, the hardier ones only from a downpour, and rain and wind act on fires.",
+      "gaps": "Every front also states how far one can see in it, but only a developer readout uses that. Creatures notice the player as well in a snowstorm as in clear air.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Weather/WeatherKind.cs",
+        "src/CraftSurvive.Game/Modules/Weather/WeatherKinds.cs",
+        "src/CraftSurvive.Game/MapTravel.cs",
+        "src/CraftSurvive.Game/MapEvents.cs",
+        "src/CraftSurvive.Game/Modules/People/PeopleSchedulePolicy.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger looks up a table by kind of weather. Wandering adds up effects from every front overhead, by strength. The rule for townspeople taking shelter is nearly the same in both, but it belongs with their daily routines.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "These are each game's own rules about what weather means, tied to its travel system. The numbers are the design. A shared version would be an empty table that each game fills in."
+  }
+}

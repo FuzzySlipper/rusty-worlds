@@ -1,0 +1,33 @@
+{
+  "id": "sides-and-allies",
+  "title": "Allies, sides and enemies that fight each other",
+  "area": "combat-ai",
+  "summary": "Who is on whose side, who fights beside you, and which creatures attack each other.",
+  "about": "A hired guard or a summoned creature follows you, opens doors and fights what you fight. Natural enemies that meet may turn on each other, and you can lead one lot into the other.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Every creature belongs to a side, and sides are friends, enemies or neither. Allies follow from 3 m, stop at 2 m, step out of the player's way, open doors, and catch up if left behind in a dungeon. Blows pass through friends. Natural enemies clash when a region is overrun or when the game stages a fight. A dungeon's residents leave each other alone until the player is within 20 m or rouses them.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallActorPlacement.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallCreatureFactionClashes.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyBehaviorModule.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallStrikeAim.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Every hunter hunts only the player, and nobody fights beside them. The wildlife design says hostile animals deliberately don't hunt the grazing ones: they live in different country.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering would first need creatures that can aim at something other than the player. Today each one's sight, routes and bites assume it.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The sides come from Daggerfall's creatures, regions and hired people, and only Dagger has allies. Following a leader would already use the shared walking."
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "id": "trees-near-and-far",
+  "title": "Trees near and far, moving in the wind",
+  "area": "plants",
+  "summary": "Full trees close by, simpler ones further off, and forests that stay visible for kilometres, all swaying in the wind.",
+  "about": "Trees close to you are solid models you can walk round and bump into. Further off they swap to cheaper versions without a visible jump, and a forest on a far hill still looks like forest. Wind bends the trunks a little and makes the leaves flutter.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Large trees are drawn as real models, borrowed from Wandering and repainted in the classic pictures' colours. Smaller plants stay as flat pictures. A tree becomes a flat card past about 12 times its own height and is drawn out to 3.2 kilometres. Beyond that a thinner forest of larger trees runs to about 8 kilometres. Trunks are solid within 128 metres. Bark bends and leaves flutter.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallTreeMesh.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFloraField.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFarForest.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFloraTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Each tree is a full model to 144 metres, then a simpler model, then a picture of itself from 350 metres, out to 2 kilometres. The Engine makes the pictures from the model. Trees vary in size from 0.8 to 1.25, and 3 in 100 are giants. The trunk is solid. Trunks lean a little in the wind and leaves flutter at the crown's edge.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Terrain/TreeTiles.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainTrees.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "The two already share the tree models themselves. Dagger recolours them to match the classic art. If one game improves the models, the other has to copy them again by hand.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "The Engine already does the hard parts: huge numbers of plants, swapping models by distance, making the far pictures, and the wind. Each game adds only which trees to draw and at what distances. Dagger's own thinned-out far forest is the one piece worth asking the Engine for, so that Wandering's forests could also be seen past 2 kilometres."
+  }
+}

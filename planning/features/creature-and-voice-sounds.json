@@ -1,0 +1,35 @@
+{
+  "id": "creature-and-voice-sounds",
+  "title": "Creature sounds and voices",
+  "area": "sound",
+  "summary": "Growls, wingbeats and calls that give a creature away, and people who shout or cry out.",
+  "about": "Creatures are heard before they are seen, and each kind sounds like itself. People call out when they turn hostile, and bodies make a sound when they are hurt.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A creature within 16 metres calls or moves aloud every 3 to 9 seconds, and has sounds for attacking and being hit. Hostile people speak short lines, at least 2.2 seconds apart. The player's cries of pain follow race and gender, and a player in beast form growls.",
+      "gaps": "Ordinary conversation has no voices.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallHostilityAudioBarks.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSitePresentationTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "A few creatures have a sound of their own: the chiming grazers, the clicking needle creatures, the flutter of the ribbon ones and the pulse of the gulper. Being hit, striking and dying share one set of sounds.",
+      "gaps": "Most animals and all people are silent apart from their blows. No plan for this was found.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Audio/SoundCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Feedback/Cues.cs",
+        "src/CraftSurvive.Game/Modules/Feedback/FeedbackModule.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Which creature makes which sound, and how often, is content. The rule underneath is a random wait and a distance check. The parts that are truly shared are separate features: where a sound comes from, and how walls dull it."
+  }
+}

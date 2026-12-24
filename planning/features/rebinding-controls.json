@@ -1,0 +1,36 @@
+{
+  "id": "rebinding-controls",
+  "title": "Changing keys and buttons",
+  "area": "screens",
+  "summary": "The player can choose their own keys, mouse buttons and controller buttons.",
+  "about": "A settings page lists every action with its key and controller button. The player picks one, presses what they want, and it is kept. If something else already uses it, the game says so and can swap the two. Mouse speed and upside-down looking are on the same page.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "There are 29 actions in eight groups. A key or button already in use is refused unless the player ticks swap. Escape always opens the menu and can't be taken. Mouse speed runs from 0.1 to 10 times, and one button puts everything back. Prompts and help always show the player's own choice.",
+      "gaps": "Running, crouching and jumping can't be put on a controller button, walking is always on the left stick, and a few actions have keys only.",
+      "code": [
+        "src/ui/controls.ts",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallControlSettings.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallInput.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Keys are fixed. The options show a table of them, written by hand into the page. Mouse speed can't be changed either. No open task or design page mentions it.",
+      "code": [
+        "src/ui/options.ts",
+        "src/CraftSurvive.Game/Modules/Player/PlayerInputState.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger has one list of actions that everything reads, so moving a key is easy. Wandering reads keys directly in several places, and would first have to collect them into one list. Its hand-written table would then be drawn from that list.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Players expect it, some can't play without it, and no part of it depends on which game it is. Wandering will need it and would otherwise start again. The rules are the hard part: clashes, swaps, reserved keys, a separate set for the controller, and old choices when an action is added.",
+    "startFrom": "dagger",
+    "notes": "Each game would keep its own actions, groups and starting keys, and would store the choices itself. The page could be built from the shared controls. Close the controller gaps before or during the move."
+  }
+}

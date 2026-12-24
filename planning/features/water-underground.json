@@ -1,0 +1,39 @@
+{
+  "id": "water-underground",
+  "title": "Flooded rooms and cave lakes",
+  "area": "underground",
+  "summary": "Water below ground that you can wade into, swim across and drown in.",
+  "about": "Flooded halls and black lakes change how you explore. You weigh your breath and your load, and sometimes the way on is under the surface.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Imported dungeons are flooded to the level the original data gives, block by block. The player swims, runs out of breath and drowns by the game's rules.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallDungeonWater.cs",
+        "src/Daggerfall.Import/Normalization/DungeonWaterNormalization.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Caves have lakes, pools and streams, frozen over in ice caves. The player can swim in them and can drown. The water is mostly there for mood: the way on does not lead through it.",
+      "gaps": "Short flooded tunnels you must dive through are task #10175. Enemies in cave water are task #10174. Using the Engine's flowing water underground is task #12339.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Dungeons/DungeonModule.CaveWater.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/CaveWater.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/CaveWaterSurfaces.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerWaterProbe.cs"
+      ],
+      "tasks": [
+        10175,
+        10174,
+        12339
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Swimming is already the Engine's: a game says where the water is and the Engine moves the body. Where the water lies comes from imported data in one game and from planned rivers in the other. That leaves nothing in the middle to share. How long a breath lasts is each game's own rule."
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "id": "wearing-equipment",
+  "title": "Wearing and wielding equipment",
+  "area": "items",
+  "summary": "Putting on clothes, armour and weapons in their places on the body, and gaining what they give.",
+  "about": "The player puts a hat on the head and a blade in the hand, and sees and feels the difference. Each thing goes in its place, pushes out what was there, and stops counting when it comes off. A two-handed weapon needs both hands free.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The body has many places, with clothes under armour and several for jewellery. An item knows where it can go, and what is there comes off. Two-handed weapons take both hands. The class can forbid materials, armour or weapons. Changing a weapon takes a moment, from half a second up, depending on its kind. Broken things come off by themselves. Nothing can be changed in beast form.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallEquipmentPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallEquipmentMoves.cs",
+        "src/WorldRpg.Kit/Inventory/MechanicsInventoryCoordinator.cs"
+      ],
+      "tasks": [
+        9280
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Six places: head, body, hands, feet, main hand and off hand. Gear gives armour, guard, warmth, waterproofing or a weapon. Each kind of weather protection stops at 75%. Swapping is one step, and what comes off goes back into the pack. A new game starts with a frontier blade in hand.",
+      "gaps": "The item list has 65 pieces of gear, but only the nine that can be crafted can be had in play. The rest, among them all the guns and most tools, come only from a developer command. Many off-hand things, such as the compass and the surgeon's roll, do nothing when worn.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/ItemCatalog.cs",
+        "src/ui/character.ts"
+      ],
+      "tasks": [
+        11804,
+        11963
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "The places and what gear gives are quite different. Dagger refuses by class; Wandering lets anyone wear anything.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "The Engine already has worn places as part of its inventory, with putting on, taking off and swapping in one step. Dagger uses them. Wandering keeps its worn gear in a list of its own beside the inventory, so it should use the Engine's rather than a third version in Worlds. Which places exist and what may go where are each game's own rules.",
+    "notes": "The Engine wears single items, and Wandering's gear is stacks of one, so switching means making gear single items first."
+  }
+}

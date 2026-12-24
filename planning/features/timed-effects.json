@@ -1,0 +1,43 @@
+{
+  "id": "timed-effects",
+  "title": "Timed effects on a person",
+  "area": "magic",
+  "summary": "Anything that changes a person for a while and then wears off: spells, potions, blessings, numbness, a mark.",
+  "about": "Something takes hold of the player or a creature, has a strength and a time left, and ends cleanly. The player can see what is on them and for how long. Getting the same thing twice does something sensible, and nothing is left behind when it ends.\n\nThe effects themselves, their names and icons belong to each game.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Time is counted in rounds of one game minute. Spells, potions, worn items, poisons, diseases and temple blessings all go through one place. Each kind of effect says whether a second dose stacks, extends, replaces or is refused. When an effect ends, exactly what it did is undone. Effects can be cured by kind, by source or by the item they came from. They are saved and carry on without being applied again. After a long wait at most two days are caught up.",
+      "code": [
+        "src/WorldRpg.Kit/Effects/ActiveEffectLifecycle.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallEffectLifecycle.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallActiveEffectSave.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallTempleBlessingEffects.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Two effects have a timer, both in seconds. Numbness keeps the player's stamina empty, and a second dose keeps the longer time. The spore mark draws ruin creatures, starts again on a second dose, and washes off in water. The screen shows these beside conditions that have no timer, such as wet, cold or hungry.",
+      "gaps": "Each timer is its own piece of code, and there is no common way to add another. Both end when the player falls. What the list of effects should become is waiting for a design (#11091).",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Player/PlayerHazards.cs",
+        "src/CraftSurvive.Game/Modules/Player/SporeMark.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerStatusEffects.cs"
+      ],
+      "tasks": [
+        11091
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger counts in rounds, Wandering in seconds, so the game has to choose. Wandering needs an effect to end at once when something happens, such as stepping into water, and to show how much is left as a share of the whole. Conditions without a timer stay outside.",
+  "worlds": {
+    "plan": "planned",
+    "reason": "Counting down, renewing and undoing is the same work in any game, and mistakes in it are nasty: a bonus that never leaves, or one applied twice after loading. Dagger's version names nothing from Daggerfall except the round.",
+    "startFrom": "dagger",
+    "tasks": [
+      12370
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "towns-from-far-away",
+  "title": "Seeing towns from far away",
+  "area": "towns",
+  "summary": "A town stands on the skyline as a shape, with lights at night, long before you reach it.",
+  "about": "Seeing the next town from a hill tells you where to go without opening a map. At night its lights are the best signpost there is. The shape has to turn into the real town as you come near, without a jump.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "The land about three map squares around the player is live, which is about two and a half kilometres. Every town inside that stands there in full and can be walked to.",
+      "gaps": "Beyond that distance the land goes on but has no towns on it, so a town appears all at once as you walk toward it. No task for it was found.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorCellResidency.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorWorld.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Known places such as ruins, standing stones, viewpoints and your home show as small shapes on the skyline, out to 40 kilometres. They are drawn larger than life when far off, so they stay readable, and are replaced by the real thing up close. Your home's windows light up at night.",
+      "gaps": "Towns are left out. A town is drawn only when you are within 700 metres of it, and only one at a time.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Horizon/HorizonLandmarks.cs",
+        "src/CraftSurvive.Game/Modules/Horizon/HorizonLandmarkRules.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownPresence.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger has many more towns, up to thousands, so it would need a limit on how many show at once. Wandering shows at most 64 places.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Both games have the same hole: towns are missing from the view. Wandering has already worked out the hard part for its other landmarks: which places to show, how large, and when to change over to the real thing. That needs only a list of places and their shapes, so Dagger could use it as it is. The shapes stay with each game.",
+    "startFrom": "wandering",
+    "notes": "If the rings of distant land move into the Engine, this should sit on top of them. See distant-land-and-horizon."
+  }
+}

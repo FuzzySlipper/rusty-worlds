@@ -1,0 +1,34 @@
+{
+  "id": "climate-zones-and-land-types",
+  "title": "Climate zones and kinds of country",
+  "area": "worldgen",
+  "summary": "Which parts of the world are hot, cold, wet or dry, and whether that makes forest, desert, swamp or tundra.",
+  "about": "Travelling far should change the country around you. The climate of a place decides its ground, its plants, its weather and often what lives there.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Every map square has a climate from the imported data. There are nine on land, such as desert, swamp, rainforest, mountain and woodland, plus ocean. The climate picks the ground pictures, the plants, the building looks and the weather table. It changes from one map square to the next.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorEnvironment.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFloraTuning.cs",
+        "src/Daggerfall.Import/Arena2/MapsDecoder.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Climate is worked out from the land. It gets colder towards one side of the map and with height. Wind carries rain in from the sea, drops it on the mountains and leaves dry country behind them. Temperature and wetness together give 11 kinds of country, from ice field and tundra to grassland, desert and rainforest. Rock type is worked out too, and decides where caves and canyons can form.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/MapClimate.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/MapBiomes.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Lithology.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger has named climates with hard borders. Wandering has smooth temperature and wetness, and names are cut from them. Any shared system that reads climate should take the numbers, not a list of names.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "One game looks climate up in imported data and the other derives it from wind and mountains. The lists of climates are each game's own setting. What other systems need from it is only a temperature, a wetness and a name at a place, and each game can already pass those in."
+  }
+}

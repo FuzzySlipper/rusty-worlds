@@ -1,0 +1,45 @@
+{
+  "id": "loot-and-drops",
+  "title": "Loot and what creatures leave",
+  "area": "items",
+  "summary": "What is found on the dead and in chests, chosen by chance from lists that suit the place and the creature.",
+  "about": "Opening a chest or searching a body is a small surprise. What is there fits where it was found, gets better as things get harder, and is the same if the game is loaded and tried again.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each creature and place points to a table that gives a range of gold, multiplied by the player's level, and chances for 13 kinds of item. Each success halves the chance of another of the same kind. The 19 kinds of dungeon each have a table, and the better ones can add maps, potions and recipes. Enemies have a small chance of a potion or a recipe. The rolls depend on where and what, so a reload gives the same result.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallLootPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallLootPopulation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallCorpseLootModule.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallItemFactory.cs"
+      ],
+      "tasks": [
+        9280
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "A creature killed gives meat, and sometimes hide or a claw, by a short list with chances such as one in two. The rolls come from the world's seed. The first visit to a place gives a little cloth, oil and a ration. Everything goes straight into the pack.",
+      "gaps": "There are no chests and nothing to search. A find that doesn't fit is lost. Loot caches are planned (#11803), and so is a reward at the top of a ruin, whose contents are undecided on the wiki (combat-and-delving).",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Rpg/EncounterRules.cs",
+        "src/CraftSurvive.Game/Modules/Rpg/CreatureKinds.cs",
+        "content/game/wildlife/kinds.json",
+        "src/CraftSurvive.Game/Modules/Inventory/Recipes.cs"
+      ],
+      "tasks": [
+        8700,
+        8708,
+        11803
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger rolls many kinds of item with details of their own. Wandering rolls counts of plain supplies.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The tables are content, and the rule for rolling them is Daggerfall's in one game and a dozen lines in the other. Both already use the Engine's repeatable dice, which is the part that is hard to get right. The design for Worlds says the same."
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "id": "clouds",
+  "title": "Clouds",
+  "area": "sky",
+  "summary": "Clouds that match the weather, drift with the wind, take the colours of sunset and shade the land.",
+  "about": "The sky should show what the weather is about to do: broken fair-weather cloud, a grey lid, or a dark storm standing over the hills. Low sun lights the undersides gold and then pink.\n\nThe Engine draws clouds, either flat or with real depth. The game says how much of the sky they cover, how high they stand, how fast they drift and what colour they take.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A cloud layer at 3,500 metres covers 45% of a fair sky and 90% of a foul one, and drifts with the day's wind. The player chooses flat clouds in chunky pixel cells or towering ones with depth. Fog, rain, storms and snow close the sky in a colour of their own.",
+      "gaps": "The towering clouds keep soft edges. Classic art has painted clouds only.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallWeatherPresentation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallHorizonTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "A layer at 1,500 metres gets its cover from the weather overhead and drifts with the wind. Each of the nearest 32 fronts within 150 kilometres stands in the sky as cloud of its own kind, and distant rain is drawn as hanging curtains.",
+      "gaps": "The numbers were chosen for the Engine's older clouds, and the game draws its own far rain because those had none. A task moves it to the new clouds.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Sky/DayNightSky.cs",
+        "src/CraftSurvive.Game/Modules/Horizon/HorizonWeather.cs",
+        "src/CraftSurvive.Game/Modules/Weather/WeatherLook.cs"
+      ],
+      "tasks": [
+        12379
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger wants clouds that sit with pixel art. Wandering wants natural ones whose storms can be recognised from far off.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "The Engine draws the clouds and is where better ones are being made (rusty-engine #12350, with storms and rain built in). Once that is in use, each game only says what weather stands where. That is a few settings and a matter of taste, so there is nothing left between Engine and game for Worlds to own."
+  }
+}

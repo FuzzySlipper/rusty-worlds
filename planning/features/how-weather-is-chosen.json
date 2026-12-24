@@ -1,0 +1,40 @@
+{
+  "id": "how-weather-is-chosen",
+  "title": "How weather is chosen and changes",
+  "area": "weather",
+  "summary": "What decides whether it is fine, raining, snowing or foggy here today, how the wind blows, and when that changes.",
+  "about": "Weather should suit the place and the time of year, and change in a way the player can come to know. It also sets the wind, which moves clouds, trees, rain and waves.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each midnight one kind of weather is drawn for each of six climate groups, from odds that depend on the season: sunny, cloudy, overcast, fog, rain, thunder or snow. Each kind has a wind strength, and one wind direction is drawn for the day. The day's weather is saved.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherState.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeather.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Weather is moving fronts: rain, snowstorm, sandstorm, fog bank and the rare glass storm. Each is a circle 6 to 35 kilometres in radius that is born over the right kind of land, drifts with the usual wind for half a day to five days, and fades. They follow from the world's seed and the clock, so nothing is saved. Overlapping fronts add up. The wind over the grass comes in lulls and gusts and veers a little.",
+      "gaps": "Fronts are plain circles, and hills do not change the weather. A task would let the Engine work out what hills do, once Patch has answered six questions.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Weather/WeatherField.cs",
+        "src/CraftSurvive.Game/Modules/Weather/WeatherFront.cs",
+        "src/CraftSurvive.Game/Modules/Weather/WeatherKinds.cs",
+        "src/CraftSurvive.Game/Modules/Weather/WeatherHere.cs",
+        "src/CraftSurvive.Game/Modules/Sky/WindSway.cs"
+      ],
+      "tasks": [
+        12358
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's weather changes at midnight everywhere in a climate at once. Wandering's changes hour by hour and place by place.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "These are two different designs, both deliberate. Dagger keeps the original's daily draw by region. Wandering's fronts exist so a traveller can see weather coming and outwit it. A shared version would be one of the two with the other turned off. What they could share, how hills shape rain and fog, has been asked of the Engine (rusty-engine #12356)."
+  }
+}

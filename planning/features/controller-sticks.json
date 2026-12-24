@@ -1,0 +1,40 @@
+{
+  "id": "controller-sticks",
+  "title": "Playing with a controller",
+  "area": "control",
+  "summary": "Moving, looking and acting with a pad: how the sticks respond and which buttons do what.",
+  "about": "A stick is less exact than a mouse, so how it responds matters: how far it moves before anything happens, whether a small push turns slowly, and whether the game helps the aim a little. Everything the keyboard can do in play should have a place on the pad.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "The left stick walks and the right stick looks, with a dead centre of a fifth of the way. Looking turns up to 143 degrees a second sideways and 100 up and down. Buttons cover attacking, guarding, kicking, using, carrying, putting the weapon away and the menus, and most can be changed.",
+      "gaps": "There are no buttons for running, jumping or crouching, so a pad player also can't pick a lock, pick a pocket, rise in water or levitate upwards. Turning speed follows the stick in a straight line, and there is no help with aiming.",
+      "code": [
+        "src/WorldRpg.Kit/Controls/ControllerInputTuning.cs",
+        "src/WorldRpg.Kit/Controls/PlayerInputSystem.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallControlSettings.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Buttons cover jumping, crouching, sprinting, climbing, using, digging, placing, building and the hotbar. The sticks have a dead centre of 15 percent, judged by how far the stick is pushed in any direction. Looking turns up to 108 degrees a second.",
+      "gaps": "No button attacks, draws or puts away a weapon, or raises a gun to the eye, so a pad player can't fight. That was read in the code and hasn't been tried. Turning speed follows the stick in a straight line, there is no help with aiming, and neither the buttons nor the speed can be changed.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Player/PlayerInputState.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerConstants.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger judges each direction of a stick alone, which makes slanted pushes feel uneven; Wandering's way is better. Dagger lets players change buttons and speed. Neither has a gentle start to the turn.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "How a stick should respond has nothing to do with either game's rules, and both have the same plain version. Doing it well once, with a gentle curve and the Engine's own aiming help switched on, improves both. Which button does what stays with the game.",
+    "startFrom": "neither",
+    "needs": [
+      "remembering-key-presses"
+    ],
+    "notes": "The Engine already offers controller aiming help, and neither game uses it. The missing buttons can be fixed in each game without waiting for this."
+  }
+}

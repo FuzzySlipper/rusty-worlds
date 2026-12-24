@@ -1,0 +1,41 @@
+{
+  "id": "news-rumours-and-notice-boards",
+  "title": "News, rumours and notice boards",
+  "area": "people",
+  "summary": "News travels from town to town, and you hear it from people, couriers and the board in the square.",
+  "about": "Events only matter if the player hears of them. News that takes days to arrive makes the world feel large, and it lets you outrun your own bad name. A board in the square gives you the state of the region and some work at a glance.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "News is known at once within about eight map squares of where it happened and then spreads at the speed of a courier, about two squares an hour. War, monsters and plague slow it to between a third and a half. The same goes for your crimes and good deeds. You can carry a dispatch yourself to speed it up, or meet a courier on the road and hear it early.\n\nNotice boards show decrees, bounties, office news, up to three rumours and courier jobs. They are made up when you look, from what is true at that moment. A bounty pays 150 gold for each level of the trouble and must be claimed within 30 days.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallWordSpread.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallNoticeBoard.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallNoticeBounties.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallCourierDispatches.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallRoadCourierNews.cs"
+      ],
+      "tasks": [
+        11051,
+        11083,
+        11137
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "An innkeeper or provisioner has a line of local news, which changes with the weather, the hour and whether the town is a port.",
+      "gaps": "The news is not about anything that has happened in your game. There are no boards, and nothing spreads.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Towns/TownServices.cs",
+        "content/game/towns/services.json"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "If Wandering later wants word of Foul weather or a flood to reach the towns inland, the spreading rule is small and could be looked at again.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Dagger's news is about crowns, crimes and bounties, and it depends on the classic map's distances. Wandering has no events of that sort to report. The idea that news travels at a set speed is sound, but without a second game that has news to spread there is nothing to share."
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "main-story",
+  "title": "The main story",
+  "area": "quests",
+  "summary": "One long story that runs through the whole game and ends in more than one way.",
+  "about": "A main story gives a big open world a thread to follow. It has to wait patiently while the player does other things, and still pick up where it left off.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The classic story is in, as about 35 linked quests with the tutorial. A new game starts the first two, and the rest follow from those. The key ones are never cleared away once finished. Its scenes can change a place in the world, and its films play or are skipped.",
+      "gaps": "Its outcome doesn't reach the political board. The board has a reward ready for the power that comes out ahead, but no quest sends it, and no task for that was found. Whether the story can be played through to each ending was not checked, because this was read and not played.",
+      "code": [
+        "content/worldrpg/packs/daggerfall.base/core/new-game.json",
+        "content/worldrpg/packs/daggerfall.quests/payload.json",
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallQuestInstances.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There is no story to follow and no plan for one. The design calls for a world to explore and get by in, with danger that comes from the wild and not from a villain."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "A story is a game's own."
+  }
+}

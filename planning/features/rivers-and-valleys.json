@@ -1,0 +1,36 @@
+{
+  "id": "rivers-and-valleys",
+  "title": "Rivers and the valleys they cut",
+  "area": "worldgen",
+  "summary": "Where rivers run, how they get to the sea, and the valleys, lakes and banks they shape on the way.",
+  "about": "Rivers start in high ground, join up, and always run downhill to the sea or a lake. They cut valleys you can follow, with banks and a bed, so the land reads as one piece and a river is a real landmark or obstacle. How the water itself is drawn is a separate matter.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The classic map had no real rivers, so all of them come from the offline tool that wears the land down. The tool takes about seven minutes and is run by hand; its result ships with the game. A river starts where at least 150 square kilometres of land drain into it, and its course is stored every 48 metres or so. The channel and banks are cut into the ground as it is loaded. The coast and the ground under towns are left alone.",
+      "code": [
+        "src/Daggerfall.Source.Tool/Relief/ReliefBake.cs",
+        "src/Daggerfall.Source.Tool/Relief/ReliefRivers.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallTerrain.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Rain falling on the land is followed downhill to give one river network for the whole continent. The land is worn down by it when the world is made. Rivers wind across flat ground and leave cut-off bends. There are lakes, one great river with a flood plain, and streams that vanish into limestone and come out elsewhere as springs. Near ground is refined in tiles of about 16 kilometres as the player approaches.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/MapErosion.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/MapDrainage.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/MapRivers.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/MapRegions.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/KarstStreams.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Both follow rain downhill and let bigger rivers cut deeper. Dagger then pulls the result back to the classic heights. Wandering pulls it back to the drawn mountain ranges. Dagger stores finished rivers; Wandering works out the fine detail as you travel.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Both games use the same published way of wearing land down, so sharing looks tempting. But Dagger's version runs once, by hand, and its result is already in the game, so moving it would change nothing a player sees. Wandering's is tied to its own rain, rock and continent design. If a third game wants generated land, this is worth looking at again."
+  }
+}

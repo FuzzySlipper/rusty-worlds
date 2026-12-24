@@ -1,0 +1,37 @@
+{
+  "id": "riding-a-horse-or-cart",
+  "title": "Riding a horse or cart",
+  "area": "control",
+  "summary": "Mounting up, building speed, steering with some weight, and seeing the horse ahead of you.",
+  "about": "The player rides a horse or drives a cart that feels heavier than walking: it gathers speed, coasts, brakes and turns wide at a gallop, and the rider can look around while it keeps its heading. The mount is drawn in first person with the reins in hand.\n\nRiding on the travel map is a separate feature.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Horse and cart are things the player owns and gets on outdoors; going into any building gets them off. A horse reaches about 10.8 metres a second at middling Speed and a cart about 7.6. Forward trots, the run key urges a gallop that tires the rider, and the crouch key reins in. Turning slows from 150 degrees a second at a stand to 65 at full speed. Hills and water slow it, and a wall stops it.",
+      "gaps": "No fighting from the saddle yet. The horse is not an animal in the world: it can't be seen standing, led or hurt.",
+      "code": [
+        "src/WorldRpg.Kit/Controls/RideMotion.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallTransportPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallHeldMount.cs"
+      ],
+      "tasks": [
+        10624
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "The traveller goes on foot or paddles a boat, with a sled for the load. No task or design page found plans a riding animal.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Player/IPlayerCarrier.cs",
+        "src/CraftSurvive.Game/Modules/Travel/Boat.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Only Dagger rides, and nothing plans it for Wandering, so there is no second user to shape a shared version around.",
+    "notes": "The motion itself knows nothing about Daggerfall: it takes speeds, turning rates and what the rider asks for. If another game wants mounts, that one file can move as it is."
+  }
+}

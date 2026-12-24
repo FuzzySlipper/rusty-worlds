@@ -1,0 +1,45 @@
+{
+  "id": "weapon-in-your-hands",
+  "title": "The weapon in your hands",
+  "area": "hands",
+  "summary": "The weapon and arms drawn in front of the player, raised, swung in time with the blow, and put away.",
+  "about": "The player sees their own arms holding what they have equipped. A swing is drawn so that the blade passes through at the moment the blow counts. Weapons are drawn, swapped and put away, some are held in both hands, and a bow bends or a gun is raised to the eye.\n\nWhat a blow does is combat. How the hands move with walking, how they jolt, and the light a lantern gives are separate features.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Three looks to choose from: the classic pictures, full 3D, and 3D made to move like the old game. In 3D, each attack plays its own arm movement, stretched so that the strike lines up with the rule's timing. Linked attacks flow into each other. There are movements for guarding, holding a heavy blow, drawing a bow and swinging a flail's chain, and a left-hand movement with a glowing palm for casting. The arms match the character and their armour. One key draws or puts away.",
+      "gaps": "An attack with no arm movement of its own falls back to the classic picture. Weapons can't be used while riding. A held lantern or torch isn't drawn.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallHeldViewmodel.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.Held.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.CastHand.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallHeldArt.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "About forty weapons and tools have 3D models, from sabres and axes to flintlocks and revolvers. Swings are stretched to the rule's timing in the same way. Swapping dips the old weapon and raises the new one in about a third of a second; putting away takes a quarter. Guns come up to the eye while the right button is held, with the grip fitted for each gun. Two-handed tools use both hands, and the left hand can hold up a lantern, a torch, a compass and other small things.",
+      "gaps": "Casting has no hand movement; the effect only shows in the world. While aiming, a gun's moving hammer can come so close to the eye that the view cuts through it. Fixing a bayonet, the shoulder stock and the reload are driven by developer commands as far as was read.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Combat/FirstPersonHeldView.cs",
+        "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs",
+        "src/CraftSurvive.Game/Modules/Combat/WeaponCatalog.cs"
+      ],
+      "tasks": [
+        12098,
+        12130,
+        12276,
+        12145
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Both draw the same Engine arms and both stretch a movement to the rule's timing. Each then has a very large class that also handles raising, swapping, fading and holding with two hands. Dagger's is tied to its three looks and its art; Wandering's to its guns. The arms themselves are different models.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "The part between the Engine's arms and the game's art is the same job twice: pick a movement for what the player is doing, fit it to the timing, fade to the next, and lower one weapon before raising another. Models, movements and grips stay with each game, and so do Dagger's classic pictures.",
+    "startFrom": "both",
+    "notes": "This is the largest move in this area, and the two versions would have to be pulled apart first. Worlds' own sample already takes its first person from the first-person test game, so that is worth a look as a third example."
+  }
+}

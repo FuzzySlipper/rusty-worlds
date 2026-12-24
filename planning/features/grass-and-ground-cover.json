@@ -1,0 +1,33 @@
+{
+  "id": "grass-and-ground-cover",
+  "title": "Grass under your feet",
+  "area": "plants",
+  "summary": "Thick grass close by that thins with distance, bends in the wind and gives way to paths, snow and buildings.",
+  "about": "Grass makes ground feel alive. It has to be thick where you stand, fade away without a visible edge, and not poke through roads, floors or deep snow. It costs a lot to draw, so there is a setting for it.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Grass is built from eight thin layers over the ground out to 44 metres, which suits the pixel look, with taller tufts to 70 metres. A setting runs from half to double. Wind moves the layers by whole pixels. Deserts and winter have none, and lying snow buries it.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallGroundCover.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFloraTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Grass close by is real blades, about 3.5 clumps to the square metre, and flat cards further off. The player sets how far it reaches: 256 metres to begin with, and never under 128. Woodland floors have their own shorter-ranged cover. Digging or building on a spot takes its grass away. Blades bend and flutter in the wind.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Terrain/GrassBlades.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/VegetationTiles.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainScatter.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Both have to know where grass must not grow: roads, floors, water and snow. Each asks its own ground, and there is little there to share.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The two games want opposite looks. Dagger's layers keep the classic hard pixels, and Wandering's blades look natural. The drawing underneath is the Engine's in both. What each game wrote on top is its own art choice."
+  }
+}

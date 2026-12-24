@@ -1,0 +1,36 @@
+{
+  "id": "owning-a-house-or-ship",
+  "title": "Owning a house or a ship",
+  "area": "economy",
+  "summary": "Buying a place of one's own, going in and out freely, and leaving things there.",
+  "about": "With enough gold the player buys a house in a town or a ship in a port. It is theirs: the door opens, nobody calls the guard, and what they leave there is there when they come back.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A bank sells houses and, in port towns, ships. A house costs more the bigger it is. A small ship costs 100,000 gold and a large one 200,000. The bank buys back at 85%. A house's chests and a ship's hold keep what is put in them, and the player can board their ship from the map. A knightly order can also give a house as an honour.",
+      "gaps": "Taking things out of storage at home doesn't check how much the player can carry.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyHoldings.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyState.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyStorage.cs",
+        "src/ui/property.ts"
+      ],
+      "tasks": [
+        9277
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Nothing can be bought or owned. The nearest plan is outposts in the wild with their own stores (#9555, #11803), which belong to travel and are built rather than bought.",
+      "tasks": [
+        9555
+      ]
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Which houses are for sale, what they cost and what owning one allows are Daggerfall's rules and places. The storage inside is a container like any other, and that part is shared already."
+  }
+}

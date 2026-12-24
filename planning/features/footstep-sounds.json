@@ -1,0 +1,37 @@
+{
+  "id": "footstep-sounds",
+  "title": "Footsteps",
+  "area": "sound",
+  "summary": "Steps in time with the walk that sound like what is underfoot.",
+  "about": "Footsteps tell the player how fast they are moving and what they are walking on: stone, wood, earth, snow or water. Riding has sounds of its own.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "A step sounds every 2.5 metres walked, with two clips in turn, and once more on landing. Dungeons sound of stone, buildings of wood and the outdoors of earth, or of snow in winter in cold climates. Shallow water, swimming, hooves and the cart have their own.",
+      "gaps": "The kind of place decides the sound, not the floor itself: a road, a carpet and a stone floor in a house all sound like their surroundings. Snow is heard by the season, even where none lies.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.GameplayAudio.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSitePresentationTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "A step sounds every 1.7 metres, from three clips in turn, with separate sounds for jumping, landing and landing hard. Creatures in the mist hear the player's steps.",
+      "gaps": "Every surface sounds the same, and wading makes no step sound. No plan for either was found.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Player/PlayerFootfalls.cs",
+        "src/CraftSurvive.Game/Modules/Audio/SoundCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Audio/SoundPlayer.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Step length differs (2.5 metres against 1.7). Dagger would name a surface from its ground and floor pictures, Wandering from the material of the ground.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Both games have the same half: a step by distance walked, and clips taken in turn. Both lack the same other half: asking what the foot landed on. Built once, the shared part would take the step, the landing, the pace and the surface under the foot, and return which sound to play and how loud. The clips, and the list of surfaces, stay with each game.",
+    "startFrom": "both",
+    "notes": "The Engine has a trial queued for impact sounds made from material and force (rusty-engine #12377). If it succeeds it could replace the clips, but not the timing or the choice of surface."
+  }
+}

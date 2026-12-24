@@ -1,0 +1,35 @@
+{
+  "id": "placing-ruins-and-landmarks",
+  "title": "Placing ruins and landmarks in the wild",
+  "area": "worldgen",
+  "summary": "Which ruins, caves, stones and other places to find are out in the wild, and how thickly they are spread.",
+  "about": "Wild country needs things worth walking to. This decides what they are, how often you meet one, and how that changes between a settled valley and a far frontier.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "All 15,251 places come from the imported map: towns, farms, temples, graveyards and dungeons, each at its own spot. Nothing is scattered by rule, so the spread is the same for everyone.",
+      "code": [
+        "src/Daggerfall.Import/Arena2/MapsDecoder.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallSites.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallSiteContext.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Each 256-metre square of land may hold one place, chosen from the seed: standing stones, a ruin, a cave mouth, a dungeon entrance, a viewpoint or a spring. The chance depends on the country, from 3 in 100 on ice to 20 in 100 in scrub. It is halved near settlements, where no dungeons appear, and raised a little far from them. Limestone country gets more caves. All these numbers sit in one table so the balance can be tuned.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/PoiDistribution.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/PoiPlacement.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/PoiStructures.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/PlaceLayouts.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Imported places against places scattered by rule. They meet only once a place is known, on the map and when you arrive.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Dagger's places are fixed data, so it has no use for a system that scatters them. Wandering's table is about its own country, its own kinds of ruin and its own idea of how lonely the frontier should feel. There is one user and it is mostly content."
+  }
+}

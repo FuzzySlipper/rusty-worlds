@@ -1,0 +1,35 @@
+{
+  "id": "game-and-graphics-options",
+  "title": "Game and graphics options",
+  "area": "saves",
+  "summary": "Settings for the picture and the game, kept apart from saved games.",
+  "about": "The player sets how far they see, how good the picture is and a few choices about the game. The choices belong to the player and not to a save, so they stay when another game is loaded.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Settings has pages for the game, controls and picture. The Engine supplies the picture settings and keeps them. Dagger adds ground plants and their reach (half to double), which lamps cast shadows, and how deep walls and buildings are carved. Its own choices are stored apart from saves. If they can't be read, they go back to the defaults with a message.",
+      "code": [
+        "src/ui/settings.ts",
+        "src/ui/video.ts",
+        "src/WorldRpg.Kit/PlayerPreferencesSession.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallControlSettings.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Options has pages for game, video, lighting and controls. The Engine's picture settings are spread over two of them. Wandering adds view distance (768 metres to 2 kilometres), plant distance, field of view and weather strength. Each option has a name, a range and a default in one list. An unknown or impossible value goes back to its default and the rest are kept.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Options/GameOptions.cs",
+        "src/CraftSurvive.Game/Modules/Options/GameOptionsStore.cs",
+        "src/ui/options.ts"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering's single list of options with their ranges is the neater way, and Dagger would do well to copy it. Dagger has no field of view setting; Wandering does.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The common part, the picture settings, already comes from the Engine and is kept by it. What is left is a short list of each game's own choices, and storing a few numbers takes one small file. A shared version would save almost nothing."
+  }
+}

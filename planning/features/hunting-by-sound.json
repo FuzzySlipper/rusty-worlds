@@ -1,0 +1,38 @@
+{
+  "id": "hunting-by-sound",
+  "title": "Hunting by sound, scent and other senses",
+  "area": "creatures",
+  "summary": "Creatures that hear, feel or smell the player, and what noise, wind and fire do to them.",
+  "about": "In the mist nothing can see you, but it can hear you. Walk and you may pass. Run, swing or land hard and it comes. Keep downwind of a sleeping pack and you can get much closer.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "Enemies hear a target they already know about, round corners and not through shut doors.",
+      "gaps": "How loud the player is makes no difference beyond moving or keeping still, and no creature hunts by ear alone. Nothing smells the player or avoids fire.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemySenses.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Three creatures of the mist hunt by sound. Running and hard landings carry furthest, a swing nearly as far, a splash or a jump less, and a walking step a fifth as far. Out of the mist they can't follow. One circles and darts, and one waits to be walked into. Each makes a sound of its own that warns the player. Draft-hounds sleep facing the cave's wind and wake at under a third of their range to someone coming from behind.",
+      "gaps": "The mist creatures are placed only in test rooms. Hunters above ground hear nothing. Herds that flee fire and smoke, and wind that carries scent, are planned.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/FogRules.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.Fog.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs"
+      ],
+      "tasks": [
+        10174,
+        10571
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "A measure of how loud the player is would improve Dagger's stealth, but it would change what its stealth skill is for.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The Worlds design leaves hearing in the games. These creatures are built round Wandering's mist, and how loud each action is would be tuned separately anyway."
+  }
+}

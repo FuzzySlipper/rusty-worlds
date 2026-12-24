@@ -1,0 +1,42 @@
+{
+  "id": "light-inside-buildings-and-dungeons",
+  "title": "Darkness and light under a roof",
+  "area": "light",
+  "summary": "How dark a cellar, a hall or a cave is, and how lamplight spreads through it.",
+  "about": "Rooms are lit by their own lamps and fires, with deep shadows between, and light bounces softly off the walls. Dungeons can be close to black.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Lamps carry almost all the light, over a very low fill that is a little brighter by day than by night in buildings. Light bounces twice off the walls around the player. Torch haze and tinted shadows follow the kind of dungeon. Homes put their lights out at night.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteLighting.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallInteriorLook.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallInteriorSurfaceMaterials.cs"
+      ],
+      "tasks": [
+        10867,
+        11037,
+        10999
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Dungeons and deep caves are close to black, and what the player sees comes mostly from the lantern they carry, with glowing growths and relics here and there. Daylight fades as a cave runs deeper. Light bounces around the player, and very large halls hold a thin mist.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Dungeons/DungeonModule.cs",
+        "src/CraftSurvive.Game/Modules/Sky/DayNightSky.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/CaveGrowths.cs"
+      ],
+      "tasks": [
+        10889
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger has hundreds of placed lamps from the original. Wandering has few, and relies on one moving light.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The two want opposite things from the dark. Dagger's dungeons are lit places with a colour mood each. Wandering's are unlit, and carrying the light is the point. Both use the Engine's bounced light directly."
+  }
+}

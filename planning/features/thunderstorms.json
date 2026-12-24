@@ -1,0 +1,31 @@
+{
+  "id": "thunderstorms",
+  "title": "Lightning and thunder",
+  "area": "weather",
+  "summary": "Flashes that light up the land and sky, then thunder that arrives late from far away.",
+  "about": "A storm should be more than heavy rain. Lightning flickers across the whole scene for an instant, and the thunder follows after a delay.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Thunder is one of the seven kinds of weather. Every 4 to 35 seconds one of three strikes is drawn: a short crack, a longer one or a rolling one. Each flickers the light on the land and in the air a different number of times. Thunder is played from far off, and the rolling kind comes 1.7 seconds late.",
+      "gaps": "No bolt is drawn. A strike has no place in the world, so its thunder is not later when it is farther away.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallAmbientPresentation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallAmbientTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteLighting.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Rain fronts and the glass storm have neither flashes nor thunder. The weather design (Den document design/weather-and-environment) names a lightning flash only as something to ask the Engine for, and no task covers it."
+    }
+  },
+  "compare": "Dagger strikes by the kind of weather alone. Wandering would want the strength of the front and the distance to it. If the Engine's new storm clouds gain lightning of their own, only the timing and the sound would be left.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "The piece worth sharing is small and knows nothing of Daggerfall: when to strike, how the flash flickers, and when the thunder arrives. Wandering's storms are plainly missing it, and because they have a real place on the map, thunder could come later from farther off. The sounds, and which weather has storms, stay with the game.",
+    "startFrom": "dagger",
+    "notes": "The least certain of the sound and weather candidates. Wait to see what the Engine's new clouds do in a storm (rusty-engine #12350)."
+  }
+}

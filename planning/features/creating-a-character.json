@@ -1,0 +1,38 @@
+{
+  "id": "creating-a-character",
+  "title": "Creating a character",
+  "area": "character",
+  "summary": "Choosing who to play: name, people, looks, class, traits and past, before a new game starts.",
+  "about": "The player makes the person they will be: a name, a people, a face, a class and some history. The choices set the starting attributes, skills, spells and gear, so two characters begin differently and stay different.\n\nIt includes making a class of one's own, with skills to favour and advantages paid for by weaknesses.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The player picks a name, race, gender, face, reflexes and class. The class can be chosen, found by answering questions, or custom. Questions about the past give small bonuses and items. Then 6 to 14 points are placed on attributes, and more on skills. The class decides starting weapons and spells. A quick start fills in the rest by chance.\n\nA custom class has 3 primary, 3 major and 6 minor skills, 4 to 30 health a level, and up to 7 advantages and 7 disadvantages, such as resisting fire or not being allowed some armour. Each has a difficulty value. The total, kept between -12 and 40, sets how slowly skills rise.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallCharacterCreation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallCustomCareer.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallCharacterBackground.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallStartingKit.cs",
+        "src/ui/entry.ts"
+      ],
+      "tasks": [
+        9279,
+        10102
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Everyone starts as the same person, with every attribute at 5 and a plain blade in hand. The design wants attributes that grow through what the character does rather than ones fixed at the start.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Rpg/CharacterSheet.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerProgress.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "The peoples, classes, questions and traits are Daggerfall's own content. Take them out and a page of choices is all that is left. Wandering's design goes the other way, with a character who is shaped by the journey."
+  }
+}

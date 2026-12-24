@@ -1,0 +1,32 @@
+{
+  "id": "mist-sumps-and-guide-line",
+  "title": "Mist-filled hollows and the guide line",
+  "area": "underground",
+  "summary": "Low cave passages filled with blinding mist, crossed by laying a line behind you so you can find the way back.",
+  "about": "The mist hides everything, including the walls. You tie a line at the edge, walk in, and pin it as you go. Things living in the mist can chew through it, and then you are lost.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "The game has nothing like it, and it does not belong to its world.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallTraps.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The mist fills low stretches of a cave and parts round anyone moving through it. The player anchors a line on dry ground, and it pins itself every 5.5 metres and bends round corners. It is secured on reaching dry ground on the far side, and can be reeled in. Creatures in the mist can swim to it and gnaw it until it snaps.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Dungeons/Guideline.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/GuidelineModule.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/SumpMistRegions.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/MistWake.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "This is one of Wandering's own inventions, with its own creatures and danger. No other game asks for it. The drawing of the mist is already the Engine's."
+  }
+}

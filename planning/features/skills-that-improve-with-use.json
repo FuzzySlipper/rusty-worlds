@@ -1,0 +1,38 @@
+{
+  "id": "skills-that-improve-with-use",
+  "title": "Skills that improve with use",
+  "area": "character",
+  "summary": "Doing a thing makes the character better at it: each skill counts its uses and rises when it has enough.",
+  "about": "The player gets better at what they do. Swinging a sword trains the sword, climbing trains climbing, and nothing has to be bought with points.\n\nThe feature counts uses, says which actions count and how often, decides when enough is enough, and raises the skill. Which skills exist, what they do and how fast they rise are up to the game.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "There are 22 kinds of action that count, from landing a blow to talking a creature down. Each adds one use to a skill. Swimming and sneaking count at most once a game minute. When the player rests or travels, every skill with enough uses rises by one and its count starts again. How many are needed depends on the skill, its present value, the class and the level. Skills stop at 100, and only one of the class's main skills may pass 95.",
+      "gaps": "Patch wants a design pass over the skill list itself (#10632), so the list may change.",
+      "code": [
+        "src/WorldRpg.Kit/Progression/ProgressionState.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallSkillUseReactions.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallFormulaPolicy.cs"
+      ],
+      "tasks": [
+        10632
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "planned",
+      "how": "There are no skills and nothing counts uses. The design says that bodily ability should grow through meaningful use. How that fits with levelling in winter is an open question, and the skill lists on the wiki are proposals. The wiki pages are attributes-progression and skills-and-techniques.",
+      "tasks": [
+        8700,
+        11310
+      ]
+    }
+  },
+  "compare": "Dagger raises skills in whole steps at rest. Wandering's design talks about bodily capacity, which may grow a little at a time, and about effort that has to be meaningful, so repeating an easy action may not count. A shared version would have to let the game decide what a use is worth.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Both games want growth through use. The part that counts already names no skill, takes its limits from the game and is tested, so it can move without bringing Daggerfall along. Limits on how often an action counts are easy to get wrong and worth having once. Wandering may choose something different, so its design has to be settled first. If it doesn't count uses, this should stay in Dagger.",
+    "startFrom": "dagger",
+    "notes": "docs/design.md in Worlds lists how characters improve as undecided."
+  }
+}

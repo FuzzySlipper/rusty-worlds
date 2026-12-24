@@ -1,0 +1,36 @@
+{
+  "id": "eyes-adjusting-and-colour",
+  "title": "Eyes adjusting, glow and colour",
+  "area": "light",
+  "summary": "Eyes that adapt to dark and bright, glow around strong lights, and a colour mood for each place and hour.",
+  "about": "The finishing of the picture: how it brightens as the player's eyes get used to the dark, how flames and windows bloom, and the tint that makes a crypt feel unlike a tavern.\n\nThe Engine does the work. The game chooses the settings and when they change.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Outdoors nothing adjusts: brightness comes from the lights alone, with a soft shoulder for highlights and a little glow. Indoors one of several moods is chosen by the kind of dungeon or building, with its own tint, haze and fine shading, and eyes that adjust only slightly, between 0.95 and 1.65.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallInteriorLook.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.Composition.cs",
+        "content/worldrpg/packs/daggerfall.base/shaders/interior-look.wgsl"
+      ],
+      "tasks": [
+        11037
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "By day eyes open up to 4 times in deep shade within seconds. By night they open up to 2.5 times over minutes. Underground they never open beyond normal but do close against glare. Nights cool and lose colour, low sun throws shafts, and weather greys the picture.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Sky/DayNightSky.cs",
+        "src/CraftSurvive.Game/Modules/Weather/WeatherLook.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger picks a mood by the kind of place. Wandering blends by hour, depth and weather.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "This is the look of each game, set by eye, over switches the Engine already offers. The two disagree on purpose: Dagger found that brightening the picture bleaches its art, and Wandering depends on it for its nights."
+  }
+}

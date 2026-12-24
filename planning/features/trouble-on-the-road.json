@@ -1,0 +1,42 @@
+{
+  "id": "trouble-on-the-road",
+  "title": "Trouble on the road",
+  "area": "travel",
+  "summary": "A journey can be stopped by a fight, a find, bad ground or high water, and you choose what to do.",
+  "about": "If nothing ever happens on the way, travel is only waiting. Now and then the map should stop and ask you something: fight or slip away, go round or push on, look at what you found or keep going.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each hour on the road can bring an attack, as it could if you were walking. Every two hours there is also a fair chance of a band appearing near you, and you can see it coming: bandits, beasts, the dead. You see about three squares and they see about one and a half, less at night, in fog or if you are stealthy, so you can steer round them. If they catch you, the map stops until you step out and face them, and they stand in the world where they were on the map.",
+      "gaps": "It is nearly all fighting. Nothing on the road asks for a choice of any other kind.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpedition.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpeditionBands.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallHostileOverlandBands.cs"
+      ],
+      "tasks": [
+        10936
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "About once in every twelve hours of travel the map stops with a choice, and never twice within four hours. It may be creatures, which you fight or spend two hours avoiding. It may be a find, a rockfall or bad ground, which costs three hours to go round, or some food or health to push through. High water can hold you up for eight hours, and wind can keep a boat ashore. The danger grows the further you are from home, up to twice as much. Tiredness and rough country make it worse.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Travel/TravelEvents.cs",
+        "src/CraftSurvive.Game/MapEvents.cs",
+        "src/CraftSurvive.Game/Modules/Travel/Windbound.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "In Dagger you see trouble coming and can avoid it by skill. In Wandering it comes as a card and you choose from a list. Adding either to the other game would change how its journeys feel, so each has to be able to leave it off.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Each game has the half the other is missing. Dagger has bands you can see and dodge, and Wandering has choices that are not fights. What moves is when something may happen, how it stops the journey and how your answer lets it go on. What happens, how often and what it costs stay with each game.",
+    "startFrom": "both",
+    "needs": [
+      "travelling-on-the-map"
+    ]
+  }
+}

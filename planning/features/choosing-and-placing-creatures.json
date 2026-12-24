@@ -1,0 +1,41 @@
+{
+  "id": "choosing-and-placing-creatures",
+  "title": "Which creatures appear, and where",
+  "area": "creatures",
+  "summary": "How a place decides what lives there, how many, and when more turn up.",
+  "about": "Night roads, tombs and deep caves each have their own creatures. Some live there and stay dead when killed. Others find you while you travel or rest.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each kind of dungeon, climate and hour has its own table, picked within three levels of the player's. A dungeon's marked places are filled once. Out of doors, or while resting in a dungeon, there is a chance of an encounter about every two and a half hours: 1 in 24 at night, otherwise 1 in 36. Newcomers appear 10 to 20 m away, out of view outdoors. Bands met on the travel map are standing, camped or on the move.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEncounterPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEncounterRuntime.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallDungeonPopulation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallWorldEncounters.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Hunters have homes. The empty country has a few by its kind of land, never near a town. Caves have them by zone and by plant community, and ruins by size: a small one holds one to three creatures, and a large one 14 to 22 with one special kind at its vault. Being ambushed on the road brings hunters from 20 to 32 m, only where they have a way to the player.",
+      "gaps": "The creatures of the mist aren't placed in caves yet, and there is no rule for when cleared places fill again.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeRegions.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/CaveFauna.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/RuinLife.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureSpawnPlan.cs",
+        "src/CraftSurvive.Game/Modules/Rpg/EncounterDirector.cs"
+      ],
+      "tasks": [
+        10174
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's tables follow the player's level. Wandering's creatures belong to the land whoever walks into it. That difference is the character of each world.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The tables, homes and chances are each game's own content and pacing."
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "id": "towns-showing-their-fortunes",
+  "title": "Towns that show good and bad times",
+  "area": "towns",
+  "summary": "You can see from the street whether a town is rich or poor, at peace or in trouble.",
+  "about": "Festival banners, neglected roofs, a recruiter in the square: a town should tell you how it is doing before anyone speaks. And if it changes between visits, the world feels as if it goes on without you.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "What is happening in the region shows in its towns. A festival, a good year, unrest or a witch hunt each put their own things out in the streets, more of them when it is severe, and take them away when it ends. Banners with the ruling crown's arms hang on gates, palaces, guild halls and temples, and change if the region changes hands.",
+      "gaps": "The buildings themselves never change.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallTownDressing.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallTownDressingLayout.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.Banners.cs"
+      ],
+      "tasks": [
+        11169
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Each settlement has a wealth and a fortune. Wealth sets what its houses are built of. Fortune sets how well they are kept: some look new, some worn, some neglected. Fortune also makes a town busier or emptier. A block of houses can be replaced by another that fits the same plots, and the change is saved.",
+      "gaps": "Nothing in play ever changes a town. Fortune is fixed when the world is made, and blocks are only replaced by a developer's command.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Towns/TownWealth.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownDevelopment.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownDevelopmentStore.cs"
+      ],
+      "tasks": [
+        11407,
+        11486
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's changes last weeks and leave the houses alone. Wandering's are meant to be slow and lasting, and to change the houses themselves.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "What causes the change is different in each game: politics in Dagger, and something not yet chosen in Wandering. What it looks like is each game's own art. Between the two there is only a small rule that says show more when it is worse."
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "id": "hunger-and-food",
+  "title": "Hunger and food",
+  "area": "survival",
+  "summary": "Getting hungry with time and effort, eating, and what happens to someone who doesn't.",
+  "about": "Food is the cost of being out in the world. The player gets hungry, faster when they work hard or are cold, and eats from what they carry. A fed body mends, and an empty one weakens.\n\nBuying, cooking and carrying food are separate features.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "The player never gets hungry. A tavern meal gives back a little health, at most once every four hours, and that is all food does.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallTavernService.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "A full stomach lasts about a day and a half. Sprinting doubles the drain, and being wet or chilled adds to it. Above 40 percent fed, health comes back five seconds after the last hurt, and each point costs food. At nothing, health drains but never the last point. Marching on the map costs food at the same rate and eats rations by itself. An easy setting takes the harm away and a hard one speeds it up.",
+      "gaps": "No thirst. The design wants water to matter and leaves how open.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Survival/SurvivalRules.cs",
+        "src/CraftSurvive.Game/Modules/Survival/SurvivalModule.cs",
+        "src/CraftSurvive.Game/MapTravel.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Only Wandering is about supplies. Daggerfall leaves hunger out, and adding it would change what kind of game Dagger is. The rules are small, clear, and full of Wandering's own numbers."
+  }
+}

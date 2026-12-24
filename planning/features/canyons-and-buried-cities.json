@@ -1,0 +1,33 @@
+{
+  "id": "canyons-and-buried-cities",
+  "title": "Canyons and the cities buried in them",
+  "area": "worldgen",
+  "summary": "Deep canyons with banded rock walls, some of them cut through the remains of an ancient city.",
+  "about": "Canyons are the biggest sights in the land and real barriers to travel. Some show the walls and halls of a buried city in their sides, and lead down into it.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "The classic land has no canyons. The worn-down land has valleys and ravines, but nothing with standing walls.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallTerrain.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "A canyon forms where a good-sized river crosses high, dry, layered rock at least 300 metres above where it ends up. It can be up to 450 metres deep. The rock bands are 3 to 40 metres thick and line up on both walls. Up to 12 buried cities lie under the continent, each reaching 1.5 to 3 kilometres from its middle and dug out again by a river. Their halls and torn-open buildings can be entered from the canyon walls.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/CanyonRule.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/MapCanyons.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/RuinCanyonRule.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Megastructures.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Excavations.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "This is Wandering's own setting: its ancient people, their disaster and what was left. The rules are written round its rivers and rock. Dagger's land has no place for it."
+  }
+}

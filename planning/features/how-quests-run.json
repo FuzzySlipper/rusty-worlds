@@ -1,0 +1,33 @@
+{
+  "id": "how-quests-run",
+  "title": "How quests run",
+  "area": "quests",
+  "summary": "A quest moves on when you do its steps, sets its own time limits, and puts its people and things in the world.",
+  "about": "A quest is a set of steps that wait for something: a talk, a kill, an item handed over, a day gone by. Between them it has to find a fitting house or dungeon, put the right person there, hide the item, and keep it all straight if you leave and come back a week later.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Quests are written as short scripts, more than 200 of them, and the game reads them into steps with about 80 kinds of action. Time limits run on the game's calendar. They are worked out from how long a careful journey there takes, with at least a day added. Places are picked from every location in the land that fits, and a house is used if the exact building can't be found. The people are real residents or office holders where possible. Quest items stay in your pack unless the quest lets you give them up. All of it is saved in the middle of a quest.",
+      "gaps": "A music or film step counts as done if the file is missing.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallQuestInstances.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallQuestTasks.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallQuestClocks.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallQuestPlaces.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallQuestPeople.cs"
+      ],
+      "tasks": [
+        11047
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There are no quests and nothing that would run them. No task or design page for it was found. The player sets their own goals from the map and the weather."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Dagger's quests follow the classic game's own script language, down to its odd corners, so that the old quests work. A shared quest system should be designed for new quests, and no second game wants one yet. If Wandering ever asks for one, start fresh and borrow Dagger's lessons on time limits, places and saving."
+  }
+}

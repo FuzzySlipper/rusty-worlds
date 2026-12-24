@@ -1,0 +1,35 @@
+{
+  "id": "daylight-moonlight-and-haze",
+  "title": "Daylight, moonlight and haze over distance",
+  "area": "light",
+  "summary": "How bright the land is at each hour, how the light changes colour, and how the far distance fades.",
+  "about": "Noon is bright with firm shadows, a low sun turns warm, moonless nights are properly dark, and distant hills fade into the air. Weather greys and thickens all of it.\n\nThe Engine draws the lights, shadows and fog. How strong each is, hour by hour, is the game's.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A sun from 6 to 18 and one general fill light the land. The sun leans south, warms near the horizon and casts shadows to 150 metres. At night the fill is cool and follows the moons, down to 45% with neither up. Clear air fades very gently over many kilometres, while rain, snow and fog close in and hide the horizon. With classic art the original's fog is used.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteLighting.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallWeatherPresentation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallHorizonTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallAmbientTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Four lights share the work: sun, moon, light from the open sky, and a soft fill. Shadows reach 120 metres. Light from the sky is shut out under trees and at cave mouths, and daylight dies away with depth underground. Haze thickens in low ground and glows toward the sun. Bad weather thickens it up to eight times.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Sky/DayNightSky.cs",
+        "src/CraftSurvive.Game/Modules/Weather/WeatherLook.cs",
+        "src/CraftSurvive.Game/Modules/Sky/Moon.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Both turn the sun in small steps so that shadows are not redrawn all the time. That trick could be the Engine's, but it is a line or two.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Every number here is a judgement by eye against that game's art, and one change shifts the whole picture. Dagger lights flat pictures so that noon shows them at their painted brightness. Wandering lights a solid landscape and lets the eyes adjust. The machinery beneath both is already the Engine's."
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "id": "pursuit-moves",
+  "title": "Chasing, circling, fleeing and searching",
+  "area": "combat-ai",
+  "summary": "The ways an enemy moves in a fight, beyond walking straight at you.",
+  "about": "An enemy closes in, backs off, circles, or runs for it. Lose it and it goes to where it last saw you, looks about, and gives up after a while.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "An enemy can chase, back away, sidestep, flee or stand. It decides afresh every second or two, and closes at once if the target is helpless or has its back turned. Backing off is at half speed and sidestepping at a quarter. Having lost its target, it goes to the last place it knew and up to 10 m on in the same direction. Fleeing, it tries straight away first and then wider angles.",
+      "code": [
+        "src/WorldRpg.Kit/Ai/PursuitCoordinator.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyMotorPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallLegacyEnemyTactic.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "A hunter runs at the player and stops just inside its reach. One that loses the player walks at half pace to where it last saw them and looks about, for 4 to 12 s depending on its kind. Creatures of the mist circle off after each bite.",
+      "gaps": "Most hunters never back away, circle or flee, however badly hurt. Hunters of the open country don't search: they give up as soon as they lose sight.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureSimulation.cs",
+        "src/CraftSurvive.Game/Modules/Rpg/CreatureBehavior.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/FogRules.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering's hunters are simple on purpose, and each has its own habits. It would gain the moves without having to use them for every creature.",
+  "worlds": {
+    "plan": "planned",
+    "reason": "The game decides which move and when. Carrying the move out over real ground is the same work in both, and Wandering has only some of the moves.",
+    "startFrom": "dagger",
+    "needs": [
+      "finding-a-way"
+    ],
+    "tasks": [
+      12367
+    ]
+  }
+}

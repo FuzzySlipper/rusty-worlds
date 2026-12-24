@@ -1,0 +1,36 @@
+{
+  "id": "freeing-a-stuck-player",
+  "title": "Freeing a player stuck in a wall",
+  "area": "control",
+  "summary": "When the player ends up inside something solid, they are set down in the nearest clear spot instead of being trapped.",
+  "about": "Ground can load around a player, a door can close on them, or a block can be placed where they stand. The Engine refuses to move a body that is buried too deep and leaves the answer to the game. Without one the player is stuck for good.\n\nIt covers the player's own body. How walking characters get out of bad positions is part of the walking work.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The body is set at rest in the nearest clear spot within a metre, looking upwards first and then around. It is never put lower or on the far side of a wall. If nothing is clear it stays where it is and the player is told once. Creatures and thrown bodies use the same rule.",
+      "code": [
+        "src/WorldRpg.Kit/Controls/CharacterPenetration.cs",
+        "src/WorldRpg.Kit/Controls/SpatialMovementSystem.cs",
+        "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The game remembers the last clear place the player stood and goes back there. If that is blocked too, it looks straight up in quarter-metre steps for 3 metres, above the player and then above that last place. It tries again every update until something is clear.",
+      "gaps": "The player is told nothing when no spot is found.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Player/PlayerRecovery.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerController.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Each has a part the other lacks. Remembering a good place suits a world that can be dug and built; searching around suits rooms. The best version tries the remembered place, then nearby, then above.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Both games wrote their own answer to the same refusal from the Engine, and neither answer depends on the game. The Engine leaves the choice to games on purpose, so a shared default belongs here rather than there.",
+    "startFrom": "both",
+    "notes": "The Worlds design says freeing a stuck body stays with whoever moves it. That line was written about walking characters, and Patch would have to widen it for this."
+  }
+}

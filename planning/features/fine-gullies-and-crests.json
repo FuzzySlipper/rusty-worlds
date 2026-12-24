@@ -1,0 +1,34 @@
+{
+  "id": "fine-gullies-and-crests",
+  "title": "Fine gullies and crests on hillsides",
+  "area": "worldgen",
+  "summary": "Small gullies, spurs and sharp crests added to slopes, so hills look worn by water when you stand on them.",
+  "about": "The map only knows the big shapes. Up close, a bare slope would look like a smooth ramp. This adds branching gullies that run downhill and ridges between them, at the size a walker notices, without having to simulate every metre.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The gullies are worked out from the slope wherever ground is made, near or far. Coarse far ground skips the finest gullies, because it could not show them and they would flicker. It also adds sharp ridge lines on high ground.",
+      "code": [
+        "src/WorldRpg.Kit/World/ErosionFilter.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallTerrain.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The same gullies, worked out the same way. This version fades them out near rivers, coasts and mountain passes, so they do not cut across a river bank or make a pass hard to walk.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/ErosionFilter.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/RegionalTerrain.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's copy skips detail that far ground cannot show. Wandering's copy keeps clear of rivers, coasts and passes. A shared one needs both, with the game saying where to hold back. Wandering's land must not change by accident: a different result would make its saved worlds unusable, so the shared version has to give exactly the same heights there.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "This is already one piece of code that was copied from one game to the other. It has the same maths and the same built-in numbers, and the two copies have since grown apart: each has an improvement the other lacks. It is small, needs only a height, a slope and a seed, and knows nothing about either game. Moving it gives both games both improvements and one place to fix it.",
+    "startFrom": "both",
+    "notes": "Dagger already keeps its copy in its reusable layer, so its side is mostly a move."
+  }
+}

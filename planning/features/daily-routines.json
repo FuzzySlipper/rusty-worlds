@@ -1,0 +1,46 @@
+{
+  "id": "daily-routines",
+  "title": "Daily routines",
+  "area": "people",
+  "summary": "People get up, work, go to the inn and go home to sleep, and hurry indoors when it rains.",
+  "about": "A town feels alive when its people have somewhere to be. The shopkeeper is behind the counter by day and in the tavern in the evening. Streets fill in the morning and empty at night. When a storm comes, people leave a few at a time and not all together.\n\nIt has to be right at any moment, including after you have slept for a week or been away for a year, without the game playing out every hour in between.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Where anyone is can be worked out for any minute from who they are, the hour and the weather. Nothing is played out in the background and nothing is saved. Ordinary townsfolk are out from about 06:00 to 18:00, each up to 35 minutes early or late, and four in ten then spend the evening in a tavern. Shopkeepers follow their shop's hours. Guards are always out, and about one person in twelve comes out at night instead. In bad weather people go in after 2 to 10 minutes, so the street empties bit by bit. Nobody is ever in two places. People busy with a quest or an office stay put.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallNpcSchedulePolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallScheduleShelterResolver.cs",
+        "content/worldrpg/packs/daggerfall.base/actors/schedules.json"
+      ],
+      "tasks": [
+        11085,
+        11139
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "It works the same way: a person's place is worked out for any moment, with no playing out and nothing saved. The day is finer, with blocks for sleep, yard, work, midday, an errand, a stroll, and the inn or home in the evening. Each person is 15 to 30 minutes early or late. The inn holds ten, and some people stop at a shrine in the morning. Rain, cold and wind send people in after a few minutes, each in their own time. No two people get the same spot.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/People/PeopleSchedulePolicy.cs",
+        "src/CraftSurvive.Game/Modules/People/TownAnchors.cs",
+        "content/game/people/schedules.json"
+      ],
+      "tasks": [
+        11639
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering's day has more parts to it. Dagger has rules Wandering lacks: holidays, quest people who must stay put, and people who are away travelling. A shared version has to let the game say that someone is spoken for.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Both games answer the same question the same way: given a person, an hour and the weather, where are they? Wandering's timing for going in out of the rain was copied from Dagger's, so there are already two copies of one rule. What moves is the working out, the early and late, the full inn and the shelter timing. The timetables, the jobs and the places stay with each game.",
+    "startFrom": "wandering",
+    "needs": [
+      "townspeople-walking-about"
+    ],
+    "notes": "The Worlds design says daily schedules stay in the games. That line was about the walking work, so moving this would mean changing it, which is for Patch to decide."
+  }
+}

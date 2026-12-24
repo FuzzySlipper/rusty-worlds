@@ -1,0 +1,40 @@
+{
+  "id": "feeling-blows-land",
+  "title": "Feeling blows land",
+  "area": "hands",
+  "summary": "The view and hands follow a swing, jolt when it hits, and are knocked when the player is struck.",
+  "about": "A blow should feel like it met something. The view leans with the cut, the world catches for an instant as it lands, and a hit taken rocks the player from the side it came from. None of it moves the aim, and players who dislike it can turn it down.\n\nSounds, blood and the enemy's own reaction are separate.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The view winds up against the cut, follows it through, and jolts when it lands or is thrown back when it is turned aside. World time slows for a few steps on a hit. A blow taken knocks the view away from the attacker, more for a heavy one. The arms jolt too. A setting takes it all from full to none in quarters.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallStrikeFeel.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallStrikeFeelTuning.cs",
+        "src/WorldRpg.Kit/Controls/ViewLean.cs",
+        "src/WorldRpg.Kit/Controls/FirstPersonCameraSystem.cs"
+      ],
+      "tasks": [
+        12224
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The arms kick back when a blow or shot hits, harder when it kills.",
+      "gaps": "The view doesn't move, time doesn't catch, and being struck moves nothing. The jolt comes only with a hit, so a shot that misses has none beyond its firing movement.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Combat/FirstPersonHeldView.cs",
+        "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's version is driven by its own attack list and combat messages, so those have to become plain inputs: a direction, a weight, and what happened. Guns need a kind of kick that Dagger never had to consider.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "It needs only which way the blow went, how hard, and whether it landed. That holds for a sword, an axe or a musket, and any first-person game with fighting wants it. Dagger's is tuned and Wandering is missing nearly all of it. How strong it is stays with the game.",
+    "startFrom": "dagger",
+    "notes": "The Engine already has the damped jolts for held things, so this should feed those and add the view and the caught moment."
+  }
+}

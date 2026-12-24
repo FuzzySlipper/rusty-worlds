@@ -1,0 +1,37 @@
+{
+  "id": "bridges-in-the-wild",
+  "title": "Bridges over rivers and canyons",
+  "area": "worldgen",
+  "summary": "Bridges out in the country: small timber ones over streams, stone ones near towns, and long ones across canyons.",
+  "about": "A bridge makes a river passable and shows that people live nearby. Across a deep canyon it is the only way over, and worth seeing for itself.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "Rivers have no bridges in the wild, and none were found in the code or planned. Bridges inside imported towns are part of the town's own model.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallTerrain.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "There is a bridge every one to two kilometres along rivers in settled land and every five to seven in the wild. There are none past the frontier, on tiny streams or on rivers big enough for boats. Canyon bridges run from rim to rim for up to 120 metres: rope and plank for short spans, timber for middling ones, and patched-up ancient ones for the longest.",
+      "gaps": "Canyon bridges are still built from plain boxes. Task #11568 replaces them with proper models. Task #11252 would put towns on canyon rims.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/CrossingDistribution.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/CrossingLayout.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/CanyonBridgePlan.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/CanyonBridgeKit.cs"
+      ],
+      "tasks": [
+        11568,
+        11252
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "How often a bridge appears and what it is made of tell the story of Wandering's settled and wild country. Only one game has them. If Dagger gets roads on the ground it will need crossings, and the rule for where a road meets a river would then belong with roads and trails."
+  }
+}

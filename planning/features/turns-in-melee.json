@@ -29,6 +29,8 @@
     "plan": "planned",
     "reason": "It depends on nothing in Dagger, and any game with groups of enemies wants it. How many may attack at once stays the game's choice.",
     "startFrom": "dagger",
-    "tasks": [12367]
+    "tasks": [
+      12367
+    ]
   }
 }

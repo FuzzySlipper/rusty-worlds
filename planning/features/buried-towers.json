@@ -1,0 +1,37 @@
+{
+  "id": "buried-towers",
+  "title": "Buried towers under the mountains",
+  "area": "underground",
+  "summary": "Ancient towers buried inside mountain peaks, entered from the top and explored downwards, with a hidden way out below.",
+  "about": "These are the great expeditions. You climb a peak, find the broken crown of a tower, and work down through ruined floors to a sealed gate that opens only from inside.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "The game has no such place, and it does not belong to its world.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallLocationAssembly.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Seven peaks each hold a tower of several stacked parts. Some parts are whole and others are stripped, broken open, fallen in or choked with earth. Rings of rooms surround a stair, with open shafts and drops beside it. The gate at the foot opens only from inside and stays open once opened. It leads to tunnels 10 to 14 kilometres long.",
+      "gaps": "The gate is opened by digging at it; task #11308 gives it a proper use key. Walking the long tunnels takes hours. Task #11278 is to settle whether to allow fast travel or old machines down there.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/TowerInteriors.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/TowerTiers.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/TowerGates.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/TowerUnderways.cs"
+      ],
+      "tasks": [
+        11308,
+        11278
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "This is a set-piece of Wandering's own story and land. Nothing in it is general except the one-way gate, and that is the same thing as Dagger's levers and moving walls."
+  }
+}

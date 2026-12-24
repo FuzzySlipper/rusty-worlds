@@ -1,0 +1,40 @@
+{
+  "id": "shops-and-supplies-in-town",
+  "title": "Shops, prices and supplies in town",
+  "area": "economy",
+  "summary": "Buying, selling and stocking up in a town, at prices that depend on the shop, the region and the player.",
+  "about": "Town is where loot turns into something useful. The player sells what they carried out, buys what they lack, and learns that prices are better elsewhere, or for someone the shopkeeper likes.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each shop has a quality from 0 to 20 and sells and buys its own kinds of goods. The price comes from the item, the shop, the region, the player's trade skill and personality, and how well they are liked. There is no bargaining talk; skill does it. Every price shows its parts. A region's prices start within a quarter of normal and move 2% a day, between a quarter and four times normal.\n\nNew goods come every day, and what the player sold stays. A trade of 500 gold or more asks first. The price is checked again before paying. Only pawnshops take stolen goods.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallMerchantService.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallTradeQuoteService.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallRegionalEconomyPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallRegionalPriceState.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallServiceTransactions.cs"
+      ],
+      "tasks": [
+        9277
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Towns give supplies away. On each visit a town tops the player up to a set number: 6 rations, 4 meat, 4 bandages, 3 torches, 3 cloth and 2 oil. A meal and a rest are free too.",
+      "gaps": "There are no shops, no selling and no prices. The wiki has the look of a counter shop (towns-and-explorers) but not how it would trade. A town's wealth changes how it looks, not what it offers.",
+      "code": [
+        "src/CraftSurvive.Game/Towns.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownServices.cs",
+        "content/game/towns/services.json"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "One is an economy to play. The other is a rest stop that makes sure nobody sets out empty-handed.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Dagger's prices are Daggerfall's formulas and depend on its regions, factions and skills. The safe swap of goods for payment is part of the shared containers. Wandering hasn't decided whether it has money at all. If it does, how Dagger quotes a price, checks it again and then pays would be worth a look."
+  }
+}

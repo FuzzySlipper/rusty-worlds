@@ -1,0 +1,36 @@
+{
+  "id": "game-state-to-page",
+  "title": "How the game reaches its screens",
+  "area": "screens",
+  "summary": "What the game tells its screens, and what the screens send back when something is pressed.",
+  "about": "Screens are web pages drawn over the game. The game sends them a picture of what they should show, and they send back what the player chose. Players never see this, but it decides whether a screen can be wrong about the game.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "After each update the game sends one structured picture of everything the screens show. The page keeps nothing of its own but which tab is open. Choices come back as named actions, and the rules decide them. Pictures travel separately and only when they change.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallHudProjection.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallHudFrames.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallUiDispatch.cs",
+        "src/ui/projection.ts"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The same idea, but less tidy. Many values are sent as one long text with bars and semicolons, which the page takes apart again. Newer ones are structured. Choices come back as actions on several channels.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/World/ProductUiPublisher.cs",
+        "src/CraftSurvive.Game/Modules/World/ProductUiProjection.cs",
+        "src/CraftSurvive.Game/Modules/World/UiValueBuilder.cs",
+        "src/ui/projection.ts"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's structured form is the better habit, and Wandering has started to follow it. Finishing that is tidying inside Wandering, not something to share.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The channel itself is already the Engine's, and Worlds must not wrap it. What goes through it is a list of one game's screens. Where Worlds shares a part with a screen, that part should hand over plain values which the game then sends its own way."
+  }
+}

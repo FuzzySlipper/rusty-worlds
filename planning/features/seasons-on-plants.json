@@ -1,0 +1,39 @@
+{
+  "id": "seasons-on-plants",
+  "title": "Plants that change with the seasons",
+  "area": "plants",
+  "summary": "Trees, grass and fields that look different in spring, summer, autumn and winter.",
+  "about": "The turning year should show. Leaves change, grass dies back, snow sits on branches, and fields go from bare to green to gold.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "In winter the mountain and woodland climates swap to the classic snowy plant pictures, tree models get snow on their leaves, and grass is gone. The change follows the game's calendar.",
+      "gaps": "There are only two looks, winter and the rest of the year, as in the classic game. Spring and autumn look like summer.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorEnvironment.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFloraField.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallGroundCover.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Farm fields have five looks through the year, from bare to sown, green, ripe and cut. The game also has a year with four seasons, and it already changes the air, snow, rivers and birds.",
+      "gaps": "Nothing connects the two. The fields always show early summer unless a developer command changes them, and wild trees and grass never change. Seasons are part of task #9554.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/FarmFields.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/CropTiles.cs",
+        "src/CraftSurvive.Game/Modules/Water/Seasons.cs"
+      ],
+      "tasks": [
+        9554
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger changes everything at once on a date. Wandering plans a gradual year that differs from north to south.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The idea is common but the work is art. Dagger has two sets of classic pictures to swap between. Wandering would need new looks for its own plants. The only shared part is knowing the time of year, which each game's clock already gives."
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "id": "autosave",
+  "title": "Saving without being asked",
+  "area": "saves",
+  "summary": "The game saves itself as it goes, so a crash or a forgotten save doesn't cost much.",
+  "about": "The player never has to think about saving. If the game stops, they come back at most a few moments behind.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "The player saves by hand or with the quick save key. Quitting asks only if something has changed since the last save. Nothing saves by itself, and no open task asks for it.",
+      "code": [
+        "src/WorldRpg.Host/WorldRpgProduct.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The player's place, needs and conditions are saved every five seconds and on closing. Everything else is saved when it changes: digging, building, the pack, places found. Snow is saved every two game hours and river levels every six. Saving is turned off while a developer has changed the speed of time, so a test can't spoil a world.",
+      "gaps": "Parts are saved separately. A crash between two of them can bring back a pack and a sled that disagree about an item.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/World/SaveManifest.cs",
+        "src/CraftSurvive.Game/Modules/World/ProductStore.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerContinuationStore.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger writes the whole game at once, so its saves always agree with themselves but take longer. Wandering writes little and often, so parts can disagree. Shared parts must work with both, which is why they hand back plain values.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "When to save, and what may be lost, is part of how strict a game is. Dagger could add an autosave with a timer and one more slot, using what it has. Wandering's saves many small parts, which only works because it was built that way. There is no common piece between a timer and that.",
+    "notes": "Dagger having no autosave at all is worth a decision from Patch. A save on arriving at a new place would cost little."
+  }
+}

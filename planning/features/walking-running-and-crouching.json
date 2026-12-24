@@ -1,0 +1,38 @@
+{
+  "id": "walking-running-and-crouching",
+  "title": "Walking, running and crouching",
+  "area": "control",
+  "summary": "How fast the player moves on foot, what slows them, how they crouch, and how the ground grips.",
+  "about": "The player walks, runs while a key is held, goes up stairs and slopes, and crouches to fit under low ceilings. Speed can depend on who the character is and on what they carry, and ice or wet rock can make the ground slide.\n\nJumping, climbing, swimming and riding are separate features.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Speed comes from the character. At middling Speed and Running the player walks at about 4.4 metres a second and runs at about 7.6; crouched it is about 2.5. Running tires the player and trains the Running skill. A player carrying too much can't move at all. Crouch is a toggle, and standing up is refused while there is no headroom. Steps up to 0.75 metres are walked over.",
+      "gaps": "Crouching doesn't make the player harder to notice. Enemies look less often for someone moving under half walking speed, and a crouched walk is just above that. Rain and snow don't change the footing.",
+      "code": [
+        "src/WorldRpg.Kit/Controls/SpatialMovementSystem.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallLocomotionPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerMovement.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallPerceptionPolicy.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Everyone walks at 7 metres a second and sprints at 8; the character makes no difference. Crouch is held, not toggled, and it stops a sprint. Steps up to about a metre are walked over, which suits ground made of one-metre blocks. Rain, shores and wet rock cut the grip by about half, and ice slides much more. Dry caves stay dry.",
+      "gaps": "Sprinting needs some stamina left but doesn't use any. Crouching has no use beyond fitting into low places and diving; nothing notices the player less for it.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Player/PlayerController.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerBody.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerConstants.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Both games already hand the actual moving to the same Engine controller. What differs is the numbers, and they differ on purpose: Dagger's come from the character sheet, Wandering's from the size of its blocks. Slippery ground is the one idea Dagger could borrow.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The shared part, moving a body over ground, is already in the Engine. What is left is a handful of numbers and what they depend on, and that is each game's feel. A shared class would only pass those numbers along.",
+    "notes": "Neither game has real sneaking. If Patch wants it in both, it is mostly a matter of what creatures notice, which belongs with their senses."
+  }
+}

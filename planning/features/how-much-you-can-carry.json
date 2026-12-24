@@ -1,0 +1,38 @@
+{
+  "id": "how-much-you-can-carry",
+  "title": "How much you can carry",
+  "area": "items",
+  "summary": "A limit on what fits in the pack, by weight or by load, and what happens at the limit.",
+  "about": "The player can't take everything. They weigh a second suit of armour against the gold it would earn, and leave something behind. How hard the limit bites sets the pace of every trip.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The limit is a weight: 1.5 kg for each point of strength, more with some enchanted items. Everything counts, gold too, at 400 coins to the kilogram. Arrows and maps weigh nothing. A thing that would go over the limit can't be picked up. If the limit drops, through a disease for example, the player can't walk until something is put down.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallEncumbrance.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallFormulaPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerMovement.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The pack takes a load of 120, and each item costs 1 to 3. It has 36 places with up to 99 of one thing in each. Gear being worn costs nothing. If a find doesn't fit, all of that find is left behind.",
+      "gaps": "The limit is the same for everyone; might should raise it but doesn't. Things left behind are gone, because nothing can lie on the ground. Weight and bulk for longer trips are planned (#9554).",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Inventory/ItemCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs"
+      ],
+      "tasks": [
+        9554
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger counts weight and stops the player walking. Wandering counts load and places, and refuses the find.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The limit is one of the strongest levers on how each game plays, and the numbers are the feature. The shared containers already ask the game what fits, so nothing else is left to share."
+  }
+}

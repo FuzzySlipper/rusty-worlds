@@ -1,0 +1,39 @@
+{
+  "id": "developer-panel-and-overlays",
+  "title": "Developer commands, panel and overlays",
+  "area": "tools",
+  "summary": "Commands and a panel for stopping time, moving things about and drawing what the game is thinking.",
+  "about": "People making the game open a panel beside it. They can stop or speed up time, change the weather, fly the camera away from the player, bring in a creature, or give themselves an item. They can also draw what is normally hidden: where a creature means to walk, what it can hear, where the floor is.\n\nMost faults in creatures and crowds can't be seen any other way.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "About 126 commands, each with its own description. The panel has pages for time and camera, held items, all commands, people, politics and fighting moves. Named overlays show people, doors, creatures and their senses, hit shapes and walking grids. An extra line can show what the controls are doing. The overlays cost nothing while off.",
+      "code": [
+        "src/ui/developer.ts",
+        "src/WorldRpg.Rulesets.Daggerfall/Developer/DaggerfallDebugOverlays.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Developer/DaggerfallDeveloperScene.cs",
+        "src/WorldRpg.Kit/DeveloperSceneCommands.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "More than 330 commands. The panel runs time at 0 to 60 times normal speed, holds the weather, and flies a camera over a town while the player stands still. Overlays come in layers that any system can add. Changing time also stops the world being saved, so a test can't damage it.",
+      "code": [
+        "src/ui/developer.ts",
+        "src/ui/observe.ts",
+        "src/CraftSurvive.Game/Modules/Debugging/DebugOverlayHost.cs",
+        "src/CraftSurvive.Game/Modules/Debugging/SimulationTimeControl.cs",
+        "src/CraftSurvive.Game/Modules/Debugging/ObserverCamera.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering's layers can be added by any system, which suits parts from a library. Dagger keeps all of its overlays in one large file. Only the overlays and commands for shared parts should move. A command about guilds or caves stays where it is.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "The Engine already gives both games commands, a panel, a free camera and drawing. What each game then wrote again is a list of named overlays to switch on and off. Worlds will own creatures' walking, containers and timed effects, and those need overlays as much as anything in the games. If each part brings its own, every game gets them by using it, and Crossroads needs them too.",
+    "startFrom": "wandering",
+    "notes": "Each Worlds part should carry its own overlay from the start; adding it later is harder. Speeding up time in small steps, with saving turned off, would be useful in the Engine for every game."
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "id": "hunting-in-packs",
+  "title": "Hunting in packs",
+  "area": "combat-ai",
+  "summary": "One animal calls the others, and they spread out to come at you from several sides.",
+  "about": "When one of a pack sees you, all of them come. They swing wide as they run, so they arrive round you instead of in a line, and each takes its own side.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "Those waiting for a turn to strike stand in a ring round the target. Having allies within 8 m makes a hurt enemy less likely to run.",
+      "gaps": "Enemies don't call each other and don't approach from the sides. Each one notices the player for itself.",
+      "code": [
+        "src/WorldRpg.Kit/Ai/MeleeCircle.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallScoredEnemyTactic.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Five kinds hunt as packs. One that sees the player calls its pack from 20 to 100 m around, and the call lasts 6 to 8 s past the last sighting. All but the first swing out 30 to 40 degrees a place to either side as they close. Near the player each goes to its own place in a ring. One that meets something on the way out gives up its wide line and comes straight in.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeKinds.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "It would make Dagger's rats, orcs and roadside bands far more dangerous outdoors, so it would need to be switched on for each creature. It has to agree with taking turns, since both decide where the waiting ones stand.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "The call, the wide approach and the ring need only positions and a place in the group. It builds straight on the walking and melee turns already going to Worlds, and Dagger's groups have nothing like it.",
+    "startFrom": "wandering",
+    "needs": [
+      "turns-in-melee",
+      "pursuit-moves"
+    ]
+  }
+}

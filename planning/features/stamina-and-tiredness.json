@@ -1,0 +1,36 @@
+{
+  "id": "stamina-and-tiredness",
+  "title": "Stamina and tiredness",
+  "area": "survival",
+  "summary": "Short effort that comes back in seconds, and the slower tiredness that only rest cures.",
+  "about": "Two kinds of tired. One is a bar that empties in a burst of effort and refills when the player stops. The other builds over a day and has to be slept off. Together they decide when to push and when to stop.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Fighting spends a stamina bar that grows with Strength and Endurance and refills 8 a second after one quiet second. Everything also costs fatigue: a little for time passing, eight times as much for running, and more for swings, jumps and swimming. As fatigue runs out the stamina bar shrinks and refills slower. At nothing the player collapses: somewhere safe they lose an hour, but in water or near enemies they die.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Condition/DaggerfallPlayerStamina.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Condition/DaggerfallStaminaTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Condition/DaggerfallPlayerCondition.cs",
+        "src/WorldRpg.Kit/Actors/PassiveTrackRecovery.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The stamina bar is for climbing, and for tearing free of something that has hold of the player. It refills 12 a second, but only with feet on the ground. Its size sets how high a wall can be climbed. Tiredness belongs to the journey: about ten hours of marching or the same distance walked exhausts the traveller, who then goes slower and meets trouble more often until they camp.",
+      "gaps": "Fighting and sprinting cost no stamina.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Player/PlayerStamina.cs",
+        "src/CraftSurvive.Game/Modules/Travel/PartyTravel.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerHazards.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "The same two words mean different things. Dagger's stamina limits fighting and its fatigue can kill. Wandering's stamina limits climbing and its tiredness only slows the journey.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The shared core is a bar that waits a moment and refills, which is a few lines. Everything that makes it matter, what it costs and what happens at nothing, is a rule of the game."
+  }
+}

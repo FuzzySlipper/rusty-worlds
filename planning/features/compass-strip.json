@@ -1,0 +1,34 @@
+{
+  "id": "compass-strip",
+  "title": "Compass strip",
+  "area": "screens",
+  "summary": "A strip across the top that shows which way the player faces and marks things nearby.",
+  "about": "A narrow band showing the half-circle in front of the player. The directions slide along it as they turn, and marks show where known things lie. It replaces a small map in the corner in both games.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Shows 180 degrees, with eight named directions and a tick every 15 degrees. Creatures, magic and treasure found by detection spells appear as marks, and the three nearest are named with their distance. The same list is kept as text for screen readers.",
+      "code": [
+        "src/ui/hud.ts",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallHudProjection.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The same strip, copied from Dagger. It marks discovered places within 500 metres, and the sled, camp, home and chosen waypoint within 4 kilometres. The two nearest to the centre are named. Underground it goes blank, because positions there don't match the map above.",
+      "code": [
+        "src/ui/compass.ts",
+        "src/ui/overlay.ts"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Only the marks differ: Dagger's come from spells, Wandering's from places found. The shared strip would take marks with a direction, distance, name and look, and each game would decide which to send, how far away and how many to name.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "It is the same strip in both games, already written twice. It takes a heading and a list of marks and draws them, and knows nothing about what the marks mean. Any first-person game with places to find would want it.",
+    "startFrom": "wandering",
+    "notes": "Wandering's is already a file of its own; Dagger's is mixed into its whole display. Keep Dagger's text list for screen readers. It isn't one of the six controls in task 12369, so it needs a yes of its own."
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "id": "digging-and-blasting",
+  "title": "Digging and blasting the ground",
+  "area": "building",
+  "summary": "Dig into soil and rock, put ground back, or blow a hole with a charge.",
+  "about": "The land is not just scenery. You can tunnel into a hill, level a site or open a blocked cave. Harder rock needs a better tool or a charge, and some old walls cannot be broken at all.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "The ground is a sheet of heights with nothing beneath, and it cannot be changed. The original game had no digging and no plan was found.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallTerrain.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The player can dig or fill up to 8 metres away, in a ball of up to 2 metres' radius. Each material has a hardness, and the tool or charge must beat it; bedrock and ancient walls never break. A charge has a radius of 1 to 3 metres, throws loose objects about and bites pieces out of buildings. A change happens whole or not at all, up to 4,096 cells for digging and 512 for a charge.",
+      "gaps": "Digging gives the player nothing, because there are no stone or soil items. Charges are free and come from a menu. Task #11308 turns digging from a key into the pickaxe's own action.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainEditPolicy.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainEditService.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/VoxelMaterialRules.cs",
+        "src/CraftSurvive.Game/Modules/Manipulation/BlastModule.cs"
+      ],
+      "tasks": [
+        11308
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "The Engine already holds the diggable ground and applies the changes. What Wandering adds is its own rules: how hard each material is, what each tool can do, and what must never break. Dagger's ground cannot be dug, so there is no second user."
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "id": "seasons",
+  "title": "Seasons",
+  "area": "sky",
+  "summary": "The year changes the land, the weather and the cold.",
+  "about": "Winter should look and play differently from summer. Seasons decide which weather is likely, whether water freezes and snow lies, and what the ground and trees look like.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The month sets the season. Each of six climate groups has its own chances of each weather in each season. In winter the ground and plants wear their snow pictures in the climates that get snow, the sun is weaker, fallen snow does not melt and puddles freeze.",
+      "gaps": "Winter footsteps crunch by the season and the climate, not by whether snow is really lying.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallCalendar.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorEnvironment.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The year is 120 days and starts in early spring. The air swings either side of each place's own climate, and that decides freezing, melting, whether rain falls as snow, river levels, breath in the cold and which birds are about.",
+      "gaps": "Plants, ground colour, food to gather, the length of the day and the kinds of weather do not change with the year. The open task covers seasons for long journeys: winter sled routes and spring floods.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Water/Seasons.cs",
+        "src/CraftSurvive.Game/Modules/Weather/SnowCover.cs",
+        "src/CraftSurvive.Game/Modules/Water/RiverStage.cs",
+        "src/CraftSurvive.Game/Modules/Birds/BirdKinds.cs"
+      ],
+      "tasks": [
+        9554
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "The two mean different things by a season. In Dagger it is a label on the month that picks pictures and weather odds. In Wandering it is a swing in air temperature that other rules read. Neither helps the other, and each is only a few lines."
+  }
+}

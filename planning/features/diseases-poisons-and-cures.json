@@ -1,0 +1,32 @@
+{
+  "id": "diseases-poisons-and-cures",
+  "title": "Diseases, poisons and cures",
+  "area": "magic",
+  "summary": "Sickness that wears a character down by the day, poison that works by the minute, and how to be rid of them.",
+  "about": "A bite or a dirty blade can leave something behind. Disease takes a little every day until it is cured or runs out. Poison works fast. The player notices, gets worried, and finds a temple, a potion or a spell.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "There are 17 diseases, caught from monsters' hits or from quests. Each takes points once a day from its own set of attributes, health, fatigue or magicka. Some end by themselves, most don't. There are 12 poisons, four of them drugs that can also be taken on purpose. They start after a delay and act by the minute, and the damage to attributes stays until cured. With two poisons the one that lasts longer wins. Class enemies sometimes carry a poisoned blade once the player is past level 1, and it works for whoever strikes with it next, once.\n\nA temple cures at 250 gold for each illness. Spells and potions cure too.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Afflictions/DaggerfallDiseasePolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Afflictions/DaggerfallPoisonRuntime.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Afflictions/DaggerfallPoisonPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Afflictions/DaggerfallPoisoning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallTempleServiceRuntime.cs"
+      ],
+      "tasks": [
+        9283
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Nobody falls ill. The nearest things are numbness from a ruin creature's touch and the spore mark, which are short and harmless in themselves. Neither the wiki's design pages nor Den plan sickness."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "The illnesses and what they take are Daggerfall's lists. Dagger already builds both on its timed effects, and that part is planned to move."
+  }
+}

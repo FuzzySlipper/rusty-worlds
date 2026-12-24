@@ -1,0 +1,44 @@
+{
+  "id": "waves-raised-by-the-wind",
+  "title": "Waves raised by the wind",
+  "area": "water",
+  "summary": "Water grows rougher as the wind rises and calms after it, higher on open sea than on a small lake.",
+  "about": "The size of the waves follows the weather. A calm day gives a gentle swell, a gale gives steep seas with white crests, and both take time to build and to settle. A pond never gets the waves of an open coast, and waves shrink as they run into the shallows.\n\nThis covers the shape and size of the waves and whatever rides on them. The colour of the water and its shore are a separate feature.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "The sea has eight sets of waves, from 4 to 43 metres long. The wind over the water runs from 2 metres a second in a calm to 18 in a gale and follows the weather over about a game hour. The open sea counts as 100 kilometres of open water and rivers as 300 metres. Waves stand at most 2 metres high, fade out over water shallower than 4 metres, and keep their direction while the sea is in view.",
+      "gaps": "The waves exist only in the drawing. Nothing in the game can ask how high the water stands, so a swimmer does not rise and fall with it.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallSeaWind.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallSeaShore.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWaterTuning.cs",
+        "content/worldrpg/packs/daggerfall.art-replacements/media/sea/sea.wgsl"
+      ],
+      "tasks": [
+        10910
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The same eight lengths and the same 2 to 18 metres a second, built over about a game hour. The size of each lake or channel sets how much open water the wind has to work on. Waves are capped at 1 metre and fade between 2 metres and 0.15 metres of depth. The game works out the same heights as the drawing does, so swimmers and boats ride the waves that are seen.",
+      "gaps": "Waves keep one direction until the player has moved 2 kilometres, so a change of wind changes their height and not their heading.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Water/SeaWaves.cs",
+        "src/CraftSurvive.Game/Modules/Water/SeaState.cs",
+        "src/CraftSurvive.Game/Modules/Water/WaterWaveSettings.cs",
+        "src/CraftSurvive.Game/Modules/Water/WaterSurfaces.cs",
+        "content/game/shaders/water-flow.wgsl"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Both use the same wave lengths, wind range and building time. They differ in the height cap (2 metres against 1) and in where waves fade. Those should be settings. Dagger has the wider set of water in one shader, including its travel map; Wandering has the heights that play needs.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Dagger's waves were copied from Wandering by hand (Den #10910) and have already drifted: another cap, another depth where they fade, and no heights the game can read. The rule is plain arithmetic from wind, open water and depth, and it depends on neither world. One version would give Dagger floating swimmers and boats at no extra cost, and a fix would reach both seas.",
+    "startFrom": "wandering",
+    "notes": "The arithmetic in the code and the arithmetic in the shader must stay in step, so they should move together: the shader part in the presentation library, the rest in the plain one."
+  }
+}

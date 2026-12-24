@@ -1,0 +1,27 @@
+{
+  "id": "time-moves-when-you-do",
+  "title": "Time that waits for you",
+  "area": "control",
+  "summary": "An optional way to play where the world holds still until the player moves or acts.",
+  "about": "With this chosen, nothing in the world moves while the player stands and thinks. Taking a step, swinging or casting lets time run for as long as that lasts.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A setting players can turn on. Looking around and menus go on working while the world is held. The same switch stops the world behind an open screen and slows it for an instant on a heavy blow.",
+      "code": [
+        "src/WorldRpg.Kit/Controls/ActionDrivenTime.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallPlayerTime.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "The world runs while the player plays and stops for menus and conversations. No task or design page found asks for more.",
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "The Engine already lets a game set how fast the world runs. What is left is deciding which actions count, and only Dagger can say that about its own actions."
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "id": "performance-measuring",
+  "title": "Measuring speed",
+  "area": "tools",
+  "summary": "Finding out what makes the game slow, by scene, by feature and by update.",
+  "about": "How the people making the game learn what a scene costs to draw and to run, so that a change that slows it down is noticed and the right thing gets fixed.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A script visits a fixed set of heavy scenes, waits for each to settle, and measures drawing and updating. It then turns off one feature at a time to see what each costs, and writes a table.",
+      "code": [
+        "scripts/tour/cost.py",
+        "scripts/tour/cost.json"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The game keeps the times of its latest updates and reports the middle, the slowest few and how many missed a sixtieth of a second. It can show what the slowest were doing. Work that can wait is held back when an update has already been busy, up to a set number of times.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/World/UpdateTimes.cs",
+        "src/CraftSurvive.Game/Modules/World/UpdateBudget.cs",
+        "src/CraftSurvive.Game/Modules/Debugging/UpdateTimesDebugModule.cs",
+        "src/CraftSurvive.Game/Modules/Debugging/RendererDebugModule.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "They answer different questions. Dagger asks what a feature costs; Wandering asks whether the player felt a hitch. A game wants both.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "The Engine runs the updates and does the drawing, so it can measure both for every game, and it already reports most of it. The two things the games added are general: the slowest updates over a stretch of play, and what a scene costs with one feature off.",
+    "notes": "Holding work back for a quiet update is a separate idea from measuring. If Worlds' creatures ever need it, the game should tell them how much time they have."
+  }
+}

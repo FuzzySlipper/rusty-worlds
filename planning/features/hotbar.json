@@ -1,0 +1,30 @@
+{
+  "id": "hotbar",
+  "title": "Hotbar",
+  "area": "items",
+  "summary": "A row of numbered places at the bottom of the screen for things to have at hand.",
+  "about": "The player puts a ration, a torch, a bandage or a trick in a numbered place and has it with one key, without opening the pack in a fight or a storm.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "Weapons, spells and pages are reached through keys and a ring of commands instead. Nothing in Den plans a hotbar."
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Nine places, chosen by number, mouse wheel or controller. They hold items from the pack, and also actions, combat techniques and formulas. Using the chosen place eats, bandages, sets down a torch or does the action. Using up things takes from the pack before the hotbar, so the row stays filled.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs",
+        "src/ui/hotbar.ts"
+      ],
+      "tasks": [
+        11785
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Wandering is built around its hotbar, and Patch asked for that. Dagger chose a ring. The container task also leaves Wandering's fixed places in the game. If Patch ever wants a hotbar in Dagger, look at this again."
+  }
+}

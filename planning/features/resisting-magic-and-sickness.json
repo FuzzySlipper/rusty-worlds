@@ -1,0 +1,27 @@
+{
+  "id": "resisting-magic-and-sickness",
+  "title": "Resisting magic and sickness",
+  "area": "magic",
+  "summary": "Saving throws, resistances, immunity, absorbing and reflecting: what stops a spell, poison or disease from taking hold.",
+  "about": "Not everything that hits the player takes hold. A strong will, a hardy people, a class trait, a ward or a worn item can weaken it, stop it, turn it into magicka or send it back. The player can build for it.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "An effect is tested in a fixed order: immunity, absorbing it as magicka, reflecting it at the caster, then resisting its element. After that comes a saving throw from willpower, race, class and background, which can stop it or let part of it through. The elements are fire, frost, shock, magic, and poison or disease. A reflected spell can't be reflected again. Spells on oneself skip the throw. A level 1 player can't catch ordinary diseases.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallMagicAdmissionPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallCasting.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Afflictions/DaggerfallPoisonPolicy.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Hazards simply work. Numbness and spores can't be resisted, only avoided, washed off or waited out. Worn gear protects against weather and blows."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "The order of the tests, the chances and the elements are all Daggerfall's rules. Wandering has nothing to resist."
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "id": "play-display",
+  "title": "On-screen display in play",
+  "area": "screens",
+  "summary": "Health and other bars, active effects, messages and the prompt that says what the use key will do.",
+  "about": "What the player sees over the world while playing: how hurt or tired they are, what is affecting them, what just happened, and what they would do by pressing the use key.\n\nBoth games keep the middle of the picture clear and put the bars, effects and messages round the edges.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Bars with numbers for health, fatigue and spell points, and a breath bar in water. Active effects are listed by name with a line of detail. Messages sit in a box of fixed height at the bottom: older ones slide off the top, and a message too tall for the box waits 1.2 seconds, then scrolls at 0.9 seconds a line. The prompt names the action, the target and one useful fact, with the key or controller button the player has set for the device in use. A small ring marks the centre, and speech shows in bubbles over nearby speakers. The place, date, readied spell and weapon are in the quick command ring instead.",
+      "code": [
+        "src/ui/hud.ts",
+        "src/ui/shell.ts",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallHudProjection.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Health always shows. Stamina shows only when it is below full or the player is climbing, and breath only under water or below full. Effects are small chips with two letters, a name and a detail. The last four messages show, with six more waiting, and they fade after 6.5 seconds without a new one. A centre dot hides while aiming down a gun's sights. The screen edge glows when health is under 30%. A nine-slot bar along the bottom holds items, techniques, formulas and actions.",
+      "gaps": "Effects have letters instead of drawn icons, and their fuller explanation on the character sheet isn't finished.",
+      "code": [
+        "src/ui/overlay.ts",
+        "src/ui/hotbar.ts",
+        "src/ui/hud.ts",
+        "src/CraftSurvive.Game/Modules/World/ProductUiPublisher.cs"
+      ],
+      "tasks": [
+        11091
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "The message box is the one piece here that is nearly the same in both: Wandering copied Dagger's reading speed. The bars and effects show different things. Wandering's rule of hiding a bar while it is full would suit Dagger too, but that is a choice for Dagger, not a shared part.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "What deserves a place on the screen is most of what makes each game feel like itself: Dagger is a character with spell points, Wandering is a traveller with a tool bar. A shared display would be a list of switches with nothing left inside it. The parts that really are the same are listed separately, as the compass strip and the small page controls.",
+    "notes": "If the compass strip moves, the scrolling message box could go with it. It is too small to plan alone."
+  }
+}

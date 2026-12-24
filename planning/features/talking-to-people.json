@@ -1,0 +1,40 @@
+{
+  "id": "talking-to-people",
+  "title": "Talking to people",
+  "area": "people",
+  "summary": "Ask someone the way, about the news, for work or for a service, and be answered as they see fit.",
+  "about": "Conversation is how the player learns what is going on, finds a shop in a strange town and gets a job. How you speak and who you speak to should matter. A noble doesn't care for blunt talk, and a beggar doesn't care for manners.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Almost anyone can be talked to. You choose a polite, plain or blunt tone, and your skill at manners or street talk decides how it goes over with that sort of person. Topics are grouped into talk, your own business, places and services. Ask where something is and they may point the way and mark it on your map, or may not know. Asking the same person again gives the same answer. People also bring up guild matters, quests, work, introductions and what is happening in the region.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallDialogueService.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallDialogueDirections.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallDialogueView.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallPersonServices.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Innkeepers and provisioners can be talked to. The host appears as a live, moving portrait, welcomes you with words that fit the weather and the hour, and offers a few choices: a little news, company, a meal, a bed, supplies. There is no tone and no skill in it, and no money changes hands.",
+      "gaps": "Nobody else can be talked to beyond a nod. Deeper conversation was put off on purpose in the design of the towns.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Towns/TownModule.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownServices.cs",
+        "src/CraftSurvive.Game/Modules/People/PeoplePortraitView.cs",
+        "content/game/towns/services.json"
+      ],
+      "tasks": [
+        11642
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's conversation is a system with rules. Wandering's is a short scene. If Wandering ever wants people to give directions, Dagger's rule that a person either knows or doesn't, and sticks to it, is worth copying.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Dagger's talk is the classic game's: its topics, its skills, its social classes. Wandering's is a few warm, hand-written lines. Neither would want the other's, and what they have in common is little more than picking a line that fits. The layout of a talking screen is a question for the shared screen parts."
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "horses-carts-and-sleds",
+  "title": "Horses, carts and sleds on a journey",
+  "area": "travel",
+  "summary": "What you ride or haul sets how fast you go and how much you can bring.",
+  "about": "Going further means bringing more, and bringing more means going slower. A horse, a cart or a sled each settle that differently, and choosing one is part of planning a trip.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A horse halves the time a journey takes and a cart cuts it by a quarter. A cart carries far more and can be reached from just inside a dungeon's entrance. You own them once you have bought them, and the map uses the best you have. In the world you can ride either.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallTransportPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallWagonStorage.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "A sled goes with you on the map and carries what your pack can't. The load slows you, and rough ground makes it worse. You can leave it and it is marked on the map until you come back.",
+      "gaps": "You can't haul the sled yourself in the world. That is planned in #9518. There are no animals to ride or to pull it, and no plan for any was found.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Travel/Sled.cs",
+        "src/CraftSurvive.Game/MapSled.cs",
+        "src/CraftSurvive.Game/Modules/Places/SledStore.cs"
+      ],
+      "tasks": [
+        9518
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "In Dagger bigger transport is simply better. In Wandering the sled is always a trade between speed and supplies.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Each game needs only a number for speed and one for load, and these are its own rules. Moving things in and out of a cart or a sled is covered by moving items between containers. Riding is a matter of movement."
+  }
+}

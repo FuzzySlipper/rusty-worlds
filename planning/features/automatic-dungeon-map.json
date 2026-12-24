@@ -1,0 +1,39 @@
+{
+  "id": "automatic-dungeon-map",
+  "title": "A map that draws itself as you explore",
+  "area": "underground",
+  "summary": "The walls and floors you have seen appear on a map you can turn, zoom and write notes on.",
+  "about": "Large dungeons are easy to get lost in. The map fills in from what you have really looked at, shows the doors you passed, lets you leave notes, and is still there when you come back.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A few times a second the game looks out from the player's eyes, up to 30 metres ahead and down to the floor along the way. Each bit of wall or floor it meets is remembered as a 10-centimetre square, and so are doors and markers. It works in dungeons and inside buildings. The map can be turned and zoomed, holds the player's own notes, and is saved for each place.",
+      "gaps": "The map does not show which parts were seen on this visit and which on an earlier one, as the original did.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonDiscovery.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonVisibility.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallLocalMap.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallMapPresentation.cs",
+        "src/ui/maps.ts"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There is a map of the land but none for caves, ruins or towers. Task #9265, about what the underground remembers, lists a map as one thing to decide.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Places/KnownPlaces.cs"
+      ],
+      "tasks": [
+        9265
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's places are finite and loaded whole. Wandering's cave networks are far bigger, so remembering 10-centimetre squares would need larger squares or a limit. The page that shows the map would be each game's own look.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "The working part is general: look out from the eyes, remember the surfaces met, draw them. It does not know how the dungeon was made, so it would work in Wandering's twisting caves, where getting lost is far easier than in Dagger's square halls. Wandering has nothing for this, and its underground is its largest feature. Whether Wandering should have a map at all, or make the player do without, is Patch's choice.",
+    "startFrom": "dagger"
+  }
+}

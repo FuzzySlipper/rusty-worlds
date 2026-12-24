@@ -1,0 +1,35 @@
+{
+  "id": "splashes-and-the-view-under-water",
+  "title": "Splashes and the view under water",
+  "area": "water",
+  "summary": "Drops and sound when a body enters the water, and a dim, close, coloured view once the eyes go under.",
+  "about": "Going into water should be seen and heard, and being under it should feel different from standing beside it: little light, short sight and no weather.\n\nHow water changes movement, and holding one's breath, are separate features.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "Entering water, wading and each swimming stroke have their own sounds. The game knows when the head is under, and uses that for breath and drowning.",
+      "gaps": "No drops are thrown up. Nothing in the picture changes when the eyes go under: neither the fog, the colour nor the background sound. No plan for it was found in Den or on the wiki.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.GameplayAudio.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallSwimmingPolicy.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Entering water throws up 26 drops and 12 puffs of spray with a splash. Under the surface the sky is replaced by a dim blue-green murk that hides everything beyond about ten metres. Rain stops, and a low rumble takes over from the other background sounds.",
+      "gaps": "Swimmers and boats leave no wake, and rain makes no rings on the water.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Feedback/Bursts.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerFootfalls.cs",
+        "src/CraftSurvive.Game/Modules/Sky/DayNightSky.cs",
+        "src/CraftSurvive.Game/Modules/Audio/SoundPlayer.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Each game needs only a handful of Engine calls: a fog colour, a density, one burst of particles. The rest is the colour of that game's water. Dagger should add its own under-water view, since a flooded dungeon is where it matters most, but it does not need a shared system for it."
+  }
+}

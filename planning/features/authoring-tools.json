@@ -1,0 +1,35 @@
+{
+  "id": "authoring-tools",
+  "title": "Authoring tools",
+  "area": "tools",
+  "summary": "Tools for making maps, creatures, towns, people, items and music outside the game.",
+  "about": "What the people making the game use to make its content: programs that build models and pictures, pages for looking at and changing data, and ways to see the result before it goes in.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Tools for first-person arms and weapons, people, clothing, trees, rocks, town dressing and the travel map. A set of pages shows the art, its history and what has been approved, and a lab plays the first-person arms and weapons. Inside the game, a workbench adjusts how a held item sits.",
+      "code": [
+        "authoring/README.md",
+        "studio-plugins/fps-lab.mjs",
+        "src/WorldRpg.Rulesets.Daggerfall/Developer/DaggerfallHeldWorkbench.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "A map maker that runs the game's own world generator without the game, and a sketch tool for the whole globe. Tools for creatures, people, towns, caves and music. Pages for towns, culture, wildlife, names and services, where a change is saved only if the game's own reader accepts it.",
+      "code": [
+        "authoring/README.md",
+        "authoring/tools/MapLab/README.md",
+        "authoring/tools/cms/README.md",
+        "src/CraftSurvive.Game/Modules/World/WorldExport.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering's rule is worth copying anywhere: the editing page asks the game's own reader whether a change is good, so the two can't disagree.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The tools are shaped by the content, and hardly any content is alike. What they do have in common, such as pages for browsing art and editing data, already lives in the studio program both use, and that is the right home for more of it."
+  }
+}

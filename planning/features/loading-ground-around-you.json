@@ -1,0 +1,38 @@
+{
+  "id": "loading-ground-around-you",
+  "title": "Loading the ground as you travel",
+  "area": "terrain",
+  "summary": "The ground ahead is made ready and the ground behind is let go, so you can walk for hours without a stop.",
+  "about": "The world is far too big to hold at once. The game keeps a circle of finished ground round the player and works on the next piece in the background, a little at a time, so walking never waits and the picture never hitches. On a very long walk it also quietly moves its own centre point, because positions far from the centre lose their exactness and things start to shake.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A block of 7 by 7 map squares, each about 819 metres across, is kept round the player. New squares are built on background threads before they are needed. If one is needed sooner, it is built on the spot. The world's centre point moves by one map square at a time, and also up or down after 500 metres of height.",
+      "gaps": "If moving the centre point cannot finish, the session ends.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorWorld.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorCellResidency.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorCellGrounds.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorSessionOrigin.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The ground is made of one-metre cells in blocks of 16. Blocks within 128 metres are loaded, with 6 milliseconds an update for the work and at most 2,000 blocks at once. Blocks past 48 metres use a coarser shape. Ground left behind is kept on disk, which brings it back in a fraction of a millisecond. The centre point moves once the player is 1,024 metres from it.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainResidencyStreamer.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainResidencyPolicy.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainChunkCache.cs",
+        "src/CraftSurvive.Game/Modules/Player/WorldOriginRebaser.cs",
+        "src/CraftSurvive.Game/Modules/World/WorldFrame.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "The two kinds of ground are different: Dagger has a surface of heights and nothing beneath, and Wandering has solid cells that can be dug. So the size of a piece, the distances and the cost of each have little in common.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "The Engine already loads and lets go of ground, runs the background work, and moves the centre point. What each game adds is a thin layer saying which pieces it wants and in what order, and that depends on how its ground is made. If both games end up writing the same rules for order and time limits, those should be asked for in the Engine, where every game gets them."
+  }
+}

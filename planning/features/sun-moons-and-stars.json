@@ -1,0 +1,38 @@
+{
+  "id": "sun-moons-and-stars",
+  "title": "Sun, moons and stars",
+  "area": "sky",
+  "summary": "A sky that turns through dawn, day, dusk and night, with moons that have phases and stars that fade by moonlight.",
+  "about": "The sky tells the hour. The sun rises and sets on a steady path with coloured twilights. Moons wax and wane and rise at different hours. Stars come out as the light goes and thin out under a bright moon.\n\nThe Engine draws the star field, the moon discs and the sun. Each game chooses the paths, colours and pictures.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Two moons follow a 32-day cycle, drawn from the original pictures of each phase; the same phases drive the curse of the werewolf. Stars wheel around a pole once a day. The painted skies are kept, with their painted horizon removed so the real land shows. With classic art the original painted sky is used, without moons or star points.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallMoons.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallWeatherPresentation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallSkyMedia.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallHorizonTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The sun always rises due east and every day is twelve hours long. Ten painted skies blend through dawn, day, dusk and night, and each twilight is vivid or muted by a roll from the day number. One moon has a 15-day month. About 5,300 stars and a Milky Way come out brightest first, and murk or moonlight washes them out.",
+      "gaps": "Days are the same length all year, so the sky does not show the seasons.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Sky/Moon.cs",
+        "src/CraftSurvive.Game/Modules/Sky/Stars.cs",
+        "src/CraftSurvive.Game/Modules/Sky/Twilight.cs",
+        "src/CraftSurvive.Game/Modules/Sky/WorldClock.cs",
+        "src/CraftSurvive.Game/Modules/Sky/DayNightSky.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Both hide faint stars by moonlight and thick weather in much the same way. Their paths, months and art have nothing in common.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Moons, their cycle and their pictures belong to the setting: two moons that drive a curse in one game, one moon over the north in the other. The drawing is the Engine's already. What the games have in common is a few lines of arithmetic about how much a moon washes out the stars."
+  }
+}

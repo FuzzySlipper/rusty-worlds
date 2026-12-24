@@ -1,0 +1,34 @@
+{
+  "id": "rain-and-snow-falling",
+  "title": "Rain and snow falling around the player",
+  "area": "weather",
+  "summary": "Rain, snow and blown dust in the air near the player, slanting with the wind and stopping under a roof.",
+  "about": "What falls should match the weather: a few flakes, a steady rain, a storm driven sideways. It thickens and thins gradually and does not fall indoors.\n\nThe Engine drops the rain and keeps it out from under cover. The game decides how much, how fast, what it looks like and when.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Up to 14,000 raindrops or 20,000 flakes fall within 18 metres, in blocks of three screen pixels to suit the art. The amount follows the weather and eases over two seconds. A look 12 metres straight up tells whether the player is sheltered. Wind slants the fall and night darkens it.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallWeatherPresentation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallAmbientTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "At full strength 40,000 raindrops, 25,000 flakes, 12,000 grains of dust or 9,000 splinters of glass fall within 18 metres. It eases as the front moves over, slants with the wind, stops underground and under water, and turns from rain to snow when the air freezes. An option scales it from 0 to 100%.",
+      "gaps": "Drops on the player's view are not drawn.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Sky/DayNightSky.cs",
+        "src/CraftSurvive.Game/Modules/Weather/WeatherLook.cs",
+        "content/game/shaders/weather-veil.wgsl"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Both use the same Engine call and the same 18 metres. Counts, sizes, colours and what can fall all differ.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "It looks like a duplicate, but the shared work is already in the Engine: the drops, their wind and the roof overhead. What each game adds is about a page that turns its own weather into an amount, a colour and a size. A shared layer would only pass those numbers along, which is the wrapping of the Engine that Worlds is meant to avoid."
+  }
+}

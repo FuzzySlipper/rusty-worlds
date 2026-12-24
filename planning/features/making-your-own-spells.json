@@ -1,0 +1,39 @@
+{
+  "id": "making-your-own-spells",
+  "title": "Making your own spells",
+  "area": "magic",
+  "summary": "Putting a spell together from parts, seeing what it will do and cost, and keeping it.",
+  "about": "The player combines parts into something of their own. In Dagger that is a spell with chosen effects, strength, reach and element. In Wandering it is a pair of signs that together make a formula.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "At a guild that offers it, the player chooses one to three effects, sets how long, how likely and how strong each is, and picks a reach, an element, an icon and a name. The price in gold and the cost in magicka show before paying. Combinations that make no sense are refused. A spellbook is needed. The spell is then the player's for good.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallSpellConstruction.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallSpellMaker.cs",
+        "src/ui/crafting.ts"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The player sets one of eight signs over another, which gives 64 formulas. One rule works out what each does: the number of solid lines decides whether it adds or takes away, and how much. It can be cast straight away.",
+      "gaps": "It is a tool for trying ideas, opened from the command ring. A composed formula isn't kept or named. The finished game may have only fixed formulas.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Chemistry/ChemistryCasting.cs",
+        "content/game/chemistry/bagua.json",
+        "content/game/chemistry/formulas.json",
+        "src/ui/casting.ts"
+      ],
+      "tasks": [
+        10529
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's maker is a paid service with sliders. Wandering's is a free pairing of two signs with nothing to tune.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Each is a grammar of its own. Dagger's parts are Daggerfall's effects with prices; Wandering's come from its setting. There is no common piece underneath."
+  }
+}

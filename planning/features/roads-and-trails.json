@@ -1,0 +1,37 @@
+{
+  "id": "roads-and-trails",
+  "title": "Roads and trails across the land",
+  "area": "worldgen",
+  "summary": "Paths that join settlements, follow the easy ground, and can be seen and walked.",
+  "about": "A road tells you that somewhere is near and how to get there. It should run where people would really walk: round the steep hill, down to the ford, through the pass. Streets inside towns are a separate matter.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "A road network joins cities, towns, villages and taverns. It looks for the least steep way and is then smoothed. It is drawn on the travel map, where it also clears the forest beside it.",
+      "gaps": "Nothing appears on the ground you walk on. A player who goes to where the map shows a road finds plain grass. No task for it was found.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallOverlandRoads.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallHorizonGround.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallRoadTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "On the continent, trails join ports, towns and villages along the easy ground. They are smoothed, wander a little, and are 2 to 4 metres wide depending on how many routes share them. They show on the ground as trodden earth. Where a trail meets water the game knows whether it is a step across, a ford, a wade or a bridge. Villages grow where trails cross.",
+      "gaps": "Only the continent has trails; the smaller worlds have none.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/Trails.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/SettledLand.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/CrossingPlacement.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's network covers its whole map at a coarse step and was only ever judged from above. Roads on the ground would have to meet town gates, rivers and steep banks, and Dagger has no bridges. A road under foot also raises the question of whether carts, travel speed and wandering people should follow it.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Both games already choose routes over the land and smooth them, and Dagger is missing exactly the half that Wandering has: turning a route into worn ground under your feet. That half needs only a list of points and how busy the path is, so it does not depend on how the land was made. Which places are joined, and what the surface looks like, would stay with each game.",
+    "startFrom": "wandering"
+  }
+}

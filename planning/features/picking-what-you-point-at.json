@@ -1,0 +1,38 @@
+{
+  "id": "picking-what-you-point-at",
+  "title": "Finding what you point at",
+  "area": "interaction",
+  "summary": "Working out which door, person or thing the player means, within reach and in plain sight.",
+  "about": "The player looks roughly at something and the game settles on it. It has to be close enough, in front, and not behind a wall. Between two things it picks the likelier one and doesn't flicker between them. At the moment of use it checks again, so that a door which has just closed isn't walked through.\n\nThe words on screen and what use does are separate features.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Doors, ways out, containers, people, loose things, bodies and notice boards can all be pointed at within 2.25 metres and up to 60 degrees off centre. Someone standing in front hides what is behind them. Each kind of thing brings its own list of what is near.",
+      "code": [
+        "src/WorldRpg.Kit/Targeting/InteractionTargetingService.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallActivationModule.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallActivationSight.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Shopkeepers at their doors can be pointed at within 3.5 metres, through the Engine's own picking. Blocks and building pieces are picked by a straight line up to 8 metres. A dungeon's way in needs only to be within 10 metres, with no pointing at all.",
+      "gaps": "Boats and dungeon ways in each have a rule of their own. The use key is meant to bring them together.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Towns/TownModule.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerController.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/DungeonModule.cs"
+      ],
+      "tasks": [
+        11308
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Both use the Engine to choose and to check again at the moment of use. Dagger puts a layer of its own on top for things that lie flat against a wall and for telling an old target from a new one in the same place.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "The Engine already ranks targets, holds on to one, and checks reach and sight again at use. Worlds shouldn't wrap that. If Dagger's handling of flat surfaces is useful beyond Dagger, the Engine is where it should go."
+  }
+}

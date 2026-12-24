@@ -1,0 +1,37 @@
+{
+  "id": "carrying-and-throwing-things",
+  "title": "Carrying and throwing loose things",
+  "area": "interaction",
+  "summary": "Lifting a dropped item in front of you, carrying it about, and throwing it.",
+  "about": "Things on the ground have weight. The player drops something and it tumbles and settles, picks it up without putting it in the pack, holds it out in front, and sets it down or throws it.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Loose items within 16 metres of the player are real falling bodies that settle and sleep quickly. Holding the carry control lifts one within 2.5 metres and keeps it 1.2 metres ahead. A stronger character lifts more, half a kilogram for each point of Strength. Attack throws it, at up to 14 metres a second. If it catches on something it is let go.",
+      "gaps": "A thrown item does no harm. Furniture and big props don't move, and walking into items doesn't push them.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallLooseItems.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallLooseItemTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.Update.cs"
+      ],
+      "tasks": [
+        10944
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Dropping an item from the pack destroys it, and nothing loose lies in the world. No task or design page found plans it.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "candidate",
+    "reason": "The hard part is making small objects lie still, wake near the player and follow the hand without shaking, and none of it is about Daggerfall. It would give Wandering something better than destroying what is dropped. Weights, strength and who owns the item stay with the game.",
+    "startFrom": "dagger",
+    "notes": "Wandering hasn't asked for it, so Patch should first say whether he wants loose items there. Its moving world origin and its huge open ground are the parts Dagger never had to deal with."
+  }
+}

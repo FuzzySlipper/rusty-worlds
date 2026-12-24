@@ -1,0 +1,37 @@
+{
+  "id": "background-sounds-of-a-place",
+  "title": "Background sounds of a place",
+  "area": "sound",
+  "summary": "Wind, rain, birds, crickets, town bustle and dungeon noises that suit the place, the hour and the weather.",
+  "about": "A quiet layer that says where the player is. Long loops fade into each other as the surroundings change, and single sounds come now and then.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "Rain loops outdoors and crickets sing on clear nights. Single sounds come every 4 to 35 seconds: birds by day, gusts in snow, and 14 dungeon noises heard from 10 to 20 metres away in a random direction. All of it stops when the world is paused.",
+      "gaps": "Loops start and stop at once, without a fade. Buildings and towns are silent, and neither rivers nor the sea can be heard.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallAmbientPresentation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallAmbientTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Four loops fade over about a second: wind, night, caves and under water. In a town, sounds of the river, hearths and work take over, and drop back while someone is talking. Waterfalls and drips in caves are heard from where they are.",
+      "gaps": "Rain makes no sound, and the wind sounds the same in a calm and a gale. There are no occasional single sounds. Caves that are entered on foot from the surface keep the outdoor sounds.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Audio/SoundPlayer.cs",
+        "src/CraftSurvive.Game/Modules/Audio/SoundCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownAudio.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/CaveWaterfalls.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger places its single sounds at random around the player, as the original did. Wandering lets a town take over from the outdoors, which a shared version should keep.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Each game has the half the other lacks. Dagger has weather and occasional sounds but cuts between them; Wandering has smooth fades and layers but ignores the weather. The shared part is a small mixer: the game names the loops and occasional sounds that belong here now, and it fades, times and places them. Which sounds suit which place stays with the game.",
+    "startFrom": "both"
+  }
+}

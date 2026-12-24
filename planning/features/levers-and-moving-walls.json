@@ -1,0 +1,39 @@
+{
+  "id": "levers-and-moving-walls",
+  "title": "Levers, moving walls and hidden doors",
+  "area": "underground",
+  "summary": "Pull a lever, step on a plate or strike a wall, and something elsewhere opens, moves, speaks or takes you away.",
+  "about": "Dungeons are more than rooms when the parts act on each other. One thing sets off another: a wheel raises a gate, a wall slides back, a platform lifts you, a statue asks a question and waits for your answer.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "Any object can be the start of a chain. Chains are set off by using something, walking on it or into it, hitting it, or opening a door. Each link can move or turn a piece of the dungeon, carry the player elsewhere, open or lock a door, cast a spell, show words and wait for a typed answer, or remember a value for later. Every state is saved.",
+      "gaps": "Hidden doors work as ordinary doors that look like wall. Nothing in the code knows that a door is hidden, so nothing can hint at it, reward finding it, or keep it off the map.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonActionGraph.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonActions.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonActionTriggerRuntime.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallDungeonMotionRuntime.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallDungeonActionDefinitions.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Nothing in its dungeons is linked to anything else. The only moving part is the towers' one-way gate, which opens by digging. The use key planned in #11308 is meant to open doors and gates, and would be a natural place to start.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Dungeons/TowerGates.cs"
+      ],
+      "tasks": [
+        11308
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's list of what a link can do follows the original data's own codes. A shared version should have a few plain kinds, such as move, open, lock, carry and say, with room for a game's own. It must drive moving solid pieces, which in Wandering means pieces placed in solid ground.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Dagger's version already runs the original dungeons' own levers and walls, and at heart has little to do with Daggerfall: something sets off a chain, each link does one thing, and the state is saved. Wandering's ruins and towers have locked gates and vaults but no way to connect a cause to an effect. Any later dungeon game will need the same. What each link does in rules terms, such as a spell or an amount of harm, would be supplied by the game.",
+    "startFrom": "dagger"
+  }
+}

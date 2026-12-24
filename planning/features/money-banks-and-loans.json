@@ -1,0 +1,31 @@
+{
+  "id": "money-banks-and-loans",
+  "title": "Money, banks and loans",
+  "area": "economy",
+  "summary": "Gold to carry, accounts to keep it in, letters of credit, and loans that fall due.",
+  "about": "The player earns gold, finds it heavy, and puts it in a bank. A letter of credit carries a fortune on one sheet of paper. A loan buys a house now and becomes a worry in a year.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Gold is an item with weight. Each of the 62 regions has its own bank account, and money can be moved between them. A letter of credit is worth at least 100 gold and costs 1%. A loan can be up to 50,000 gold for each level, is repaid with 10% on top, and is due in a year. Reminders come first. Not paying costs 10 reputation in the region and 5 with its people, and the bank won't lend again.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallCurrencyService.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallRegionalBankState.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallBanking.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallLoanPolicy.cs"
+      ],
+      "tasks": [
+        9277
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There is no money, and the game's town data says so. The food and supplies design mentions turning salvage or money into provisions, but no page or task plans a currency."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Coins as items need nothing beyond an inventory. Everything else is Daggerfall's banking, with its regions, fees and penalties."
+  }
+}

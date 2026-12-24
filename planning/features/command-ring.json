@@ -1,0 +1,38 @@
+{
+  "id": "command-ring",
+  "title": "Quick command ring",
+  "area": "screens",
+  "summary": "A ring of commands opened with one key or button, for quick actions without a menu.",
+  "about": "One key or controller button opens a circle of commands round the middle of the screen. The player points at one with the mouse or stick and lets go, or taps to open it and picks. It saves learning a key for everything, and it is how a controller reaches most of the game.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Opens with X or the controller's Y and holds the world while open. It draws the weapon and opens spells, inventory, character, journal, map, travel, rest and the menu. A command that can't be used is dimmed and says why. The middle shows the place, date, readied spell and weapon.",
+      "code": [
+        "src/ui/radial.ts",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallRadialCommands.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Opens with X, the middle mouse button or the controller's Y or Select. It works the same way but also has rings inside rings, for things like field tools and camping. The world keeps going while it is open. Dimmed commands give a reason. The middle shows the place, time, weather and load. A second, separate ring for casting is a trial that Patch expects to replace.",
+      "code": [
+        "src/ui/command-radial.ts",
+        "src/ui/radial.ts",
+        "src/ui/main.ts"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering's has rings inside rings and is about three times as long. Dagger's is simpler and gets its list and reasons ready-made from the game's rules. The shared one should take Wandering's nested list, and leave the commands, their order, what the middle shows and whether the world stops to each game. Dagger's stops it; Wandering's doesn't.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Both games settled on the same control, with the same key, the same hold-and-let-go and the same reasons on dimmed commands. The ring only needs a list of commands and says which one was picked. The hard part is getting mouse, keys, stick and D-pad to agree, and that is the same work in any game.",
+    "startFrom": "wandering",
+    "needs": [
+      "moving-around-screens"
+    ],
+    "notes": "Wandering's design treats the ring as the agreed place for new commands while systems are unsettled, so its contents will keep changing. Only the control would move."
+  }
+}

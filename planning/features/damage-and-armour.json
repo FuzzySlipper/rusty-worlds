@@ -1,0 +1,36 @@
+{
+  "id": "damage-and-armour",
+  "title": "Damage, armour and critical hits",
+  "area": "combat",
+  "summary": "How much a blow hurts, after armour, materials, luck and surprise have had their say.",
+  "about": "A good weapon in skilled hands hurts more. Armour turns some blows aside and softens the rest. Now and then a blow lands for double, and striking something that hasn't noticed you hurts it far more.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A blow that connects can be turned aside: 5% plus dodging, agility and luck, up to 60%. Blades and points are turned completely and blunt weapons by half. What gets through is reduced by the armour on the body part struck, and that part is rolled even when the exact bone hit is known. Some creatures can't be hurt below a certain weapon material. Criticals do double damage and come only from heavy blows and the last of a chain. A blow on something unaware does 1.5 to 3 times damage by the backstabbing skill. Weapons, shields and armour wear with use and break.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactMitigation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallCombatRules.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallPhysicalHarm.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "A roll from 1 to 100 plus accuracy must reach the target's evasion, or the blow misses. A roll of 95 or more is a critical and doubles the damage. Every armour point takes 2% off, up to 75%. It counts fully against cuts, three quarters against points, half against blunt blows and not at all against fire. A blow that lands always does at least 1.",
+      "gaps": "There are no body parts, no bonus for surprise, and weapons and armour don't wear.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Rpg/CombatRules.cs",
+        "src/CraftSurvive.Game/Modules/Rpg/EncounterResolution.cs",
+        "src/CraftSurvive.Game/Modules/Rpg/CharacterRules.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger decides a hit by contact and Wandering by a roll, so sharing the numbers would mean sharing that choice too. Daggerfall's materials and body parts mean nothing in Wandering.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "These are the rules that make each game itself. They read each game's own attributes, skills, materials and items."
+  }
+}

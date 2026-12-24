@@ -1,0 +1,33 @@
+{
+  "id": "wildlife-herds",
+  "title": "Herds and grazing animals",
+  "area": "creatures",
+  "summary": "Animals that live their own day, and watch, bolt, stand or charge when you come close.",
+  "about": "Herds graze, rest, drink and wander through the day. Come near and they lift their heads, warn you, and then run, close ranks or charge. Hunt a herd and there are fewer of them until it recovers.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "No wild animals live out of doors. Whatever moves in the country is an enemy or a traveller.",
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Thirteen kinds keep a day of resting, grazing, drifting and drinking, by day, at dusk and dawn, or at night. They notice the player from 15 to 60 m, look, warn, and then do what their kind does: run, stand firm, charge, curl up, or slip into water. Alarm spreads through a herd at 12 m/s. Each square kilometre has its own herds with home ranges, and a herd that has lost animals recovers over 4 to 40 days. Ground sloths have young that keep behind an adult.",
+      "gaps": "The weapons in play can't hit them, so there is no hunting at present. A charge stops short and does no harm. Tracks, dung, butchering and flight from fire are planned.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeRules.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeHerd.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeModule.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeRegions.cs"
+      ],
+      "tasks": [
+        10571
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Only Wandering has living countryside, and the animals are the heart of its world. Dagger could use a few deer, but it would want far less than this."
+  }
+}

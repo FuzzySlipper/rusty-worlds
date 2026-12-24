@@ -1,0 +1,28 @@
+{
+  "id": "hands-swaying-as-you-walk",
+  "title": "Hands that move with your steps",
+  "area": "hands",
+  "summary": "The held weapon swings gently as the player walks and dips when they land.",
+  "about": "Hands that stay perfectly still make the player feel like a floating camera. A little sway in time with the steps, more at a run and a dip on landing, gives the body some weight. It should calm down during a swing or while aiming.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "The hands and the view stay level while walking, in or out of water. They move only for attacks and blows. Riding is different: there the hands and reins move with the horse's gait.",
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The arms swing in a small figure of eight that grows with speed, dips on landing, and settles to stillness when the player stops. A swing cuts it to a quarter and aiming a gun cuts it by most. What the left hand holds sways a little less.",
+      "gaps": "Nothing changes in water: a swimmer still holds the weapon out in front.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Combat/FirstPersonHeldView.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's lack of it may be wanted, since the old game kept its hands fairly steady and some players feel sick from bobbing. It would need a setting, and Dagger's camera motion setting is the obvious place.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "The Engine already has this for both hands and camera, in step with the distance walked, and neither game uses it. Wandering wrote its own and Dagger has none. Another version in Worlds would be the third."
+  }
+}

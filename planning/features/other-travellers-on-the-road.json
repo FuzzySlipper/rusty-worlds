@@ -1,0 +1,45 @@
+{
+  "id": "other-travellers-on-the-road",
+  "title": "Other people on the road",
+  "area": "travel",
+  "summary": "Caravans, couriers, patrols and explorers have journeys of their own, and you can meet them.",
+  "about": "A road with other people on it feels like it leads somewhere. Someone you met in one town turns up on the way to the next. A caravan has things to sell, and a courier has news.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Caravans, couriers, patrols, envoys and people hunting you travel the map as real groups, whether or not you are looking. Close to you they move properly, and further off they are worked out in steps, where war or raiders may delay or rob them. Powers that trade grain send a convoy each week, with a driver and two guards. You can raid it, defend it or be paid to guard it, and two losses in a row end the deal. You can trade with a caravan and ask a courier for news.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallOverlandTraffic.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallOverlandPartyCoordinator.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallRoadTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallRationConvoys.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallConvoyGuardJob.cs"
+      ],
+      "tasks": [
+        11077,
+        11083,
+        11130,
+        11178
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Three named explorers walk rounds of up to four settlements, staying about two days and spending a day on the trail. You can see one coming when you are within 160 metres, or find them in town.",
+      "gaps": "They can be seen but not talked to. They do not show on the travel map, and nobody else is on the road.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/People/WorldNotables.cs",
+        "content/game/people/notables.json"
+      ],
+      "tasks": [
+        11642
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering can say where an explorer is on any day without playing it out. Dagger has to play it out, because its travellers can be robbed on the way.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Dagger's travellers exist to carry its politics, trade and news. Wandering's are three quiet figures on a path, whose place is worked out from the date. They have little in common yet. If travelling on the map moves, look again at whether other travellers should use the same journey."
+  }
+}

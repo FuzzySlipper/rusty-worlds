@@ -1,0 +1,35 @@
+{
+  "id": "companions-and-hirelings",
+  "title": "Companions and hirelings",
+  "area": "people",
+  "summary": "Hire people to travel and fight beside you, pay them, and keep them willing.",
+  "about": "Company on the road changes how a journey feels and what you dare to do. Hired people need wages and fair treatment, or they leave.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "You can hire up to three people by talking to them in taverns and guild halls: road guards, scouts, orc sellswords, knights and battle mages. They ask 25 to 65 gold up front and 12 to 32 a day. Knights and mages need you to have rank in their guild and someone to vouch for you. Only they will go into dungeons, and at most two at once. Each has a willingness out of 100. Two days without pay and they leave. Hit them more than twice and they turn on you. They come with you on the travel map and into fights, follow or wait as you tell them, and can be given gear.",
+      "gaps": "There is no female orc sellsword yet (#11528).",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallPartyHireService.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallRetainerExchange.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallOverlandPartyCoordinator.cs",
+        "content/worldrpg/packs/daggerfall.base/actors/specs/party-hire.json"
+      ],
+      "tasks": [
+        11101,
+        11140,
+        11223,
+        11528
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "You travel alone. The map calls you a party, but it is one person with a sled or a boat. No task or design page for it was found."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Hiring, wages and who will go where are Dagger's rules and depend on its guilds and introductions. The hard part, having someone follow you without getting stuck, comes with walking. Wandering has no plan for companions, so there is no second game to design for yet."
+  }
+}

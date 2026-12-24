@@ -1,0 +1,31 @@
+{
+  "id": "dungeon-traps",
+  "title": "Dungeon traps",
+  "area": "underground",
+  "summary": "Traps that wound, poison or drain you, and that can be turned against the enemies chasing you.",
+  "about": "Traps make you look where you step. They are more fun when they do not care who sets them off, so a clever player can use one.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Imported traps go off when stepped on or touched. They wound, poison or drain magic, and get worse as the player's level rises. A trap the player sets off also catches anyone standing close by. An enemy thrown onto a trap springs it.",
+      "gaps": "Enemies walking by themselves were not seen to set traps off.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallTraps.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonHazardActions.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "No traps were found in its ruins, caves or towers, and no task or design page asks for them. The nearest thing is living: some cave creatures and growths lie in wait and seize or sting, and are listed under ambushers and living hazards.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Dungeons/DungeonModule.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "A trap is two things. Being set off is the same as a lever or a pressure plate, and is listed there as something to share. What it then does is Dagger's own rules: its amounts of harm, its poisons, its spells. If levers and moving walls move to Worlds, a game can make a trap from them with a few lines of its own."
+  }
+}

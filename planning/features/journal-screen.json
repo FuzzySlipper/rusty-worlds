@@ -1,0 +1,34 @@
+{
+  "id": "journal-screen",
+  "title": "Journal",
+  "area": "screens",
+  "summary": "A book of quests, notes and places, kept as the game goes on.",
+  "about": "Where the player reads what they are meant to be doing, what they wrote down and what they have found.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Tabs for current quests, finished quests, the player's own notes and the book they are reading. Quest text, dates and deadlines come from the game. Notes can be added and removed, and long pages scroll by keys or controller.",
+      "code": [
+        "src/ui/journal.ts",
+        "src/ui/notebook.ts",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallSocialJournalProjection.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The journal is a list of places, all of them or only those visited or only seen, beside the local map.",
+      "gaps": "It holds places only. The player can't write notes, and there are no quests to list.",
+      "code": [
+        "src/ui/screens.ts",
+        "src/ui/map.ts"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "They share a name and very little else.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "A journal is its contents. Dagger's is about quests and deadlines and Wandering's is about places found, so the shared part would be a set of tabs. Letting the player write notes is worth copying by hand if Wandering wants it."
+  }
+}

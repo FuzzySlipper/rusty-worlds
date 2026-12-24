@@ -1,0 +1,37 @@
+{
+  "id": "shape-of-the-world",
+  "title": "The shape and size of the world",
+  "area": "worldgen",
+  "summary": "Where the land, sea and mountains lie, how big the world is, and what stops you at its edge.",
+  "about": "This decides the map itself: the outline of the land, where the high ground is, how far you can walk, and what you meet when you reach the end. It also decides whether every player gets the same land or a new one each time.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The land is the classic map, imported. It is 1,000 by 500 squares, each about 819 metres across, with 15,251 places on it. Every player gets the same land. The heights in between are filled in by an offline tool that wears the land down like real weather would, then saves the result with the game. At the edge the player is held 250 to 450 metres inside the map and slides along it.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallTerrainSurfaceBuilder.cs",
+        "src/Daggerfall.Import/Arena2/WoodsReader.cs",
+        "src/Daggerfall.Source.Tool/Relief/ReliefBake.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorSessionOrigin.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The land is made from a seed, and the same seed always gives the same land. A new world can be 4, 8 or 16 kilometres across, or a 551-kilometre continent. The continent's outline, ranges, peaks and passes are drawn by hand and the seed varies them. It is worked out once when the world is made and saved. On the continent, open sea and a frontier past the mountain passes turn the player back. Smaller worlds end in a rock wall 24 metres high.",
+      "gaps": "A save made with an older version of the land generator is refused, so changing the generator ends existing worlds.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/MapSimulation.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/ContinentDesign.cs",
+        "src/CraftSurvive.Game/Modules/World/WorldCatalog.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/FrontierBound.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainGenerationFingerprint.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "The map is the most particular thing about each game. One is a faithful import of a known place and the other is made new from a design. They share no step that produces the land, so a shared version would only be a box with two unrelated things in it. The one piece of maths they do share is listed on its own, as fine gullies and crests."
+  }
+}

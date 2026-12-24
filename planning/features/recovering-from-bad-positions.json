@@ -1,0 +1,42 @@
+{
+  "id": "recovering-from-bad-positions",
+  "title": "Getting out of bad positions",
+  "area": "combat-ai",
+  "summary": "What a creature does when it is stuck, wedged or standing where it can't walk.",
+  "about": "Creatures don't freeze against a rock or jitter in a corner. One that ends up somewhere it can't stand finds its feet and carries on.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "A walker caught inside something solid is stood at the nearest clear spot. If there is none it is held still and the fault is noted. A pursuer whose steps fail twice counts as blocked and tries another way. Allies who fall behind in a dungeon are brought to the player.",
+      "gaps": "A creature standing off the walkable ground but not inside anything walks straight and hopes.",
+      "code": [
+        "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs",
+        "src/WorldRpg.Kit/Ai/PursuitCoordinator.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyBehaviorModule.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "A hunter that has meant to move for half a second and got no nearer drops its route and asks for a new one. One standing where its body can't be routed is shifted up to 2 m to good footing, at most once in ten seconds, or walks to it if it is further. If the player stands where a large body can't, it makes for the nearest place beside them. One already in deep water wades straight for the player until it is out.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureNavigation.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering has the better answers for rough ground, and Dagger for bodies caught in walls. Worlds offers the point to go to, and each game chooses whether to walk there or be set down.",
+  "worlds": {
+    "plan": "planned",
+    "reason": "Being stuck looks the same in every game, and it is the kind of fault players remember. Freeing a body lodged in something solid stays with the game that moves it.",
+    "startFrom": "both",
+    "needs": [
+      "finding-a-way"
+    ],
+    "tasks": [
+      12367
+    ]
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "id": "difficulty-setting",
+  "title": "Difficulty setting",
+  "area": "saves",
+  "summary": "How hard the world is on the player, chosen by the player.",
+  "about": "A choice between an easier and a harder game. It changes how fast the player grows hungry and how much the world hurts, not just how much damage creatures do.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "There is no setting. The difficulty points when making a custom class change how fast that character learns, which belongs to character creation.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallCustomCareer.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Three levels, saved with the world: gentle, normal and harsh. They change hunger (half as fast on gentle, half as fast again on harsh), breath, drowning, healing, and whether hunger and weather can hurt.",
+      "gaps": "The only way to change it is the developer panel or a developer command. Players are never offered the choice.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Survival/Difficulty.cs",
+        "src/CraftSurvive.Game/Modules/Survival/SurvivalRules.cs",
+        "src/ui/actions.ts"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger follows a game that had no such setting, and nobody has asked for one.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Difficulty is a set of numbers over rules that only one game has. A shared setting would be a name and three words. If hunger or healing ever moves to Worlds, that part should take its rates from the game, and the setting stays where it is.",
+    "notes": "Offering the choice on Wandering's new expedition page looks like a small job."
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "bows-and-guns",
+  "title": "Bows, guns and things in flight",
+  "area": "combat",
+  "summary": "Hitting from a distance, and what happens to a shot between the weapon and the target.",
+  "about": "Draw a bow or aim a gun, and hit something far away. An arrow takes time to arrive, so a moving target has to be led, and a tree or another body can stop it.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A bow draws for 0.6 s and looses when the button is let go. The arrow is spent at the draw. It flies straight at 25 m/s for up to 51 m, checked piece by piece, and stops at the first body or wall. Enemy archers lead a moving target and hold fire when something stands in the way. They change to a blade up close, when the bow breaks or when the arrows run out.",
+      "gaps": "Arrows don't drop with distance, and nothing can be thrown.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactDelivery.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallPlayerAttackClock.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallCombatRules.Enemies.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "There are 18 firearms, from a pocket derringer reaching 8 m to a long rifle reaching 40 m, each with aiming down the sights. A shot is a very long, narrow swing: it hits at once if a target's middle is inside a cone of 7 to 24 degrees and no wall is between.",
+      "gaps": "Guns use no ammunition and never need reloading, though some have a reloading animation. There are no bows and nothing can be thrown. No creature shoots.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Combat/WeaponCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs",
+        "src/CraftSurvive.Game/Modules/Combat/FirstPersonHeldView.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering's guns want a much faster shot than an arrow and no drop at short range, so speed, range and spread would be set per weapon. Dagger's rules for who a shot passes through come from its townspeople and allies, and would stay there.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "A shot flying through a crowd, meeting the first thing in its way, and an archer leading a target are the same in any game. Wandering has the guns and no real shot to go with them. Ammunition, draw times and damage stay in the games.",
+    "startFrom": "dagger"
+  }
+}

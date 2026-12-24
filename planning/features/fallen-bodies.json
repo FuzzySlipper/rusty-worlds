@@ -1,0 +1,39 @@
+{
+  "id": "fallen-bodies",
+  "title": "Bodies that fall and lie",
+  "area": "combat",
+  "summary": "What a killed creature does as it dies, and how long its body stays.",
+  "about": "Something killed goes limp and falls the way the last blow drove it, down a slope or over an edge. The body lies where it came to rest.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A figure drawn with a skeleton falls limp from the pose it died in, pushed by the killing blow, and lies as it settled. One drawn as a flat picture plays its death or changes to a corpse. The corpse holds what the creature carried. An area keeps 20 bodies drawn as themselves; past that the oldest become plain corpses with the same contents. Saves keep how a body lies.",
+      "code": [
+        "src/WorldRpg.Kit/Presentation/SplatRagdoll.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallCorpseRest.cs",
+        "src/WorldRpg.Kit/Loot/CorpseLootCoordinator.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Animals and hunters fall limp from their last pose, driven by the blow, onto whatever ground or cave floor is there. A body lies for a minute, or until the player is 120 m away, and then goes.",
+      "gaps": "A body can't be searched or butchered. With the weapons in play, killing a hostile creature gives no meat, hide or experience: the reward is still tied to the older bare-handed attack.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeRagdolls.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeRagdollRig.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeModule.cs"
+      ],
+      "tasks": [
+        8700,
+        10571
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "The two make their bodies from different kinds of figure, so little beyond the settings would be shared.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The Engine already does the physics. What is left is fitting it to each game's own figures, and deciding what a corpse holds and how long it stays."
+  }
+}

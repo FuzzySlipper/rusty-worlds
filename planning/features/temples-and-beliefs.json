@@ -1,0 +1,35 @@
+{
+  "id": "temples-and-beliefs",
+  "title": "Temples, shrines and beliefs",
+  "area": "society",
+  "summary": "What people believe, where they pray, and what a temple will do for you.",
+  "about": "Belief gives a place colour, and in some games it gives the player help: healing, blessings, a guild to join. It can be a set of rules or simply something you notice as you walk through a town.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each god has a temple that works as a guild, with its own favoured skills, ranks, quests and services. Temples heal, cure and take donations, and members get more. They are also powers on the political board. For a price, certain people will call up a daedric prince on the right day, and the prince offers a quest.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallConcreteGuildCatalog.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallTempleServiceRuntime.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallDaedricSummoning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "People belong to one of several traditions that live side by side without quarrel. It affects their names, their clothes and whether they stop at a shrine in the morning.",
+      "gaps": "Shrines, murals and house altars that show a town's traditions are designed but not placed. The page is wandering-years/religion-and-customs.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Towns/TownCulture.cs",
+        "src/CraftSurvive.Game/Modules/People/PeopleSchedulePolicy.cs",
+        "content/game/culture/catalog.json"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering's design says religion must not become a source of conflict, so Dagger's rival temples would be wrong for it.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "In Dagger a temple is a guild and a shop for healing. In Wandering belief is something you see and never use. They share a word and nothing else."
+  }
+}

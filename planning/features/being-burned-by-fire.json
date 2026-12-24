@@ -1,0 +1,34 @@
+{
+  "id": "being-burned-by-fire",
+  "title": "Being burned by fire",
+  "area": "survival",
+  "summary": "Standing in a flame hurts, and hurts more the longer it goes on.",
+  "about": "Fires in the world are more than decoration. Stepping into one burns, staying in it gets worse, and someone knocked into a fire suffers for it.\n\nHow fire looks and spreads is a separate feature.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Standing in a fire costs half a health point a second at first, growing by 2 a second up to 10. A body thrown into one burns at 5 a second for 3 seconds. Resistance to fire counts, for the player and for enemies.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallHazards.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallFires.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Grass fires burn and leave scars on the ground, but nothing was found that hurts the player for standing in one. A planned task moves these fires to the Engine's own; it doesn't mention harm.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Chemistry/GrassFireLook.cs",
+        "src/CraftSurvive.Game/Modules/Chemistry/BurnScars.cs"
+      ],
+      "tasks": [
+        12405
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Working out who stands in a flame will come from the Engine's fire once games use it. How much it hurts and what protects against it is a rule of the game."
+  }
+}

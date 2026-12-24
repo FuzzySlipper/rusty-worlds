@@ -1,0 +1,36 @@
+{
+  "id": "jumping-and-falling",
+  "title": "Jumping and falling",
+  "area": "control",
+  "summary": "Jumping when asked, even a moment early or late, and what a long fall costs.",
+  "about": "The player jumps, can press a little before landing or a little after stepping off an edge and still get the jump, and comes down with a sound that fits the drop. In a game that wants it, a long fall hurts.\n\nFloating down under a spell is a separate feature.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A press is remembered for 0.12 seconds and still works 0.1 seconds after leaving the ground. Holding the key doesn't jump again. The Jumping skill raises the jump by up to half, and a spell adds more. A fall is measured from its highest point: the first 5 metres are free, then each metre costs 5 health. Drops of 2.5 to 5 metres land with a thud. Enemies thrown off a height are hurt the same way.",
+      "gaps": "The controller has no jump button.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerMovement.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallFormulaPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Condition/DaggerfallVitalityConsequences.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The jump is the same for everyone and clears a block easily. A press is kept until the body next moves, so it isn't lost between frames. Landing is heard and raises dust, louder after a long fall. Another key gives a sideways hop.",
+      "gaps": "No fall hurts, from any height. No task or design page found says whether that is meant.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Player/PlayerController.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerFootfalls.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerBody.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "The forgiving timing comes from the Engine in both. Whether a fall hurts changes how a world of cliffs and shafts plays, so it has to be each game's choice.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The jump itself is the Engine's. The rest is one line of arithmetic for fall damage and the skills behind the jump, which are rules of the game."
+  }
+}

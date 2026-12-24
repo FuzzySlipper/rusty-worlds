@@ -1,0 +1,40 @@
+{
+  "id": "keeping-apart",
+  "title": "Keeping bodies apart",
+  "area": "combat-ai",
+  "summary": "Walkers don't stand inside one another or push through a crowd.",
+  "about": "A group arrives as a group: side by side, going round each other, taking turns at a narrow place. You never see two creatures sharing the same spot.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Before each step a walker checks it would stay clear of the others by both their widths and a little more. It gives way to whoever is nearer the target, slides round, or steps out to the side, and tries the other side after a second. It never gives way through a wall or off the edge of walkable ground.",
+      "code": [
+        "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs",
+        "src/WorldRpg.Kit/Actors/PassiveTrackRecovery.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Hunters from one home each head for their own place round the player, which spreads them out. Herd animals steer away from one another as they graze and run.",
+      "gaps": "Nothing stops two hunters from standing in the same place. Hunters from different homes, and any that lose their way round, can overlap.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeRules.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering would have to say which bodies count. A herd running from the player shouldn't stop and queue.",
+  "worlds": {
+    "plan": "planned",
+    "reason": "Every game with more than one walker needs it, and it depends only on where bodies are and how wide they are.",
+    "startFrom": "dagger",
+    "needs": [
+      "finding-a-way"
+    ],
+    "tasks": [
+      12367
+    ]
+  }
+}

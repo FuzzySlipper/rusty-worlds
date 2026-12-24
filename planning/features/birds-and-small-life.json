@@ -1,0 +1,35 @@
+{
+  "id": "birds-and-small-life",
+  "title": "Birds and small harmless creatures",
+  "area": "creatures",
+  "summary": "Flocks crossing the sky, birds that scatter as you walk up, and fish in the pools.",
+  "about": "A long V of birds passes over. A few parrots feed in a clearing and burst into the air when you come near. Pale fish turn away in a cave pool. None of it can be fought, and all of it makes a place feel alive.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "Birds are heard outdoors but never seen.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallAmbientPresentation.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Three kinds of bird cross the sky by land, hour and season, up to three flights and 30 birds at once, circling or in a V. Small flocks feed on open ground, appearing out of view 28 to 55 m away, and go up when the player comes near. Three small cave creatures wander, run, and slip out of sight, among them a blind fish that keeps to its pool. All are only drawn: nothing collides, and nothing is saved.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Birds/BirdModule.cs",
+        "src/CraftSurvive.Game/Modules/Birds/FlightRules.cs",
+        "src/CraftSurvive.Game/Modules/Birds/PartyModule.cs",
+        "src/CraftSurvive.Game/Modules/Birds/PartyRules.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/CaveAmbience.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger would supply its own birds, and say where and when they fly. Its wilderness has the open sky and the clearings for them.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "The rules ask only for the ground's height, the hour, the season and the kind of land, and they already stand apart from the rest of the game. It would do a lot for Dagger's countryside at little cost.",
+    "startFrom": "wandering"
+  }
+}

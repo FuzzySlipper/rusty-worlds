@@ -1,0 +1,38 @@
+{
+  "id": "attack-moves",
+  "title": "Quick, heavy and chained attacks",
+  "area": "combat",
+  "summary": "The set of attacks a player can choose between, and the timing and cost of each.",
+  "about": "Tap for a quick cut and keep tapping to chain them. Hold for a heavy blow that hits twice as hard. Kick to push something back. Each move costs stamina and leaves you open for a moment, so choosing the wrong one matters.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A tap is a quick attack, and taps chain up to two, three or four long as the weapon skill passes 35 and 70. Holding past 0.2 s charges a heavy blow for double damage and double stamina, ready after 0.4 to 0.85 s and held until released. A kick costs 10 stamina. Every weapon class has its own wind-up, contact and recovery times, shortened by speed and skill. A press made a little early is kept and used. Below 16 stamina the player is winded: slower, half damage, and no heavy blow, kick or guard.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallPlayerAttackClock.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallPlayerAttack.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallAttackTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Each weapon has one attack with its own wind-up, contact and recovery times, from about 0.4 s for a dirk to 0.9 s for a maul. A new swing can't start until the last one ends.",
+      "gaps": "There is no chain, no heavy blow and no kick. A swing costs no stamina, and a press made during a swing is lost.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Combat/WeaponCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs"
+      ],
+      "tasks": [
+        11310
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering would gain most of what makes Dagger's melee more than clicking. Its attack times are already close to Dagger's, so weapons would keep their pace. It would have to decide what stamina a swing costs, since stamina there is also for climbing, sprinting and swimming.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Holding, charging, chaining and early presses are timing, with nothing of Daggerfall in them. Wandering's gameplay plan says to look at what Dagger has worked out before building its own. Times, damage and costs stay each game's numbers.",
+    "startFrom": "dagger"
+  }
+}

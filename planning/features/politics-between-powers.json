@@ -1,0 +1,36 @@
+{
+  "id": "politics-between-powers",
+  "title": "Politics between the powers",
+  "area": "society",
+  "summary": "Crowns and powers scheme, trade, fight and take regions from each other while you play.",
+  "about": "The world should have a life of its own above the player's head. Kingdoms ally, fall out and go to war. Regions change rulers, and you see it in the banners, the prices and the talk. You can push events a little through the work you take, but nobody hands you the crown.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Behind the scenes the powers of the bay play a card game on a board of 44 regions, one turn each Sunday. Each has goals, a small hand of cards and things it wants kept secret. There is no winner. In tests a region changed hands about one to three times a year, and there were three to seven wars in ten years.\n\nThe results reach the world. When a region is taken, its ruler and officials change, banners change, and it is occupied for 13 weeks. If it is pressed too hard for 16 weeks it may revolt. You affect it only through quests, raids and what you do about a region's troubles.",
+      "gaps": "The board knows how to reward a power that gains from the main story, but nothing in the story tells it to.",
+      "code": [
+        "src/WorldRpg.Politics/Board.cs",
+        "src/WorldRpg.Politics/BoardTurn.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallPoliticalBoard.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallRegionLiege.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallOfficeLedger.cs"
+      ],
+      "tasks": [
+        11045,
+        11054,
+        11055,
+        11129
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "unwanted",
+      "how": "The kingdoms across the sea have their troubles, but they are background. The design keeps wars between factions off the peninsula."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Dagger's board is already a separate piece that knows nothing about the rest of the game, so it would be easy to move. But nobody else wants it. Wandering has ruled this kind of story out. If a third game about rival powers ever comes along, this is the first thing to take."
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "id": "travelling-on-the-map",
+  "title": "Travelling across the map",
+  "area": "travel",
+  "summary": "Set out across the map, watch your party move as the hours pass, and step out wherever you stop.",
+  "about": "Long journeys are too slow to walk and too dull to skip. So you pick a place, see how far it is, and set off. Time runs quickly while a small figure crosses the land. You can stop at any moment, change your mind, or step into the world right where you are.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Pick any point on a map of the land in 3D and the party sets off toward it in a nearly straight line over land, or by ship. Time runs at 30, 120 or 360 game minutes a second, or stands still. You go carefully or recklessly, which takes half the time and tires you twice as fast. Night slows you by a quarter and bad weather by up to half, and bad weather tires you more. A warning stops the map when you are nearly worn out. If you go on until you drop, you sleep where you fall. You can step out anywhere on land. Regions join without a break, but the law and your name change at the border.",
+      "gaps": "The roads on the map are only for show and don't make travel faster.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpedition.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpeditionTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallTravelPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallOverlandMap.cs"
+      ],
+      "tasks": [
+        10935
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Pick a place and the map shows the way, the distance, the hours, the food you will need, how dangerous it is and the weather you will meet. Time runs at 45 game minutes a second, or two or four times that. The pace is about 500 metres an hour, slower through forest, high ground, night and water, and very steep ground can't be crossed. Tiredness builds up over about ten hours, and after that everything takes half as long again and you run into more trouble. Close the map and you stand where the figure stood. The party turns back at the high mountains and a short way out to sea.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Travel/PartyTravel.cs",
+        "src/CraftSurvive.Game/Modules/Travel/TravelRoute.cs",
+        "src/CraftSurvive.Game/Modules/Travel/TravelCostModel.cs",
+        "src/CraftSurvive.Game/MapTravel.cs",
+        "src/CraftSurvive.Game/MapBounds.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering tells you the cost before you set out, and Dagger tells you as you go. Wandering looks for the easiest way over the ground, and Dagger goes nearly straight. Dagger's map covers a whole province in squares of about 800 metres, while Wandering's follows the real ground. A shared journey must not care how big a step is.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Both games replaced fast travel with the same thing: a party that crosses the map while time runs, that you can hurry, halt and step out of anywhere. What they share is the journey itself: the way, the progress along it, the speeds, the stops, and handing over to the world. That can be written without knowing about gold, sleds or guilds. What the ground costs, how tiredness works and how the map looks stay with each game.",
+    "startFrom": "both",
+    "notes": "Finding a way over the land is partly Engine work already. Check how each game asks for its route before starting."
+  }
+}

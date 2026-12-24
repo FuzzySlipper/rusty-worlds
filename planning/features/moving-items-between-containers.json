@@ -25,7 +25,9 @@
         "src/CraftSurvive.Game/Modules/Travel/Sled.cs",
         "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs"
       ],
-      "tasks": [11803],
+      "tasks": [
+        11803
+      ],
       "checked": "c425a015"
     }
   },
@@ -34,6 +36,8 @@
     "plan": "planned",
     "reason": "Both games need it, neither version covers the other, and Wandering's outpost stores would otherwise become a third one. The game keeps its own answer to what happens when something doesn't fit.",
     "startFrom": "dagger",
-    "tasks": [12368]
+    "tasks": [
+      12368
+    ]
   }
 }

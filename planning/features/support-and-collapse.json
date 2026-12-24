@@ -1,0 +1,33 @@
+{
+  "id": "support-and-collapse",
+  "title": "Buildings that need holding up",
+  "area": "building",
+  "summary": "Take away what holds a building up and the rest comes down.",
+  "about": "A roof with no walls should not hang in the air. It makes a building feel solid, and makes a charge at the foot of a tower mean something.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "Buildings are fixed and cannot be damaged. No plan was found.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallLocationAssembly.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "A piece stands as long as a chain of touching pieces leads from it to the ground. When a piece is removed, blasted or has its ground dug away, everything left without such a chain breaks at once. Blasted pieces keep their craters, and one with less than 15 parts in 100 left falls.",
+      "gaps": "There is no weight or strain. One post can hold up any size of building. Pieces vanish with splinters and dust; they do not fall and land. The ground itself never caves in.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Building/PieceSupport.cs",
+        "src/CraftSurvive.Game/Modules/Building/BuildPieceModule.cs",
+        "src/CraftSurvive.Game/Modules/Building/PieceRemnant.cs",
+        "src/CraftSurvive.Game/Modules/Building/RemnantSet.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "It is part of Wandering's building and has no use without it. The rule itself is short: find what is connected to the ground. Its hard parts are about Wandering's own pieces and craters."
+  }
+}

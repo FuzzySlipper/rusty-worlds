@@ -1,0 +1,40 @@
+{
+  "id": "inventory-and-transfer-screens",
+  "title": "Inventory and transfer screens",
+  "area": "screens",
+  "summary": "The pack and worn gear on one screen, and a two-sided view for moving things to and from a container.",
+  "about": "Where the player looks at what they carry, puts things on, splits stacks and drops things. When a chest, body, wagon or sled is open, its contents show on one side and the pack on the other.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A figure of the character wearing their gear, with slots round it, and a pack of large cells beside it. The player can lay the pack out as they like, and the layout is saved. Tabs dim everything outside their group, and one button sorts. Choosing an item opens a row of actions that says why any of them is refused. Wagon, bank and house storage are extra tabs. Loot, bodies, storage and shops all use the same two-sided view, with an amount to choose for a stack.",
+      "code": [
+        "src/ui/inventory.ts",
+        "src/ui/transfer.ts",
+        "src/ui/loot.ts",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallInventoryPresentation.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Worn gear in two columns with totals for armour, warmth and keeping dry, then 27 pack slots and the nine bar slots, with a load bar. Filters dim the rest. Actions cover eating, wearing, splitting in half, putting on the bar and throwing away. The sled opens the two-sided view, which was copied from Dagger.",
+      "gaps": "Only the sled uses the two-sided view. Storage at outposts and loot caches is planned, and so is a full figure of the character beside the gear.",
+      "code": [
+        "src/ui/screens.ts",
+        "src/ui/transfer.ts",
+        "src/CraftSurvive.Game/Modules/World/ProductUiPublisher.cs"
+      ],
+      "tasks": [
+        11803,
+        11963
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "The two-sided view started as one piece of code and has since gone different ways: Dagger's handles shops, theft and prices, Wandering's handles load limits on the sled. The rules underneath are covered by moving items between containers.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The plan for the small controls already draws this line: screens and transfer views stay in the games. The two screens show different things. Dagger has a dressed figure, tabs and a free layout; Wandering has fixed rows and a tool bar. The rules for what may move where are the part worth sharing, and those are already planned."
+  }
+}

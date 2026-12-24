@@ -1,0 +1,35 @@
+{
+  "id": "save-slots",
+  "title": "Saved games in slots",
+  "area": "saves",
+  "summary": "Any number of named saves, a quick save and quick load, and a safe way to replace or delete them.",
+  "about": "The player saves when they like, under a name, and can go back to any earlier save. The list shows when each was made and what was going on. One key saves quickly and another loads that save.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Any number of slots, newest first, each with a name, time, play time and a line about the game. Quick save has one slot of its own, on the 9 key, and loading it on 0 asks first. Overwriting, deleting and loading ask too. Saving is refused once the character is dead. The new save is written before the list names it, and the old one is removed last, so a crash leaves either the old save or the new one whole. A save that won't load leaves the running game untouched.",
+      "code": [
+        "src/WorldRpg.Host/WorldRpgSaveSlots.cs",
+        "src/WorldRpg.Host/WorldRpgProduct.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.SaveDescription.cs",
+        "src/ui/menu.ts"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There is one world, saved as it is played. Starting a new expedition takes its place, after a warning. No open task or design page asks for slots.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/World/WorldCatalog.cs",
+        "src/CraftSurvive.Game/Modules/World/ProductSaveSlot.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger thinks in moments the player can return to; Wandering thinks in one life with no going back. Slots would change what a mistake costs in Wandering, so it shouldn't get them just because they are there.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "Keeping a list of saves and replacing one without risking it has nothing to do with how a game plays. The Engine already stores the data, and Dagger's version is a thin layer on that with no Daggerfall in it. Worlds writes no files and has no save format by design, so it is the wrong home.",
+    "notes": "Dagger's version is a clean starting point for the Engine. What a save is called, when saving is allowed and what the list says stay with the game."
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "id": "how-townspeople-look",
+  "title": "How townspeople look and move",
+  "area": "people",
+  "summary": "What people wear and carry, and the small movements that make them seem alive.",
+  "about": "A crowd has to look like different people. That means different faces, clothes and ways of standing, things in their hands, blinking, and a glance at you as you pass. It also has to stay cheap enough to have dozens on screen.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The player chooses between the classic flat pictures and detailed bodies made from scans. Each person's walk, stance and pace are picked by their own number, so a street doesn't march in step. They blink, and people at their posts look round once when you come within about four metres.",
+      "gaps": "Some people have no detailed body yet (#11799). On some, the arms stretch (#11531). Dead bodies still blink (#12170). Seven bodies come out at 1.90 metres tall (#12171).",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallCivilians.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallStationedNotice.cs",
+        "src/WorldRpg.Kit/Presentation/SplatCrowd.cs"
+      ],
+      "tasks": [
+        11799,
+        11531,
+        12170,
+        12171
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Bodies are built when they are needed from a recipe: a build, a face, and clothes of the 1840s that suit the person's job, tradition and means. They carry the tools of their trade, shift and look about while they stand, and turn their heads toward you.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/People/PeoplePresence.cs",
+        "src/CraftSurvive.Game/Modules/People/PersonRecipeBuilder.cs",
+        "src/CraftSurvive.Game/Modules/People/PeopleAnimations.cs",
+        "src/CraftSurvive.Game/Modules/People/PersonHeldProps.cs",
+        "content/game/people/looks.json"
+      ],
+      "tasks": [
+        11641,
+        11720
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "The one idea they share is choosing each person's idle movements by their own number. That is a line or two in either game.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "How people look is most of what sets the two games apart, and they are made in completely different ways: scanned bodies and flat pictures in one, bodies built from parts in the other. Playing a movement on a body is already the Engine's work."
+  }
+}

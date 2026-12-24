@@ -1,0 +1,28 @@
+{
+  "id": "books-and-notes",
+  "title": "Books and notes",
+  "area": "items",
+  "summary": "Reading books found in the world, and writing notes of one's own.",
+  "about": "The player finds a book, opens it and reads it page by page. They can also write notes to themselves and find them again.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Using a book opens it in the journal, and the open page is kept in a save. Notes are written, changed, put in order and deleted in the same journal. Books come from loot and shops, each with its own price.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Text/DaggerfallBookNotebook.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallBooks.cs",
+        "src/ui/notebook.ts",
+        "src/ui/journal.ts"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There are no books or written notes. The journal lists places that were discovered."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "The books are Daggerfall's. The reader is a page of text in Dagger's own journal, which another game would draw differently."
+  }
+}

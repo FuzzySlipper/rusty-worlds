@@ -1,0 +1,37 @@
+{
+  "id": "placed-doors-chests-and-lamps",
+  "title": "Doors, chests and lamps you place yourself",
+  "area": "building",
+  "summary": "Furnish a base: hang a door, set down a chest, light a lamp.",
+  "about": "A shelter becomes a home when it has a door that shuts, somewhere to keep things and a light in the window.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "A bought house or ship has storage the player can use, and dungeons and towns come with working doors and chests. The player cannot place anything. No plan was found.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyStorage.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Doors, chests and lamps can be placed and are saved with the world. A lamp uses up a torch from the pack and really gives light. The nearest 16 are lit, each reaching 12 metres.",
+      "gaps": "Only lamps do anything. A placed door does not open, and a placed chest does not hold anything; each is a stone block with a saved state. Using doors and chests is task #11308 and storage at an outpost is task #11803.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Manipulation/BuildModule.cs",
+        "src/CraftSurvive.Game/Modules/Manipulation/BlockEntityStore.cs",
+        "src/CraftSurvive.Game/Modules/Manipulation/BlockEntityIndex.cs",
+        "src/CraftSurvive.Game/Modules/Manipulation/LampLights.cs"
+      ],
+      "tasks": [
+        11308,
+        11803
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "What can be placed, and how it looks, is part of Wandering's building. The useful halves already have a home elsewhere: opening a chest and moving things in and out is the planned container work, and doors that people and creatures can use are part of the planned walking work. A placed chest should use those when it is made to work."
+  }
+}

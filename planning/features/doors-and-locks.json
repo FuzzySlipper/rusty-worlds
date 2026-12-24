@@ -1,0 +1,39 @@
+{
+  "id": "doors-and-locks",
+  "title": "Doors and locks",
+  "area": "interaction",
+  "summary": "Opening and closing doors by hand, and getting through the locked ones.",
+  "about": "A door opens and closes when used and stays as it was left. A locked one can be picked, forced or opened by magic, and doing so may be a crime.\n\nLevers and moving walls are a separate feature, and so is how walking characters use doors.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Using a door opens or closes it. Using it while crouched tries to pick the lock: a roll of skill against the lock, and the same lock can't be tried again until the skill rises. Striking a shut door may break it in. The strongest locks are held by magic, and some doors answer only to a lever elsewhere. Breaking into a building is a crime. How each door was left is saved.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDoorActivation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallLocks.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallDoors.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallLockInteractionPolicy.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "planned",
+      "how": "A door can be placed from the build menu, but it is a stone block marked as a door: nothing in play opens it. Built doorways are open gaps. The ancient towers' gates open for good when the player digs at them from inside. A use key that opens doors and gates is planned.",
+      "gaps": "No locks, and nothing found that plans them.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Manipulation/BuildModule.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/TowerGates.cs",
+        "src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs"
+      ],
+      "tasks": [
+        11308
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Dagger's lock levels, its odds, its break-ins and its magic locks all follow the old game. Wandering needs a door that opens and a gate that opens once, which is a few lines. Sharing would load it with rules it doesn't want.",
+    "notes": "What the two could share is already listed: the use key, and doors as walking characters know them."
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "character-and-spell-screens",
+  "title": "Character sheet and spell book",
+  "area": "screens",
+  "summary": "Screens showing who the character is, how they are doing and what magic they know.",
+  "about": "The character sheet explains the character's numbers: abilities, skills, health, standing and what is affecting them. The spell book lists known spells and lets the player ready one.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The sheet has the dressed figure, abilities, skills grouped by career with a bar toward the next rise, guild and legal standing, and worn gear with its wear. Rows explain themselves when pointed at. The same file draws character creation. The spell book has a tab for each school, and beside the list it describes the chosen spell and lets the player ready, cast, reorder or forget it. A similar list covers magic items.",
+      "code": [
+        "src/ui/character.ts",
+        "src/ui/spells.ts",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallSpellbookPanel.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The sheet has cards for each condition with a fuller explanation, meters for the body and exposure to weather, and a record of the journey. There is no spell book: formulas are bound to the bar at the bottom of the screen or cast from a trial ring.",
+      "gaps": "The condition cards are still being filled out. No screen lists the formulas the player knows.",
+      "code": [
+        "src/ui/character.ts",
+        "src/ui/radial.ts"
+      ],
+      "tasks": [
+        11091
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "There is no common screen underneath these two. A new game would build its own sheet from its own rules, using the shared small controls.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "These screens are a picture of each game's character rules. Dagger's skills, schools and guild standing have no match in Wandering, and Wandering's warmth and wetness have none in Dagger. The parts they have in common are the bars, tooltips and steppers, which are planned separately."
+  }
+}

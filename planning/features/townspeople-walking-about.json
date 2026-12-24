@@ -1,0 +1,45 @@
+{
+  "id": "townspeople-walking-about",
+  "title": "Townspeople walking about",
+  "area": "people",
+  "summary": "People walk the streets, use doors, step round each other and get out of your way.",
+  "about": "This is the part of town life you see up close: people crossing the square, turning a corner, opening a door and going in. Nothing gives a town away faster than someone walking on the spot against a wall or fading out in the open.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Townsfolk walk at 1.3 metres a second in short hops from one spot to the next, pausing between. They turn smoothly and ease in and out of a walk. When it is time to go in, they walk to a door, open it and step through, and others come out the same way. If they are out of sight they are moved at once. Those left far behind are used again nearer the player.",
+      "gaps": "They wander and do not head for a particular place, except when going in or out.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallSourcePopulation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallCivilianWanderTuning.cs",
+        "src/WorldRpg.Kit/Ai/WanderCoordinator.cs"
+      ],
+      "tasks": [
+        11139
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Only the town you are in is walked. People go from where they are to where their day says they should be, at about 1.45 metres a second, faster when it rains. They make way for the player, greet you when you are close, and notice when they have been stuck for a few seconds. After a jump in time everyone is put straight where they belong.",
+      "gaps": "Someone going into a house vanishes at the doorway, because most houses have no inside.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/People/TownPeopleSim.cs",
+        "src/CraftSurvive.Game/Modules/People/TownPeopleNavigation.cs"
+      ],
+      "tasks": [
+        11640
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's people mostly drift, so they would look more purposeful with real destinations. Dagger is better at doors, because its people have somewhere to go behind them.",
+  "worlds": {
+    "plan": "planned",
+    "reason": "Finding a way, using doors, keeping apart and getting unstuck are the same problem in both games, and they are also needed by creatures and companions. Where a person wants to go and why stays with the game.",
+    "startFrom": "both",
+    "tasks": [
+      12367
+    ]
+  }
+}

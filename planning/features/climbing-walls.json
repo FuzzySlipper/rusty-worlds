@@ -1,0 +1,39 @@
+{
+  "id": "climbing-walls",
+  "title": "Climbing walls",
+  "area": "control",
+  "summary": "Going up a wall or rock face by hand, with something that can go wrong on the way.",
+  "about": "The player takes hold of a wall, moves up it, and steps over the top or falls. What makes it interesting is the limit: skill, stamina, or what the wall is made of.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The player pushes against any steep wall for about three quarters of a second, and a skill roll decides whether they take hold. Another roll comes about every 0.8 seconds, and a slip gives quick chances to catch on again. Climbing goes at a third of walking speed and doubles with a spell. Backing off a ledge climbs down it. Crouch or jump lets go. A save made on a wall is restored there.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallClimbingPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerMovement.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The player asks for it with a key, facing something that can be climbed. No dice: stamina drains at 10 a second while moving and 5 while hanging, and comes back only on the ground. At nothing the player falls. Rock is judged by what it is: loose earth gives no hold, washed or slimy rock drains faster, and an overhang stops the climb below it.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Player/PlayerClimb.cs",
+        "src/CraftSurvive.Game/Modules/Player/ClimbHolds.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerClimbProbe.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerStamina.cs"
+      ],
+      "tasks": [
+        9143,
+        11308
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "These are two different games. Dagger rolls dice on any wall; Wandering lets the player see beforehand what will hold and how far their stamina reaches. Its caves are shaped around that limit, so changing one side's rule would break it.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Only the feel of clinging to a wall is alike. How it starts, what stops it and what it costs differ in every part, so a shared version would be two versions behind a switch.",
+    "notes": "Task 11308 moves Wandering's climb from E to F so that E can become the use key."
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "id": "how-people-feel-about-you",
+  "title": "How people and their families feel about you",
+  "area": "people",
+  "summary": "People like or dislike you for what you did, vouch for you, and pass a grudge to their kin.",
+  "about": "A person you helped should be glad to see you, and one you robbed should not. Their family should hear of it too. To reach someone important you need a friend who will put in a word.\n\nBad blood also needs a way out. Small grudges fade, and large ones can be paid off or fought out.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each person has a feeling about you that quests, crimes, favours and flattery move up or down. You can try to win someone over once a day. Courtiers and rulers only see you if someone they trust introduces you. An introduction fades and then runs out after 60 to 120 days, and is void if you wrong the person who gave it.\n\nHarm someone and their whole household turns against you. A mild grudge wears off by one point every 15, 30 or 60 days, slower for grander families. Past a point it becomes a blood feud that never fades by itself. Kin confront you, and hired toughs or assassins may come. You can settle it with money, through a go-between or by a pardon.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallIntroductions.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallSocialConsequences.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallFeudVendetta.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallFeudSettlement.cs"
+      ],
+      "tasks": [
+        11049,
+        11131,
+        11133
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Nobody has an opinion of you. The saved list of people has room for whether you have met, how someone feels and notes about it, but nothing uses it. The page wandering-years/towns-and-explorers says how deep dealings with people should go is not settled."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Dagger's version is built on its families, ranks, courts and crimes, and on a world where people take revenge. Wandering wants very little human villainy, so its version would be about being known and welcome. The place where a feeling is stored could be shared. That is part of remembering what changed about people."
+  }
+}

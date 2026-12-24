@@ -1,0 +1,38 @@
+{
+  "id": "attributes-and-what-they-give",
+  "title": "Attributes and what they give",
+  "area": "character",
+  "summary": "The numbers that describe a body and mind, and the health, stamina, damage and carrying that follow from them.",
+  "about": "A strong character hits harder and carries more; a tough one has more health and tires later. The player sees a few numbers on the character page and feels them everywhere else.\n\nThe feature is the attributes themselves and the values worked out from them. How they grow is separate.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Eight attributes from 0 to 100, with 50 as average. Strength gives damage (one point for every 5 above 50) and carrying (1.5 kg a point). Strength and endurance together are fatigue. Intelligence times a class multiplier is magicka. Endurance also gives health per level and breath, willpower resists magic, and agility helps to hit. Health starts at 25 plus the class's amount. Effects, diseases and worn items change attributes, and the values that follow are worked out again.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallFormulaPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallCharacterState.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallCareerPassives.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Four attributes: might, agility, vitality and will. Each is always 5. They give 30 health, 35 stamina, melee power, evasion, and how strong a current the player can swim against.",
+      "gaps": "Nothing raises an attribute, so they are constants in practice. The carrying amount is worked out from might but never used: the pack has a fixed limit. The number and names of attributes are still open; the wiki page attributes-progression has a proposal.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Rpg/CharacterRules.cs",
+        "src/CraftSurvive.Game/Modules/Rpg/CharacterSheet.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerVitals.cs"
+      ],
+      "tasks": [
+        8700
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's formulas are Daggerfall's and shouldn't change. Wandering's are placeholders for a design that isn't settled. They share no attribute, scale or formula.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The Engine already stores attributes and whatever changes them. What is left is the formulas, and those are what make each game feel like itself."
+  }
+}

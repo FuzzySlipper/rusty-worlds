@@ -1,0 +1,36 @@
+{
+  "id": "light-the-player-carries",
+  "title": "Light the player carries",
+  "area": "light",
+  "summary": "A lantern, torch or spell that moves with the player and pushes back the dark.",
+  "about": "In dark places the player sees by what they bring. The light moves with them, throws shadows and warms what it touches, and losing it matters.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "The Light spell sets a floating candle 1.4 metres ahead of the player that lights 15 metres around. It casts no shadows and ends with the spell. Hands and weapons brighten and darken with the light where the player stands.",
+      "gaps": "Lanterns, torches and candles in the pack give no light. Oil refills a lantern, but a full lantern does nothing. No task for this was found.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteLighting.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallViewLight.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallInventoryUseService.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.Update.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "A warm lantern at the hip comes on by itself in dungeons and deep caves. It reaches 13.5 metres, casts shadows and dims close to a wall so as not to dazzle. Some creatures can drink its light away.",
+      "gaps": "It needs no fuel and the player cannot switch it on or off. The storm lantern that can be held in the off hand is a separate item.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Dungeons/DungeonModule.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/LanternDrain.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "If both end up wanting fuel and a hand to hold it, those rules would come from items and equipment, not from light.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "A light that follows the player is one Engine call each frame. What makes it a feature is the rules around it: fuel, whether a hand is taken up, and what can put it out. Those differ, and neither game has settled them. Dagger first needs its lanterns and torches to give light at all."
+  }
+}

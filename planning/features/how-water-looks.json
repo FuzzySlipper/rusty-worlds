@@ -1,0 +1,41 @@
+{
+  "id": "how-water-looks",
+  "title": "How seas, lakes and rivers look",
+  "area": "water",
+  "summary": "Clear shallows, dark deeps, foam at the shore, light on the surface, and rivers that visibly flow.",
+  "about": "Water darkens with depth, shows its bed in the shallows and has foam where it meets land. The sun and moon lay a path of light on it. Rivers run downhill along their beds, with broken white water where they are fast.\n\nThe Engine draws the surface itself: reflection, depth and shore foam. The colours, the flow and the shapes of the rivers are the game's.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "One shader draws the sea near and far, the rivers and the water of the 3D travel map. The sun and both moons leave glinting paths, wide or narrow by how rough the water is. Rivers are ribbons built along each course within two map squares of the player, falling with the land and faster and whiter on steep reaches. With classic art the original water is shown.",
+      "code": [
+        "content/worldrpg/packs/daggerfall.art-replacements/media/sea/sea.wgsl",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallRiverWater.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWaterTuning.cs"
+      ],
+      "tasks": [
+        10906,
+        10910
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Water near the player is a fine mesh in 64 metre tiles, built a few rows at a time. Farther water uses the same shader, so the join does not show. Foam drifts with the current where it runs at 0.65 metres a second or more. Streams too narrow for the main surface are ribbons laid along their course. Springs, drains and cave falls have small looks of their own.",
+      "gaps": "Beyond the near square the water is flat, and close whitecaps look faceted.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Water/WaterModel.cs",
+        "src/CraftSurvive.Game/Modules/Water/WaterSurfaces.cs",
+        "src/CraftSurvive.Game/Modules/Water/WaterVisualMaterial.cs",
+        "src/CraftSurvive.Game/Modules/Water/StreamRibbons.cs",
+        "content/game/shaders/water-flow.wgsl"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger aims to sit beside pixel art and must also serve a travel map. Wandering aims for clear, cold, natural water. The part worth sharing, the waves, is its own feature.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The hard part is already the Engine's. What is left is each game's colour and style, and geometry that follows from how each world stores its rivers: Dagger has courses across a fixed map, Wandering has generated channels with depth and current. A shared version would have to know both worlds."
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "id": "tests-and-content-checks",
+  "title": "Tests and content checks",
+  "area": "tools",
+  "summary": "The tests each game runs, how long they take, and the checks that catch bad content.",
+  "about": "Tests that show the rules still work, and checks that refuse broken or missing content before a player meets it. How long they take decides how often people run them.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "About 4,700 tests, four in five of them on Daggerfall's own rules, plus tests that hold the shape of the code. A full check takes over half an hour, so it is split and run on other machines. Tests that need the original game's files skip themselves and say so. The content reader refuses a set-up whose parts are missing or don't fit.",
+      "code": [
+        "scripts/verify.sh",
+        "scripts/route.py",
+        "tests/Shared/GeneratedContent.cs",
+        "tests/WorldRpg.Architecture.Tests/DomainOrderLawTests.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Thirteen small test programs with about 3,900 checks. Waits are measured by work done and not by the clock, so a busy machine doesn't fail them. One script builds a clean copy, runs them all, checks every town block and draws the game once. Textures and data files are checked against what the game would accept.",
+      "code": [
+        "scripts/check-product.sh",
+        "scripts/check-terrain-atlas.mjs",
+        "tests/Shared/Work.cs",
+        "authoring/tools/cms/checks.py"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's long run is the strongest practical reason for Worlds: its whole check is meant to stay under five minutes with no game files, graphics card or window. Wandering's way of waiting by work done is worth copying into Worlds' tests.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Tests follow the rules they test. When a rule moves to Worlds its tests move with it, which shortens the games' own runs, but that is part of each move and not a feature. Content checks know each game's content."
+  }
+}

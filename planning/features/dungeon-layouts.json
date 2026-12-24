@@ -1,0 +1,39 @@
+{
+  "id": "dungeon-layouts",
+  "title": "How dungeons are laid out",
+  "area": "underground",
+  "summary": "The rooms, corridors, stairs and depths of a dungeon: imported whole from the original game, or built new from a seed.",
+  "about": "A dungeon needs a way in, somewhere to get to, and enough twists between to be worth exploring. It must also never trap you behind a gap that cannot be crossed.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Every dungeon is the original one, put together from its imported blocks with its own doors, wall pictures, treasure, levers and enemies in place. Nothing is invented, so a dungeon is the same for everyone and matches old maps and guides.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallLocationAssembly.cs",
+        "src/Daggerfall.Import/Arena2/RdbDecoder.cs",
+        "src/Daggerfall.Import/Normalization/RdbBlockContent.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Each ruin entrance builds its own dungeon from its seed: a cave, a broken wall, then rooms, stairs and halls down to a vault on the lowest floor. It is made of ready-made rooms whose doorways match. A layout is thrown away and drawn again until a walk from the entrance to the vault and back works, first on the plan and then in the finished rooms.",
+      "gaps": "The vault holds nothing; it is only the place the route leads to. Nothing done inside is remembered after leaving. Task #9265 covers what a dungeon should remember.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Dungeons/ModularDungeon.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/DungeonModules.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/DungeonRoutes.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/DungeonCandidates.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/DungeonModule.cs"
+      ],
+      "tasks": [
+        9265
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Dagger's dungeons are the original ones and must stay so. Wandering's are its own rooms, its own ruins and its own idea of a descent. The one idea with wider use is redrawing a layout until it can be walked, and only a game that invents dungeons needs that. It can be offered to Worlds if a second such game appears."
+  }
+}

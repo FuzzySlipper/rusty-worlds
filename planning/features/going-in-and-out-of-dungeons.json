@@ -1,0 +1,37 @@
+{
+  "id": "going-in-and-out-of-dungeons",
+  "title": "Going in and out of dungeons",
+  "area": "underground",
+  "summary": "Stepping from the open land into a dungeon, and coming back later to find things as you left them.",
+  "about": "A dungeon is often its own small world. Going in should be quick, put you where you expect, bring your companions, and remember what you changed.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each dungeon is a separate place behind a loading screen, as each building is. What was changed in it, such as opened doors, moved walls, containers and enemies, is kept and put back on return. Party members come along. If the crossing fails, the player is put back where they were.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallSiteCrossing.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallInteriors.cs",
+        "src/WorldRpg.Kit/Presentation/LoadingScreen.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Ruins are separate places: ask to enter within 10 metres of the entrance, wait for the loading screen, and leave from near the way out. Caves and towers need no crossing at all, since they are part of the land.",
+      "gaps": "A ruin is made afresh each time and forgets everything done there. That is task #9265.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Dungeons/DungeonModule.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/DungeonSpace.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/CaveStore.cs"
+      ],
+      "tasks": [
+        9265
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "The Engine provides the separate places. What each game does at the door is bound up with what a place holds for it: quests, guards and companions in Dagger, and a seed in Wandering. Wandering is also moving the other way, towards places with no door at all. The part both truly share is not moving before the ground is ready, listed as solid ground before you move."
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "id": "what-a-save-holds",
+  "title": "What a save holds",
+  "area": "saves",
+  "summary": "How the state of the world is split up and stored, and what happens to old saves after an update.",
+  "about": "What comes back when the player returns: where they were, what they carried, and everything they changed in the world. It also covers what happens when the game has been updated since the save was made.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "One save holds the whole game. It stores only what differs from the start: opened doors, moved dungeon parts, bodies, found places, people and quests. Everything is checked before the running game is replaced. A save from an older version isn't converted: it is named as unusable and the others stay.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSavePayload.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSessionPersistence.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The world is split into 19 parts, each with its own small file format and one spare copy. They cover the player's digging, building, burn marks, snow, river levels, wildlife killed, town growth and people whose lives changed. The land itself is made again from its seed. A part that no longer fits after an update is set aside and starts fresh.",
+      "gaps": "Changes made underground are not kept yet.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/World/SaveManifest.cs",
+        "src/CraftSurvive.Game/Modules/World/SaveRestore.cs",
+        "src/CraftSurvive.Game/Modules/World/SaveEnvelope.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainOverlayStore.cs"
+      ],
+      "tasks": [
+        9265
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Neither game converts old saves, and both chose that on purpose while they are still changing fast. The cost differs: Dagger refuses the whole save, Wandering loses only the part that changed. Changing a shared part's saved values will break saves in both games, so each such change should be named in the release notes.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "What is worth remembering is a list of each game's own systems, and Worlds has said it will have no save format. A shared part must be able to hand its state out as plain values and take it back, and each game then stores it its own way."
+  }
+}

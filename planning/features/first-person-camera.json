@@ -1,0 +1,36 @@
+{
+  "id": "first-person-camera",
+  "title": "The first-person view",
+  "area": "control",
+  "summary": "Where the eyes are, how looking around feels, and how wide the view is.",
+  "about": "Moving the mouse or stick turns the view. The eyes sit at the right height, drop when the player crouches, and move smoothly on steps and in water. Players expect to set how fast the view turns, how wide it is, and which way up is.\n\nHow the view reacts to blows is a separate feature.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "The eyes are 1.65 metres up, or 1.3 crouched. Players can set how fast the view turns and flip up and down. The view stops just short of straight up and down.",
+      "gaps": "The width of the view is fixed at 65 degrees; no setting was found. Crouching moves the eyes in one jump. There is no bob when walking, and no smoothing on steps was found in the game's code.",
+      "code": [
+        "src/WorldRpg.Kit/Controls/FirstPersonCameraSystem.cs",
+        "src/WorldRpg.Kit/Controls/PlayerInputSystem.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallControlSettings.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The eyes are 1.55 metres up, or 0.85 crouched, and the Engine smooths their movement between steps. The width of the view is a setting from 55 to 100 degrees, 70 to start with. Aiming a gun narrows it.",
+      "gaps": "No setting for how fast the view turns, and none to flip up and down.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Player/PlayerCamera.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerConstants.cs",
+        "src/CraftSurvive.Game/Modules/Options/GameOptions.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Each game has the settings the other lacks. Dagger's arms are framed for its fixed 65 degrees, so letting players widen it means checking the hands as well.",
+  "worlds": {
+    "plan": "engine",
+    "reason": "The Engine already turns the view, smooths it, and has a ready-made walking bob that neither game uses. Eye height and settings are values the game passes in. The missing settings are small jobs inside each game."
+  }
+}

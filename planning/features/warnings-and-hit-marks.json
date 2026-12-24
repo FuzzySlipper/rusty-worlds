@@ -1,0 +1,35 @@
+{
+  "id": "warnings-and-hit-marks",
+  "title": "Warnings before a blow and marks after it",
+  "area": "combat",
+  "summary": "An enemy shows that it is about to strike, and sound, blood and its body show whether yours hit.",
+  "about": "An enemy draws back before it strikes, so you have time to step away. When a blow lands, the sound tells you whether it bit or glanced off, and the one struck shows it.\n\nThe jolt of the player's own view and hands is a separate feature.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Every enemy strike has a wind-up, a hold, the blow and a recovery, and its animation is fitted to them. The warning lasts 0.8 s for a person, 0.55 s for a beast and 1.1 s for something large. Hits, glancing blows and misses sound different, blood shows on the one struck, and drawn figures bend away from the blow.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallActivityTuning.cs",
+        "src/WorldRpg.Kit/Presentation/StrikePlayback.cs",
+        "src/WorldRpg.Kit/Presentation/SplatHitReaction.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Most hunters show a threat before their first attack: a rear, a spread of plumes, a raised claw. The bite then lands 0.3 to 0.65 s into its animation. The player hears a swing, a hit or a kill, and sees a puff where it landed. A blow taken flashes the screen.",
+      "gaps": "A hit shows a puff of dust, with no blood. After the first threat of a hunt, a bite gives only its short wind-up as warning.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs",
+        "src/CraftSurvive.Game/Modules/Feedback/Cues.cs",
+        "src/CraftSurvive.Game/Modules/Feedback/Bursts.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Both games already give the player time to react, and the amounts are tuned to their own creatures.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "How long a warning lasts and what a wound looks like are the feel of each game, tied to its own animations, sounds and bodies. What could be shared is a few lines."
+  }
+}

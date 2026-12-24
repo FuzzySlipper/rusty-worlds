@@ -1,0 +1,31 @@
+{
+  "id": "ambushers-and-ruin-hazards",
+  "title": "Ambushers and living hazards",
+  "area": "creatures",
+  "summary": "Creatures that lie hidden, hang overhead, trap you, or make trouble without fighting.",
+  "about": "A heap of mould gets up. Something drops from the ceiling. A wall unfolds and holds you. Another creature never strikes, but rings a chime that brings the rest. Each can be spotted, and each has an answer.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "Enemies stand where they were placed. Some dungeons have traps in the floor and moving parts, but no creature hides, hangs or holds the player.",
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Cave hunters rest disguised or lying low and wake as the player nears. Two hang from the ceiling and drop. Four rooted growths each give a sign and then act: one seizes, one stings and numbs, one closes round the player, and one hatches small attackers. Five others hinder instead of striking or besides it: they release a brood, seal a doorway, call hunters from 40 m, mark the player with spores, or drink the light of a lantern.",
+      "gaps": "The weapons in play can't cut a sealed doorway or the walls of a closed growth, which are meant to give way to a few blows.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/FixtureRules.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/TenderRules.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/MarkRules.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/DrinkRules.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Each of these was designed for Wandering's caves and ruins and belongs to one creature. What they share is small: show a sign, act, rest."
+  }
+}

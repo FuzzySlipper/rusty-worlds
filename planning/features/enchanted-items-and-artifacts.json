@@ -1,0 +1,32 @@
+{
+  "id": "enchanted-items-and-artifacts",
+  "title": "Enchanted items and artifacts",
+  "area": "magic",
+  "summary": "Items with powers: worn, used or striking, found unidentified, made at a guild, or one of the famous few.",
+  "about": "Some items do more than their kind. A ring adds to a skill while it is worn, a staff casts when used, a sword casts when it strikes. The player finds them, has them identified, buys them, or pays a guild to make one. Artifacts have powers nothing else has.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Enchantments work while worn, when used or when a blow lands. Worn ones add 15 to a skill, 75 magicka, a quarter or half more carrying, slow healing and more. Some depend on the season, the moon or creatures nearby. Using them wears the item out. A found one hides its powers until it is identified, at a guild or by a spell.\n\nA guild or temple that offers it enchants an item for gold. The item's kind and material limit how much it holds, drawbacks buy room for more, and a trapped soul adds power at a price. Artifacts summon allies, copy or change creatures, or trap souls.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallHeldEnchantments.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallItemCastTriggers.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallItemEnchanting.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallArtifactPowers.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallItemMaker.cs"
+      ],
+      "tasks": [
+        9282
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "No item has a power beyond its armour, warmth, waterproofing or weapon. The casting tool's notes suggest that relics may one day carry fixed formulas. That is an idea, not a plan."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Every power, price and limit here is Daggerfall's content. The parts that would serve another game are items that keep their own details and effects that wear off, and both are already going to Worlds."
+  }
+}

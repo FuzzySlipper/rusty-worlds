@@ -1,0 +1,39 @@
+{
+  "id": "what-the-game-remembers-about-people",
+  "title": "Remembering what changed about people",
+  "area": "people",
+  "summary": "If someone is hurt, moved, met or killed, they stay that way, and everyone else costs nothing to save.",
+  "about": "There are far too many people in either world to save them all. But if you kill the innkeeper, that innkeeper must stay dead, and someone you have met should know you. The answer is to work everyone out fresh each time and store only what has changed.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "One list holds a short entry for each person or creature that differs from how the world would make them: hurt, moved, dead, met, holding a grudge or a favour, or away with the party or on the road. An entry that goes back to normal is dropped, so people you never affected take no room in the save. The same list knows where each person is, so nobody is ever in two places.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallActorLedger.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallNpcRegistry.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "It has the same kind of list for people: hurt, dead or removed, moved or travelling, a changed name or look, and what they remember of the player. That last part holds whether they have met, how they feel from minus 1000 to 1000, and up to 64 notes. It is saved and read back, and people you never affected take no room.",
+      "gaps": "Nothing in play writes to it yet. You cannot hurt, move or befriend anyone, so it is always empty.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/People/PeopleLedger.cs",
+        "src/CraftSurvive.Game/Modules/People/PeopleLedgerCodec.cs",
+        "src/CraftSurvive.Game/Modules/People/PeopleLedgerStore.cs"
+      ],
+      "tasks": [
+        11638
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger keeps people and creatures in one list, with fighting and quest details mixed in. A shared version would need those parts pulled out first. Wandering's list is for people only and is much smaller.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Both games came to the same design: work people out from the world, and store only the differences. Every feature that touches people needs it, from grudges to companions. Wandering's is not used by anything yet, so changing it now would cost very little. What is remembered beyond being hurt, moved or dead would stay with each game.",
+    "startFrom": "dagger",
+    "notes": "Storing the entries is already the Engine's work. What would move is the rule for what counts as changed and when an entry can be dropped."
+  }
+}

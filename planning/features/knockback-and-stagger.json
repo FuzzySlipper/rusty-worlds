@@ -1,0 +1,36 @@
+{
+  "id": "knockback-and-stagger",
+  "title": "Knockback, stagger and falling down",
+  "area": "combat",
+  "summary": "Heavy blows push bodies back, stop them for a moment, or put them on the floor.",
+  "about": "A hard hit shoves a light enemy across the room and interrupts what it was doing. A kick can knock it flat, into a wall, a fire or off a ledge. Something huge hardly notices.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A blow's force is set against the target's weight: 400 for a quick attack, 900 for a heavy one, 1,600 for a kick, and more with strength. Enough of it staggers for half a second. Twice that, from a heavy blow or a kick, knocks down for 1.6 s. Bodies are thrown at up to 7 m/s, walls stop them, falls hurt them, and they burn in fires and set off traps. Ghosts aren't moved at all.",
+      "gaps": "Only the player's blows do this. Nothing throws or staggers the player.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallStrikes.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallHazards.cs",
+        "src/WorldRpg.Kit/Actors/ActorReactions.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Each weapon pushes what it hits by a set distance, from 0.45 m for a dirk to 2.1 m for a maul. The creature is moved as a body, so walls stop it. A struck creature flinches for about 0.3 s.",
+      "gaps": "The size of the creature makes no difference: a towering hunter moves as far as a small one. The flinch is only shown and interrupts nothing. Nothing is knocked down.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Combat/WeaponCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.Combat.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureBody.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Setting force against weight would suit Wandering, where hunters run from knee-high to nearly five metres tall. Its creatures are already pushed as physical bodies, so it wouldn't need Dagger's way of moving them.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The Worlds design leaves throwing a body with whoever moves it, and the two games move bodies differently. The sum itself is small enough for Wandering to copy."
+  }
+}

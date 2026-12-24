@@ -1,0 +1,26 @@
+{
+  "id": "paid-skill-training",
+  "title": "Paying to train a skill",
+  "area": "character",
+  "summary": "A trainer raises one skill by a point for gold and a few hours.",
+  "about": "The player finds a trainer at a guild or temple, pays, spends some hours, and comes out one point better. It is a way to turn gold into skill, and a reason to join a guild.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Eight temples and four guilds teach, each with its own list of skills. A lesson costs 100 gold times the player's level for a member and 400 for others. It takes 3 hours and some fatigue, raises the skill by one, and works only up to 50. The player can train once every 12 hours. The guilds teach members only; the temples teach anyone.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallSkillTrainingService.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallSkillTrainingPolicy.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There are no skills, no trainers and no money. The food and supplies design mentions training in towns in passing, and nothing more is written."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "It is a price list, a list of teachers and a cooldown, all Daggerfall's. If Wandering gets lessons, they will rest on its own towns and its own way of growing."
+  }
+}

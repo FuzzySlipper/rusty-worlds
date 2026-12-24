@@ -1,0 +1,39 @@
+{
+  "id": "town-layout",
+  "title": "Laying out a town",
+  "area": "towns",
+  "summary": "Streets, squares, houses and shops fitted together into a town that is the same each time you come back.",
+  "about": "A town has to read as a place: a market, an inn, shops where people would put them, back streets and an edge. It also has to be the same town on every visit, so a player can learn their way about.\n\nThis covers how the streets and buildings are put together and which kinds of building there are. What is inside them is a feature of its own.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Every town uses the classic game's own plan. The location lists a grid of blocks, each block holds its houses, walls, gates, trees and people, and the town is put together from them when it is first needed. Building kinds are the classic ones: houses, taverns, many kinds of shop, banks, guild halls, temples and palaces. A quest can swap in a different version of a block.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallLocationAssembly.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorWorld.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallBuildingNameService.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Towns are built from about 40 hand-made blocks, each 32 metres square, in a grid from two by two up to four by four. The capital port is laid out by hand and the other ports use its plan mirrored. The rest are laid out by rules for their kind: river town, village, hamlet, farmstead or trading post. The settlement's own key decides every choice, so a town is the same on each visit. Each block sits at its own height, with a wall or bank where it meets a lower one.",
+      "gaps": "There are no town walls or gates, and mountain holds have no town. Towns on a canyon rim are planned in #11252.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Towns/TownPlans.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownBlocks.cs",
+        "src/CraftSurvive.Game/Modules/Towns/TownSite.cs",
+        "content/game/towns/kit.json"
+      ],
+      "tasks": [
+        11252
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's blocks come from someone else's data and are much larger than Wandering's. Wandering would lose its fitting to slopes, and Dagger would gain nothing it could use while staying true to the classic towns.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Both build a town out of square blocks, but that is where the likeness ends. Dagger reads finished plans from the classic game's data and has to match them. Wandering makes up new towns by its own rules on sloping ground. The blocks, the rules and the building kinds are each game's content, and little would be left to share."
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "id": "arranging-the-pack",
+  "title": "Arranging, sorting and splitting the pack",
+  "area": "items",
+  "summary": "Things stay where the player puts them, new ones take a free place, and one press tidies up.",
+  "about": "The player lays out the pack their own way and finds things where they left them. New finds take the next free place. They can swap two things, split a pile, or sort everything at once.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The pack is a grid of 80 places. Each item keeps its place, also in a save, and dropping one on another swaps them. Anything beyond 80 shows in an extra row instead of being lost. A button sorts the pack. A pile can be split when it is moved to another container.",
+      "code": [
+        "src/WorldRpg.Kit/Inventory/InventoryGridLayout.cs",
+        "src/ui/inventory.ts",
+        "src/ui/slots.ts"
+      ],
+      "tasks": [
+        10825
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The 27 places in the pack and 9 on the hotbar are real: an item is in a place, and when the places are full nothing more fits. The player can move, swap, join and split piles. Throwing something away destroys it.",
+      "gaps": "There is no sorting. The sled has no places at all, only a list.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs",
+        "src/ui/slots.ts",
+        "src/ui/drag.ts"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "In Dagger places are only for show and weight is the limit. In Wandering the number of places is a limit in itself. A shared version must allow both.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Every container window in both games has the same small problem: remember where things are, find a free place, swap, sort. Dagger's answer is short, tested and names nothing from the game. Wandering lacks sorting and will need places for its outpost stores (#11803). It is worth little alone, so it should follow the containers.",
+    "startFrom": "dagger",
+    "needs": [
+      "moving-items-between-containers"
+    ]
+  }
+}

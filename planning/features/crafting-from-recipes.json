@@ -1,0 +1,38 @@
+{
+  "id": "crafting-from-recipes",
+  "title": "Crafting from recipes",
+  "area": "economy",
+  "summary": "Turning materials into something useful, by a list of recipes.",
+  "about": "The player looks at what they have, sees what could be made of it, and makes it. Hide becomes bandages, and cloth and oil become torches.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "Potions are the one thing mixed from ingredients by recipe, at a guild. Spells and enchanted items are made for gold.",
+      "gaps": "Nothing else can be made. Daggerfall has no general crafting and nothing plans it.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPotionMaking.cs",
+        "src/ui/crafting.ts"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "There are 12 recipes: rations, bandages, torches, and nine pieces of gear such as a coat, a spear and a lantern. All are known from the start and can be made anywhere, at once. A craft either happens whole or not at all. The page shows what is missing.",
+      "gaps": "No tools, workplace, time or skill are involved, and nothing is cooked. Whether that should change is open. The camping design warns against repeated crafting chores.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Inventory/Recipes.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs",
+        "src/ui/fieldcraft.ts"
+      ],
+      "tasks": [
+        11804
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's player has to find or guess a recipe and pay a guild for the use of its bench. Wandering's knows everything and works in the open.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The recipes are content. What is left is using up some items and adding another in one step, and the shared containers already do that. A layer for a dozen recipes would cost more than it saves."
+  }
+}

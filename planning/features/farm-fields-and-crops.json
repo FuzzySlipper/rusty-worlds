@@ -1,0 +1,33 @@
+{
+  "id": "farm-fields-and-crops",
+  "title": "Farm fields and crops",
+  "area": "plants",
+  "summary": "Fields, gardens, hedges and haystacks round a village, laid out as if people really worked the land.",
+  "about": "Settlements should be fed by something. Coming in from the wild you cross rough grazing, then fields, then gardens, and you know a village is close before you see it.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "None were found. The land round a town or farm is the same wild ground as anywhere else, apart from what the imported town model includes. No plan was found.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFloraField.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Settlements on the continent have gardens, then main fields out to about a kilometre, then rougher outer fields. They grow grain, root crops and hay, with some land resting. Fields have hedges, walls or woven fences with gates, and haystacks and scarecrows. They follow gentle ground and river flats, and wild plants are cleared from them.",
+      "gaps": "Crops are for looking at. They cannot be picked or eaten.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/FarmFields.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Farmland.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/CropPlanting.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/CropTiles.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Fields are laid out from Wandering's own settlements, rivers and land, and look like its own period and country. Dagger's villages come from fixed imported models with their own surroundings. There is one user and it is content."
+  }
+}

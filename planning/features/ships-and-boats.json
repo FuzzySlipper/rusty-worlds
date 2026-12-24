@@ -1,0 +1,41 @@
+{
+  "id": "ships-and-boats",
+  "title": "Travelling by ship and boat",
+  "area": "travel",
+  "summary": "Cross the sea by ship, or go down a river by raft and canoe.",
+  "about": "Water should be a way through and not only a wall. A ship opens the islands. A canoe turns a river into a road, as long as you can deal with the current and the falls.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Within two squares of a port and the sea you can board a ship. A hired one costs 100 gold, your own is free, and some guilds give free passage. A ship crosses a square of sea in about a fifth of the time it takes to swim, and you rest fully on board. You can own a small or a large ship and walk about on it.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpedition.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallTransportPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallShipType.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "You build a boat on the bank of a large enough river: a raft in 8 hours or a canoe in 20. A raft only drifts down and carries the sled. A canoe can go up against a slow current, be hauled on a rope against a fast one, and be carried round rapids, but the sled stays behind. The map finds a way by river and lake as well as by land. High waves on open water keep you ashore. The boat stays where you leave it.",
+      "gaps": "It is only for rivers and lakes. Sailing boats for the coast are planned in #9903.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Travel/Boat.cs",
+        "src/CraftSurvive.Game/Modules/Travel/RiverRouter.cs",
+        "src/CraftSurvive.Game/Modules/Travel/Windbound.cs",
+        "src/CraftSurvive.Game/MapBoat.cs",
+        "src/CraftSurvive.Game/Modules/Places/BoatStore.cs"
+      ],
+      "tasks": [
+        9879,
+        9903
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Wandering's planned sailing boats would bring the two a little closer, but its winds and waves would still be its own.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "One is a ticket across the sea and the other is a craft with its own handling on real rivers. They share the word boat. If travelling on the map moves to Worlds, each game can offer its boats as one more way to go."
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "id": "conversation-shop-and-crafting-screens",
+  "title": "Conversation, shop and crafting screens",
+  "area": "screens",
+  "summary": "Screens for talking to people, buying and selling, and making things.",
+  "about": "Talking opens a screen with the person, what they say and what can be asked. If they trade, teach or make things, those services open from the same place. Crafting shows what can be made and what is missing.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "One screen for a person, with a page for each service they offer: talk, trade, training, food, spells, making items, potions and spells, and summoning. Talk has a choice of tone, topics in groups and a log of the conversation. Trade uses the two-sided view. Large purchases, thefts and training ask first.",
+      "code": [
+        "src/ui/dialogue.ts",
+        "src/ui/crafting.ts",
+        "src/ui/transfer.ts",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallServiceCounter.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Talking shows a live 3D portrait, the person's name and role, and a list of choices. Meals, rest and supplies are choices in that list, and one that can't be taken says why. Crafting is a separate tab: a list of recipes marked ready or short, and what each needs against what the player has.",
+      "gaps": "There is no shop screen with goods and prices.",
+      "code": [
+        "src/ui/town.ts",
+        "src/ui/fieldcraft.ts",
+        "src/CraftSurvive.Game/Modules/Towns/TownServices.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger's habit of one page per service, with Back returning to the list, would suit Wandering's keepers once they offer more. That is a layout to copy, not code to share.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "What can be said, sold and made differs from top to bottom, and the screens follow it. Dagger's pages are built round its own services and prices, and Wandering's round a portrait and a short list. The pieces they could share are already listed: the two-sided view's rules, the stepper and the question box."
+  }
+}

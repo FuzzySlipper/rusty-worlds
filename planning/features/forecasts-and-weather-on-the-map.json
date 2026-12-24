@@ -1,0 +1,35 @@
+{
+  "id": "forecasts-and-weather-on-the-map",
+  "title": "Seeing weather coming",
+  "area": "weather",
+  "summary": "Storms that can be seen on the horizon and on the map, with a warning of what a planned journey will meet.",
+  "about": "The player can look at the sky or the map, see a storm on its way, and decide to go round it, wait it out or press on.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "The travel map shows the weather now in each climate it crosses: haze, and rain or snow falling on the model land.",
+      "gaps": "Nothing tells what is coming. Weather is drawn at midnight for a whole climate, so it does not approach and cannot be avoided.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallOverlandFall.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallOverlandTuning.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Fronts stand on the map as clear domes with a dotted line showing where they are heading. A planned route names the fronts it will meet and when. A front that reaches the party stops the journey once, to shelter or press on. In first person real fronts can be seen from 150 kilometres away.",
+      "gaps": "The hours and rations shown for a planned route leave out how much the weather will slow it.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Weather/RouteForecast.cs",
+        "src/CraftSurvive.Game/Modules/Weather/FrontArrivals.cs",
+        "src/CraftSurvive.Game/Modules/World/MapWeather.cs",
+        "src/CraftSurvive.Game/Modules/Horizon/HorizonWeather.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "A forecast is only possible because Wandering's weather moves and can be worked out ahead. Dagger's is drawn fresh each midnight, so there is nothing to foresee. Sharing this would mean changing how Dagger's weather works."
+  }
+}

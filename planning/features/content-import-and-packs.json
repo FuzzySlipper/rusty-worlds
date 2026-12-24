@@ -1,0 +1,36 @@
+{
+  "id": "content-import-and-packs",
+  "title": "Content import and packs",
+  "area": "tools",
+  "summary": "Turning source files into what the game loads, and choosing which sets of content make up a game.",
+  "about": "How art, places, text and rules get into the game. It also covers whether content can be swapped without changing code, which is what mods would need.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The player owns the original game and points Dagger at its folder. A tool converts it once into a few large files, checks every source first, and the title screen can run it. If the files are missing, damaged or out of date, the game says which. A game is a short list naming its content sets and its tuning, and the title offers each list it finds. Rules are built in and can't be swapped, so mods could change content only.",
+      "code": [
+        "src/Daggerfall.Import.Tool/Commands/ImportCommand.cs",
+        "src/WorldRpg.Kit/GameComposition.cs",
+        "src/WorldRpg.Kit/InstalledContentImporter.cs",
+        "content/worldrpg/bundles/daggerfall.classic.bundle.json"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "All content is the project's own and is kept with the code, as pictures, models and data files loaded directly. There is nothing to convert. Each made file has a record of where it came from.",
+      "gaps": "Content can't be swapped or added without changing the game, and nothing plans for mods.",
+      "code": [
+        "content/game/towns",
+        "authoring/tools/assets-sync.sh",
+        "content/places.sources.json"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "If Patch wants mods for more than one game, Dagger's lists of content sets are the place to begin. That would be a decision about what the games are, so it shouldn't arrive through the back door of a shared layer.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Reading Daggerfall's files is the most Dagger-only thing there is. Its content sets are more general, but Wandering has one set and no wish for another, and Worlds takes its settings as plain values from the game, wherever they came from."
+  }
+}

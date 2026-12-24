@@ -1,0 +1,30 @@
+{
+  "id": "crime-guards-and-court",
+  "title": "Guards, crime and the law",
+  "area": "society",
+  "summary": "Guards keep the peace, witnesses report you, and a court fines, jails or banishes you.",
+  "about": "Stealing, breaking in and killing are only interesting if they can go wrong. Someone has to see it, someone has to come, and there has to be more than one way out: run, fight, give up, or talk your way free.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A crime counts once it is seen. Guards, victims, their families and guild fellows always report you. Other witnesses may keep quiet if they like you or you talk well. The watch comes in 5 to 10 seconds, with one to three guards in a hamlet and three to six in a capital. Capital guards are better armed. You can give up, resist or run.\n\nIn court you plead guilty for half the penalty, or argue it, which may clear you or double the fine. The penalty is gold, prison days or, for a bad record, banishment from the region. All of this is kept region by region. Guards patrol by day and night, watch the gates and palaces, and grow in number and stop more people when a region cracks down.",
+      "gaps": "Officers at gates and palaces are meant to wear the ruler's colours. The game works out which, but does not draw them on the body.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallCrimes.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallLaw.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallCourtPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallWitnessDiscretion.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallGuardPosts.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There is no crime, no watch and no court, and no task or design page plans any. The settled tone has very little human villainy: people mostly want to get along, and bad things happen like weather."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "It is Daggerfall's law, with its own list of crimes, its courts and its penalties, and it doesn't fit Wandering's tone. The one general part, whether anyone could see or hear what you did, belongs with how creatures sense things."
+  }
+}

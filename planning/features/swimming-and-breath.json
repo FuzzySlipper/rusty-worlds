@@ -1,0 +1,35 @@
+{
+  "id": "swimming-and-breath",
+  "title": "Swimming, diving and breath",
+  "area": "control",
+  "summary": "Moving in deep water, going under, and running out of air.",
+  "about": "In deep water the player swims, floats, dives and climbs out at a bank. Under the surface their air runs down, and staying too long hurts or kills. A river can carry them off.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Swimming goes at 2 metres a second, with the jump key to rise and the crouch key to sink. Swimming tires, and a Swimming roll can spare the extra cost. Air lasts longer with Endurance: about 8 seconds at a middling score. When it is gone the player dies at once. Argonians and a spell do without air, and another spell walks on water.",
+      "gaps": "The controller has no buttons for rising and sinking. Water doesn't flow, so nothing carries a swimmer.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallSwimmingPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerMovement.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "The player floats and swims at 4 metres a second, and dives while crouch is held. Air lasts 20 seconds at normal difficulty and comes back four times as fast. After that, health drains until they surface or die. On the easy setting it never hurts. A river pulls: gently for the first second, then with full force, and a strong character swims against it better.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Player/SwimCurrent.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerWaterProbe.cs",
+        "src/CraftSurvive.Game/Modules/Survival/SurvivalRules.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerController.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Buoyancy and moving through water are the Engine's in both. Running out of air is sudden death in one and a slow drain in the other. The river's pull is the best single part, but Dagger has no flowing water to use it on.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "The Engine does the swimming, and each game's air rule is a few lines that say how harsh it wants to be. The current would be worth sharing on the day Dagger's rivers flow, and not before."
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "guilds-and-ranks",
+  "title": "Joining guilds and rising in rank",
+  "area": "society",
+  "summary": "Join a guild, prove yourself, rise in rank and earn its services.",
+  "about": "Guilds give a character a career. Each wants certain skills and a good name, sends you on jobs, and opens better services as you rise.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "You can join the fighters' and mages' guilds, a temple and a knightly order by asking. The thieves and the assassins invite you, once you have committed enough of the right crimes. Each looks at your standing and at the skills it cares about. Every 28 days it may review you, and you go up, go down or are thrown out. There are ten steps. Rank opens services such as training, a house, armour, magical transport or entry at any hour.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallGuildAdmission.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallGuildMembershipPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallConcreteGuildCatalog.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallGuildProviders.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There are no guilds. The design notes on names and peoples say the traveller could perhaps join the Reckoning House, the order that forecasts the weather. That is an idea and not a plan."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "The guilds, their skills, ranks and rewards are Daggerfall's own content and rules. If Wandering ever has one order to join, it will be something small and quite different."
+  }
+}

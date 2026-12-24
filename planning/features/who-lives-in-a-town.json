@@ -1,0 +1,44 @@
+{
+  "id": "who-lives-in-a-town",
+  "title": "Who lives in a town",
+  "area": "people",
+  "summary": "Each house has a family, each shop a keeper, and everyone a name, an age and a job.",
+  "about": "People should belong somewhere. If the smith has a wife and a house, you can find the smith at home, meet the wife, and upset her by hurting the smith. It must be the same family each time you come back, without the game having to store everyone in the world.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "The classic game's data says where people stand. The game adds the rest from the world's own number, so it is always the same: a name, a look, and a household. Local families live together, and great houses and royal families are known across the province. Townsfolk belong to the people of the land they live in. Named characters from the classic game have their own entries, and offices such as captain or governor have a holder. Children appear as well.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallSourcePopulation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallNpcRegistry.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallCivilians.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallOfficeHolders.cs"
+      ],
+      "tasks": [
+        11084
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Each house gets a household by its kind, two to five people in a town house and one to four in a cottage. Workplaces are filled from them. Names follow the settlement's mix of English, French and Spanish. Everyone gets an age, a trait or two and a tradition. Six named people stand out: three at the capital port, and three explorers who walk between settlements.",
+      "gaps": "There are no children: the setting for them exists but is at zero.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/People/TownPopulation.cs",
+        "src/CraftSurvive.Game/Modules/People/PeopleCatalog.cs",
+        "src/CraftSurvive.Game/Modules/People/WorldNotables.cs",
+        "content/game/people/settlements.json"
+      ],
+      "tasks": [
+        11637,
+        11642
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger starts from people the classic data placed and gives them families. Wandering starts from houses and fills them.",
+  "worlds": {
+    "plan": "stays",
+    "reason": "Both work people out from the world's own number instead of storing them, which is the clever part. But what they work out is all content: Daggerfall's people, families and offices on one side, a frontier's trades and naming on the other. The part worth sharing is remembering what changed about them, which is its own feature."
+  }
+}

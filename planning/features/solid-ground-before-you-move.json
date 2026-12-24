@@ -1,0 +1,35 @@
+{
+  "id": "solid-ground-before-you-move",
+  "title": "Waiting for solid ground before you move",
+  "area": "terrain",
+  "summary": "After loading or travelling, play starts only when the ground under you is really there.",
+  "about": "When you load a save or arrive somewhere, the ground may still be on its way. Without care you fall through the world. The game holds you, and everyone near you, until it has ground to stand on.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Arrival waits until the ground is solid for 64 metres round the player and round everyone else outdoors. After that, solid ground is kept within about 410 metres of the player and of every wanderer in the wild, and laid eight pieces an update. If it ever falls behind, play is held until it catches up.",
+      "gaps": "People in towns stand on their own flat sheet, not on this ground.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorGroundCollider.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorWorld.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "Arrival waits for the ground the player needs, reaching out to 512 metres. Dungeons load fully behind a loading screen before the player is moved in.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainWorld.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainResidencyStreamer.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainConstants.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger holds play in the middle of a walk as well as on arrival, and counts everyone outdoors. Wandering's wait is mostly about arriving. A shared version should list the bodies that need ground and leave the distances to the game.",
+  "worlds": {
+    "plan": "candidate",
+    "reason": "Both games met this problem and each wrote its own waiting rules. The rule is the same: know who must have ground, ask whether it is there, hold play if it is not, and say so if it takes too long. That is behaviour, not drawing, and it needs only a yes or no from the Engine for each place. A shared version would also cover other people and animals, which are the easy ones to forget.",
+    "startFrom": "dagger"
+  }
+}
