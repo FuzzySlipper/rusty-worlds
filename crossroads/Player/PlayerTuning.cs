@@ -7,6 +7,7 @@ internal sealed record PlayerTuning
     internal float Radius { get; init; } = .3f;
     /// <summary>How far below the top of the capsule the eye sits.</summary>
     internal float EyeBelowTop { get; init; } = .15f;
+    internal float EyeHeight => Height - EyeBelowTop;
     internal float Speed { get; init; } = 4.5f;
     internal float JumpSpeed { get; init; } = 6.5f;
     internal float Gravity { get; init; } = 20;

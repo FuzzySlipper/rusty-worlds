@@ -19,8 +19,7 @@ public sealed class MoorTests
         Assert.Equal(6, Deer(play).Length);
         Dictionary<ActorId, (Vector3 Stood, float Far)> were = Deer(play).ToDictionary(deer => deer, deer => (play.Village.Roster.StandingOf(deer).Feet, Far(play, deer)));
 
-        play.Village.Controls.Hold(Vector3.Zero, play.Village.Roster.StandingOf(target).Middle - play.Village.Roster.StandingOf(player).Middle);
-        play.Village.Controls.Press("shoot");
+        play.ShootAt(target);
         play.Until(() => play.Missing(target) > 0, 120, "an arrow that hits");
         play.Step(60);
         Assert.All(were, deer => Assert.True(Vector3.Distance(deer.Value.Stood, play.Village.Roster.StandingOf(deer.Key).Feet) > 2 && Far(play, deer.Key) > deer.Value.Far,

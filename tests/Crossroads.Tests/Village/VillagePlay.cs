@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
+using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Village;
 using Rusty.Engine;
@@ -43,6 +44,15 @@ internal sealed class VillagePlay : IDisposable
             using VillagePlay one = new(engine, homely);
             play(one);
         });
+    }
+
+    /// <summary>Has the player shoot with the mark at his eyes on someone's body, this share of the way up it.</summary>
+    internal void ShootAt(ActorId target, float high = .5f)
+    {
+        Standing met = Village.Roster.StandingOf(target);
+        Vector3 eyes = Village.Roster.StandingOf(Village.Player).Feet + Vector3.UnitY * new PlayerTuning().EyeHeight;
+        Village.Controls.Hold(Vector3.Zero, met.Feet + Vector3.UnitY * met.Body.Height * high - eyes);
+        Village.Controls.Press("shoot");
     }
 
     internal void Step(int steps = 1, Action? each = null)

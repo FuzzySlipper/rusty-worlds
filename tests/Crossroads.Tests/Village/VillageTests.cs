@@ -36,6 +36,19 @@ public sealed class VillageTests
     });
 
     [Fact]
+    public void An_arrow_goes_where_the_mark_is_over_the_counter_of_the_stall() => VillagePlay.Run(homely: true, play =>
+    {
+        play.Step(5);
+        ActorId keeper = play.Village.Of("keeper");
+        // The counter hides her to the waist: a mark there is on the counter, and one at her chest is on her.
+        play.ShootAt(keeper, high: .4f);
+        play.Step(120);
+        Assert.Equal(0, play.Missing(keeper));
+        play.ShootAt(keeper, high: .8f);
+        play.Until(() => play.Missing(keeper) > 0, 120, "an arrow that hits");
+    });
+
+    [Fact]
     public void The_guard_is_driven_with_his_own_bow_and_handed_back_with_a_shot_in_the_air() => VillagePlay.Run(homely: true, play =>
     {
         Crossroads.Village.Village village = play.Village;

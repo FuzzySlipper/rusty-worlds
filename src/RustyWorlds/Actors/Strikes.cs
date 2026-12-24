@@ -6,11 +6,17 @@ namespace RustyWorlds.Actors;
 
 /// <summary>One way to attack, with the game's numbers, in metres, seconds and radians.</summary>
 /// <param name="Name">The game's name for it, such as the weapon and the stroke.</param>
-/// <param name="Reach">How far from the middle of the striker's body it reaches to another's, or how far a shot flies.</param>
+/// <param name="Reach">How far from where it starts it reaches to another's body, or how far a shot flies.</param>
 /// <param name="WindUp">How long after it begins the blow falls or the shot leaves.</param>
 /// <param name="Recovery">How long after that until they can do anything else.</param>
 public sealed record Attack(string Name, float Reach, float WindUp, float Recovery)
 {
+    /// <summary>
+    /// How high up the striker's body it starts, as a share of their height. Someone who aims by a mark at their eyes needs a
+    /// shot to start there, or it hits the low wall they are looking over.
+    /// </summary>
+    public float Starts { get; init; } = .5f;
+
     /// <summary>For how long after the wind-up a swing goes on meeting those it reaches; nothing, it falls at once.</summary>
     public float Lasts { get; init; }
 
@@ -108,7 +114,7 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, IStrikeRule
             return true;
         }
         Standing own = StandingOf(who);
-        if (aim is null && at is ActorId target && roster.PresenceOf(target) != Presence.Away) aim = StandingOf(target).Middle - own.Middle;
+        if (aim is null && at is ActorId target && roster.PresenceOf(target) != Presence.Away) aim = StandingOf(target).Middle - StartOf(attack!, own);
         doing.Begin(attack!, at, aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : Walking.Facing.Forward(own.Yaw), step);
         rules.Began(who, actor, attack!);
         Tell(who, new News(NewsKind.Began, at));
@@ -160,7 +166,7 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, IStrikeRule
     {
         Attack attack = doing.Attack!;
         Standing own = StandingOf(who);
-        Vector3 from = own.Middle;
+        Vector3 from = StartOf(attack, own);
         roster.Near(own.Place, from, attack.Reach, near);
         // The one it was meant for first, and then the nearest, for as many as it can strike.
         while (doing.Struck.Count < attack.Most)
@@ -208,7 +214,7 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, IStrikeRule
     private void Loose(ActorId who, Doing doing)
     {
         Standing own = StandingOf(who);
-        shots.Add(new Shot(who, doing.Attack!, own.Place, roster.InPlace(own.Place, own.Middle), doing.Aim, 0));
+        shots.Add(new Shot(who, doing.Attack!, own.Place, roster.InPlace(own.Place, StartOf(doing.Attack!, own)), doing.Aim, 0));
     }
 
     /// <summary>One shot's step: where it is after it, or null when it has met something or flown its reach.</summary>
@@ -263,6 +269,7 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, IStrikeRule
     }
 
     private Standing StandingOf(ActorId who) => roster.StandingOf(who);
+    private static Vector3 StartOf(Attack attack, in Standing own) => own.Feet + Vector3.UnitY * (own.Body.Height * attack.Starts);
 
     /// <summary>How far along a line it enters a box, from 0 to 1, or null when it goes by.</summary>
     private static float? Meets(Vector3 from, Vector3 to, Vector3 min, Vector3 max)

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Player;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
@@ -531,8 +532,10 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 
     // Swings and shots.
 
+    // The mark is at the player's eyes, so an arrow starts there.
+    private static readonly PlayerTuning Eyes = new();
     private static readonly Attack Sword = new("sword", 1.6f, .25f, .35f) { HalfArc = .8f }, Hammer = new("hammer", 1.4f, .35f, .45f), Fists = new("fists", 1.2f, .2f, .3f),
-        Teeth = new("teeth", 1.2f, .25f, .75f), Bow = new("bow", 40, .4f, .6f) { Speed = 26 };
+        Teeth = new("teeth", 1.2f, .25f, .75f), Bow = new("bow", 40, .4f, .6f) { Speed = 26, Starts = Eyes.EyeHeight / Eyes.Height };
 
     public Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal)
     {

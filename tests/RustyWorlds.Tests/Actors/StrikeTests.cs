@@ -67,6 +67,24 @@ public sealed class StrikeTests
         Assert.Equal([NewsKind.Began, NewsKind.Missed], mind.News.Select(news => news.Kind));
     }
 
+    [Theory]
+    [InlineData("cut", false)]
+    [InlineData("cut", true)]
+    [InlineData("shoot", false)]
+    [InlineData("shoot", true)]
+    public void What_starts_at_the_eyes_goes_over_a_low_wall_and_what_starts_lower_does_not(string deed, bool meant)
+    {
+        Hamlet game = Field();
+        game.Walls.Add((new(-9, 0, -.8f), new(9, 1, -.6f)));
+        ActorId guard = Put(game, "guard", 0), beyond = Put(game, "captain", 1.4f);
+        Vector3? level = meant ? null : -Vector3.UnitZ;
+        Strike(game, guard, deed, level, meant ? beyond : null);
+        Assert.Equal(20, game.LifeOf(beyond));
+        game.Attacks[deed] = game.Attacks[deed] with { Starts = .9f };
+        Strike(game, guard, deed, level, meant ? beyond : null);
+        Assert.Equal(17, game.LifeOf(beyond));
+    }
+
     [Fact]
     public void A_swing_goes_where_it_is_aimed_and_strikes_no_more_than_it_can()
     {
