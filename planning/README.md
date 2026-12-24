@@ -55,7 +55,8 @@ For each game:
 - **stays:** belongs to the game.
 - **engine:** belongs in Rusty Engine.
 
-Only Patch turns a candidate into a plan.
+Only Patch turns a candidate into a plan. [order.md](order.md) proposes what to move first and
+what happens when the games disagree.
 
 ## Progress is not kept here
 

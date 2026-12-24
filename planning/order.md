@@ -1,0 +1,71 @@
+# The order to move things in
+
+A proposal from the Worlds lead, 2026-12-24. Patch hasn't agreed to it yet, and
+nothing in it is a go-ahead to build.
+
+## When the two games disagree
+
+1. **One version becomes the base, and the other game takes it.** That includes
+   how it behaves, not just the code. The better parts of the other version go
+   into the base first.
+2. **Numbers, content and looks always stay with each game.** How fast, how much,
+   which sounds, what it is called.
+3. **A difference in behaviour survives only if Patch would miss it in play.**
+   Then Worlds offers both as a choice. Without that, it goes.
+4. **The old copy is deleted in the same piece of work.** Until both games have
+   switched, there are three versions instead of two.
+
+The base is the version that works in play today, has tests, and has the least of
+its own game tied into it. For the 53 features marked to move, that is Dagger's
+for 24, Wandering's for 12, the best of both for 15, and a new one for 2.
+
+Taking the other game's behaviour can end old saves, because neither game
+converts them.
+
+### Four clashes that need Patch
+
+All four are still undecided on the Features page. For the 53 already marked to
+move, the rule above gives an answer.
+
+| Clash | Dagger | Wandering | Suggested base |
+| --- | --- | --- | --- |
+| How a blow lands | The blade has to cross a body | A cone picks a target, then a roll | Dagger's |
+| How weather is chosen | Drawn at midnight for a whole climate | Moving fronts you can see coming | Wandering's |
+| Noticing the player | A skill roll when out of sight | Distance and kind of creature | Undecided: it settles what sneaking is |
+| Climbing | Dice, on any wall | Shows what will hold, spends stamina | Wandering's |
+
+## The foundations
+
+Each effort is one foundation and what stands on it. Names in *italics* are still
+undecided on the Features page.
+
+| Effort | The foundation | What stands on it |
+| --- | --- | --- |
+| **Actions** | Named actions instead of keys | Controller sticks, changing keys, the use key, *doors and locks*, *hotbar* |
+| **Screens** | Moving round a screen by keys and controller, and the small controls | Dragging items, arranging the pack, command ring, compass, interface size, *the two-sided view* |
+| **Time and effects** | Hours passing at once, and effects that wear off | Skills that improve with use, *resting*, *hunger*, *cold*, *stamina* |
+| **Fighting** | The timing of an attack: warning, strike, recovery | Attack moves, blocking, the weapon in your hands, feeling blows land, bows and guns, *how blows connect*, *knockback* |
+| **Creatures' minds** | What a creature notices and what it chooses | Choosing an attack, hunting in packs, sleeping when far, *noticing*, *sides and allies*, *herds* |
+| **People** | Remembering what changed about a person | Daily routines, *feelings about you*, *companions* |
+| **Being in a place** | Arriving safely, and causes that have effects | Solid ground, loading, freeing a stuck player, levers and moving walls, loose things, dungeon map |
+| **Surroundings** | One plain statement of conditions here: hour, weather, wind, warmth, kind of land | Snow, waves, thunder, background sounds, music, footsteps, birds, *how weather is chosen* |
+| **Journeys and land** | One journey across the map, with stops | Trouble on the road, roads, towns from far away, gullies, *camping*, *other travellers* |
+
+Developer overlays and named starting places aren't an effort. Each effort brings
+its own.
+
+## The order
+
+1. **Prove the whole path once.** Containers and walking are built, but neither
+   game uses them. Line the games and Worlds up on one Engine version, then
+   switch both games to the containers, then to walking, and delete the old
+   copies. This shows what a switch really costs before nine more are planned.
+2. **Actions, Screens, and Time and effects.** The most other work stands on
+   these, and they touch different files, so they can run side by side.
+3. **Fighting, Creatures' minds, and People.** Fighting first: Wandering's is
+   half broken now, so it has the least to lose by changing.
+4. **Being in a place, Surroundings, and Journeys and land.** These need little
+   from the others, so any of them can come sooner if Patch wants it.
+
+A game should take one switch at a time. The building in Worlds can run in
+parallel; the switching can't, because it all lands in the same two games.
