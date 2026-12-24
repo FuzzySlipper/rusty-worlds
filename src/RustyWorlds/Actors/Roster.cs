@@ -295,7 +295,7 @@ public sealed class Roster
     /// </summary>
     public void Step(double now)
     {
-        Pass(now);
+        Lived(now);
         (due, seenTo) = (seenTo, due);
         foreach (Stay stay in seenTo) stay.Due = false;
         foreach (Stay stay in seenTo)
@@ -315,14 +315,42 @@ public sealed class Roster
     }
 
     /// <summary>
-    /// Time jumps, as when the player sleeps or travels. Everyone here is told, awake or asleep: each is caught up, and then
-    /// their mind may say where they would be by now.
+    /// Say so when play has come this far in the middle of a step and something is about to happen, so that it is written down
+    /// with its own time. Everyone awake has lived through it, as with <see cref="Step"/>, so the game gives them the time
+    /// first. Nobody comes or goes.
     /// </summary>
-    public void Jump(double now)
+    public void Lived(double now)
+    {
+        if (!(now >= Now)) throw new ArgumentOutOfRangeException(nameof(now), $"Time doesn't run back from {Now} to {now}.");
+        Now = now;
+    }
+
+    /// <summary>
+    /// Time passes at once, as when the player sleeps or travels, up to here. Everyone here is told, awake or asleep, and
+    /// caught up. It may be said any number of times on the way. Nobody has moved yet: say <see cref="Place"/> before anyone
+    /// is seen again.
+    /// </summary>
+    public void Pass(double now)
     {
         foreach (ActorId who in awake) here[who].Line.WorkedOut = Now;
+        Lived(now);
+        foreach (Stay stay in here.Values) WorkOut(stay);
+    }
+
+    /// <summary>
+    /// The time that passed at once is over, or something has stopped it. The mind of everyone here may say where they would be
+    /// by now, by all the time that has passed since they were last seen about.
+    /// </summary>
+    public void Place()
+    {
+        foreach (Stay stay in here.Values) SetWhereBy(stay);
+    }
+
+    /// <summary>Time jumps: <see cref="Pass"/> and <see cref="Place"/> in one.</summary>
+    public void Jump(double now)
+    {
         Pass(now);
-        foreach (Stay stay in here.Values) CatchUp(stay);
+        Place();
     }
 
     /// <summary>
@@ -371,12 +399,6 @@ public sealed class Roster
     internal void KeepEveryone()
     {
         foreach (Stay stay in here.Values) Keep(stay);
-    }
-
-    private void Pass(double now)
-    {
-        if (!(now >= Now)) throw new ArgumentOutOfRangeException(nameof(now), $"Time doesn't run back from {Now} to {now}.");
-        Now = now;
     }
 
     private void Ask(Line line, Spot at, bool usual = false)
@@ -519,7 +541,8 @@ public sealed class Roster
                 See(stay);
                 return;
             }
-            CatchUp(stay);
+            WorkOut(stay);
+            SetWhereBy(stay);
             if (stay.Line.Fate is Fate.Dead or Fate.Removed) return;
             // Their day has taken them where nobody can stand yet: they go on asleep, and wake there.
             if (stay.Said && stay.Line.Where?.Spot is Spot to && rules.GroundAt(to) != Ground.Ready) return;
@@ -587,10 +610,12 @@ public sealed class Roster
         return true;
     }
 
-    private void CatchUp(Stay stay)
+    private void SetWhereBy(Stay stay)
     {
+        if (stay.StoodSince is not double since) return;
+        stay.StoodSince = null;
         Spot spot = SpotOf(stay);
-        if (WhereBy(stay, spot, WorkOut(stay)) is not Spot by) return;
+        if (WhereBy(stay, spot, Now - since) is not Spot by) return;
         if (by.Place != stay.Place || rules.GroundAt(by) != Ground.Ready) Send(stay.Line.Id, Whereabouts.At(by));
         else if (rules.Room(stay.Line.Id, by, SizeOf(stay)) is Spot stand) Stand(stay, stand);
         else rules.NoRoom(stay.Line.Id);
@@ -605,7 +630,7 @@ public sealed class Roster
         double from = since;
         double? until = line.HereUntil;
         (line.WorkedOut, line.HereUntil) = (Now, null);
-        if (stay.Presence != Presence.Away) until = Now;
+        if (stay.Presence != Presence.Away) (until, stay.StoodSince) = (Now, stay.StoodSince ?? since);
         if (until > from)
         {
             rules.CatchUp(line.Id, stay.Actor, new Lapse(until.Value - from, until.Value, Here: true));
@@ -743,6 +768,9 @@ public sealed class Roster
 
         /// <summary>Where they are written among those who stand about, once they are here.</summary>
         internal int Mark { get; set; } = -1;
+
+        /// <summary>Since when they have been caught up but stand where they stood, until they are set where their day has taken them.</summary>
+        internal double? StoodSince { get; set; }
 
         /// <summary>Whether the next step is to look at them, and whether they have left since they were asked for something.</summary>
         internal bool Due { get; set; }
