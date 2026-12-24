@@ -24,9 +24,10 @@
       "titleField": "title",
       "listColumns": ["area", "worlds.plan"],
       "writable": true,
-      "saveWarning": "Run node planning/check.mjs before committing.",
+      "validate": {"plugin": "features", "endpoint": "/check"},
       "fields": [
         {"path": "id", "readOnly": true},
+        {"path": "area", "widget": "select", "options": ["control", "hands", "interaction", "survival", "combat", "combat-ai", "creatures", "character", "magic", "items", "economy", "worldgen", "terrain", "plants", "water", "underground", "building", "sky", "weather", "light", "sound", "towns", "people", "society", "quests", "travel", "screens", "saves", "tools"]},
         {"path": "summary", "widget": "multiline"},
         {"path": "about", "widget": "multiline"},
         {"path": "compare", "label": "How they differ", "widget": "multiline"},

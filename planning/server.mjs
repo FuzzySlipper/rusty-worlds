@@ -5,6 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { problemsIn } from './check.mjs';
 
 const run = promisify(execFile);
 const here = import.meta.dirname;
@@ -50,6 +51,14 @@ async function readTasks(text) {
   return found;
 }
 
+async function check(request) {
+  let text = '';
+  for await (const part of request) text += part;
+  const { record, recordId } = JSON.parse(text);
+  const errors = problemsIn(record, recordId || record.id).map((message) => ({ message }));
+  return { ok: !errors.length, errors };
+}
+
 createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost');
   const send = (status, body) => {
@@ -57,7 +66,8 @@ createServer(async (request, response) => {
     response.end(JSON.stringify(body));
   };
   try {
-    if (request.method !== 'GET') send(405, { error: 'This helper only reads.' });
+    if (request.method === 'POST' && url.pathname === '/check') send(200, await check(request));
+    else if (request.method !== 'GET') send(405, { error: 'This helper changes nothing.' });
     else if (url.pathname === '/health') send(200, { ok: true });
     else if (url.pathname === '/features') send(200, await features());
     else if (url.pathname === '/tasks') send(200, await readTasks(url.searchParams.get('ids')));

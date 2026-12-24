@@ -14,31 +14,24 @@ const FIELDS = {
   worlds: ['plan', 'reason', 'startFrom', 'needs', 'tasks', 'release', 'notes'],
 };
 
-const files = readdirSync(join(here, 'features')).filter((name) => name.endsWith('.json'));
-const ids = new Set(files.map((name) => basename(name, '.json')));
-const wanted = new Set(process.argv.slice(2));
-const problems = [], titles = new Map();
-let checked = 0;
+const featureNames = () => readdirSync(join(here, 'features')).filter((name) => name.endsWith('.json')).map((name) => basename(name, '.json'));
 
-for (const name of files) {
-  const id = basename(name, '.json');
-  if (wanted.size && !wanted.has(id)) continue;
-  checked++;
-  const say = (text) => problems.push(`${id}: ${text}`);
+/** What is wrong with one record, in plain words. `known` holds every feature's id. */
+export function problemsIn(feature, id, known = new Set(featureNames())) {
+  const problems = [];
+  const say = (problem) => problems.push(problem);
   const text = (value, field, most) => {
     if (typeof value !== 'string' || !value.trim()) say(`${field} is empty`);
     else if (most && value.length > most) say(`${field} is ${value.length} characters, over ${most}`);
   };
-  const only = (value, known, field) => {
-    for (const key of Object.keys(value ?? {})) if (!known.includes(key)) say(`${field} has an unknown field '${key}'`);
+  const only = (value, names, field) => {
+    for (const key of Object.keys(value ?? {})) if (!names.includes(key)) say(`${field} has an unknown field '${key}'`);
   };
-  const oneOf = (value, known, field) => { if (!known.includes(value)) say(`${field} is '${value}', not one of ${known.join(', ')}`); };
+  const oneOf = (value, names, field) => { if (!names.includes(value)) say(`${field} is '${value}', not one of ${names.join(', ')}`); };
   const numbers = (value, field) => {
     if (value !== undefined && !(Array.isArray(value) && value.every(Number.isInteger))) say(`${field} must be a list of task numbers`);
   };
 
-  let feature;
-  try { feature = JSON.parse(readFileSync(join(here, 'features', name), 'utf8')); } catch (error) { say(`is not JSON: ${error.message}`); continue; }
   only(feature, FIELDS.feature, 'the feature');
   if (feature.id !== id) say(`id is '${feature.id}'`);
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) say('the file name must be lower-case words joined by hyphens');
@@ -46,9 +39,6 @@ for (const name of files) {
   text(feature.summary, 'summary', 170);
   text(feature.about, 'about');
   if (!areas.has(feature.area)) say(`area '${feature.area}' is not in areas.json`);
-  const title = String(feature.title).toLowerCase();
-  if (titles.has(title)) say(`has the same title as ${titles.get(title)}`);
-  titles.set(title, id);
 
   only(feature.games, GAMES, 'games');
   for (const game of GAMES) {
@@ -72,9 +62,22 @@ for (const name of files) {
   if (worlds.startFrom !== undefined) oneOf(worlds.startFrom, STARTS, 'worlds.startFrom');
   numbers(worlds.tasks, 'worlds.tasks');
   if (worlds.plan === 'planned' && !worlds.tasks?.length) say("worlds.plan is 'planned' but names no task");
-  for (const need of worlds.needs ?? []) if (!ids.has(need)) say(`worlds.needs names '${need}', which is not a feature`);
+  for (const need of worlds.needs ?? []) if (!known.has(need)) say(`worlds.needs names '${need}', which is not a feature`);
+  return problems;
 }
 
-for (const problem of problems) console.error(problem);
-console.log(`${checked} features checked, ${problems.length} problems.`);
-process.exit(problems.length ? 1 : 0);
+if (process.argv[1] === import.meta.filename) {
+  const known = new Set(featureNames()), wanted = process.argv.slice(2), titles = new Map(), problems = [];
+  const chosen = [...known].filter((id) => !wanted.length || wanted.includes(id));
+  for (const id of chosen) {
+    let feature;
+    try { feature = JSON.parse(readFileSync(join(here, 'features', `${id}.json`), 'utf8')); } catch (error) { problems.push(`${id}: is not JSON: ${error.message}`); continue; }
+    problems.push(...problemsIn(feature, id, known).map((problem) => `${id}: ${problem}`));
+    const title = String(feature.title).toLowerCase();
+    if (titles.has(title)) problems.push(`${id}: has the same title as ${titles.get(title)}`);
+    titles.set(title, id);
+  }
+  for (const problem of problems) console.error(problem);
+  console.log(`${chosen.length} features checked, ${problems.length} problems.`);
+  process.exit(problems.length ? 1 : 0);
+}
