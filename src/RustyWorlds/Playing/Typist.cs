@@ -145,6 +145,10 @@ public sealed class Typist
         new("expect [not] <what is so>", "Says whether something is so, for a script that checks itself: 'expect NAME' that you see it, 'expect NAME dead' what shows of it, 'expect health over 0.5' something about yourself, 'expect told WORDS' something you were told in this scene, 'expect came WORDS' what the last answer said, and 'expect not NAME' the opposite."),
     ];
 
+    // The first words of them, which no action may have.
+    private static readonly HashSet<string> asides = new(Asides.Select(aside => aside.Form.Split(' ')[0]), StringComparer.Ordinal);
+    internal static bool IsAside(string name) => asides.Contains(name);
+
     /// <summary>Does what a line asks, with as many steps as that takes.</summary>
     /// <param name="line">What was typed.</param>
     /// <param name="step">One step of the game. False when it didn't go on. While the game loads, this is what waits for it.</param>

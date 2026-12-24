@@ -121,14 +121,10 @@ public sealed class UseKeyTests
             if (how == "another") game.Add("chest", new(0, 0, -1), new Lid(), new Tells(Tells.One("kick")));
             Refusal? refusal = game.Key.Update(held, Seconds);
             Assert.Empty(game.Told);
-            if (held && how != "changed")
-            {
-                // The list closed with the thing it was about, and the key goes down on whatever is there now.
-                Assert.Null(game.Key.Showing);
-                continue;
-            }
             Assert.Equal(RefusalKind.Changed, refusal!.Kind);
-            if (held) Assert.Equal(["Shut", "kick"], game.Key.Shown.Select(use => use.Words));
+            // The list closed with the thing it was about.
+            if (held && how != "changed") Assert.Null(game.Key.Showing);
+            else if (held) Assert.Equal(["Shut", "kick"], game.Key.Shown.Select(use => use.Words));
         }
     }
 
@@ -249,7 +245,104 @@ public sealed class UseKeyTests
         Assert.Equal(["use", "deal", "jump", "climb"], game.Actions.All.Select(action => action.Name));
         Assert.Equal(3, game.Warned.Count);
         game.At(Chest);
-        Assert.Equal(["jump", "help", "climb over", "climb"], game.Pointing.Offered.Select(use => use.Words));
+        Assert.Equal(["climb"], game.Pointing.Offered.Select(use => use.Words));
+    }
+
+    /// <summary>Neither the key, the list nor a typed word may do another action that only has the same name.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_use_named_like_another_action_never_does_that_instead(bool seen)
+    {
+        int jumped = 0;
+        game.Actions.Add(new("jump", "", _ => jumped++));
+        game.Add("fence", new(0, 0, -1), new Tells(Tells.One("jump"), Tells.One("use"), Tells.One("climb")));
+        game.Add("post", new(0, 0, 1), new Tells(Tells.One("jump")));
+        if (seen) game.Sight.Look(game.Gaze, 0);
+        game.At(Chest);
+        Assert.Null(Down());
+        Up();
+        Assert.Equal(["player climb fence: Done"], game.Told);
+        Assert.Null(game.Ask(new("deal", "fence")));
+        Assert.Equal(["climb fence"], game.Typed.Offered!.Select(one => one.Line));
+        Down();
+        Up();
+        Assert.Null(game.Ask(new("use", "fence")));
+        Assert.All(game.Told, told => Assert.Equal("player climb fence: Done", told));
+        Assert.Equal(3, game.Told.Count);
+
+        game.At(new(0, .5f, 1));
+        Assert.Equal("There is nothing you can do with it.", Down()!.Why);
+        Up();
+        Assert.Equal((0, 3), (jumped, game.Told.Count));
+        // Others don't ask by name, and can still do it.
+        Assert.Null(game.Uses.Begin(game.Put("keeper", new(0, 0, 2)), "post", "jump"));
+        Assert.Equal("keeper jump post: Done", game.Told[^1]);
+    }
+
+    /// <summary>The owner comes in while the key is down, so that the same use in the same words is a theft now.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_somebody_has_come_to_mind_is_never_done_unasked(bool held)
+    {
+        bool minded = false;
+        game.Arranged = (_, uses) => uses[0] = uses[0] with { Minded = minded };
+        game.Add("loaf", new(0, 0, -1), new Tells(Tells.One("take"), Tells.One("smell")));
+        game.At(Chest);
+        Down(held ? 30 : 3);
+        if (held) Up();
+        minded = true;
+        Refusal? refusal = held ? Down() : Up();
+        Assert.Equal((RefusalKind.Changed, "It isn't as it was. Somebody would mind that now."), (refusal!.Kind, refusal.Why));
+        Assert.Empty(game.Told);
+        Up();
+        // They see it now, and may still choose it.
+        game.At(Chest);
+        if (!held) { Down(3); Up(); }
+        Assert.Equal(("loaf", true), (game.Key.Showing, game.Key.Shown[0].Minded));
+        Assert.Null(Down());
+        Assert.Equal(["player take loaf: Done"], game.Told);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_somebody_comes_to_mind_halfway_is_left_undone_unless_they_knew(bool knew)
+    {
+        bool minded = knew;
+        game.Arranged = (_, uses) => uses[0] = uses[0] with { Minded = minded };
+        game.Add("loaf", new(0, 0, -1), new Tells(Tells.One("take") with { Takes = 1 }));
+        Assert.Null(game.Uses.Begin(game.Player, "loaf", "take"));
+        game.Step(10);
+        minded = true;
+        game.Step(20);
+        Assert.Equal(["player take loaf: Began", knew ? "player take loaf: Done" : "player take loaf: BrokeOff, It isn't as it was. Somebody would mind that now."], game.Told);
+    }
+
+    /// <summary>They look at the lever while the bag's list is open, and somebody takes the bag, or it is too far now, just as the key goes down.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_press_for_a_list_that_has_just_closed_does_nothing_else(bool far)
+    {
+        game.Add("bag", new(0, 0, -1), new Tells(Tells.One("take")));
+        game.Add("lever", new(1.2f, 0, 0), new Tells(Tells.One("pull")));
+        game.At(Chest);
+        Assert.Null(game.Key.Show("bag"));
+        Assert.Equal("lever", game.At(new(1.2f, .5f, 0)));
+        Up();
+        Assert.Equal("bag", game.Key.Showing);
+        if (far) game.Things.Move("bag", new(0, 0, -9));
+        else game.Things.Remove("bag");
+        Refusal? refusal = Down();
+        Assert.Equal((RefusalKind.Changed, far ? "You are too far away from it now." : "It isn't there any more."), (refusal!.Kind, refusal.Why));
+        // Held on it does nothing either, and only a new press is for the lever.
+        Assert.Null(Down(60));
+        Assert.Null(Up());
+        Assert.Empty(game.Told);
+        Assert.Null(Down());
+        Assert.Equal(["player pull lever: Done"], game.Told);
     }
 
     [Fact]

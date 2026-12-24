@@ -81,7 +81,8 @@ public interface IUseRules
 /// <param name="Made">Which making of it. One made again under the same name is another.</param>
 /// <param name="Verb">Which use.</param>
 /// <param name="Words">The words of it.</param>
-public readonly record struct Named(string Thing, EntityId Made, Verb Verb, string Words);
+/// <param name="Minded">Whether they were told that somebody would mind.</param>
+public readonly record struct Named(string Thing, EntityId Made, Verb Verb, string Words, bool Minded);
 
 /// <summary>A use that takes time and that somebody is at now.</summary>
 /// <param name="Who">Who is at it.</param>
@@ -126,6 +127,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     private readonly List<Underway> underway = [];
     private readonly List<Use> now = [];
     private readonly HashSet<object> broken = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ActorId, Func<Verb, bool>> askable = [];
 
     internal IUseRules Rules => rules;
     internal Barriers Barriers => barriers;
@@ -145,6 +147,9 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         into.Clear();
         foreach (IUsables those in about) those.Near(who, at, reach, into);
     }
+
+    /// <summary>Someone asks for their uses by name, and so can't be offered one whose name asks for something else.</summary>
+    internal void Offer(ActorId who, Func<Verb, bool> only) => askable[who] = only;
 
     /// <summary>Fills a list with what someone can do with a thing as both are now, the first use first. Where they stand isn't asked: <see cref="Reaches"/>.</summary>
     public void Of(ActorId who, in Usable thing, List<Use> into)
@@ -166,6 +171,8 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
                     break;
                 }
         if (into.Count > 0) rules.Arrange(asking, into);
+        if (askable.TryGetValue(who, out Func<Verb, bool>? can))
+            for (int i = into.Count - 1; i >= 0; i--) if (!can(into[i].Verb)) into.RemoveAt(i);
     }
 
     /// <summary>Asks one part. One that goes wrong is left out from then on, and the game goes on.</summary>
@@ -225,7 +232,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     /// <inheritdoc cref="WouldRefuse"/>
     public Refusal? Begin(ActorId who, string thing, string? verb = null) => Begin(who, thing, verb, null);
 
-    /// <summary>The same for what someone was told they would do, and nothing else: when the thing or its words have changed since, nothing happens.</summary>
+    /// <summary>The same for what someone was told they would do, and nothing else: when the thing or its words have changed since, or somebody would mind it now, nothing happens.</summary>
     public Refusal? Begin(ActorId who, in Named named) => Begin(who, named.Thing, named.Verb.Name, named);
 
     /// <summary>Whether what someone was told still stands. Null when it does.</summary>
@@ -233,8 +240,8 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     {
         if (!TryGet(named.Thing, out Usable thing) || thing.Actor.Entity != named.Made) return Gone;
         Of(who, thing, now);
-        foreach (Use use in now) if (use.Verb.Name == named.Verb.Name) return use.Words == named.Words ? null : ChangedTo(use.Words);
-        return ChangedTo(null);
+        foreach (Use use in now) if (use.Verb.Name == named.Verb.Name) return Differs(named, use);
+        return Differs(named, null);
     }
 
     private Refusal? Begin(ActorId who, string thing, string? verb, Named? named)
@@ -253,7 +260,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         }
         if (use.Takes <= 0) return Do(asking, use, where);
         if (!asking.By.TryGet(out Doing? doing)) asking.By.Add(doing = new Doing());
-        underway.Add(new Underway(who, new Named(thing, asking.Of.Actor.Entity, use.Verb, use.Words), 0, use.Takes) { Hurts = doing.Hurts, Use = use, Where = where });
+        underway.Add(new Underway(who, new Named(thing, asking.Of.Actor.Entity, use.Verb, use.Words, use.Minded), 0, use.Takes) { Hurts = doing.Hurts, Use = use, Where = where });
         Tell(asking, use, UsedHow.Began, null, where);
         return null;
     }
@@ -364,9 +371,9 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         Of(who, thing, now);
         int found = verb is null ? 0 : now.FindIndex(one => one.Verb.Name == verb);
         if (found < 0 || now.Count == 0)
-            return named is not null ? ChangedTo(null) : now.Count == 0 ? Nothing(who, thing) : new(RefusalKind.AgainstTheRules, "You can't do that with it as it is now.") { Meant = [.. now.Select(one => one.Verb.Name)] };
+            return named is Named lost ? Differs(lost, null) : now.Count == 0 ? Nothing(who, thing) : new(RefusalKind.AgainstTheRules, "You can't do that with it as it is now.") { Meant = [.. now.Select(one => one.Verb.Name)] };
         use = now[found];
-        if (named is Named told && told.Words != use.Words) return ChangedTo(use.Words);
+        if (named is Named told && Differs(told, use) is Refusal changed) return changed;
         return (use.WhyNot ?? rules.Unable(asking, use)) is string why ? new(RefusalKind.AgainstTheRules, why) : null;
     }
 
@@ -377,7 +384,12 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         new(RefusalKind.AgainstTheRules, (roster.TryGet(who, out Actor? by) ? rules.WhyNothing(new Asking(who, by, thing)) : null) ?? "There is nothing you can do with it.");
 
     private static Refusal Gone { get; } = new(RefusalKind.Changed, "It isn't there any more.");
-    private static Refusal ChangedTo(string? words) => new(RefusalKind.Changed, words is null ? "It isn't as it was, and that can't be done any more." : $"It isn't as it was. It would be \"{words}\" now.");
+
+    /// <summary>How a use differs now from what they were told, or null when they may go on. What somebody has come to mind they have to be asked about first.</summary>
+    private static Refusal? Differs(in Named told, Use? now) =>
+        now is not Use use ? new(RefusalKind.Changed, "It isn't as it was, and that can't be done any more.")
+        : use.Words != told.Words ? new(RefusalKind.Changed, $"It isn't as it was. It would be \"{use.Words}\" now.")
+        : use.Minded && !told.Minded ? new(RefusalKind.Changed, "It isn't as it was. Somebody would mind that now.") : null;
 
     /// <summary>At the near side of the thing, so that a knock isn't deadened by the door that is knocked at.</summary>
     private Vector3 HeardFrom(in Asking asking)

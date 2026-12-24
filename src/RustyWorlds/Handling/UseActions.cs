@@ -12,7 +12,8 @@ namespace RustyWorlds.Handling;
 /// </summary>
 public sealed class UseActions
 {
-    private readonly HashSet<string> known = new(StringComparer.Ordinal);
+    // Every verb they have come to know, and those of them that they can ask for by name.
+    private readonly HashSet<string> known = new(StringComparer.Ordinal), asked = new(StringComparer.Ordinal);
     private readonly List<string> names = ["use"];
     private readonly Actions actions;
     private readonly Sight sight;
@@ -41,6 +42,8 @@ public sealed class UseActions
                 : uses.Nothing(who, usable) with { Meant = asked.To is string to && sight.Knows(to, out Sighting one) ? actions.Instead(deal!, one.Thing) : [] },
         });
         actions.Also(Learn);
+        // The key asks by name too, so a use that has the name of another action would do that one.
+        uses.Offer(who, verb => asked.Contains(verb.Name) || !known.Contains(verb.Name) && actions.IsFree(verb.Name));
     }
 
     /// <summary>
@@ -90,11 +93,12 @@ public sealed class UseActions
                     if (!known.Add(verb.Name)) continue;
                     if (actions.NoName(verb.Name) is string why)
                     {
-                        uses.Rules.Warn($"The use '{verb.Name}' can't be asked for in words or with the key. {why}");
+                        uses.Rules.Warn($"The player isn't offered the use '{verb.Name}'. {why}");
                         continue;
                     }
                     learned.Add(ActionOf(verb));
                     names.Add(verb.Name);
+                    asked.Add(verb.Name);
                 }
         }
     }
@@ -123,7 +127,7 @@ public sealed class UseActions
     {
         string thing = asked.Id!, to = asked.To ?? thing;
         key.Show(thing);
-        Offered = [.. key.Shown.Where(use => names.Contains(use.Verb.Name)).Select(use => new Offer($"{use.Verb.Name} {to}", use.Words) { Refused = WouldRefuse(thing, use.Verb.Name)?.Why })];
+        Offered = [.. key.Shown.Select(use => new Offer($"{use.Verb.Name} {to}", use.Words) { Refused = WouldRefuse(thing, use.Verb.Name)?.Why })];
         Came = $"{asked.To ?? "It"}: {string.Join(", ", key.Shown.Select(use => $"{use.Verb.Name}{(use.Minded ? ", which somebody would mind" : "")}{(use.WhyNot is string why ? $" ({why})" : "")}"))}.";
     }
 

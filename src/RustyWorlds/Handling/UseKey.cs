@@ -45,7 +45,12 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
         bool pressed = isDown && !down, released = !isDown && down;
         down = isDown;
         // A choice is about this thing, on this visit: whoever walks away has closed it.
-        if (Showing is string about && !StillHere(about)) Close();
+        if (Showing is string about && Lost(about) is string why)
+        {
+            Close();
+            // The key went down for that list, and not for whatever they point at behind it.
+            if (pressed) return new(RefusalKind.Changed, why);
+        }
         if (pressed)
         {
             waiting = null;
@@ -105,7 +110,7 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
     {
         if (Showing is not string thing || line < 0 || line >= shown.Count) return new(RefusalKind.NoSuchCommand, "There is no such line.");
         Chosen = line;
-        if (Do(new Named(thing, made, shown[line].Verb, shown[line].Words)) is not Refusal refusal)
+        if (Do(new Named(thing, made, shown[line].Verb, shown[line].Words, shown[line].Minded)) is not Refusal refusal)
         {
             Close();
             return null;
@@ -122,6 +127,7 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
 
     private Refusal? Do(in Named named) => uses.Changed(who, named) ?? ask(new Asked(named.Verb.Name) { Id = named.Thing });
 
-    private bool StillHere(string thing) =>
-        uses.TryGet(thing, out Usable usable) && usable.Actor.Entity == made && uses.Off(who, usable) is float off && off <= pointing.Tuning.Far;
+    /// <summary>Why the list can't go on being about a thing, or null when it can.</summary>
+    private string? Lost(string thing) =>
+        !uses.TryGet(thing, out Usable usable) || usable.Actor.Entity != made ? "It isn't there any more." : uses.Off(who, usable) <= pointing.Tuning.Far ? null : "You are too far away from it now.";
 }

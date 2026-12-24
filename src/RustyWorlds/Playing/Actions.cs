@@ -40,9 +40,18 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     /// whom or what, so it is one word, and none that means something else already. A dot is what a developer's command has.
     /// </summary>
     internal string? NoName(string name) =>
-        name.Length == 0 || name.Any(letter => char.IsWhiteSpace(letter) || letter == '.') ? $"'{name}' can't be typed as an action: it takes one word without a dot."
+        !IsWord(name) ? $"'{name}' can't be typed as an action: it takes one word without a dot."
         : Has(name) ? $"There is an action '{name}' already."
-        : Typist.Asides.Any(aside => aside.Form.Split(' ')[0] == name) ? $"'{name}' can't be an action, because it is a command for whoever types." : null;
+        : Typist.IsAside(name) ? $"'{name}' can't be an action, because it is a command for whoever types." : null;
+
+    /// <summary>The same as a plain yes or no, for whoever asks at every step.</summary>
+    internal bool IsFree(string name) => IsWord(name) && !Has(name) && !Typist.IsAside(name);
+
+    private static bool IsWord(string name)
+    {
+        foreach (char letter in name) if (char.IsWhiteSpace(letter) || letter == '.') return false;
+        return name.Length > 0;
+    }
 
     /// <summary>
     /// Names a source of actions that come to be known while the scene is played, such as what can be done with a thing once it
@@ -53,7 +62,11 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     public PlayerAction? Find(string name) => All.FirstOrDefault(action => action.Name == name);
 
     /// <summary>Whether there is an action of this name among those known already.</summary>
-    internal bool Has(string name) => all.Exists(action => action.Name == name);
+    internal bool Has(string name)
+    {
+        foreach (PlayerAction action in all) if (action.Name == name) return true;
+        return false;
+    }
 
     /// <summary>What can be done to one thing, whether or not it is near enough now.</summary>
     public IEnumerable<PlayerAction> For(Thing thing) => All.Where(action => action.On is ActsOn.WhatIsSeen or ActsOn.WhatIsKnown && action.Fits?.Invoke(thing) != false);

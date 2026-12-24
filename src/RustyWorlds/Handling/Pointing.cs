@@ -50,7 +50,7 @@ public sealed class Pointing(Uses uses, ActorId who, PointingTuning? tuning = nu
     public InHand InHand { get; private set; }
 
     /// <summary>One of its uses as they were told of it, for asking for that one and nothing else.</summary>
-    public Named Named(int use) => At is Usable at ? new(at.Id, at.Actor.Entity, offered[use].Verb, offered[use].Words) : throw new InvalidOperationException("They point at nothing.");
+    public Named Named(int use) => At is Usable at ? new(at.Id, at.Actor.Entity, offered[use].Verb, offered[use].Words, offered[use].Minded) : throw new InvalidOperationException("They point at nothing.");
 
     /// <summary>Looks where they point now. Called after every step, and whenever they turn. It changes nothing.</summary>
     public void Look(in Gaze from)
