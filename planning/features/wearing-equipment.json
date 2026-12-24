@@ -38,6 +38,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "things",
+    "core": "Places on the body, what fits where and what everything worn adds up to, on top of the Engine's own worn places. Wandering drops its separate list.",
     "reason": "The Engine already has worn places as part of its inventory, with putting on, taking off and swapping in one step. Dagger uses them. Wandering keeps its worn gear in a list of its own beside the inventory, so it should use the Engine's rather than a third version in Worlds. Which places exist and what may go where are each game's own rules.",
     "notes": "The Engine wears single items, and Wandering's gear is stacks of one, so switching means making gear single items first."
   }

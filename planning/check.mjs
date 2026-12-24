@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 
 const here = import.meta.dirname;
 const areas = new Set(JSON.parse(readFileSync(join(here, 'areas.json'), 'utf8')).map((area) => area.id));
+const pieces = new Set(JSON.parse(readFileSync(join(here, 'pieces.json'), 'utf8')).map((piece) => piece.id));
 const GAMES = ['dagger', 'wandering'];
 const STATES = ['yes', 'partly', 'planned', 'no', 'unwanted'];
 export const PLANS = ['planned', 'candidate', 'stays', 'engine'];
@@ -11,7 +12,7 @@ const STARTS = ['dagger', 'wandering', 'both', 'neither'];
 const FIELDS = {
   feature: ['id', 'title', 'area', 'summary', 'about', 'games', 'compare', 'worlds'],
   game: ['state', 'how', 'gaps', 'code', 'tasks', 'usesWorlds', 'checked'],
-  worlds: ['plan', 'marked', 'design', 'reason', 'startFrom', 'needs', 'tasks', 'release', 'notes'],
+  worlds: ['plan', 'marked', 'piece', 'core', 'question', 'said', 'design', 'reason', 'startFrom', 'needs', 'tasks', 'release', 'notes'],
 };
 
 const featureNames = () => readdirSync(join(here, 'features')).filter((name) => name.endsWith('.json')).map((name) => basename(name, '.json'));
@@ -59,6 +60,9 @@ export function problemsIn(feature, id, known = new Set(featureNames())) {
   only(worlds, FIELDS.worlds, 'worlds');
   oneOf(worlds.plan, PLANS, 'worlds.plan');
   text(worlds.reason, 'worlds.reason');
+  for (const field of ['core', 'question']) if (worlds[field] !== undefined) text(worlds[field], `worlds.${field}`);
+  if (worlds.said !== undefined) text(worlds.said, 'worlds.said', 4000);
+  if (worlds.piece !== undefined && !pieces.has(worlds.piece)) say(`worlds.piece '${worlds.piece}' is not in pieces.json`);
   if (worlds.startFrom !== undefined) oneOf(worlds.startFrom, STARTS, 'worlds.startFrom');
   numbers(worlds.tasks, 'worlds.tasks');
   if (worlds.design !== undefined && !(/^docs\/[a-z-]+\.md$/.test(worlds.design) && existsSync(join(here, '..', worlds.design)))) say(`worlds.design names '${worlds.design}', which is not a page in docs`);

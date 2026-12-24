@@ -41,6 +41,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "trade",
+    "core": "Rolling a list of chances once for a place or a creature, and the same again after loading. It mends Wandering's kills, which leave nothing today.",
     "reason": "Rolling a table of chances is the same job in both, and Wandering's drops don't work at present. The tables stay with each game. docs/design.md leaves loot tables in the games, so that line would change.",
     "startFrom": "dagger"
   }

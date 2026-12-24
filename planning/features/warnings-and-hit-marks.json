@@ -31,6 +31,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "fighting",
+    "core": "Every attack as a warning, a strike and a recovery, with a moment for each sound, bit of blood and movement.",
     "reason": "Every attack in both games has a warning, a strike and a recovery. That timing could be one thing, with each game's own lengths, animations and sounds.",
     "startFrom": "dagger",
     "needs": [

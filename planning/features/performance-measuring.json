@@ -31,6 +31,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "tools",
+    "core": "The slowest moments over a stretch of play, what a scene costs with one thing turned off, and how that compares with the last time.",
     "reason": "The Engine runs the updates and does the drawing, so it can measure both for every game, and it already reports most of it. The two things the games added are general: the slowest updates over a stretch of play, and what a scene costs with one feature off.",
     "notes": "Holding work back for a quiet update is a separate idea from measuring. If Worlds' creatures ever need it, the game should tell them how much time they have."
   }

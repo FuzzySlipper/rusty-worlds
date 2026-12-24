@@ -23,6 +23,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "things",
+    "core": "Wearing down, breaking and being mended, as something an item can have or not. Wandering leaves it off until you want it.",
     "reason": "How fast things wear and who mends them for how much is Daggerfall's own balance. Wandering hasn't asked for wear, and adding a chore like that to a survival game is a design choice for Patch."
   }
 }

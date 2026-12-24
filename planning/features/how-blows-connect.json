@@ -34,6 +34,9 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "fighting",
+    "core": "One test of whether a swing or a shot meets a body, with reach, width, height and walls.",
+    "question": "In Dagger the blade has to cross a body. Wandering picks a target in a cone and then rolls, so a blow can miss a creature it plainly crossed. May Wandering's roll go?",
     "reason": "This is the biggest clash between the two. Dagger's blade has to cross a body; Wandering's cone picks a target and then rolls. Sharing it means choosing one. docs/design.md leaves strike contact in the games, so that line would change.",
     "startFrom": "dagger",
     "needs": [

@@ -38,6 +38,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "maps",
+    "core": "One saved list of the places the player knows of, and how: seen, told, read or been there.",
     "reason": "In Dagger a place becomes known through talk, papers and arrival, and in Wandering through your own eyes. The part they share is a saved list of what is known, and that is a few lines in each game. The ways of finding are what makes each one itself."
   }
 }

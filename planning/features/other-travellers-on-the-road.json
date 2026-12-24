@@ -41,6 +41,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "maps",
+    "core": "The same journey as the player's own: a way, a speed and stops. A game can play it out, as Dagger does, or work it out from the date, as Wandering does.",
     "reason": "Others on the road could use the same journey the player does: a way, a speed and stops. Dagger plays its caravans out, and Wandering works its explorers out from the date. Both should stay possible.",
     "startFrom": "dagger",
     "needs": [

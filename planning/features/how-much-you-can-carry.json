@@ -35,6 +35,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "things",
+    "core": "One limit that every way of getting something asks first, and one answer to what happens beyond it. Weight or load is the game's choice. In Dagger, buying and stealing from a shop skip the limit today.",
     "reason": "The limit is one of the strongest levers on how each game plays, and the numbers are the feature. The shared containers already ask the game what fits, so nothing else is left to share."
   }
 }

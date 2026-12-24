@@ -34,6 +34,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "trade",
+    "core": "What is known, what is missing, where it can be made and how long it takes. It happens whole or not at all.",
     "reason": "What is known, what is missing, where it can be made and how long it takes are the same questions for a potion and a coat. The recipes stay with each game.",
     "startFrom": "wandering",
     "needs": [

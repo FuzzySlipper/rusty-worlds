@@ -33,6 +33,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "using",
+    "core": "Taking a thing, or opening a chest or a body, with the same key. Whether it comes to you by itself is the game's choice.",
     "reason": "What can be taken, whose it is, and whether it comes to the player by itself are choices each game has made differently. The useful shared parts are already listed: the use key and the container moves."
   }
 }

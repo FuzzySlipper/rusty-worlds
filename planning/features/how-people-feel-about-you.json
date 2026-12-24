@@ -29,6 +29,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "people",
+    "core": "A feeling that goes up and down for reasons it remembers, and fades with time. Families and courts stay in Dagger.",
     "reason": "A feeling that rises and falls for known reasons and is remembered is general, and Wandering's saved list of people has an empty place waiting for it. Dagger's families, courts and revenge stay in Dagger.",
     "startFrom": "dagger",
     "needs": [

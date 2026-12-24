@@ -36,6 +36,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "weather",
+    "core": "What the weather here does to how far one sees and hears, how fast one goes and how tired one gets. Creatures, journeys and townspeople all read the same.",
     "reason": "These are each game's own rules about what weather means, tied to its travel system. The numbers are the design. A shared version would be an empty table that each game fills in."
   }
 }

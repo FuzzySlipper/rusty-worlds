@@ -34,6 +34,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "creatures",
+    "core": "How loud something is and how far that carries, for any creature that listens.",
     "reason": "How loud the player is, and how far that carries, is one measure that any stealth needs, and Dagger's sneaking would gain from it. Which creatures listen stays with each game.",
     "startFrom": "wandering",
     "needs": [

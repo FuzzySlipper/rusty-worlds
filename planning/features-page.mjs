@@ -134,6 +134,19 @@ const STYLE = `
 .wf-list a { font: 13px var(--font-mono); }
 .wf-task { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; }
 .wf-task b { font-weight: 600; }
+.wf-item { padding: 14px 0 16px; border-bottom: 1px solid var(--border); max-width: 86ch; }
+.wf-item > button { all: unset; cursor: pointer; font-weight: 600; }
+.wf-item > button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.wf-item > button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
+.wf-item p { margin: 3px 0 0; }
+.wf-ask { border-left: 3px solid var(--amber); padding-left: 11px; }
+.wf-item .wf-ask { margin-top: 9px; }
+.wf-piece { margin: 38px 0 0; }
+.wf-piece > p { margin: 4px 0 4px; color: var(--text-dim); }
+.wf-words { display: block; margin-top: 10px; max-width: 72ch; }
+.wf-words textarea { display: block; width: 100%; field-sizing: content; min-height: 42px; max-height: 60vh; resize: vertical; background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 9px 11px; font: inherit; color: inherit; }
+.wf-words textarea::placeholder { color: var(--text-muted); opacity: 1; }
+.wf-words span { display: block; min-height: 20px; font-size: 13px; }
 .wf-problem { border: 1px solid var(--red); border-radius: 8px; padding: 12px 16px; margin: 14px 0; }
 @media (max-width: 720px) {
   .wf-mark { width: 46px; }
@@ -145,7 +158,7 @@ export async function mount(container, ctx) {
   const root = h('div', { class: 'wf' }, h('style', {}, STYLE), h('p', { class: 'wf-dim' }, 'Reading the features…'));
   container.replaceChildren(root);
   let gone = false, data, tasks = {};
-  const view = { search: '', area: '', filter: 'all', scroll: 0 };
+  const view = { search: '', area: '', filter: 'all', scroll: 0, home: '/', asked: false };
   const show = (...children) => { if (!gone) root.replaceChildren(h('style', {}, STYLE), ...real(children)); };
 
   const read = async (path) => {
@@ -157,14 +170,19 @@ export async function mount(container, ctx) {
     if (ids.length) Object.assign(tasks, await read(`tasks?ids=${[...new Set(ids)].join(',')}`));
   };
 
+  const write = async (path, change) => {
+    const response = await fetch(`${ctx.extBase}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change) });
+    const saved = await response.json();
+    if (!response.ok) throw new Error(saved.error ?? `The helper answered ${response.status}`);
+    return saved;
+  };
+
   // Unticking goes back to what a feature was before it was ticked here, or to undecided.
   const before = new Map();
   async function toggle(feature) {
     const { plan } = feature.worlds, next = plan === 'planned' ? before.get(feature.id) ?? 'candidate' : 'planned';
     try {
-      const response = await fetch(`${ctx.extBase}/plan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: feature.id, plan: next }) });
-      const saved = await response.json();
-      if (!response.ok) throw new Error(saved.error ?? `The helper answered ${response.status}`);
+      const saved = await write('plan', { id: feature.id, plan: next });
       if (next === 'planned') before.set(feature.id, plan);
       feature.worlds = saved.worlds;
       return true;
@@ -172,6 +190,37 @@ export async function mount(container, ctx) {
       ctx.toast(`${feature.title} wasn't changed: ${error.message}`);
       return false;
     }
+  }
+
+  /** Words not saved yet, by feature, so that drawing the page again never loses any. */
+  const drafts = new Map();
+
+  /** Where Patch writes what he wants of a feature. It saves itself, a moment after he stops typing and when he leaves the box. */
+  function words(feature) {
+    const note = h('span', { class: 'wf-dim', 'aria-live': 'polite' });
+    let timer, saving = Promise.resolve();
+    const now = () => area.value.trim(), kept = () => feature.worlds.said ?? '';
+    const save = () => {
+      clearTimeout(timer);
+      saving = saving.then(async () => {
+        const said = now();
+        if (said === kept()) return;
+        note.textContent = 'Saving…';
+        try {
+          feature.worlds = (await write('said', { id: feature.id, said })).worlds;
+          if (now() === said) drafts.delete(feature.id);
+          note.textContent = now() === said ? 'Saved' : 'Not saved yet';
+        } catch (error) {
+          note.textContent = `Not saved: ${error.message}. Your words are still here; type or click outside the box to try again.`;
+        }
+      });
+    };
+    const area = h('textarea', {
+      rows: 1, maxlength: 4000, 'aria-label': `Your words on ${feature.title}`, placeholder: feature.worlds.question ? 'Your answer' : 'Only if this is wrong, or to add something',
+      oninput: () => { clearTimeout(timer); drafts.set(feature.id, area.value); note.textContent = now() === kept() ? '' : 'Not saved yet'; timer = setTimeout(save, 800); }, onblur: save,
+    });
+    area.value = drafts.get(feature.id) ?? kept();
+    return h('div', { class: 'wf-words' }, area, note);
   }
 
   const wanted = () => {
@@ -229,7 +278,33 @@ export async function mount(container, ctx) {
       }));
   }
 
+  const ticked = () => data.features.filter((feature) => feature.worlds.plan === 'planned' && feature.worlds.marked);
+
+  /** What Patch ticked, sorted into pieces, with a guess at what each would be in Worlds and room for his own words. */
+  function sorted() {
+    view.home = '/pieces';
+    const all = ticked(), asked = all.filter((feature) => feature.worlds.question), list = view.asked ? asked : all;
+    const pieces = [...data.pieces, { title: 'Not sorted yet', text: 'You ticked these after the others were sorted.' }];
+    const pick = (title, on) => h('button', { type: 'button', class: 'wf-pick', 'aria-pressed': String(view.asked === on), onclick: () => { view.asked = on; view.scroll = 0; sorted(); } }, title);
+    show(
+      h('button', { type: 'button', class: 'wf-back', onclick: () => { view.scroll = 0; ctx.navigate('/'); draw('/'); } }, '← All features'),
+      h('h1', {}, 'What you ticked, in pieces'),
+      h('p', { class: 'wf-dim' }, `Under each name is a guess at what Worlds would have. Where the guess is right, leave the box empty. ${asked.length} of the ${all.length} have a question for you. What you type is saved by itself.`),
+      h('div', { class: 'wf-tools' }, pick(`All ${all.length}`, false), pick(`Only the ${asked.length} questions`, true)),
+      pieces.map((piece) => {
+        const inside = list.filter((feature) => feature.worlds.piece === piece.id);
+        return inside.length > 0 && h('section', { class: 'wf-piece' }, h('h2', {}, piece.title), h('p', {}, piece.text), inside.map((feature) => h('div', { class: 'wf-item' },
+          h('button', { type: 'button', onclick: () => open(feature.id) }, feature.title),
+          h('p', {}, feature.worlds.core ?? feature.summary),
+          feature.worlds.question && h('p', { class: 'wf-ask' }, feature.worlds.question),
+          words(feature))));
+      }));
+    root.scrollTop = view.scroll;
+  }
+
   function overview() {
+    view.home = '/';
+    const mine = ticked().length;
     const count = (test) => data.features.filter(test).length;
     const recount = () => picks.forEach((pick, at) => { pick.textContent = `${FILTERS[at].title} ${count(FILTERS[at].test)}`; });
     const results = h('div', {}, table(recount));
@@ -250,6 +325,7 @@ export async function mount(container, ctx) {
     show(
       h('h1', {}, 'Features'),
       h('p', { class: 'wf-dim' }, 'Everything Dagger and Wandering do, listed once, and what is meant to move to Rusty Worlds. Choose a feature to read about it, or tick its box to mark it to move.'),
+      mine > 0 && h('p', {}, h('button', { type: 'button', class: 'wf-back', style: 'margin:0', onclick: () => { view.scroll = 0; ctx.navigate('/pieces'); draw('/pieces'); } }, `The ${mine} you ticked, sorted into pieces, with room for your words →`)),
       data.unreadable.length > 0 && h('div', { class: 'wf-problem' }, `These files can't be read, so their features are missing: ${data.unreadable.map((file) => file.file).join(', ')}.`),
       h('div', { class: 'wf-tools' }, search, area),
       h('div', { class: 'wf-tools' }, picks),
@@ -286,7 +362,7 @@ export async function mount(container, ctx) {
     const list = wanted(), at = list.findIndex((other) => other.id === feature.id);
     const step = (offset, text) => list[at + offset] && at >= 0 && h('button', { type: 'button', class: 'wf-pick', onclick: () => { ctx.navigate(`/${list[at + offset].id}`); draw(`/${list[at + offset].id}`); } }, text);
     show(
-      h('button', { type: 'button', class: 'wf-back', onclick: () => { ctx.navigate('/'); draw('/'); } }, '← All features'),
+      h('button', { type: 'button', class: 'wf-back', onclick: () => { ctx.navigate(view.home); draw(view.home); } }, view.home === '/' ? '← All features' : '← What you ticked, in pieces'),
       h('div', { class: 'wf-head' },
         h('div', {}, h('h1', {}, feature.title), h('p', { class: 'wf-dim' }, data.areas.find((area) => area.id === feature.area)?.title)),
         h('div', { class: 'wf-tools', style: 'margin:0' }, step(-1, 'Previous'), step(1, 'Next'),
@@ -297,6 +373,8 @@ export async function mount(container, ctx) {
         h('div', {}, box(plan.mark, plan.text), plan.text),
         h('div', {}, box(done.mark, done.text), done.text)),
       h('div', { class: 'wf-section' }, prose(feature.about)),
+      h('div', { class: 'wf-section' }, h('h2', {}, worlds.core ? 'What Worlds would have' : 'Your words'), worlds.core && prose(worlds.core),
+        worlds.question && h('p', { class: 'wf-ask' }, worlds.question), words(feature)),
       h('div', { class: 'wf-section' },
         worlds.marked && h('p', {}, h('strong', {}, `Marked to move on ${worlds.marked}.`), ' What follows was written before that.'),
         h('h2', {}, { planned: worlds.marked ? 'What was said before' : 'Why it moves to Worlds', candidate: 'Why it could move to Worlds', stays: 'Why it stays in the games', engine: 'Why it belongs in the Engine' }[worlds.plan]),
@@ -322,12 +400,16 @@ export async function mount(container, ctx) {
     const id = decodeURIComponent(String(route ?? '').replace(/^\/+/, ''));
     const feature = data.features.find((entry) => entry.id === id);
     const turn = ++drawn;
+    if (id === 'pieces') return sorted();
     if (!feature) return overview();
     detail(feature);
     const ids = [...(feature.worlds.tasks ?? []), ...GAMES.flatMap((game) => feature.games[game.id].tasks ?? [])];
     if (ids.some((task) => !tasks[task])) {
       try { await readTasks(ids); } catch (error) { for (const task of ids) tasks[task] ??= { error: error.message }; }
-      if (turn === drawn) { const { scrollTop } = root; detail(feature); root.scrollTop = scrollTop; }
+      const again = () => { if (turn === drawn && !gone) { const { scrollTop } = root; detail(feature); root.scrollTop = scrollTop; } };
+      // Not under someone's hands: a box they are typing in is drawn again once they leave it.
+      const typing = root.querySelector('textarea:focus');
+      if (typing) typing.addEventListener('blur', () => setTimeout(again), { once: true }); else again();
     }
   }
 

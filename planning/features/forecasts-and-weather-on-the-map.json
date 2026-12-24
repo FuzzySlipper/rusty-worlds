@@ -31,6 +31,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "weather",
+    "core": "What is coming, for the horizon, the map and a planned route. It follows from the fronts.",
     "reason": "It follows from moving weather. If Dagger takes fronts, it can have forecasts too. If not, this stays in Wandering.",
     "startFrom": "wandering",
     "needs": [

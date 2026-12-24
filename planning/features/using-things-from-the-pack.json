@@ -29,6 +29,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "things",
+    "core": "Asks whether a thing can be used now and what it would do, and uses it up only if it did something.",
     "reason": "What each thing does is the game's content. The way of asking, 'can this be used now, and what does it do', is only a few lines without the content."
   }
 }

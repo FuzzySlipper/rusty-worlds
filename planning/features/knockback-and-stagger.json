@@ -32,6 +32,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "fighting",
+    "core": "Force against weight, and what follows from it: a push, a stagger or a fall.",
     "reason": "Setting a blow's force against the target's weight is one sum, and Wandering's hunters run from knee-high to nearly five metres tall. Moving the body stays with each game.",
     "startFrom": "dagger"
   }

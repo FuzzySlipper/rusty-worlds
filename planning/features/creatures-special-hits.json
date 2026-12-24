@@ -34,6 +34,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "fighting",
+    "core": "A blow that leaves something behind, such as an effect that lasts, a grab or a sickness. Which creature does what stays in the game.",
     "reason": "Which creature carries what, and how often, is each game's own bestiary. What the hit leaves behind, such as paralysis, is a timed effect, and that part is planned to move."
   }
 }

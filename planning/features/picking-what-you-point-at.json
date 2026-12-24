@@ -34,6 +34,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "using",
+    "core": "One list of what can be pointed at here: doors, people, loose things and boats alike. Choosing among them stays in the Engine.",
     "reason": "The Engine already ranks targets, holds on to one, and checks reach and sight again at use. Worlds shouldn't wrap that. If Dagger's handling of flat surfaces is useful beyond Dagger, the Engine is where it should go."
   }
 }

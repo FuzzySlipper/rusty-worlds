@@ -28,6 +28,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "body",
+    "core": "A stomach that follows the clock, and meals that feed you or make you stronger for a while. Whether you can starve is a switch, off in Dagger.",
     "reason": "Dagger's design now wants good meals to strengthen a traveller, and Wandering already has a working stomach. It is one idea with different costs: Dagger would leave starving out.",
     "startFrom": "wandering",
     "needs": [

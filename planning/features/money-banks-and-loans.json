@@ -28,6 +28,9 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "trade",
+    "core": "An account that belongs to a place, and a debt that falls due and has consequences. Regions, fees and penalties stay in Dagger.",
+    "question": "Is there more here that you wanted shared? Wandering has no money.",
     "reason": "Coins as items need nothing beyond an inventory. Everything else is Daggerfall's banking, with its regions, fees and penalties."
   }
 }

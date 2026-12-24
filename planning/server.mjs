@@ -21,7 +21,7 @@ async function features() {
   const read = await Promise.all(names.map(async (name) => {
     try { return await json('features', name); } catch (error) { unreadable.push({ file: name, why: error.message }); return null; }
   }));
-  return { areas: await json('areas.json'), features: read.filter(Boolean), unreadable };
+  return { areas: await json('areas.json'), pieces: await json('pieces.json'), features: read.filter(Boolean), unreadable };
 }
 
 async function readTask(id) {
@@ -57,22 +57,35 @@ async function body(request) {
   return JSON.parse(text);
 }
 
-/** Writes one feature's plan, as ticking its box on the page does. Everything else in the record stays as it was. */
-async function setPlan(request) {
-  const { id, plan } = await body(request);
+/** Changes what one record says of Worlds. Everything else in it stays as it was. */
+async function change(id, alter) {
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id ?? '')) throw new Error('That is not a feature.');
-  if (!PLANS.includes(plan)) throw new Error(`'${plan}' is not a plan.`);
   const feature = await json('features', `${id}.json`);
-  const { plan: before, marked, ...rest } = feature.worlds;
-  if (before === 'planned' && plan !== 'planned' && (rest.release || rest.tasks?.length)) throw new Error('Work on this has started, so it has to be changed with Edit.');
-  const day = new Date(), today = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
-  feature.worlds = { plan, ...(plan === 'planned' && { marked: before === 'planned' ? marked : today }), ...rest };
+  feature.worlds = alter(feature.worlds);
   const problems = problemsIn(feature, id);
   if (problems.length) throw new Error(problems.join('; '));
   const file = join(here, 'features', `${id}.json`);
   await writeFile(`${file}.new`, `${JSON.stringify(feature, null, 2)}\n`);
   await rename(`${file}.new`, file);
   return feature;
+}
+
+/** Writes one feature's plan, as ticking its box on the page does. */
+async function setPlan(request) {
+  const { id, plan } = await body(request);
+  if (!PLANS.includes(plan)) throw new Error(`'${plan}' is not a plan.`);
+  return change(id, ({ plan: before, marked, ...rest }) => {
+    if (before === 'planned' && plan !== 'planned' && (rest.release || rest.tasks?.length)) throw new Error('Work on this has started, so it has to be changed with Edit.');
+    const day = new Date(), today = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+    return { plan, ...(plan === 'planned' && { marked: before === 'planned' ? marked : today }), ...rest };
+  });
+}
+
+/** Writes what Patch typed beside a feature, word for word, or takes it out when he cleared it. */
+async function setSaid(request) {
+  const { id, said } = await body(request);
+  if (typeof said !== 'string') throw new Error('There are no words in that.');
+  return change(id, ({ said: before, ...rest }) => (said.trim() ? { ...rest, said: said.trim() } : rest));
 }
 
 async function check(request) {
@@ -90,6 +103,7 @@ createServer(async (request, response) => {
   try {
     if (request.method === 'POST' && url.pathname === '/check') send(200, await check(request));
     else if (request.method === 'POST' && url.pathname === '/plan') send(200, await setPlan(request));
+    else if (request.method === 'POST' && url.pathname === '/said') send(200, await setSaid(request));
     else if (request.method !== 'GET') send(405, { error: `Nothing to change at ${url.pathname}` });
     else if (url.pathname === '/health') send(200, { ok: true });
     else if (url.pathname === '/features') send(200, await features());

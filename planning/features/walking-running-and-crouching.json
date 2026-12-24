@@ -34,6 +34,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "body",
+    "core": "Speeding up, crouching, not standing up under a low roof, how the ground grips, and one measure of how quietly someone moves. The speeds come from the game, in Dagger from the character.",
     "reason": "The shared part, moving a body over ground, is already in the Engine. What is left is a handful of numbers and what they depend on, and that is each game's feel. A shared class would only pass those numbers along.",
     "notes": "Neither game has real sneaking. If Patch wants it in both, it is mostly a matter of what creatures notice, which belongs with their senses."
   }

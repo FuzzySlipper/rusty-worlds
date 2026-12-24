@@ -37,6 +37,9 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "weather",
+    "core": "Weather as fronts that move over the land, worked out from the seed and the clock. Each game says which kinds come in which season and climate.",
+    "question": "May Dagger's weather become fronts too? It would then change during the day and from place to place, where today it is drawn once at midnight for a whole climate.",
     "reason": "The two designs clash. Dagger draws a day's weather at midnight for a whole climate, and Wandering has moving fronts you can see coming. Fronts could serve both, with Dagger keeping its odds for each season, but Dagger's days would feel different.",
     "startFrom": "wandering"
   }

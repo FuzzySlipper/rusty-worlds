@@ -24,6 +24,9 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "things",
+    "core": "A page to read, and notes to write, sort and keep. The books stay in Dagger.",
+    "question": "Do you want notes of one's own in Wandering too?",
     "reason": "The books are Daggerfall's. The reader is a page of text in Dagger's own journal, which another game would draw differently."
   }
 }

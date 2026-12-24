@@ -20,6 +20,17 @@ The test is whether Crossroads would have to know about Daggerfall or blocks to
 use it. Each design starts from the fixes both games have already made, so they
 aren't lost. Everything else follows the rule below.
 
+## What Patch ticked on 2026-12-24
+
+He ticked 55 more. Many of them looked like each game's own, and the point is
+another: **Worlds has the common core, both games branch out from it, and the
+faults in it are mended once.** Quests are his example. Handling a quest can be
+common without Dagger's scripts and guilds.
+
+The Features page has them sorted into ten pieces, with a guess at the core of
+each and room for his words. This page and the table below follow once he has
+been through them.
+
 ## When the two games disagree
 
 1. **One version becomes the base, and the other game takes it.** That includes how it behaves, not just the code. The better parts of the other version go into the base first.
@@ -28,16 +39,17 @@ aren't lost. Everything else follows the rule below.
 4. **The old copy is deleted in the same piece of work.** Until both games have switched, there are three versions instead of two.
 
 The base is the version that works in play today, has tests, and has the least of
-its own game tied into it. For the 60 features marked to move, that is Dagger's
-for 22, Wandering's for 11, the best of both for 15, and a new one for 12.
+its own game tied into it. For the 115 features marked to move, that is Dagger's
+for 34, Wandering's for 19, the best of both for 17, and a new one for 15. For the other 30 it is still open:
+Patch ticked them against the advice on the page.
 
 Taking the other game's behaviour can end old saves, because neither game
 converts them.
 
 ### Four clashes that need Patch
 
-All four are still undecided on the Features page. For the 60 already marked to
-move, the rule above gives an answer.
+Patch has ticked the first three to move, which doesn't say yet which way wins.
+They are questions on the Features page. Climbing is still undecided.
 
 | Clash | Dagger | Wandering | Suggested base |
 | --- | --- | --- | --- |
@@ -48,21 +60,21 @@ move, the rule above gives an answer.
 
 ## The foundations
 
-Each effort is one foundation and what stands on it. Names in *italics* are still
-undecided on the Features page.
+Each effort is one foundation and what stands on it. Most of what Patch ticked
+last isn't in it yet.
 
 | Effort | The foundation | What stands on it |
 | --- | --- | --- |
 | **Actors** | One kind of actor for player, enemy, animal and townsperson | Fighting, Creatures' minds and People, and walking in Wandering |
-| **Actions** | Named actions instead of keys | Controller sticks, changing keys, the use key, *doors and locks*, *hotbar* |
-| **Screens** | Moving round a screen by keys and controller, and the small controls | Dragging items, arranging the pack, command ring, compass, interface size, *the two-sided view* |
-| **Time and effects** | Hours passing at once, and effects that wear off | Skills that improve with use, resting, *hunger*, *cold*, *stamina* |
-| **Fighting** | The timing of an attack: warning, strike, recovery | Attack moves, blocking, the weapon in your hands, feeling blows land, bows and guns, *how blows connect*, *knockback* |
-| **Creatures' minds** | What a creature notices and what it chooses | Choosing an attack, hunting in packs, sleeping when far, *noticing*, sides and allies, *herds* |
-| **People** | Remembering what changed about a person | Daily routines, *feelings about you*, *companions* |
+| **Actions** | Named actions instead of keys | Controller sticks, changing keys, the use key, doors and locks, hotbar |
+| **Screens** | Moving round a screen by keys and controller, and the small controls | Dragging items, arranging the pack, command ring, compass, interface size, the two-sided view |
+| **Time and effects** | Hours passing at once, and effects that wear off | Skills that improve with use, resting, hunger, cold, stamina |
+| **Fighting** | The timing of an attack: warning, strike, recovery | Attack moves, blocking, the weapon in your hands, feeling blows land, bows and guns, how blows connect, knockback |
+| **Creatures' minds** | What a creature notices and what it chooses | Choosing an attack, hunting in packs, sleeping when far, noticing, sides and allies, herds |
+| **People** | Remembering what changed about a person | Daily routines, feelings about you, companions |
 | **Being in a place** | Arriving safely, and causes that have effects | Solid ground, loading, freeing a stuck player, levers and moving walls, loose things, dungeon map |
-| **Surroundings** | One plain statement of conditions here: hour, weather, wind, warmth, kind of land | Snow, waves, thunder, background sounds, music, footsteps, birds, *how weather is chosen* |
-| **Journeys and land** | One journey across the map, with stops | Trouble on the road, roads, towns from far away, gullies, *camping*, *other travellers* |
+| **Surroundings** | One plain statement of conditions here: hour, weather, wind, warmth, kind of land | Snow, waves, thunder, background sounds, music, footsteps, birds, how weather is chosen |
+| **Journeys and land** | One journey across the map, with stops | Trouble on the road, roads, towns from far away, gullies, camping, other travellers |
 
 Developer overlays and named starting places aren't an effort. Each effort brings
 its own.

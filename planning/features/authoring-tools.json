@@ -33,6 +33,9 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "tools",
+    "core": "Editing pages that ask the game's own reader whether a change is good.",
+    "question": "Which tools did you have in mind? Pages for browsing art and editing data are already shared in Asset Studio.",
     "reason": "The tools are shaped by the content, and hardly any content is alike. What they do have in common, such as pages for browsing art and editing data, already lives in the studio program both use, and that is the right home for more of it."
   }
 }

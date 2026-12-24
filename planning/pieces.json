@@ -1,0 +1,52 @@
+[
+  {
+    "id": "body",
+    "title": "The player's body",
+    "text": "Worlds counts it and says when something changes. Each game says how fast, how harsh and what it costs."
+  },
+  {
+    "id": "fighting",
+    "title": "Fighting",
+    "text": "Worlds takes a blow from its warning to what it leaves behind, for everyone alike. The formulas, weapons and creatures stay in the games. Part of it is already in Crossroads from the actor trial."
+  },
+  {
+    "id": "creatures",
+    "title": "What creatures notice and do",
+    "text": "Worlds has the senses and the habits. The games say which creature has which."
+  },
+  {
+    "id": "using",
+    "title": "Using what is around you",
+    "text": "One use key and one list of what can be done with a thing. Whose it is and how hard it is stay in the games. This is the design that isn't written yet, and playing by typing has made its first half."
+  },
+  {
+    "id": "things",
+    "title": "Things you carry",
+    "text": "Worlds knows what a thing can do and where it fits. The games bring the things themselves, their numbers and the look of the screens."
+  },
+  {
+    "id": "trade",
+    "title": "Finding, making and trading",
+    "text": "Worlds makes sure that nothing is lost, doubled or half done. What there is and what it costs stay in the games."
+  },
+  {
+    "id": "people",
+    "title": "People and quests",
+    "text": "Worlds keeps track of who feels, knows and wants what. The words, the skills, the guilds and the courts stay in the games."
+  },
+  {
+    "id": "weather",
+    "title": "Weather",
+    "text": "Worlds says in one place what the weather here is and does, and everything else asks it. Drawing it stays in the Engine."
+  },
+  {
+    "id": "maps",
+    "title": "Maps and other travellers",
+    "text": "Worlds remembers what the player knows. Each game draws its own land and says how much help to give."
+  },
+  {
+    "id": "tools",
+    "title": "Tools",
+    "text": "For whoever makes the games."
+  }
+]

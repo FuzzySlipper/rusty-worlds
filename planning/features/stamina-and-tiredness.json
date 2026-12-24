@@ -32,6 +32,9 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "body",
+    "core": "A bar that empties with effort, waits a moment and refills, over a slower tiredness that only rest cures. The game says what spends each.",
+    "question": "Should fighting cost stamina in Wandering, as it does in Dagger?",
     "reason": "Both have a bar that empties, waits a moment and refills, with a slower tiredness beside it. What spends each can be settings. The open question is whether fighting should cost stamina in Wandering.",
     "startFrom": "dagger"
   }

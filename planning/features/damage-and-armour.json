@@ -32,6 +32,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "fighting",
+    "core": "The order in which a blow is worked out: turned aside, weakened by armour, doubled if critical, and then the harm. Each game puts its own formula in each place.",
     "reason": "These are the rules that make each game itself. They read each game's own attributes, skills, materials and items."
   }
 }

@@ -35,6 +35,9 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "creatures",
+    "core": "How easily someone is seen or heard, from distance, light, cover and how they move, and then losing them and searching. A sneaking skill makes you harder to notice.",
+    "question": "Dagger rolls dice against your skill when you are out of sight. Wandering goes by distance, which a player can learn. May the dice go, with the skill counting in the distance?",
     "reason": "Seeing, hearing and losing a target is the same job in both games. Their rules clash: Dagger rolls a skill when the player is out of sight, and Wandering goes by distance and by kind of creature. Sharing it means choosing one as the base.",
     "startFrom": "both"
   }

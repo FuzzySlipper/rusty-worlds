@@ -35,6 +35,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "weather",
+    "core": "From the weather here to what falls: how much, how big, how slanted, and under which roofs it doesn't.",
     "reason": "It looks like a duplicate, but the shared work is already in the Engine: the drops, their wind and the roof overhead. What each game adds is about a page that turns its own weather into an amount, a colour and a size. A shared layer would only pass those numbers along, which is the wrapping of the Engine that Worlds is meant to avoid."
   }
 }

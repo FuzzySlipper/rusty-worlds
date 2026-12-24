@@ -24,6 +24,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "body",
+    "core": "One sway for hands and view, using the one the Engine already has, with a setting to turn it down. Wandering drops its own.",
     "reason": "The Engine already has this for both hands and camera, in step with the distance walked, and neither game uses it. Wandering wrote its own and Dagger has none. Another version in Worlds would be the third."
   }
 }

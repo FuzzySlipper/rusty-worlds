@@ -36,6 +36,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "fighting",
+    "core": "What becomes of a body: it falls, lies, can be searched, and is cleared away when there are too many.",
     "reason": "The Engine already does the physics. What is left is fitting it to each game's own figures, and deciding what a corpse holds and how long it stays."
   }
 }

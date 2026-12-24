@@ -32,6 +32,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "things",
+    "core": "What is held, what it burns and what puts it out, for a lantern, a torch or a spell. In both games the lantern in the pack gives no light today.",
     "reason": "Neither game has settled this, and in both the lantern in the pack gives no light. Each needs the same rules: what is held, what it burns and what puts it out. Made once, both would have it.",
     "startFrom": "neither"
   }

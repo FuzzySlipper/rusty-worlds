@@ -28,6 +28,10 @@ file. How they differ goes inside it.
 | `compare` | How the two differ where it matters for sharing. Leave out if only one has it |
 | `worlds.plan` | `planned`, `candidate`, `stays`, `engine` |
 | `worlds.marked` | The date Patch ticked it to move on the page. Take it out once `reason` has been rewritten to match |
+| `worlds.piece` | The piece it was sorted into, from `planning/pieces.json` |
+| `worlds.core` | What Worlds would have of it, in a sentence or two: the common part both games branch out from |
+| `worlds.question` | What Patch has to decide first. Take it out once it is answered and `reason` says so |
+| `worlds.said` | What Patch wrote about it on the page, in his own words. Only the page changes it |
 | `worlds.design` | The page in `docs` that says how Worlds does it, when it has a design of its own |
 | `worlds.reason` | Why |
 | `worlds.startFrom` | `dagger`, `wandering` or `both`: whose version is the better start. `neither`: Worlds makes it new, which the page shows under "Made new". Leave out for `stays` and `engine` |

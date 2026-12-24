@@ -37,6 +37,9 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "trade",
+    "core": "A price made of parts that can be shown, stock that comes back with the days, and a trade that can't half happen. Payment can be coins or goods.",
+    "question": "Will Wandering have money, or does it trade goods, or go on giving supplies away?",
     "reason": "Building a price from its parts, showing why, checking it again and taking payment is general. Dagger's formulas would stay in Dagger. Wandering has no economy yet and first has to decide whether it has money.",
     "startFrom": "dagger",
     "needs": [

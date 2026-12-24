@@ -32,6 +32,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "body",
+    "core": "One way to stop for the night: the spot, its shelter, who may find you and what the night gives back. It uses the nights from the time trial.",
     "reason": "Stopping for the night is part of a journey on the map and would move with it. What a night costs and gives stays with each game. Both designs want camps to matter more than they do now.",
     "startFrom": "both",
     "needs": [

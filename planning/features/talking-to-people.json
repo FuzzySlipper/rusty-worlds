@@ -37,6 +37,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "people",
+    "core": "A talk as a list of things to ask or say, each with when it is offered and what comes of it. Someone either knows a thing or doesn't, and sticks to it.",
     "reason": "Dagger's talk is the classic game's: its topics, its skills, its social classes. Wandering's is a few warm, hand-written lines. Neither would want the other's, and what they have in common is little more than picking a line that fits. The layout of a talking screen is a question for the shared screen parts."
   }
 }

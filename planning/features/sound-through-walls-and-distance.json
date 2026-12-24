@@ -32,6 +32,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "creatures",
+    "core": "Says which space the listener is in, so that the Engine can dull a sound through walls and let it echo. Creatures that listen get the same answer as the player's ears.",
     "reason": "It already exists in the Engine (rusty-engine #10992 and #10994): walls dull a sound, open passages carry it round corners, and a closed space echoes. The Engine version each game is built on has it. Each game only has to say which space the listener is in, and neither does. Dagger could then drop its own wall check."
   }
 }

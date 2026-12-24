@@ -36,6 +36,8 @@
   "worlds": {
     "plan": "planned",
     "marked": "2026-12-24",
+    "piece": "maps",
+    "core": "Moving about on a map, marks, notes, and remembering what has been seen, for any map. What is drawn comes from each game's land.",
     "reason": "Each map is drawn from that game's own land: Dagger's from its atlas and fixed towns, Wandering's from terrain it makes up. The only general part is remembering which bits of a dungeon the player has seen, and Wandering has no such map to share it with. If Wandering wants a cave map, that is the time to look at this again.",
     "notes": "Travelling by map is listed under travel. This entry is only about the screens."
   }
