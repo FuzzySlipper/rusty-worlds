@@ -69,6 +69,9 @@ internal sealed class PlayerBody : IDisposable
     /// <summary>Whether it was asked to crouch or stand up, and is about to.</summary>
     internal bool Bending => bends;
 
+    /// <summary>Whether something was asked of the body that begins at its next step: a jump, a crouch or standing up.</summary>
+    internal bool AboutTo => jumpPending || bends;
+
     /// <summary>Whether the body has yet to come to rest across the floor.</summary>
     internal bool Moving => Across(motion.ControlledVelocity) || Across(motion.ExternalVelocity);
 
@@ -118,13 +121,17 @@ internal sealed class PlayerBody : IDisposable
     /// <summary>The scene's origin has moved. The body goes on as it went, and the view doesn't glide after it.</summary>
     internal void MoveOrigin(Vector3 by) => (Position, motion, cut) = (Position + by, motion.Rebased(by), true);
 
-    /// <summary>Sets the body down at rest with its feet here, crouched if it is. Yaw 0 faces -Z.</summary>
+    /// <summary>
+    /// Sets the body down at rest with its feet here. Yaw 0 faces -Z. A jump, a crouch or standing up that was asked for and hasn't
+    /// begun lapses, for whether there is room for it was asked where they were.
+    /// </summary>
     /// <param name="feet">Where its feet are.</param>
     /// <param name="yawDegrees">Which way it faces.</param>
     /// <param name="onFloor">Whether they are known to be on the floor. Otherwise it falls the last little way.</param>
-    internal void Place(Vector3 feet, float yawDegrees, bool onFloor = false)
+    /// <param name="crouched">Whether it is crouched. Null is as it is now.</param>
+    internal void Place(Vector3 feet, float yawDegrees, bool onFloor = false, bool? crouched = null)
     {
-        motion = motion with { Stance = crouches ? CharacterStance.Crouched : CharacterStance.Standing };
+        motion = motion with { Stance = crouched ?? Crouched ? CharacterStance.Crouched : CharacterStance.Standing };
         Position = feet + Vector3.UnitY * (Size.Height / 2 + walking.Shape.ContactSkin);
         motion = new CharacterMotion(Vector3.Zero, Vector3.Zero, onFloor, motion.Stance, 0, 0, 0, false, 0,
             Vector3.Zero, Vector3.Zero, Quaternion.Identity, Vector3.Zero, Position.Y, Position.Y, 0, 0);
@@ -152,11 +159,11 @@ internal sealed class PlayerBody : IDisposable
     /// <summary>Has the body crouch or stand up at the next step, with its feet where they are. Whether there is room to is asked before.</summary>
     internal void Crouch(bool down) => (crouches, bends) = (down, down != Crouched);
 
-    /// <summary>Forgets held keys, so nothing stays pressed across a pause or a restart.</summary>
+    /// <summary>Forgets held keys, and what was asked of the body but hasn't begun, so nothing stays pressed across a pause or a restart.</summary>
     internal void ReleaseInput()
     {
         input.Physical.Clear();
-        jumpPending = bends = false;
+        (jumpPending, bends, crouches) = (false, false, Crouched);
     }
 
     /// <summary>Forgets held keys because they belong to something else for a while. A jump that was asked for still comes.</summary>

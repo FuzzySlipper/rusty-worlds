@@ -257,8 +257,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         PlayTime play = new() { Waits = waits };
         IScene scene = make(engine, play);
         PlayerBody player = new(engine, scene.Session, tuning);
-        player.Crouch(scene.PlayerCrouches);
-        player.Place(scene.PlayerFeet, scene.PlayerYawDegrees);
+        player.Place(scene.PlayerFeet, scene.PlayerYawDegrees, crouched: scene.PlayerCrouches);
         play.Holds("the pause key", () => Paused, alsoByHand: false);
         play.Takes("walking", () => player.Moving || holding is not null || going is { UnderWay: true } || scene.Held is null && held.Movement != Vector2.Zero, canAct: true);
         play.Takes("a jump or a fall", () => player.InTheAir, canAct: true);
@@ -275,6 +274,7 @@ internal sealed class Stage : ITypedGame, IDisposable
             // The walk they were on ends, and the next one goes by the ground they are on now.
             CallOff();
             going = null;
+            if (player.AboutTo) outcome = "You were taken somewhere else before that was done.";
             player.Place(feet, yaw * 180 / MathF.PI, onFloor: true);
             Typist?.SetDown();
         });
@@ -381,7 +381,8 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// <summary>How long anything asked for goes on at most when nobody has said how long.</summary>
     private const double Longest = 30;
 
-    private Refusal? CantMove => Scene.Held is string why ? new(RefusalKind.AgainstTheRules, why) : null;
+    private Refusal? CantMove => Scene.Held is string why ? new(RefusalKind.AgainstTheRules, why)
+        : Scene.Loads ? new(RefusalKind.NotReady, Scene.Grid is null ? "The ground here is still loading." : "You are on your way.") : null;
 
     private void Go(Asked asked)
     {
@@ -391,7 +392,6 @@ internal sealed class Stage : ITypedGame, IDisposable
     }
 
     private Refusal? CantGo(Asked asked) => CantMove
-        ?? (Scene.Grid is null ? new Refusal(RefusalKind.NotReady, "The ground here is still loading.") : null)
         ?? (!Bearing.Winds.Contains(asked.To) ? asked.Much is null ? null : new(RefusalKind.NoSuchCommand, "So many metres go with a wind, and you go to a thing all the way.") { Meant = [$"go {asked.To}", $"go north {asked.Much:0.##}"] }
             : Toward(asked) is null ? new(RefusalKind.AgainstTheRules, $"Something stands right before you to the {asked.To}.") : null);
 

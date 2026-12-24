@@ -1,9 +1,11 @@
 using System.Numerics;
+using System.Text.Json;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Places;
 using RustyWorlds.Tests.Actors;
 using RustyWorlds.Time;
+using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Places;
 
@@ -217,6 +219,50 @@ public sealed class CrossingsTests
         Assert.Equal((Presence.Awake, Presence.Awake), (game.Roster.PresenceOf(hireling), game.Roster.PresenceOf(page)));
         Assert.Equal(Moor.Feet + new Vector3(2, 0, 0), game.InLand(hireling));
         Assert.Equal(Presence.Away, game.Roster.PresenceOf(prisoner));
+    }
+
+    /// <summary>
+    /// Company that nobody sees is only measured for a trip. While it can still be refused they aren't caught up, so nobody's wounds
+    /// heal by asking, and nothing about them is kept. Once they come they are caught up on all of it.
+    /// </summary>
+    [Fact]
+    public void Company_out_of_sight_is_as_it_was_after_a_trip_that_fails()
+    {
+        using TripGame game = new() { AtOnce = Readiness.Ready };
+        game.Begin(Street);
+        ActorId hireling = game.Hire("guard", new(1, 0, 0));
+        game.Game.Game.Harm.Hurt(hireling, new Blow(4, "a fall"));
+        List<BodySize> looked = [];
+        game.Finds = (who, near, _) =>
+        {
+            if (who.Who != hireling) return near;
+            looked.Add(who.Body);
+            return null;
+        };
+        game.Crossings.Ask(game.To(Moor));
+        game.Crossings.Step();
+        Assert.Equal(Presence.Away, game.Roster.PresenceOf(hireling));
+        // Less than the second after which they are asked in again.
+        game.Update(30);
+        string was = Everything();
+        game.Game.Game.Told.Clear();
+        int asked = 0;
+        game.Refusing = _ => asked++ == 0 ? null : "a guard has you by the arm";
+        Assert.Null(game.Crossings.Ask(game.To(Street)));
+        game.Crossings.Step();
+        Assert.Equal("a spell: Refused, a guard has you by the arm", game.Told[^1]);
+        Assert.Equal([Hamlet.Person, Hamlet.Person], looked);
+        Assert.Empty(game.Game.Game.Told);
+        Assert.Equal(was, Everything());
+
+        game.Finds = (_, near, taken) => near with { Feet = near.Feet + new Vector3(taken.Count, 0, 0) };
+        game.Refusing = _ => null;
+        game.Crossings.Ask(game.To(Street));
+        game.Crossings.Step();
+        Assert.Equal(Presence.Awake, game.Roster.PresenceOf(hireling));
+        Assert.Single(game.Game.Game.Told, line => line.StartsWith($"{hireling} caught up", StringComparison.Ordinal));
+
+        string Everything() => JsonSerializer.Serialize(game.Game.Game.Ledger.Read(), new JsonSerializerOptions { IncludeFields = true });
     }
 
     /// <summary>

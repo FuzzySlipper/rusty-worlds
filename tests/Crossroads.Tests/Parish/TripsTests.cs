@@ -76,6 +76,45 @@ public sealed class TripsTests
         Vector3 Local() => scene().Roster.Where(scene().Player)!.Value.Feet - ParishMap.Under.Zero.Feet;
     });
 
+    /// <summary>
+    /// They arrive as they were when room was looked for. To crouch or stand up that was asked for in the moment before lapses, as a
+    /// jump does, for only the ground they left had room for it. While the way there is loading nobody can ask.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Whatever_you_asked_your_body_for_last_you_arrive_as_you_were(bool crouched) => Play((stage, scene) =>
+    {
+        Pass(stage, 30);
+        Do(stage, "crouch");
+        Pass(stage, 5);
+        Arrive(stage, "visit passage");
+        Do(stage, "anchor");
+        Arrive(stage, "visit cave");
+        if (!crouched) Do(stage, "crouch");
+        Pass(stage, 5);
+        scene().LoadsIn = 20;
+        Do(stage, "visit passage");
+        Pass(stage, 5);
+        foreach (string way in new[] { "crouch", "jump", "hold forward 1" }) Assert.Equal("You are on your way.", stage.Ask(Asked.Read(way)!.Value)?.Why);
+        Wait(stage);
+        Safe(stage, scene(), crouched, dog: true);
+
+        // The ring leaves them free until it takes them, so they can ask in the very update in which they arrive.
+        Arrive(stage, "visit cave");
+        Do(stage, "recall");
+        bool was = crouched;
+        for (int i = 0; scene().Trips.Crossings.UnderWay is not null; i++)
+        {
+            Assert.True(i < 1000, "They never arrive.");
+            was = stage.Player.Crouched;
+            Do(stage, "crouch");
+            stage.Step(default(FpsInputFrame), Seconds);
+        }
+        Assert.Equal("You were taken somewhere else before that was done.", ((ITypedGame)stage).Outcome);
+        Safe(stage, scene(), was, dog: true);
+    });
+
     /// <summary>Wandering d1d65a39: whoever is stuck is set down beside what they are stuck in, and not in the middle of the world.</summary>
     [Theory]
     [InlineData(-30, 0, 6, "a gorse bush")]
@@ -277,6 +316,7 @@ public sealed class TripsTests
         Vector3 set = player.Feet;
         Assert.Equal((Presence.Awake, crouched, false), (scene.Roster.PresenceOf(scene.Player), player.Crouched, player.InTheAir));
         Assert.InRange(Vector3.Distance(set, scene.Roster.StandingOf(scene.Player).Feet), 0, .03f);
+        Assert.Equal(player.Size, scene.Roster.StandingOf(scene.Player).Body);
         Assert.True(scene.Ground.Fits(player.Size, set), $"In something solid at {scene.Roster.Where(scene.Player)}");
         Assert.InRange(set.Y - scene.Ground.FloorUnder(set, .3f, .3f)!.Value, -.001f, .03f);
         string place = scene.Roster.Where(scene.Player)!.Value.Place;

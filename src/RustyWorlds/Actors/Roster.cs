@@ -388,12 +388,23 @@ public sealed class Roster
         for (int i = from, to = into.Count; i < to; i++) CompanyOf(into[i], into);
     }
 
-    /// <summary>The room someone's body takes now, wherever they are.</summary>
+    /// <summary>
+    /// The room someone's body takes, wherever they are. Someone away is measured as they were last kept. They aren't caught up and
+    /// nothing is kept, for whatever asks may still come to nothing.
+    /// </summary>
     internal BodySize SizeOf(ActorId who)
     {
-        if (here.TryGetValue(who, out Stay? stay)) return SizeOf(stay);
-        using Visit visit = Visit(who);
-        return BodyOf(visit.Actor)?.Size ?? default;
+        if (here.TryGetValue(who, out Stay? stay) || visited.TryGetValue(who, out stay)) return SizeOf(stay);
+        stay = Open(ledger.Line(who));
+        try
+        {
+            return SizeOf(stay);
+        }
+        finally
+        {
+            visited.Remove(who);
+            Drop(stay);
+        }
     }
 
     /// <summary>Whether being set down at a spot takes someone away from where they stand. Whoever isn't here stands nowhere.</summary>
@@ -887,6 +898,11 @@ public sealed class Roster
     private void Unmake(Stay stay)
     {
         Tidy(stay.Line);
+        Drop(stay);
+    }
+
+    private void Drop(Stay stay)
+    {
         ledger.Unmake(stay.Line, stay.Actor);
         store.Destroy(stay.Actor.Entity);
     }
