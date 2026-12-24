@@ -41,7 +41,11 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         FpsInputFrame frame = stage.Player.ReadInput(update.Input, (float)facts.HostElapsedSeconds);
         // A scene chosen now starts on the next update, with no keys held.
         if (!ChooseScene())
+        {
             for (uint step = 0; step < facts.AdmittedStepCount; step++) stage.Step(frame, (float)facts.FixedDeltaSeconds);
+            if (stage.Player.Pressed(KeyboardControl.KeyE)) stage.Scene.Take();
+            if (stage.Player.Pressed(KeyboardControl.KeyF)) stage.Scene.Stow();
+        }
         Publish((facts.SimulationStep + facts.AdmittedStepCount) * facts.FixedDeltaSeconds);
         return ProductUpdateResult.None;
     }
@@ -77,7 +81,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
 
     public void RegisterDebugCommands(IDebugCommandModuleRegistrar registrar)
     {
-        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "reset"], LookBy));
+        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "reset", "take", "stow"], LookBy));
         registrar.Register(new SceneDebugModule(() => stage, Observe));
     }
 
@@ -103,6 +107,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         projection.Publish(values, values.Object(
             ("worlds", SampleNotice.Write(values)),
             ("scene", values.String(stage.Name)),
+            ("notice", values.String(stage.Scene.Notice)),
             ("scenes", values.Array(Array.ConvertAll(SceneList.All, scene => values.String(scene.Name))))));
     }
 
@@ -130,6 +135,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         "right" => new(id, "KeyD", 500, true),
         "jump" => new(id, "Space", 100, false),
         "reset" => new(id, "KeyR", 100, false),
+        "take" => new(id, "KeyE", 100, false),
+        "stow" => new(id, "KeyF", 100, false),
         _ => new(id, "", 0, false, false, "Unknown action"),
     };
 

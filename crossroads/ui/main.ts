@@ -6,6 +6,7 @@ const STYLE = `
   .crossroads .worlds-notice { position: absolute; top: 24px; left: 28px; padding-left: 12px; border-left: 3px solid #d8a657; }
   .crossroads .keys { position: absolute; bottom: 24px; left: 28px; margin: 0; }
   .crossroads .scenes { position: absolute; bottom: 48px; left: 28px; margin: 0; }
+  .crossroads .notice { position: absolute; top: 72px; left: 28px; margin: 0; white-space: pre-line; }
   .crossroads .aim { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #f2eee4; }
 `;
 
@@ -13,6 +14,7 @@ const STYLE = `
 interface CrossroadsFacts {
   readonly worlds: WorldsNoticeFacts;
   readonly scene: string;
+  readonly notice: string;
   readonly scenes: readonly string[];
 }
 
@@ -30,13 +32,16 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   keys.textContent = 'Click to look around. WASD walks, Space jumps, Esc releases the mouse.';
   const scenes = document.createElement('p');
   scenes.className = 'scenes';
-  panel.append(style, notice.element, aim, scenes, keys);
+  const words = document.createElement('p');
+  words.className = 'notice';
+  panel.append(style, notice.element, words, aim, scenes, keys);
   root.append(panel);
 
   const unsubscribe = context.projection?.subscribe((envelope) => {
     if (envelope?.stream !== 'crossroads') return;
     const facts = envelope.value as unknown as CrossroadsFacts;
     notice.show(facts.worlds);
+    words.textContent = facts.notice;
     const names = facts.scenes.map((name, index) => `${index + 1} ${name}${name === facts.scene ? ' (now)' : ''}`);
     scenes.textContent = `Scenes: ${names.join(', ')}. R starts this one again.`;
   });

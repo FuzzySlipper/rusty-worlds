@@ -1,3 +1,4 @@
+using Crossroads.Containers;
 using Rusty.Engine;
 
 namespace Crossroads.Scenes;
@@ -8,6 +9,7 @@ internal static class SceneList
     internal static readonly (string Name, Func<IEngineContext, IScene> Make)[] All =
     [
         ("room", engine => new RoomScene(engine)),
+        ("containers", engine => new ContainersScene(engine)),
     ];
 
     internal static bool Has(string name) => Array.Exists(All, scene => scene.Name == name);

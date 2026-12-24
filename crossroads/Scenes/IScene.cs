@@ -23,6 +23,13 @@ internal interface IScene : IDisposable
     /// <summary>Draws the scene as it stands.</summary>
     void Publish();
 
+    /// <summary>What the player does to whatever is at hand: E takes from it, F puts into it.</summary>
+    void Take() { }
+    void Stow() { }
+
+    /// <summary>Words the page shows for the scene, if it has any.</summary>
+    string Notice => "";
+
     /// <summary>What a tool reads of the scene, or null when there is nothing to say.</summary>
     JsonObject? Observe();
 }

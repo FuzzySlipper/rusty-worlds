@@ -34,7 +34,8 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
     /// </summary>
     /// <param name="container">A container whose owner isn't registered yet.</param>
     /// <param name="contents">What it held, its unique items under the entities they have now.</param>
-    /// <param name="limits">The Engine capacity limits to register it with.</param>
+    /// <param name="limits">The Engine capacity limits to register it with. Unlike stacks, unique items don't come back above
+    /// one, so give a limit that may be lowered later through <see cref="Container.Limit"/> instead.</param>
     /// <exception cref="MechanicsException">The owner or an item is already registered, or the unique items don't fit
     /// the limits. The store is as it was.</exception>
     public void Restore(Container container, ContainerContents contents, IEnumerable<InventoryCapacityLimit>? limits = null)
