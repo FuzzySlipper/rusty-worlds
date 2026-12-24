@@ -123,7 +123,8 @@ internal sealed class WalkingScene : IScene
     {
         actions.Add(new("door", "Opens the den's door from wherever you are, or shuts it.", _ => WorkDoor())
         {
-            Refuses = _ => DoorwayClear ? null : new(RefusalKind.AgainstTheRules, "Someone stands in the doorway."),
+            Refuses = _ => DoorwayClear ? null
+                : new(RefusalKind.AgainstTheRules, $"{(InDoorway(player, PlayerBody.Radius) ? "You stand" : "Someone stands")} in the doorway, and the door can't shut until it is clear."),
         });
         actions.Add(new("flood", "Floods the corridor, or drains it.", _ => WorkFlood()));
     }

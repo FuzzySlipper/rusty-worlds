@@ -82,7 +82,7 @@ public static class AnswerWords
         ? $"{one.Name}, last seen {(one.Ago < 1 ? "just now" : Number($"{one.Ago:0} s ago"))}, {Number($"{one.At.Far:0} m {one.At.Wind}")}"
         : Number($"{one.Name} {one.At.Far:0} m {one.At.Wind}");
 
-    private static string Where(Bearing at) => Number($"{at.Far:0.#} m, {at.Way}, {at.Wind}") + (Math.Abs(at.Up) < 1 ? "" : Number($", {Math.Abs(at.Up):0.#} m {(at.Up > 0 ? "up" : "down")}"));
+    private static string Where(Bearing at) => at is { Far: 0, Up: < 1 and > -1 } ? "here" : Number($"{at.Far:0.#} m, {at.Way}, {at.Wind}") + (Math.Abs(at.Up) < 1 ? "" : Number($", {Math.Abs(at.Up):0.#} m {(at.Up > 0 ? "up" : "down")}"));
 
     private static string Line(Told told)
     {

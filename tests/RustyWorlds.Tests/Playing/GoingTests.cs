@@ -21,7 +21,7 @@ public sealed class GoingTests
         Answer answer = game.Type("go post");
         Assert.Equal((GoingState.There, "post"), (game.Going.State, game.Going.To));
         Assert.StartsWith("You walk ", answer.Came);
-        Assert.EndsWith("You are at post.", answer.Came);
+        Assert.EndsWith("You are beside post.", answer.Came);
         Assert.InRange(Vector3.Distance(game.Feet, new(0, 0, -5)), .5f, 1.2f);
         // Through the doorway, and not much further than that way is long. A low wall stands in it.
         float straight = Vector2.Distance(new(7.5f, 5), Vector2.Zero) + 5;
@@ -72,19 +72,20 @@ public sealed class GoingTests
         Assert.InRange(answer.Took, 1.95, 2.15);
         // It is asked for again, and nothing of the last walk is held against the new one.
         game.Each = _ => game.Caught = false;
-        Assert.EndsWith("You are at post.", game.Type("go post").Came);
+        Assert.EndsWith("You are beside post.", game.Type("go post").Came);
     });
 
     [Theory]
-    [InlineData("go north", 5.5)]
-    [InlineData("go north 2", 2)]
-    [InlineData("go west", 5.5)]
-    public void A_wind_leads_as_far_as_one_sees_that_way(string line, double metres) => YardGame.Play(
+    [InlineData("go north", 5.5, false)]
+    [InlineData("go north 2", 2, true)]
+    [InlineData("go west", 5.5, false)]
+    [InlineData("go west 30", 5.5, false)]
+    public void A_wind_leads_as_far_as_one_sees_that_way(string line, double metres, bool asMeant) => YardGame.Play(
         [new(new(-6, 0, -6), new(6, 3, -5.8f)), new(new(-6, 0, -6), new(-5.8f, 3, 6))], new(0, 0, 0), game =>
     {
         Answer answer = game.Type(line);
         Assert.Equal(GoingState.There, game.Going.State);
         Assert.InRange(game.Going.Walked, metres - .3, metres + .1);
-        Assert.EndsWith("That is as far as you meant to go.", answer.Came);
+        Assert.EndsWith(asMeant ? "That is as far as you meant to go." : "You see no way further in that direction.", answer.Came);
     });
 }

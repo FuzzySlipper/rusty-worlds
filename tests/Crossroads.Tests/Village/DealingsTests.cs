@@ -17,7 +17,7 @@ public sealed class DealingsTests
         Hours hours = play.Village.Hours;
         play.Go(VillageMap.Inn);
         play.Village.Hours.HireRoom();
-        Assert.Equal("A room at the inn costs a coin, and you have none.", play.Village.Outcome);
+        Assert.Equal("A room at the inn costs a coin, and you have none. There may be work for you at the stall.", play.Village.Outcome);
         play.Village.Take(play.Village.Keeper, "coin", 2);
         play.Village.Hours.HireRoom();
         Assert.Equal("The room at the inn is yours until day 2, 02:00.", play.Village.Outcome);

@@ -231,7 +231,7 @@ internal sealed class Hours : ITimeRules
     // What the player can do with their time.
 
     /// <summary>Why the player can't have a room at the inn, or null.</summary>
-    internal string? WhyNoRoom => village.CanPay(1) ? null : "A room at the inn costs a coin, and you have none.";
+    internal string? WhyNoRoom => village.CanPay(1) ? null : "A room at the inn costs a coin, and you have none. There may be work for you at the stall.";
 
     /// <summary>Pays for the room at the inn for a day, or for a day longer.</summary>
     internal void HireRoom()

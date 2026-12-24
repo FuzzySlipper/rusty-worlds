@@ -99,7 +99,7 @@ internal sealed class VillageScene : IScene
         offered = actions;
         Hours hours = Village.Hours;
         actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead.", Village.Sword));
-        actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead.", Village.Bow));
+        actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead. It meets whoever is first in its way.", Village.Bow));
         actions.Add(new("deal", "Deals with whoever is at hand: searches a body, helps someone up, makes peace, asks them along, or parts from them.", asked => Village.Deal(Village.Called(asked.Id!)!.Value))
         {
             On = ActsOn.WhatIsSeen,
@@ -117,11 +117,12 @@ internal sealed class VillageScene : IScene
             Takes = "the way to the town",
             Refuses = _ => Cant ?? (AtTheGateway ? Rules(hours.WhyNoRest(Hours.Journey)) : new(RefusalKind.TooFar, "You have to be at the gateway.")),
         });
-        actions.Add(new("rest", "Rests so many hours, or goes back to a rest that was broken off. By itself: until morning at night, and six hours by day.",
+        actions.Add(new("rest", "Rests so many hours. Without hours it goes back to a rest that was broken off, or else lasts six hours by day and until morning at night. When you are down, it lasts until you can get up.",
             asked => _ = asked.Much is double many ? hours.Rest(many) : hours.Rest())
         {
             Much = new("hours", 1, 24),
-            Refuses = asked => Rules(hours.WhyNoRest(asked.Much is null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? Hours.Lies : Hours.Sleep)),
+            Refuses = asked => asked.Much is not null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? new(RefusalKind.AgainstTheRules, "You are down, and lie there until you can get up. Nobody can say beforehand how many hours that is.") { Meant = ["rest"] }
+                : Rules(hours.WhyNoRest(asked.Much is null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? Hours.Lies : Hours.Sleep)),
         });
 
         PlayerAction Attack(string deed, string says, Attack with) => new(deed, says, _ => Press(deed))

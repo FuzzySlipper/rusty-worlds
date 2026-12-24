@@ -36,7 +36,7 @@ public sealed class ActionsTests
     [InlineData("strike bear", RefusalKind.NothingByThatName, "wolf-1 wolf-2 keeper")]
     [InlineData("strike wolf-3", RefusalKind.NothingByThatName, "wolf-1 wolf-2 keeper")]
     [InlineData("strike wolf", RefusalKind.WhichOne, "wolf-1 wolf-2")]
-    [InlineData("deal wolf-1", RefusalKind.AgainstTheRules, "strike")]
+    [InlineData("deal wolf-1", RefusalKind.AgainstTheRules, "strike wolf-1")]
     [InlineData("deal keeper", RefusalKind.TooFar, "")]
     [InlineData("busy", RefusalKind.NotReady, "")]
     public void A_refusal_says_of_which_kind_it_is_and_changes_nothing(string line, RefusalKind kind, string meant) => Play((actions, _) =>

@@ -239,7 +239,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     [
         new("go", "Walks you to someone or something you have seen, or toward a wind for as far as you see. It finds the way round what stands in between.", Go)
         {
-            Plain = true, On = ActsOn.WhatIsKnown, NeedsOne = true, Choices = () => Bearing.Winds, Much = new("metres", 1, 100), Takes = "walking", Refuses = CantGo,
+            Plain = true, On = ActsOn.WhatIsKnown, NeedsOne = true, Choices = () => Bearing.Winds, Much = new("metres", .5, 100), Takes = "walking", Refuses = CantGo,
         },
         new("hold", "Walks that way for so long, as with the key held down.", asked => holding = (Ways[asked.To!], asked.Much!.Value))
         {
@@ -258,7 +258,7 @@ internal sealed class Stage : ITypedGame, IDisposable
             (double yaw, double pitch) = asked.To switch { "left" => (-by, 0), "up" => (0, by), "down" => (0, -by), _ => (by, 0d) };
             Player.LookBy(yaw, pitch);
         }) { Plain = true, On = ActsOn.AChoice, Choices = () => ["left", "right", "up", "down"], Much = new("degrees", -360, 360), NeedsMuch = true },
-        new("wait", "Lets time pass: so many seconds, one step, until you can act again, or until something happens.", Wait)
+        new("wait", "Lets time pass: so many seconds, one step, which is a sixtieth of a second, until you are ready to act again, or until something happens.", Wait)
         {
             Plain = true, On = ActsOn.AChoice, Choices = () => ["step", "ready", "news"], Much = new("seconds", 0, 600), Takes = "time by hand",
             Refuses = asked => asked is { To: null, Much: null } ? new(RefusalKind.NoSuchCommand, "Say how many seconds, or until when.") { Meant = ["wait 0.5", "wait ready", "wait news", "wait step"] }
@@ -274,7 +274,11 @@ internal sealed class Stage : ITypedGame, IDisposable
             Paused = !Paused || Play.ByHand;
             Play.Stop();
         }) { Plain = true },
-        new("start", "Leaves this scene and begins another.", asked => Start(asked.To!))
+        new("start", "Leaves this scene and begins another.", asked =>
+        {
+            Start(asked.To!);
+            outcome = Array.Find(SceneList.All, scene => scene.Name == asked.To).Says;
+        })
         {
             Plain = true, On = ActsOn.AChoice, NeedsOne = true, Choices = () => SceneList.All.Select(scene => scene.Name),
         },
@@ -314,7 +318,11 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         double atMost = asked.Much ?? Longest;
         if (asked.To == "step") Play.LetPass(0);
-        else if (asked.To == "ready") LetPassUntilReady(atMost);
+        else if (asked.To == "ready")
+        {
+            if (Play.BusyWith is null) outcome = CantMove?.Why ?? "You are ready already, and no time has passed.";
+            LetPassUntilReady(atMost);
+        }
         else if (asked.To == "news") LetPassUntilNews(atMost);
         else Play.LetPass(atMost);
     }

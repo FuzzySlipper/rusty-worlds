@@ -12,6 +12,6 @@ wait 5
 flood
 wait 5
 wait 10
-expect struck > 0
+expect struck over 0
 wait 10
 expect told strikes you

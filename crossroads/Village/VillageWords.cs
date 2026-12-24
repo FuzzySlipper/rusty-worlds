@@ -55,18 +55,18 @@ internal static class VillageWords
         double health = Math.Round(village.HealthOf(village.Player), 2);
         facts.Add(new Fact("fate", fate.ToString().ToLowerInvariant(), fate switch { Fate.Down => "you are down", Fate.Dead => "you are dead", _ => "" }));
         if (fate != Fate.Dead) facts.Add(new Fact("health", health, $"you have {health:0%} health"));
-        State("poisoned", hours.PoisonedUntil is not null);
+        State("poisoned", hours.PoisonedUntil is not null, ", and your wounds don't heal until the bite stops festering");
         State("cold", hours.Cold);
         State("wet", hours.Wet.At(now) > .3);
         State("starving", hours.Hungry);
         string pack = village.PackOf(village.Player).ToString();
-        facts.Add(new Fact("pack", pack, $"you carry {pack}"));
+        facts.Add(new Fact("pack", pack, pack == "nothing" ? "you carry your sword and bow, and nothing else" : $"you carry {pack}"));
         if (hours.Dealings.RoomUntil is double room) facts.Add(new Fact("room", Math.Round((room - now) / Hours.Hour, 1), $"your room at the inn is paid until {VillageFacts.TimeOf(room)}"));
         if (hours.Dealings.ErrandUntil is double errand)
             facts.Add(new Fact("errand", Math.Round((errand - now) / Hours.Hour, 1), $"{Dealings.Wanted} venison are wanted at the stall by {VillageFacts.TimeOf(errand)}, for {Dealings.Pays} coins"));
-        if (hours.Clock.Passage is { } waits) facts.Add(new Fact("broken-off", waits.Doing, $"you can go back to your {waits.Doing}"));
+        if (hours.Clock.Passage is { } waits) facts.Add(new Fact("broken-off", waits.Doing, $"'rest' takes you back to your {waits.Doing}"));
 
-        void State(string name, bool so) => facts.Add(new Fact(name, so, so ? $"you are {name}" : ""));
+        void State(string name, bool so, string more = "") => facts.Add(new Fact(name, so, so ? $"you are {name}{more}" : ""));
     }
 
     /// <summary>

@@ -12,16 +12,19 @@ namespace Crossroads.Scenes;
 /// </summary>
 internal static class SceneList
 {
-    internal static readonly (string Name, Func<IEngineContext, PlayTime, IScene> Make)[] All =
+    internal static readonly (string Name, string Says, Func<IEngineContext, PlayTime, IScene> Make)[] All =
     [
-        ("room", (engine, _) => new RoomScene(engine)),
-        ("containers", (engine, _) => new ContainersScene(engine)),
-        ("walking", (engine, _) => new WalkingScene(engine, pushed: false)),
-        ("walking-pushed", (engine, _) => new WalkingScene(engine, pushed: true)),
-        ("village", (engine, play) => new VillageScene(engine, play, new HomelyRules())),
-        ("village-mortal", (engine, play) => new VillageScene(engine, play, new MortalRules(seed: 7))),
-        ("raid", (engine, play) => new VillageScene(engine, play, new HomelyRules(), raiders: 6)),
+        ("room", "A bare room with a post in it, to walk, jump and turn in.", (engine, _) => new RoomScene(engine)),
+        ("containers", "A room with a chest that sells and a corpse that holds more than you can carry. You can take from both and put things in.", (engine, _) => new ContainersScene(engine)),
+        ("walking", Den, (engine, _) => new WalkingScene(engine, pushed: false)),
+        ("walking-pushed", Den, (engine, _) => new WalkingScene(engine, pushed: true)),
+        ("village", $"{Village} Nobody of the village dies here.", (engine, play) => new VillageScene(engine, play, new HomelyRules())),
+        ("village-mortal", $"{Village} Anyone can die here, a blow can miss, and wounds don't heal by themselves.", (engine, play) => new VillageScene(engine, play, new MortalRules(seed: 7))),
+        ("raid", "The village while six raiders come in at the gateway. You have a sword and a bow.", (engine, play) => new VillageScene(engine, play, new HomelyRules(), raiders: 6)),
     ];
+
+    private const string Den = "A room, and a corridor north to a den behind a shut door. What lives there comes for you when the door opens. You can't fight, but you can work the door and flood the corridor.",
+        Village = "A village in the morning. There are people to deal with, a stall, an inn, and beyond the gateway a moor with deer and wolves. You have a sword and a bow.";
 
     internal static bool Has(string name) => Array.Exists(All, scene => scene.Name == name);
 }

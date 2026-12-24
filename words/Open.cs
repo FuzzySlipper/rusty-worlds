@@ -48,7 +48,7 @@ internal static class Open
     /// <summary>Types a line in an open game, and returns what it answers.</summary>
     internal static string Type(string name, string line, bool json)
     {
-        if (!File.Exists(SocketOf(name))) throw new InvalidOperationException($"No game {name} is open.{(File.Exists(ScriptOf(name)) ? $" {Ended(name)}{After(name)}" : "")}");
+        if (!File.Exists(SocketOf(name))) throw new InvalidOperationException($"No game {name} is open.{(File.Exists(ScriptOf(name)) ? $" {Ended(name)}{After(name)}" : " To open one: scripts/play.sh open")}");
         using Socket socket = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         try
         {

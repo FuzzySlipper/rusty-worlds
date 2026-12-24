@@ -111,10 +111,10 @@ public sealed class Typist
     [
         new("look [who or what]", "Tells you everything you see, or more about one thing."),
         new("map", "Draws the ground you have seen, from above."),
-        new("help", "Lists everything you can type."),
+        new("help [word]", "Lists everything you can type, or says more about one of them."),
         new("note <words>", "Writes something down for whoever reads this game later."),
         new("mark [words]", "Marks this moment, to be looked at later."),
-        new("expect <what> [value]", "Says what should be so, for a script: a name for being in view, a name and what shows of it, something of yourself, 'told' or 'came' and words you were told, or 'not' and any of these."),
+        new("expect [not] <what is so>", "Says whether something is so, for a script that checks itself: 'expect NAME' that you see it, 'expect NAME dead' what shows of it, 'expect health over 0.5' something about yourself, 'expect told WORDS' something you were told in this scene, 'expect came WORDS' what the last answer said, and 'expect not NAME' the opposite."),
     ];
 
     /// <summary>Does what a line asks, with as many steps as that takes.</summary>
@@ -337,15 +337,23 @@ public sealed class Typist
         float moved = Off(game.Feet, began);
         Going going = game.Going;
         if (what == "hold") return moved < .2f ? "You get nowhere: something is in the way." : Number($"You walk {moved:0.0} m.");
-        if (what != "go") return game.Outcome ?? (whole.Happened.Count == 0 && game.Actions.Find(what) is { Plain: false } ? "Done." : null);
+        if (what != "go")
+        {
+            if (game.Outcome is string outcome) return outcome;
+            string on = string.Join(", ", game.Time.UnderWay);
+            return on.Length > 0 ? $"Still under way: {on}." : whole.Happened.Count == 0 && game.Actions.Find(what) is { Plain: false } ? "Done." : null;
+        }
         string end = going.To ?? "the end of it", left = Number($"{going.Left:0.0}");
+        // A walk toward a wind ends early where nobody can go on, or as far as they see.
+        bool early = !(Asked.Read(whole.Asked)?.Much <= moved + .5);
         return Number($"You walk {going.Walked:0.0} m. ") + going.State switch
         {
-            GoingState.There => going.To is null ? "That is as far as you meant to go." : $"You are at {end}.",
+            GoingState.There when going.To is null => early ? "You see no way further in that direction." : "That is as far as you meant to go.",
+            GoingState.There => $"You are {(sight.Knows(end, out Sighting there) && there.Thing.Kind != ThingKind.Place ? "beside" : "at")} {end}.",
             GoingState.Stuck => $"You are stuck: you got less than 20 cm further in a second, with {left} m to go. That is worth a note.",
             GoingState.NoWay => $"There is no way on that walking knows, with {left} m to go. You can steer by hand: hold forward 1.",
             GoingState.Gone => $"{end} isn't here any more.",
-            _ => $"{(going.To is null ? "The end of the way" : end)} is {left} m further.",
+            _ => $"You are still {left} m from {(going.To is null ? "where you meant to go" : end)}.",
         };
     }
 
@@ -361,8 +369,14 @@ public sealed class Typist
                 return Meant(string.Join('-', words.Skip(1)), out string name) is Refusal unknown ? answer with { Refused = unknown } : answer with { About = About(name) };
             case "map" when rest.Length == 0:
                 return answer with { Map = ground.Draw(game.Feet) };
-            case "help" when rest.Length == 0:
-                return answer with { Commands = [.. game.Actions.All.Select(action => new Command(action.Form, action.Says)), .. Asides] };
+            case "help":
+                Command[] all = [.. game.Actions.All.Select(action => new Command(action.Form, action.Says)), .. Asides], meant = rest.Length == 0 ? all : Array.FindAll(all, one => one.Form.Split(' ')[0].Equals(words[1], StringComparison.OrdinalIgnoreCase));
+                if (meant.Length > 0) return answer with { Commands = meant };
+                return answer with
+                {
+                    Refused = Meant(string.Join('-', words.Skip(1)), out string there) is null ? new Refusal(RefusalKind.NoSuchCommand, $"{there} is something you know of, and not a command.") { Meant = [$"look {there}"] }
+                        : new Refusal(RefusalKind.NoSuchCommand, $"There is no command '{rest}'.") { Meant = [.. all.Select(one => one.Form.Split(' ')[0])] },
+                };
             case "note" when rest.Length > 0:
                 return answer with { Came = "Written down." };
             case "mark":
@@ -373,7 +387,7 @@ public sealed class Typist
             case "=" when words.Length == 2:
                 string print = Print();
                 return answer with { Holds = print == words[1], Came = print == words[1] ? "The world is as it was." : $"The world is another one now: its mark was {words[1]}, and it is {print}." };
-            case "map" or "help" or "note" or "expect" or "=":
+            case "map" or "note" or "expect" or "=":
                 return answer with { Refused = new Refusal(RefusalKind.NoSuchCommand, $"It isn't asked for in this way.") { Meant = [.. Asides.Where(one => one.Form.StartsWith(what)).Select(one => one.Form)] } };
             default:
                 return null;
@@ -399,7 +413,7 @@ public sealed class Typist
     }
 
     /// <summary>
-    /// Whether something is so, as far as the player knows: "hour 15", "health > 0.5", "wolf-1 dead", "wolf-1" for being in view,
+    /// Whether something is so, as far as the player knows: "hour 15", "health over 0.5", "wolf-1 dead", "wolf-1" for being in view,
     /// "told bites" for something that happened in this scene, "came you are at" for what came of the last command. "not" turns it
     /// round. A number is right when it agrees in as many digits as were given.
     /// </summary>
@@ -428,7 +442,8 @@ public sealed class Typist
         else sight.Rules.Here(known);
         string all = known.Count == 0 ? $"There is nothing by the name of '{words[0]}' here." : $"It is: {string.Join(", ", known.Select(fact => $"{fact.Name} {Value(fact.Value)}"))}.";
         if (words.Length == 1) return (known.Exists(fact => Named(fact, words[0]) && fact.Value is true || fact.Value is string value && Same(value, words[0])), all);
-        string compare = words.Length > 2 && words[1] is "<" or ">" ? words[1] : "";
+        // In a terminal > means a file, so there are words for it.
+        string compare = words.Length > 2 ? words[1].ToLowerInvariant() switch { "under" or "<" => "<", "over" or ">" => ">", _ => "" } : "";
         string to = string.Join(' ', words.Skip(compare.Length > 0 ? 2 : 1));
         return (known.Exists(fact => Named(fact, words[0]) && Holds(fact.Value, compare, to)), all);
 

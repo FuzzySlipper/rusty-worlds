@@ -2,7 +2,7 @@
 start room
 expect post
 go post
-expect came You are at post
+expect came You are beside post
 hold left 1
 go north 3
 jump
@@ -13,4 +13,4 @@ hold forward 1
 expect came You get nowhere
 go south
 go post
-expect came You are at post
+expect came You are beside post

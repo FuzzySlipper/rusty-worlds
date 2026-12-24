@@ -108,6 +108,42 @@ public sealed class TypingTests
         Assert.Contains($"\"kind\":\"{char.ToLowerInvariant($"{kind}"[0])}{$"{kind}"[1..]}\"", AnswerWords.Json(refused));
     }
 
+    /// <summary>What the first small models that played took wrongly or asked about, each in the words that tell it now.</summary>
+    [Theory]
+    [InlineData("room", "You see no way further in that direction.", "go north")]
+    [InlineData("room", "You are ready already, and no time has passed.", "wait ready")]
+    [InlineData("room", "You can say: look post.", "help post")]
+    [InlineData("room", "  jump: Jumps.", "help jump")]
+    [InlineData("room", "A bare room with a post in it", "start room")]
+    [InlineData("village", "As expected: health over 0.5.", "expect health over 0.5")]
+    [InlineData("village", "Not as expected: health under 0.5.", "expect health under 0.5")]
+    [InlineData("containers", "The chest is 3.8 m away, and you have to be beside it.", "take chest")]
+    [InlineData("containers", "You can say: go chest, go corpse.", "stow")]
+    [InlineData("walking", "Someone stands in the doorway, and the door can't shut until it is clear.", "door", "go door", "go door", "go door", "door")]
+    [InlineData("village", "'deal' can't be done to stall.", "go keeper", "deal stall")]
+    [InlineData("village", "Still under way: your arrow.", "go gateway", "shoot")]
+    [InlineData("village", "You carry your sword and bow, and nothing else.", "look")]
+    [InlineData("village", " m from gateway.", "go keeper", "deal keeper", "go gateway")]
+    public void What_confused_a_player_is_said_in_so_many_words(string scene, string words, params string[] lines)
+    {
+        using Game game = new();
+        string last = AnswerWords.Of(game.Do($"start {scene}"));
+        foreach (string line in lines) last = AnswerWords.Of(game.Do(line));
+        Assert.Contains(words, last);
+    }
+
+    [Fact]
+    public void Somebody_who_is_down_is_told_what_gets_them_up()
+    {
+        using Game game = new();
+        foreach (string line in (string[])["start raid", "go stall"]) game.Do(line);
+        for (int i = 0; i < 60 && game.Do("expect fate down").Holds != true; i++) game.Do("wait 30");
+        Assert.Contains("You can: rest.", AnswerWords.Of(game.Do("rest 1")));
+        Assert.StartsWith("You are down. Rest until you can get up.", AnswerWords.Of(game.Do("wait ready")));
+        for (int i = 0; i < 60 && game.Do("rest").Refused is not null; i++) game.Do("wait 30");
+        Assert.True(game.Do("expect fate alive").Holds);
+    }
+
     /// <summary>
     /// The program as it is run: a game stays open between commands, tells what it was asked, writes its script and its log, goes
     /// on from a script, and closes itself when it is left alone.
@@ -120,7 +156,7 @@ public sealed class TypingTests
         {
             string log = Path.Combine(folder, "log");
             Assert.Contains("Now: containers", Run("open", "containers", "--marks", "--log", log));
-            Assert.Contains("You are at chest.", Run("1", "go", "chest"));
+            Assert.Contains("You are beside chest.", Run("1", "go", "chest"));
             Assert.Contains("You get 4 apple and give 4 coin.", Run("1", "take"));
             // The one coin that is left doesn't buy the next stack, so that isn't offered.
             Assert.Equal("stow", JsonDocument.Parse(Run("1", "look", "--json")).RootElement.GetProperty("now").GetProperty("sees")[0].GetProperty("can")[0].GetString());

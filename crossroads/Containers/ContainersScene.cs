@@ -36,6 +36,7 @@ internal sealed class ContainersScene : IScene
     private readonly List<Box> shown = [];
     private readonly Happenings happenings = new(kept: 40);
     private Container? near;
+    private Vector3 player;
     private WalkGrid? grid;
     private ulong drawnRevision;
 
@@ -45,6 +46,7 @@ internal sealed class ContainersScene : IScene
     internal ContainersScene(IEngineContext engine)
     {
         world = new BoxWorld(engine, Boxes, new Vector3(0, 3, 0));
+        player = PlayerFeet;
         Ground = new WalkGround(engine.Spatial, Session);
         Show();
     }
@@ -59,6 +61,7 @@ internal sealed class ContainersScene : IScene
     public void Step(float seconds, Vector3 playerFeet)
     {
         played += seconds;
+        player = playerFeet;
         Container? before = near;
         near = Vector3.Distance(playerFeet, ChestAt) < Reach ? holdings.Chest : Vector3.Distance(playerFeet, CorpseAt) < Reach ? holdings.Corpse : null;
         if (near != before) Show();
@@ -69,8 +72,8 @@ internal sealed class ContainersScene : IScene
     /// <summary>Both are done to whatever is at hand, or to one of the two by name, if it is at hand.</summary>
     public void Offer(Actions actions)
     {
-        actions.Add(OnOne(Take, "Takes the next stack out of the chest for a coin each, or all you can carry off the corpse.", holdings.Take, holdings.WhyNotTake));
-        actions.Add(OnOne("stow", "Puts two apples in.", holdings.Stow, holdings.WhyNotStow));
+        actions.Add(OnOne(Take, "Takes from the chest or the corpse, whichever you are beside: the next kind of thing in the chest, for a coin each, or for nothing all you can carry of what the corpse has.", holdings.Take, holdings.WhyNotTake));
+        actions.Add(OnOne("stow", "Puts two of your apples into the chest or onto the corpse, whichever you are beside.", holdings.Stow, holdings.WhyNotStow));
 
         PlayerAction OnOne(string name, string says, Action<Container> does, Func<Container, string?> whyNot) => new(name, says, _ =>
         {
@@ -83,10 +86,13 @@ internal sealed class ContainersScene : IScene
         {
             On = ActsOn.WhatIsSeen,
             Fits = thing => thing.Id is Chest or Corpse,
-            Refuses = asked => near is null || asked.To is string one && one != Near ? new(RefusalKind.TooFar, $"Walk up to the {asked.To ?? "chest or the corpse"} first.")
+            Refuses = asked => near is null || asked.To is string one && one != Near ? new(RefusalKind.TooFar, asked.To is string to ? $"The {to} is {Off(to):0.#} m away, and you have to be beside it." : "You have to be beside the chest or the corpse.") { Meant = asked.To is null ? [$"go {Chest}", $"go {Corpse}"] : [$"go {asked.To}"] }
                 : whyNot(near) is string why ? new(RefusalKind.AgainstTheRules, why) : null,
         };
     }
+
+    /// <summary>How far off the edge of the chest or the corpse is, as the list of what is in view has it.</summary>
+    private float Off(string which) => MathF.Max(0, Vector3.Distance(player with { Y = 0 }, which == Chest ? ChestAt : CorpseAt) - (which == Chest ? .7f : .95f));
 
     private string? Near => near == holdings.Chest ? Chest : near == holdings.Corpse ? Corpse : null;
 

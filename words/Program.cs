@@ -43,6 +43,7 @@ Console.Error.WriteLine($"""
       scripts/play.sh open [scene]      opens a game in the background and says its number
       scripts/play.sh open --from FILE  goes on from where a script ends
       scripts/play.sh 1 go keeper       types a line in game 1. 'help' lists everything you can type
+      scripts/play.sh 1 "note it's odd" a line with any of ' ; ( ) & < > in it goes in quotes
       scripts/play.sh close 1           closes it and says where its script is
       scripts/play.sh here [scene]      plays here, a line at a time
       scripts/play.sh run FILE...       plays scripts, and says what isn't as they expect
@@ -51,7 +52,8 @@ Console.Error.WriteLine($"""
     from a script says so when the world comes out another one. With --marks there is a mark after each command, to find the first
     that differs. With --json every answer is data. With --alone MINUTES a game closes itself after that long alone. With --log FILE
     every answer is also kept as data.
-    The scenes: {string.Join(", ", SceneList.All.Select(one => one.Name))}.
+    The scenes:
+    {string.Join('\n', SceneList.All.Select(one => $"  {one.Name}: {one.Says}"))}
     """);
 return 2;
 
