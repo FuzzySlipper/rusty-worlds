@@ -90,7 +90,7 @@ internal sealed class Hours : ITimeRules
         new Steady("ground", stretch => Ground = Ground.Pass(stretch, (Sky.Raining(stretch.From) ? .3 : VillageMap.Night(stretch.From) ? -.05 : -.15) / Hour)),
         new Steady("wet", stretch => Wet = Wet.Pass(stretch, (Roofed ? -.5 : Sky.Raining(stretch.From) ? .5 : -.25) / Hour)),
         new Steady("food", stretch => Fed = Fed.Pass(stretch, FedRate)),
-        new Steady("road", stretch => Dealings = Dealings with { Road = Dealings.Road?.Pass(stretch, RoadRate(stretch.From)) }),
+        new Steady("road", stretch => { if (Dealings.Road is Level road && road.Pass(stretch, RoadRate(stretch.From)) is Level on && on != road) Dealings = Dealings with { Road = on }; }),
         new Every("chill", 600, Chills),
         new Due("meal", MealAt, _ => Eat()),
         new Due("empty stomach", () => Hungry ? null : Fed.Reaches(0, Now, FedRate), _ =>

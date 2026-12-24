@@ -156,6 +156,26 @@ public sealed class NightTests
         Assert.Equal(shots[2].Number + 1, play.Village.Happenings[^1].Number);
     });
 
+    /// <summary>
+    /// Everything the village has on its clock, in steps in which nothing is due. Code that .NET hasn't optimised yet uses a
+    /// little, and its own count can be out by a block that nobody used, so it is tried until once there is nothing.
+    /// </summary>
+    [Fact]
+    public void Time_passes_in_play_without_new_memory() => VillagePlay.Run(homely: true, play =>
+    {
+        play.Step(60);
+        Clock clock = play.Village.Hours.Clock;
+        long least = long.MaxValue;
+        for (int tries = 0; tries < 60 && least > 0; tries++)
+        {
+            Thread.Sleep(50);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 200; i++) clock.Step(VillagePlay.Seconds);
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.Equal(0, least);
+    }, hour: 9.1);
+
     [Fact]
     public void Nothing_moves_while_a_menu_is_open() => VillagePlay.Run(homely: true, play =>
     {

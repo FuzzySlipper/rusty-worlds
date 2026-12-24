@@ -82,6 +82,29 @@ public sealed class DealingsTests
         static List<(string, double)> Told(VillagePlay play) => [.. play.Village.Happenings.Select(one => (one.Said, one.At))];
     }
 
+    /// <summary>However the time passed, the keeper is at her stall by day and in the inn at night as soon as anyone sees the village again.</summary>
+    [Fact]
+    public void After_a_rest_or_an_arrival_people_are_where_the_hour_puts_them() => VillagePlay.Run(homely: true, play =>
+    {
+        play.Step(5);
+        play.Rest(4);
+        Assert.Equal(VillageMap.Inn, Keeper(22));
+        play.Rest(10);
+        Assert.Equal(VillageMap.Stall, Keeper(8));
+        play.Go(VillageMap.Gateway);
+        Assert.Equal(Passing.Over, play.Village.Hours.SetOut());
+        Assert.Equal(VillageMap.Stall, Keeper(19));
+        play.Rest(2);
+        Assert.Equal(VillageMap.Inn, Keeper(21));
+
+        Vector3 Keeper(double hour)
+        {
+            Assert.Equal(hour, VillageMap.HourOf(play.Village.Hours.Now), 1);
+            Vector3 feet = play.Village.Roster.StandingOf(play.Village.Keeper).Feet;
+            return new[] { VillageMap.Inn, VillageMap.Stall }.MinBy(spot => Vector3.Distance(spot, feet)) is Vector3 near && Vector3.Distance(near, feet) < 1.5f ? near : feet;
+        }
+    }, hour: 18);
+
     [Fact]
     public void The_way_on_the_map_stands_still_behind_a_menu() => VillagePlay.Run(homely: true, play =>
     {
