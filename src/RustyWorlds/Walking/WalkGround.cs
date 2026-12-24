@@ -24,8 +24,12 @@ public sealed class WalkGround(ISpatialService spatial, SpatialSession session, 
     /// <summary>Changes when a door does.</summary>
     public ulong Revision => doors?.Revision ?? 0;
 
-    /// <summary>One step of the Engine's route over a grid. The Engine copies the whole route into its answer.</summary>
-    public NavigationStepResult Ask(ulong grid, Vector3 from, Vector3 to, float stride, uint visited) =>
+    /// <summary>One step of the Engine's route over a grid, without the cells of it. It allocates nothing.</summary>
+    public NavigationWaypointReadout Ask(ulong grid, Vector3 from, Vector3 to, float stride, uint visited) =>
+        spatial.EvaluateNavigationWaypoint(new NavigationStepRequest(session, from, to, stride, visited, grid));
+
+    /// <summary>The same step with every cell of the route, which the Engine copies into its answer.</summary>
+    public NavigationStepResult AskWhole(ulong grid, Vector3 from, Vector3 to, float stride, uint visited) =>
         spatial.EvaluateNavigationStep(new NavigationStepRequest(session, from, to, stride, visited, grid));
 
     /// <summary>Whether a grid has a cell to stand on at a point, blocked or not.</summary>

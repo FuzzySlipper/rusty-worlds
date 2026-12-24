@@ -122,6 +122,32 @@ public sealed class RoutingTests
         Assert.True(Figures.Planar(figure.Feet - goal) <= .6f, $"The walker stopped at {figure.Feet}.");
     });
 
+    [Theory]
+    [InlineData(20, false, false)]
+    [InlineData(20, false, true)]
+    [InlineData(20, true, false)]
+    [InlineData(2, false, false)]
+    public void A_walker_goes_round_costly_ground_where_that_is_cheaper(int price, bool wholeRoute, bool flies) => Bed.Run([], bed =>
+    {
+        // A pool 6 m wide across the straight way, 3 m through.
+        Patch pool = new(new(-3, 0, -1.5f), new(2.9f, 1, 1.4f)) { Closed = true, Price = (ulong)price };
+        WalkGrid grid = bed.Grid(Derived, new(-10, -2, -10), new(10, 6, 10), .5, pool);
+        Assert.True(grid.Costly > 0 && grid.Blocked == 0);
+        Wayfinder ways = Ways(bed);
+        WalkRoute? route = wholeRoute ? new(grid, drift: 1) : null;
+        Figure figure = new(42, new(.25f, 0, 6), Bed.Person);
+        Vector3 goal = new(.25f, 0, -6);
+        bool waded = false;
+        for (ulong step = 1; step <= 600 && Figures.Planar(figure.Feet - goal) > .1f; step++)
+        {
+            figure.Place(ways.Step(figure.Walker, Request(goal, step, Derived) with { Route = route, Height = flies ? 1 : null }));
+            waded |= figure.Feet is { X: > -3 and < 3, Z: > -1.5f and < 1.5f };
+        }
+        Assert.True(Figures.Planar(figure.Feet - goal) <= .1f, $"It stopped at {figure.Feet}.");
+        // Going round is some 6 m further: worth it to spare 3 m at twenty times the cost, not at twice.
+        Assert.Equal(price == 2, waded);
+    });
+
     [Fact]
     public void A_crossing_is_sought_again_once_cells_close_on_it() => Bed.Run([], bed =>
     {

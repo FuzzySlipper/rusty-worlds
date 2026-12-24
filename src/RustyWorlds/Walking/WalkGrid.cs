@@ -66,8 +66,8 @@ public sealed class GridCells
     public void Block(PlanarNavCell cell) => cells.Add(new NavigationTraversalCell(cell, Allowed: false, TraversalCost: 1));
 
     /// <summary>
-    /// Entering this cell costs so many plain cells. The Engine's step query doesn't weigh costs: only its weighted
-    /// path query does.
+    /// Entering this cell costs so many plain cells, and routes go round it where that is cheaper. While a grid has costly
+    /// cells a search that must cross them visits many more, so allow for it in <see cref="WalkRequest.MostVisited"/>.
     /// </summary>
     public void Cost(PlanarNavCell cell, ulong cost) => cells.Add(new NavigationTraversalCell(cell, Allowed: true, cost));
 }
@@ -305,7 +305,7 @@ public sealed class WalkGrid
     /// could only drop from.
     /// </summary>
     public bool Joined(Vector3 from, Vector3 to, uint mostVisited) =>
-        spatial.EvaluateNavigationStep(new NavigationStepRequest(Session, from, to, 1f, mostVisited, Id)).Outcome == NavigationPathOutcome.Reached;
+        spatial.EvaluateNavigationWaypoint(new NavigationStepRequest(Session, from, to, 1f, mostVisited, Id)).Outcome == NavigationPathOutcome.Reached;
 
     /// <summary>
     /// Whether a place is open floor rather than a pocket at the foot of a wall: routes from it reach at least a share of
