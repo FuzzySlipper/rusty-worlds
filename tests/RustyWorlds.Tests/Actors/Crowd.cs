@@ -87,6 +87,9 @@ internal sealed class Crowd : IActorMaker<Crowd.Nothing, Crowd.Nothing>, IRoster
     internal int Arrows { get; private set; }
     internal int Moved { get; private set; }
 
+    /// <summary>For how long people have been caught up, all together.</summary>
+    internal double CaughtUp { get; private set; }
+
     internal void Step(float seconds)
     {
         step++;
@@ -114,7 +117,14 @@ internal sealed class Crowd : IActorMaker<Crowd.Nothing, Crowd.Nothing>, IRoster
     public Nothing? Read(ActorId who, Actor actor, ActorOrigin origin) => null;
     public Ground GroundAt(in Spot spot) => Ground.Ready;
     Spot? IRosterRules.Room(ActorId who, in Spot near, BodySize body) => near;
-    public void CatchUp(ActorId who, Actor actor, in Lapse lapse) { }
+
+    /// <summary>They heal by the time, a little of what they lack.</summary>
+    public void CatchUp(ActorId who, Actor actor, in Lapse lapse)
+    {
+        CaughtUp += lapse.Elapsed;
+        Harm.Heal(who, lapse.Elapsed, "time");
+    }
+
     public TrackId Health => Life;
     public bool Protects(ActorId who, ActorOrigin origin) => false;
     public Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => Fate.Dead;
