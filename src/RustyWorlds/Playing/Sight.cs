@@ -171,6 +171,17 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
         return meant;
     }
 
+    /// <summary>The scene's origin has moved, so everything they saw or remember lies this much further on.</summary>
+    public void MoveOrigin(Vector3 by)
+    {
+        From = From with { Eyes = From.Eyes + by };
+        foreach (ref Thing thing in CollectionsMarshal.AsSpan(view)) thing = Moved(thing, by);
+        foreach (string name in known.Keys.ToArray()) known[name] = known[name] with { Thing = Moved(known[name].Thing, by) };
+
+        static Thing Moved(in Thing thing, Vector3 by) =>
+            thing with { Feet = thing.Feet + by, Stands = thing.Stands is Handling.Placed stands ? stands with { At = stands.At + by } : null };
+    }
+
     public SightState Read() => new([.. known.Values], read, count);
 
     /// <summary>Goes on from what was seen before a save. Look before asking it anything.</summary>

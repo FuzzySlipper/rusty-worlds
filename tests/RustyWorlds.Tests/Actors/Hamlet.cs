@@ -125,12 +125,15 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     /// <summary>The ground at each spot, for a place that isn't all there.</summary>
     internal Func<Spot, Ground>? Half { get; init; }
 
-    public Ground GroundAt(in Spot spot) => Half is not null ? Half(spot) : Near(spot) ? Grounds.GetValueOrDefault(spot.Place, Ground.Ready) : Ground.Elsewhere;
+    /// <summary>What of its places is loaded, for a test in which that comes and goes.</summary>
+    internal RustyWorlds.Places.Grounds? Loaded { get; init; }
+
+    public Ground GroundAt(in Spot spot) => Loaded is not null ? Loaded.GroundAt(spot) : Half is not null ? Half(spot) : Near(spot) ? Grounds.GetValueOrDefault(spot.Place, Ground.Ready) : Ground.Elsewhere;
 
     /// <summary>Its places, for a test that has more than names for them.</summary>
     internal Atlas? Atlas { get; init; }
 
-    public Vector3 SceneOffset(string place) => Atlas is null ? Offset : Offset + Atlas.Lies(place);
+    public Vector3 SceneOffset(string place) => Loaded is not null ? Loaded.SceneOffset(place) : Atlas is null ? Offset : Offset + Atlas.Lies(place);
     public bool Together(string place, string other) => Atlas?.Together(place, other) ?? (place == other || Alone != place && Alone != other);
     public bool Within(string place, string around) => Atlas?.Within(place, around) ?? place == around;
     public Spot? Room(ActorId who, in Spot near, BodySize body) => HasRoom(near) ? near : null;

@@ -138,13 +138,14 @@ internal sealed class Stage : ITypedGame, IDisposable
         Scene.Look(Player.Forward);
         Vector3 was = Player.Feet;
         Player.Step(frame, seconds, Scene.Obstacles);
+        float went = Vector3.Distance(was, Player.Feet);
         Scene.Step(seconds, Player.Feet);
         Played += seconds;
         if (holding is { } on)
         {
             holding = on.Left - seconds < seconds * .001 ? null : on with { Left = on.Left - seconds };
             // At the end of it they should be going at their pace.
-            if (holding is null && on.Way != Vector2.Zero && Vector3.Distance(was, Player.Feet) < tuning.Speed * seconds / 2) outcome = "Something is in the way there.";
+            if (holding is null && on.Way != Vector2.Zero && went < tuning.Speed * seconds / 2) outcome = "Something is in the way there.";
         }
         if (Typist is not null || listens || going is { UnderWay: true }) Sight.Look(Player.Gaze, Played);
         Play.Passed(seconds);
@@ -256,6 +257,13 @@ internal sealed class Stage : ITypedGame, IDisposable
         play.Takes("walking", () => player.Moving || holding is not null || going is { UnderWay: true } || scene.Held is null && held.Movement != Vector2.Zero, canAct: true);
         play.Takes("a jump or a fall", () => player.InTheAir, canAct: true);
         Sight sight = new(scene, scene.Ground);
+        scene.MovesWithOrigin(by =>
+        {
+            player.MoveOrigin(by);
+            sight.MoveOrigin(by);
+            going?.MoveOrigin(by);
+            Typist?.MoveOrigin(by);
+        });
         // Whoever types has looked already, after the last step.
         Actions actions = new(sight, player.LookAt, () => { if (Typist is null) sight.Look(player.Gaze, Played); });
         scene.Offer(actions);

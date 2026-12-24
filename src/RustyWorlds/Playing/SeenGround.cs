@@ -52,6 +52,22 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
         lookedFrom = null;
     }
 
+    /// <summary>The scene's origin has moved by so many whole metres, and the ground they have seen with it.</summary>
+    public void MoveOrigin(Vector3 by)
+    {
+        if (by != Vector3.Round(by)) throw new ArgumentException($"A map of squares a metre on a side can't move by {by}.", nameof(by));
+        (int x, int z) = ((int)by.X, (int)by.Z);
+        SeenSquare[] squares = [.. seen];
+        SeenWall[] between = [.. walls];
+        seen.Clear();
+        walls.Clear();
+        foreach (SeenSquare square in squares) seen.Add(Moved(square));
+        foreach (SeenWall wall in between) walls.Add(wall with { Of = Moved(wall.Of) });
+        lookedFrom += by;
+
+        SeenSquare Moved(SeenSquare square) => new(square.X + x, square.Z + z);
+    }
+
     /// <summary>Remembers the ground about them. It looks again only once they have moved or a door has.</summary>
     /// <param name="feet">Where the player stands.</param>
     public void Look(Vector3 feet)

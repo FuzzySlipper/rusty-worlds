@@ -1,6 +1,9 @@
 using System.Numerics;
+using Rusty.Engine;
+using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Places;
+using RustyWorlds.Tests.Walking;
 
 namespace RustyWorlds.Tests.Places.StandIns;
 
@@ -71,6 +74,76 @@ public sealed class WanderingPlacesFitTests
         Assert.Equal([true, false, true, true], new[] { street, ruin, hall, tower }.Select(at => atlas.Together(at.Place, Land)));
         Assert.All(new[] { street, ruin, hall, tower }, at => Assert.True(atlas.Within(at.Place, Land)));
     }
+
+    /// <summary>
+    /// #11489: three hundred and eighty kilometres on foot in the story, and in the game the far town is loaded while you walk
+    /// on where you are. Its ground stays from then until you are there, and the old one goes.
+    /// </summary>
+    [Fact]
+    public void A_far_journey_ends_where_it_was_meant_to() => Bed.Run([], bed =>
+    {
+        Grounds grounds = new(atlas, bed.Engine.WorldOrigin);
+        ParishGame game = new(atlas, grounds);
+        SceneOrigin origin = new(grounds, bed.Session, game.Roster);
+        Stretch home = grounds.Load(atlas[Land], bed.Session), town = grounds.Load(atlas[Land], bed.Session);
+        home.Around(new Spot(Land, default), 400);
+        home.Ready = true;
+        ActorId player = game.Put("captain", new Spot($"{Land} 0,0", new(9, 0, 9)));
+        Spot gate = new(Town, new(12.34f, 0, -56.78f));
+        town.Around(gate, 400);
+        game.Roster.Send(player, Whereabouts.At(gate));
+        for (int i = 0; i < 100; i++)
+        {
+            // Wherever the player walks meanwhile, the window over the land goes with them, and the far one stays.
+            game.Step();
+            home.Around(new Spot(Land, new(i * 10, 0, 0)), 400);
+            Assert.Equal(Ground.Loading, grounds.GroundAt(gate));
+        }
+        town.Ready = true;
+        game.Step();
+        using (OriginMove move = origin.Prepare(gate)) move.Commit();
+        int both = atlas.SquareCount;
+        home.Dispose();
+        atlas.Tidy(game.Roster);
+        Assert.InRange(atlas.SquareCount, 9, both - 9);
+        Assert.Equal((Presence.Awake, gate), (game.Roster.PresenceOf(player), game.Roster.Where(player)!.Value));
+        Assert.InRange(game.Roster.StandingOf(player).Feet.Length(), 0, 1.5f);
+        Assert.Equal([Ground.Elsewhere, Ground.Ready], new Spot[] { new(Land, default), gate }.Select(at => grounds.GroundAt(at)));
+        town.Dispose();
+    });
+
+    /// <summary>
+    /// #10130: down in a ruin that has a session of its own, the land is hidden and nothing of it is let go. What is to be seen
+    /// is whatever lies on the same ground as you, and what is loaded is another question.
+    /// </summary>
+    [Fact]
+    public void The_land_you_left_is_hidden_and_not_unloaded_while_you_are_in_a_ruin() => Bed.Run([], bed =>
+    {
+        using SpatialSession below = bed.Engine.Spatial.CreateSession(new SpatialSessionConfig(1, 16, VoxelSurfaceMode.GreedyCubes));
+        Grounds grounds = new(atlas, bed.Engine.WorldOrigin);
+        ParishGame game = new(atlas, grounds);
+        using Stretch land = grounds.Load(atlas[Land], bed.Session), ruin = grounds.Load(atlas[Ruin], below);
+        Spot door = atlas.In(atlas.At(new(Land, Far + new Vector3(500, 0, 0))).Name, new(Land, Far + new Vector3(500, 0, 0)));
+        land.Around(door, 400);
+        land.Ready = ruin.Ready = true;
+        new SceneOrigin(grounds, bed.Session, game.Roster).Follow(door, 1000);
+        ActorId player = game.Put("captain", door), deer = game.Put("child", door with { Feet = door.Feet + new Vector3(4, 0, 4) });
+        Assert.True(game.Roster.TryGet(deer, out Actor? before));
+        Assert.Equal((true, false), (Shown(Land), Shown(Ruin)));
+
+        game.Roster.Send(player, Whereabouts.At(new Spot(Ruin, new(1, 0, 1))));
+        game.Step(60);
+        Assert.Equal((false, true), (Shown(Land), Shown(Ruin)));
+        Assert.Equal((Ground.Ready, Ground.Ready), (grounds.GroundAt(door), grounds.GroundAt(new Spot(Ruin, default))));
+
+        game.Roster.Send(player, Whereabouts.At(door));
+        game.Step();
+        Assert.Equal((true, false), (Shown(Land), Shown(Ruin)));
+        Assert.True(game.Roster.TryGet(deer, out Actor? after));
+        Assert.Same(before, after);
+
+        bool Shown(string ground) => atlas.Together(ground, game.PlaceOf(player));
+    });
 
     /// <summary>The ground between the tower's storeys and beside the town is the land's, a square at a time.</summary>
     [Fact]

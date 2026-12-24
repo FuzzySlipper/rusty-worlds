@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rusty.Engine;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Places;
@@ -346,7 +347,8 @@ public sealed class EdgesTests
         int told = 0;
         Atlas atlas = new Parish(village: new(-5000, 0, 0)).Atlas;
         ParishGame game = new(atlas, told: [new Leaves("count", _ => told++), new Enters("count again", _ => told++)]);
-        using LoadedSquares near = new(atlas, atlas[Parish.Land]);
+        using SpatialSession session = TestOrigins.Session();
+        using Stretch near = new Grounds(atlas, new TestOrigins()).Load(atlas[Parish.Land], session);
         near.Around(new Spot("land 50,7", new(32, 0, 32)), 50 * Parish.Side);
         ActorId walker = game.Put("guard", new Spot("land 1,7", new(1, 0, 1)));
         float dark = Walk(3);

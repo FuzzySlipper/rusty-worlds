@@ -28,7 +28,7 @@ public sealed class Atlas
     /// <param name="squares">
     /// The side of the squares it is divided into, in whole metres, or 0 for none. Each of them is a joined place with a name and
     /// coordinates of its own, wherever no other place lies, so that a spot stays exact however far out it is, and so that the
-    /// land is remembered and forgotten a square at a time. They are made where ground is loaded (<see cref="LoadedSquares"/>) or
+    /// land is remembered and forgotten a square at a time. They are made where ground is loaded (<see cref="Stretch.Around"/>) or
     /// else when somebody comes there, and go again (<see cref="Tidy"/>).
     /// </param>
     public Place Outermost(string name, int squares = 0)
@@ -78,7 +78,7 @@ public sealed class Atlas
     /// The one answer to which place a spot is in: the innermost, of all those on the ground of the place it names. Someone here
     /// is asked for with <see cref="Roster.Where"/>, which knows it already.
     /// <para>It makes nothing new, but for a square of a land where nobody has been and whose ground isn't loaded
-    /// (<see cref="LoadedSquares"/>).</para>
+    /// (<see cref="Stretch.Around"/>).</para>
     /// </summary>
     public Place At(in Spot spot)
     {

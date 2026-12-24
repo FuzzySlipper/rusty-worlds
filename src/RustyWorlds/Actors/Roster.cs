@@ -29,6 +29,9 @@ public sealed class Roster
     // Those here of whom something was asked since the last step, and those the step is now seeing to.
     private List<Stay> due = [], seenTo = [];
 
+    // Where everyone stands whose place the scene's origin is about to move under.
+    private readonly List<(Stay Stay, Spot At)> stood = [];
+
     // Whether someone may stand where they stood before time passed at once.
     private bool unplaced;
 
@@ -139,11 +142,34 @@ public sealed class Roster
 
     /// <summary>
     /// Say so when the scene's origin has moved: after the Engine has moved every transform, and
-    /// <see cref="IRosterRules.SceneOffset"/> answers for the new one. Nobody has gone anywhere.
+    /// <see cref="IRosterRules.SceneOffset"/> answers for the new one. Nobody has gone anywhere. A game that has a
+    /// <see cref="Places.SceneOrigin"/> leaves all of it to that.
     /// </summary>
     public void OriginMoved()
     {
         foreach (Stay stay in here.Values) Mark(stay);
+    }
+
+    /// <summary>Notes where everyone stands in the places that are about to have another offset.</summary>
+    internal void NoteWhereAllStand(Func<string, bool> moves)
+    {
+        stood.Clear();
+        foreach (Stay stay in here.Values)
+            if (moves(stay.Place)) stood.Add((stay, SpotOf(stay)));
+    }
+
+    /// <summary>Has each of them stand there again, by the offsets as they are now. None of them has been set down or stopped.</summary>
+    /// <param name="by">How far the scene's coordinates have moved, for what the Engine keeps of a body that it pushes.</param>
+    internal void StandAgain(Vector3 by)
+    {
+        foreach ((Stay stay, Spot at) in stood)
+        {
+            EntityId body = stay.Actor.Entity;
+            Transform was = store.Get(body, EngineComponentTypes.Transform);
+            Put(stay, at, was with { Translation = Pose(stay, at, rules.SceneOffset(at.Place)).Translation });
+            if (store.TryGet(body, out CharacterMotion motion)) store.Set(body, EngineComponentTypes.CharacterMotion, motion.Rebased(by));
+        }
+        stood.Clear();
     }
 
     /// <summary>
@@ -773,9 +799,15 @@ public sealed class Roster
     private void Stand(Stay stay, in Spot spot)
     {
         stay.Place = spot.Place;
-        store.Set(stay.Actor.Entity, EngineComponentTypes.Transform, Pose(stay, spot, rules.SceneOffset(spot.Place)));
+        Put(stay, spot, Pose(stay, spot, rules.SceneOffset(spot.Place)));
         Mark(stay);
         rules.Placed(stay.Line.Id, stay.Actor, spot);
+    }
+
+    private void Put(Stay stay, in Spot spot, in Transform transform)
+    {
+        store.Set(stay.Actor.Entity, EngineComponentTypes.Transform, transform);
+        (stay.Exact, stay.ExactAs, stay.ExactMiddle) = (spot, transform, BodyOf(stay.Actor)?.Middle ?? 0);
     }
 
     private static Transform Pose(Stay stay, in Spot spot, Vector3 offset) =>
@@ -794,7 +826,9 @@ public sealed class Roster
     private Spot SpotOf(Stay stay)
     {
         Transform transform = store.Get(stay.Actor.Entity, EngineComponentTypes.Transform);
-        return new Spot(stay.Place, Feet(transform, BodyOf(stay.Actor)) - rules.SceneOffset(stay.Place), transform.Rotation);
+        Body? body = BodyOf(stay.Actor);
+        if (stay.ExactAs == transform && stay.Exact.Place == stay.Place && stay.ExactMiddle == (body?.Middle ?? 0)) return stay.Exact;
+        return new Spot(stay.Place, Feet(transform, body) - rules.SceneOffset(stay.Place), transform.Rotation);
     }
 
     private static void Give<T>(Actor actor, T part) where T : class
@@ -818,6 +852,14 @@ public sealed class Roster
 
         /// <summary>Where they are written among those who stand about, once they are here.</summary>
         internal int Mark { get; set; } = -1;
+
+        /// <summary>
+        /// The spot they were last put at, and the transform and the middle of the body that went with it. While those are so,
+        /// they are exactly there: the scene's coordinates are rounded where its origin is far off, and this isn't.
+        /// </summary>
+        internal Spot Exact { get; set; }
+        internal Transform ExactAs { get; set; }
+        internal float ExactMiddle { get; set; }
 
         /// <summary>Whether the next step is to look at them, and whether they have left since they were asked for something.</summary>
         internal bool Due { get; set; }

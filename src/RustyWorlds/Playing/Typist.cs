@@ -374,6 +374,16 @@ public sealed class Typist
         news.Clear();
     }
 
+    /// <summary>The scene's origin has moved, so everything they go by lies this much further on. Their <see cref="Sight"/> is told apart from this.</summary>
+    public void MoveOrigin(Vector3 by)
+    {
+        ground.MoveOrigin(by);
+        (feet, began) = (feet + by, began + by);
+        stands.Clear();
+        foreach ((string name, Vector3 at) in stood) stands[name] = at + by;
+        (stood, stands) = (stands, stood);
+    }
+
     /// <summary>Takes in what has happened and who is about, and says what of that is new.</summary>
     private void Notice()
     {

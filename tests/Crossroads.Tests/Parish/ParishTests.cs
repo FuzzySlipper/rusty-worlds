@@ -15,13 +15,15 @@ public sealed class ParishTests
 
     /// <summary>
     /// Wandering #10889: a cave is walked down into and out of again, with no wait. At every step of it the player and the dog
-    /// are in the innermost place around them, neither of them jumps, and the light goes little by little.
+    /// are in the innermost place around them, neither of them jumps, and the light goes little by little. The scene's origin
+    /// comes after them on the way, in the cave too, and changes none of that.
     /// </summary>
     [Fact]
     public void You_walk_down_under_the_street_and_up_again_and_the_dog_with_you() => Play((stage, scene) =>
     {
         float last = 0;
         int deepest = 0;
+        HashSet<Vector3> origins = [];
         Go("cave-mouth");
         // The most it may change in one step of the game is what one stair makes. A body's foot rocks on the edge of each stair,
         // up and down, and the light goes with it.
@@ -38,13 +40,15 @@ public sealed class ParishTests
         Go("pump");
         Assert.Equal((ParishMap.Hamlet, ParishMap.Hamlet), (PlaceOf(scene.Player), PlaceOf(scene.Dog)));
         Assert.True(deepest > 100);
+        Assert.InRange(origins.Count, 4, 12);
         List<Happening> told = [];
         scene.HappenedSince(0, told);
         Assert.Equal(["leave hamlet", "enter cave", "leave cave", "enter hamlet"], told.Select(one => $"{one.What} {one.With}"));
 
         float Dark() => scene.Atlas.Ask(ParishMap.Dark, scene.Roster.Where(scene.Player)!.Value);
         string PlaceOf(ActorId who) => scene.Roster.Where(who)!.Value.Place;
-        Vector3 Feet(ActorId who) => scene.Roster.StandingOf(who).Feet;
+        // As the heath has it, which stays the same wherever the scene's origin is.
+        Vector3 Feet(ActorId who) => scene.Atlas.In(ParishMap.Heath, scene.Roster.Where(who)!.Value).Feet;
 
         void Go(string to, Action? each = null)
         {
@@ -53,6 +57,9 @@ public sealed class ParishTests
             for (int i = 0; i < 1200; i++)
             {
                 stage.Step(default, Seconds);
+                origins.Add(scene.SceneOffset(ParishMap.Heath));
+                Assert.InRange(Vector3.Distance(stage.Player.Feet, scene.Roster.StandingOf(scene.Player).Feet), 0, 1e-4f);
+                Assert.InRange(MathF.Abs(stage.Player.Feet.X), 0, 12.5f);
                 foreach (ActorId who in new[] { scene.Player, scene.Dog })
                 {
                     Assert.Equal(Presence.Awake, scene.Roster.PresenceOf(who));
@@ -81,7 +88,7 @@ public sealed class ParishTests
 
         (string, bool, string?, bool) Here(Vector3 feet)
         {
-            stage.Player.Place(feet, 0);
+            stage.Player.Place(feet + scene.SceneOffset(ParishMap.Heath), 0);
             stage.Step(default, Seconds);
             Spot at = scene.Roster.Where(scene.Player)!.Value;
             Assert.StartsWith($"You are {(at.Place.StartsWith("heath") ? "on the heath" : $"in the {at.Place}")}. ", scene.Notice);

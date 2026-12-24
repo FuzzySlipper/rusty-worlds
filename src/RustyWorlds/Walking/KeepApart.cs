@@ -25,6 +25,9 @@ public interface IKeepApart
 
     /// <summary>Forgets a walker that is gone.</summary>
     void Forget(ulong walker);
+
+    /// <summary>The world's origin has moved, and everyone with it. A rule that remembers points moves them by this much too.</summary>
+    void MoveOrigin(Vector3 by) { }
 }
 
 /// <param name="Gap">How much room a walker leaves between its body and another's, in metres.</param>
@@ -171,6 +174,12 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     {
         sides.Remove(walker);
         spots.Remove(walker);
+    }
+
+    public void MoveOrigin(Vector3 by)
+    {
+        // Giving a key it has another value doesn't stop the going through.
+        foreach ((ulong walker, Spot spot) in spots) spots[walker] = spot with { At = spot.At + by };
     }
 
     /// <summary>Gathers those whose rooms a step could come near, and says how many they are.</summary>

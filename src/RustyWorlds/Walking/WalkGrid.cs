@@ -151,14 +151,30 @@ public sealed class WalkGrid
     public bool CollisionChanged => CollisionRevision != (Pending ? pendingCollision : collision);
 
     /// <summary>
-    /// Declares the grid invalid, as when the world's origin has moved under it: it is out of date until derived again,
-    /// and what the Engine said about its columns is forgotten.
+    /// Declares the grid invalid, as when what it covered has gone: it is out of date until derived again, and what the
+    /// Engine said about its columns is forgotten.
     /// </summary>
     public void Invalidate()
     {
         Usable = Pending = false;
         columns.Clear();
         Revision++;
+    }
+
+    /// <summary>
+    /// The world's origin has moved, so everything lies this much further on, and the same ground is walked. The Engine has
+    /// moved its grid too, but numbers the cells anew once it is derived again, and drops one it was still deriving. So both are
+    /// asked for again: the one there is at once, which takes next to nothing as long as the origin moves by whole cells,
+    /// and the other on the Engine's workers as before. What the parts hand in has to have moved by then.
+    /// </summary>
+    public void MoveOrigin(Vector3 by)
+    {
+        (bool usable, bool pending) = (Usable, Pending);
+        (Vector3 min, Vector3 max, Vector3 at) = (Min + by, Max + by, about + by);
+        (Vector3 nextMin, Vector3 nextMax, Vector3 nextAt) = (pendingMin + by, pendingMax + by, pendingAbout + by);
+        Invalidate();
+        if (usable) Derive(min, max, at, deferred: false);
+        if (pending) Derive(nextMin, nextMax, nextAt, deferred: true);
     }
 
     /// <summary>Derives the grid over a box that follows a point, keeping the box's height if that still suits it.</summary>

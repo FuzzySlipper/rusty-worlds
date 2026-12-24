@@ -62,6 +62,14 @@ internal sealed class Bed : IDisposable
         foreach (Figure figure in figures) figure.MoveOrigin(by);
     }
 
+    /// <summary>Has the Engine itself move the session's origin, so that everything lies this much further on.</summary>
+    internal void MoveOrigin(Vector3 by)
+    {
+        WorldOriginReadout now = Engine.WorldOrigin.Read(new WorldOriginReadRequest(Session));
+        using WorldOriginPrepared move = Engine.WorldOrigin.Prepare(new WorldOriginPrepareRequest(Session, now.CellX - (long)by.X, now.CellY - (long)by.Y, now.CellZ - (long)by.Z, default));
+        Engine.WorldOrigin.Commit(new WorldOriginCommitRequest(move));
+    }
+
     /// <summary>Makes these boxes, and nothing else, what is solid.</summary>
     internal void Lay(params Solid[] solids)
     {
@@ -76,6 +84,14 @@ internal sealed class Bed : IDisposable
         (Vector3[] vertices, Triangle[] triangles) = Mesh(solids);
         Engine.Spatial.ApplyCollisionResidency(new CollisionResidencyRequest(Session, new[] { new StaticMeshAsset(3, 0, (uint)vertices.Length, 0, (uint)triangles.Length) },
             vertices, triangles, new[] { new StaticMeshInstance(4, 3, new Transform(Vector3.Zero, turn, Vector3.One)) }, default, default));
+    }
+
+    /// <summary>Loads these boxes beside what is laid already, each counted from here, as a game loads a piece of ground.</summary>
+    internal void Add(ulong id, Vector3 at, params Solid[] solids)
+    {
+        (Vector3[] vertices, Triangle[] triangles) = Mesh(solids);
+        Engine.Spatial.ApplyCollisionResidency(new CollisionResidencyRequest(Session, new[] { new StaticMeshAsset(id, 0, (uint)vertices.Length, 0, (uint)triangles.Length) },
+            vertices, triangles, new[] { new StaticMeshInstance(id, id, new Transform(at, Quaternion.Identity, Vector3.One)) }, default, default));
     }
 
     private static (Vector3[] Vertices, Triangle[] Triangles) Mesh(Solid[] solids)

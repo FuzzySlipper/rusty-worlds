@@ -15,9 +15,11 @@ internal sealed class YardGame : ITypedGame
     private float striking;
     private Typist? typist;
 
+    private readonly Bed bed;
+
     private YardGame(Bed bed, Vector3 feet)
     {
-        Feet = feet;
+        (this.bed, Feet) = (bed, feet);
         Doors = new TestDoors(new Door(1, new(-.7f, 0, -.05f), new(.7f, 3, .05f), Shut: false));
         ShutDoors shut = new(Doors);
         Yard.Eyes = Eyes;
@@ -101,6 +103,21 @@ internal sealed class YardGame : ITypedGame
         Time.Passed(Seconds);
         typist?.Stepped(Seconds);
         return true;
+    }
+
+    /// <summary>The origin moves, and everything that knows a point of the yard goes with it: what a real game has on its list.</summary>
+    internal void MoveOrigin(Vector3 by)
+    {
+        bed.MoveOrigin(by);
+        Feet += by;
+        for (int i = 0; i < Yard.Things.Count; i++) Yard.Things[i] = Yard.Things[i] with { Feet = Yard.Things[i].Feet + by };
+        (Yard.Eyes, Yard.Moved) = (Yard.Eyes + by, Yard.Moved + by);
+        Yard.All.MoveOrigin(by);
+        Doors.Move(by);
+        Grid.MoveOrigin(by);
+        Going.MoveOrigin(by);
+        Sight.MoveOrigin(by);
+        typist?.MoveOrigin(by);
     }
 
     internal static void Play(Vector3 feet, Action<YardGame> play) => Play(Yard.Walls, feet, play);

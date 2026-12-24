@@ -75,6 +75,13 @@ public sealed class Happenings(int kept)
         for (int i = (int)Math.Max(0, last.Count - (Count - number)); i < last.Count; i++) into.Add(last[i]);
     }
 
+    /// <summary>The scene's origin has moved, and where each was heard from lies this much further on.</summary>
+    public void MoveOrigin(Vector3 by)
+    {
+        for (int i = 0; i < last.Count; i++)
+            if (last[i].Sound is not null) last[i] = last[i] with { Where = last[i].Where + by };
+    }
+
     /// <summary>Goes on from a save.</summary>
     public void Restore(long count, IEnumerable<Happening> happenings)
     {

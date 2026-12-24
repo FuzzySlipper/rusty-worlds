@@ -43,6 +43,53 @@ public sealed class GridTests
         Assert.Equal(derived, grid.Installed);
     });
 
+    /// <summary>The Engine keeps every column it had, so it takes next to nothing.</summary>
+    [Fact]
+    public void The_same_ground_is_walked_after_the_origin_has_moved() => Bed.Run(Wall, bed =>
+    {
+        TestDoors doors = OneDoor(shut: true);
+        WalkGrid grid = bed.Grid(1, Min, Max, .5, new ShutDoors(doors));
+        (ulong cells, int blocked) = (grid.Installed.WalkableCellCount, grid.Blocked);
+        Assert.True(blocked > 0);
+        Vector3 by = new(-64, 0, 1032);
+        bed.MoveOrigin(by);
+        doors.Move(by);
+        grid.MoveOrigin(by);
+        Assert.Equal((true, false, Min + by, Max + by), (grid.Usable, grid.Pending, grid.Min, grid.Max));
+        Assert.Equal((cells, blocked, 0ul), (grid.Installed.WalkableCellCount, grid.Blocked, grid.Installed.DerivedColumnCount));
+        Assert.Equal(NavigationPathOutcome.NoPath, Route(bed, North + by, South + by).Outcome);
+        doors.Set(7, shut: false);
+        Assert.True(grid.Update());
+        Assert.Equal(NavigationPathOutcome.Reached, Route(bed, North + by, South + by).Outcome);
+    });
+
+    /// <summary>The Engine drops a grid it is still deriving when the origin moves, so it is asked for again where it lies now.</summary>
+    [Fact]
+    public void A_grid_that_was_being_derived_when_the_origin_moved_still_comes()
+    {
+        Vector3 by = new(-64, 0, 32), more = new(4, 0, 4);
+        using EngineTestHost host = EngineTestHost.Create();
+        (Bed bed, WalkGrid grid, ulong cells) = host.Call(engine =>
+        {
+            Bed bed = Bed.On(engine, Wall);
+            WalkGrid grid = bed.Grid(1, Min, Max);
+            ulong cells = grid.Installed.WalkableCellCount;
+            grid.Derive(Min - more, Max + more, deferred: true);
+            bed.MoveOrigin(by);
+            grid.MoveOrigin(by);
+            Assert.Equal((true, true, Min + by), (grid.Usable, grid.Pending, grid.Min));
+            Assert.Equal(NavigationPathOutcome.Reached, Route(bed, North + by, South + by).Outcome);
+            return (bed, grid, cells);
+        });
+        for (int updates = 0; updates < 500 && host.Call(_ => { grid.Update(); return grid.Pending; }); updates++) Thread.Sleep(2);
+        host.Call(_ =>
+        {
+            Assert.Equal((true, false, Min + by - more, Max + by + more), (grid.Usable, grid.Pending, grid.Min, grid.Max));
+            Assert.True(grid.Installed.WalkableCellCount > cells);
+            bed.Dispose();
+        });
+    }
+
     [Fact]
     public void A_patch_stays_blocked_when_the_door_opens_and_the_door_stays_shut_when_the_patch_clears() => Bed.Run(Wall, bed =>
     {

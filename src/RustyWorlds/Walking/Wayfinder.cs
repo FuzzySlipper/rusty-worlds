@@ -308,7 +308,17 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         rules.Footing?.Forget(walker);
     }
 
-    /// <summary>Forgets every place kept for a walker, as when the world's origin has moved under them all.</summary>
+    /// <summary>
+    /// The world's origin has moved, and every walker with it. The ways they had found are looked for again on their grids, which
+    /// have to have moved already. Whoever has come to rest in a crowd stays at rest.
+    /// </summary>
+    public void MoveOrigin(Vector3 by)
+    {
+        ForgetPlaces();
+        rules.KeepApart?.MoveOrigin(by);
+    }
+
+    /// <summary>Forgets every way and every wait kept for a walker, as when the ground they were found on has gone.</summary>
     public void ForgetPlaces()
     {
         waits.Clear();

@@ -1,6 +1,7 @@
 using System.Numerics;
 using RustyWorlds.Actors;
 using RustyWorlds.Places;
+using RustyWorlds.Tests.Walking;
 
 namespace RustyWorlds.Tests.Places.StandIns;
 
@@ -94,6 +95,53 @@ public sealed class DaggerPlacesFitTests
         atlas[Land].Says(Dark, .5f);
         Assert.Equal(MathF.Max(dark, .5f), atlas.Ask(Dark, at));
     }
+
+    /// <summary>
+    /// e0ecc4172 and #11258: a spell takes you nearly seven hundred kilometres. The other town is loaded beside this one, those still
+    /// here are further off than the Engine has anyone, and neither of the two rounds a spot or stops you.
+    /// </summary>
+    [Fact]
+    public void A_spell_across_the_map_isnt_stopped_by_the_town_that_is_still_loaded() => Bed.Run([], bed =>
+    {
+        const string temple = "Wayrest";
+        Place away = TownAt(atlas[Land], temple, 998, 498, blocks: 8);
+        Grounds grounds = new(atlas, bed.Engine.WorldOrigin);
+        ParishGame game = new(atlas, grounds);
+        SceneOrigin origin = new(grounds, bed.Session, game.Roster);
+        Stretch here = Load(new Spot(Town, new(300, 0, 200)));
+        here.Ready = true;
+        ActorId player = game.Put("captain", new Spot(Town, new(300.4f, 0, 200.7f)));
+        Assert.True(origin.Follow(game.Roster.Where(player)!.Value, 1024));
+        ActorId guard = game.Put("guard", new Spot(Town, new(310.3f, 0, 214.1f)));
+        Spot stood = game.Roster.Where(guard)!.Value;
+
+        Spot altar = new(temple, new(411.13f, 2.5f, 77.77f));
+        using Stretch there = Load(altar);
+        game.Roster.Send(player, Whereabouts.At(altar));
+        game.Step();
+        Assert.Equal(Town, game.PlaceOf(player));
+        there.Ready = true;
+        game.Step();
+        using (OriginMove move = origin.Prepare(altar)) move.Commit();
+        Assert.Equal((altar, stood), (game.Roster.Where(player)!.Value, game.Roster.Where(guard)!.Value));
+        // What is shown and struck is where the altar is, and not where a number that counts from the land's far corner puts it.
+        Assert.InRange(Vector3.Distance(game.Roster.StandingOf(player).Feet, new(411.13f - 411, .5f, 77.77f - 77)), 0, 1e-4f);
+        Assert.InRange(Vector3.Distance(away.Lies, atlas[Town].Lies), 600_000, 700_000);
+
+        // Then the old town goes, and whoever was there is written down where they stood.
+        game.Roster.LeaveAll(Town);
+        game.Step();
+        here.Dispose();
+        Assert.Equal((Presence.Away, stood), (game.Roster.PresenceOf(guard), game.Roster.Where(guard)!.Value));
+        Assert.Equal(Presence.Awake, game.Roster.PresenceOf(player));
+
+        Stretch Load(Spot around)
+        {
+            Stretch stretch = grounds.Load(atlas[Land], bed.Session);
+            stretch.Around(around, 500);
+            return stretch;
+        }
+    });
 
     /// <summary>A ship lies off another coast now. Whoever is aboard, or away and last seen there, needn't be told.</summary>
     [Fact]

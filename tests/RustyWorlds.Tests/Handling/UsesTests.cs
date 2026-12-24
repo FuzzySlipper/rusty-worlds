@@ -285,6 +285,18 @@ public sealed class UsesTests
         Assert.Equal(.5f, game.Barriers.Heard(knock.Where, new(0, 1.6f, -3)));
     }
 
+    [Fact]
+    public void A_use_under_way_is_heard_where_it_is_once_the_origin_has_moved()
+    {
+        game.Add("door", new(0, 0, -1.1f), Cottage.Box, 0, new Tells(Tells.One("pick") with { Takes = 1, Carries = 12 }));
+        Assert.Null(game.Uses.Begin(game.Player, "door"));
+        Vector3 from = game.All[^1].Where, by = new(-40, 0, 8);
+        game.Things.MoveOrigin(by);
+        game.Uses.MoveOrigin(by);
+        game.Uses.Stop(game.Player);
+        Assert.Equal((UsedHow.BrokeOff, from + by), (game.All[^1].How, game.All[^1].Where));
+    }
+
     /// <summary>What there is to do with somebody: to talk while they are up, and to search them once they are dead.</summary>
     private sealed class Folk(Ledger ledger) : IOffersUses
     {

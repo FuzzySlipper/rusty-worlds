@@ -106,6 +106,9 @@ internal sealed class PlayerBody : IDisposable
         motion = moved.Motion;
     }
 
+    /// <summary>The scene's origin has moved. The body goes on as it went, and the view doesn't glide after it.</summary>
+    internal void MoveOrigin(Vector3 by) => (Position, motion, cut) = (Position + by, motion.Rebased(by), true);
+
     /// <summary>Stands the body at rest with its feet here. Yaw 0 faces -Z.</summary>
     internal void Place(Vector3 feet, float yawDegrees)
     {

@@ -13,12 +13,15 @@ namespace Crossroads.Parish;
 
 /// <summary>
 /// Walk about, and the page says which place you are in and what it is like there. A dog keeps you company. It goes over every
-/// edge on its own feet, as you do.
+/// edge on its own feet, as you do. The scene's origin follows you, and nobody can tell.
 /// </summary>
 internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRosterRules
 {
     private const ulong Paths = 1;
     private const float Heels = 1.8f, Run = 5.5f;
+
+    /// <summary>How far the player gets from the scene's origin before it comes after them. A real land's would be hundreds of metres.</summary>
+    private const float OriginWithin = 12;
     private static readonly ulong[] Grids = [Paths];
     private static readonly BodySize Person = new(.3f, 1.8f), Hound = new(.25f, .7f);
     private static readonly Color Brown = new(.45f, .31f, .18f, 1);
@@ -27,11 +30,14 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     private readonly EntityStore store = new();
     private readonly Ledger<object, object> ledger;
     private readonly Edges edges;
+    private readonly Grounds grounds;
+    private readonly SceneOrigin origin;
     private readonly Wayfinder ways;
     private readonly RosterThings others;
     private readonly Happenings happenings = new(kept: 40);
     private ulong step;
     private double now;
+    private Action<Vector3>? player;
 
     internal ParishScene(IEngineContext engine)
     {
@@ -54,7 +60,16 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
             return roof = Ground.Barriers.Stops(Reaching.Look, head, head + Vector3.UnitY * 8);
         });
         // All of it is loaded at once, and for as long as the scene is.
-        new LoadedSquares(Atlas, Atlas[ParishMap.Heath]).Around(new Spot(ParishMap.Heath, new((ParishMap.West + ParishMap.East) / 2, 0, (ParishMap.North + ParishMap.South) / 2)), (ParishMap.East - ParishMap.West) / 2);
+        grounds = new Grounds(Atlas, engine.WorldOrigin);
+        Stretch heath = grounds.Load(Atlas[ParishMap.Heath], Session);
+        heath.Around(new Spot(ParishMap.Heath, new((ParishMap.West + ParishMap.East) / 2, 0, (ParishMap.North + ParishMap.South) / 2)), (ParishMap.East - ParishMap.West) / 2);
+        heath.Ready = true;
+        // Everything that is a bare point of the scene, and nothing else has to be thought of when the origin moves.
+        origin = new SceneOrigin(grounds, Session, Roster,
+            new AlsoMoves("what is drawn", moved => world.Follow(moved.LocalDelta)),
+            new AlsoMoves("the way about", moved => Grid.MoveOrigin(moved.LocalDelta)),
+            new AlsoMoves("where the dog was going", moved => ways.MoveOrigin(moved.LocalDelta)),
+            new AlsoMoves("the player", moved => player?.Invoke(moved.LocalDelta)));
         Player = ledger.Know(ActorOrigin.Named("player"));
         Dog = ledger.Know(ActorOrigin.Named("dog"));
         Roster.Send(Player, Whereabouts.At(SpotAt(ParishMap.PlayerStart)));
@@ -98,7 +113,10 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
             if (next.Kind != WalkKind.Straight) Roster.Walk(Dog, next.Feet, next.Yaw);
         }
         edges.Step();
+        origin.Follow(Roster.Where(Player)!.Value, OriginWithin);
     }
+
+    public void MovesWithOrigin(Action<Vector3> player) => this.player = player;
 
     public void Publish()
     {
@@ -110,7 +128,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
 
     public JsonObject? Observe()
     {
-        JsonObject seen = new() { ["dog"] = $"{Roster.StandingOf(Dog).Feet} {Roster.Where(Dog)!.Value.Place}" };
+        JsonObject seen = new() { ["dog"] = $"{Roster.Where(Dog)!.Value.Feet} {Roster.Where(Dog)!.Value.Place}" };
         foreach (Fact fact in Facts(Roster.Where(Player)!.Value)) seen[fact.Name] = fact.Value.ToString();
         return seen;
     }
@@ -119,11 +137,12 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
 
     public void About(List<Thing> things)
     {
-        things.Add(new Thing("pump", ThingKind.Something, ParishMap.Pump, new(.25f, 1.2f)));
-        things.Add(new Thing("gorse", ThingKind.Something, ParishMap.Gorse, new(.8f, 1)));
-        things.Add(new Thing("stone", ThingKind.Something, ParishMap.Stone, new(.6f, 1.6f)));
-        things.Add(new Thing("doorway", ThingKind.Place, ParishMap.Door, new(.5f, 2)));
-        things.Add(new Thing("cave-mouth", ThingKind.Place, ParishMap.Mouth, new(.5f, 2)));
+        Vector3 heath = SceneOffset(ParishMap.Heath);
+        things.Add(new Thing("pump", ThingKind.Something, heath + ParishMap.Pump, new(.25f, 1.2f)));
+        things.Add(new Thing("gorse", ThingKind.Something, heath + ParishMap.Gorse, new(.8f, 1)));
+        things.Add(new Thing("stone", ThingKind.Something, heath + ParishMap.Stone, new(.6f, 1.6f)));
+        things.Add(new Thing("doorway", ThingKind.Place, heath + ParishMap.Door, new(.5f, 2)));
+        things.Add(new Thing("cave-mouth", ThingKind.Place, heath + ParishMap.Mouth, new(.5f, 2)));
         others.About(things);
     }
 
@@ -164,12 +183,12 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
 
     // The roster's questions.
 
-    public Ground GroundAt(in Spot spot) => RustyWorlds.Actors.Ground.Ready;
+    public Ground GroundAt(in Spot spot) => grounds.GroundAt(spot);
     public Spot? Room(ActorId who, in Spot near, BodySize body) => near;
     public void CatchUp(ActorId who, Actor actor, in Lapse lapse) { }
     public bool Together(string place, string other) => Atlas.Together(place, other);
     public bool Within(string place, string around) => Atlas.Within(place, around);
-    public Vector3 SceneOffset(string place) => Atlas.Lies(place);
+    public Vector3 SceneOffset(string place) => grounds.SceneOffset(place);
 
     public void Make(ActorId who, Actor actor, ActorOrigin origin, object? kept, object? notes) => actor.Add(new Body(origin.Name == "dog" ? Hound : Person));
     public object? Read(ActorId who, Actor actor, ActorOrigin origin) => null;

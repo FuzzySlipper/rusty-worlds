@@ -79,12 +79,18 @@ internal sealed class BoxWorld : IDisposable
     /// </summary>
     internal void MoveOrigin(Vector3 by)
     {
+        Follow(by);
+        Collide();
+    }
+
+    /// <summary>The Engine has moved the session's origin, and what is solid with it. This is for what it was only given to draw. The lamp stays here too.</summary>
+    internal void Follow(Vector3 by)
+    {
         for (int i = 0; i < still; i++)
         {
             Transform pose = solid[i].Transform with { Translation = solid[i].Transform.Translation + by };
             (solid[i], drawn[i]) = (solid[i] with { Transform = pose }, drawn[i] with { Transform = pose });
         }
-        Collide();
     }
 
     /// <summary>Draws a box that isn't solid this time only. Its turn about the up axis is in radians.</summary>

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rusty.Engine;
 using RustyWorlds.Actors;
 using RustyWorlds.Places;
 using Xunit;
@@ -179,7 +180,9 @@ public sealed class AtlasTests
     {
         ParishGame game = new(new Parish());
         Atlas atlas = new Parish().Atlas;
-        LoadedSquares near = new(atlas, atlas[Parish.Land]), far = new(atlas, atlas[Parish.Land]);
+        Grounds grounds = new(atlas, new TestOrigins());
+        using SpatialSession session = TestOrigins.Session();
+        Stretch near = grounds.Load(atlas[Parish.Land], session), far = grounds.Load(atlas[Parish.Land], session);
         near.Around(new Spot(Parish.Land, new(32, 0, 32)), 64);
         Assert.Equal(9, Left());
         far.Around(new Spot("land 2,0", new(32, 0, 32)), 64);
@@ -195,8 +198,10 @@ public sealed class AtlasTests
         Assert.Equal(2, Left());
         near.Dispose();
         Assert.Equal(0, Left());
-        Assert.Throws<ArgumentException>(() => new LoadedSquares(atlas, atlas[Parish.Village]));
-        Assert.Throws<ArgumentException>(() => near.Around(new Spot(Parish.Cellar, default), 5));
+        Assert.Throws<ArgumentException>(() => grounds.Load(atlas[Parish.Village], session));
+        Assert.Throws<ObjectDisposedException>(() => near.Around(new Spot(Parish.Land, default), 5));
+        using Stretch next = grounds.Load(atlas[Parish.Land], session);
+        Assert.Throws<ArgumentException>(() => next.Around(new Spot(Parish.Cellar, default), 5));
 
         int Left()
         {

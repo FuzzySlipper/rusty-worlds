@@ -15,6 +15,9 @@ internal sealed class Yard : ISightRules, IBarrierRules
     internal static readonly Solid[] Walls = [new(new(-8, 0, -.2f), new(-.7f, 3, .2f)), new(new(.7f, 0, -.2f), new(8, 3, .2f)), new(new(4, 0, 3), new(7, 1, 3.4f))];
 
     internal List<Thing> Things { get; } = [];
+
+    /// <summary>How far the yard lies from where it lay when the test began.</summary>
+    internal Vector3 Moved { get; set; }
     internal Happenings All { get; } = new(8);
     internal bool Dark { get; set; }
 

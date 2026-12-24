@@ -82,6 +82,16 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         ways.Forget(0);
     }
 
+    /// <summary>The scene's origin has moved, and where they are going with it. The grid has to have moved already.</summary>
+    public void MoveOrigin(Vector3 by)
+    {
+        (goal, from, anchor) = (goal + by, from + by, anchor + by);
+        // The way there is looked for again on the grid as it is now numbered.
+        aim = null;
+        route.Clear();
+        ways.MoveOrigin(by);
+    }
+
     /// <summary>Calls it off.</summary>
     public void Stop()
     {

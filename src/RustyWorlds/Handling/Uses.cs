@@ -319,6 +319,12 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         }
     }
 
+    /// <summary>The scene's origin has moved, and where each use under way is heard from lies this much further on.</summary>
+    public void MoveOrigin(Vector3 by)
+    {
+        for (int i = 0; i < underway.Count; i++) underway[i] = underway[i] with { Where = underway[i].Where + by };
+    }
+
     /// <summary>What someone is at now, if it takes time.</summary>
     public bool TryGetUnderway(ActorId who, out Underway at)
     {

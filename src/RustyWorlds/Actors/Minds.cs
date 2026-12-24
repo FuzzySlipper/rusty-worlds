@@ -36,8 +36,15 @@ public sealed class Knowing
 }
 
 /// <summary>Another actor that someone is aware of.</summary>
+/// <remarks>
+/// <see cref="Feet"/> counts from where the place of the one who looks begins, for this step alone. Someone who walks over a
+/// joined edge, and a land of squares is full of them, is in another place, and there the same numbers mean another
+/// point. So a mind that remembers where it saw someone keeps a <see cref="Spot"/>, which names the place:
+/// <c>new Spot(knowing.Here.Place, seen.Feet)</c>. Before it goes there it has that spot in the coordinates of the place it is in
+/// by then, with <see cref="Places.Atlas.In"/>, and it goes there only while the two places are on the same ground.
+/// </remarks>
 /// <param name="Who">The other's number.</param>
-/// <param name="Feet">Where they seem to be, in the coordinates of the place the one who looks is in.</param>
+/// <param name="Feet">Where they seem to be, in the coordinates of the place the one who looks is in now. To remember it, keep a <see cref="Spot"/>.</param>
 /// <param name="Clear">Whether nothing stands between the two. Someone only heard is known without it.</param>
 /// <param name="Feeling">How the one who looks feels about them.</param>
 /// <param name="Fate">Whether they are up, down or dead.</param>
@@ -86,7 +93,18 @@ public readonly record struct News(NewsKind Kind, ActorId? Who = null, double Am
 /// <summary>What the game does for its minds.</summary>
 public interface IMindRules
 {
-    /// <summary>Adds everyone this one is aware of.</summary>
+    /// <summary>
+    /// Adds everyone this one is aware of. The roster finds and answers in the scene's coordinates (<see cref="Roster.Near"/>,
+    /// <see cref="Roster.StandingOf(ActorId)"/>), and a mind is told in those of the place that the one who looks is in, whichever
+    /// place the other is in:
+    /// <code>
+    /// Standing own = roster.StandingOf(who);
+    /// roster.Near(own.Place, own.Middle, 20, near);
+    /// foreach (Standing met in near.All)
+    ///     if (met.Who != who) others.Add(new Seen(met.Who, roster.InPlace(own.Place, met.Feet), clear, feeling, met.Fate));
+    /// </code>
+    /// In a game with a single place, or before the origin has ever moved, the two are the same and a mistake doesn't show.
+    /// </summary>
     void Sense(ActorId who, Actor actor, List<Seen> others);
 
     /// <summary>Carries out a wish. Whoever drives, it comes here and has the same checks, cost and timing.</summary>

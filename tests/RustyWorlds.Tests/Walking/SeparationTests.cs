@@ -202,6 +202,35 @@ public sealed class SeparationTests
         Assert.All(pack.Figures.All, figure => Assert.True(figure.Feet.Z <= -1, $"Not everyone came through once it opened: {pack.Figures.Where()}"));
     });
 
+    /// <summary>Those who have come to rest round someone stay so when the world's origin moves, and don't begin to push again.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_pack_at_rest_doesnt_stir_when_the_origin_moves(bool pushed) => Bed.Run([], bed =>
+    {
+        Vector3 goal = new(0, 0, -6);
+        Pack pack = new(bed, pushed, count: 9);
+        for (int step = 0; step < 900; step++) pack.Step(goal);
+        float before = Moves(60);
+        Vector3 by = new(-64, 0, 32);
+        pack.MoveOrigin(by);
+        goal += by;
+        float after = Moves(60);
+        Assert.True(before < .002f && after < .002f, $"In a second one went {before:0.0000} m a step at most, and {after:0.0000} m once the origin had moved: {pack.Figures.Where()}.");
+
+        float Moves(int steps)
+        {
+            float most = 0;
+            for (int i = 0; i < steps; i++)
+            {
+                Vector3[] stood = [.. pack.Figures.All.Select(figure => figure.Feet)];
+                pack.Step(goal);
+                most = MathF.Max(most, pack.Figures.All.Zip(stood).Max(pair => Figures.Planar(pair.First.Feet - pair.Second)));
+            }
+            return most;
+        }
+    });
+
     [Fact]
     public void Walkers_whose_game_keeps_no_one_apart_overlap() => Bed.Run([], bed =>
     {
@@ -251,6 +280,14 @@ public sealed class SeparationTests
                 if (Figures.All.All(figure => figure.Feet.Z < past)) return taken;
             }
             return within + 1;
+        }
+
+        internal void MoveOrigin(Vector3 by)
+        {
+            bed.MoveOrigin(by);
+            foreach (Figure figure in Figures.All) figure.MoveOrigin(by);
+            grid.MoveOrigin(by);
+            Way.MoveOrigin(by);
         }
 
         internal void Step(Vector3 goal)

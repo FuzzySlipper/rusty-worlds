@@ -45,6 +45,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>What there is to use here and who the player is among those who use it, or null for a scene with nothing of the kind.</summary>
     (Uses Uses, ActorId Player)? Usable => null;
 
+    /// <summary>Has the scene move this with its origin, if it ever moves that: the player's body, and what they go by.</summary>
+    void MovesWithOrigin(Action<Vector3> player) { }
+
     /// <summary>One admitted step of everything in the scene but the player.</summary>
     void Step(float seconds, Vector3 playerFeet);
 
