@@ -1,0 +1,15 @@
+{
+  "project": "crossroads",
+  "serve": {
+    "command": "PATH=\"$HOME/.local/bin:$HOME/.dotnet:$PATH\" exec rusty dev --project crossroads/Crossroads.csproj --live-debug --bind-host {host} --port {port}",
+    "instanceArgs": "--instance {instance} --label {label}",
+    "keepArgs": "--keep",
+    "stopCommand": "PATH=\"$HOME/.local/bin:$HOME/.dotnet:$PATH\" rusty dev stop --project crossroads/Crossroads.csproj --instance {instance}",
+    "preferredPort": 0,
+    "healthUrl": "/product-bootstrap.json",
+    "readyText": "crossroads",
+    "reusePolicy": "broker_owned",
+    "startupTimeout": "180s"
+  },
+  "playtest": { "startPath": "/", "viewport": { "width": 1280, "height": 720 }, "headed": false, "recordVideo": false }
+}

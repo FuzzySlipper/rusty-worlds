@@ -20,3 +20,77 @@ seen, played and tested without loading any of them.
 Tasks and progress are in Den project `rusty-worlds`. The design was worked out
 on the crew board, in the
 [planning thread](https://board.dragonden.stream/t/den-01MAK3360BPJ120PQ8RS38C5Z8).
+
+## Run Crossroads
+
+A Linux x64 machine needs:
+
+- Git, `curl` and `tar`
+- the .NET 10 SDK
+- Node.js 22 or later, with npm
+- a Vulkan driver, to draw the room
+
+Nothing else, and no other checkout. TypeScript isn't on the list because the
+first build gets it from npm, at the version `package-lock.json` pins.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/FuzzySlipper/rusty-engine/main/scripts/install-rusty.sh | bash
+git clone https://github.com/FuzzySlipper/rusty-worlds
+cd rusty-worlds/crossroads
+rusty install
+rusty dev
+```
+
+Open the address it prints. `rusty install` gets the Engine that Crossroads
+pins, and the first build downloads the Worlds release it pins.
+
+## Work on Worlds
+
+`WorldsSource` points one build at a local checkout instead of the release:
+
+```bash
+cd crossroads && WorldsSource="$(git rev-parse --show-toplevel)" rusty dev
+```
+
+Edits under `src/` then reach the running game as the game's own do. The value
+is the full path of a checkout. It is never committed, and a check refuses it.
+
+```bash
+scripts/check.sh
+```
+
+runs everything GitHub runs on a push. For one case at a time:
+
+```bash
+dotnet test tests/RustyWorlds.Tests --filter <name>
+```
+
+```bash
+WorldsSource="$PWD" dotnet test tests/Crossroads.Tests --filter <name>
+```
+
+`scripts/pack.sh` makes a package under a name of its own and prints the
+settings that make a game's build use it.
+
+## Release
+
+```bash
+gh workflow run release.yml
+```
+
+checks `main`, packs it and publishes the next `v0.1.N-dev`. Then copy the three
+lines from the release page into `crossroads/Directory.Build.props`, which is a
+commit of its own. A bad release is followed by a new one: its number is never
+used again, and neither it nor its tag is deleted.
+
+## Use it in a game
+
+1. Copy [crossroads/RustyWorlds.props](crossroads/RustyWorlds.props) beside the
+   game's `Directory.Build.props`. Put the three pins from a release page in
+   that file, and import the copy below them.
+2. Add the two reference lines at the top of `RustyWorlds.props` to each project
+   that calls Worlds.
+3. Ignore `worlds/` in the game's UI source folder in Git. Each UI build fills it
+   with Worlds' TypeScript, which the game imports and compiles as its own.
+   Before UI tests that run without a build, fill it with
+   `dotnet msbuild <game project> -restore -t:CopyRustyWorldsUi`.
