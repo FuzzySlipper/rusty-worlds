@@ -1,6 +1,6 @@
 # Playing in words
 
-A proposal from the Worlds lead, 2026-12-24, for Patch and both game leads to read. What both leads found is worked in. Nothing here is built, and neither game changes until Patch agrees. Questions for him are at [the end](#for-patch-to-decide).
+A proposal from the Worlds lead, 2026-12-24. Both game leads have looked for holes in it, and so has the agent that has sent the most models through Rusty Tales. What they found is worked in. Nothing here is built, and neither game changes until Patch agrees. What he has decided so far is at [the end](#what-patch-has-decided).
 
 **The idea:** anything you can do in Crossroads can also be done by typing, and anything you need to know can be read. No window is open and no graphics card is used. A script can then test the game, and a small model can play it and say what's wrong. Rusty Tales works this way already.
 
@@ -15,56 +15,67 @@ It is a pair of hands and eyes, not a second game. Everything goes by the same r
 
 ## Doing
 
-**There is one list of actions.** Each has a name and what it is done to. A key, a controller button, a typed word, a test and a button on a screen all ask for the same action. This is the first use of the named actions in [the order of work](../planning/order.md). It has to be one list, and not two that agree: Wandering's typed attack says it does what the key does, but skips the weapon in your hand and its timing.
+**There is one list of actions.** Each has a name, what it is done to, and how long it takes. A key, a controller button, a typed word, a test and a button on a screen all ask for the same action. This is the first use of the named actions in [the order of work](../planning/order.md). It has to be one list, and not two that agree: Wandering's typed attack says it does what the key does, but skips the weapon in your hand and its timing.
+
+Every command has the same plain form: what to do, to whom or what, and how much.
 
 | You type | What happens |
 | --- | --- |
-| `look` | Says where you are, who and what you can see, and what you can do |
-| `go keeper`, `go north 10` | Walks your real body there, finding the way round walls |
+| `look`, `look keeper`, `map` | Tells you what you can see, more about one thing, or draws the ground you have seen from above |
+| `go keeper`, `go inn-door`, `go north 10` | Walks your real body there, finding the way round walls |
 | `strike`, `shoot wolf-1` | Turns to them and attacks. Whether it lands is up to the rules |
-| `deal`, `take apple 3`, `rest 6` | The scene's own actions, by the same names the screen shows |
-| `wait 5` | Lets time pass |
+| `deal keeper`, `take apple 3`, `rest 6` | The scene's own actions, by the names its screens show |
+| `wait 0.5`, `wait ready` | Lets time pass, or lets it pass until you can act again |
 | `hold forward 0.5`, `turn 30` | The plain controls, for testing the controls themselves |
+| `note the wolf slid sideways`, `mark` | Writes something down for later, and takes no time |
 
-- **`go` only steers.** It asks Worlds for a route and holds the stick that way. If the route says yes and the body gets stuck, that is worth reporting. Where Worlds knows no way, such as over a cliff or under water, it says so and you steer by hand.
-- **Some things are aimed at a spot without a name,** such as digging, placing a wall or finding a hold to climb. Words are clumsy for those. Crossroads has none yet, so this page doesn't settle it.
+- **Doors, stairs, exits and openings you have seen are places to go,** like people and things. In Tales, models that could only say "north 10" kept catching on corners and lost track of where they had been.
 - **You can go only to what you have seen.** Asking for someone you don't know about is refused.
-- **What is on offer is listed.** If the keeper asks you to choose, `look` shows the choices, and you type one of those.
-- **A refusal says why, and costs nothing.** "The keeper is 4 m away, too far to talk to" takes no time and changes nothing. Before you try, whether something will work is only a good guess.
+- **`go` only steers.** It asks Worlds for a route and holds the stick that way. If you get less than 20 cm further in a second, it stops and says you are stuck, and that is worth reporting. Where Worlds knows no way, such as over a cliff or under water, it says so and you steer by hand.
+- **Names stay.** `wolf-1` is the same wolf all game, whoever else comes into view.
+- **A refusal costs nothing, and says why and of which kind.** The kinds are: no such command, nothing here by that name, which one do you mean, too far away, against the rules, not ready yet, and a question is waiting. The first three are faults of the words, and the rest belong to the game.
 - **Some actions are left out on purpose,** such as the volume. They are on a written list, so nothing is missing by accident.
+- **Some things are aimed at a spot without a name,** such as digging, placing a wall or finding a hold to climb. Words are clumsy for those. Crossroads has none yet, so this page doesn't settle it.
 
 ## Being told
 
 - **Only what the player could see or hear.** Nobody is listed through a wall. One piece of code answers that, and it is built first, because knowing when to stop depends on it too. Worlds checks the line of sight, and each game adds what else hides things: darkness, fog, leaves.
+- **Where things are, in a way you can walk by:** "wolf-1, ahead to the left, 8 m, north-east". The map from above shows only ground you have seen. In Tales nothing helped models explore as much as that map.
+- **What you can do with what is near:** "keeper: deal, strike". If the keeper asks you to choose, the choices are listed.
+- **What is under way.** For yourself, how long until you can act again. For others only what shows: a wolf has been drawing back to leap for a third of a second, but not when it will.
 - **What happened, once each, in order and numbered,** with the time, who did it and why. "Your arrow hit the counter" matters as much as a hit. In Dagger, testers have taken old news for new.
 - **What really happened, and not what was meant to.** Wandering says a storm cost you three health even while you can't be hurt.
 - **What is so, and not what it suggests.** That you can hit someone doesn't mean they are an enemy, and a door in front of you may be locked. Testers have been misled by both.
 - **"Not known yet" is an answer of its own.** A floor that hasn't loaded isn't a missing floor.
-- **What changed about you:** health, what you carry, who is with you, how long until you can get up.
-- **Short by default.** You ask for more about one thing by name. The same facts can be had as data, for scripts.
 
-Developer commands stay out of a blind game, above all the ones that put you somewhere. They can make trouble that play never could.
-
-The game keeps facts, and the words are made from them. A scene adds what is its own, and anything built from actors, containers, time or places can already be described.
+**Every answer has two parts, in words or as data:** what came of this command, and how things are now. A model can then forget old answers and still know where it stands. Both forms are there from the first day, and the words are made from the data.
 
 ## Time
 
-**The game stands still between commands.** Each command runs until it is done, or until something wants you: you are hurt, someone hostile comes into view, you go down, or you can't get further. The answer says how long it took and why it stopped. This is the same stopping partway as in [time](time.md).
+**The world waits,** as [time](time.md#does-the-world-move) describes. While a model thinks, nothing moves. An action takes the time it takes, that time passes by itself, and the world waits again. So a slow player loses nothing, and nobody has to stop and start the game.
 
-So a slow player isn't punished. It also means that a fight in words says nothing about whether the fight is too fast for a person.
+A command that goes on for a while, such as `go` or `wait`, stops early when **something new** happens: someone hostile comes into view, an attack on you begins, you are hurt, someone comes within reach, or a question opens. The answer says how long it took and why it stopped.
 
-**No time passes while something loads.** The answer comes when the world is ready, and never after some number of steps.
+- **What was there already doesn't stop you again.** Tales got this wrong at first. With a wolf in view, every step was cut short, and models spent forty turns on a few metres.
+- **No command runs longer than half a minute of play** without asking again, unless you say so. Otherwise one long walk can be the death of you.
+- **No time passes while something loads.** The answer comes when the world is ready, and never after some number of steps.
+
+A fight in words says nothing about whether the fight is too fast for a person.
 
 ## Again, exactly
 
 **Every game writes itself down:** the scene, the seed, the versions and each command. That file is a script, and playing it gives the same game again.
 
 - **A script can say what should be true:** `expect folk-3 hurt`, `expect hour 15`. That turns a bug report into a test.
+- **It keeps your notes and marks,** and refused commands only as comments.
 - **It can be saved and gone on with** in the middle, also in the middle of a fight, and the rest must come out the same as without saving.
 - **So dice go by something that is saved,** such as this wolf's fourteenth bite, and never by how many steps have run. Otherwise one more step of waiting changes every roll after it.
+- **Each command can add a short fingerprint of the whole world.** When two runs differ, that finds the first command where they did.
 - **It is promised on one version and one kind of machine.** After a change a script may go differently, and its `expect` lines say whether that matters.
 
-**So nothing may depend on how fast the machine is, or on whether anyone is watching.** Slow work is rationed by how much of it there is, never by milliseconds. Work done on the side comes in at a fixed moment, and waits if it isn't ready. This would be a rule for everything in Worlds. Its code keeps to it today.
+**So nothing may depend on how fast the machine is, or on whether anyone is watching.** Every step has the same length. Slow work is rationed by how much of it there is, never by milliseconds. Work done on the side comes in at a fixed moment, and the world waits if it isn't ready. This would be a rule for everything in Worlds. Its code keeps to it today.
+
+If you ask for it, a game also keeps a fuller log for later study: each time what was known, what was on offer, what was chosen and what came of it.
 
 ## Two ways to run it
 
@@ -75,9 +86,21 @@ So a slow player isn't punished. It also means that a fight in words says nothin
 | Speed | As fast as it goes | As fast as you like to watch |
 | Graphics card | No | Yes |
 
-They take the same commands. A script from a quick game can be played in the window, going fast to the moment that matters and then slowly, with pictures.
+They take the same commands. A script from a quick game can be played in the window, going fast to the moment that matters and then slowly. **At each mark it can take a picture,** so a model that plays without seeing can still show you where to look.
 
 A quick game stays open between commands and closes itself when left alone.
+
+## The line in the window
+
+You open it with a key and type the same commands. It should be a better console than either game has today. Both use the Engine's, which knows only developer commands.
+
+- **Everything in one line:** what a player can do, and developer commands, clearly marked. A script in which one was used says so, because it is no longer a player's game.
+- **It helps you type:** it offers what fits here, fills in names you can see, says why something is refused, and remembers what you typed last time.
+- **What happened runs beside it,** in the same words a tester reads.
+- **Time is at hand:** run or wait, one step, half a second, until ready. Opening the line makes the world wait, unless you say otherwise.
+- **Whatever any game would want goes into the Engine's console.** Worlds adds the actions, the names and what happened.
+
+Developer commands stay out of a blind game, above all the ones that put you somewhere. They can make trouble that play never could.
 
 ## What words can't tell you
 
@@ -89,8 +112,8 @@ The Engine's playtest tools stay for all of that. By the feature list, about two
 
 ## Who owns what
 
-- **The Engine:** pressing keys, holding time still, pictures, and running without a window. All of this exists.
-- **Worlds:** the list of actions, `go`, describing actors and containers and places, what just happened, and scripts.
+- **The Engine:** pressing keys, holding time still, pictures, the console, and running without a window. All of this exists.
+- **Worlds:** the list of actions, `go`, what you can see, describing actors and containers and places, what just happened, and scripts.
 - **Each game:** its own actions, its words, and what its player is allowed to know.
 
 ## What each game would change
@@ -107,7 +130,8 @@ Nothing now. Later, and only with Patch's yes:
 - **Every scene can be played,** all seven, and each has one script in the default check.
 - **The same script twice** ends the same, also when saved and loaded in the middle of a fight.
 - **No peeking.** Someone behind a wall isn't mentioned until they come out.
-- **Stopping.** `go` stops when a wolf bites, and says so.
+- **Stopping.** `go` stops when a wolf first comes into view and when it bites, but not because it is still there.
+- **Getting stuck** is noticed and said within a second or so of play.
 - **Quick and watched agree.** A script from one ends the same in the other, and also on a machine made slow on purpose.
 - **Blind play.** A small model plays each scene without help. What confused it is fixed in the words, not in its instructions.
 
@@ -122,7 +146,12 @@ Nothing now. Later, and only with Patch's yes:
 - Judging how hard a fight is, or making a model aim badly on purpose.
 - Tales' larger tools for running many models, notebooks and scores. They can come later if the simple version earns it.
 
-## For Patch to decide
+## What Patch has decided
 
-1. **When should small models play?** Suggested: when a scene is finished, before a release, and when someone asks. Not after every change, because each run costs tokens and someone has to read the report. Scripts run every time.
-2. **Should you be able to type in the window too?** Suggested: yes, a line you open with a key, as in Tales. It is the same list, so it costs little, and you can try what a tester reports.
+On 2026-12-24:
+
+1. **Models play only when a person or an agent decides they should.** The check never starts one, and neither does anything else automatic. It is a judgement each time, usually about a thorny problem or a milestone. Scripts are ordinary tests and run in the check.
+2. **You can type in the window too,** in a better debug console than Dagger and Wandering have now.
+3. **The world waits for whoever is playing,** and lets an action's own time pass by itself. See [time](time.md#does-the-world-move).
+
+Building it still needs his yes.

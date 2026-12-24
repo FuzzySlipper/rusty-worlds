@@ -173,7 +173,6 @@ On 2026-12-24:
 1. **In Wandering, something can wake you at night, and the night's weather counts.** Today only the start is checked: no enemy near, and night. After that a bare ridge is as good as a cave.
 2. **Wandering lets you wait an hour or two on foot,** without lying down. Dagger does already.
 3. **In Dagger, a month in prison goes by day by day.** An illness can kill you on its ninth day, a werewolf changes in the cell at the full moon, and a quest can move on without you. The game can still spare you any of them.
-
 4. **A world that waits for you is central to how time works,** and not a pause added on top. What stops or moves the world is decided in one place. An action that takes time lets that time pass by itself. You can also pass time by hand, look around while the world stands still, and use every screen.
 
 The first three say what the games do once they switch. That still needs his yes for each game.
