@@ -51,7 +51,7 @@ internal sealed class Camp : ITimeRules
     bool ITimeRules.MayStop(in Interruption asks, Passage passage) => MayStop(asks, passage);
 
     /// <summary>What follows the clock, in the order in which it happens at one moment.</summary>
-    private Follower[] List(double? woundsAt) =>
+    private Timed[] List(double? woundsAt) =>
     [
         new Due("poison", () => PoisonUntil, _ => { PoisonUntil = null; Tell("the poison ends"); }),
         new Turns("rain", time => time < RainFrom ? RainFrom : time < RainUntil ? RainUntil : null),

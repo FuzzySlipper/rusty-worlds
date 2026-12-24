@@ -56,16 +56,16 @@ public sealed class Clock
     /// <param name="rules">What the game decides about time.</param>
     /// <param name="list">Everything that follows the clock, in the order in which it happens at one moment.</param>
     /// <param name="now">The time to begin at.</param>
-    public Clock(ITimeRules rules, IEnumerable<Follower> list, double now) : this(rules, list, new ClockState(now)) { }
+    public Clock(ITimeRules rules, IEnumerable<Timed> list, double now) : this(rules, list, new ClockState(now)) { }
 
     /// <summary>
     /// Goes on from a save. If what follows the clock was saved at other times than the clock itself, this starts at the latest
     /// of them, and the others are told of what they missed when time next passes.
     /// </summary>
-    public Clock(ITimeRules rules, IEnumerable<Follower> list, ClockState saved)
+    public Clock(ITimeRules rules, IEnumerable<Timed> list, ClockState saved)
     {
         this.rules = rules;
-        Follower[] all = [.. list];
+        Timed[] all = [.. list];
         (dated, turns, steady) = ([.. all.OfType<Dated>()], [.. all.OfType<Turns>()], [.. all.OfType<Steady>()]);
         (looks, stops, ends) = ([.. all.OfType<LooksAgain>()], [.. all.OfType<AtAStop>()], [.. all.OfType<AtTheEnd>()]);
         (Now, Played, StoppedBy) = (saved.Now, saved.Played, saved.StoppedBy);

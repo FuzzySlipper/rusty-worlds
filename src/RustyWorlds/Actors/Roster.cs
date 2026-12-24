@@ -298,8 +298,6 @@ public sealed class Roster
     /// </summary>
     public void Step(double now)
     {
-        // Now that play goes on they are seen, whether or not the game has said so.
-        if (unplaced && now > Now) Place();
         Lived(now);
         (due, seenTo) = (seenTo, due);
         foreach (Stay stay in seenTo) stay.Due = false;
@@ -326,8 +324,9 @@ public sealed class Roster
     /// </summary>
     public void Lived(double now)
     {
-        if (!(now >= Now)) throw new ArgumentOutOfRangeException(nameof(now), $"Time doesn't run back from {Now} to {now}.");
-        Now = now;
+        // Now that play goes on they are seen, whether or not the game has said so.
+        if (unplaced && now > Now) Place();
+        MoveTo(now);
     }
 
     /// <summary>
@@ -338,7 +337,7 @@ public sealed class Roster
     public void Pass(double now)
     {
         foreach (ActorId who in awake) here[who].Line.WorkedOut = Now;
-        Lived(now);
+        MoveTo(now);
         unplaced = true;
         foreach (Stay stay in here.Values) WorkOut(stay);
     }
@@ -406,6 +405,12 @@ public sealed class Roster
     internal void KeepEveryone()
     {
         foreach (Stay stay in here.Values) Keep(stay);
+    }
+
+    private void MoveTo(double now)
+    {
+        if (!(now >= Now)) throw new ArgumentOutOfRangeException(nameof(now), $"Time doesn't run back from {Now} to {now}.");
+        Now = now;
     }
 
     private void Ask(Line line, Spot at, bool usual = false)

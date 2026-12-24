@@ -7,9 +7,9 @@ namespace RustyWorlds.Time;
 /// <para>What can be worked out from the time alone, such as the sun, needs no line and reads <see cref="Clock.Now"/>. What
 /// counts seconds of play, such as a cooldown, needs none either and reads <see cref="Clock.Played"/>.</para>
 /// </summary>
-public abstract class Follower
+public abstract class Timed
 {
-    private protected Follower(string name)
+    private protected Timed(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Name = name;
@@ -20,7 +20,7 @@ public abstract class Follower
 }
 
 /// <summary>Something with moments of its own, at which it happens.</summary>
-public abstract class Dated : Follower
+public abstract class Dated : Timed
 {
     private readonly Action<double> happens;
 
@@ -87,7 +87,7 @@ public sealed class Every(string name, double period, Action<double> happens, do
 /// </summary>
 /// <param name="name">The game's word for it.</param>
 /// <param name="after">The next change later than the time given, or null when there is none.</param>
-public sealed class Turns(string name, Func<double, double?> after) : Follower(name)
+public sealed class Turns(string name, Func<double, double?> after) : Timed(name)
 {
     internal double? After(double time) => after(time);
 }
@@ -100,9 +100,10 @@ public sealed class Turns(string name, Func<double, double?> after) : Follower(n
 /// </summary>
 /// <param name="name">The game's word for it.</param>
 /// <param name="passes">
-/// Is told of a stretch. The clock still reads its beginning, so the light and the weather are asked for as they were.
+/// Is told of a stretch. Ask for the light and the weather as they were at its beginning, which is also what the clock reads,
+/// unless something saved earlier than the clock is catching up.
 /// </param>
-public sealed class Steady(string name, Action<Stretch> passes) : Follower(name)
+public sealed class Steady(string name, Action<Stretch> passes) : Timed(name)
 {
     /// <summary>For something loaded from a save: the time it had reached. It is told of the rest first.</summary>
     public double From { init => Reached = value; }
@@ -120,7 +121,7 @@ public sealed class Steady(string name, Action<Stretch> passes) : Follower(name)
 /// </summary>
 /// <param name="name">The game's word for it.</param>
 /// <param name="looks">Looks, at this moment, and says whether it did anything. If so, everyone who looks is asked again.</param>
-public sealed class LooksAgain(string name, Func<double, bool> looks) : Follower(name)
+public sealed class LooksAgain(string name, Func<double, bool> looks) : Timed(name)
 {
     internal bool Look(double at) => looks(at);
 }
@@ -131,7 +132,7 @@ public sealed class LooksAgain(string name, Func<double, bool> looks) : Follower
 /// </summary>
 /// <param name="name">The game's word for it.</param>
 /// <param name="stops">Is told, with the passage that stopped or is over.</param>
-public sealed class AtAStop(string name, Action<Passage> stops) : Follower(name)
+public sealed class AtAStop(string name, Action<Passage> stops) : Timed(name)
 {
     internal void Stop(Passage passage) => stops(passage);
 }
@@ -143,7 +144,7 @@ public sealed class AtAStop(string name, Action<Passage> stops) : Follower(name)
 /// </summary>
 /// <param name="name">The game's word for it.</param>
 /// <param name="ends">Is told, with the passage that is over.</param>
-public sealed class AtTheEnd(string name, Action<Passage> ends) : Follower(name)
+public sealed class AtTheEnd(string name, Action<Passage> ends) : Timed(name)
 {
     internal void End(Passage passage) => ends(passage);
 }
