@@ -1,0 +1,109 @@
+using System.Numerics;
+
+namespace RustyWorlds.Playing;
+
+/// <summary>
+/// Everything the player can do here, in one list, and the one way to ask for any of it. Whoever asks, the same is checked,
+/// and the same happens.
+/// </summary>
+/// <param name="sight">
+/// What the player sees, for actions done to something. Have it look before something is asked for by name. It isn't needed
+/// for the rest, so a game in which nobody does that never looks.
+/// </param>
+/// <param name="turn">Turns the player's view to a point.</param>
+public sealed class Actions(Sight sight, Action<Vector3> turn)
+{
+    private readonly List<PlayerAction> all = [];
+
+    /// <summary>Every action, in the order in which they were added.</summary>
+    public IReadOnlyList<PlayerAction> All => all;
+
+    public void Add(PlayerAction action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (Find(action.Name) is not null) throw new ArgumentException($"There is an action '{action.Name}' already.", nameof(action));
+        all.Add(action);
+    }
+
+    public PlayerAction? Find(string name) => all.Find(action => action.Name == name);
+
+    /// <summary>What can be done to one thing, whether or not it is near enough now.</summary>
+    public IEnumerable<PlayerAction> For(Thing thing) => all.Where(action => action.On is ActsOn.WhatIsSeen or ActsOn.WhatIsKnown && action.Fits?.Invoke(thing) != false);
+
+    /// <summary>Does what is asked for, or begins it, and answers null. Or says why not, and then nothing has changed.</summary>
+    public Refusal? Ask(Asked asked)
+    {
+        if (Refuses(ref asked, out PlayerAction? action, out Vector3? at) is Refusal refusal) return refusal;
+        if (at is Vector3 point) turn(point);
+        action!.Begin(asked);
+        return null;
+    }
+
+    /// <summary>Why something asked for wouldn't be done, or null. It asks for nothing.</summary>
+    public Refusal? WouldRefuse(Asked asked) => Refuses(ref asked, out _, out _);
+
+    private Refusal? Refuses(ref Asked asked, out PlayerAction? action, out Vector3? at)
+    {
+        at = null;
+        string name = asked.Do;
+        action = Find(name);
+        if (action is null) return new(RefusalKind.NoSuchCommand, $"There is no '{name}' here.") { Meant = [.. all.Select(one => one.Name)] };
+        if (Misput(action, asked) is string form) return new(RefusalKind.NoSuchCommand, form) { Meant = [action.Form] };
+        if (asked.To is string word)
+        {
+            Refusal? unclear = action.On == ActsOn.AChoice ? Choose(action, word, out string? meant) : Point(action, word, out meant, out at);
+            if (unclear is not null) return unclear;
+            asked = asked with { To = meant };
+        }
+        return action.Refuses?.Invoke(asked);
+    }
+
+    /// <summary>What is wrong with the way it is asked for, if anything.</summary>
+    private static string? Misput(PlayerAction action, in Asked asked) => asked switch
+    {
+        { To: not null } when action.On == ActsOn.Nothing => $"You can't say to whom or what: {action.Form}.",
+        { To: null } when action.NeedsOne => $"Say to whom or what: {action.Form}.",
+        { Much: not null } when action.Much is null => $"You can't say how much: {action.Form}.",
+        { Much: null } when action.NeedsMuch => $"Say how many {action.Much!.Unit}: {action.Form}.",
+        { Much: double much } when !(much >= action.Much!.Least && much <= action.Much.Most) => $"It takes from {action.Much.Least:0.##} to {action.Much.Most:0.##} {action.Much.Unit}.",
+        _ => null,
+    };
+
+    private static Refusal? Choose(PlayerAction action, string word, out string? meant)
+    {
+        IReadOnlyList<string> all = [.. action.Choices?.Invoke() ?? []], found = Sight.Meant(word, all);
+        meant = found.Count == 1 ? found[0] : null;
+        return found.Count switch
+        {
+            0 => new(RefusalKind.NothingByThatName, all.Count == 0 ? $"There is nothing here to {action.Name}." : $"There is no '{word}' to {action.Name}.") { Meant = all },
+            1 => null,
+            _ => new(RefusalKind.WhichOne, $"Which one do you mean by '{word}'?") { Meant = found },
+        };
+    }
+
+    /// <summary>What the player means by a word among what they see or know, and whether this can be done to it from here.</summary>
+    private Refusal? Point(PlayerAction action, string word, out string? meant, out Vector3? at)
+    {
+        (meant, at) = (null, null);
+        IReadOnlyList<string> known = Sight.Meant(word, sight.Known.Select(one => one.Thing.Name));
+        // Of several of a kind, the one in view is meant.
+        IReadOnlyList<string> found = known.Count > 1 && known.Where(sight.Sees).ToArray() is { Length: > 0 } seen ? seen : known;
+        if (found.Count == 0) return new(RefusalKind.NothingByThatName, $"You know of no '{word}' here.") { Meant = Names(action) };
+        if (found.Count > 1) return new(RefusalKind.WhichOne, $"Which one do you mean by '{word}'?") { Meant = found };
+        sight.Knows(found[0], out Sighting one);
+        if (action.On == ActsOn.WhatIsSeen && !one.InView) return new(RefusalKind.NothingByThatName, $"You don't see {found[0]} now.") { Meant = Names(action) };
+        if (action.Fits?.Invoke(one.Thing) == false) return new(RefusalKind.AgainstTheRules, $"You can't {action.Name} {found[0]}.") { Meant = [.. For(one.Thing).Select(other => other.Name)] };
+        if (action.Reach is float reach)
+        {
+            Vector3 way = one.Thing.Feet - sight.Eyes;
+            float far = MathF.Max(0, new Vector2(way.X, way.Z).Length() - one.Thing.Body.Radius);
+            if (far > reach) return new(RefusalKind.TooFar, $"{found[0]} is {far:0.#} m away, and to {action.Name} you have to be within {reach:0.#} m.");
+        }
+        meant = found[0];
+        if (action.On == ActsOn.WhatIsSeen) at = one.Thing.Middle;
+        return null;
+    }
+
+    private string[] Names(PlayerAction action) =>
+        [.. sight.Known.Where(one => (one.InView || action.On == ActsOn.WhatIsKnown) && action.Fits?.Invoke(one.Thing) != false).Select(one => one.Thing.Name)];
+}

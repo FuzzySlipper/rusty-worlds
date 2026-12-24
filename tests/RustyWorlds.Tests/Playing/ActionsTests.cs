@@ -1,0 +1,104 @@
+using System.Numerics;
+using RustyWorlds.Playing;
+using RustyWorlds.Tests.Walking;
+using RustyWorlds.Walking;
+using Asked = RustyWorlds.Playing.Asked;
+
+namespace RustyWorlds.Tests.Playing;
+
+public sealed class ActionsTests
+{
+    private readonly List<string> done = [];
+    private Vector3? turned;
+
+    [Fact]
+    public void What_is_asked_for_is_done_once_after_turning_to_whom_it_is_meant_for() => Play((actions, _) =>
+    {
+        Assert.Null(actions.Ask(new("strike", "wolf-1")));
+        Assert.Equal((["strike wolf-1"], new Vector3(0, Bed.Person.Height / 2, 4)), (done, turned));
+        turned = null;
+        Assert.Null(actions.Ask(new("strike")));
+        Assert.Null(actions.Ask(new("rest", Much: 6)));
+        Assert.Null(actions.Ask(new("take", "apple", 3)));
+        Assert.Equal((["strike wolf-1", "strike", "rest 6", "take apple 3"], null), (done, turned));
+    });
+
+    [Theory]
+    [InlineData("dance", RefusalKind.NoSuchCommand, "strike deal rest take busy")]
+    [InlineData("rest wolf-1", RefusalKind.NoSuchCommand, "rest [hours]")]
+    [InlineData("rest 30", RefusalKind.NoSuchCommand, "rest [hours]")]
+    [InlineData("strike wolf-1 2", RefusalKind.NoSuchCommand, "strike [who or what]")]
+    [InlineData("deal", RefusalKind.NoSuchCommand, "deal <who or what>")]
+    [InlineData("take", RefusalKind.NoSuchCommand, "take <apple|apple-pie|coin> [pieces]")]
+    [InlineData("take pear", RefusalKind.NothingByThatName, "apple apple-pie coin")]
+    [InlineData("strike bear", RefusalKind.NothingByThatName, "wolf-1 wolf-2 keeper")]
+    [InlineData("strike wolf-3", RefusalKind.NothingByThatName, "wolf-1 wolf-2 keeper")]
+    [InlineData("strike wolf", RefusalKind.WhichOne, "wolf-1 wolf-2")]
+    [InlineData("deal wolf-1", RefusalKind.AgainstTheRules, "strike")]
+    [InlineData("deal keeper", RefusalKind.TooFar, "")]
+    [InlineData("busy", RefusalKind.NotReady, "")]
+    public void A_refusal_says_of_which_kind_it_is_and_changes_nothing(string line, RefusalKind kind, string meant) => Play((actions, _) =>
+    {
+        Asked asked = Asked.Read(line)!.Value;
+        Assert.Equal(line, asked.ToString());
+        Refusal refusal = actions.Ask(asked)!;
+        Assert.Equal((kind, meant), (refusal.Kind, string.Join(' ', refusal.Meant)));
+        Assert.Equal(kind is RefusalKind.NoSuchCommand or RefusalKind.NothingByThatName or RefusalKind.WhichOne, refusal.OfTheWords);
+        Assert.Equal(refusal.Why, actions.WouldRefuse(asked)!.Why);
+        Assert.Empty(done);
+        Assert.Null(turned);
+    });
+
+    /// <summary>wolf-3 has been seen and is behind the wall now, so nothing can be done to it that needs seeing it.</summary>
+    [Fact]
+    public void Of_several_the_one_in_view_is_meant_and_nearness_counts_from_where_the_player_looks() => Play((actions, sight) =>
+    {
+        Yard yard = (Yard)sight.Rules;
+        yard.Things.RemoveAll(thing => thing.Name == "wolf-2");
+        yard.Eyes = new(-4, 1.65f, 5);
+        sight.Look(yard.Eyes, 2);
+        Assert.Null(actions.Ask(new("strike", "wolf")));
+        Assert.Null(actions.Ask(new("deal", "keeper")));
+        Assert.Equal(["strike wolf-1", "deal keeper"], done);
+        Assert.Equal(["strike", "deal"], actions.For(yard.Things.Find(thing => thing.Name == "keeper")).Select(action => action.Name));
+    });
+
+    [Fact]
+    public void One_name_is_one_action() => Play((actions, _) =>
+        Assert.Contains("rest", Assert.Throws<ArgumentException>(() => actions.Add(new("rest", "", _ => { }))).Message));
+
+    [Theory]
+    [InlineData("go inn door", "go", "inn-door", null)]
+    [InlineData("  Go north 10 ", "go", "north", 10d)]
+    [InlineData("take 3 apple", "take", "apple", 3d)]
+    [InlineData("wait 0.5", "wait", null, .5)]
+    [InlineData("turn -30", "turn", null, -30d)]
+    [InlineData("go wolf-1", "go", "wolf-1", null)]
+    public void A_line_says_what_to_do_to_whom_and_how_much(string line, string what, string? to, double? much) =>
+        Assert.Equal(new Asked(what, to, much), Asked.Read(line));
+
+    [Fact]
+    public void An_empty_line_asks_for_nothing() => Assert.Null(Asked.Read("  "));
+
+    private void Play(Action<Actions, Sight> play) => Bed.Run(Yard.Walls, bed =>
+    {
+        Yard yard = new() { Eyes = new(0, 1.65f, 8) };
+        yard.Put("wolf-1", new(0, 0, 4));
+        yard.Put("wolf-2", new(2, 0, 4));
+        yard.Put("wolf-3", new(3, 0, 4));
+        yard.Put("keeper", new(-4, 0, 4));
+        Sight sight = new(yard, new WalkGround(bed.Engine.Spatial, bed.Session));
+        sight.Look(yard.Eyes, 0);
+        yard.Put("wolf-3", new(-6, 0, -4));
+        sight.Look(yard.Eyes, 1);
+        Actions actions = new(sight, point => turned = point);
+        actions.Add(new("strike", "Strikes.", Do) { On = ActsOn.WhatIsSeen, Fits = thing => thing.Kind == ThingKind.Someone });
+        actions.Add(new("deal", "Deals.", Do) { On = ActsOn.WhatIsSeen, NeedsOne = true, Reach = 1.8f, Fits = thing => thing.Name == "keeper" });
+        actions.Add(new("rest", "Rests.", Do) { Much = new("hours", 1, 24) });
+        actions.Add(new("take", "Takes.", Do) { On = ActsOn.AChoice, NeedsOne = true, Choices = () => ["apple", "apple-pie", "coin"], Much = new("pieces", 1, 99) });
+        actions.Add(new("busy", "Never now.", Do) { Refuses = _ => new(RefusalKind.NotReady, "You are still at something else.") });
+        play(actions, sight);
+
+        void Do(Asked asked) => done.Add(asked.ToString());
+    });
+}

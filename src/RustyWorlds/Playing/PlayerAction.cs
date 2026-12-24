@@ -1,0 +1,105 @@
+using System.Globalization;
+
+namespace RustyWorlds.Playing;
+
+/// <summary>What the player asks for: what to do, to whom or what, and how much. A key, a typed word, a button on a screen and a test all ask with one.</summary>
+/// <param name="Do">The action's name.</param>
+/// <param name="To">Whom or what it is done to, or null for whatever it does by itself.</param>
+/// <param name="Much">How much, in the action's own unit.</param>
+public readonly record struct Asked(string Do, string? To = null, double? Much = null)
+{
+    /// <summary>
+    /// What a typed line asks for, or null for an empty one: the action first, a number for how much, and whatever else there is
+    /// for whom or what. "go inn door" means the inn-door.
+    /// </summary>
+    public static Asked? Read(string line)
+    {
+        string[] words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (words.Length == 0) return null;
+        List<string> to = [];
+        double? much = null;
+        foreach (string word in words.AsSpan(1))
+        {
+            if (much is null && double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && double.IsFinite(number)) much = number;
+            else to.Add(word);
+        }
+        return new Asked(words[0].ToLowerInvariant(), to.Count == 0 ? null : string.Join('-', to), much);
+    }
+
+    /// <summary>The line that asks for the same.</summary>
+    public override string ToString() =>
+        string.Join(' ', ((string?[])[Do, To, Much?.ToString("0.############", CultureInfo.InvariantCulture)]).Where(word => word is not null));
+}
+
+/// <summary>What an action can be done to.</summary>
+public enum ActsOn
+{
+    Nothing,
+
+    /// <summary>Something in view. The player turns to it first.</summary>
+    WhatIsSeen,
+
+    /// <summary>Something the player has seen, wherever it was then.</summary>
+    WhatIsKnown,
+
+    /// <summary>One of the words the action itself offers, such as a direction or what lies in a chest.</summary>
+    AChoice,
+}
+
+/// <summary>How much of something an action takes: its unit, and the least and the most of it.</summary>
+public sealed record Amount(string Unit, double Least, double Most);
+
+/// <summary>One thing the player can do, once for everything that can ask for it.</summary>
+/// <param name="name">Its name in one word, as the game's screens have it.</param>
+/// <param name="says">What it does, in a line for whoever looks through the list.</param>
+/// <param name="does">Begins it. It is called only when nothing speaks against it.</param>
+public sealed class PlayerAction(string name, string says, Action<Asked> does)
+{
+    public string Name => name;
+    public string Says => says;
+
+    /// <summary>What it can be done to, and whether it has to be told. Left out, the game takes whoever is before the player.</summary>
+    public ActsOn On { get; init; }
+    public bool NeedsOne { get; init; }
+
+    /// <summary>Whether it is meant for such a thing. Null means anything.</summary>
+    public Func<Thing, bool>? Fits { get; init; }
+
+    /// <summary>The words it offers now, for <see cref="ActsOn.AChoice"/>.</summary>
+    public Func<IEnumerable<string>>? Choices { get; init; }
+
+    /// <summary>How near the player has to be to what it is done to, in metres from its body.</summary>
+    public float? Reach { get; init; }
+
+    /// <summary>How much of what it takes, or null for an action that has no amount, and whether it has to be told.</summary>
+    public Amount? Much { get; init; }
+    public bool NeedsMuch { get; init; }
+
+    /// <summary>
+    /// What it takes time for: the line in <see cref="Time.PlayTime"/> that goes on until the player can do something else. Null
+    /// when it takes no time in play.
+    /// </summary>
+    public string? Takes { get; init; }
+
+    /// <summary>Why it can't be done now, or null. It changes nothing.</summary>
+    public Func<Asked, Refusal?>? Refuses { get; init; }
+
+    /// <summary>How it is asked for: "strike [who]", "rest [hours]", "hold &lt;forward|back&gt; &lt;seconds&gt;".</summary>
+    public string Form
+    {
+        get
+        {
+            string? one = On switch
+            {
+                ActsOn.Nothing => null,
+                ActsOn.AChoice => Choices is null ? "which" : string.Join('|', Choices()) is { Length: > 0 } words ? words : "which",
+                _ => "who or what",
+            };
+            return string.Join(' ', ((string?[])[name, Put(one, NeedsOne), Put(Much?.Unit, NeedsMuch)]).Where(part => part is not null));
+
+            static string? Put(string? part, bool needed) => part is null ? null : needed ? $"<{part}>" : $"[{part}]";
+        }
+    }
+
+    internal void Begin(in Asked asked) => does(asked);
+}
