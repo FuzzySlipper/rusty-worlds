@@ -27,7 +27,7 @@ public sealed class RoutingTests
     {
         WalkGrid grid = bed.Grid(Derived, new(-12, -2, -12), new(12, 4, 12));
         Wayfinder ways = Ways(bed);
-        WalkRoute? route = wholeRoute ? new(grid, arrival: .3f, drift: 1) : null;
+        WalkRoute? route = wholeRoute ? new(grid, drift: 1) : null;
         Figure figure = new(42, Start, Bed.Person);
         float widest = 0;
         for (ulong step = 1; step <= 300 && Figures.Planar(figure.Feet - Goal) > .6f; step++)
@@ -148,7 +148,7 @@ public sealed class RoutingTests
             ShutDoors shut = new(new TestDoors(new Door(7, new(-.7f, 0, .15f), new(.7f, 2.5f, .35f), Shut: true)));
             WalkGrid grid = bed.Grid(Derived, new(-8, -2, -8), new(8, 4, 8), .5, shut);
             Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new());
-            WalkRoute route = new(grid, .3f, 1);
+            WalkRoute route = new(grid, drift: 1);
             Figure figure = new(42, new(0, 0, -4), Bed.Person);
             ulong step = 0;
             void Walk(Vector3 goal, int steps)
@@ -176,7 +176,7 @@ public sealed class RoutingTests
             float deck = fallen ? 3.2f : 0;
             WalkGrid grid = bed.Grid(Derived, new(-8, -2, -8), new(8, 6, 8));
             Wayfinder ways = Ways(bed);
-            WalkRoute route = new(grid, .3f, 1);
+            WalkRoute route = new(grid, drift: 1);
             Figure figure = new(42, new(-5, deck, fallen ? 0 : 1), Bed.Person);
             Vector3 goal = new(4, deck, fallen ? 0 : 1);
             ulong step = 0;

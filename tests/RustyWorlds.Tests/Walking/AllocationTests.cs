@@ -25,7 +25,7 @@ public sealed class AllocationTests
         WalkGrid grid = bed.Grid(1, new(-14, -2, -14), new(14, 4, 14));
         Asked asked = Asked.Of(bed.Engine.Spatial);
         Wayfinder ways = new(new WalkGround(asked.Service, bed.Session), new WalkRules { Backoff = new(8, 256) });
-        WalkRoute route = new(grid, .3f, 1);
+        WalkRoute route = new(grid, drift: 1);
         Figure figure = new(1, new(-10, 0, -10), Bed.Person);
         ulong[] grids = [1];
         ulong step = 0;

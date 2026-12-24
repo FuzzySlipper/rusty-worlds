@@ -102,7 +102,7 @@ public sealed class AdapterTests
         WalkGrid grid = bed.Grid(9001, new(-8, -2, -8), new(8, 4, 8), .5, shut);
         Frame frame = new();
         Vector3 start = frame.ToWorld(Start), goal = frame.ToWorld(Goal);
-        PushedCreature creature = new(7, new(start.X, start.Z), start.Y) { Route = new(grid, arrival: .45f, drift: 1.5f) };
+        PushedCreature creature = new(7, new(start.X, start.Z), start.Y) { Route = new(grid, drift: 1.5f) };
         Wayfinder ways = new(new WalkGround(bed.Engine.Spatial, bed.Session, shut), new WalkRules { Backoff = new(8, 256) });
         ulong step = 0;
         void Walk(int steps)
@@ -189,7 +189,7 @@ public sealed class AdapterTests
             {
                 Townsperson person = people[i];
                 if (person.Anchored) continue;
-                person.Route ??= new(grid, arrival: .35f, drift: .1f);
+                person.Route ??= new(grid, drift: .1f);
                 // Someone facing away hardly moves until they have turned, and eases up to their pace.
                 float stride = person.Stride * 1.4f * Seconds;
                 WalkStep next = ways.Step(WalkerOf(person, frame), new WalkRequest(frame.ToLocal(goals[i]), MathF.Max(stride, .001f), Seconds, [2], 8192, step) { Route = person.Route });

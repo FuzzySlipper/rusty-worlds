@@ -228,22 +228,58 @@ public sealed class RecoveryTests
             Assert.Equal((WalkKind.WayOut, NavigationPathOutcome.StartBlocked), (next.Kind, next.Route));
         });
 
-    [Fact]
-    public void One_shoved_off_its_whole_route_into_a_flood_beside_it_gets_out() => Bed.Run([], bed =>
+    [Theory]
+    [InlineData(.501f)]
+    [InlineData(.51f)]
+    [InlineData(.6f)]
+    [InlineData(.9f)]
+    public void One_shoved_off_its_whole_route_into_a_flood_beside_it_gets_out(float x) => Bed.Run([], bed =>
     {
         // The way runs down the middle of a column of cells, and the flood begins at the column's edge.
         Patch flood = new(new(.5f, 0, -7), new(3, 1, 7)) { Closed = true };
         WalkGrid grid = bed.Grid(1, Min, Max, .5, flood);
         WalkGround ground = new(bed.Engine.Spatial, bed.Session);
         Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(8, 1.5f)) });
-        WalkRoute route = new(grid, .2f, 1);
+        WalkRoute route = new(grid, drift: 1);
         Figure figure = new(1, new(.25f, 0, 5), Bed.Person);
         WalkRequest On(ulong step) => To(new(.25f, 0, -5), step) with { Route = route };
         ulong step = 0;
         for (; step < 20; figure.Place(ways.Step(figure.Walker, On(++step)))) { }
         Assert.True(route.Planned && route.Index > 0);
-        figure.Feet = figure.Feet with { X = .55f };
-        Assert.Equal(WalkKind.WayOut, ways.Step(figure.Walker, On(++step)).Kind);
+        // Wherever along the leg it is.
+        Vector3 from = route.Points[route.Index - 1], to = route.Points[route.Index];
+        for (float along = 0; along <= 1; along += .25f)
+        {
+            Vector3 feet = Vector3.Lerp(from, to, along) with { X = x };
+            WalkStep next = ways.Step(new(1, feet, 0, Bed.Person), On(++step));
+            Assert.Equal((WalkKind.WayOut, NavigationPathOutcome.StartBlocked), (next.Kind, next.Route));
+        }
+    });
+
+    [Theory]
+    [InlineData(.25)]
+    [InlineData(.5)]
+    [InlineData(1)]
+    public void One_on_a_whole_route_never_cuts_a_corner_over_closed_cells(double cell) => Bed.Run([], bed =>
+    {
+        // Its way bends round two floods, one after the other from either side, with room between.
+        Patch left = new(new(-8, 0, 1), new(2, 1, 3)) { Closed = true }, right = new(new(-2, 0, -3), new(8, 1, -1.01f)) { Closed = true };
+        WalkGrid grid = bed.Grid(1, Min, Max, cell, left, right);
+        WalkGround ground = new(bed.Engine.Spatial, bed.Session);
+        Wayfinder ways = new(ground, new WalkRules());
+        foreach (float x in new[] { -3.1f, -.6f, .05f, 1.4f, 2.9f })
+        {
+            WalkRoute route = new(grid, drift: 1);
+            Figure figure = new(1, new(x, 0, 5.1f), Bed.Person);
+            Vector3 goal = new(.3f, 0, -6);
+            for (ulong step = 1; step <= 400 && Figures.Planar(figure.Feet - goal) > .05f; step++)
+            {
+                WalkStep next = ways.Step(figure.Walker, To(goal, step) with { Route = route });
+                Assert.True(next is { Kind: WalkKind.Walk, Joined: true } && ground.Admits(1, next.Feet), $"{next} from {figure.Feet}, having set out at x {x}");
+                figure.Place(next);
+            }
+            Assert.True(Figures.Planar(figure.Feet - goal) <= .05f, $"It stopped at {figure.Feet}.");
+        }
     });
 
     [Theory]
@@ -312,7 +348,7 @@ public sealed class RecoveryTests
             WalkGrid grid = bed.Grid(1, Min, Max);
             Wayfinder ways = Ways(bed, new WalkRules { Backoff = new(8, 64) });
             Figure step = new(1, new(3, 0, 5), Bed.Person), whole = new(2, new(3, 0, 5), Bed.Person);
-            WalkRoute route = new(grid, .3f, 1);
+            WalkRoute route = new(grid, drift: 1);
             for (ulong count = 1; count <= 150; count++)
             {
                 step.Place(ways.Step(step.Walker, To(new(0, 0, -5), count) with { NoRoute = choice }));
