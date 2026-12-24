@@ -1,0 +1,79 @@
+using System.Numerics;
+using Rusty.Engine;
+
+namespace RustyWorlds.Walking;
+
+/// <summary>
+/// The questions walking asks about the ground: what a grid lets a walker do, what stands between two points, and
+/// where the floor is. The rules a game can replace are given it, so theirs ask the same way.
+/// </summary>
+/// <param name="spatial">The Engine's spatial service.</param>
+/// <param name="session">The session walked in. Every point is in its coordinates.</param>
+/// <param name="doors">The doors that block a clear line while shut; none, only the scene's collision does.</param>
+public sealed class WalkGround(ISpatialService spatial, SpatialSession session, ShutDoors? doors = null)
+{
+    /// <summary>How far from a body's foot and top it is felt for walls, in metres: at its shins and its chest.</summary>
+    private const float ProbeInset = .3f;
+
+    private static readonly SpatialQueryFilter Anything = new(uint.MaxValue, uint.MaxValue);
+
+    /// <summary>Changes when a door does.</summary>
+    public ulong Revision => doors?.Revision ?? 0;
+
+    /// <summary>One step of the Engine's route over a grid. The Engine copies the whole route into its answer.</summary>
+    public NavigationStepResult Ask(ulong grid, Vector3 from, Vector3 to, float stride, uint visited) =>
+        spatial.EvaluateNavigationStep(new NavigationStepRequest(session, from, to, stride, visited, grid));
+
+    /// <summary>Whether a grid has a cell to stand on at a point, blocked or not.</summary>
+    public bool Holds(ulong grid, Vector3 point) => Ask(grid, point, point, 1f, 1).Outcome
+        is not (NavigationPathOutcome.StartNotWalkable or NavigationPathOutcome.GoalNotWalkable or NavigationPathOutcome.ProjectionUnavailable);
+
+    /// <summary>Whether a grid lets a walker stand at a point: a cell it has and nothing blocks.</summary>
+    public bool Admits(ulong grid, Vector3 point) => Ask(grid, point, point, 1f, 1).Outcome == NavigationPathOutcome.Reached;
+
+    public bool Routes(ulong grid, Vector3 from, Vector3 to, uint visited) => Ask(grid, from, to, 1f, visited).Outcome == NavigationPathOutcome.Reached;
+
+    /// <summary>Whether the scene or a shut door stands between two floors, for a body of this height.</summary>
+    public bool Walled(BodySize body, Vector3 first, Vector3 second)
+    {
+        float foot = MathF.Max(first.Y, second.Y), low = MathF.Min(ProbeInset, body.Height / 2f), high = MathF.Max(low, body.Height - ProbeInset);
+        return Blocked(first with { Y = foot + low }, second with { Y = foot + low })
+            || high > low && Blocked(first with { Y = foot + high }, second with { Y = foot + high });
+    }
+
+    /// <summary>Whether the scene or a shut door stands on the line between two points.</summary>
+    public bool Blocked(Vector3 first, Vector3 second)
+    {
+        Vector3 way = second - first;
+        float length = way.Length();
+        return length > .0001f && Cast(first, way / length, length, doors?.Colliders ?? default).Present;
+    }
+
+    /// <summary>The height of the scene's floor under a point, looked for from <paramref name="above"/> over it to <paramref name="below"/> under it.</summary>
+    public float? FloorUnder(Vector3 point, float above, float below)
+    {
+        SpatialHit floor = Cast(point + Vector3.UnitY * above, -Vector3.UnitY, above + below, default);
+        return floor.Present && !floor.StartSolid ? floor.Point.Y : null;
+    }
+
+    /// <summary>How much room there is over a floor, up to a height.</summary>
+    public float Headroom(Vector3 floor, float height)
+    {
+        const float lift = .05f;
+        SpatialHit ceiling = Cast(floor + Vector3.UnitY * lift, Vector3.UnitY, height, default);
+        return ceiling.Present && !ceiling.StartSolid ? lift + (float)ceiling.Distance : height;
+    }
+
+    /// <summary>The grids as published now: changes whenever one of them is published again with other cells.</summary>
+    internal ulong Published(IReadOnlyList<ulong> grids)
+    {
+        ulong hash = 17;
+        foreach (NavigationGridInfo info in spatial.ReadNavigationGrids(new NavigationGridsRequest(session)).Span)
+            for (int i = 0; i < grids.Count; i++)
+                if (grids[i] == info.GridId) hash = hash * 31 + info.ProjectionHash ^ info.GridId;
+        return hash;
+    }
+
+    private SpatialHit Cast(Vector3 from, Vector3 along, float length, ReadOnlyMemory<SpatialEntityCollider> also) =>
+        spatial.CastRay(new SpatialRaycastRequest(session, from, along, length, Anything, also, default, default));
+}

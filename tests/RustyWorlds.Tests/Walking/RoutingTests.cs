@@ -1,0 +1,177 @@
+using System.Numerics;
+using Rusty.Engine;
+using RustyWorlds.Walking;
+
+namespace RustyWorlds.Tests.Walking;
+
+/// <summary>
+/// A walker's step, tried grid by grid: around a wall on a derived grid, across from one grid to another that overlaps
+/// it, and straight for its goal where no grid has it. Each with the walker put where it is told and pushed there.
+/// </summary>
+public sealed class RoutingTests
+{
+    /// <summary>The first grid a step tries, as a town's is: out in the wilds there is none.</summary>
+    private const ulong Absent = 1;
+    private const ulong Derived = 2;
+    private const float Seconds = 1f / 30;
+
+    private static readonly Vector3 Start = new(0, 0, 5), Goal = new(0, 0, -5);
+    private static readonly Solid[] Wall = [new(new(-3, 0, -.2f), new(3, 3, .2f))];
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void A_walker_goes_around_a_wall_on_the_derived_grid_when_the_first_does_not_hold_it(bool pushed, bool wholeRoute) => Bed.Run(Wall, bed =>
+    {
+        WalkGrid grid = bed.Grid(Derived, new(-12, -2, -12), new(12, 4, 12));
+        Wayfinder ways = Ways(bed);
+        WalkRoute? route = wholeRoute ? new(grid, arrival: .3f, drift: 1) : null;
+        Figure figure = new(42, Start, Bed.Person);
+        float widest = 0;
+        for (ulong step = 1; step <= 300 && Figures.Planar(figure.Feet - Goal) > .6f; step++)
+        {
+            WalkStep next = ways.Step(figure.Walker, Request(Goal, step, Absent, Derived) with { Route = route });
+            Assert.Equal((WalkKind.Walk, Derived, true), (next.Kind, next.Grid, next.Joined));
+            Move(bed, figure, next, pushed);
+            widest = MathF.Max(widest, MathF.Abs(figure.Feet.X));
+        }
+        Assert.True(Figures.Planar(figure.Feet - Goal) <= .6f, $"The walker stopped at {figure.Feet}.");
+        Assert.True(widest > 3, $"The walker went no wider than {widest} m, through the wall's 3 m half-width.");
+    });
+
+    [Fact]
+    public void Off_every_grid_the_step_is_straight_on_and_a_pushed_body_is_stopped_by_the_wall() => Bed.Run(Wall, bed =>
+    {
+        Wayfinder ways = Ways(bed);
+        Figure figure = new(42, Start, Bed.Person);
+        for (ulong step = 1; step <= 150; step++)
+        {
+            WalkStep next = ways.Step(figure.Walker, Request(Goal, step, Absent));
+            Assert.Equal((WalkKind.Straight, null, false), (next.Kind, next.Grid, next.Joined));
+            figure.Push(bed, next, Seconds);
+        }
+        Assert.InRange(figure.Feet.Z, .2f, 1);
+    });
+
+    [Fact]
+    public void A_body_off_every_grid_walks_on_the_floor_and_comes_down_onto_it() => Bed.Run([], bed =>
+    {
+        Wayfinder ways = Ways(bed);
+        Figure figure = new(42, new(0, .7f, 0), Bed.Person);
+        for (ulong step = 1; step <= 60; step++) figure.Push(bed, ways.Step(figure.Walker, Request(new(0, 0, -10), step, Absent)), Seconds);
+        Assert.InRange(figure.Feet.Y, -.05f, .05f);
+        Assert.InRange(MathF.Abs(figure.Feet.X), 0, .01f);
+        Assert.True(figure.Feet.Z < -3, $"The walker stayed at {figure.Feet}.");
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_walker_crosses_from_the_grid_that_holds_it_to_an_overlapping_one_that_holds_its_goal(bool boxOnTheWay)
+    {
+        // As at a town's edge: the town's grid holds the walker (x -150 to 0), the one about the player its goal (x -76 to
+        // 116), and they overlap between. With a box on the straight way across the whole overlap, the crossing lies
+        // off that way, around either side of it.
+        Solid ground = new(new(-200, -1, -20), new(200, 0, 20));
+        Bed.Run([], bed =>
+        {
+            bed.Lay(boxOnTheWay ? [ground, new(new(-80, 0, -2), new(4, 8, 2))] : [ground]);
+            bed.Grid(Absent, new(-150, -2, -6), new(0, 4, 6), 1);
+            bed.Grid(Derived, new(-76, -2, -6), new(116, 4, 6), 1);
+            Wayfinder ways = Ways(bed);
+            Figure figure = new(42, new(-100, 0, 0), Bed.Person);
+            Vector3 goal = new(20, 0, 0);
+            List<ulong?> grids = [];
+            float widest = 0;
+            for (ulong step = 1; step <= 600 && Figures.Planar(figure.Feet - goal) > .6f; step++)
+            {
+                WalkStep next = ways.Step(figure.Walker, Request(goal, step, Absent, Derived) with { Stride = .5f });
+                Assert.True(next.Joined, $"{next} at {figure.Feet}");
+                if (grids.Count == 0 || grids[^1] != next.Grid) grids.Add(next.Grid);
+                figure.Place(next);
+                widest = MathF.Max(widest, MathF.Abs(figure.Feet.Z));
+            }
+            Assert.True(Figures.Planar(figure.Feet - goal) <= .6f, $"The walker stopped at {figure.Feet}.");
+            Assert.Equal([Absent, Derived], grids);
+            if (boxOnTheWay) Assert.True(widest > 2, $"The walker went no wider than {widest} m, through the box's 2 m half-width.");
+        });
+    }
+
+    [Fact]
+    public void A_crossing_kept_while_the_goal_creeps_away_is_checked_again_and_a_new_one_found_where_the_grids_now_meet() => Bed.Run([], bed =>
+    {
+        // The grid about the player first holds the way ahead of the walker. The goal creeps sideways under 2 m a step
+        // while the walker barely moves, and that grid follows it, so the crossing first found leads nowhere.
+        bed.Lay(new Solid(new(-200, -1, -60), new(200, 0, 60)));
+        bed.Grid(Absent, new(-150, -2, -50), new(0, 4, 50), 1);
+        bed.Grid(Derived, new(-76, -2, -6), new(116, 4, 6), 1);
+        Wayfinder ways = Ways(bed);
+        Figure figure = new(42, new(-100, 0, 0), Bed.Person);
+        Vector3 goal = new(20, 0, 0);
+        ulong step = 0;
+        WalkStep first = ways.Step(figure.Walker, Request(goal, ++step, Absent, Derived) with { Stride = .01f });
+        Assert.True(first.Joined);
+        figure.Place(first);
+        for (; goal.Z < 40; goal.Z = MathF.Min(40, goal.Z + 1.5f))
+            figure.Place(ways.Step(figure.Walker, Request(goal, ++step, Absent, Derived) with { Stride = .01f }));
+        bed.Grid(Derived, new(-76, -2, 30), new(116, 4, 50), 1);
+        for (int more = 0; more < 600 && Figures.Planar(figure.Feet - goal) > .6f; more++)
+            figure.Place(ways.Step(figure.Walker, Request(goal, ++step, Absent, Derived) with { Stride = .5f }));
+        Assert.True(Figures.Planar(figure.Feet - goal) <= .6f, $"The walker stopped at {figure.Feet}.");
+    });
+
+    [Fact]
+    public void A_flyer_takes_the_walkers_route_at_its_height_and_comes_lower_under_a_lintel()
+    {
+        // A wall right across with a doorway 1.4 m wide and 2.4 m high.
+        Solid[] wall = [new(new(-20, 0, -.2f), new(-.7f, 5, .2f)), new(new(.7f, 0, -.2f), new(20, 5, .2f)), new(new(-.7f, 2.4f, -.2f), new(.7f, 5, .2f))];
+        Bed.Run(wall, bed =>
+        {
+            bed.Grid(Derived, new(-12, -2, -12), new(12, 6, 12));
+            Wayfinder ways = Ways(bed);
+            Figure flyer = new(42, Start, new(.3f, .8f));
+            float under = float.MaxValue;
+            for (ulong step = 1; step <= 300 && Figures.Planar(flyer.Feet - Goal) > .1f; step++)
+            {
+                flyer.Place(ways.Step(flyer.Walker, Request(Goal, step, Derived) with { Height = 2 }));
+                if (MathF.Abs(flyer.Feet.Z) < .2f)
+                {
+                    under = MathF.Min(under, 2.4f - flyer.Feet.Y - flyer.Body.Height);
+                    Assert.InRange(flyer.Feet.X, -.7f, .7f);
+                }
+            }
+            Assert.True(Figures.Planar(flyer.Feet - Goal) <= .1f, $"The flyer stopped at {flyer.Feet}.");
+            Assert.InRange(under, -.001f, 2);
+            Assert.Equal(2, flyer.Feet.Y, .01);
+
+            // With nowhere to go it holds its height, and comes down to the floor when the game says it lands.
+            for (ulong step = 1; step <= 60; step++) flyer.Place(ways.Hover(flyer.Walker, Request(flyer.Feet, step, Derived) with { Height = 0 }));
+            Assert.Equal(0, flyer.Feet.Y, .01);
+        });
+    }
+
+    [Fact]
+    public void A_step_the_game_refuses_is_not_taken() => Bed.Run([], bed =>
+    {
+        // A swimmer's pool ends at z 1: it comes to its edge after someone standing outside, and no further.
+        bed.Grid(Derived, new(-12, -2, -12), new(12, 4, 12));
+        Wayfinder ways = Ways(bed, new WalkRules { MayStep = (_, to) => to.Z >= 1 });
+        Figure swimmer = new(42, Start, Bed.Person);
+        WalkStep last = default;
+        for (ulong step = 1; step <= 100; step++) swimmer.Place(last = ways.Step(swimmer.Walker, Request(Goal, step, Derived)));
+        Assert.Equal(WalkKind.Stay, last.Kind);
+        Assert.InRange(swimmer.Feet.Z, 1, 1.2f);
+    });
+
+    private static Wayfinder Ways(Bed bed, WalkRules? rules = null) => new(new WalkGround(bed.Engine.Spatial, bed.Session), rules ?? new());
+
+    private static WalkRequest Request(Vector3 goal, ulong step, params ulong[] grids) => new(goal, Bed.Speed * Seconds, Seconds, grids, 8192, step);
+
+    private static void Move(Bed bed, Figure figure, WalkStep next, bool pushed)
+    {
+        if (pushed) figure.Push(bed, next, Seconds);
+        else figure.Place(next);
+    }
+}

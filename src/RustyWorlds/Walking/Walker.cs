@@ -1,0 +1,26 @@
+using System.Numerics;
+
+namespace RustyWorlds.Walking;
+
+/// <summary>
+/// Everything Worlds knows of a walker. A game makes one from its own actor, creature or townsperson when it asks, in
+/// the coordinates of the spatial session it walks in.
+/// </summary>
+/// <param name="Id">Who it is: the same number for as long as it lives, and no other walker's.</param>
+/// <param name="Feet">Where its feet stand; a flyer's are the bottom of its body.</param>
+/// <param name="Yaw">Which way it faces, in radians: 0 is -Z and a quarter turn is +X (<see cref="Facing"/>).</param>
+/// <param name="Body">The room its body takes.</param>
+/// <param name="Down">Whether it is dead or otherwise out of the way: it takes no steps and no one walks round it.</param>
+public readonly record struct Walker(ulong Id, Vector3 Feet, float Yaw, BodySize Body, bool Down = false);
+
+/// <summary>How far a body reaches about its feet across the floor, and how tall it stands, in metres.</summary>
+public readonly record struct BodySize(float Radius, float Height);
+
+/// <summary>Which way a yaw looks: 0 is -Z and a quarter turn is +X, as the Engine's character controller counts it.</summary>
+public static class Facing
+{
+    /// <summary>The yaw that looks along a way across the floor, or <paramref name="still"/> for one that goes nowhere.</summary>
+    public static float Yaw(Vector3 way, float still = 0f) => way.X == 0f && way.Z == 0f ? still : MathF.Atan2(way.X, -way.Z);
+
+    public static Vector3 Forward(float yaw) => new(MathF.Sin(yaw), 0f, -MathF.Cos(yaw));
+}

@@ -1,0 +1,133 @@
+using System.Numerics;
+using Rusty.Engine;
+
+namespace RustyWorlds.Walking;
+
+/// <summary>What a stand-in is wanted for.</summary>
+public enum FootingFor
+{
+    /// <summary>A walker standing where no grid holds it.</summary>
+    Start,
+    /// <summary>A goal no grid holds, such as someone on a table.</summary>
+    Goal,
+}
+
+/// <summary>Ground wanted for a walker or its goal.</summary>
+/// <param name="Grid">The grid to look on.</param>
+/// <param name="Walker">Who it is for.</param>
+/// <param name="Near">The point no grid holds.</param>
+/// <param name="Goal">Where the walker is going; the same point when that is what no grid holds.</param>
+/// <param name="For">Which of the two it stands in for.</param>
+public readonly record struct FootingAsk(ulong Grid, Walker Walker, Vector3 Near, Vector3 Goal, FootingFor For);
+
+/// <summary>Finds ground to stand on for a walker, or a goal, that a grid doesn't hold.</summary>
+public interface IFooting
+{
+    /// <summary>A point the walker can stand on near the one asked about, or none.</summary>
+    Vector3? StandIn(in FootingAsk ask);
+
+    /// <summary>Whether the walker is set on its stand-in at once; otherwise it walks there.</summary>
+    bool SetDown(in Walker walker, Vector3 floor, Vector3 footing, ulong step);
+
+    void Forget(ulong walker);
+}
+
+/// <summary>How a walker gets out of a cell that has closed around it, such as one that flooded.</summary>
+public interface IWayOut
+{
+    /// <summary>The point it makes for, straight and whatever is closed, until it stands where routes start again.</summary>
+    Vector3 Toward(in Walker walker, Vector3 floor, Vector3 goal, ulong grid);
+}
+
+/// <summary>Straight for its goal, as a creature wades across to whoever it is after.</summary>
+public sealed class StraightOut : IWayOut
+{
+    public Vector3 Toward(in Walker walker, Vector3 floor, Vector3 goal, ulong grid) => goal;
+}
+
+/// <summary>
+/// To the nearest ground nothing blocks, on the grid it stands on and with no wall or shut door on the way; it stays
+/// where it is when there is none near.
+/// </summary>
+public sealed class NearestOut(WalkGround ground, IReadOnlyList<WalkGrid> grids, StandInSearch search) : IWayOut
+{
+    public Vector3 Toward(in Walker walker, Vector3 floor, Vector3 goal, ulong grid)
+    {
+        for (int i = 0; i < grids.Count; i++)
+        {
+            if (grids[i].Id != grid) continue;
+            BodySize body = walker.Body;
+            return grids[i].StandIn(floor, search, place => !ground.Walled(body, floor, place)) ?? floor;
+        }
+        return floor;
+    }
+}
+
+/// <summary>Where a stand-in is looked for about a point.</summary>
+/// <param name="Rings">How many cells each way.</param>
+/// <param name="Level">How far above or below the point it may be, in metres, so no other storey is taken for this one.</param>
+/// <param name="Within">The furthest it may be, in metres.</param>
+public readonly record struct StandInSearch(int Rings, float Level, float Within = float.PositiveInfinity);
+
+/// <summary>
+/// Stand-ins from grids Worlds derived: the nearest ground nothing blocks, that the game doesn't refuse. A walker close
+/// to its stand-in is set on it, but not often; otherwise it walks there.
+/// </summary>
+/// <param name="grids">The grids it can look on, by id.</param>
+/// <param name="search">Where it looks.</param>
+/// <param name="within">How near a stand-in a walker is set on, in metres; nothing never sets one.</param>
+/// <param name="againAfter">How many steps after one was set down it may be again.</param>
+/// <param name="accepts">
+/// Whether the game takes a place, nearest first: one its goal can be reached from (<see cref="WalkGrid.Joined"/>), one
+/// joined to the street both ways, open floor rather than a pocket (<see cref="WalkGrid.Open"/>), or not taken by
+/// someone else. None, any will do.
+/// </param>
+/// <param name="orNearest">Whether the nearest place serves when the game takes none of them.</param>
+public sealed class Footing(IReadOnlyList<WalkGrid> grids, StandInSearch search, float within, ulong againAfter,
+    Func<WalkGrid, FootingAsk, Vector3, bool>? accepts = null, bool orNearest = false) : IFooting
+{
+    /// <summary>How far a goal may shift before its stand-in is looked for again, in metres.</summary>
+    private const float Shift = .25f;
+
+    private readonly Dictionary<ulong, ulong> setDownAt = [];
+    // The stand-in last found for each walker's goal, so a goal that stays on its table isn't searched about every step.
+    private readonly Dictionary<ulong, Kept> goals = [];
+
+    private readonly record struct Kept(ulong Grid, ulong Revision, Vector3 Near, Vector3? Found);
+
+    public Vector3? StandIn(in FootingAsk ask)
+    {
+        for (int i = 0; i < grids.Count; i++)
+        {
+            WalkGrid grid = grids[i];
+            if (grid.Id != ask.Grid) continue;
+            if (ask.For == FootingFor.Start) return Search(grid, ask);
+            if (goals.TryGetValue(ask.Walker.Id, out Kept kept) && kept.Grid == ask.Grid && kept.Revision == grid.Revision
+                && Vector3.DistanceSquared(kept.Near, ask.Near) <= Shift * Shift) return kept.Found;
+            Vector3? found = Search(grid, ask);
+            goals[ask.Walker.Id] = new(ask.Grid, grid.Revision, ask.Near, found);
+            return found;
+        }
+        return null;
+    }
+
+    private Vector3? Search(WalkGrid grid, FootingAsk ask)
+    {
+        if (accepts is null) return grid.StandIn(ask.Near, search);
+        return grid.StandIn(ask.Near, search, place => accepts(grid, ask, place)) ?? (orNearest ? grid.StandIn(ask.Near, search) : null);
+    }
+
+    public bool SetDown(in Walker walker, Vector3 floor, Vector3 footing, ulong step)
+    {
+        if (Vector3.DistanceSquared(floor, footing) > within * within) return false;
+        if (setDownAt.TryGetValue(walker.Id, out ulong last) && step - last < againAfter) return false;
+        setDownAt[walker.Id] = step;
+        return true;
+    }
+
+    public void Forget(ulong walker)
+    {
+        setDownAt.Remove(walker);
+        goals.Remove(walker);
+    }
+}

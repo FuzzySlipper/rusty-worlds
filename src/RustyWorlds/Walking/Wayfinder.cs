@@ -1,0 +1,328 @@
+using System.Numerics;
+using Rusty.Engine;
+
+namespace RustyWorlds.Walking;
+
+/// <summary>What a walker does when nothing joins it to its goal, as when a door is shut between them.</summary>
+public enum NoRoute
+{
+    /// <summary>It goes as near as the grid takes it and waits there.</summary>
+    GoNear,
+    /// <summary>It waits where it stands.</summary>
+    Wait,
+}
+
+/// <summary>What a walker asks for one step.</summary>
+/// <param name="Goal">Where it is going: a point on, or just above, the floor there.</param>
+/// <param name="Stride">The furthest it may go this step, in metres.</param>
+/// <param name="Seconds">How long the step is.</param>
+/// <param name="Grids">The grids it may walk on, in the order to try them: the first that takes its start and reaches its goal carries it.</param>
+/// <param name="MostVisited">The most cells one search may visit.</param>
+/// <param name="Step">The game's own count of steps, which times how often a walker with no route asks again.</param>
+public readonly record struct WalkRequest(Vector3 Goal, float Stride, float Seconds, IReadOnlyList<ulong> Grids, uint MostVisited, ulong Step)
+{
+    /// <summary>
+    /// The height a flyer or a swimmer keeps above the floor, zero to come down onto it; none, it walks. It takes the
+    /// same routes, and comes lower where a doorway or a ceiling leaves less room. A swimmer's grid is one whose water
+    /// isn't closed.
+    /// </summary>
+    public float? Height { get; init; }
+
+    /// <summary>What it does when nothing joins it to its goal.</summary>
+    public NoRoute NoRoute { get; init; }
+
+    /// <summary>The whole route it keeps to between steps; none, every step is a search of its own.</summary>
+    public WalkRoute? Route { get; init; }
+
+    internal void Validate()
+    {
+        if (!Bodies.Finite(Goal)) throw new ArgumentOutOfRangeException(nameof(Goal));
+        if (!float.IsFinite(Stride) || Stride <= 0f) throw new ArgumentOutOfRangeException(nameof(Stride));
+        if (!float.IsFinite(Seconds) || Seconds <= 0f) throw new ArgumentOutOfRangeException(nameof(Seconds));
+        if (Height is float height && (!float.IsFinite(height) || height < 0f)) throw new ArgumentOutOfRangeException(nameof(Height));
+        ArgumentOutOfRangeException.ThrowIfZero(MostVisited);
+        ArgumentNullException.ThrowIfNull(Grids);
+    }
+}
+
+/// <summary>What kind of step a walker is given. The game moves the body for each.</summary>
+public enum WalkKind
+{
+    /// <summary>It stays where it is: it has arrived, others hold it, it waits for a way through, or it is down.</summary>
+    Stay,
+    /// <summary>It goes to the point, along its route.</summary>
+    Walk,
+    /// <summary>
+    /// No grid it may walk on has its feet. The point is straight on toward its goal, and nothing has been checked: the
+    /// game moves it as a body that collides, or not at all.
+    /// </summary>
+    Straight,
+    /// <summary>It is set down at the point at once: a stand-in for a bad place close by.</summary>
+    SetDown,
+    /// <summary>It stands in a cell that has closed around it. The point is the way out the game's rule gave.</summary>
+    WayOut,
+}
+
+/// <summary>
+/// The next step the walker takes. Worlds has moved nothing: a game puts the walker at <see cref="Feet"/>, or pushes its
+/// body toward there, and turns it to <see cref="Yaw"/>.
+/// </summary>
+/// <param name="Kind">What kind of step it is.</param>
+/// <param name="Feet">Where its feet go, no further than a stride.</param>
+/// <param name="Yaw">Which way it faces.</param>
+/// <param name="Route">What the Engine said of the way to its goal: a walker may walk nearer with <c>NoPath</c>.</param>
+/// <param name="Grid">The grid it goes by; none, no grid had it.</param>
+public readonly record struct WalkStep(WalkKind Kind, Vector3 Feet, float Yaw, NavigationPathOutcome Route, ulong? Grid)
+{
+    /// <summary>Whether a route joins it to its goal.</summary>
+    public bool Joined => Route == NavigationPathOutcome.Reached;
+}
+
+/// <summary>How long a walker with no route waits before it asks again, in steps: longer each time, up to the most.</summary>
+public sealed record WalkBackoff(ulong First, ulong Most)
+{
+    internal ulong After(ulong last) => last == 0 ? First : Math.Min(Most, last * 2);
+}
+
+/// <summary>The rules a game chooses for its walkers. Each has a plain default, and the game may give its own class.</summary>
+public sealed record WalkRules
+{
+    /// <summary>How bodies keep out of each other's way; none, they may overlap.</summary>
+    public IKeepApart? KeepApart { get; init; }
+
+    /// <summary>Where a walker off the grid, or whose goal is off it, is stood in for; none, it goes straight.</summary>
+    public IFooting? Footing { get; init; }
+
+    /// <summary>How a walker gets out of a cell that has closed around it.</summary>
+    public IWayOut WayOut { get; init; } = new StraightOut();
+
+    /// <summary>
+    /// Whether a walker may be at a point: a swimmer out of its water, or a creature that never leaves its mist. It stays
+    /// where it is rather than take a step refused here. None, it may be anywhere.
+    /// </summary>
+    public Func<Walker, Vector3, bool>? MayStep { get; init; }
+
+    /// <summary>How long a walker with no route waits before it asks again; none, it asks every step.</summary>
+    public WalkBackoff? Backoff { get; init; }
+}
+
+/// <summary>
+/// Says where a walker's next step goes. The Engine owns the grids and the search; this tries the walker's grids in
+/// turn, crosses from one to another where they overlap, goes as near as it can to a goal behind a shut door, keeps
+/// bodies apart, and has an answer for a walker standing where it shouldn't. It never moves anyone.
+/// </summary>
+public sealed class Wayfinder(WalkGround ground, WalkRules rules)
+{
+    /// <summary>How close to the nearest point it can reach a walker with no route counts as there, in metres.</summary>
+    private const float NearestSlack = .05f;
+
+    /// <summary>How far above and below a flyer's feet its floor is looked for, in metres.</summary>
+    private const float FloorAbove = .25f, FloorBelow = 16f;
+
+    private readonly Dictionary<ulong, Wait> waits = [];
+    private readonly GridCrossings crossings = new(ground);
+
+    /// <summary>A walker with no route: what for, until when it doesn't ask again, and where it can get nearest.</summary>
+    private readonly record struct Wait(Vector3 Goal, ulong Ground, ulong Until, ulong Steps, Vector3 Nearest, ulong Grid, NavigationPathOutcome Outcome);
+
+    public WalkGround Ground => ground;
+    public WalkRules Rules => rules;
+
+    /// <summary>The next step of a walker on its way to a goal.</summary>
+    public WalkStep Step(in Walker walker, in WalkRequest request)
+    {
+        WalkStep step = Chosen(walker, request);
+        return step.Kind == WalkKind.Stay || rules.MayStep is null || rules.MayStep(walker, step.Feet)
+            ? step : step with { Kind = WalkKind.Stay, Feet = walker.Feet };
+    }
+
+    /// <summary>
+    /// A flyer that is going nowhere: it rises or sinks to its height where it is. A walker stays as it is.
+    /// </summary>
+    public WalkStep Hover(in Walker walker, in WalkRequest request)
+    {
+        request.Validate();
+        if (walker.Down || request.Height is not float height || ground.FloorUnder(walker.Feet, FloorAbove, FloorBelow + height) is not float under)
+            return new(WalkKind.Stay, walker.Feet, walker.Yaw, NavigationPathOutcome.Reached, null);
+        WalkStep step = Placed(WalkKind.Walk, walker, request, walker.Feet with { Y = under }, walker.Yaw, NavigationPathOutcome.Reached, null);
+        return rules.MayStep is null || rules.MayStep(walker, step.Feet) ? step : step with { Kind = WalkKind.Stay, Feet = walker.Feet };
+    }
+
+    private WalkStep Chosen(in Walker walker, in WalkRequest request)
+    {
+        request.Validate();
+        if (walker.Down) return new(WalkKind.Stay, walker.Feet, walker.Yaw, NavigationPathOutcome.Reached, null);
+        Vector3 floor = walker.Feet;
+        if (request.Height is float height)
+        {
+            if (ground.FloorUnder(walker.Feet, FloorAbove, FloorBelow + height) is not float under) return Straight(walker, request, NavigationPathOutcome.StartNotWalkable);
+            floor.Y = under;
+        }
+        if (rules.Backoff is not null && waits.TryGetValue(walker.Id, out Wait wait))
+        {
+            // A door that has moved, or a goal that has, is worth asking about at once.
+            if (request.Step < wait.Until && wait.Ground == ground.Revision && Vector3.DistanceSquared(wait.Goal, request.Goal) <= 1f)
+                return Near(walker, request, floor, wait.Nearest, wait.Grid, wait.Outcome);
+        }
+
+        if (request.Route?.Next(floor, request.Goal) is Vector3 point)
+            return Onward(walker, request, floor, Bodies.Within(floor, point, request.Stride), request.Goal, request.Route.Grid.Id, NavigationPathOutcome.Reached);
+
+        NavigationStepResult route = default, first = default;
+        ulong? carrying = null, holding = null;
+        for (int i = 0; i < request.Grids.Count; i++)
+        {
+            ulong grid = request.Grids[i];
+            route = ground.Ask(grid, floor, request.Goal, request.Stride, request.MostVisited);
+            if (route.Outcome is NavigationPathOutcome.StartNotWalkable or NavigationPathOutcome.ProjectionUnavailable) continue;
+            if (holding is null) (first, holding) = (route, grid);
+            if (route.Outcome is NavigationPathOutcome.GoalNotWalkable) continue;
+            carrying = grid;
+            break;
+        }
+        if (holding is not ulong start) return OffEveryGrid(walker, request, floor, route.Outcome);
+
+        Vector3 goal = request.Goal;
+        RouteEnd end = RouteEnd.Goal;
+        if (carrying is not ulong carrier)
+        {
+            // A goal no grid holds is answered by the first grid that took the start.
+            (route, carrier) = (first, start);
+            // No one grid holds both ends: the one that took the start carries the walker to where it overlaps one that
+            // holds the goal, from where that one takes it on.
+            if (request.Grids.Count > 1 && crossings.Find(walker.Id, floor, goal, start, request.Grids, request.MostVisited) is Vector3 crossing)
+                (route, goal, end) = (ground.Ask(start, floor, crossing, request.Stride, request.MostVisited), crossing, RouteEnd.Crossing);
+            else if (rules.Footing?.StandIn(new(start, walker, goal, goal, FootingFor.Goal)) is Vector3 beside)
+                (route, goal, end) = (ground.Ask(start, floor, beside, request.Stride, request.MostVisited), beside, RouteEnd.Beside);
+        }
+        switch (route.Outcome)
+        {
+            case NavigationPathOutcome.Reached:
+                waits.Remove(walker.Id);
+                if (request.Route is WalkRoute whole && whole.Grid.Id == carrier) whole.Take(route.Path.Span, goal, request.Goal, end);
+                return Onward(walker, request, floor, route.NextWaypoint, goal, carrier, route.Outcome);
+            case NavigationPathOutcome.StartBlocked or NavigationPathOutcome.StartNotTraversable:
+                // Not a failed route: nothing is counted against it, and it walks on by itself once it is out.
+                Vector3 outside = rules.WayOut.Toward(walker, floor, request.Goal, carrier);
+                return Toward(WalkKind.WayOut, walker, request, floor, outside, route.Outcome, carrier);
+            default:
+                Vector3 nearest = route.NearestPresent ? route.Nearest : floor;
+                if (rules.Backoff is not null)
+                {
+                    ulong steps = rules.Backoff.After(waits.TryGetValue(walker.Id, out Wait last) ? last.Steps : 0);
+                    waits[walker.Id] = new(request.Goal, ground.Revision, request.Step + steps, steps, nearest, carrier, route.Outcome);
+                }
+                return Near(walker, request, floor, nearest, carrier, route.Outcome);
+        }
+    }
+
+    /// <summary>
+    /// Whether a body may stand at a place and strike one standing at <paramref name="from"/>, as a melee circle's slot
+    /// must allow: ground the grid holding <paramref name="from"/> lets it stand on, no wall or shut door between them,
+    /// and room for the body either side of the line between them. Off every grid only the walls count.
+    /// </summary>
+    public bool Reaches(Vector3 from, Vector3 place, BodySize body, IReadOnlyList<ulong> grids)
+    {
+        for (int i = 0; i < grids.Count; i++)
+        {
+            if (!ground.Holds(grids[i], from)) continue;
+            if (!ground.Admits(grids[i], place with { Y = from.Y })) return false;
+            break;
+        }
+        if (ground.Walled(body, from, place)) return false;
+        Vector3 way = (place - from) with { Y = 0f };
+        if (way.LengthSquared() < .000001f) return true;
+        Vector3 across = Vector3.Normalize(new Vector3(-way.Z, 0f, way.X)) * body.Radius;
+        return !ground.Walled(body, place, place + across) && !ground.Walled(body, place, place - across);
+    }
+
+    /// <summary>Forgets a walker that is gone.</summary>
+    public void Forget(ulong walker)
+    {
+        waits.Remove(walker);
+        crossings.Forget(walker);
+        rules.KeepApart?.Forget(walker);
+        rules.Footing?.Forget(walker);
+    }
+
+    /// <summary>Forgets every place kept for a walker, as when the world's origin has moved under them all.</summary>
+    public void ForgetPlaces()
+    {
+        waits.Clear();
+        crossings.Clear();
+    }
+
+    /// <summary>A step along a grid to the next point of a route, with the other bodies thought of.</summary>
+    internal WalkStep Onward(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 waypoint, Vector3 goal, ulong grid, NavigationPathOutcome route)
+    {
+        if (rules.KeepApart is null)
+            return Placed(waypoint == floor && request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, waypoint, Facing.Yaw(waypoint - floor, walker.Yaw), route, grid);
+        ApartStep apart = rules.KeepApart.Step(walker, new WalkWay(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), ground);
+        bool still = apart.Held || apart.Floor == floor;
+        return Placed(still && request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, apart.Floor, apart.Yaw, route, grid);
+    }
+
+    /// <summary>The step of a walker nothing joins to its goal: as near as the grid takes it, or none.</summary>
+    private WalkStep Near(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 nearest, ulong grid, NavigationPathOutcome why)
+    {
+        if (request.NoRoute == NoRoute.GoNear && Vector3.DistanceSquared(nearest, floor) > NearestSlack * NearestSlack)
+        {
+            if (request.Route?.Next(floor, nearest, nearest: true) is Vector3 point)
+                return Onward(walker, request, floor, Bodies.Within(floor, point, request.Stride), nearest, grid, why);
+            NavigationStepResult nearer = ground.Ask(grid, floor, nearest, request.Stride, request.MostVisited);
+            if (nearer.Outcome == NavigationPathOutcome.Reached)
+            {
+                if (request.Route is WalkRoute whole && whole.Grid.Id == grid) whole.Take(nearer.Path.Span, nearest, nearest, RouteEnd.Nearest);
+                return Onward(walker, request, floor, nearer.NextWaypoint, nearest, grid, why);
+            }
+        }
+        // It waits, facing what it waits for; a flyer still rises or sinks to its height.
+        return Placed(request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, floor, Facing.Yaw(request.Goal - floor, walker.Yaw), why, grid);
+    }
+
+    private WalkStep OffEveryGrid(in Walker walker, in WalkRequest request, Vector3 floor, NavigationPathOutcome why)
+    {
+        if (rules.Footing is null || request.Grids.Count == 0) return Straight(walker, request, why);
+        for (int i = 0; i < request.Grids.Count; i++)
+        {
+            if (rules.Footing.StandIn(new(request.Grids[i], walker, floor, request.Goal, FootingFor.Start)) is not Vector3 footing) continue;
+            return rules.Footing.SetDown(walker, floor, footing, request.Step)
+                ? new(WalkKind.SetDown, footing + Vector3.UnitY * (request.Height ?? 0f), walker.Yaw, why, request.Grids[i])
+                : Toward(WalkKind.Straight, walker, request, floor, footing, why, request.Grids[i]);
+        }
+        return Straight(walker, request, why);
+    }
+
+    private static WalkStep Straight(in Walker walker, in WalkRequest request, NavigationPathOutcome why)
+    {
+        Vector3 to = Bodies.Within(walker.Feet, request.Goal + Vector3.UnitY * (request.Height ?? 0f), request.Stride);
+        return new(WalkKind.Straight, to, Facing.Yaw(to - walker.Feet, walker.Yaw), why, null);
+    }
+
+    /// <summary>A stride straight at a point no route was asked for.</summary>
+    private WalkStep Toward(WalkKind kind, in Walker walker, in WalkRequest request, Vector3 floor, Vector3 point, NavigationPathOutcome why, ulong grid)
+    {
+        Vector3 to = Bodies.Within(floor, point, request.Stride);
+        return Placed(kind, walker, request, to, Facing.Yaw(to - floor, walker.Yaw), why, grid);
+    }
+
+    /// <summary>
+    /// Lifts a step on the floor to the height the walker keeps, as far as the ceiling lets its whole body, and a stride
+    /// at a time. It sinks where it is until there is room for it to go on, rather than put its head through a lintel.
+    /// </summary>
+    private WalkStep Placed(WalkKind kind, in Walker walker, in WalkRequest request, Vector3 floor, float yaw, NavigationPathOutcome route, ulong? grid)
+    {
+        if (request.Height is not float height) return new(kind, floor, yaw, route, grid);
+        Vector3 across = (floor - walker.Feet) with { Y = 0f };
+        float tall = walker.Body.Height, room = ground.Headroom(floor, height + tall);
+        if (across.LengthSquared() > .000001f)
+        {
+            across = Vector3.Normalize(across) * walker.Body.Radius;
+            room = MathF.Min(room, MathF.Min(ground.Headroom(floor + across, height + tall), ground.Headroom(floor - across, height + tall)));
+        }
+        float top = Math.Clamp(room - tall, 0f, height);
+        Vector3 to = floor with { Y = walker.Feet.Y + Math.Clamp(floor.Y + top - walker.Feet.Y, -request.Stride, request.Stride) };
+        if (to.Y > floor.Y + top + .001f && top < height) (to.X, to.Z) = (walker.Feet.X, walker.Feet.Z);
+        return new(to == walker.Feet && kind == WalkKind.Walk ? WalkKind.Stay : kind, to, yaw, route, grid);
+    }
+}

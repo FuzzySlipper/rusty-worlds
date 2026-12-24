@@ -1,0 +1,267 @@
+using System.Numerics;
+
+namespace RustyWorlds.Walking;
+
+/// <summary>Where a walker on a grid is about to go, before other bodies are thought of.</summary>
+/// <param name="Grid">The grid it walks on.</param>
+/// <param name="Floor">The floor under it.</param>
+/// <param name="Waypoint">Where its route takes it this step, on the floor.</param>
+/// <param name="Goal">Where it is going, on the floor.</param>
+/// <param name="Most">The longest step it may take.</param>
+/// <param name="Seconds">How long the step is.</param>
+/// <param name="Step">The game's own count of steps.</param>
+public readonly record struct WalkWay(ulong Grid, Vector3 Floor, Vector3 Waypoint, Vector3 Goal, float Most, float Seconds, ulong Step);
+
+/// <summary>Where a walker steps with other bodies about it, on the floor, which way it faces, and whether they hold it where it is.</summary>
+public readonly record struct ApartStep(Vector3 Floor, float Yaw, bool Held);
+
+/// <summary>
+/// How walkers on a grid keep out of each other's way. <see cref="BodiesApart"/> is the one Worlds offers; a game with
+/// its own rule gives that instead, and one whose walkers may overlap gives none.
+/// </summary>
+public interface IKeepApart
+{
+    ApartStep Step(in Walker walker, in WalkWay way, WalkGround ground);
+
+    /// <summary>Forgets a walker that is gone.</summary>
+    void Forget(ulong walker);
+}
+
+/// <param name="Gap">How much room a walker leaves between its body and another's, in metres.</param>
+/// <param name="Near">How near another's room a walker counts itself in a crowd, so it doesn't step back onto its route's cell line, in metres.</param>
+/// <param name="Ease">How fast a walker already inside another's room eases out of it, beyond its own step, in metres a second.</param>
+/// <param name="PatienceSeconds">How long a walker held on the side it goes around bodies to waits before it tries the other.</param>
+public sealed record BodiesApartTuning(float Gap = .1f, float Near = .25f, float Ease = 1f, float PatienceSeconds = 1f);
+
+/// <summary>
+/// Keeps a walker's body clear of the others'. With no body in the room about its waypoint (both radii and the gap,
+/// where their heights meet), nor near the room about the walker, it takes the waypoint. In a crowd it heads straight
+/// for its goal where no wall stands between, else for the waypoint, not along the line of cell centres every walker on
+/// its route shares, and gives way to each body nearer that goal than itself: its step is pushed out of their rooms and
+/// never goes deeper into another's than it stands, so it slides around one in its way, passes one that stands still,
+/// and a pack closes in around its goal. Held there, it goes around those holding it, keeping to one side, so a pack
+/// surrounds its goal rather than stand in rows, and settles once those holding it have arrived or settled. With no way around it waits, so walkers queue behind one ahead and
+/// through a doorway. The one in front never waits on those behind, so two never hold each other up. A step is taken only
+/// onto a cell the grid admits and through no wall or shut door. The walker faces where it heads, not the push, so it
+/// doesn't turn about as bodies jostle.
+/// </summary>
+/// <param name="crowd">
+/// Everyone whose body counts, read as they stand when it is asked: the game's own list over its live actors. The walker
+/// itself and those that are down are passed over.
+/// </param>
+/// <param name="tuning">The distances and times.</param>
+/// <param name="counts">Whether the first of two walkers keeps clear of the second; none, everyone does of everyone.</param>
+public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning tuning, Func<Walker, Walker, bool>? counts = null) : IKeepApart
+{
+    /// <summary>How far aside of where it heads a walker held by the bodies in its way tries to go around them, in radians.</summary>
+    private const float FirstFlank = MathF.PI / 4f, LastFlank = MathF.PI / 2f;
+
+    /// <summary>The most share of its step a walker going around bodies may take it back from where it heads.</summary>
+    private const float FlankGiveBack = .5f;
+
+    /// <summary>The least share of its step a crowded walker's step must bring it nearer where it heads to go straight on.</summary>
+    private const float StraightProgress = .5f;
+
+    /// <summary>The least share of its stride a crowded walker's step must go to be taken, or lean to a side to count as going around it.</summary>
+    private const float LeastProgress = .1f;
+
+    /// <summary>How far into another's room a walker may stand before it eases out of it rather than wait, in metres.</summary>
+    private const float Slack = .01f;
+
+    /// <summary>
+    /// A walker held by bodies that has kept this near one spot this long, in metres and seconds, has settled there
+    /// however it has stepped about.
+    /// </summary>
+    private const float SettledWithin = .1f, SettledAfter = .25f;
+
+    /// <summary>One that hasn't asked for a step in this many has arrived, or gone.</summary>
+    private const ulong AskedWithin = 10;
+
+    /// <summary>How many times a crowded walker's step is pushed out of the rooms it gives way to, each push from where the last left it.</summary>
+    private const int Passes = 3;
+
+    // Those near enough to matter to the walker now stepping: first the ones it gives way to, then the others.
+    private Walker[] near = new Walker[16];
+    // The side each walker last went around the bodies in its way to, while they still hold it, and how long it has
+    // waited there held on that side.
+    private readonly Dictionary<ulong, Flank> sides = [];
+
+    // The spot each crowded walker keeps to, how long it has, when it last asked for a step, and whether it has settled.
+    private readonly Dictionary<ulong, Spot> spots = [];
+
+    private readonly record struct Flank(float Side, float Held);
+    private readonly record struct Spot(Vector3 At, float Seconds, ulong Asked, bool Settled);
+
+    /// <summary>Everything about one walker's step that its tries share.</summary>
+    private readonly ref struct Press(Walker own, WalkWay way, ReadOnlySpan<Walker> nearer, ReadOnlySpan<Walker> others, Vector3 ahead, float stride, float most)
+    {
+        internal readonly Walker Own = own;
+        internal readonly WalkWay Way = way;
+        internal readonly ReadOnlySpan<Walker> Nearer = nearer, Others = others;
+        internal readonly Vector3 Ahead = ahead;
+        internal readonly float Stride = stride, Most = most, Span = Bodies.Planar(ahead - way.Floor);
+    }
+
+    public ApartStep Step(in Walker walker, in WalkWay way, WalkGround ground)
+    {
+        Vector3 from = way.Floor, waypoint = way.Waypoint;
+        float stride = Bodies.Planar(waypoint - from), most = way.Most + tuning.Ease * way.Seconds;
+        int count = Gather(walker, from, most);
+        ReadOnlySpan<Walker> about = near.AsSpan(0, count);
+        if (Push(walker, about, waypoint).LengthSquared() < .000001f && Push(walker, about, from, tuning.Near).LengthSquared() < .000001f)
+        {
+            Forget(walker.Id);
+            return new(waypoint, Facing.Yaw(waypoint - from, walker.Yaw), Held: false);
+        }
+        Vector3 ahead = ground.Walled(walker.Body, from, way.Goal) ? waypoint : way.Goal;
+        Vector3 toward = (ahead - from) with { Y = 0f };
+        if (toward.LengthSquared() < .000001f || stride < .000001f) return new(waypoint, Facing.Yaw(waypoint - from, walker.Yaw), Held: false);
+        float yaw = Facing.Yaw(toward);
+        int split = GiveWayFirst(walker.Id, way.Goal, Bodies.Planar(way.Goal - from), count);
+        Press press = new(walker, way, about[..split], about[split..], ahead, stride, most);
+        // A walker wedged between others steps in, finds itself too near, steps out and in again, all on one spot, most of
+        // all one the game pushes, which never stops quite where it is told. Once those holding it have arrived or settled
+        // it settles too, and stands until the way ahead opens or someone is right up against it. Behind one still trying,
+        // as at a doorway, it goes on trying, or it would stand in that one's way.
+        Spot spot = spots.TryGetValue(walker.Id, out Spot last) && Bodies.Planar(from - last.At) <= SettledWithin
+            ? last with { Seconds = last.Seconds + way.Seconds, Asked = way.Step } : new(from, 0f, way.Step, false);
+        spot = spot with { Settled = split > 0 && spot.Seconds >= SettledAfter && !HeldByOneTrying(press) };
+        spots[walker.Id] = spot;
+        bool easing = Push(walker, press.Nearer, from).Length() > (spot.Settled ? tuning.Gap : Slack);
+        Vector3 forward = Vector3.Normalize(toward), right = new(forward.Z, 0f, -forward.X);
+        // Straight on first, slid around what is in its way. Held there, it goes around to the side it went before, or
+        // that the slide leant to, then the other (a turn of positive angle about the up axis leans to the right).
+        (Vector3 straight, float nearing) = Stepped(press, forward);
+        float leant = Vector3.Dot(straight - from, right) / stride;
+        bool open = nearing >= stride * StraightProgress;
+        if ((easing || open) && Free(press, straight, ground)) return Taken(press, straight, leant, yaw);
+        if (spot.Settled && !open) return new(from, yaw, Held: true);
+        bool keeps = sides.TryGetValue(walker.Id, out Flank kept);
+        float side = keeps ? kept.Held >= tuning.PatienceSeconds ? -kept.Side : kept.Side
+            : MathF.Abs(leant) > LeastProgress ? MathF.Sign(leant)
+            : walker.Id % 2 == 0 ? 1f : -1f;
+        for (int tries = keeps ? 1 : 2; tries > 0; tries--, side = -side)
+            for (float angle = FirstFlank; angle <= LastFlank; angle += LastFlank - FirstFlank)
+            {
+                (Vector3 around, float gained) = Stepped(press, Vector3.Transform(forward, Quaternion.CreateFromAxisAngle(Vector3.UnitY, angle * side)));
+                if (gained >= -stride * FlankGiveBack && Free(press, around, ground)) return Taken(press, around, side, yaw);
+            }
+        // Held on every side it tried: it waits, keeping its side until it has waited long enough to try the other.
+        sides[walker.Id] = keeps && kept.Held < tuning.PatienceSeconds ? kept with { Held = kept.Held + way.Seconds } : new(side, 0f);
+        return new(from, yaw, Held: true);
+    }
+
+    public void Forget(ulong walker)
+    {
+        sides.Remove(walker);
+        spots.Remove(walker);
+    }
+
+    /// <summary>Gathers those whose rooms a step could come near, and says how many they are.</summary>
+    private int Gather(in Walker own, Vector3 from, float most)
+    {
+        int count = 0;
+        for (int i = 0; i < crowd.Count; i++)
+        {
+            Walker other = crowd[i];
+            if (other.Down || other.Id == own.Id) continue;
+            // A step goes no further than most, and is felt for a pass or two beyond that.
+            float reach = Room(own, other) + tuning.Near + most * (Passes + 1);
+            if (Vector2.DistanceSquared(new(other.Feet.X, other.Feet.Z), new(from.X, from.Z)) > reach * reach) continue;
+            if (counts is not null && !counts(own, other)) continue;
+            if (count == near.Length) Array.Resize(ref near, count * 2);
+            near[count++] = other;
+        }
+        return count;
+    }
+
+    /// <summary>Puts those nearer the goal than the walker first, and says how many they are.</summary>
+    private int GiveWayFirst(ulong own, Vector3 goal, float mine, int count)
+    {
+        int split = 0;
+        for (int i = 0; i < count; i++)
+        {
+            float theirs = Bodies.Planar(goal - near[i].Feet);
+            if (theirs < mine || theirs == mine && near[i].Id < own)
+            {
+                (near[split], near[i]) = (near[i], near[split]);
+                split++;
+            }
+        }
+        return split;
+    }
+
+    /// <summary>
+    /// A crowded walker's step along a heading, pushed out of the rooms of the bodies it gives way to and held from
+    /// going any deeper into the others' than it stands, and how much nearer where it heads it brings it.
+    /// </summary>
+    private (Vector3 Step, float Nearing) Stepped(in Press press, Vector3 heads)
+    {
+        Vector3 from = press.Way.Floor, step = from + heads * press.Stride;
+        for (int pass = 0; pass < Passes; pass++) step += Push(press.Own, press.Nearer, step);
+        foreach (ref readonly Walker other in press.Others)
+        {
+            Vector3 apart = (step - other.Feet) with { Y = 0f };
+            float keep = MathF.Min(Room(press.Own, other), Bodies.Planar(from - other.Feet)), distance = apart.Length();
+            if (Meets(press.Own, other) && distance < keep && distance > .0001f) step += apart / distance * (keep - distance);
+        }
+        Vector3 taken = (step - from) with { Y = 0f };
+        float length = taken.Length();
+        step = from + (length > press.Most ? taken * (press.Most / length) : taken);
+        return (step, press.Span - Bodies.Planar(press.Ahead - step));
+    }
+
+    /// <summary>Whether a crowded walker's step goes somewhere: far enough to count, onto the grid, through no wall.</summary>
+    private static bool Free(in Press press, Vector3 step, WalkGround ground)
+    {
+        Vector3 floor = step with { Y = press.Way.Waypoint.Y };
+        return Bodies.Planar(step - press.Way.Floor) >= press.Stride * LeastProgress
+            && ground.Admits(press.Way.Grid, floor) && !ground.Walled(press.Own.Body, press.Way.Floor, floor);
+    }
+
+    /// <summary>Whether someone it gives way to, close enough to hold it, is itself still trying to get on.</summary>
+    private bool HeldByOneTrying(in Press press)
+    {
+        foreach (ref readonly Walker other in press.Nearer)
+            if (Bodies.Planar(other.Feet - press.Way.Floor) <= Room(press.Own, other) + tuning.Near && Meets(press.Own, other)
+                && spots.TryGetValue(other.Id, out Spot theirs) && !theirs.Settled && press.Way.Step - theirs.Asked <= AskedWithin) return true;
+        return false;
+    }
+
+    /// <summary>The walker takes its step, keeping the side it went to while it is held.</summary>
+    private ApartStep Taken(in Press press, Vector3 step, float side, float yaw)
+    {
+        if (MathF.Abs(side) > LeastProgress) sides[press.Own.Id] = new(MathF.Sign(side), 0f);
+        else sides.Remove(press.Own.Id);
+        return new(step with { Y = press.Way.Waypoint.Y }, yaw, Held: false);
+    }
+
+    /// <summary>How far a walker standing at a point must move to be out of each other's room there, their rooms widened by <paramref name="beyond"/>.</summary>
+    private Vector3 Push(in Walker own, ReadOnlySpan<Walker> others, Vector3 point, float beyond = 0f)
+    {
+        Vector3 push = Vector3.Zero;
+        foreach (ref readonly Walker other in others)
+        {
+            if (!Meets(own, other)) continue;
+            Vector3 apart = (point - other.Feet) with { Y = 0f };
+            float room = Room(own, other) + beyond, distance = apart.Length();
+            if (distance >= room) continue;
+            push += (distance > .0001f ? apart / distance : Apart(other)) * (room - distance);
+        }
+        return push;
+    }
+
+    /// <summary>The room two bodies keep between their feet: both radii and the gap.</summary>
+    private float Room(in Walker own, in Walker other) => own.Body.Radius + other.Body.Radius + tuning.Gap;
+
+    /// <summary>Whether two bodies' heights meet, so they can stand in each other's way; a flyer passes over a head.</summary>
+    private static bool Meets(in Walker own, in Walker other) =>
+        own.Feet.Y < other.Feet.Y + other.Body.Height && other.Feet.Y < own.Feet.Y + own.Body.Height;
+
+    /// <summary>Which way a walker standing on the very point of another moves off it: the same way each time.</summary>
+    private static Vector3 Apart(in Walker other)
+    {
+        float angle = Bodies.ApartAngle(other.Id);
+        return new(MathF.Cos(angle), 0f, MathF.Sin(angle));
+    }
+}
