@@ -184,7 +184,8 @@ public sealed class WideBodyTests
     [InlineData(.8)]
     public void A_wide_body_on_a_route_it_was_given_or_keeps_stops_where_all_of_it_is_clear(double cell)
     {
-        foreach (float width in new[] { 1.2f, 1.6f, 2.4f })
+        int moved = 0;
+        foreach (float width in new[] { 1.2f, 1.4f, 1.5f, 1.6f, 2.4f })
             foreach (string turn in new[] { "planned", "goal moves", "door shuts", "door opens" })
                 Passage.Run(cell, width, cell == .25 ? 0 : (float)cell / 3, shut: turn != "door shuts", passage =>
                 {
@@ -195,9 +196,13 @@ public sealed class WideBodyTests
                             Vector3 goal = new(passage.Middle, 0, .13f), first = goal;
                             if (turn == "goal moves")
                             {
-                                // From where all of it is only just clear to a little nearer the leaf.
-                                float edge = passage.Leaf.Max.Z + MathF.Sqrt(MathF.Max(0, radius * radius - width * width / 4));
-                                (first, goal) = (goal with { Z = edge + .03f }, goal with { Z = edge - .06f });
+                                // By the wall opposite, with no room straight out from the leaf: from where all of it is
+                                // only just clear to a little nearer the leaf, in the same cell.
+                                float side = width - Walks - .02f, edge = passage.Leaf.Max.Z + MathF.Sqrt(MathF.Max(0, radius * radius - side * side));
+                                goal = new(passage.Leaf.Min.X - side, 0, MathF.Floor(edge / (float)cell) * (float)cell + .01f);
+                                first = goal with { Z = edge + .01f };
+                                if (side > radius || !passage.Ground.Holds(1, goal) || passage.Grid.ColumnAt(goal) != passage.Grid.ColumnAt(first) || Room(goal, passage.Leaf) > radius - .03f) continue;
+                                moved++;
                             }
                             Wayfinder ways = new(passage.Ground, new WalkRules());
                             Figure figure = new(1, new(passage.Middle, 0, from), Wide(radius));
@@ -217,6 +222,7 @@ public sealed class WideBodyTests
                             else Assert.True(Room(figure.Feet, passage.Leaf) >= radius - Touching, walk);
                         }
                 });
+        Assert.True(moved > 0, "In no passage did a goal move up to the leaf within its cell.");
     }
 
     [Theory]
