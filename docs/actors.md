@@ -95,7 +95,7 @@ Each becomes a test in Worlds before any game switches. Those about routes, shut
 | What was fixed | Where |
 | --- | --- |
 | Someone who has moved or joined you never also appears at home | Dagger #11015 |
-| Two named people of the same family aren't taken for each other when one moves | Dagger #11156 |
+| Two named people of the same faction aren't taken for each other when one moves | Dagger #11156 |
 | A guard promoted on the spot has the same number, name and place after a save | Dagger #11014 |
 | A hireling who turned on you is still hostile after a save | Dagger #11101 |
 | Someone whose starting gear was taken isn't given it again | Dagger #11105 |
