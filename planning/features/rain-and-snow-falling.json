@@ -24,7 +24,11 @@
         "src/CraftSurvive.Game/Modules/Weather/WeatherLook.cs",
         "content/game/shaders/weather-veil.wgsl"
       ],
-      "checked": "c425a015"
+      "checked": "c425a015",
+      "tasks": [
+        12358,
+        12379
+      ]
     }
   },
   "compare": "Both use the same Engine call and the same 18 metres. Counts, sizes, colours and what can fall all differ.",

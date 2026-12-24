@@ -18,7 +18,7 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "Rain wets the ground as it falls, puddles stand once it is half soaked, and it dries over about 2 hours. In freezing air puddles turn to ice in 2 hours and thaw in 1. Wet and icy ground is slippery to walk on.",
+      "how": "Rain wets the ground as it falls, puddles stand once it is half soaked, and it dries over about 2 hours. In freezing air puddles glaze over in 2 hours and thaw in 1. Wet and glazed ground is slippery to walk on (glazed puddles use wet-tier footing rather than full lake ice).",
       "gaps": "Wetness is one amount for the whole view and is forgotten on loading, so the ground is dry if the game is loaded just after a storm.",
       "code": [
         "src/CraftSurvive.Game/Modules/Sky/DayNightSky.cs",

@@ -14,15 +14,20 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "yes",
-      "how": "The mist fills low stretches of a cave and parts round anyone moving through it. The player anchors a line on dry ground, and it pins itself every 5.5 metres and bends round corners. It is secured on reaching dry ground on the far side, and can be reeled in. Creatures in the mist can swim to it and gnaw it until it snaps.",
+      "state": "partly",
+      "how": "The mist fills low stretches of a cave, and moving through it stirs swirling eddies along the wake. The player anchors a line on dry ground, and it pins itself every 5.5 metres and bends round corners. It is secured on reaching dry ground on the far side, and can be reeled in. Fade-ribbons can swim to a line and gnaw it until it snaps.",
       "code": [
         "src/CraftSurvive.Game/Modules/Dungeons/Guideline.cs",
         "src/CraftSurvive.Game/Modules/Dungeons/GuidelineModule.cs",
         "src/CraftSurvive.Game/Modules/Dungeons/SumpMistRegions.cs",
-        "src/CraftSurvive.Game/Modules/Dungeons/MistWake.cs"
+        "src/CraftSurvive.Game/Modules/Dungeons/MistWake.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/MistEddies.cs"
       ],
-      "checked": "c425a015"
+      "checked": "c425a015",
+      "gaps": "Mist creatures (fade-ribbon, needle-mouth, gulper) are not placed in generated caves yet (#10174), appearing only in the line-lab test room or via developer commands, so guidelines are never attacked in natural caves. Moving through mist adds swirling eddies rather than carving a clear pocket. Laid lines are not saved across reloads.",
+      "tasks": [
+        10174
+      ]
     }
   },
   "worlds": {

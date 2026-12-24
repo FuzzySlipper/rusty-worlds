@@ -21,14 +21,17 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "There are 18 firearms, from a pocket derringer reaching 8 m to a long rifle reaching 40 m, each with aiming down the sights. A shot is a very long, narrow swing: it hits at once if a target's middle is inside a cone of 7 to 24 degrees and no wall is between.",
-      "gaps": "Guns use no ammunition and never need reloading, though some have a reloading animation. There are no bows and nothing can be thrown. No creature shoots.",
+      "how": "There are 18 firearms, from a pocket derringer reaching 8 m to a long rifle reaching 40 m, each with aiming down the sights. A shot is a very long, narrow swing: it hits at once if a target's middle is inside a cone with a half-angle of 7 to 24 degrees (14 to 48 degrees full cone) and no wall is between; scatterguns (blunderbuss, coach gun) can hit up to three targets.",
+      "gaps": "None of the 18 firearms can be obtained in play without a developer command, and no controller button aims or fires. Guns use no ammunition and never need reloading, though some have a reloading animation. Firearm attachments (bayonets, shoulder stock) are also developer-command-only. There are no bows, nothing can be thrown, and no creature shoots.",
       "code": [
         "src/CraftSurvive.Game/Modules/Combat/WeaponCatalog.cs",
         "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs",
         "src/CraftSurvive.Game/Modules/Combat/FirstPersonHeldView.cs"
       ],
-      "checked": "c425a015"
+      "checked": "c425a015",
+      "tasks": [
+        12145
+      ]
     }
   },
   "compare": "Wandering's guns want a much faster shot than an arrow and no drop at short range, so speed, range and spread would be set per weapon. Dagger's rules for who a shot passes through come from its townspeople and allies, and would stay there.",

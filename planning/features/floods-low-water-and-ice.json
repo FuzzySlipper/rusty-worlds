@@ -16,8 +16,8 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "Each stretch of river keeps a water store fed by rain, melting snow, the ground and lakes, passed downstream hour by hour and saved with the world. Crossings read as running, high, in flood, frozen or dry. Ice forms on lakes, rivers and cave pools when the air stays below freezing. It is glossy with cracks and frost, and frozen water becomes ground that can be walked on.",
-      "gaps": "A flood raises the river but does not yet spread across its plain.",
+      "how": "Each stretch of river keeps a water store fed by rain, melting snow, the ground and lakes, passed downstream hour by hour and saved with the world. Crossings read as running, high, in flood, frozen or dry. When a river goes overbank, level floodwater spreads across its mapped floodplain, is drawn in play, and raises overland travel cost sixfold. Ice forms on lakes, rivers and cave pools when the air stays below freezing; it is glossy with cracks and frost, and frozen water becomes ground that can be walked on.",
+      "gaps": "Floodwater stands level inside the pre-mapped floodplain; it does not simulate overland flow or spill beyond the mapped plain (#9907).",
       "code": [
         "src/CraftSurvive.Game/Modules/Water/RiverStage.cs",
         "src/CraftSurvive.Game/Modules/Water/RiverStageModule.cs",

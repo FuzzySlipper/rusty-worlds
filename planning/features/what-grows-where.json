@@ -17,7 +17,7 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "Each kind of plant has a range of temperature and wetness it likes, and grows where the land suits it. The list has about 25 trees and shrubs, plus ferns, flowers, logs, stumps and rocks. Forests close over, with clearings about 100 metres across. Neighbouring trees are mostly the same kind. Ferns grow in shade, flowers at the edges, and saplings in the gaps. The soil under a closed wood is bare litter instead of meadow.",
+      "how": "Each kind of plant has a range of temperature and wetness it likes, and grows where the land suits it. The catalogue has 46 species covering trees, shrubs, ferns, flowers, logs, stumps and rocks. Forests close over, with clearings about 100 metres across. Neighbouring trees are mostly the same kind. Ferns grow in shade, flowers at the edges, and saplings in the gaps. The soil under a closed wood is bare litter instead of meadow.",
       "code": [
         "src/CraftSurvive.Game/Modules/WorldGen/Forest.cs",
         "src/CraftSurvive.Game/Modules/WorldGen/FloraCatalog.cs",

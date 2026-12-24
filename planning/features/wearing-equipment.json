@@ -19,9 +19,9 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "yes",
+      "state": "partly",
       "how": "Six places: head, body, hands, feet, main hand and off hand. Gear gives armour, guard, warmth, waterproofing or a weapon. Each kind of weather protection stops at 75%. Swapping is one step, and what comes off goes back into the pack. A new game starts with a frontier blade in hand.",
-      "gaps": "The item list has 65 pieces of gear, but only the nine that can be crafted can be had in play. The rest, among them all the guns and most tools, come only from a developer command. Many off-hand things, such as the compass and the surgeon's roll, do nothing when worn.",
+      "gaps": "The item list has 65 pieces of gear, but only 2 can be had in normal play without developer commands: the starting frontier blade and the craftable brass storm lantern (the other eight craftable pieces need hide or claw, which cannot be obtained in play). All 18 firearms and most tools come only from developer commands. The buckler has no 3D off-hand model, the worn storm lantern casts no world light, and many off-hand things (compass, surgeon's roll) do nothing when worn.",
       "code": [
         "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs",
         "src/CraftSurvive.Game/Modules/Inventory/ItemCatalog.cs",

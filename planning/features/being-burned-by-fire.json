@@ -16,13 +16,14 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "no",
-      "how": "Grass fires burn and leave scars on the ground, but nothing was found that hurts the player for standing in one. A planned task moves these fires to the Engine's own; it doesn't mention harm.",
+      "state": "planned",
+      "how": "Grass fires burn and leave scars on the ground, but nothing hurts the player for standing in one yet. Chemistry campaign #10292 Slice 2 plans heat and smoke exposure for the player and creatures, and #12405 moves grass and house fires onto the Engine's fire service.",
       "code": [
         "src/CraftSurvive.Game/Modules/Chemistry/GrassFireLook.cs",
         "src/CraftSurvive.Game/Modules/Chemistry/BurnScars.cs"
       ],
       "tasks": [
+        10292,
         12405
       ],
       "checked": "c425a015"

@@ -17,8 +17,8 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "A hostile creature killed gives 120 experience. Level 2 takes 100 in all, level 3 takes 300, level 4 takes 600, up to level 30. The level and experience are saved and shown on the character page.",
-      "gaps": "A level changes nothing in play: health is set when the game starts and never goes up. Nothing but kills gives experience. The design has winter as the time for levelling and breakthroughs, fed by what was gathered during the year, but how that fits with growth through use is an open question on the wiki (attributes-progression, yearly-cycle, decisions-and-questions).",
+      "how": "Creatures in kinds.json define 50 to 600 experience per kind (120 is only the legacy placeholder). Level 2 takes 100 in all, level 3 takes 300, level 4 takes 600, up to level 30. The level and experience are saved and shown on the character page.",
+      "gaps": "Experience cannot be earned in normal play right now: live weapon kills go through ResolvePlayerMeleeArc, which never awards experience (only the developer attack command does), and discovery experience is defined but never awarded. Even when levelled via developer command, a level changes nothing in play because health is fixed at 30 when the game starts. The design has winter as the time for levelling and breakthroughs, fed by what was gathered during the year, but how that fits with growth through use is open on the wiki (attributes-progression, yearly-cycle, decisions-and-questions).",
       "code": [
         "src/CraftSurvive.Game/Modules/Player/PlayerProgress.cs",
         "src/CraftSurvive.Game/Modules/Rpg/CharacterRules.cs",

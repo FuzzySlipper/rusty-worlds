@@ -18,9 +18,9 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "yes",
+      "state": "partly",
       "how": "A warm lantern at the hip comes on by itself in dungeons and deep caves. It reaches 13.5 metres, casts shadows and dims close to a wall so as not to dazzle. Some creatures can drink its light away.",
-      "gaps": "It needs no fuel and the player cannot switch it on or off. The storm lantern that can be held in the off hand is a separate item.",
+      "gaps": "The automatic hip lantern only turns on inside dungeons and deep caves; it needs no fuel and cannot be switched on or off. The craftable off-hand brass storm lantern is a held model that casts no light, so the player has no carried light outdoors at night.",
       "code": [
         "src/CraftSurvive.Game/Modules/Dungeons/DungeonModule.cs",
         "src/CraftSurvive.Game/Modules/Dungeons/LanternDrain.cs"

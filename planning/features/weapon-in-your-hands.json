@@ -23,7 +23,7 @@
     "wandering": {
       "state": "yes",
       "how": "About forty weapons and tools have 3D models, from sabres and axes to flintlocks and revolvers. Swings are stretched to the rule's timing in the same way. Swapping dips the old weapon and raises the new one in about a third of a second; putting away takes a quarter. Guns come up to the eye while the right button is held, with the grip fitted for each gun. Two-handed tools use both hands, and the left hand can hold up a lantern, a torch, a compass and other small things.",
-      "gaps": "Casting has no hand movement; the effect only shows in the world. While aiming, a gun's moving hammer can come so close to the eye that the view cuts through it. Fixing a bayonet, the shoulder stock and the reload are driven by developer commands as far as was read.",
+      "gaps": "Pressing X both toggles weapon ready/put-away and opens the command ring. No controller button draws, stows or aims down sights. Thirty-seven of 38 main-hand models (and 19 of 20 off-hand models) are obtainable only via developer commands, and the buckler has no 3D off-hand model. Casting has no hand movement. While aiming, a gun's moving hammer can clip the camera (#12145). Fixing a bayonet, the shoulder stock and reload animations are developer-command-only.",
       "code": [
         "src/CraftSurvive.Game/Modules/Combat/FirstPersonHeldView.cs",
         "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs",

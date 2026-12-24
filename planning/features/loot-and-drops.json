@@ -21,8 +21,8 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "A creature killed gives meat, and sometimes hide or a claw, by a short list with chances such as one in two. The rolls come from the world's seed. The first visit to a place gives a little cloth, oil and a ration. Everything goes straight into the pack.",
-      "gaps": "There are no chests and nothing to search. A find that doesn't fit is lost. Loot caches are planned (#11803), and so is a reward at the top of a ruin, whose contents are undecided on the wiki (combat-and-delving).",
+      "how": "The first visit to a place gives a little cloth, oil and a ration straight into the pack. Creature loot tables define seeded meat and hide drops (and claw on a legacy placeholder), but only the developer attack command triggers them.",
+      "gaps": "Weapon kills in live play drop nothing, because ResolvePlayerMeleeArc never calls the reward path, and no creature in kinds.json drops claw. There are no chests and nothing to search; a find that doesn't fit is lost. Loot caches are planned (#11803), and a sealed loot cache stands on buried tower ground floors as decoration only, with contents undecided on the wiki (combat-and-delving).",
       "code": [
         "src/CraftSurvive.Game/Modules/Rpg/EncounterRules.cs",
         "src/CraftSurvive.Game/Modules/Rpg/CreatureKinds.cs",

@@ -35,9 +35,11 @@
       ],
       "tasks": [
         11641,
+        11712,
         11720
       ],
-      "checked": "c425a015"
+      "checked": "c425a015",
+      "gaps": "Residents do not yet swap into rainwear or winter coats with the weather and seasons (#11712)."
     }
   },
   "compare": "The one idea they share is choosing each person's idle movements by their own number. That is a line or two in either game.",

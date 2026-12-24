@@ -18,8 +18,8 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "The sheet has cards for each condition with a fuller explanation, meters for the body and exposure to weather, and a record of the journey. There is no spell book: formulas are bound to the bar at the bottom of the screen or cast from a trial ring.",
-      "gaps": "The condition cards are still being filled out. No screen lists the formulas the player knows.",
+      "how": "The character sheet shows full cards and tooltips for all 11 live conditions, meters for the body and exposure to weather, level and experience, the four attributes, calendar and weather, pack load, weapon and armour/guard/weather-gear totals, places charted, and times defeated. There is no spell book: formulas are bound to the bar at the bottom of the screen or cast from a trial ring.",
+      "gaps": "Winter-Work and proficiencies sections are still placeholders, and no screen lists the formulas the player knows.",
       "code": [
         "src/ui/character.ts",
         "src/ui/radial.ts"

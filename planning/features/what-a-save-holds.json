@@ -17,7 +17,7 @@
     "wandering": {
       "state": "partly",
       "how": "The world is split into 19 parts, each with its own small file format and one spare copy. They cover the player's digging, building, burn marks, snow, river levels, wildlife killed, town growth and people whose lives changed. The land itself is made again from its seed. A part that no longer fits after an update is set aside and starts fresh.",
-      "gaps": "Changes made underground are not kept yet.",
+      "gaps": "Changes made underground are not kept yet (#9265). Non-item hotbar bindings, laid mist-sump guidelines, and map-travel party fatigue are not saved.",
       "code": [
         "src/CraftSurvive.Game/Modules/World/SaveManifest.cs",
         "src/CraftSurvive.Game/Modules/World/SaveRestore.cs",

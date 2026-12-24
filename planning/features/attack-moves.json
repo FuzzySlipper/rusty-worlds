@@ -22,7 +22,7 @@
     "wandering": {
       "state": "partly",
       "how": "Each weapon has one attack with its own wind-up, contact and recovery times, from about 0.4 s for a dirk to 0.9 s for a maul. A new swing can't start until the last one ends.",
-      "gaps": "There is no chain, no heavy blow and no kick. A swing costs no stamina, and a press made during a swing is lost.",
+      "gaps": "There is no chain, no heavy blow and no kick. A swing costs no stamina, a press made during a swing is lost, no controller button attacks, and only the starting frontier blade (or unarmed) is obtainable without developer commands.",
       "code": [
         "src/CraftSurvive.Game/Modules/Combat/WeaponCatalog.cs",
         "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs"

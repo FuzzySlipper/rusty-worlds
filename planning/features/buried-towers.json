@@ -15,8 +15,8 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "Seven peaks each hold a tower of several stacked parts. Some parts are whole and others are stripped, broken open, fallen in or choked with earth. Rings of rooms surround a stair, with open shafts and drops beside it. The gate at the foot opens only from inside and stays open once opened. It leads to tunnels 10 to 14 kilometres long.",
-      "gaps": "The gate is opened by digging at it; task #11308 gives it a proper use key. Walking the long tunnels takes hours. Task #11278 is to settle whether to allow fast travel or old machines down there.",
+      "how": "Seven peaks each hold a tower of several stacked parts. Some parts are whole and others are stripped, broken open, fallen in or choked with earth. Rings of rooms surround a stair, with open shafts and drops beside it, and a sealed loot cache stands on the ground floor. The gate at the foot opens only from inside and stays open once opened. It leads to tunnels up to 20 kilometres long joining a cave network or, where none fits, a deep drain.",
+      "gaps": "The ground-floor loot cache is decorative only and cannot be opened or looted yet. The gate is opened by digging at it; task #11308 gives it a proper use key. Walking the long tunnels takes hours. Task #11278 is to settle whether to allow fast travel or old machines down there.",
       "code": [
         "src/CraftSurvive.Game/Modules/WorldGen/TowerInteriors.cs",
         "src/CraftSurvive.Game/Modules/Dungeons/TowerTiers.cs",
