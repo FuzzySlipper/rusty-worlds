@@ -1,6 +1,6 @@
 {
   "id": "conversation-shop-and-crafting-screens",
-  "title": "Conversation, shop and crafting screens",
+  "title": "Talking, trading, services and crafting screens",
   "area": "screens",
   "summary": "Screens for talking to people, buying and selling, and making things.",
   "about": "Talking opens a screen with the person, what they say and what can be asked. If they trade, teach or make things, those services open from the same place. Crafting shows what can be made and what is missing.",

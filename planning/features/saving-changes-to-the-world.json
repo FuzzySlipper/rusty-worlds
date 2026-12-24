@@ -1,8 +1,8 @@
 {
   "id": "saving-changes-to-the-world",
-  "title": "Dug and built places that stay changed",
+  "title": "Places that stay as you left them",
   "area": "building",
-  "summary": "Holes you dug, walls you built and doors you opened are still that way when you return.",
+  "summary": "Doors you opened, things you took or dropped, holes you dug and walls you built are still that way when you return.",
   "about": "A world that forgets feels fake. Only what differs from the original is stored, so a save stays small even though the world is huge. How the whole save is split up is a separate matter.",
   "games": {
     "dagger": {

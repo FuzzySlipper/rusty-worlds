@@ -1,6 +1,6 @@
 {
   "id": "character-and-spell-screens",
-  "title": "Character sheet and spell book",
+  "title": "Character sheet, spell book and making a character",
   "area": "screens",
   "summary": "Screens showing who the character is, how they are doing and what magic they know.",
   "about": "The character sheet explains the character's numbers: abilities, skills, health, standing and what is affecting them. The spell book lists known spells and lets the player ready one.",

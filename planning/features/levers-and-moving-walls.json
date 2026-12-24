@@ -8,7 +8,7 @@
     "dagger": {
       "state": "partly",
       "how": "Any object can be the start of a chain. The player sets chains off by using something, walking on it or into it, hitting it, or opening a door. Each link can move or turn a piece of the dungeon, carry the player elsewhere, open or lock a door, cast a spell, show words and wait for a typed answer, or remember a value for later. Every state is saved.",
-      "gaps": "Hidden doors work as ordinary doors that look like wall. Nothing in the code knows that a door is hidden, so nothing can reward finding it or keep it off the map, and the line that says what use would do says Open when you look at one up close, which gives it away. Enemies can't set a chain off. About a dozen odd entries in the original data have no known meaning and do nothing but show the player a technical message.",
+      "gaps": "Hidden doors work as ordinary doors that look like wall. Nothing in the code knows that a door is hidden, so nothing can reward finding it or keep it off the map, and from the code, looking at one up close should show Open, which would give it away. Only playing can confirm that. Enemies can't set a chain off. About a dozen odd entries in the original data have no known meaning and do nothing but show the player a technical message.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonActionGraph.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonActions.cs",
