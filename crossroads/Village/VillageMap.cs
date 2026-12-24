@@ -36,9 +36,10 @@ internal static class VillageMap
         Solid(new(East, 0, North), new(East + .5f, 2.4f, South), Stone),
         Solid(new(West, 0, North - .5f), new(East, 2.4f, North), Stone),
         Solid(new(West, 0, South), new(East, 2.4f, South + .5f), Stone),
-        // The stall's counter and back, the inn, and a rock or two to stand behind on the moor.
+        // The stall's counter, back and awning, the inn, and a rock or two to stand behind on the moor.
         Solid(new(4.8f, 0, 11.6f), new(7.2f, 1, 12.1f), Timber),
         Solid(new(4.8f, 0, 14.2f), new(7.2f, 2.3f, 14.4f), Timber),
+        Solid(new(4.6f, 2.3f, 11.8f), new(7.4f, 2.4f, 14.6f), Plaster),
         Solid(new(-13, 0, 13.6f), new(-6, 3.4f, 18), Plaster),
         Solid(new(-9.6f, 0, 13.5f), new(-8.4f, 2.1f, 13.6f), Timber),
         Solid(new(3, 0, -17), new(5.4f, 2.2f, -15), Stone),

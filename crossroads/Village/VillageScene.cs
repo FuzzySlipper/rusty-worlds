@@ -21,7 +21,7 @@ internal sealed class VillageScene : IScene
 
     internal VillageScene(IEngineContext engine, IRuleset ruleset, int raiders = 0)
     {
-        world = new BoxWorld(engine, VillageMap.Boxes, new Vector3(0, 9, 12));
+        world = new BoxWorld(engine, VillageMap.Boxes);
         Village = new Village(engine, Session, ruleset);
         if (raiders > 0) Village.Raid(raiders);
     }

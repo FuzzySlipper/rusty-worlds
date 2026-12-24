@@ -24,7 +24,7 @@ internal sealed class VillagePlay : IDisposable
     private VillagePlay(IEngineContext engine, bool homely)
     {
         (this.engine, this.homely) = (engine, homely);
-        world = new BoxWorld(engine, VillageMap.Boxes, new Vector3(0, 9, 12));
+        world = new BoxWorld(engine, VillageMap.Boxes);
         Village = Start(null);
     }
 
