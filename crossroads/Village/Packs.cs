@@ -13,7 +13,7 @@ internal sealed record Held(HeldStack[] Stacks, HeldTool[] Tools)
     // Compared by what is in it, so that a pack nobody has touched isn't saved.
     public bool Equals(Held? other) => other is not null && Stacks.AsSpan().SequenceEqual(other.Stacks) && Tools.AsSpan().SequenceEqual(other.Tools);
     public override int GetHashCode() => HashCode.Combine(Stacks.Length, Tools.Length);
-    public override string ToString() => string.Join(", ", [.. Stacks.Select(stack => $"{stack.Quantity} {stack.Item}"), .. Tools.Select(tool => $"{tool.Item} no. {tool.Mark}")]);
+    public override string ToString() => this == Nothing ? "nothing" : string.Join(", ", [.. Stacks.Select(stack => $"{stack.Quantity} {stack.Item}"), .. Tools.Select(tool => $"{tool.Item} no. {tool.Mark}")]);
 }
 
 internal readonly record struct HeldStack(string Item, ulong Quantity);
