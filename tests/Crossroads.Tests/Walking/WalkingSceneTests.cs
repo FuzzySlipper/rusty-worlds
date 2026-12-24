@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Scenes;
 using Crossroads.Walking;
 using Rusty.Engine.Testing;
 using RustyWorlds.Walking;
@@ -7,8 +8,8 @@ namespace Crossroads.Tests.Walking;
 
 /// <summary>
 /// The pack in the walking scene, over the real Engine: every case with the creatures put where walking says and pushed
-/// there as bodies. At every step of every case no one may stand in a wall, or in the den's door or across it while it is
-/// shut.
+/// there as bodies. At every step of every case no part of anyone may be in a wall, or in the den's door or across it while
+/// it is shut.
 /// </summary>
 public sealed class WalkingSceneTests
 {
@@ -123,8 +124,9 @@ public sealed class WalkingSceneTests
     [InlineData(true)]
     public void A_door_shut_between_them_keeps_those_through_on_one_side_and_the_rest_on_the_other(bool pushed) => Play(pushed, watch =>
     {
-        // Shut again the first step it can be, with some of the pack right up against it. Those through have the den
-        // behind the leaf, which is where the scene's rule sends one whose cell has closed.
+        // Shut again the first step it can be, before one that set out from the back of the den has come up. Those through
+        // have the den behind the leaf, which is where the scene's rule sends one whose cell has closed.
+        watch.Scene.Pack[0].Feet = new(2, 0, -Hall.HalfLength + 1);
         watch.Scene.WorkDoor();
         for (int step = 0; step < 400 && !watch.Scene.DoorShut; step++)
         {
@@ -133,8 +135,7 @@ public sealed class WalkingSceneTests
         }
         Assert.True(watch.Scene.DoorShut);
         int through = watch.Scene.Pack.Count(creature => creature.Feet.Z > Hall.Leaf.Max.Z);
-        // Pushed, they come through so close together that the door finds no gap before the last.
-        Assert.InRange(through, 1, pushed ? 6 : 5);
+        Assert.InRange(through, 1, 5);
         watch.Run(300, InTheRoom);
         Assert.Equal(through, watch.Scene.Pack.Count(creature => creature.Feet.Z > Hall.CorridorEnd));
     });
@@ -220,6 +221,8 @@ public sealed class WalkingSceneTests
                 {
                     Vector3 at = Scene.Pack[i].Feet - Origin;
                     Assert.True(Open(at), $"{Scene.Pack[i].Id} stands in a wall at {at}: {Where}");
+                    float into = Hall.Boxes.Max(box => InBox(at, Scene.Pack[i].Body, box));
+                    Assert.True(into <= .001f, $"{Scene.Pack[i].Id} reaches {into * 100:0.0} cm into a wall at {at}: {Where}");
                     float leaf = (Hall.Leaf.Min.Z + Hall.Leaf.Max.Z) / 2;
                     if (!Scene.DoorShut) continue;
                     Assert.True(before[i] < leaf == at.Z < leaf, $"{Scene.Pack[i].Id} went through the shut door: {Where}");
@@ -232,6 +235,14 @@ public sealed class WalkingSceneTests
         /// <summary>Whether a point is in one of the rooms, the doorway or the corridor, on or over the floor.</summary>
         private static bool Open(Vector3 at) => at.Y > -.1f && at.Y < 3 && MathF.Abs(at.Z) < Hall.HalfLength && MathF.Abs(at.X) < (
             at.Z < -Hall.CorridorEnd - .4f || at.Z > Hall.CorridorEnd ? Hall.HalfWidth : at.Z < -Hall.CorridorEnd ? Hall.DoorHalfWidth : Hall.CorridorHalfWidth);
+
+        /// <summary>How far a body reaches into a box beside it, in metres; into none it stands on or that hangs over it.</summary>
+        private static float InBox(Vector3 at, BodySize body, Box box)
+        {
+            Vector3 low = box.Centre - box.Size / 2, high = box.Centre + box.Size / 2;
+            if (at.Y >= high.Y - .1f || at.Y + body.Height <= low.Y) return 0;
+            return body.Radius - ((at - Vector3.Clamp(at, low, high)) with { Y = 0 }).Length();
+        }
 
         public void Dispose() => Scene.Dispose();
     }

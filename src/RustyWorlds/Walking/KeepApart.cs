@@ -40,10 +40,12 @@ public sealed record BodiesApartTuning(float Gap = .1f, float Near = .25f, float
 /// its route shares, and gives way to each body nearer that goal than itself: its step is pushed out of their rooms and
 /// never goes deeper into another's than it stands, so it slides around one in its way, passes one that stands still,
 /// and a pack closes in around its goal. Held there, it goes around those holding it, keeping to one side, so a pack
-/// surrounds its goal rather than stand in rows, and settles once those holding it have arrived or settled. With no way around it waits, so walkers queue behind one ahead and
-/// through a doorway. The one in front never waits on those behind, so two never hold each other up. A step is taken only
-/// onto a cell the grid admits, through no wall and into no shut door. The walker faces where it heads, not the push, so it
-/// doesn't turn about as bodies jostle.
+/// surrounds its goal rather than stand in rows, and settles once those holding it have arrived or settled. With no way
+/// around it waits, so walkers queue behind one ahead and through a doorway. The one in front never waits on those behind,
+/// so two never hold each other up: beside a wall, where it has nowhere else to go, it may use the gap to them, and only
+/// their bodies stop it. A step is taken only onto a cell the grid admits, through no wall and into no shut door, and is
+/// slid along a wall its body would reach further into than it does already. The walker faces where it heads, not the push,
+/// so it doesn't turn about as bodies jostle.
 /// </summary>
 /// <param name="crowd">
 /// Everyone whose body counts, read as they stand when it is asked: the game's own list over its live actors. The walker
@@ -74,7 +76,7 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     /// </summary>
     private const float SettledWithin = .1f, SettledAfter = .25f;
 
-    /// <summary>How much further into a shut door than it stood a step may end for rounding alone, in metres.</summary>
+    /// <summary>How much further into a shut door or a wall than it stood a step may end for rounding alone, in metres.</summary>
     private const float Touching = .0001f;
 
     /// <summary>One that hasn't asked for a step in this many has arrived, or gone.</summary>
@@ -96,13 +98,14 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     private readonly record struct Spot(Vector3 At, float Seconds, ulong Asked, bool Settled);
 
     /// <summary>Everything about one walker's step that its tries share.</summary>
-    private readonly ref struct Press(Walker own, WalkWay way, ReadOnlySpan<Walker> nearer, ReadOnlySpan<Walker> others, Vector3 ahead, float stride, float most)
+    private readonly ref struct Press(Walker own, WalkWay way, ReadOnlySpan<Walker> nearer, ReadOnlySpan<Walker> others, Vector3 ahead, float stride, float most, float inWall, bool nearWall, bool byWall)
     {
         internal readonly Walker Own = own;
         internal readonly WalkWay Way = way;
         internal readonly ReadOnlySpan<Walker> Nearer = nearer, Others = others;
         internal readonly Vector3 Ahead = ahead;
-        internal readonly float Stride = stride, Most = most, Span = Bodies.Planar(ahead - way.Floor);
+        internal readonly float Stride = stride, Most = most, InWall = inWall, Span = Bodies.Planar(ahead - way.Floor);
+        internal readonly bool NearWall = nearWall, ByWall = byWall;
     }
 
     public ApartStep Step(in Walker walker, in WalkWay way, WalkGround ground)
@@ -116,12 +119,19 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
             Forget(walker.Id);
             return new(waypoint, Facing.Yaw(waypoint - from, walker.Yaw), Held: false);
         }
+        // One feel for walls as far as a step goes. In the open, with none there, that is all that walls cost.
+        float feel = MathF.Max(most, tuning.Gap), felt = ground.InWall(walker.Body with { Radius = walker.Body.Radius + feel }, from);
+        bool nearWall = felt > 0f, byWall = felt > feel - tuning.Gap;
+        // A step may end no further into a wall than the walker stands, but in a gap too narrow for its body, which its route
+        // leads through all the same when its grid is for a narrower one, it squeezes as far in as one alone does.
+        float inWall = byWall ? ground.InWall(walker.Body, from) : 0f;
+        if (nearWall && ground.TooNarrow(walker.Body, waypoint, waypoint - from)) inWall = MathF.Max(inWall, ground.InWall(walker.Body, waypoint));
         Vector3 ahead = ground.Walled(walker.Body, from, way.Goal) ? waypoint : way.Goal;
         Vector3 toward = (ahead - from) with { Y = 0f };
         if (toward.LengthSquared() < .000001f || stride < .000001f) return new(waypoint, Facing.Yaw(waypoint - from, walker.Yaw), Held: false);
         float yaw = Facing.Yaw(toward);
         int split = GiveWayFirst(walker.Id, way.Goal, Bodies.Planar(way.Goal - from), count);
-        Press press = new(walker, way, about[..split], about[split..], ahead, stride, most);
+        Press press = new(walker, way, about[..split], about[split..], ahead, stride, most, inWall, nearWall, byWall);
         // A walker wedged between others steps in, finds itself too near, steps out and in again, all on one spot, most of
         // all one the game pushes, which never stops quite where it is told. Once those holding it have arrived or settled
         // it settles too, and stands until the way ahead opens or someone is right up against it. Behind one still trying,
@@ -134,11 +144,17 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
         Vector3 forward = Vector3.Normalize(toward), right = new(forward.Z, 0f, -forward.X);
         // Straight on first, slid around what is in its way. Held there, it goes around to the side it went before, or
         // that the slide leant to, then the other (a turn of positive angle about the up axis leans to the right).
-        (Vector3 straight, float nearing) = Stepped(press, forward);
+        (Vector3 straight, float nearing) = Stepped(press, forward, ground);
         float leant = Vector3.Dot(straight - from, right) / stride;
         bool open = nearing >= stride * StraightProgress;
         if ((easing || open) && Free(press, straight, ground)) return Taken(press, straight, leant, yaw);
         if (spot.Settled && !open) return new(from, yaw, Held: true);
+        // Beside a doorway its middle sees past the post its shoulder meets. It goes along such a wall, the way it leans.
+        if (press.NearWall && ground.Along(walker.Body, from + forward * stride, forward, press.InWall) is Vector3 along)
+        {
+            (Vector3 beside, float gained) = Stepped(press, along, ground);
+            if (gained >= -stride * FlankGiveBack && Free(press, beside, ground)) return Taken(press, beside, Vector3.Dot(beside - from, right) / stride, yaw);
+        }
         bool keeps = sides.TryGetValue(walker.Id, out Flank kept);
         float side = keeps ? kept.Held >= tuning.PatienceSeconds ? -kept.Side : kept.Side
             : MathF.Abs(leant) > LeastProgress ? MathF.Sign(leant)
@@ -146,7 +162,7 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
         for (int tries = keeps ? 1 : 2; tries > 0; tries--, side = -side)
             for (float angle = FirstFlank; angle <= LastFlank; angle += LastFlank - FirstFlank)
             {
-                (Vector3 around, float gained) = Stepped(press, Vector3.Transform(forward, Quaternion.CreateFromAxisAngle(Vector3.UnitY, angle * side)));
+                (Vector3 around, float gained) = Stepped(press, Vector3.Transform(forward, Quaternion.CreateFromAxisAngle(Vector3.UnitY, angle * side)), ground);
                 if (gained >= -stride * FlankGiveBack && Free(press, around, ground)) return Taken(press, around, side, yaw);
             }
         // Held on every side it tried: it waits, keeping its side until it has waited long enough to try the other.
@@ -198,23 +214,24 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     /// A crowded walker's step along a heading, pushed out of the rooms of the bodies it gives way to and held from
     /// going any deeper into the others' than it stands, and how much nearer where it heads it brings it.
     /// </summary>
-    private (Vector3 Step, float Nearing) Stepped(in Press press, Vector3 heads)
+    private (Vector3 Step, float Nearing) Stepped(in Press press, Vector3 heads, WalkGround ground)
     {
         Vector3 from = press.Way.Floor, step = from + heads * press.Stride;
         for (int pass = 0; pass < Passes; pass++) step += Push(press.Own, press.Nearer, step);
         foreach (ref readonly Walker other in press.Others)
         {
             Vector3 apart = (step - other.Feet) with { Y = 0f };
-            float keep = MathF.Min(Room(press.Own, other), Bodies.Planar(from - other.Feet)), distance = apart.Length();
+            float keep = MathF.Min(press.ByWall ? Contact(press.Own, other) : Room(press.Own, other), Bodies.Planar(from - other.Feet)), distance = apart.Length();
             if (Meets(press.Own, other) && distance < keep && distance > .0001f) step += apart / distance * (keep - distance);
         }
         Vector3 taken = (step - from) with { Y = 0f };
         float length = taken.Length();
         step = from + (length > press.Most ? taken * (press.Most / length) : taken);
+        if (press.NearWall) step = ground.AlongWalls(press.Own.Body, step, press.InWall);
         return (step, press.Span - Bodies.Planar(press.Ahead - step));
     }
 
-    /// <summary>Whether a crowded walker's step goes somewhere: far enough to count, onto the grid, through no wall and no further into a shut door.</summary>
+    /// <summary>Whether a crowded walker's step goes somewhere: far enough to count, onto the grid, through no wall and no further into anything.</summary>
     private static bool Free(in Press press, Vector3 step, WalkGround ground)
     {
         Vector3 floor = step with { Y = press.Way.Waypoint.Y };
@@ -223,11 +240,30 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
             && ground.Admits(press.Way.Grid, floor) && !ground.Walled(press.Own.Body, press.Way.Floor, floor);
     }
 
-    /// <summary>Whether a step ends further into a shut door than the walker stands now, as one does that the door shut on.</summary>
+    /// <summary>
+    /// Whether a step ends further into a shut door than the walker stands now, as one does that the door shut on, or
+    /// further into a wall, or, slid along a wall, further into someone's body.
+    /// </summary>
     private static bool Deeper(in Press press, Vector3 floor, WalkGround ground)
     {
-        float into = ground.InDoor(press.Own.Body, floor);
-        return into > Touching && into > ground.InDoor(press.Own.Body, press.Way.Floor) + Touching;
+        BodySize body = press.Own.Body;
+        Vector3 from = press.Way.Floor;
+        float door = ground.InDoor(body, floor);
+        if (door > Touching && door > ground.InDoor(body, from) + Touching) return true;
+        if (press.NearWall && ground.InWall(body, floor) > press.InWall + Touching) return true;
+        return press.ByWall && IntoBody(press, floor) > IntoBody(press, from) + Touching;
+    }
+
+    /// <summary>How far a walker standing at a point reaches into the body it reaches furthest into there, in metres.</summary>
+    private static float IntoBody(in Press press, Vector3 floor) =>
+        MathF.Max(IntoBody(press.Own, press.Nearer, floor), IntoBody(press.Own, press.Others, floor));
+
+    private static float IntoBody(in Walker own, ReadOnlySpan<Walker> others, Vector3 floor)
+    {
+        float into = 0f;
+        foreach (ref readonly Walker other in others)
+            if (Meets(own, other)) into = MathF.Max(into, Contact(own, other) - Bodies.Planar(floor - other.Feet));
+        return into;
     }
 
     /// <summary>Whether someone it gives way to, close enough to hold it, is itself still trying to get on.</summary>
@@ -263,7 +299,10 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     }
 
     /// <summary>The room two bodies keep between their feet: both radii and the gap.</summary>
-    private float Room(in Walker own, in Walker other) => own.Body.Radius + other.Body.Radius + tuning.Gap;
+    private float Room(in Walker own, in Walker other) => Contact(own, other) + tuning.Gap;
+
+    /// <summary>How near two bodies' feet are when the bodies touch.</summary>
+    private static float Contact(in Walker own, in Walker other) => own.Body.Radius + other.Body.Radius;
 
     /// <summary>Whether two bodies' heights meet, so they can stand in each other's way; a flyer passes over a head.</summary>
     private static bool Meets(in Walker own, in Walker other) =>

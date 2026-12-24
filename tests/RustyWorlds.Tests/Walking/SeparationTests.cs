@@ -24,6 +24,12 @@ public sealed class SeparationTests
 
     private static readonly Solid[] WallWithAGap = [new(new(-12, 0, -.2f), new(-DoorHalfWidth, 3, .2f)), new(new(DoorHalfWidth, 0, -.2f), new(12, 3, .2f))];
 
+    // A bent passage 1.6 m wide, with a room at each end.
+    private static readonly Solid[] BentPassage = [new(new(-12, 0, -.2f), new(-.8f, 3, 2)), new(new(.8f, 0, -4), new(12, 3, 2)), new(new(-12, 0, -4.2f), new(-5, 3, -.2f)), new(new(-3.4f, 0, -6), new(12, 3, -1.8f))];
+
+    // A passage 70 cm wide and 2 m long: the body its grid was derived for fits it, and a wide one doesn't.
+    private static readonly Solid[] NarrowPassage = [new(new(-12, 0, -1), new(-.35f, 3, 1)), new(new(.35f, 0, -1), new(12, 3, 1))];
+
     [Theory]
     [InlineData(false, 0)]
     [InlineData(false, 1.3f)]
@@ -86,6 +92,59 @@ public sealed class SeparationTests
         Assert.True(closest >= -Overlap(pushed), $"Two bodies came {-closest:0.###} m into each other.");
     });
 
+    // A route goes through the middles of its cells, and on wide ones a middle by the doorway is as good as in the wall.
+    [Theory]
+    [InlineData(.25, 6, false, 330)]
+    [InlineData(.25, 6, true, 330)]
+    [InlineData(.25, 20, false, 600)]
+    [InlineData(.25, 20, true, 800)]
+    [InlineData(.5, 6, false, 330)]
+    [InlineData(.5, 6, true, 330)]
+    [InlineData(.5, 20, false, 600)]
+    [InlineData(.5, 20, true, 800)]
+    [InlineData(.8, 6, false, 330)]
+    [InlineData(.8, 6, true, 330)]
+    [InlineData(.8, 20, false, 600)]
+    [InlineData(.8, 20, true, 800)]
+    public void A_crowd_keeps_its_bodies_out_of_the_walls_and_still_comes_through_a_doorway(double cell, int count, bool wide, int within) => Bed.Run(WallWithAGap, bed =>
+    {
+        Pack pack = new(bed, pushed: false, cell: cell, count: count, body: wide ? Wide : Bed.Person, walls: WallWithAGap);
+        int through = pack.Through(within);
+        Assert.True(through <= within, $"Not everyone came through in {within} steps: {pack.Figures.Where()}");
+        Assert.True(pack.Crowded > 0, "No one stepped in a crowd.");
+        Assert.True(pack.Deeper <= .001f, $"A step in a crowd went {pack.Deeper * 100:0.0} cm further into a wall than its walker stood.");
+    });
+
+    [Theory]
+    [InlineData(.25, 6, false)]
+    [InlineData(.25, 6, true)]
+    [InlineData(.25, 20, false)]
+    [InlineData(.25, 20, true)]
+    [InlineData(.5, 6, false)]
+    [InlineData(.5, 6, true)]
+    [InlineData(.5, 20, false)]
+    [InlineData(.5, 20, true)]
+    [InlineData(.8, 6, false)]
+    [InlineData(.8, 6, true)]
+    [InlineData(.8, 20, false)]
+    [InlineData(.8, 20, true)]
+    public void A_crowd_keeps_its_bodies_out_of_the_walls_around_a_bend(double cell, int count, bool wide) => Bed.Run(BentPassage, bed =>
+    {
+        Pack pack = new(bed, pushed: false, cell: cell, count: count, body: wide ? Wide : Bed.Person, walls: BentPassage);
+        int through = pack.Through(900, new(-9, 0, -8), past: -4.2f);
+        Assert.True(through <= 900, $"Not everyone came around it: {pack.Figures.Where()}");
+        Assert.True(pack.Deeper <= .001f, $"A step in a crowd went {pack.Deeper * 100:0.0} cm further into a wall than its walker stood.");
+    });
+
+    [Fact]
+    public void A_pack_squeezes_through_a_passage_too_narrow_for_its_bodies_that_its_grid_leads_through() => Bed.Run(NarrowPassage, bed =>
+    {
+        Pack pack = new(bed, pushed: false, cell: .25, walls: NarrowPassage);
+        int through = pack.Through(400);
+        Assert.True(through <= 400, $"Not everyone came through: {pack.Figures.Where()}");
+        Assert.True(pack.Deepest <= .1f, $"One reached {pack.Deepest * 100:0.0} cm into a wall, further than the passage is too narrow for it.");
+    });
+
     [Theory]
     [InlineData(false, 0)]
     [InlineData(false, 1.3f)]
@@ -117,25 +176,48 @@ public sealed class SeparationTests
         Assert.True(pack.Figures.Closest() < -.4f, pack.Figures.Where());
     });
 
-    /// <summary>Six walkers knotted together at z 6, each within the others' bodies.</summary>
+    /// <summary>A pack knotted together at z 6 and behind it, each within the others' bodies: six, unless told.</summary>
     private sealed class Pack
     {
+        private static readonly BodiesApartTuning Apart = new();
         private readonly Bed bed;
         private readonly bool pushed;
         private readonly WalkGrid grid;
+        private readonly Solid[] walls;
         private ulong step;
 
-        internal Pack(Bed bed, bool pushed, IDoors? doors = null, bool apart = true, float startX = 0)
+        internal Pack(Bed bed, bool pushed, IDoors? doors = null, bool apart = true, float startX = 0, double cell = .5, int count = 6, BodySize? body = null, Solid[]? walls = null)
         {
             (this.bed, this.pushed) = (bed, pushed);
-            Figures = new([.. Enumerable.Range(0, 6).Select(index => new Figure(100 + (ulong)index, new(startX - .3f + index % 3 * .3f, 0, 6 + index / 3 * .3f), Wide))]);
+            this.walls = walls ?? [];
+            Figures = new([.. Enumerable.Range(0, count).Select(index => new Figure(100 + (ulong)index, new(startX - .3f + index % 3 * .3f, 0, 6 + index / 3 * .3f), body ?? Wide))]);
             ShutDoors? shut = doors is null ? null : new(doors);
-            grid = bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), .5, shut is null ? [] : [shut]);
-            Way = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules { KeepApart = apart ? new BodiesApart(Figures, new()) : null });
+            grid = bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), cell, shut is null ? [] : [shut]);
+            Way = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules { KeepApart = apart ? new BodiesApart(Figures, Apart) : null });
         }
 
         internal Figures Figures { get; }
         internal Wayfinder Way { get; }
+
+        /// <summary>How many steps were taken with another body near enough to matter.</summary>
+        internal int Crowded { get; private set; }
+
+        /// <summary>How much further into a wall than its walker stood such a step went at most, in metres.</summary>
+        internal float Deeper { get; private set; }
+
+        /// <summary>How far into a wall a walker reached at most, in metres.</summary>
+        internal float Deepest { get; private set; }
+
+        /// <summary>Walks everyone to a goal, and says after how many steps the last was past the walls.</summary>
+        internal int Through(int within, Vector3? goal = null, float past = -1)
+        {
+            for (int taken = 1; taken <= within; taken++)
+            {
+                Step(goal ?? new(0, 0, -8));
+                if (Figures.All.All(figure => figure.Feet.Z < past)) return taken;
+            }
+            return within + 1;
+        }
 
         internal void Step(Vector3 goal)
         {
@@ -146,9 +228,19 @@ public sealed class SeparationTests
                 WalkStep next = Figures.Planar(figure.Feet - goal) <= Reach
                     ? new(WalkKind.Stay, figure.Feet, figure.Yaw, NavigationPathOutcome.Reached, null)
                     : Way.Step(figure.Walker, new WalkRequest(goal, Bed.Speed * Seconds, Seconds, [1], 4096, step));
+                float stood = InWall(figure.Body, figure.Feet), ends = InWall(figure.Body, next.Feet);
+                Deepest = MathF.Max(Deepest, ends);
+                if (Figures.All.Any(other => other != figure && Figures.Planar(other.Feet - figure.Feet) < other.Body.Radius + figure.Body.Radius + Apart.Gap + Apart.Near - .01f))
+                {
+                    Crowded++;
+                    Deeper = MathF.Max(Deeper, ends - stood);
+                }
                 if (pushed) figure.Push(bed, next, Seconds);
                 else figure.Place(next);
             }
         }
+
+        private float InWall(BodySize body, Vector3 at) => walls.Length == 0 ? 0f : MathF.Max(0f, walls.Max(wall =>
+            body.Radius - Figures.Planar(at - Vector3.Clamp(at, wall.Min, wall.Max))));
     }
 }

@@ -14,6 +14,12 @@ public sealed class WalkGround(Barriers barriers)
     /// <summary>How far from a body's foot and top it is felt for walls, in metres: at its shins and its chest.</summary>
     private const float ProbeInset = .3f;
 
+    /// <summary>How much further into a wall than it may be a step still ends for rounding alone, in metres.</summary>
+    private const float Touching = .0001f;
+
+    /// <summary>How many walls a step is slid along: two that meet, and once more for the first of them.</summary>
+    private const int MostWalls = 3;
+
     private static readonly SpatialQueryFilter Anything = new(uint.MaxValue, uint.MaxValue);
 
     private readonly ISpatialService spatial = barriers.Spatial;
@@ -81,6 +87,62 @@ public sealed class WalkGround(Barriers barriers)
 
     /// <summary>How far a body standing at a point reaches into a shut door, in metres.</summary>
     internal float InDoor(BodySize body, Vector3 floor) => Vector3.Distance(ClearOfDoors(body, floor), floor);
+
+    /// <summary>
+    /// The way out of the scene's walls for a body standing at a point, on the level, as long as it reaches into them.
+    /// It is felt for between its shins and its chest, as <see cref="Walled"/> does, so a step or a slope under it and a
+    /// ceiling over it are no walls. In two walls at once this is the way out of the one it reaches further into.
+    /// </summary>
+    internal Vector3 OutOfWall(BodySize body, Vector3 floor)
+    {
+        float half = MathF.Max(0f, body.Height / 2f - ProbeInset - body.Radius), middle = MathF.Max(body.Height / 2f, body.Radius + ProbeInset);
+        SpatialHit wall = spatial.OverlapCapsule(new SpatialCapsuleQueryRequest(session, floor + Vector3.UnitY * middle, half, body.Radius, Vector3.Zero, 0d, Anything, default, default));
+        return wall.Present ? wall.Normal with { Y = 0f } * (float)wall.PenetrationDepth : Vector3.Zero;
+    }
+
+    /// <summary>How far a body standing at a point reaches into the scene's walls, in metres.</summary>
+    internal float InWall(BodySize body, Vector3 floor) => OutOfWall(body, floor).Length();
+
+    /// <summary>
+    /// Whether walls to both sides of a way are too near each other for a body at a point of it: out of the one it
+    /// reaches further into, it is in the other.
+    /// </summary>
+    internal bool TooNarrow(BodySize body, Vector3 floor, Vector3 way)
+    {
+        Vector3 right = new(way.Z, 0f, -way.X), first = OutOfWall(body, floor);
+        if (first.Length() <= Touching) return false;
+        Vector3 second = OutOfWall(body, floor + first);
+        return second.Length() > Touching && Vector3.Dot(first, right) * Vector3.Dot(second, right) < 0f;
+    }
+
+    /// <summary>
+    /// The heading along the wall a step would end further in than <paramref name="allowed"/>, to the side it leans to;
+    /// none where it ends in none, or heads straight at it.
+    /// </summary>
+    internal Vector3? Along(BodySize body, Vector3 to, Vector3 heading, float allowed)
+    {
+        Vector3 way = OutOfWall(body, to);
+        float into = way.Length();
+        if (into <= allowed + Touching) return null;
+        Vector3 along = heading - way * (Vector3.Dot(heading, way) / (into * into));
+        return along.LengthSquared() > .000001f ? Vector3.Normalize(along) : null;
+    }
+
+    /// <summary>
+    /// A step slid along the walls it would end in, until the body is no further into any than <paramref name="allowed"/>.
+    /// Where it fits nowhere near, it ends further in after all.
+    /// </summary>
+    internal Vector3 AlongWalls(BodySize body, Vector3 to, float allowed)
+    {
+        for (int walls = 0; walls < MostWalls; walls++)
+        {
+            Vector3 way = OutOfWall(body, to);
+            float into = way.Length();
+            if (into <= allowed + Touching) break;
+            to += way * ((into - allowed) / into);
+        }
+        return to;
+    }
 
     /// <summary>The height of the scene's floor under a point, looked for from <paramref name="above"/> over it to <paramref name="below"/> under it.</summary>
     public float? FloorUnder(Vector3 point, float above, float below)
