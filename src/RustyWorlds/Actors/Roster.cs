@@ -677,6 +677,9 @@ public sealed class Roster
     /// </summary>
     private bool Elsewhere(Stay stay, in Spot spot) => !SameGround(stay.Place, spot.Place) || Vector3.Distance(InScene(spot.Place, spot.Feet), StandingOf(stay).Feet) > MakesRoom;
 
+    /// <summary>Whether somebody here is on the same ground as someone else, or that one isn't here at all.</summary>
+    internal bool OnOneGround(ActorId who, ActorId other) => !here.TryGetValue(other, out Stay? stay) || SameGround(here[who].Place, stay.Place);
+
     private bool SameGround(string place, string other) => place == other || rules.Together(place, other);
 
     /// <summary>Whether a place is this one or joined to it, so that its ground comes and goes with it.</summary>

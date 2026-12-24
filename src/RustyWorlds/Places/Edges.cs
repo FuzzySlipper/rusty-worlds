@@ -34,10 +34,10 @@ public abstract class AtAnEdge
 }
 
 /// <summary>Told of every place someone leaves, the innermost first. They are where they were going by then.</summary>
-public sealed class Leaves(string name, Action<Edge> tells) : AtAnEdge(name, tells);
+public sealed class AsTheyLeave(string name, Action<Edge> tells) : AtAnEdge(name, tells);
 
 /// <summary>Told of every place someone comes into, the outermost first.</summary>
-public sealed class Enters(string name, Action<Edge> tells) : AtAnEdge(name, tells);
+public sealed class AsTheyEnter(string name, Action<Edge> tells) : AtAnEdge(name, tells);
 
 /// <summary>
 /// Sees to it that the roster has everyone who walks in the innermost place they are in, and tells the game when that changes.
@@ -86,13 +86,13 @@ public sealed class Edges(Atlas atlas, Roster roster, params IReadOnlyList<AtAnE
         while (both is not null && !Around(both, to)) both = both.Around;
         for (Place? left = from; left is not null && left != both; left = left.Around)
             foreach (AtAnEdge line in told)
-                if (line is Leaves) line.Tell(new Edge(who, left, from, to));
+                if (line is AsTheyLeave) line.Tell(new Edge(who, left, from, to));
         for (int depth = both is null ? 0 : both.Depth + 1; depth <= to.Depth; depth++)
         {
             Place entered = to;
             while (entered.Depth > depth) entered = entered.Around!;
             foreach (AtAnEdge line in told)
-                if (line is Enters) line.Tell(new Edge(who, entered, from, to));
+                if (line is AsTheyEnter) line.Tell(new Edge(who, entered, from, to));
         }
     }
 

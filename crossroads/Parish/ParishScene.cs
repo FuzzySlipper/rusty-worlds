@@ -7,6 +7,7 @@ using Rusty.Engine;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Handling;
 using RustyWorlds.Places;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
@@ -15,21 +16,20 @@ using RustyWorlds.Walking;
 namespace Crossroads.Parish;
 
 /// <summary>What a save has of the parish.</summary>
-internal sealed record ParishSave(LedgerState<object, object> People, double Played, bool Crouched, Spot Anchor, int Charges, Owed? Owed, long Happened, IReadOnlyList<Happening> Happenings);
+internal sealed record ParishSave(LedgerState<object, object> People, double Played, bool Crouched, Spot Anchor, int Charges, Owed? Owed, IReadOnlyList<ThingState> Things, long Happened, IReadOnlyList<Happening> Happenings);
 
 /// <summary>
 /// Walk about, and the page says which place you are in and what it is like there. A dog keeps you company. It goes over every
-/// edge on its own feet, as you do. The scene's origin follows you, and nobody can tell. A ring, a journey, a faint and a
-/// developer's command take the two of you further than anyone walks (<see cref="ParishTrips"/>).
+/// edge on its own feet, as you do. The scene's origin follows you, and nobody can tell. Two doors, a ring, a journey, a faint and a
+/// developer's command take the two of you further than anyone walks (<see cref="ParishTrips"/>), and a wolf or a guard who is
+/// close behind comes through a door after you (<see cref="ParishFolk"/>).
 /// </summary>
 internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRosterRules
 {
-    private const float Heels = 1.8f, Run = 5.5f;
-
     /// <summary>How far the player gets from the scene's origin before it comes after them. A real land's would be hundreds of metres.</summary>
     private const float OriginWithin = 12;
-    private static readonly BodySize Person = new(.3f, 1.8f), Hound = new(.25f, .7f), Crouched = new(.3f, new PlayerTuning().CrouchedHeight);
-    private static readonly Color Brown = new(.45f, .31f, .18f, 1);
+    private static readonly BodySize Person = new(.3f, 1.8f), Crouched = new(.3f, new PlayerTuning().CrouchedHeight);
+    private static readonly Color Brown = new(.45f, .31f, .18f, 1), Grey = new(.40f, .41f, .44f, 1), Blue = new(.24f, .30f, .48f, 1), Skin = new(.80f, .62f, .48f, 1), Oak = new(.36f, .24f, .14f, 1), Shaft = new(.74f, .64f, .42f, 1);
     private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
 
     private readonly BoxWorld world;
@@ -40,10 +40,14 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     private readonly SceneOrigin origin;
     private readonly ParishGround ground;
     private readonly ClearSpots spots;
+    private readonly ParishDoors doors;
+    private readonly ParishFolk folk;
+    private readonly ParishBow bow;
     private readonly RosterThings others;
     private readonly Happenings happenings = new(kept: 40);
     private ulong step;
     private double now;
+    private Vector3 looking = -Vector3.UnitZ;
     private float yaw;
     private bool crossing;
     private Action<Vector3>? withOrigin;
@@ -62,12 +66,13 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         Roster = new Roster(store, ledger, this, now);
         Player = ledger.Know(ActorOrigin.Named("player"));
         Dog = ledger.Know(ActorOrigin.Named("dog"));
+        (Wolf, Guard) = (ledger.Know(ParishFolk.Wolf), ledger.Know(ParishFolk.Guard));
         // Everything that follows from going from one place to another is on this list, and nowhere else.
         edges = new Edges(Atlas, Roster,
-            new Leaves("what you are told", edge => Tell("leave", edge)),
-            new Enters("what you are told", edge => Tell("enter", edge)));
+            new AsTheyLeave("what you are told", edge => Tell("leave", edge)),
+            new AsTheyEnter("what you are told", edge => Tell("enter", edge)));
         grounds = new Grounds(Atlas, engine.WorldOrigin);
-        ground = new ParishGround(world, grounds, Atlas, Ground);
+        ground = new ParishGround(world, grounds, Atlas, Ground, part => doors!.Come(part), part => doors!.Go(part));
         // A spot under a roof has one, whatever the place says: the porch is in the street. Where nothing is loaded the place has to say.
         Atlas.SpotFirst(ParishMap.Roof, (in Spot at, out bool roof) =>
         {
@@ -80,6 +85,11 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         origin = new SceneOrigin(grounds, Session, Roster,
             new AlsoMoves("what is drawn", moved => world.Follow(moved.LocalDelta)),
             new AlsoMoves("the ways about", moved => ground.MoveOrigin(moved.LocalDelta)),
+            new AlsoMoves("what there is to use", moved =>
+            {
+                doors!.Things.MoveOrigin(moved.LocalDelta);
+                doors.Uses.MoveOrigin(moved.LocalDelta);
+            }),
             new AlsoMoves("the player", moved => withOrigin?.Invoke(moved.LocalDelta)));
         spots = new ClearSpots(Atlas, Roster, Ground)
         {
@@ -88,10 +98,15 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         };
         Trips = new ParishTrips(Player, Atlas, ground, Roster, spots, () => now, why => happenings.Add(new Happening(0, now, "stay") { Why = why }));
         Trips.Crossings = new Crossings(Player, Atlas, Roster, edges, Trips, origin) { OriginWithin = OriginWithin };
+        Trips.Doors = doors = new ParishDoors(store, ledger, Roster, Ground.Barriers, Atlas, grounds, Trips, () => now, saved?.Things);
+        Trips.Folk = folk = new ParishFolk(Player, Dog, Wolf, Guard, Atlas, ground, Roster);
+        bow = new ParishBow(Player, ledger, Roster, Ground.Barriers, Atlas, grounds, () => happenings.Add(new Happening(0, now, "hit")));
+        play.Takes("your arrow", () => bow.Flies, canAct: true);
+        play.Takes("your bow", () => bow.Drawn, canAct: true);
         play.Holds("the way there", () => Trips.Crossings.HoldsWorld);
         play.Takes("your journey", () => Trips.Crossings.UnderWay is { Why: ParishTrips.Journey });
         play.Takes("the ring", () => Trips.Crossings.UnderWay is { Why: ParishTrips.Recall });
-        others = new RosterThings(ledger, Roster, Player, Hound, (who, _) => new Thing(ledger.OriginOf(who).Name, ThingKind.Someone, default, default));
+        others = new RosterThings(ledger, Roster, Player, ParishFolk.Hound, (who, _) => new Thing(ledger.OriginOf(who).Name, ThingKind.Someone, default, default));
 
         if (saved is not null)
         {
@@ -106,6 +121,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         Trips.Anchor = SpotAt(ParishMap.PlayerStart);
         Roster.Send(Player, Whereabouts.At(SpotAt(ParishMap.PlayerStart)));
         Roster.Send(Dog, Whereabouts.At(SpotAt(ParishMap.DogStart)));
+        Roster.Belong(ParishMap.Heath, ParishFolk.Living);
         Roster.Step(now);
         Roster.Send(Dog, Whereabouts.InCompanyOf(Player));
     }
@@ -115,6 +131,12 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     internal ParishTrips Trips { get; }
     internal ActorId Player { get; }
     internal ActorId Dog { get; }
+    internal ActorId Wolf { get; }
+    internal ActorId Guard { get; }
+
+    /// <summary>For a test: whether somebody is after the player, and what is in the air.</summary>
+    internal bool IsAfterYou(ActorId who) => folk.IsAfterYou(who);
+    internal ReadOnlySpan<Shot> Arrows => bow.Strikes.Shots;
 
     /// <summary>For a test: in how many updates a piece of ground is loaded.</summary>
     internal int LoadsIn { set => ground.LoadsIn = value; }
@@ -126,26 +148,21 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public float PlayerYawDegrees => Loads ? 0 : 150;
     public bool PlayerCrouches { get; private set; }
     public long Happened => happenings.Count;
+    public (Uses, ActorId)? Usable => (doors.Uses, Player);
+    public void Describe(string id, List<Fact> facts) => doors.Things.Describe(id, facts);
 
     public string Notice => string.Join(" ", Facts(Roster.Where(Player)!.Value).Select(fact => $"{char.ToUpperInvariant(fact.Words[0])}{fact.Words[1..]}."));
 
-    public void Look(Vector3 forward) => yaw = Facing.Yaw(forward, yaw);
+    public void Look(Vector3 forward) => (looking, yaw) = (forward, Facing.Yaw(forward, yaw));
 
     public void Step(float seconds, Vector3 playerFeet)
     {
         step++;
         Roster.Walk(Player, playerFeet, yaw);
         Roster.Step(now += seconds);
-        if (Roster.PresenceOf(Dog) == Presence.Awake && ground.Here is ParishGround.Piece here)
-        {
-            Walker dog = Roster.WalkerOf(Dog);
-            if (Vector3.Distance(dog.Feet, playerFeet) > Heels)
-            {
-                WalkStep next = here.Ways.Step(dog, new WalkRequest(playerFeet, Run * seconds, seconds, here.Grids, 8192, step));
-                // A step nothing has checked is only for bodies that collide.
-                if (next.Kind != WalkKind.Straight) Roster.Walk(Dog, next.Feet, next.Yaw);
-            }
-        }
+        folk.Step(seconds, playerFeet, step);
+        doors.Uses.Step(seconds);
+        bow.Step(seconds, looking);
         edges.Step();
         origin.Follow(Roster.Where(Player)!.Value, OriginWithin);
     }
@@ -177,6 +194,10 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public void Offer(Actions actions)
     {
         actions.Add(Trip(ParishTrips.Recall, "The ring on your finger brings you back to the spot it knows, with whoever keeps you company. You can walk about until it does.", "the ring"));
+        actions.Add(new("shoot", "Shoots an arrow straight ahead. It is blunt, and does nobody any harm.", _ => bow.Shoot())
+        {
+            Plain = true, Takes = "your bow", Refuses = _ => Loads ? new(RefusalKind.NotReady, "You are on your way.") : bow.Drawn ? new(RefusalKind.NotReady, "You are still at your last shot.") : null,
+        });
         actions.Add(new("anchor", "Has the ring know the spot where you stand.", _ => Trips.Anchor = Roster.Where(Player)!.Value) { Plain = true });
         actions.Add(Trip(ParishTrips.Journey, "Sets out for the chapel three kilometres off, or back to the hamlet. You can walk about until you leave.", "your journey", [ParishMap.Hamlet, ParishMap.Chapel], () => OnHome ? ParishMap.Chapel : ParishMap.Hamlet));
         actions.Add(Trip(ParishTrips.Visit, "A developer's command. Puts you in a place at once, whatever the game would say to that.", null, [.. ParishMap.Known.Select(one => one.Name)], NextToVisit));
@@ -209,24 +230,40 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         Key.Of(KeyboardControl.KeyV, new Asked(ParishTrips.Visit)),
         Key.Of(KeyboardControl.KeyU, new Asked(ParishTrips.Unstick)),
         Key.Of(KeyboardControl.KeyL, new Asked(ParishTrips.Faint)),
+        Key.Of(PointerButton.Secondary, new Asked("shoot")),
+        Key.Of(KeyboardControl.KeyK, new Asked("shoot")),
     ];
 
     /// <summary>The parish from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<IEngineContext, PlayTime, IScene> Kept()
     {
-        string text = JsonSerializer.Serialize(new ParishSave(ledger.Read(), now, PlayerCrouches, Trips.Anchor, Trips.Charges, Trips.Owed, happenings.Count, [.. happenings.Last]), Plain);
+        string text = JsonSerializer.Serialize(new ParishSave(ledger.Read(), now, PlayerCrouches, Trips.Anchor, Trips.Charges, Trips.Owed, doors.Things.Read(), happenings.Count, [.. happenings.Last]), Plain);
         return (engine, play) => new ParishScene(engine, play, JsonSerializer.Deserialize<ParishSave>(text, Plain));
     }
 
     public void Publish()
     {
-        if (Roster.PresenceOf(Dog) != Presence.Away)
+        ulong id = 1;
+        Beast(Dog, 1, Brown);
+        Beast(Wolf, 1.2f, Grey);
+        if (Roster.PresenceOf(Guard) != Presence.Away)
         {
-            Standing dog = Roster.StandingOf(Dog);
-            world.Draw(1, new Box(dog.Feet + new Vector3(0, .4f, 0), new(.3f, .35f, .8f), Brown), dog.Yaw);
-            world.Draw(2, new Box(dog.Feet + new Vector3(0, .6f, 0) + Facing.Forward(dog.Yaw) * .45f, new(.22f, .22f, .3f), Brown), dog.Yaw);
+            Standing guard = Roster.StandingOf(Guard);
+            world.Draw(id++, new Box(guard.Middle, new(.5f, guard.Body.Height, .4f), Blue), guard.Yaw);
+            world.Draw(id++, new Box(guard.Feet + new Vector3(0, guard.Body.Height - .2f, 0) + Facing.Forward(guard.Yaw) * .2f, new(.3f, .26f, .1f), Skin), guard.Yaw);
         }
+        if (ground.Here is ParishGround.Piece here)
+            foreach ((DoorSide side, Vector3 middle) in doors.On(here.Part)) world.Draw(id++, new Box(middle, ParishDoors.Size, Oak), side.At.Yaw);
+        foreach (Shot shot in bow.Strikes.Shots) world.Draw(id++, new Box(Roster.InScene(shot.Place, shot.At), new(.05f, .05f, .7f), Shaft), Facing.Yaw(shot.Way));
         world.Publish();
+
+        void Beast(ActorId who, float size, Color fur)
+        {
+            if (Roster.PresenceOf(who) == Presence.Away) return;
+            Standing one = Roster.StandingOf(who);
+            world.Draw(id++, new Box(one.Feet + new Vector3(0, .4f, 0) * size, new Vector3(.3f, .35f, .8f) * size, fur), one.Yaw);
+            world.Draw(id++, new Box(one.Feet + (new Vector3(0, .6f, 0) + Facing.Forward(one.Yaw) * .45f) * size, new Vector3(.22f, .22f, .3f) * size, fur), one.Yaw);
+        }
     }
 
     public JsonObject? Observe()
@@ -235,6 +272,8 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         foreach (Fact fact in Facts(Roster.Where(Player)!.Value)) seen[fact.Name] = fact.Value.ToString();
         seen["spot"] = $"{Roster.Where(Player)}";
         seen["anchor"] = $"{Trips.Anchor}";
+        foreach (ActorId who in new[] { Wolf, Guard }) seen[ledger.OriginOf(who).Name] = $"{Roster.PresenceOf(who)} {Roster.Where(who)}{(IsAfterYou(who) ? " after you" : "")}";
+        seen["things"] = JsonSerializer.SerializeToNode(doors.Things.Read());
         seen["trips"] = $"{Trips.Ended} {Trips.Crossings.UnderWay?.Why} {Trips.Owed}";
         return seen;
     }
@@ -246,12 +285,13 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         if (ground.Here is not ParishGround.Piece here) return;
         Vector3 zero = ground.Zero(here.Part);
         foreach ((string name, ThingKind kind, Vector3 at, BodySize size) in here.Part.Things) things.Add(new Thing(name, kind, zero + at, size));
+        doors.About(here.Part, things);
         others.About(things);
     }
 
     public void Here(List<Fact> facts) => facts.AddRange(Facts(Roster.Where(Player)!.Value));
     public void HappenedSince(long number, List<Happening> into) => happenings.Since(number, into);
-    public string Say(Happening known) => known.What switch { "enter" => $"You come into the {known.With}.", "leave" => $"You leave the {known.With}.", _ => $"You stay where you are. {known.Why}" };
+    public string Say(Happening known) => known.What switch { "enter" => $"You come into the {known.With}.", "leave" => $"You leave the {known.With}.", "follow" => $"The {known.Who} comes in after you.", "hit" => "Your arrow sticks in the straw.", _ => $"You stay where you are. {known.Why}" };
 
     /// <summary>What it is like where the player is: every answer comes from the places, and none from what kind of place it is.</summary>
     private IEnumerable<Fact> Facts(Spot at)
@@ -275,7 +315,13 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     private void Tell(string what, in Edge edge)
     {
         // Someone who wasn't here before has come into the game, and not into a place.
-        if (edge.Who != Player || edge.From is null) return;
+        if (edge.From is null) return;
+        if (edge.Who != Player)
+        {
+            // Company comes along, and is no news.
+            if (what == "enter" && edge.Who != Dog && edge.Place == edge.To && !Atlas.Together(edge.From.Name, edge.To.Name)) happenings.Add(new Happening(0, now, "follow") { Who = ledger.OriginOf(edge.Who).Name });
+            return;
+        }
         string called = Atlas.Ask(ParishMap.Called, new Spot(edge.Place.Name, default)), around = edge.Place.Around is Place outer ? Atlas.Ask(ParishMap.Called, new Spot(outer.Name, default)) : "";
         if (called != around) happenings.Add(new Happening(0, now, what) { With = called });
     }
@@ -303,7 +349,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public bool Within(string place, string around) => Atlas.Within(place, around);
     public Vector3 SceneOffset(string place) => grounds.SceneOffset(place);
 
-    public void Make(ActorId who, Actor actor, ActorOrigin origin, object? kept, object? notes) => actor.Add(new Body(origin.Name == "dog" ? Hound : PlayerCrouches ? Crouched : Person));
+    public void Make(ActorId who, Actor actor, ActorOrigin origin, object? kept, object? notes) => actor.Add(new Body(origin.Name switch { "dog" => ParishFolk.Hound, "wolf" => ParishFolk.Beast, "guard" => ParishFolk.Tall, _ => PlayerCrouches ? Crouched : Person }));
     public object? Read(ActorId who, Actor actor, ActorOrigin origin) => null;
 
     public void Dispose() => world.Dispose();

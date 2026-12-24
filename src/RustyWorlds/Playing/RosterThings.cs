@@ -24,7 +24,7 @@ public sealed class RosterThings(Ledger ledger, Roster roster, ActorId player, B
         ArgumentNullException.ThrowIfNull(things);
         foreach (ActorId one in roster.Here)
         {
-            if (one == player || !roster.TryGet(one, out Actor? actor) || actor.Has<OutOfSight>()) continue;
+            if (one == player || !roster.TryGet(one, out Actor? actor) || actor.Has<OutOfSight>() || !roster.OnOneGround(one, player)) continue;
             Standing standing = roster.StandingOf(one);
             bool up = standing.Fate == Fate.Alive;
             Thing thing = who(one, actor);

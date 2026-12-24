@@ -24,7 +24,7 @@ internal static class SceneList
         ("village-mortal", $"{Village} Anyone can die here, a blow can miss, and wounds don't heal by themselves.", (engine, play) => new VillageScene(engine, play, new MortalRules(seed: 7))),
         ("raid", "The village while six raiders come in at the gateway. You have a sword and a bow.", (engine, play) => new VillageScene(engine, play, new HomelyRules(), raiders: 6)),
         ("street", "A street inside a town's wall, with a shop, a house, an inn and a gate. Nearly everything in it can be used, by you and by the people who live there.", (engine, _) => new StreetScene(engine)),
-        ("parish", "A hamlet on a heath, with a cottage you can walk into and a cave that runs under the street. The page says where you are and what it is like there. A dog goes with you. A ring, a journey and a faint take you further than you can walk, to a chapel or a ruin.", (engine, play) => new ParishScene(engine, play)),
+        ("parish", "A hamlet on a heath, with a cottage you can walk into and a cave that runs under the street. The page says where you are and what it is like there. A dog goes with you. There is a cellar behind a door in the cottage and a ruin behind one in the rocks to the west, and whoever is close behind comes through after you. A ring, a journey and a faint take you further than you can walk. You have a bow with blunt arrows.", (engine, play) => new ParishScene(engine, play)),
     ];
 
     private const string Den = "A room, and a corridor north to a den behind a shut door. What lives there comes for you when the door opens. You can't fight, but you can work the door and flood the corridor.",

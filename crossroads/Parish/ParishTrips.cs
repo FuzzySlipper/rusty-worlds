@@ -9,8 +9,8 @@ namespace Crossroads.Parish;
 internal sealed record Owed(string Why, string To);
 
 /// <summary>
-/// Everything in the parish that takes the player somewhere without their walking there: a ring that brings them back to a spot, a
-/// journey, a faint, a saved game, a developer's command and getting unstuck. They all ask <see cref="Crossings"/>, and each says
+/// Everything in the parish that takes the player somewhere without their walking there: two doors, a ring that brings them back to a
+/// spot, a journey, a faint, a saved game, a developer's command and getting unstuck. They all ask <see cref="Crossings"/>, and each says
 /// only where to, whether the world is held, and what follows once they are there.
 /// </summary>
 /// <param name="player">Whose trips they are.</param>
@@ -36,6 +36,10 @@ internal sealed class ParishTrips(ActorId player, Atlas atlas, ParishGround grou
 
     /// <summary>The one way from place to place. The scene makes it, since it needs these rules.</summary>
     internal Crossings Crossings { get; set; } = null!;
+
+    /// <summary>Who may come through a door after the player, and what holds one shut. The scene makes them too.</summary>
+    internal ParishFolk Folk { get; set; } = null!;
+    internal ParishDoors Doors { get; set; } = null!;
 
     internal Owed? Owed { get; set; }
 
@@ -103,6 +107,9 @@ internal sealed class ParishTrips(ActorId player, Atlas atlas, ParishGround grou
         }
     }
 
+    /// <summary>A trip through a door has ended. Nothing depended on it.</summary>
+    internal void Ends(in TripEnd end) => End(end, over: true);
+
     private void End(in TripEnd end, Action? done = null, bool over = false)
     {
         Ended++;
@@ -126,16 +133,26 @@ internal sealed class ParishTrips(ActorId player, Atlas atlas, ParishGround grou
     public IGetsReady MakeReady(Trip trip)
     {
         double leaves = played() + (trip.HoldsWorld ? 0 : Leaving);
-        return new Making(ground, roster, ground.Need(ParishMap.PartOf(atlas, trip.To!.Value)), Damaged, () => played() >= leaves);
+        return new Making(ground, roster, ground.Need(ParishMap.PartOf(atlas, trip.To!.Value)), Damaged, () => played() >= leaves, trip.Through is not null);
     }
+
+    public double? Follows(Trip trip, ActorId who, float far) => Folk.Comes(trip.Through!.Value, who, far);
+    public bool GivesUp(ActorId who, double waited) => Folk.GivesUp(who, waited, door => Doors.Bolted && (door == ParishMap.RuinDoor.At || door == ParishMap.WayOut.At));
 
     public Spot? Room(in Traveller who, in Spot near, IReadOnlyList<Arrival> taken) => spots.Near(who.Who, near, who.Body, taken);
     public Spot Settles(in Traveller who, in Spot found) => spots.OnFloor(found);
 
-    private sealed class Making(ParishGround ground, Roster roster, ParishGround.Piece piece, Func<Part, string?> damaged, Func<bool> leaves) : IGetsReady
+    private sealed class Making(ParishGround ground, Roster roster, ParishGround.Piece piece, Func<Part, string?> damaged, Func<bool> leaves, bool throughDoor) : IGetsReady
     {
         public Readiness Look() => damaged(piece.Part) is string why ? Readiness.Never(why) : ground.GoOn(piece) && leaves() ? Readiness.Ready : Readiness.NotYet;
-        public void Arrived() => ground.Stand(piece, roster);
+        public void Arrived()
+        {
+            ground.Stand(piece, roster, throughDoor);
+            // Those who live there, and whoever was left there.
+            string place = piece.Part.Zero.Place;
+            roster.Belong(place, place == ParishMap.Heath ? ParishFolk.Living : []);
+        }
+
         public void LetGo() => ground.LetGo(piece, roster);
     }
 }

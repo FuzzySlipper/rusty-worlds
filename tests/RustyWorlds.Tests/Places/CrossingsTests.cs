@@ -24,7 +24,7 @@ public sealed class CrossingsTests
         List<Vector3> stood = [];
         TripGame? now = null;
         ActorId guard = default;
-        using TripGame game = now = new TripGame(also: [new Leaves("where they are by then", _ => stood.AddRange(now!.InLand(now.Player), now.InLand(guard)))]);
+        using TripGame game = now = new TripGame(also: [new AsTheyLeave("where they are by then", _ => stood.AddRange(now!.InLand(now.Player), now.InLand(guard)))]);
         game.Begin(Street);
         guard = game.Hire("guard", new(2, 0, 0));
         ActorId stays = game.Game.Put("child", Street with { Feet = new(20, 0, 20) });
@@ -363,7 +363,7 @@ public sealed class CrossingsTests
     [Fact]
     public void A_line_that_throws_keeps_nobody_from_arriving()
     {
-        using TripGame game = new(also: [new Enters("the music", _ => throw new InvalidOperationException("no such tune"))]) { AtOnce = Readiness.Ready };
+        using TripGame game = new(also: [new AsTheyEnter("the music", _ => throw new InvalidOperationException("no such tune"))]) { AtOnce = Readiness.Ready };
         game.Begin(Street);
         game.Crossings.Ask(game.To(Moor));
         Assert.Equal("no such tune", Assert.Throws<InvalidOperationException>(game.Crossings.Step).Message);

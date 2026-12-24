@@ -44,7 +44,7 @@ public sealed class WanderingPlacesFitTests
     public void A_cave_three_hundred_kilometres_out_is_walked_into_with_no_wait_and_nothing_rounded()
     {
         List<string> told = [];
-        ParishGame game = new(atlas, told: [new Leaves("the page", edge => told.Add($"-{edge.Place}")), new Enters("the page", edge => told.Add($"+{edge.Place}"))]);
+        ParishGame game = new(atlas, told: [new AsTheyLeave("the page", edge => told.Add($"-{edge.Place}")), new AsTheyEnter("the page", edge => told.Add($"+{edge.Place}"))]);
         string outside = atlas.At(atlas.In(Land, new(Cave, new(-1, 28, 20)))).Name;
         ActorId player = game.Put("captain", atlas.In(outside, new(Cave, new(-1, 28, 20))));
         float last = 0;

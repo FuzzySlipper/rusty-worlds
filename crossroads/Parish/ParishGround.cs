@@ -7,12 +7,17 @@ using RustyWorlds.Walking;
 namespace Crossroads.Parish;
 
 /// <summary>
-/// Which pieces of the parish are loaded, and what goes with each: its boxes and the ways about it. A piece is loaded once, however
-/// many need it, and goes when nobody does.
+/// Which pieces of the parish are loaded, and what goes with each: its boxes, the ways about it and its doors. A piece is loaded
+/// once, however many need it, and goes when nobody does.
 /// </summary>
-internal sealed class ParishGround(BoxWorld world, Grounds grounds, Atlas atlas, WalkGround walk)
+/// <param name="comes">Told of a piece that is there, before anybody stands on it.</param>
+/// <param name="goes">Told of a piece that goes, while it still lies somewhere.</param>
+internal sealed class ParishGround(BoxWorld world, Grounds grounds, Atlas atlas, WalkGround walk, Action<Part> comes, Action<Part> goes)
 {
     private readonly List<Piece> pieces = [];
+
+    // The piece on the other side of the door they came through last. It stays, so that whatever goes on there does go on.
+    private Piece? behind;
 
     /// <summary>The piece that the player is on, or null before they are on any.</summary>
     internal Piece? Here { get; private set; }
@@ -46,21 +51,37 @@ internal sealed class ParishGround(BoxWorld world, Grounds grounds, Atlas atlas,
         if (piece.Left <= LoadsIn / 2) piece.Boxes ??= world.Add(piece.Part.Boxes, zero);
         if (piece.Left > 0) return false;
         piece.Grid.Derive(zero + piece.Part.Least, zero + piece.Part.Most);
-        return piece.Stretch.Ready = true;
+        piece.Stretch.Ready = true;
+        comes(piece.Part);
+        return true;
     }
 
     /// <summary>The player is on this piece now, which was loaded for them, and no longer on the one before.</summary>
-    internal void Stand(Piece piece, Roster roster)
+    /// <param name="throughDoor">Whether they came through a door. Then the piece before stays for as long as they are behind it.</param>
+    internal void Stand(Piece piece, Roster roster, bool throughDoor = false)
     {
-        Piece? before = Here;
-        Here = piece;
-        if (before is not null) LetGo(before, roster);
+        (Piece? before, Piece? last) = (Here, behind);
+        (Here, behind) = (piece, throughDoor ? before : null);
+        if (last is not null) LetGo(last, roster);
+        if (before is not null && !throughDoor) LetGo(before, roster);
     }
+
+    /// <summary>The piece that a spot is on, if it is there.</summary>
+    internal Piece? Under(in Spot spot)
+    {
+        Part part = ParishMap.PartOf(atlas, spot);
+        foreach (Piece piece in pieces) if (piece.Part == part && piece.Stretch.Ready) return piece;
+        return null;
+    }
+
+    /// <summary>Whether a body has room at a point. The ways about are made for the player's height, and somebody taller has to look for themselves.</summary>
+    internal bool Fits(BodySize body, Vector3 floor) => walk.Fits(body, floor);
 
     internal void LetGo(Piece piece, Roster roster)
     {
         if (--piece.Needed > 0) return;
         pieces.Remove(piece);
+        if (piece.Stretch.Ready) goes(piece.Part);
         // Whoever is left there leaves the scene while it still says where they stand.
         piece.Stretch.LetGo(roster);
         piece.Boxes?.Dispose();

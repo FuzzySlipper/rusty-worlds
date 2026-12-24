@@ -51,7 +51,7 @@ internal sealed class TripGame : ICrossingRules, IDisposable
         Session = session ?? TestOrigins.Session();
         Grounds = new Grounds(Atlas, origins ?? Origins);
         Game = new ParishGame(new Hamlet(saved, now) { Atlas = Atlas, Loaded = Grounds, MindOf = minds ?? (_ => null) },
-            [new Leaves("what is told", edge => Told.Add($"{edge.Who} leaves {edge.Place}")), new Enters("what is told", edge => Told.Add($"{edge.Who} enters {edge.Place}")), .. also]);
+            [new AsTheyLeave("what is told", edge => Told.Add($"{edge.Who} leaves {edge.Place}")), new AsTheyEnter("what is told", edge => Told.Add($"{edge.Who} enters {edge.Place}")), .. also]);
         Origin = new SceneOrigin(Grounds, Session, Roster, new AlsoMoves("what is told", _ => Told.Add("the origin moves")));
         Player = Game.Game.Ledger.Know(ActorOrigin.Named("captain"));
         Crossings = new Crossings(Player, Atlas, Roster, Game.Edges, this, Origin) { OriginWithin = 100 };

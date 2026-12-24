@@ -68,7 +68,7 @@ public sealed class DaggerPlacesFitTests
     public void In_the_wilds_the_region_you_are_in_decides_whose_law_it_is()
     {
         List<string> told = [];
-        ParishGame game = new(atlas, told: [new Leaves("the map", edge => told.Add($"leaves {edge.Place}")), new Enters("the map", edge => told.Add($"enters {edge.Place}"))]);
+        ParishGame game = new(atlas, told: [new AsTheyLeave("the map", edge => told.Add($"leaves {edge.Place}")), new AsTheyEnter("the map", edge => told.Add($"enters {edge.Place}"))]);
         ActorId player = game.Put("captain", new Spot(Town, new(810, 0, 100)));
         Assert.Equal("Daggerfall", Holds());
         game.Go(player, new(20, 0, 0));

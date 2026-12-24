@@ -26,9 +26,9 @@ public sealed class EdgesTests
         Parish parish = new();
         ParishGame game = new(parish, told:
         [
-            new Leaves("the map closes", edge => told.Add($"map: left {edge.Place}")),
-            new Enters("music", edge => told.Add($"music: in {edge.Place}, from {edge.From} to {edge.To}")),
-            new Leaves("weather", edge => told.Add($"weather: left {edge.Place}")),
+            new AsTheyLeave("the map closes", edge => told.Add($"map: left {edge.Place}")),
+            new AsTheyEnter("music", edge => told.Add($"music: in {edge.Place}, from {edge.From} to {edge.To}")),
+            new AsTheyLeave("weather", edge => told.Add($"weather: left {edge.Place}")),
         ]);
         ActorId walker = game.Put("guard", new Spot(Parish.House, new(1, 0, 1)));
         game.Go(walker, new(-2, 0, 0));
@@ -53,7 +53,7 @@ public sealed class EdgesTests
     public void A_line_that_throws_stops_the_list_there()
     {
         List<string> told = [];
-        ParishGame game = new(new Parish(), told: [new Enters("first", _ => told.Add("first")), new Enters("broken", _ => throw new InvalidOperationException("out of tune")), new Enters("last", _ => told.Add("last"))]);
+        ParishGame game = new(new Parish(), told: [new AsTheyEnter("first", _ => told.Add("first")), new AsTheyEnter("broken", _ => throw new InvalidOperationException("out of tune")), new AsTheyEnter("last", _ => told.Add("last"))]);
         ActorId walker = game.Put("guard", new Spot(Parish.Village, new(9, 0, 12)));
         Assert.Equal("out of tune", Assert.Throws<InvalidOperationException>(() => game.Go(walker, new(2, 0, 0))).Message);
         Assert.Equal((Parish.House, "first"), (game.PlaceOf(walker), Assert.Single(told)));
@@ -64,7 +64,7 @@ public sealed class EdgesTests
     public void A_cave_is_walked_down_into_under_the_village_and_out_of_again_without_a_break()
     {
         List<string> way = [];
-        ParishGame game = new(new Parish(), told: [new Enters("where", edge => way.Add(edge.To.Name))]);
+        ParishGame game = new(new Parish(), told: [new AsTheyEnter("where", edge => way.Add(edge.To.Name))]);
         ActorId walker = game.Put("guard", new Spot("land -1,0", new(64 - 30, 0, 20)));
         game.Roster.TryGet(walker, out Actor? before);
         for (float x = -30; x < 20; x += .05f) To(x);
@@ -292,7 +292,7 @@ public sealed class EdgesTests
     public void Whoever_stands_right_on_an_edge_does_not_waver(string place, float corner)
     {
         List<string> told = [];
-        ParishGame game = new(new Parish(village: place == Parish.House ? default : new(-5000, 0, 0)), told: [new Leaves("list", edge => told.Add(edge.Place.Name))]);
+        ParishGame game = new(new Parish(village: place == Parish.House ? default : new(-5000, 0, 0)), told: [new AsTheyLeave("list", edge => told.Add(edge.Place.Name))]);
         // The scene begins right at the corner of the place, where the smallest numbers are.
         game.Game.Offset = new(-corner, 0, 0);
         ActorId who = game.Put("guard", new Spot(place, new(1, 0, 2)));
@@ -315,7 +315,7 @@ public sealed class EdgesTests
     {
         int leaves = 0;
         Parish parish = new();
-        ParishGame game = new(parish, told: [new Leaves("count", _ => leaves++), new Enters("count again", _ => leaves++)]);
+        ParishGame game = new(parish, told: [new AsTheyLeave("count", _ => leaves++), new AsTheyEnter("count again", _ => leaves++)]);
         parish.Atlas.SpotFirst(Parish.Roof, static (in Spot at, out bool roof) => (roof = false, at.Feet.X > 1000).Item2);
         ActorId walker = game.Put("guard", ground switch { Ground.NoEdge => new(Parish.Village, new(5, 0, 5)), Ground.House => new(Parish.Village, new(9.95f, 0, 12)), _ => new("land 2,2", new(63.95f, 0, 1)) });
         float dark = 0;
@@ -347,7 +347,7 @@ public sealed class EdgesTests
     {
         int told = 0;
         Atlas atlas = new Parish(village: new(-5000, 0, 0)).Atlas;
-        ParishGame game = new(atlas, told: [new Leaves("count", _ => told++), new Enters("count again", _ => told++)]);
+        ParishGame game = new(atlas, told: [new AsTheyLeave("count", _ => told++), new AsTheyEnter("count again", _ => told++)]);
         using SpatialSession session = TestOrigins.Session();
         using Stretch near = new Grounds(atlas, new TestOrigins()).Load(atlas[Parish.Land], session);
         near.Around(new Spot("land 50,7", new(32, 0, 32)), 50 * Parish.Side);

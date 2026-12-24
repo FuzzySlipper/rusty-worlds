@@ -18,20 +18,27 @@ internal sealed record Part(ulong Id, Spot Zero, Vector3 Middle, float Reach, Bo
     internal bool InABox(Vector3 point) => Array.Exists(Boxes, box => Vector3.Abs(point - box.Centre) is Vector3 off && off.X < box.Size.X / 2 && off.Y < box.Size.Y / 2 && off.Z < box.Size.Z / 2);
 }
 
+/// <summary>One side of a door that leads somewhere.</summary>
+/// <param name="Name">What it is called there.</param>
+/// <param name="At">The middle of its foot, facing away from it.</param>
+/// <param name="Does">What is done to go through, and in what words.</param>
+internal sealed record DoorSide(string Name, Spot At, string Does, string Words);
+
 /// <summary>
 /// A heath with a hamlet on it, a cottage in the hamlet, and a cave. The mouth of the cave is out on the heath to the west, and
 /// its hall lies under the street. All of it is one ground, and you walk everywhere. Three kilometres off on the same heath
-/// stands a chapel, which is loaded only for whoever goes there. A ruin is apart, with a ground of its own.
+/// stands a chapel, which is loaded only for whoever goes there. A cellar behind a door in the cottage and a ruin behind one in
+/// the rocks to the west are apart, each with a ground of its own.
 /// </summary>
 internal static class ParishMap
 {
-    internal const string Heath = "heath", Hamlet = "hamlet", Cottage = "cottage", Cave = "cave", Chapel = "chapel", Ruin = "ruin";
+    internal const string Heath = "heath", Hamlet = "hamlet", Cottage = "cottage", Cave = "cave", Chapel = "chapel", Ruin = "ruin", Cellar = "cellar";
 
     /// <summary>The side of a square of the heath. A real land's would be hundreds of metres.</summary>
     internal const int Side = 16;
     internal const float West = -38, East = 26, North = -4, South = 32, CaveFloor = -6;
 
-    internal static readonly Vector3 PlayerStart = new(4, 0, 9), DogStart = new(5.5f, 0, 9), Pump = new(18, 0, 8), Door = new(11.1f, 0, 18), Mouth = new(-16.5f, 0, 13.2f), Stone = new(20, CaveFloor, 13), Gorse = new(-30, 0, 6);
+    internal static readonly Vector3 PlayerStart = new(4, 0, 9), DogStart = new(5.5f, 0, 9), Pump = new(18, 0, 8), Door = new(11.1f, 0, 18), Mouth = new(-16.5f, 0, 13.2f), Stone = new(20, CaveFloor, 13), Gorse = new(-30, 0, 6), Butt = new(-22, 0, 4.5f);
     private static readonly Vector3 Altar = new(7.6f, .5f, 0), Idol = new(18.5f, 0, 4);
 
     internal static readonly Question<bool> Roof = new("a roof", false), Camp = new("whether you may camp", true);
@@ -53,8 +60,12 @@ internal static class ParishMap
     /// </summary>
     private static readonly Vector3 Below = new(0, 0, -400);
 
-    private const float Wall = .3f, High = 2.6f, Step = .5f, Rise = .25f, Low = 1.3f, StairsFrom = -16, StairsTo = -4;
-    private static readonly Color Grass = new(.27f, .34f, .20f, 1), Heather = new(.36f, .28f, .27f, 1), Rock = new(.38f, .37f, .36f, 1), Plaster = new(.62f, .56f, .45f, 1), Timber = new(.42f, .30f, .19f, 1), Pale = new(.66f, .66f, .60f, 1);
+    /// <summary>The same for the cellar.</summary>
+    private static readonly Vector3 Beneath = new(0, 0, -800);
+
+    private const float Wall = .3f, High = 2.6f, Step = .5f, Rise = .25f, Low = 1.3f, Vault = 1.95f, StairsFrom = -16, StairsTo = -4;
+    private static readonly Color Grass = new(.27f, .34f, .20f, 1), Heather = new(.36f, .28f, .27f, 1), Rock = new(.38f, .37f, .36f, 1), Plaster = new(.62f, .56f, .45f, 1), Timber = new(.42f, .30f, .19f, 1), Pale = new(.66f, .66f, .60f, 1), Straw = new(.72f, .62f, .36f, 1);
+    private static readonly Vector3 ButtHalf = new(.45f, 0, .15f);
 
     private static readonly Box[] HomeBoxes =
     [
@@ -96,6 +107,7 @@ internal static class ParishMap
         Solid(new(12.65f, 0, 16.2f), new(12.8f, 2.5f, 16.35f), Timber),
         Solid(Pump - new Vector3(.2f, 0, .2f), Pump + new Vector3(.2f, 1.2f, .2f), Timber),
         Solid(Gorse - new Vector3(.7f, 0, .7f), Gorse + new Vector3(.7f, 1, .7f), Grass),
+        Solid(Butt - ButtHalf, Butt + ButtHalf + new Vector3(0, 1.5f, 0), Straw),
     ];
 
     /// <summary>A rim about a piece of the heath, and a chapel on a step, with its door to the west.</summary>
@@ -142,9 +154,26 @@ internal static class ParishMap
         Solid(Idol - new Vector3(.25f, 0, .25f), Idol + new Vector3(.25f, 1.1f, .25f), Pale),
     ];
 
+    /// <summary>A low cellar, where only the foot of the ladder has room for somebody tall, because the hatch is over it.</summary>
+    private static readonly Box[] CellarBoxes =
+    [
+        Solid(new(-.3f, -1, -.3f), new(5.3f, 0, 4.3f), Rock),
+        Solid(new(-.3f, 0, -.3f), new(0, 2.9f, 4.3f), Rock),
+        Solid(new(5, 0, -.3f), new(5.3f, 2.25f, 4.3f), Rock),
+        Solid(new(0, 0, -.3f), new(5, 2.25f, 0), Rock),
+        Solid(new(0, 0, 4), new(5, 2.25f, 4.3f), Rock),
+        Solid(new(1.2f, Vault, 0), new(5, 2.25f, 4), Timber),
+        Solid(new(0, Vault, 0), new(1.2f, 2.25f, 1.3f), Timber),
+        Solid(new(0, Vault, 2.5f), new(1.2f, 2.25f, 4), Timber),
+        Solid(new(0, 2.25f, 1), new(1.5f, 2.9f, 1.3f), Timber),
+        Solid(new(0, 2.25f, 2.5f), new(1.5f, 2.9f, 2.8f), Timber),
+        Solid(new(1.2f, 2.25f, 1.3f), new(1.5f, 2.9f, 2.5f), Timber),
+        Solid(new(0, 2.6f, 1.3f), new(1.2f, 2.9f, 2.5f), Timber),
+    ];
+
     internal static readonly Part Home = new(1, new(Heath, Vector3.Zero), new((West + East) / 2, 0, (North + South) / 2), (East - West) / 2 + 2, HomeBoxes, new(West, CaveFloor - 1.5f, North), new(East, 3, South),
     [
-        ("pump", ThingKind.Something, Pump, new(.25f, 1.2f)), ("gorse", ThingKind.Something, Gorse, new(.8f, 1)), ("stone", ThingKind.Something, Stone, new(.6f, 1.6f)),
+        ("pump", ThingKind.Something, Pump, new(.25f, 1.2f)), ("gorse", ThingKind.Something, Gorse, new(.8f, 1)), ("stone", ThingKind.Something, Stone, new(.6f, 1.6f)), ("butt", ThingKind.Something, Butt, new(.5f, 1.5f)),
         ("doorway", ThingKind.Place, Door, new(.5f, 2)), ("cave-mouth", ThingKind.Place, Mouth, new(.5f, 2)),
     ]);
 
@@ -154,7 +183,17 @@ internal static class ParishMap
     internal static readonly Part Under = new(3, new(Ruin, Below), Vector3.Zero, 25, RuinBoxes, new(0, -1, 0), new(20, 3, 8),
         [("idol", ThingKind.Something, Idol, new(.3f, 1.1f)), ("low-passage", ThingKind.Place, new(9.7f, 0, 4), new(.5f, Low))]);
 
-    private static readonly Part[] Parts = [Home, Far, Under];
+    internal static readonly Part Down = new(4, new(Cellar, Beneath), Vector3.Zero, 25, CellarBoxes, new(0, -1, 0), new(5, 3, 4), []);
+
+    private static readonly Part[] Parts = [Home, Far, Under, Down];
+
+    /// <summary>The door of the ruin, in the rocks on the heath and in the west wall of the hall. It has a bolt within.</summary>
+    internal static readonly DoorSide RuinDoor = new("ruin-door", new(Heath, new(West, 0, 13), MathF.PI / 2), "go-in", "Go into the ruin"),
+        WayOut = new("way-out", new(Ruin, Below + new Vector3(0, 0, 4), MathF.PI / 2), "go-out", "Go out onto the heath");
+
+    /// <summary>The door in the back wall of the cottage, and the ladder behind it.</summary>
+    internal static readonly DoorSide CellarDoor = new("cellar-door", new(Heath, new(10, 0, 25 - Wall)), "go-down", "Go down to the cellar"),
+        Ladder = new("ladder", new(Cellar, Beneath + new Vector3(0, 0, 1.9f), MathF.PI / 2), "go-up", "Go up to the cottage");
 
     /// <summary>
     /// Where a player can be put, by name. The heights are as a level's author sets them down, a little over the floor or a little
@@ -164,6 +203,7 @@ internal static class ParishMap
     [
         (Hamlet, new(Heath, PlayerStart with { Y = -.3f }, 2.6f)), (Cottage, new(Heath, new(11.5f, .3f, 21.3f))), (Cave, new(Heath, new(17.2f, CaveFloor + .4f, 11.1f))),
         (Ruin, new(Ruin, Below + new Vector3(4.6f, .4f, 4.2f), MathF.PI / 2)), ("passage", new(Ruin, Below + new Vector3(13.1f, .2f, 4.05f), MathF.PI / 2)), (Chapel, new(Chapel, new(5.1f, .9f, .2f), MathF.PI / 2)),
+        (Cellar, new(Cellar, Beneath + new Vector3(3.4f, .3f, 2.3f), -MathF.PI / 2)),
     ];
 
     internal static Spot Marker(string name) => Array.Find(Known, one => one.Name == name).At;
@@ -171,7 +211,7 @@ internal static class ParishMap
     /// <summary>The piece of ground that a spot is on.</summary>
     internal static Part PartOf(Atlas atlas, in Spot spot)
     {
-        if (!atlas.Together(spot.Place, Heath)) return Under;
+        if (!atlas.Together(spot.Place, Heath)) return atlas.Together(spot.Place, Ruin) ? Under : Down;
         return Vector3.Distance(atlas.In(Heath, spot).Feet, Beyond) < 100 ? Far : Home;
     }
 
@@ -181,14 +221,18 @@ internal static class ParishMap
         Atlas atlas = new();
         Place heath = atlas.Outermost(Heath, Side).Says(Called, "heath").Says(Law, "the king").Says(Open, true);
         Place hamlet = atlas.Joined(Hamlet, heath, new Bounds(new(0, -1, 0), new(East, 12, 28))).Says(Called, "hamlet").Says(Law, "the reeve").Says(Camp, false);
-        atlas.Joined(Cottage, hamlet, new Bounds(new(8, -1, 18 + Wall / 2), new(15, High + .2f, 25))).Says(Called, "cottage").Says(Open, false).Says(Roof, true).Varies(Dark, (_, outside) => MathF.Max(outside, .3f));
+        Place cottage = atlas.Joined(Cottage, hamlet, new Bounds(new(8, -1, 18 + Wall / 2), new(15, High + .2f, 25))).Says(Called, "cottage").Says(Open, false).Says(Roof, true).Varies(Dark, (_, outside) => MathF.Max(outside, .3f));
         // It comes before the hamlet, whose ground it runs under. Its dark begins at the first stair and is whole on the last.
         atlas.Joined(Cave, heath, Bounds.Of((new(StairsFrom, -8, 12), new(StairsTo, -.1f, 14.4f)), (new(StairsTo, -8, 12), new(12, -1, 14.4f)), (new(12, -8, 8), new(24, -1, 19))), comesFirst: 1).Says(Open, false)
             .Says(Called, "cave").Says(Roof, true).Says(Law, null).Varies(Dark, (at, outside) => float.Lerp(outside, 1, Math.Clamp(at.Feet.Y / (CaveFloor + .5f), 0, 1)));
         atlas.Joined(Chapel, heath, new Bounds(new(2 + Wall / 2, 0, -4), new(9, 3.5f, 4)), Beyond).Says(Called, "chapel").Says(Open, false).Says(Roof, true).Says(Law, "the abbot").Varies(Dark, (_, outside) => MathF.Max(outside, .3f));
-        atlas.Apart(Ruin, heath, Mouth).Says(Called, "ruin").Says(Open, false).Says(Roof, true).Says(Dark, .8f).Says(Law, null).Says(Camp, false);
+        atlas.Apart(Cellar, cottage, CellarDoor.At.Feet).Says(Called, "cellar").Says(Dark, .9f);
+        atlas.Apart(Ruin, heath, RuinDoor.At.Feet).Says(Called, "ruin").Says(Open, false).Says(Roof, true).Says(Dark, .8f).Says(Law, null).Says(Camp, false);
         return atlas;
     }
+
+    /// <summary>The straw that an arrow sticks in, from where the heath's own numbers begin.</summary>
+    internal static (Vector3 Min, Vector3 Max) Target => (Butt - ButtHalf, Butt + ButtHalf + new Vector3(0, 1.5f, 0));
 
     private static Box Solid(Vector3 min, Vector3 max, Color color) => new((min + max) / 2, max - min, color);
 }

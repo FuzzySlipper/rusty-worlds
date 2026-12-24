@@ -310,7 +310,7 @@ public sealed class TripsTests
         Safe(stage, scene(), crouched: false, dog: true);
     });
 
-    private static void Safe(Stage stage, ParishScene scene, bool crouched, bool? dog)
+    internal static void Safe(Stage stage, ParishScene scene, bool crouched, bool? dog)
     {
         PlayerBody player = stage.Player;
         Vector3 set = player.Feet;
@@ -339,13 +339,13 @@ public sealed class TripsTests
     }
 
     /// <summary>So many updates, whether or not the world goes on in them.</summary>
-    private static void Pass(Stage stage, int updates)
+    internal static void Pass(Stage stage, int updates)
     {
         for (int i = 0; i < updates; i++) stage.Step(default(FpsInputFrame), Seconds);
     }
 
     /// <summary>Until nobody is on their way any more, and not a step longer.</summary>
-    private static void Wait(Stage stage)
+    internal static void Wait(Stage stage)
     {
         for (int i = 0; ((ParishScene)stage.Scene) is { } scene && (scene.Loads || scene.Trips.Crossings.UnderWay is not null); i++)
         {
@@ -354,15 +354,15 @@ public sealed class TripsTests
         }
     }
 
-    private static void Do(Stage stage, string line) => Assert.True(stage.Ask(Asked.Read(line)!.Value) is null, $"{line}: {stage.Refused?.Why}");
+    internal static void Do(Stage stage, string line) => Assert.True(stage.Ask(Asked.Read(line)!.Value) is null, $"{line}: {stage.Refused?.Why}");
 
-    private static void Arrive(Stage stage, string line)
+    internal static void Arrive(Stage stage, string line)
     {
         Do(stage, line);
         Wait(stage);
     }
 
-    private static void Play(Action<Stage, Func<ParishScene>> play)
+    internal static void Play(Action<Stage, Func<ParishScene>> play)
     {
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
