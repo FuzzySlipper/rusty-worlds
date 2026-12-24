@@ -29,6 +29,9 @@
   "worlds": {
     "plan": "candidate",
     "reason": "Dagger's design now wants warmth to matter, and Wandering already works out wet, cold and cover. How much it hurts, and what each piece of clothing gives, stays with each game.",
-    "startFrom": "wandering"
+    "startFrom": "wandering",
+    "needs": [
+      "clock-calendar-and-passing-time"
+    ]
   }
 }

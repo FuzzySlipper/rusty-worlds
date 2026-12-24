@@ -31,7 +31,9 @@
   },
   "worlds": {
     "plan": "candidate",
+    "design": "docs/actors.md",
     "reason": "Dagger's countryside has no animals at all. The habits are general: graze, notice, warn, then flee or charge, with alarm passing through the group. Which animals live where stays with each game.",
-    "startFrom": "wandering"
+    "startFrom": "wandering",
+    "notes": "The herd itself is already in Worlds with actors: how many there are, how many are lost, and how it recovers. What is still undecided is the habits: grazing, warning, bolting and charging."
   }
 }

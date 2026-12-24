@@ -1,0 +1,41 @@
+{
+  "id": "one-kind-of-actor",
+  "title": "One kind of actor for everyone",
+  "area": "people",
+  "summary": "The player, a shopkeeper, a wolf and a deer are all made of the same parts, which can be mixed freely.",
+  "about": "Nobody is a special case. Anyone can be hurt, fight, follow you, be remembered or be steered by the player, because each of those is a part they have and not a kind they are. A guard you hire is the same guard as before, with a new side and a new mind.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "People, creatures and the player are built from parts that can be put together freely.",
+      "gaps": "The player's position is kept somewhere else, so anything that asks where people stand needs a special case. Almost every way a person can turn up has a route of its own.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallActorFactory.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallActorLedger.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "There are five separate ways to be someone: the player, a hunting creature, a grazing animal, a townsperson and a traveller on the trail. The weapons only look for hunting creatures, so they can't hit a deer.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeModule.cs",
+        "src/CraftSurvive.Game/Modules/People/PeopleLedger.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger is most of the way there. Wandering would replace five kinds with one.",
+  "worlds": {
+    "plan": "planned",
+    "design": "docs/actors.md",
+    "tasks": [
+      12420
+    ],
+    "reason": "Patch chose this as the first piece to design afresh, because fighting, creatures' minds and people all stand on it. Each game's version is marked by where it came from. What someone's numbers are called, how damage is worked out, who lives where and how they look stay with each game.",
+    "startFrom": "neither",
+    "release": "0.1.4-dev",
+    "notes": "Wandering changes most and gains most, because it is what mends its weapons and kills. In Dagger the main change is that the player's position joins everyone else's."
+  }
+}

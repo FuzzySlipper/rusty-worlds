@@ -29,10 +29,12 @@
   "compare": "Dagger would gain most in large dungeons and in towns full of people. It would have to say what must stay awake, such as allies, quest characters and anything already in a fight.",
   "worlds": {
     "plan": "planned",
+    "design": "docs/actors.md",
     "tasks": [
       12420
     ],
-    "reason": "Any game with more creatures than the player can see needs it. Worlds also has to stay cheap with many walkers, and leaving out the ones that don't matter is the largest saving. Distances and exceptions stay with each game.",
-    "startFrom": "wandering"
+    "reason": "Any game with more creatures than the player can see needs it. In Worlds it is part of being an actor: someone is awake, asleep or away, and is told how much time went by when they wake. That also mends Wandering's fault that a hunter who goes and comes back has its full health again. Distances and exceptions stay with each game.",
+    "startFrom": "neither",
+    "release": "0.1.4-dev"
   }
 }

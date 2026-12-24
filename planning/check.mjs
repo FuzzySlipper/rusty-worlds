@@ -1,5 +1,5 @@
 // Checks planning/features/*.json against planning/README.md. usage: node planning/check.mjs [id…]
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 const here = import.meta.dirname;
@@ -11,7 +11,7 @@ const STARTS = ['dagger', 'wandering', 'both', 'neither'];
 const FIELDS = {
   feature: ['id', 'title', 'area', 'summary', 'about', 'games', 'compare', 'worlds'],
   game: ['state', 'how', 'gaps', 'code', 'tasks', 'usesWorlds', 'checked'],
-  worlds: ['plan', 'marked', 'reason', 'startFrom', 'needs', 'tasks', 'release', 'notes'],
+  worlds: ['plan', 'marked', 'design', 'reason', 'startFrom', 'needs', 'tasks', 'release', 'notes'],
 };
 
 const featureNames = () => readdirSync(join(here, 'features')).filter((name) => name.endsWith('.json')).map((name) => basename(name, '.json'));
@@ -61,6 +61,7 @@ export function problemsIn(feature, id, known = new Set(featureNames())) {
   text(worlds.reason, 'worlds.reason');
   if (worlds.startFrom !== undefined) oneOf(worlds.startFrom, STARTS, 'worlds.startFrom');
   numbers(worlds.tasks, 'worlds.tasks');
+  if (worlds.design !== undefined && !(/^docs\/[a-z-]+\.md$/.test(worlds.design) && existsSync(join(here, '..', worlds.design)))) say(`worlds.design names '${worlds.design}', which is not a page in docs`);
   if (worlds.marked !== undefined && !/^\d{4}-\d\d-\d\d$/.test(worlds.marked)) say('worlds.marked must be a date such as 2026-12-24');
   for (const need of worlds.needs ?? []) if (!known.has(need)) say(`worlds.needs names '${need}', which is not a feature`);
   return problems;

@@ -32,11 +32,13 @@
   "compare": "Dagger keeps people and creatures in one list, with fighting and quest details mixed in. A shared version would need those parts pulled out first. Wandering's list is for people only and is much smaller.",
   "worlds": {
     "plan": "planned",
+    "design": "docs/actors.md",
     "tasks": [
       12420
     ],
-    "reason": "Both games came to the same design: work people out from the world, and store only the differences. Every feature that touches people needs it, from grudges to companions. Wandering's is not used by anything yet, so changing it now would cost very little. What is remembered beyond being hurt, moved or dead would stay with each game.",
-    "startFrom": "dagger",
-    "notes": "Storing the entries is already the Engine's work. What would move is the rule for what counts as changed and when an entry can be dropped."
+    "reason": "Both games came to the same idea: work people out from the world, and store only the differences. Worlds has a new list for it that holds animals and creatures as well as people. It also keeps who is down, what someone holds against you, how many a herd has lost, and who has taken over a post. What else is worth remembering stays with each game.",
+    "startFrom": "neither",
+    "release": "0.1.4-dev",
+    "notes": "Dagger's list, with its fixes, was the starting point, but quests and fighting are no longer mixed into it."
   }
 }

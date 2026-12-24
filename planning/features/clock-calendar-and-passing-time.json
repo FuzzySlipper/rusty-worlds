@@ -31,9 +31,12 @@
   },
   "compare": "Dagger's day is six times as long. Its calendar is part of the setting. Wandering keeps its date bare on purpose for now.",
   "worlds": {
-    "plan": "candidate",
-    "tasks": [12446],
-    "reason": "Rest, travel, camps, illness, snow and timed effects all have to cope when hours pass at once. One way to move time forward and stop at the first interruption would sit under all of them. The calendar and the length of a day stay with each game.",
-    "startFrom": "dagger"
+    "plan": "planned",
+    "design": "docs/time.md",
+    "tasks": [
+      12446
+    ],
+    "reason": "Patch decided that time gets a design of its own, with one clock and one way to move it. A night, a journey and a prison sentence all go from one thing that is due to the next, so nothing is missed or happens late. Neither game does that today. The calendar and the length of a day stay with each game.",
+    "startFrom": "neither"
   }
 }

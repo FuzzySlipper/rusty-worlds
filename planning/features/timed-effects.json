@@ -34,10 +34,13 @@
   "compare": "Dagger counts in rounds, Wandering in seconds, so the game has to choose. Wandering needs an effect to end at once when something happens, such as stepping into water, and to show how much is left as a share of the whole. Conditions without a timer stay outside.",
   "worlds": {
     "plan": "planned",
-    "reason": "Counting down, renewing and undoing is the same work in any game, and mistakes in it are nasty: a bonus that never leaves, or one applied twice after loading. Dagger's version names nothing from Daggerfall except the round.",
-    "startFrom": "dagger",
     "tasks": [
       12370
+    ],
+    "reason": "Counting down, renewing and undoing is the same work in any game, and mistakes in it are nasty: a bonus that never leaves, or one applied twice after loading. Dagger's version names nothing from Daggerfall except the round.",
+    "startFrom": "dagger",
+    "needs": [
+      "clock-calendar-and-passing-time"
     ]
   }
 }

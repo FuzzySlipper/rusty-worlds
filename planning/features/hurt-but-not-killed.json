@@ -1,0 +1,30 @@
+{
+  "id": "hurt-but-not-killed",
+  "title": "Hurt and beaten, but not killed",
+  "area": "people",
+  "summary": "Someone can be marked so that nothing that happens by chance can kill them, only knock them down.",
+  "about": "A raid can leave a whole village on the ground without emptying it. People are hurt, lie there, and get up again after a while or when someone helps. Killing someone who is protected has to be a deliberate act with a reason, such as a step in a story. No amount of damage turns into one.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "Anyone who is hurt enough dies. No mark was found that protects a person from it.",
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "planned",
+      "how": "Patch decided that everyone who lives in a town is protected in this way. Today townspeople can't be hurt at all, because the weapons in play don't reach them.",
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "planned",
+    "design": "docs/actors.md",
+    "tasks": [
+      12420
+    ],
+    "reason": "Patch asked for it as a clear mark on who someone is. All harm goes one way in Worlds, so the mark holds for a blade, a fall, the cold or a raid nobody saw. Neither game has it to copy. Who is protected, how long they stay down and what helps them up stay with each game.",
+    "startFrom": "neither",
+    "release": "0.1.4-dev",
+    "notes": "Lasting wounds, such as a scar or a lame leg, could be added later. There is room for them, but they aren't built."
+  }
+}

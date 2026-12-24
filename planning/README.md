@@ -28,8 +28,9 @@ file. How they differ goes inside it.
 | `compare` | How the two differ where it matters for sharing. Leave out if only one has it |
 | `worlds.plan` | `planned`, `candidate`, `stays`, `engine` |
 | `worlds.marked` | The date Patch ticked it to move on the page. Take it out once `reason` has been rewritten to match |
+| `worlds.design` | The page in `docs` that says how Worlds does it, when it has a design of its own |
 | `worlds.reason` | Why |
-| `worlds.startFrom` | `dagger`, `wandering`, `both` or `neither`: whose version is the better start. Leave out for `stays` and `engine` |
+| `worlds.startFrom` | `dagger`, `wandering` or `both`: whose version is the better start. `neither`: Worlds makes it new, which the page shows under "Made new". Leave out for `stays` and `engine` |
 | `worlds.needs` | Ids of other features that would have to move first |
 | `worlds.tasks` | Den task numbers for the move |
 | `worlds.release` | The first Worlds release that has it |

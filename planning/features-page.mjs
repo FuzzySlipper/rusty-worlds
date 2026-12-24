@@ -16,7 +16,7 @@ const PLAN = {
   stays: { mark: 'no', text: 'Stays in the games' },
   engine: { mark: 'no', text: 'Belongs in the Engine' },
 };
-const START = { dagger: "Dagger's version", wandering: "Wandering's version", both: 'the best of both', neither: 'a new version' };
+const START = { dagger: "Dagger's version", wandering: "Wandering's version", both: 'the best of both' };
 const DEN = {
   backlog: 'In the backlog', planned: 'Planned', in_progress: 'Being worked on', review: 'In review',
   blocked: 'Blocked', done: 'Done', cancelled: 'Cancelled',
@@ -28,6 +28,7 @@ const FILTERS = [
   { id: 'wandering', title: 'Only Wandering', test: (f) => has(f, 'wandering') && !has(f, 'dagger') },
   { id: 'planned', title: 'Planned for Worlds', test: (f) => f.worlds.plan === 'planned' },
   { id: 'candidate', title: 'Not decided', test: (f) => f.worlds.plan === 'candidate' },
+  { id: 'new', title: 'Made new', test: (f) => f.worlds.startFrom === 'neither' },
   { id: 'moved', title: 'In Worlds', test: (f) => Boolean(f.worlds.release) },
 ];
 
@@ -300,7 +301,8 @@ export async function mount(container, ctx) {
         worlds.marked && h('p', {}, h('strong', {}, `Marked to move on ${worlds.marked}.`), ' What follows was written before that.'),
         h('h2', {}, { planned: worlds.marked ? 'What was said before' : 'Why it moves to Worlds', candidate: 'Why it could move to Worlds', stays: 'Why it stays in the games', engine: 'Why it belongs in the Engine' }[worlds.plan]),
         prose(worlds.reason),
-        worlds.startFrom && h('p', {}, `The better start is ${START[worlds.startFrom]}.`),
+        worlds.startFrom && h('p', {}, worlds.startFrom === 'neither' ? 'It is made new for Worlds, and not taken from either game.' : `The better start is ${START[worlds.startFrom]}.`),
+        worlds.design && h('p', {}, h('a', { href: `?p=rusty-worlds&tab=docs&doc=${encodeURIComponent(worlds.design)}` }, 'Read the design')),
         worlds.needs?.length > 0 && [h('h3', {}, 'Has to move first'), h('ul', { class: 'wf-list' }, worlds.needs.map((id) => {
           const need = data.features.find((other) => other.id === id);
           return h('li', {}, h('button', { type: 'button', class: 'wf-back', style: 'margin:0', onclick: () => { ctx.navigate(`/${id}`); draw(`/${id}`); } }, need?.title ?? id));

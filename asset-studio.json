@@ -40,6 +40,7 @@
         {"path": "worlds.plan", "widget": "select", "options": ["planned", "candidate", "stays", "engine"]},
         {"path": "worlds.reason", "widget": "multiline"},
         {"path": "worlds.startFrom", "widget": "select", "options": ["dagger", "wandering", "both", "neither"]},
+        {"path": "worlds.design", "label": "Design page"},
         {"path": "worlds.notes", "widget": "multiline"}
       ]
     }

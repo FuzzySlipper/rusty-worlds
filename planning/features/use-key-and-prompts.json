@@ -37,8 +37,8 @@
   "compare": "Dagger's list of kinds of target is fixed in its code, so a shared one would need the game to add its own. Wandering also wants use to fall back to what is in the hand when nothing is faced.",
   "worlds": {
     "plan": "planned",
-    "reason": "Wandering is about to build what Dagger already has: a list of usable things, each saying what use does and why it can't. That idea depends on neither game. The things themselves and every word stay with the game, and choosing the target stays with the Engine.",
-    "startFrom": "dagger",
-    "notes": "Timing matters. If task 11308 goes ahead first, Wandering will have its own version to replace later."
+    "reason": "Both games need a list of usable things, each saying what use does and why it can't. Dagger has one, but with a class for each kind of thing, fixed in its code. Wandering has none yet. So Worlds makes a new one, in which a thing says for itself what can be done with it. The things and every word stay with the game, and finding what you point at stays with the Engine.",
+    "startFrom": "neither",
+    "notes": "Its design isn't written yet. The list of actions being built for playing by typing (12453) is the first half of it. If Wandering's task 11308 goes ahead first, it will have its own version to replace later."
   }
 }

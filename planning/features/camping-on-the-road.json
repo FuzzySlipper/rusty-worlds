@@ -34,7 +34,8 @@
     "reason": "Stopping for the night is part of a journey on the map and would move with it. What a night costs and gives stays with each game. Both designs want camps to matter more than they do now.",
     "startFrom": "both",
     "needs": [
-      "travelling-on-the-map"
+      "travelling-on-the-map",
+      "clock-calendar-and-passing-time"
     ]
   }
 }

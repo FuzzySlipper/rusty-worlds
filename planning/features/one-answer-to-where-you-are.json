@@ -1,0 +1,37 @@
+{
+  "id": "one-answer-to-where-you-are",
+  "title": "One answer to where you are",
+  "area": "travel",
+  "summary": "Every cellar, cave, town and stretch of wilds is a place, and there is one way to get from one to another.",
+  "about": "You are always somewhere, and that place lies in others: the cellar, in the inn, in the town, in the region. The game can ask what it is like there: whether it has a roof, whether it is dark, whose law holds. However you arrive, by door, by boat, by spell or by loading, there is ground under you and room to stand.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "Going through a door is one careful step, and if it fails you are put back where you were.",
+      "gaps": "There are several answers to where you are, and in the wilds one of them is the last town you were in. Loading a save and coming ashore go other ways than a door does.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallSiteCrossing.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallInteriors.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Separate ruins have a space of their own, and a journey waits for the ground before you arrive.",
+      "gaps": "There is no word for a place. Caves, towers, towns and ruins are each found in their own way. Waking after a defeat doesn't wait for the ground.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Dungeons/DungeonSpace.cs",
+        "src/CraftSurvive.Game/Modules/Dungeons/DungeonModule.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger has the better crossing. Wandering has the better ground: its towns and caves are part of the land and nothing loads.",
+  "worlds": {
+    "plan": "candidate",
+    "design": "docs/places.md",
+    "reason": "It is one of the four pieces proposed to be designed afresh, because Dagger starts from one active site and Wandering adds separate spaces to an open world. The design is written and both leads have looked for holes in it. How land, towns and caves are made, and what each is like, would stay with each game.",
+    "startFrom": "neither",
+    "notes": "Patch has settled two questions in the design. He has not said yes to building it."
+  }
+}

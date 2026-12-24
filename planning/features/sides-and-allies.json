@@ -27,8 +27,14 @@
   },
   "compare": "Wandering would first need creatures that can aim at something other than the player. Today each one's sight, routes and bites assume it.",
   "worlds": {
-    "plan": "candidate",
-    "reason": "Who is a friend, who is an enemy and who follows whom is a small table and a few rules. Dagger's lists fill it, but the rules are general. Wandering's creatures would first have to be able to aim at something other than the player.",
-    "startFrom": "dagger"
+    "plan": "planned",
+    "design": "docs/actors.md",
+    "tasks": [
+      12420
+    ],
+    "reason": "Patch decided that creatures can fight each other in Wandering too. In Worlds everyone is the same kind of actor, so anyone can go for anyone. Who is whose friend or enemy is a small table that each game fills. What one person holds against another comes before it.",
+    "startFrom": "neither",
+    "release": "0.1.4-dev",
+    "notes": "Following and catching up come with walking. Which kinds really fight, and where, is each game's choice."
   }
 }

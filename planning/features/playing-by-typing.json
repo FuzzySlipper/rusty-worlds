@@ -1,0 +1,30 @@
+{
+  "id": "playing-by-typing",
+  "title": "Playing by typing",
+  "area": "tools",
+  "summary": "Everything a player can do can also be typed, and everything they could see or hear can be read.",
+  "about": "A script can test the game, and a small model can play it and say what is wrong, with no window open and no graphics card used. The world waits while they think. In the window the same commands make a better debug console.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "A tester can press the real controls and use about 130 developer commands, but needs the running game for it. Its tests run whole sessions without a window. None of them has real sight and real dice together, and nothing tells what only the player can see.",
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "A tester can press the real controls and use more than 330 developer commands, but needs the running game for it. The world stands still when nobody watches, and actions are in four separate places.",
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "planned",
+    "design": "docs/playing-in-words.md",
+    "tasks": [
+      12453,
+      12454
+    ],
+    "reason": "Patch wants it because the same thing in Rusty Tales has been a great help for tests and for models that play. Neither game has it. Worlds makes the list of actions, what the player can see, and the scripts. Each game adds its own actions and words. It is built in Crossroads first, without a window and then with one.",
+    "startFrom": "neither",
+    "notes": "Models play only when a person or an agent decides they should, never by themselves. What either game would change for it still needs Patch's yes."
+  }
+}
