@@ -159,6 +159,20 @@ public sealed class SledLikeTests
         Assert.Equal((280UL, 120UL), (Count(later, sled, Hide), Count(later, pack, Hide)));
     }
 
+    [Fact]
+    public void What_is_found_fills_the_same_slots_as_what_is_taken_from_the_sled()
+    {
+        Give(Hide, 20, 90);
+        pack.Bound = [0, 2];
+
+        using ContainerEdit edit = containers.Edit();
+        ContainerAddition found = edit.Add(pack, Hide.Id, 200, WhenFull.MoveWhatFits);
+        edit.Publish();
+
+        Assert.Equal((30UL, ContainerStop.Limit), (found.Added, found.Stop));
+        Assert.Equal([(1, 21UL), (20, 99UL)], Slots(Hide));
+    }
+
     private ContainerMove Move(Container from, Container to, ItemDefinition item, ulong count)
     {
         using ContainerEdit edit = containers.Edit();

@@ -111,6 +111,91 @@ public sealed class ItemDetailsTests
         Assert.Equal((null, null), (Of(chest, "a"), Of(pack, "a")));
     }
 
+    [Fact]
+    public void Using_up_one_stack_forgets_its_details_and_no_others()
+    {
+        Put(chest, "a", 2, "worn");
+        Put(chest, "b", 2, "stolen");
+        Move(edit => edit.UseStack(chest, Stack("b"), 1));
+        Assert.Equal(("worn", "stolen"), (Of(chest, "a"), Of(chest, "b")));
+        Move(edit => edit.UseStack(chest, Stack("b"), 1));
+        Assert.Equal(("worn", null), (Of(chest, "a"), Of(chest, "b")));
+    }
+
+    [Fact]
+    public void New_items_bring_details_and_join_only_stacks_with_the_same()
+    {
+        Put(pack, "a", 3, "worn");
+        Put(pack, "b", 3, null);
+
+        Move(edit =>
+        {
+            edit.Add(pack, Gold.Id, 9, WhenFull.RefuseAll, "worn");
+            edit.Add(pack, Gold.Id, 2, WhenFull.RefuseAll, "new");
+            edit.Add(pack, Gold.Id, 1, WhenFull.RefuseAll);
+        });
+
+        Assert.Equal("gold a:10, gold b:4, gold stack.1:2, gold stack.2:2", shelf.Read(pack));
+        Assert.Equal(("worn", null, "worn", "new"), (Of(pack, "a"), Of(pack, "b"), Of(pack, "stack.1"), Of(pack, "stack.2")));
+    }
+
+    [Fact]
+    public void New_items_keep_their_details_when_they_move_on_in_the_same_edit()
+    {
+        Put(chest, "a", 1, "new");
+        Move(edit =>
+        {
+            edit.Add(pack, Gold.Id, 4, WhenFull.RefuseAll, "new");
+            edit.Add(pack, Gold.Id, 4, WhenFull.RefuseAll, "worn");
+            edit.MoveAll(pack, chest, WhenFull.RefuseAll);
+        });
+        Assert.Equal(("gold a:5, gold stack.2:4", ""), (shelf.Read(chest), shelf.Read(pack)));
+        Assert.Equal(("new", "worn", null, null), (Of(chest, "a"), Of(chest, "stack.2"), Of(pack, "stack.1"), Of(pack, "stack.2")));
+    }
+
+    [Fact]
+    public void New_items_do_not_take_over_the_details_of_a_stack_that_left_its_id_to_them()
+    {
+        Put(pack, "stack.1", 2, "worn");
+        Move(edit =>
+        {
+            edit.MoveAll(pack, chest, WhenFull.RefuseAll);
+            edit.Add(pack, Gold.Id, 1, WhenFull.RefuseAll);
+            edit.Add(pack, Gold.Id, 1, WhenFull.RefuseAll);
+        });
+        Assert.Equal(("gold stack.1:2", "gold stack.1:2"), (shelf.Read(chest), shelf.Read(pack)));
+        Assert.Equal(("worn", null), (Of(chest, "stack.1"), Of(pack, "stack.1")));
+    }
+
+    [Fact]
+    public void New_items_that_were_refused_leave_no_details_behind()
+    {
+        using (ContainerEdit edit = shelf.Containers.Edit())
+        {
+            edit.Add(pack, Gold.Id, 2, WhenFull.RefuseAll, "worn");
+            edit.Use(pack, Amber.Id, 1);
+            Assert.False(edit.Publish());
+        }
+        Move(edit => edit.Add(pack, Gold.Id, 2, WhenFull.RefuseAll));
+        Assert.Equal(("gold stack.1:2", null), (shelf.Read(pack), Of(pack, "stack.1")));
+    }
+
+    [Fact]
+    public void Details_that_nobody_here_can_keep_are_refused()
+    {
+        using (ContainerEdit edit = shelf.Containers.Edit())
+        {
+            edit.Add(pack, Gold.Id, 2, WhenFull.RefuseAll, 7);
+            Assert.Throws<InvalidCastException>(() => edit.Publish());
+        }
+        Assert.Equal("", shelf.Read(pack));
+
+        Shelf plain = new();
+        Container box = plain.Add(1);
+        using (ContainerEdit edit = plain.Containers.Edit())
+            Assert.Throws<ArgumentException>(() => edit.Add(box, Gold.Id, 2, WhenFull.RefuseAll, "worn"));
+    }
+
     private void Put(Container container, string stack, ulong quantity, string? detail)
     {
         shelf.Put(container, Gold, stack, quantity);
@@ -128,7 +213,7 @@ public sealed class ItemDetailsTests
 
     private sealed class Stubborn : IItemDetails
     {
-        public bool CanJoin(StackPlace moving, StackPlace onto) => true;
-        public void Carry(IReadOnlyList<(StackPlace From, StackPlace To)> made, IReadOnlyCollection<StackPlace> gone) => throw new NotSupportedException();
+        public bool CanJoin(DetailsSource moving, DetailsSource onto) => true;
+        public void Carry(IReadOnlyList<(DetailsSource From, StackPlace To)> made, IReadOnlyCollection<StackPlace> gone) => throw new NotSupportedException();
     }
 }

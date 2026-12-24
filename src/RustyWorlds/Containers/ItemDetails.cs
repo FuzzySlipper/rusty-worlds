@@ -8,21 +8,31 @@ namespace RustyWorlds.Containers;
 public readonly record struct StackPlace(EntityId Owner, InventoryStackId Stack);
 
 /// <summary>
+/// Where the details of a stack come from during an edit. New items that nothing was given with have neither.
+/// </summary>
+/// <param name="Stack">The stack they belong to, as it was before the edit, or null for new items.</param>
+/// <param name="Given">What the game gave with new items in <see cref="ContainerEdit.Add"/>.</param>
+public readonly record struct DetailsSource(StackPlace? Stack, object? Given)
+{
+    public static implicit operator DetailsSource(StackPlace stack) => new(stack, null);
+}
+
+/// <summary>
 /// What a game knows about a stack beyond its kind and quantity, such as its condition, so that it travels with the
 /// items. Unique items need none of this: they stay the same entity wherever they go.
 /// </summary>
 public interface IItemDetails
 {
     /// <summary>Whether two stacks of one kind may become one. Nothing has changed yet when this is asked.</summary>
-    bool CanJoin(StackPlace moving, StackPlace onto);
+    bool CanJoin(DetailsSource moving, DetailsSource onto);
 
     /// <summary>
     /// Follows an edit whose items are about to change place. Everything has been checked, and the items change right
     /// after this returns. If it throws they don't, so it throws before changing anything. It doesn't touch the store.
     /// </summary>
-    /// <param name="made">Each new stack, with the stack its details come from as that stack was before the edit.</param>
+    /// <param name="made">Each new stack, with where its details come from.</param>
     /// <param name="gone">Stacks that are used up. One of them may also be where the details of a new stack come from.</param>
-    void Carry(IReadOnlyList<(StackPlace From, StackPlace To)> made, IReadOnlyCollection<StackPlace> gone);
+    void Carry(IReadOnlyList<(DetailsSource From, StackPlace To)> made, IReadOnlyCollection<StackPlace> gone);
 }
 
 /// <summary>
@@ -42,16 +52,25 @@ public class ItemDetails<T> : IItemDetails where T : notnull
 
     public void Forget(StackPlace stack) => details.Remove(stack);
 
-    public virtual bool CanJoin(StackPlace moving, StackPlace onto) =>
-        details.TryGetValue(moving, out T? left)
-            ? details.TryGetValue(onto, out T? right) && EqualityComparer<T>.Default.Equals(left, right)
-            : !details.ContainsKey(onto);
+    /// <summary>The details from one source during an edit, for a game that decides for itself which stacks join.</summary>
+    /// <exception cref="InvalidCastException">What was given with new items isn't a <typeparamref name="T"/>.</exception>
+    protected bool TryGetFrom(DetailsSource source, [MaybeNullWhen(false)] out T value)
+    {
+        if (source.Stack is StackPlace stack) return details.TryGetValue(stack, out value);
+        value = source.Given is null ? default : (T)source.Given;
+        return source.Given is not null;
+    }
 
-    public void Carry(IReadOnlyList<(StackPlace From, StackPlace To)> made, IReadOnlyCollection<StackPlace> gone)
+    public virtual bool CanJoin(DetailsSource moving, DetailsSource onto) =>
+        TryGetFrom(moving, out T? left)
+            ? TryGetFrom(onto, out T? right) && EqualityComparer<T>.Default.Equals(left, right)
+            : !TryGetFrom(onto, out _);
+
+    public void Carry(IReadOnlyList<(DetailsSource From, StackPlace To)> made, IReadOnlyCollection<StackPlace> gone)
     {
         // Read them all first: two containers can swap stacks of the same id.
         (StackPlace Place, bool Known, T? Value)[] arriving =
-            [.. made.Select(stack => (stack.To, details.TryGetValue(stack.From, out T? value), value))];
+            [.. made.Select(stack => (stack.To, TryGetFrom(stack.From, out T? value), value))];
         foreach (StackPlace stack in gone) details.Remove(stack);
         foreach ((StackPlace place, bool known, T? value) in arriving)
         {

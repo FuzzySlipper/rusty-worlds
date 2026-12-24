@@ -20,8 +20,8 @@ public sealed class ContainerEdit : IDisposable
     private readonly Func<ItemDefinitionId, ItemDefinition> definitions;
     private readonly IItemDetails? details;
     private readonly ulong startedAt;
-    // Stacks this edit made, each with the stack whose details it has, and stacks it used up.
-    private readonly Dictionary<StackPlace, StackPlace> made = [];
+    // Stacks this edit made, each with where its details come from, and stacks it used up.
+    private readonly Dictionary<StackPlace, DetailsSource> made = [];
     private readonly HashSet<StackPlace> gone = [];
 
     internal ContainerEdit(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details)
@@ -74,6 +74,38 @@ public sealed class ContainerEdit : IDisposable
         Move(from, to, null, from.EmptyOrder, contents => contents.UniqueItems, null, whenFull);
 
     /// <summary>
+    /// Puts new items of one stacked kind into a container, by its own <see cref="Container.FillOrder"/> and under its own
+    /// limits: something found, made or bought. A new unique item goes in through <see cref="Inventory"/>, with its entity.
+    /// With <paramref name="given"/> the game says what it knows about these items. The containers' <see cref="IItemDetails"/>
+    /// gets that as <see cref="DetailsSource.Given"/>, and decides by it which stacks they join.
+    /// </summary>
+    /// <exception cref="ArgumentException">Something is given, but these containers were made without item details.</exception>
+    public ContainerAddition Add(Container to, ItemDefinitionId item, ulong quantity, WhenFull whenFull, object? given = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(quantity);
+        if (given is not null && details is null) throw new ArgumentException("These containers keep no item details.", nameof(given));
+        if (Refusal != ContainerStop.None) return new ContainerAddition(quantity, 0, ContainerStop.EditRefused, []);
+
+        ItemDefinition definition = definitions(item);
+        IReadOnlyList<InventoryStack> held = Inventory.View(to.Owner).Stacks;
+        InventoryStack arriving = new(Container.NumberedStacks().First(id => held.All(stack => stack.Id != id)), item, quantity);
+        List<InventoryStack> stacks = [];
+        ContainerStop stop = ContainerStop.None;
+        ulong added = Place(to, arriving, quantity, new DetailsSource(null, given), null, (id, amount) =>
+        {
+            stacks.Add(new InventoryStack(id, item, amount));
+            return Inventory.Grant(to.Owner, definition, id, amount).AfterQuantity;
+        }, ref stop);
+
+        if (added < quantity && whenFull == WhenFull.RefuseAll)
+        {
+            Refuse(stop);
+            return new ContainerAddition(quantity, 0, stop, []);
+        }
+        return new ContainerAddition(quantity, added, stop, stacks);
+    }
+
+    /// <summary>
     /// Uses up a number of one kind of item where it is, from as many stacks as it takes. False, and the edit is refused,
     /// when the container holds fewer.
     /// </summary>
@@ -88,6 +120,19 @@ public sealed class ContainerEdit : IDisposable
             quantity -= used;
         }
         return quantity == 0 || Refuse(ContainerStop.SourceShort);
+    }
+
+    /// <summary>
+    /// Uses up some of one stack where it is, and nothing of any other. False, and the edit is refused, when it holds fewer
+    /// or isn't there.
+    /// </summary>
+    public bool UseStack(Container from, InventoryStackId stack, ulong quantity)
+    {
+        if (Refusal != ContainerStop.None) return false;
+        if (quantity == 0) return true;
+        if (Inventory.View(from.Owner).Stacks.FirstOrDefault(held => held.Id == stack).Quantity < quantity) return Refuse(ContainerStop.SourceShort);
+        UseUp(from, stack, quantity);
+        return true;
     }
 
     /// <summary>
@@ -150,9 +195,9 @@ public sealed class ContainerEdit : IDisposable
         if (from.Owner == to.Owner) throw new ArgumentException("A move needs two containers. Within one, use the Engine's split and merge.", nameof(to));
         if (Refusal != ContainerStop.None) return new ContainerMove(wanted ?? 0, 0, ContainerStop.EditRefused, [], []);
 
-        InventoryView source = Inventory.View(from.Owner);
-        InventoryStack[] stacks = [.. offeredStacks(source)];
-        UniqueInventoryItem[] items = [.. offeredItems(source)];
+        InventoryView offered = Inventory.View(from.Owner);
+        InventoryStack[] stacks = [.. offeredStacks(offered)];
+        UniqueInventoryItem[] items = [.. offeredItems(offered)];
         ulong left = wanted ??= stacks.Aggregate((ulong)items.Length, (total, stack) => checked(total + stack.Quantity));
         List<StackMove> movedStacks = [];
         List<UniqueInventoryItem> movedItems = [];
@@ -162,7 +207,14 @@ public sealed class ContainerEdit : IDisposable
             foreach (InventoryStack stack in stacks)
             {
                 if (left == 0) break;
-                left -= Place(from, to, stack, Math.Min(left, stack.Quantity), onto, movedStacks, ref stop);
+                StackPlace source = new(from.Owner, stack.Id);
+                left -= Place(to, stack, Math.Min(left, stack.Quantity), Origin(source), onto, (id, amount) =>
+                {
+                    InventoryTransferReceipt receipt = Inventory.TransferFungible(from.Owner, to.Owner, stack.Id, id, amount);
+                    movedStacks.Add(new StackMove(stack.Definition, stack.Id, id, amount));
+                    if (receipt.FromAfter == 0) Gone(source);
+                    return receipt.ToAfter;
+                }, ref stop);
             }
             foreach (UniqueInventoryItem item in items)
             {
@@ -189,8 +241,12 @@ public sealed class ContainerEdit : IDisposable
         return new ContainerMove(wanted.Value, wanted.Value - left, stop, movedStacks, movedItems);
     }
 
-    /// <summary>Puts as much of a stack as fits into the other container, and returns how much that was.</summary>
-    private ulong Place(Container from, Container to, InventoryStack stack, ulong quantity, InventoryStackId? onto, List<StackMove> moves, ref ContainerStop stop)
+    /// <summary>
+    /// Puts as much of a stack as fits into a container, and returns how much that was. <paramref name="put"/> puts a number
+    /// into one of the container's stacks, and returns how many that then holds.
+    /// </summary>
+    private ulong Place(Container to, InventoryStack stack, ulong quantity, DetailsSource source, InventoryStackId? onto,
+        Func<InventoryStackId, ulong, ulong> put, ref ContainerStop stop)
     {
         ItemDefinition item = definitions(stack.Definition);
         ulong stackLimit = Math.Min(to.StackLimit(item), item.MaximumQuantity);
@@ -205,21 +261,17 @@ public sealed class ContainerEdit : IDisposable
         if (fits < quantity) Note(ref stop, ContainerStop.Limit);
         if (left == 0) return 0;
 
-        StackPlace source = new(from.Owner, stack.Id);
         Dictionary<InventoryStackId, InventoryStack> held = contents.Stacks.ToDictionary(there => there.Id);
         foreach (InventoryStackId id in onto is null ? to.FillOrder(contents, stack) : [onto])
         {
             StackPlace target = new(to.Owner, id);
             if (to.Slots is not null && !to.Slots.Contains(id)) continue;
             bool joins = held.TryGetValue(id, out InventoryStack there);
-            if (joins && (there.Definition != stack.Definition || there.Quantity >= stackLimit || !CanJoin(source, target))) continue;
+            if (joins && (there.Definition != stack.Definition || there.Quantity >= stackLimit || !CanJoin(source, Origin(target)))) continue;
 
             ulong amount = Math.Min(left, stackLimit - there.Quantity);
-            InventoryTransferReceipt receipt = Inventory.TransferFungible(from.Owner, to.Owner, stack.Id, id, amount);
-            held[id] = new InventoryStack(id, stack.Definition, receipt.ToAfter);
-            moves.Add(new StackMove(stack.Definition, stack.Id, id, amount));
-            if (!joins) made[target] = Origin(source);
-            if (receipt.FromAfter == 0) Gone(source);
+            held[id] = new InventoryStack(id, stack.Definition, put(id, amount));
+            if (!joins) made[target] = source;
             left -= amount;
             if (left == 0) break;
         }
@@ -275,10 +327,10 @@ public sealed class ContainerEdit : IDisposable
         if (Inventory.Consume(from.Owner, stack, quantity).AfterQuantity == 0) Gone(new StackPlace(from.Owner, stack));
     }
 
-    private bool CanJoin(StackPlace moving, StackPlace onto) => details is null || details.CanJoin(Origin(moving), Origin(onto));
+    private bool CanJoin(DetailsSource moving, DetailsSource onto) => details is null || details.CanJoin(moving, onto);
 
-    /// <summary>The stack, as it was before this edit, whose details a stack has now.</summary>
-    private StackPlace Origin(StackPlace stack) => made.GetValueOrDefault(stack, stack);
+    /// <summary>Where the details come from that a stack has now.</summary>
+    private DetailsSource Origin(StackPlace stack) => made.TryGetValue(stack, out DetailsSource source) ? source : stack;
 
     private void Gone(StackPlace stack)
     {

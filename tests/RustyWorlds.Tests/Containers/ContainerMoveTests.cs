@@ -378,6 +378,142 @@ public sealed class ContainerMoveTests
     }
 
     [Fact]
+    public void Using_up_one_stack_leaves_the_others_of_its_kind()
+    {
+        Shelf shelf = new();
+        Container chest = shelf.Add(1);
+        shelf.Put(chest, Gold, "a", 3);
+        shelf.Put(chest, Gold, "b", 3);
+        shelf.Put(chest, Gold, "c", 3);
+
+        using ContainerEdit edit = shelf.Containers.Edit();
+        Assert.True(edit.UseStack(chest, Stack("b"), 3));
+        Assert.True(edit.UseStack(chest, Stack("c"), 1));
+        Assert.True(edit.UseStack(chest, Stack("a"), 0));
+        Assert.True(edit.Publish());
+        Assert.Equal("gold a:3, gold c:2", shelf.Read(chest));
+    }
+
+    [Theory]
+    [InlineData("b", 4)]
+    [InlineData("elsewhere", 1)]
+    public void A_stack_that_holds_too_little_refuses_the_edit_whatever_else_there_is(string stack, ulong quantity)
+    {
+        Shelf shelf = new();
+        Container chest = shelf.Add(1), pack = shelf.Add(2);
+        shelf.Put(chest, Gold, "a", 9);
+        shelf.Put(chest, Gold, "b", 3);
+
+        using ContainerEdit edit = shelf.Containers.Edit();
+        edit.MoveStack(chest, pack, Stack("a"), 2, WhenFull.RefuseAll);
+        Assert.False(edit.UseStack(chest, Stack(stack), quantity));
+
+        Assert.False(edit.Publish());
+        Assert.Equal(ContainerStop.SourceShort, edit.Refusal);
+        Assert.Equal(("gold a:9, gold b:3", ""), (shelf.Read(chest), shelf.Read(pack)));
+    }
+
+    [Theory]
+    [InlineData(5, true)]
+    [InlineData(4, false)]
+    public void One_stack_is_used_up_with_a_move_and_a_payment_or_not_at_all(ulong purse, bool paid)
+    {
+        Shelf shelf = new();
+        Container shop = shelf.Add(1), pack = shelf.Add(2);
+        shelf.Put(shop, Iron, "a", 3);
+        shelf.Put(pack, Gold, "purse", purse);
+        shelf.Put(pack, Amber, "letter", 1);
+        shelf.Put(pack, Amber, "own", 1);
+
+        using ContainerEdit edit = shelf.Containers.Edit();
+        edit.UseStack(pack, Stack("letter"), 1);
+        edit.Move(shop, pack, Iron.Id, 1, WhenFull.RefuseAll);
+        edit.Use(pack, Gold.Id, 5);
+
+        Assert.Equal(paid, edit.Publish());
+        Assert.Equal(paid ? "amber own:1, iron a:1" : "amber letter:1, amber own:1, gold purse:4", shelf.Read(pack));
+        Assert.Equal(paid ? "iron a:2" : "iron a:3", shelf.Read(shop));
+    }
+
+    [Fact]
+    public void New_items_fill_the_stacks_there_and_then_new_ones()
+    {
+        Shelf shelf = new();
+        Container pack = shelf.Add(1);
+        shelf.Put(pack, Gold, "a", 7);
+        shelf.Put(pack, Amber, "stack.1", 1);
+
+        using ContainerEdit edit = shelf.Containers.Edit();
+        ContainerAddition found = edit.Add(pack, Gold.Id, 15, WhenFull.RefuseAll);
+        Assert.Equal("amber stack.1:1, gold a:7", shelf.Read(pack));
+
+        Assert.True(edit.Publish());
+        Assert.Equal((15UL, 15UL, ContainerStop.None), (found.Wanted, found.Added, found.Stop));
+        Assert.Equal([new InventoryStack(Stack("a"), Gold.Id, 3), new InventoryStack(Stack("stack.2"), Gold.Id, 10), new InventoryStack(Stack("stack.3"), Gold.Id, 2)], found.Stacks);
+        Assert.Equal("amber stack.1:1, gold a:10, gold stack.2:10, gold stack.3:2", shelf.Read(pack));
+    }
+
+    [Theory]
+    [InlineData(WhenFull.RefuseAll, false, 0, ContainerStop.Limit)]
+    [InlineData(WhenFull.MoveWhatFits, false, 4, ContainerStop.Limit)]
+    [InlineData(WhenFull.RefuseAll, true, 0, ContainerStop.Slots)]
+    [InlineData(WhenFull.MoveWhatFits, true, 7, ContainerStop.Slots)]
+    public void New_items_that_do_not_all_fit_follow_the_same_rule_as_a_move(WhenFull rule, bool slots, ulong added, ContainerStop stop)
+    {
+        Shelf shelf = new();
+        Container chest = shelf.Add(1);
+        Container pack = slots ? shelf.Add(2, null, Stack("s1"), Stack("s2")) : shelf.Add(2, weight: 14);
+        shelf.Put(chest, Amber, "a", 1);
+        shelf.Put(pack, Amber, "s1", 6);
+        shelf.Put(pack, Gold, "s2", 3);
+        string before = shelf.Read(pack);
+
+        using ContainerEdit edit = shelf.Containers.Edit();
+        edit.Move(chest, pack, Amber.Id, 1, WhenFull.RefuseAll);
+        ContainerAddition found = edit.Add(pack, Gold.Id, 8, rule);
+
+        Assert.Equal((8UL, added, stop), (found.Wanted, found.Added, found.Stop));
+        Assert.Equal(added, found.Stacks.Aggregate(0UL, (total, stack) => total + stack.Quantity));
+        Assert.Equal(rule == WhenFull.MoveWhatFits, edit.Publish());
+        Assert.Equal(added > 0 ? ("", $"amber s1:7, gold s2:{3 + added}") : ("amber a:1", before), (shelf.Read(chest), shelf.Read(pack)));
+    }
+
+    [Fact]
+    public void A_container_that_does_not_take_an_item_gets_none_of_it_new_either()
+    {
+        Shelf shelf = new();
+        Container purse = shelf.Add(new GoldOnly(new EntityId(1)));
+
+        using ContainerEdit edit = shelf.Containers.Edit();
+        Assert.Equal(ContainerStop.NotTaken, edit.Add(purse, Amber.Id, 1, WhenFull.MoveWhatFits).Stop);
+        Assert.Equal(1UL, edit.Add(purse, Gold.Id, 1, WhenFull.MoveWhatFits).Added);
+        Assert.True(edit.Publish());
+        Assert.Equal("gold stack.1:1", shelf.Read(purse));
+    }
+
+    [Theory]
+    [InlineData(5, true)]
+    [InlineData(4, false)]
+    public void Something_is_made_from_what_was_moved_and_paid_for_or_not_at_all(ulong purse, bool paid)
+    {
+        Shelf shelf = new();
+        Container store = shelf.Add(1), pack = shelf.Add(2, weight: 20);
+        shelf.Put(store, Iron, "a", 3);
+        shelf.Put(pack, Gold, "purse", purse);
+
+        // Three iron come to 15, so what is made from them fits only because they are used up in the same edit.
+        using ContainerEdit edit = shelf.Containers.Edit();
+        edit.Move(store, pack, Iron.Id, 3, WhenFull.RefuseAll);
+        edit.Use(pack, Iron.Id, 3);
+        edit.Use(pack, Gold.Id, 5);
+        ContainerAddition made = edit.Add(pack, Amber.Id, 12, WhenFull.RefuseAll);
+
+        Assert.Equal(paid, edit.Publish());
+        Assert.Equal(paid ? (12UL, ContainerStop.None) : (0UL, ContainerStop.EditRefused), (made.Added, made.Stop));
+        Assert.Equal(paid ? ("", "amber stack.1:10, amber stack.2:2") : ("iron a:3", "gold purse:4"), (shelf.Read(store), shelf.Read(pack)));
+    }
+
+    [Fact]
     public void A_pile_goes_with_the_last_of_its_items_and_never_before()
     {
         Shelf shelf = new();
@@ -453,6 +589,11 @@ public sealed class ContainerMoveTests
     private sealed class Overreaching(EntityId owner) : Container(owner)
     {
         public override IEnumerable<InventoryStackId> FillOrder(InventoryView contents, InventoryStack arriving) => [arriving.Id];
+    }
+
+    private sealed class GoldOnly(EntityId owner) : Container(owner)
+    {
+        public override bool Takes(ItemDefinition item) => item.Id == Gold.Id;
     }
 
     private static ContainerMove MoveAll(Shelf shelf, Container from, Container to)

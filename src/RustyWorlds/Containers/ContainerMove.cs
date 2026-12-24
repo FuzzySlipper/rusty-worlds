@@ -3,13 +3,13 @@ using Rusty.Engine.Mechanics;
 
 namespace RustyWorlds.Containers;
 
-/// <summary>What a move does when not everything fits, or the source holds less than was asked for.</summary>
+/// <summary>What a move or an addition does when not everything fits, or a move's source holds less than was asked for.</summary>
 public enum WhenFull
 {
-    /// <summary>All of it moves or none does, and the edit it belongs to isn't published.</summary>
+    /// <summary>All of it goes or none does, and the edit it belongs to isn't published.</summary>
     RefuseAll,
 
-    /// <summary>As much as fits moves, and the rest stays where it is.</summary>
+    /// <summary>As much as fits goes. The rest stays where it is, or isn't added.</summary>
     MoveWhatFits,
 }
 
@@ -69,4 +69,28 @@ public sealed class ContainerMove
 
     /// <summary>The unique items that go, still the same entities.</summary>
     public IReadOnlyList<UniqueInventoryItem> UniqueItems { get; }
+}
+
+/// <summary>What putting new items into a container does once its edit is published.</summary>
+public sealed class ContainerAddition
+{
+    internal ContainerAddition(ulong wanted, ulong added, ContainerStop stop, IReadOnlyList<InventoryStack> stacks)
+    {
+        Wanted = wanted;
+        Added = added;
+        Stop = stop;
+        Stacks = stacks;
+    }
+
+    /// <summary>How many the game wanted to put in.</summary>
+    public ulong Wanted { get; }
+
+    /// <summary>How many go in. It is zero when the addition was refused.</summary>
+    public ulong Added { get; }
+
+    /// <summary>The first thing that kept the rest out, or None when all of them go in.</summary>
+    public ContainerStop Stop { get; }
+
+    /// <summary>Which stacks they go to, new or not, each with how many it gets, in the order they fill.</summary>
+    public IReadOnlyList<InventoryStack> Stacks { get; }
 }

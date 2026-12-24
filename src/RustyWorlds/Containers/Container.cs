@@ -35,7 +35,8 @@ public class Container(EntityId owner)
     /// <summary>
     /// The stacks an arriving stack is offered to, in order, until all of it has a place. A stack that is full, holds
     /// something else, may not be joined or isn't one of <see cref="Slots"/> is passed over, and an unused id becomes a new
-    /// stack. Unless a game says otherwise, stacks of the same kind fill up first.
+    /// stack. Unless a game says otherwise, stacks of the same kind fill up first. New items arrive as a stack of all of
+    /// them, with an id that nothing in here has.
     /// </summary>
     public virtual IEnumerable<InventoryStackId> FillOrder(InventoryView contents, InventoryStack arriving)
     {
@@ -53,11 +54,14 @@ public class Container(EntityId owner)
 
         // A stack keeps its id where it can. Numbered ids are used again once free, so they don't grow as items travel.
         if (!held.ContainsKey(arriving.Id)) yield return arriving.Id;
-        for (int number = 1; ; number++)
-        {
-            InventoryStackId unused = InventoryStackId.Parse($"stack.{number}");
+        foreach (InventoryStackId unused in NumberedStacks())
             if (!held.ContainsKey(unused) && unused != arriving.Id) yield return unused;
-        }
+    }
+
+    /// <summary>The ids a stack gets when it brings none of its own, or that one is taken.</summary>
+    internal static IEnumerable<InventoryStackId> NumberedStacks()
+    {
+        for (int number = 1; ; number++) yield return InventoryStackId.Parse($"stack.{number}");
     }
 
     /// <summary>This container's stacks in the order they give items up.</summary>
