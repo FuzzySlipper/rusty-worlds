@@ -128,7 +128,10 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
 
     internal long Happened => happenings.Count;
     internal void HappenedSince(long number, List<Happening> into) => happenings.Since(number, into);
+
+    /// <summary>What came last of anything somebody did, and what came last to the player, by their own doing or in words.</summary>
     internal string Outcome => happenings.Last is [.., Happening last] ? StreetWords.Say(last) : "";
+    internal string ForThePlayer => happenings.Last.LastOrDefault(one => one.What == "said" || one.By == NameOf(Player)) is Happening last ? StreetWords.Say(last) : "";
 
     internal ActorId Of(string who) => Ledger.Know(who == "player" ? PlayerOrigin : ActorOrigin.Seeded(StreetMap.Street, who));
     internal string NameOf(ActorId who) => Ledger.OriginOf(who).Name;

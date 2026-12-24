@@ -27,6 +27,9 @@ internal sealed class Stage : ITypedGame, IDisposable
     private Going? going;
     private bool listens;
 
+    // What the use key couldn't do last, and what they pointed at then.
+    private (Refusal Why, string? At)? refusedAt;
+
     // What there is to say of what was asked for last, beside what happened.
     private string? outcome, asked;
 
@@ -117,6 +120,9 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         if (Hands is null) return false;
         bool open = Hands.Update(Player, down, seconds, out Refusal? refused);
+        // Why it couldn't be done is about what they pointed at, and goes when they turn away from that.
+        if (refused is not null) refusedAt = (refused, Hands.Pointing.At?.Id);
+        else if (refusedAt is var (why, at) && Refused == why && at != Hands.Pointing.At?.Id) (Refused, refusedAt) = (null, null);
         // The words under the mark go by where they point, and what was refused before is no longer worth saying once a list opens.
         if (refused is not null || Hands.Key.Showing is not null && !open) (outcome, asked, Refused) = (null, null, refused);
         return open;

@@ -26,7 +26,7 @@ internal static class StreetWords
     internal static string Say(Happening one)
     {
         if (one.What == "said") return one.Why!;
-        (string by, string s) = one.By == Player ? ("You", "") : (one.By!, "s");
+        (string by, string s) = one.By switch { Player => ("You", ""), null or Sight.Someone => ("Someone", "s"), string name => ($"The {name}", "s") };
         string thing = one.Who is null or Sight.Someone ? "something" : one.Who == Player ? "you" : $"the {one.Who}";
         return one.What switch
         {

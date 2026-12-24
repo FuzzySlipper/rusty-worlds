@@ -344,7 +344,8 @@ public sealed class StreetTests
         Assert.Equal("You ring the bell.", street.Outcome);
         street.Roster.Walk(street.Of("keeper"), new(3, 0, 5), 0);
         Assert.Null(street.Uses.Begin(street.Of("keeper"), "bell", "ring"));
-        Assert.Equal("keeper rings the bell.", street.Outcome);
+        Assert.Equal("The keeper rings the bell.", street.Outcome);
+        Assert.StartsWith("You ring the bell.", stage.Scene.Notice);
         Assert.Equal(4, bell.Rang);
     });
 
@@ -416,6 +417,19 @@ public sealed class StreetTests
         window.Tap(KeyboardControl.KeyE);
         window.Update(1);
         Assert.False(IsOpen(street, "barrel"));
+    });
+
+    [Fact]
+    public void Why_a_thing_could_not_be_used_is_shown_until_they_turn_away_from_it() => InTheWindow((product, window) =>
+    {
+        Stand(product.Stage, "gate");
+        window.Update(20);
+        window.Tap(KeyboardControl.KeyE);
+        window.Update(20);
+        Assert.Equal("Only the lever inside the wall moves it.", product.Stage.Refused?.Why);
+        product.Stage.Player.LookBy(180, 0);
+        window.Update(2);
+        Assert.Null(product.Stage.Refused);
     });
 
     [Fact]

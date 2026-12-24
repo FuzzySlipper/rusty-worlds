@@ -8,7 +8,7 @@ const STYLE = `
   .crossroads .foot p { margin: 0; }
   .crossroads .notice { position: absolute; top: 72px; left: 28px; margin: 0; white-space: pre-line; }
   .crossroads .time { position: absolute; top: 24px; right: 28px; margin: 0; }
-  .crossroads .use { position: absolute; top: calc(50% + 28px); left: 50%; transform: translateX(-50%); margin: 0; white-space: pre-line; }
+  .crossroads .use { position: absolute; top: calc(50% + 28px); left: 50%; transform: translateX(-50%); margin: 0; white-space: pre; }
   .crossroads .aim { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #f2eee4; }
 `;
 
