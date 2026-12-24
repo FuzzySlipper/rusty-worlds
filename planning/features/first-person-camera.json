@@ -31,9 +31,9 @@
   "compare": "Each game has the settings the other lacks. Dagger's arms are framed for its fixed 65 degrees, so letting players widen it means checking the hands as well.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "body",
     "core": "One set of view settings for both games: how wide, how fast the mouse and the stick turn it, up and down flipped, and how much the camera moves. Turning and smoothing the view stay in the Engine.",
-    "reason": "The Engine already turns the view, smooths it, and has a ready-made walking bob that neither game uses. Eye height and settings are values the game passes in. The missing settings are small jobs inside each game."
+    "reason": "Each game has view settings the other lacks, and any first-person game needs them all. Made once, they are tested once. The Engine still turns and smooths the view.",
+    "startFrom": "both"
   }
 }

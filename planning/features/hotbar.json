@@ -26,15 +26,13 @@
   },
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "things",
-    "core": "The row itself: what may lie in it, choosing by key, wheel or stick, and saving it.",
-    "question": "Does Dagger get one beside its ring of commands, or is this for Wandering and later games?",
-    "reason": "A row of places for items and actions is a common control, and Wandering's works. Dagger chose a ring instead, so only a later game would gain at first.",
+    "core": "The row itself: what may lie in it, choosing by key, wheel or stick, and saving all of it. It holds the same named actions as a ring of commands, so a game can have either or both.",
+    "said": "for now wandering and future but makes it easy to switch dagger if we decide to later",
+    "reason": "Wandering's works, and later games will want one. Dagger keeps its ring of commands for now. The row stands on the same named actions as the ring, so that Dagger can switch to it later by showing it.",
     "startFrom": "wandering",
     "needs": [
       "remembering-key-presses"
-    ],
-    "said": "for now wandering and future but makes it easy to switch dagger if we decide to later"
+    ]
   }
 }

@@ -23,9 +23,9 @@
   "compare": "Dagger's lack of it may be wanted, since the old game kept its hands fairly steady and some players feel sick from bobbing. It would need a setting, and Dagger's camera motion setting is the obvious place.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "body",
     "core": "One sway for hands and view, using the one the Engine already has, with a setting to turn it down. Wandering drops its own.",
-    "reason": "The Engine already has this for both hands and camera, in step with the distance walked, and neither game uses it. Wandering wrote its own and Dagger has none. Another version in Worlds would be the third."
+    "reason": "Wandering knows when a sway should stop: on standing still, in a swing, while aiming. That moves, on top of the sway the Engine already has, so there is one and not three. Dagger can leave it off.",
+    "startFrom": "wandering"
   }
 }

@@ -30,9 +30,9 @@
   "compare": "Buoyancy and moving through water are the Engine's in both. Running out of air is sudden death in one and a slow drain in the other. The river's pull is the best single part, but Dagger has no flowing water to use it on.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "body",
     "core": "Rising and sinking, the pull of a current, and a breath that runs out and comes back. The game says how long it lasts, and whether running out kills at once or hurts slowly.",
-    "reason": "The Engine does the swimming, and each game's air rule is a few lines that say how harsh it wants to be. The current would be worth sharing on the day Dagger's rivers flow, and not before."
+    "reason": "Air that runs down is the same count in both games, and Wandering's pull of a river is worth having wherever water flows. How long air lasts, who does without it and how harsh it is to run out stay with each game.",
+    "startFrom": "both"
   }
 }

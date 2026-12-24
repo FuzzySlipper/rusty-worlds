@@ -36,9 +36,12 @@
   "compare": "Dagger's conversation is a system with rules. Wandering's is a short scene. If Wandering ever wants people to give directions, Dagger's rule that a person either knows or doesn't, and sticks to it, is worth copying.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "people",
     "core": "A talk as a list of things to ask or say, each with when it is offered and what comes of it. Someone either knows a thing or doesn't, and sticks to it.",
-    "reason": "Dagger's talk is the classic game's: its topics, its skills, its social classes. Wandering's is a few warm, hand-written lines. Neither would want the other's, and what they have in common is little more than picking a line that fits. The layout of a talking screen is a question for the shared screen parts."
+    "reason": "Dagger's talk is a full system and Wandering's a few warm lines, but both are a list of things to say, each with when it is offered and what comes of it. Wandering's lines fit in it as they are, and it can grow from there. Topics, tone, skills and the words stay with each game.",
+    "startFrom": "dagger",
+    "needs": [
+      "what-the-game-remembers-about-people"
+    ]
   }
 }

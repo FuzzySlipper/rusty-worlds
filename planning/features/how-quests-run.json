@@ -28,10 +28,13 @@
   },
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "people",
-    "core": "As you put it, common handling without Dagger's particulars: steps that wait for something, time limits, people and places set aside for the quest, and saving. Dagger's scripts and their 80 kinds of action sit on top.",
-    "reason": "Only Dagger has quests, and its scripts follow the classic game. A shared version would be made new, using what Dagger learned about time limits, places and saving. Wandering has no plan for quests yet.",
-    "startFrom": "neither"
+    "core": "The common handling: steps that wait for something, time limits, people and places set aside for the quest, and saving at any moment. Dagger's scripts and their 80 kinds of action sit on top.",
+    "reason": "Quests have many ways to go wrong: a deadline during a long sleep, a person who has moved, a save in the middle. Those belong in one place with a quick test. Dagger's scripts follow the classic game too closely to be the base, but every fix made for them counts. The scripts and their actions stay in Dagger.",
+    "startFrom": "neither",
+    "needs": [
+      "clock-calendar-and-passing-time",
+      "what-the-game-remembers-about-people"
+    ]
   }
 }

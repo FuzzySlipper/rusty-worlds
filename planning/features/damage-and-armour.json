@@ -31,9 +31,12 @@
   "compare": "Dagger decides a hit by contact and Wandering by a roll, so sharing the numbers would mean sharing that choice too. Daggerfall's materials and body parts mean nothing in Wandering.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "fighting",
     "core": "The order in which a blow is worked out: turned aside, weakened by armour, doubled if critical, and then the harm. Each game puts its own formula in each place.",
-    "reason": "These are the rules that make each game itself. They read each game's own attributes, skills, materials and items."
+    "reason": "The steps between a hit and a wound come in the same order in any game, and mistakes in that order are hard to see. Dagger's are the base. Wandering's roll to hit goes with the rest of its melee. Formulas, body parts and materials stay with each game.",
+    "startFrom": "dagger",
+    "needs": [
+      "how-blows-connect"
+    ]
   }
 }

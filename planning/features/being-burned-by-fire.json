@@ -31,9 +31,12 @@
   },
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "fighting",
     "core": "Harm that goes on and grows for as long as someone stands in it, for anyone and not just the player.",
-    "reason": "Working out who stands in a flame will come from the Engine's fire once games use it. How much it hurts and what protects against it is a rule of the game."
+    "reason": "Wandering plans for fire to hurt, and Dagger's rule already works for the player. Made once, it holds for everyone. How much it hurts and what protects stay with each game.",
+    "startFrom": "dagger",
+    "needs": [
+      "damage-and-armour"
+    ]
   }
 }

@@ -35,10 +35,13 @@
   "compare": "The two make their bodies from different kinds of figure, so little beyond the settings would be shared.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "fighting",
-    "core": "What becomes of a body: it falls, lies, can be searched, and is cleared away when there are too many.",
-    "reason": "The Engine already does the physics. What is left is fitting it to each game's own figures, and deciding what a corpse holds and how long it stays.",
-    "said": "since looting bodies can have all kinds of bugs it seems good to have it in Worlds"
+    "core": "What becomes of a body: it falls, lies, can be searched, and is cleared away when there are too many, without losing or doubling what it held. That also holds when you leave, come back or load.",
+    "said": "since looting bodies can have all kinds of bugs it seems good to have it in Worlds",
+    "reason": "Searching a body can go wrong in many ways: one that is cleared away, left behind in another place, searched twice, or saved half empty. Dagger has met most of them, and Wandering's bodies can't be searched yet. The falling itself is the Engine's, and the figures stay with each game.",
+    "startFrom": "dagger",
+    "needs": [
+      "moving-items-between-containers"
+    ]
   }
 }

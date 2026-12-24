@@ -24,11 +24,15 @@
   },
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "using",
-    "core": "Whose a thing is, who could see you take it, and who gets told. The skill, the odds and the law stay in Dagger.",
-    "question": "Is that what you meant? Wandering has nobody to steal from and no law today.",
-    "reason": "It is Daggerfall's skill, odds and law from start to finish. The one general part, a second way to use the same target, belongs to the use key.",
-    "said": "even if Wandering ends up with no stealing gameplay an underlying system of item ownership feels like a Worlds concern because it should tie into people sim elements."
+    "core": "Taking what is someone else's as a second way to use the same thing: who could see it, whether they notice, and who gets told. The skill, the odds and the law stay in Dagger.",
+    "said": "even if Wandering ends up with no stealing gameplay an underlying system of item ownership feels like a Worlds concern because it should tie into people sim elements.",
+    "reason": "What is general is knowing whose a thing is, which has a record of its own, and noticing, which decides who saw it. This adds taking a thing on the sly to both. The skill, the odds and the law stay in Dagger, and Wandering need not have any of it.",
+    "startFrom": "dagger",
+    "needs": [
+      "whose-things-are",
+      "noticing-a-target",
+      "use-key-and-prompts"
+    ]
   }
 }

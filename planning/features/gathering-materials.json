@@ -28,10 +28,13 @@
   },
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "trade",
     "core": "Something in the land that gives things, is then used up, and grows back by the clock.",
-    "reason": "Both games now want it: Dagger's design has supplies gathered on a slower journey, and Wandering plans foraging and hunting yields. Neither has built it, so it could be made once.",
-    "startFrom": "neither"
+    "reason": "Both games want it: Dagger's design has supplies gathered on a slower journey, and Wandering plans foraging and hunting yields. Neither has built it, so it can be made once. What grows where stays with each game.",
+    "startFrom": "neither",
+    "needs": [
+      "clock-calendar-and-passing-time",
+      "loot-and-drops"
+    ]
   }
 }

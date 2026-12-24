@@ -33,10 +33,9 @@
   "compare": "A measure of how loud the player is would improve Dagger's stealth, but it would change what its stealth skill is for.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "creatures",
     "core": "How loud something is and how far that carries, for any creature that listens.",
-    "reason": "How loud the player is, and how far that carries, is one measure that any stealth needs, and Dagger's sneaking would gain from it. Which creatures listen stays with each game.",
+    "reason": "How loud something is and how far that carries is one of the influences on being noticed, and Wandering has the start of it. Which creatures listen stays with each game.",
     "startFrom": "wandering",
     "needs": [
       "noticing-a-target"

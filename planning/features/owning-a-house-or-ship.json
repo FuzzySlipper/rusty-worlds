@@ -32,9 +32,13 @@
   },
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "trade",
     "core": "A place that is yours: you may go in, others may not, and what you leave there stays. Wandering's outposts could use the same.",
-    "reason": "Which houses are for sale, what they cost and what owning one allows are Daggerfall's rules and places. The storage inside is a container like any other, and that part is shared already."
+    "reason": "A place that is yours is one more thing somebody owns, and Wandering's outposts with their own stores need the same. What is for sale, what it costs and who may give it stay in Dagger.",
+    "startFrom": "dagger",
+    "needs": [
+      "whose-things-are",
+      "moving-items-between-containers"
+    ]
   }
 }

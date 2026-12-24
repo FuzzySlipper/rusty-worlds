@@ -22,9 +22,12 @@
   },
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "things",
     "core": "Wearing down, breaking and being mended, as something an item can have or not. Wandering leaves it off until you want it.",
-    "reason": "How fast things wear and who mends them for how much is Daggerfall's own balance. Wandering hasn't asked for wear, and adding a chore like that to a survival game is a design choice for Patch."
+    "reason": "A later game of this kind will want it, and it is easier to test in Crossroads than among Dagger's prices. An item has it or doesn't, so Wandering can leave it off. How fast things wear and who mends them stays with each game.",
+    "startFrom": "dagger",
+    "needs": [
+      "items-with-their-own-details"
+    ]
   }
 }

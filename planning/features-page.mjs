@@ -278,19 +278,19 @@ export async function mount(container, ctx) {
       }));
   }
 
-  const ticked = () => data.features.filter((feature) => feature.worlds.plan === 'planned' && feature.worlds.marked);
+  const ticked = () => data.features.filter((feature) => feature.worlds.plan === 'planned' && (feature.worlds.marked || feature.worlds.piece));
 
   /** What Patch ticked, sorted into pieces, with a guess at what each would be in Worlds and room for his own words. */
   function sorted() {
     view.home = '/pieces';
     const all = ticked(), asked = all.filter((feature) => feature.worlds.question), list = view.asked ? asked : all;
-    const pieces = [...data.pieces, { title: 'Not sorted yet', text: 'You ticked these after the others were sorted.' }];
+    const pieces = [...data.pieces, { title: 'Not sorted yet', text: 'You ticked these last, and they have no plan yet.' }];
     const pick = (title, on) => h('button', { type: 'button', class: 'wf-pick', 'aria-pressed': String(view.asked === on), onclick: () => { view.asked = on; view.scroll = 0; sorted(); } }, title);
     show(
       h('button', { type: 'button', class: 'wf-back', onclick: () => { view.scroll = 0; ctx.navigate('/'); draw('/'); } }, '← All features'),
       h('h1', {}, 'What you ticked, in pieces'),
-      h('p', { class: 'wf-dim' }, `Under each name is a guess at what Worlds would have. Where the guess is right, leave the box empty. ${asked.length} of the ${all.length} have a question for you. What you type is saved by itself.`),
-      h('div', { class: 'wf-tools' }, pick(`All ${all.length}`, false), pick(`Only the ${asked.length} questions`, true)),
+      h('p', { class: 'wf-dim' }, `Under each name is what Worlds would have. Write in the box when something is wrong or missing. What you type is saved by itself.${asked.length ? ` ${asked.length} of the ${all.length} have a question for you.` : ''}`),
+      (asked.length > 0 || view.asked) && h('div', { class: 'wf-tools' }, pick(`All ${all.length}`, false), pick(asked.length === 1 ? 'Only the question' : `Only the ${asked.length} questions`, true)),
       pieces.map((piece) => {
         const inside = list.filter((feature) => feature.worlds.piece === piece.id);
         return inside.length > 0 && h('section', { class: 'wf-piece' }, h('h2', {}, piece.title), h('p', {}, piece.text), inside.map((feature) => h('div', { class: 'wf-item' },
@@ -325,7 +325,7 @@ export async function mount(container, ctx) {
     show(
       h('h1', {}, 'Features'),
       h('p', { class: 'wf-dim' }, 'Everything Dagger and Wandering do, listed once, and what is meant to move to Rusty Worlds. Choose a feature to read about it, or tick its box to mark it to move.'),
-      mine > 0 && h('p', {}, h('button', { type: 'button', class: 'wf-back', style: 'margin:0', onclick: () => { view.scroll = 0; ctx.navigate('/pieces'); draw('/pieces'); } }, `The ${mine} you ticked, sorted into pieces, with room for your words →`)),
+      mine > 0 && h('p', {}, h('button', { type: 'button', class: 'wf-back', style: 'margin:0', onclick: () => { view.scroll = 0; ctx.navigate('/pieces'); draw('/pieces'); } }, `The ${mine} you ticked, sorted into pieces, with what Worlds would have of each →`)),
       data.unreadable.length > 0 && h('div', { class: 'wf-problem' }, `These files can't be read, so their features are missing: ${data.unreadable.map((file) => file.file).join(', ')}.`),
       h('div', { class: 'wf-tools' }, search, area),
       h('div', { class: 'wf-tools' }, picks),

@@ -32,9 +32,13 @@
   "compare": "Dagger wants the player to look, choose and carry. Wandering hands over the reward so the trek goes on.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "using",
     "core": "Taking a thing, or opening a chest or a body, with the same key. Whether it comes to you by itself is the game's choice.",
-    "reason": "What can be taken, whose it is, and whether it comes to the player by itself are choices each game has made differently. The useful shared parts are already listed: the use key and the container moves."
+    "reason": "Wandering plans stores and caches that can be opened, and Dagger does all of it today. Whether a find comes to you by itself is a choice each game makes.",
+    "startFrom": "dagger",
+    "needs": [
+      "use-key-and-prompts",
+      "moving-items-between-containers"
+    ]
   }
 }

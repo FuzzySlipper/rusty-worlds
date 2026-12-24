@@ -33,15 +33,13 @@
   "compare": "Dagger's way makes aim and footwork decide a hit. Wandering's cone is forgiving, and its roll can miss a creature the blade plainly crossed. Changing either changes how every fight feels.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "fighting",
-    "core": "One test of whether a swing or a shot meets a body, with reach, width, height and walls.",
-    "question": "In Dagger the blade has to cross a body. Wandering picks a target in a cone and then rolls, so a blow can miss a creature it plainly crossed. May Wandering's roll go?",
-    "reason": "This is the biggest clash between the two. Dagger's blade has to cross a body; Wandering's cone picks a target and then rolls. Sharing it means choosing one. docs/design.md leaves strike contact in the games, so that line would change.",
+    "core": "One test of whether a swing or a shot meets a body, with reach, width, height and walls. Nothing is rolled: what the blade crosses is hit.",
+    "said": "everything in Wandering about melee is just old test code it should all go in favor of dagger",
+    "reason": "Dagger's way is the base: a blade has to cross a body. Wandering's cone and its roll to hit were test code, and they go. Reach, weapons and speeds stay with each game.",
     "startFrom": "dagger",
     "needs": [
       "attack-moves"
-    ],
-    "said": "everything in Wandering about melee is just old test code it should all go in favor of dagger"
+    ]
   }
 }

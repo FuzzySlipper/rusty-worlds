@@ -30,10 +30,9 @@
   "compare": "Both games already give the player time to react, and the amounts are tuned to their own creatures.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "fighting",
     "core": "Every attack as a warning, a strike and a recovery, with a moment for each sound, bit of blood and movement.",
-    "reason": "Every attack in both games has a warning, a strike and a recovery. That timing could be one thing, with each game's own lengths, animations and sounds.",
+    "reason": "Every attack in both games has a warning, a strike and a recovery, and sounds, blood and movement hang on those moments. Lengths, animations and sounds stay with each game.",
     "startFrom": "dagger",
     "needs": [
       "attack-moves"

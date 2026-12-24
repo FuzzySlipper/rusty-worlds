@@ -30,13 +30,13 @@
   },
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "people",
     "core": "Work is offered, taken, followed in a journal, and ends well or badly. Who offers what stays in the game.",
     "reason": "Someone offers work, the player takes it, and a journal follows it to the end. That frame is general, and who offers what stays with each game.",
     "startFrom": "dagger",
     "needs": [
-      "how-quests-run"
+      "how-quests-run",
+      "books-and-notes"
     ]
   }
 }

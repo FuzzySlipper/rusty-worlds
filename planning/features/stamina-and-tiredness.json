@@ -31,12 +31,13 @@
   "compare": "The same two words mean different things. Dagger's stamina limits fighting and its fatigue can kill. Wandering's stamina limits climbing and its tiredness only slows the journey.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "body",
-    "core": "A bar that empties with effort, waits a moment and refills, over a slower tiredness that only rest cures. The game says what spends each.",
-    "question": "Should fighting cost stamina in Wandering, as it does in Dagger?",
-    "reason": "Both have a bar that empties, waits a moment and refills, with a slower tiredness beside it. What spends each can be settings. The open question is whether fighting should cost stamina in Wandering.",
+    "core": "Two systems, kept apart. Stamina empties with effort, waits a moment and refills. Exhaustion builds up slowly, and only rest cures it. Each game sets what every action costs of either, down to nothing.",
+    "said": "it should be configurable in the product how much it costs (which can include zero) but I want the stamina and exhaustion systems and distinctions in World",
+    "reason": "Short effort and slow tiredness are two systems, and any game of this kind wants them kept apart. Dagger has both working. What an action costs is a number each game sets, and it may be nothing, so Wandering can leave fighting free or try a price.",
     "startFrom": "dagger",
-    "said": "it should be configurable in the product how much it costs (which can include zero) but I want the stamina and exhaustion systems and distinctions in World"
+    "needs": [
+      "clock-calendar-and-passing-time"
+    ]
   }
 }

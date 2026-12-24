@@ -33,10 +33,9 @@
   },
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "using",
     "core": "Open, shut, locked, barred or broken, kept in the save, and the same for the player and for everyone who walks. How a lock is beaten stays in the game.",
-    "reason": "Open, shut, locked and forced are the same few states in any game, and walkers already treat a shut door the same way. Dagger's odds and magic locks stay in Dagger. Wandering has no door that opens yet, so it has nothing to give up.",
+    "reason": "Open, shut, locked and forced are the same few states in any game, and walkers already treat a shut door the same way. Wandering plans doors that open. Dagger's odds and magic locks stay in Dagger.",
     "startFrom": "dagger",
     "needs": [
       "use-key-and-prompts"

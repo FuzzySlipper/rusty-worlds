@@ -33,9 +33,13 @@
   "compare": "Dagger's hits leave something in the body, to be cured. Wandering's change what the player can do for the next few seconds.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "fighting",
     "core": "A blow that leaves something behind, such as an effect that lasts, a grab or a sickness. Which creature does what stays in the game.",
-    "reason": "Which creature carries what, and how often, is each game's own bestiary. What the hit leaves behind, such as paralysis, is a timed effect, and that part is planned to move."
+    "reason": "Dagger's hits leave something in the body, and Wandering's change what you can do for a few seconds. Both are something that lasts for a while, which Worlds will have anyway. Which creature does what stays in the game.",
+    "startFrom": "both",
+    "needs": [
+      "how-blows-connect",
+      "timed-effects"
+    ]
   }
 }

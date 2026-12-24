@@ -23,9 +23,12 @@
   },
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "creatures",
     "core": "The same animals as in a herd, but tame: they have a home, stay near it and let people come close.",
-    "reason": "Where the animals stand comes from the original game's data, and so far they are scenery. If they are ever to walk about, Wandering's living animals are the better start, and that belongs with herds and grazing animals."
+    "reason": "In Dagger they are scenery that never moves, and Wandering has only wild ones. A tame animal is one of a herd with a home and less fear, so it needs little of its own. Where they stand and what they look like stays with each game.",
+    "startFrom": "wandering",
+    "needs": [
+      "wildlife-herds"
+    ]
   }
 }

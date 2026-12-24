@@ -1,0 +1,35 @@
+{
+  "id": "whose-things-are",
+  "title": "Whose things are",
+  "area": "items",
+  "summary": "Every thing, chest and house can belong to someone, and people act on that.",
+  "about": "A thing can belong to a person, a household, a shop or the player. That decides who may use, sell or move it, and what people think when somebody else does.\n\nPeople need it for their own lives as much as the player does for taking things. Stealing is only one use of it.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "The goods in a building are the player's if the player owns the building, and someone else's if not. What is taken from someone else's building is marked as stolen, and only a pawnbroker buys it.",
+      "gaps": "No thing belongs to a certain person or household.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyLoot.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyHoldings.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallItemInstances.cs"
+      ],
+      "checked": "0eb46dd59"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Nothing belongs to anyone. The pack, the sled and what a town gives are simply the player's.",
+      "checked": "c425a015"
+    }
+  },
+  "worlds": {
+    "plan": "planned",
+    "piece": "using",
+    "core": "Whose a thing, a container or a place is: a person's, a household's, a shop's or yours. Anyone can ask, the player and the people of a town alike, and it changes hands with a gift, a sale or a theft.",
+    "reason": "Patch wants it even if Wandering never has stealing, because people with lives of their own need things of their own. Dagger only tells yours from not yours, so Worlds makes it new. What follows from taking someone's things stays with each game.",
+    "startFrom": "neither",
+    "needs": [
+      "what-the-game-remembers-about-people"
+    ]
+  }
+}

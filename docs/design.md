@@ -31,7 +31,14 @@ Engine lacks is asked for there, not worked around here.
 ## What belongs here
 
 A system can live in Worlds when a planned project will use it. That is a
-judgement, not a rule to be satisfied.
+judgement, not a rule to be satisfied. Any one of these is reason enough:
+
+- one game has it, and the other is going to;
+- a later game of this kind will need it;
+- it is easier to test outside either game.
+
+Worlds takes the common core of it, not everything one game does with it. Both
+games branch out from that core, and its faults are mended here once.
 
 Where shared behaviour would contradict what a game intends, the game must be
 able to change or replace it. So:
@@ -181,8 +188,8 @@ keeps its body out of other bodies, chases a target and takes its turn in melee.
   as near as possible), whether bodies keep apart and which ones count, how many
   may attack at once, and how waiting ones stand.
 
-Strike contact, stealth hearing, wandering about town and daily schedules stay in
-the games.
+Walking doesn't decide whether a blow lands, who is noticed, or what a
+townsperson does with the day. Those are systems of their own.
 
 ### Containers
 
@@ -205,7 +212,8 @@ wagon, a sled, an outpost's store.
 - **Contents are read and restored as plain values.** Each game saves them its
   own way.
 
-Loot tables, item generation and who may take what stay in the games.
+What is in a loot table and which items exist stay in the games. Rolling the
+tables, and whose a thing is, are systems of their own.
 
 ### Shared controls
 

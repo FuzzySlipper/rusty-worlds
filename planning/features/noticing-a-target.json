@@ -34,12 +34,10 @@
   "compare": "Dagger's stealth rests on a skill and a roll. Wandering's depends on distance and on which creature it is, which a player can learn by watching.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "creatures",
-    "core": "How easily someone is seen or heard, from distance, light, cover and how they move, and then losing them and searching. A sneaking skill makes you harder to notice.",
-    "question": "Dagger rolls dice against your skill when you are out of sight. Wandering goes by distance, which a player can learn. May the dice go, with the skill counting in the distance?",
-    "reason": "Seeing, hearing and losing a target is the same job in both games. Their rules clash: Dagger rolls a skill when the player is out of sight, and Wandering goes by distance and by kind of creature. Sharing it means choosing one as the base.",
-    "startFrom": "both",
-    "said": "stealth / vision / perception is a big system that seems like it should be in Worlds either way. Both games have their simplistic elements here and we eventually want this a lot more complicated so the main thing is just having a way in place for each product to add its own ways to influence one underlying system. Closer distance increasing chance to detect is good and it shouldn't be a blunt < dist == instant detect either way so a little randomness in Wandering is good and then Dagger's skill influencing that roll further would be one way."
+    "core": "One system for being seen, heard or otherwise noticed. Everything that counts, such as distance, light, cover, noise and movement, raises or lowers the chance, and the closer you are the higher it is. No single distance gives you away at once. Each game adds influences of its own, such as Dagger's sneaking skill. Then comes losing you and searching.",
+    "said": "stealth / vision / perception is a big system that seems like it should be in Worlds either way. Both games have their simplistic elements here and we eventually want this a lot more complicated so the main thing is just having a way in place for each product to add its own ways to influence one underlying system. Closer distance increasing chance to detect is good and it shouldn't be a blunt < dist == instant detect either way so a little randomness in Wandering is good and then Dagger's skill influencing that roll further would be one way.",
+    "reason": "Both games have a simple answer today, and Patch wants this to become much richer, so neither is the base. Worlds makes one system that can grow, and each game adds what counts in it. Dagger's skill bends the roll there, and Wandering gets a little chance where it now has a fixed distance.",
+    "startFrom": "neither"
   }
 }

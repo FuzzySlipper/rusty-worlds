@@ -30,10 +30,9 @@
   },
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "people",
     "core": "Someone who comes along: follows, waits, fights on your side, and leaves when their reasons run out. Wages stay in Dagger.",
-    "reason": "Following, waiting, keeping out of the way and catching up are general, and most of that comes with walking. Hiring and wages stay in Dagger. Wandering has no plan for companions yet.",
+    "reason": "Following, waiting, keeping out of the way and catching up are general, and most of that comes with walking. Hiring and wages stay in Dagger.",
     "startFrom": "dagger",
     "needs": [
       "finding-a-way",

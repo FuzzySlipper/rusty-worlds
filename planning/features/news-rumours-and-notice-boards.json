@@ -36,9 +36,12 @@
   "compare": "If Wandering later wants word of Foul weather or a flood to reach the towns inland, the spreading rule is small and could be looked at again.",
   "worlds": {
     "plan": "planned",
-    "marked": "2026-12-24",
     "piece": "people",
     "core": "Something that happened travels from place to place at a set speed, so people and boards there know it or don't yet.",
-    "reason": "Dagger's news is about crowns, crimes and bounties, and it depends on the classic map's distances. Wandering has no events of that sort to report. The idea that news travels at a set speed is sound, but without a second game that has news to spread there is nothing to share."
+    "reason": "News that travels at a set speed is a small rule that any living world wants, and Wandering could bring word of a storm or a flood. What counts as news and how it is told stay with each game.",
+    "startFrom": "dagger",
+    "needs": [
+      "clock-calendar-and-passing-time"
+    ]
   }
 }
