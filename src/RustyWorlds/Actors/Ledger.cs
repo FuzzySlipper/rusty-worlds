@@ -240,11 +240,14 @@ public sealed class Ledger<TKept, TNotes>(IActorMaker<TKept, TNotes> maker) : Le
         { Herds = Herds };
     }
 
-    /// <summary>Takes up a saved ledger in place of this one. Nobody may be here.</summary>
+    /// <summary>
+    /// Takes up a saved ledger, before this one has a roster. Who is awaited, what is bound to whom and the clock are the
+    /// roster's and belong to the game that was going on, so a game that loads makes a new one.
+    /// </summary>
     public void Restore(LedgerState<TKept, TNotes> state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (Roster is { Empty: false }) throw new InvalidOperationException("Everyone has to leave before another ledger is taken up.");
+        if (Roster is not null) throw new InvalidOperationException("This ledger has a roster already. Take up a save in a new ledger, and make its roster after that.");
         Clear();
         made = state.Made;
         foreach (HerdEntry herd in state.Herds) Put(herd);

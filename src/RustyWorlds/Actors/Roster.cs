@@ -48,8 +48,6 @@ public sealed class Roster
     /// <summary>Everyone here, awake, asleep or dead.</summary>
     public IReadOnlyCollection<ActorId> Here => here.Keys;
 
-    internal bool Empty => here.Count == 0 && visited.Count == 0;
-
     public Presence PresenceOf(ActorId who) => here.TryGetValue(who, out Stay? stay) ? stay.Presence : Presence.Away;
 
     /// <summary>The parts of someone here, as they are now. Don't keep them past the step: look them up again.</summary>
@@ -191,7 +189,7 @@ public sealed class Roster
     public void LeaveAll(string place)
     {
         foreach (Coming coming in comings)
-            if (coming.At.Place == place) Cancel(coming.Line.Id);
+            if (!coming.Over && coming.At.Place == place) Cancel(coming.Line.Id);
         foreach (Stay stay in here.Values)
             if (stay.Place == place)
             {
@@ -311,7 +309,7 @@ public sealed class Roster
             if (!stay.Gone) Settle(stay);
         seenTo.Clear();
         for (int i = 0, count = comings.Count; i < count; i++)
-            if (!comings[i].Over && Come(comings[i])) Cancel(comings[i].Line.Id);
+            if (comings[i] is { Over: false } coming && Come(coming) && !coming.Over) Cancel(coming.Line.Id);
         comings.RemoveAll(static coming => coming.Over);
         foreach (ActorId who in awake) Mark(here[who]);
     }
@@ -453,7 +451,7 @@ public sealed class Roster
     {
         if (stay.Crossing) return;
         stay.Crossing = true;
-        if (stay.Presence == Presence.Awake) PutToRest(stay);
+        if (stay.Presence == Presence.Awake) FallAsleep(stay);
         else stay.Rests ??= true;
         foreach (Stay other in here.Values)
             if (other.Line.Where?.With == stay.Line.Id) Cross(other);
@@ -523,14 +521,14 @@ public sealed class Roster
             }
             CatchUp(stay);
             if (stay.Line.Fate is Fate.Dead or Fate.Removed) return;
+            // Their day has taken them where nobody can stand yet: they go on asleep, and wake there.
+            if (stay.Said && stay.Line.Where?.Spot is Spot to && rules.GroundAt(to) != Ground.Ready) return;
             stay.Presence = Presence.Awake;
             awake.Add(stay.Line.Id);
         }
         else if (stay.Rests == true && stay.Presence == Presence.Awake)
         {
-            Ties.Tell(stay.Line.Id, stay.Actor, Loosening.Asleep);
-            rules.Going(stay.Line.Id, stay.Actor, Parting.Asleep);
-            PutToRest(stay);
+            FallAsleep(stay);
         }
         stay.Rests = null;
     }
@@ -538,22 +536,39 @@ public sealed class Roster
     /// <summary>Has someone come, or finds that they can't. False while they wait for the ground.</summary>
     private bool Come(Coming coming)
     {
+        Line line = coming.Line;
+        // Whoever keeps company comes wherever that one is by now, and not without them.
+        if (line.Where is { Kind: WhereKind.Company, With: ActorId leader })
+        {
+            if (Expected(leader) is not Spot with) return true;
+            coming.At = with;
+        }
         switch (rules.GroundAt(coming.At))
         {
             case Ground.Loading: return false;
             case Ground.Elsewhere: return true;
         }
-        Line line = coming.Line;
         Stay stay = Open(line);
         stay.Visits++;
         double elapsed = WorkOut(stay);
-        if (line.Over)
+        // The game may have sent them on, or taken them out of the world, as it caught them up.
+        if (coming.Over)
         {
             End(stay);
             return true;
         }
-        Spot at = !coming.Usual && WhereBy(stay, coming.At, elapsed) is Spot by && rules.GroundAt(by) == Ground.Ready ? by : coming.At;
-        Spot? stand = line.Fate == Fate.Dead ? at : rules.Room(line.Id, at, SizeOf(stay));
+        if (!coming.Usual && WhereBy(stay, coming.At, elapsed) is Spot by)
+        {
+            coming.At = by;
+            if (rules.GroundAt(by) is Ground there and not Ground.Ready)
+            {
+                // Their day has taken them where nobody can stand yet, so that is where they come, or are when nobody looks.
+                line.Where = Whereabouts.At(by);
+                End(stay);
+                return there == Ground.Elsewhere;
+            }
+        }
+        Spot? stand = line.Fate == Fate.Dead ? coming.At : rules.Room(line.Id, coming.At, SizeOf(stay));
         if (stand is null)
         {
             End(stay);
@@ -576,7 +591,7 @@ public sealed class Roster
     {
         Spot spot = SpotOf(stay);
         if (WhereBy(stay, spot, WorkOut(stay)) is not Spot by) return;
-        if (by.Place != stay.Place || rules.GroundAt(by) == Ground.Elsewhere) Send(stay.Line.Id, Whereabouts.At(by));
+        if (by.Place != stay.Place || rules.GroundAt(by) != Ground.Ready) Send(stay.Line.Id, Whereabouts.At(by));
         else if (rules.Room(stay.Line.Id, by, SizeOf(stay)) is Spot stand) Stand(stay, stand);
         else rules.NoRoom(stay.Line.Id);
     }
@@ -600,8 +615,9 @@ public sealed class Roster
         return Now - since;
     }
 
+    /// <summary>Where someone's own day has taken them. Those who keep company with someone are where that one is.</summary>
     private Spot? WhereBy(Stay stay, in Spot last, double elapsed) =>
-        elapsed > 0 && stay.Line.Fate == Fate.Alive && stay.Actor.TryGet(out IMind? mind) ? mind.WhereBy(last, elapsed, Now) : null;
+        elapsed > 0 && stay.Line.Fate == Fate.Alive && stay.Line.Where?.Kind != WhereKind.Company && stay.Actor.TryGet(out IMind? mind) ? mind.WhereBy(last, elapsed, Now) : null;
 
     private Stay Open(Line line)
     {
@@ -634,6 +650,13 @@ public sealed class Roster
         Uncross(stay);
         Unmake(stay);
         if (line is { Over: true, Origin.OneOfMany: true }) ledger.Forget(line.Id, last);
+    }
+
+    private void FallAsleep(Stay stay)
+    {
+        Ties.Tell(stay.Line.Id, stay.Actor, Loosening.Asleep);
+        rules.Going(stay.Line.Id, stay.Actor, Parting.Asleep);
+        PutToRest(stay);
     }
 
     private void PutToRest(Stay stay)
@@ -742,7 +765,7 @@ public sealed class Roster
     private sealed class Coming(Line line, Spot at, bool usual)
     {
         internal Line Line { get; } = line;
-        internal Spot At { get; } = at;
+        internal Spot At { get; set; } = at;
 
         /// <summary>Whether the game has said that this is where they would be now.</summary>
         internal bool Usual { get; } = usual;

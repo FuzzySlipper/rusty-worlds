@@ -141,6 +141,112 @@ public sealed class ComingAndGoingTests
         Assert.Equal(7, game.LifeOf(guard));
     }
 
+    [Fact]
+    public void What_is_bound_to_those_who_wait_at_a_door_is_told_once_that_they_sleep()
+    {
+        Hamlet game = new() { Grounds = { [Hamlet.Mill] = Ground.Loading } };
+        ActorId guard = game.PutGuard(), captain = game.Ledger.Know(Captain);
+        game.Roster.Belong(Hamlet.Gate, [new(Captain, Hamlet.Post)]);
+        game.Roster.Step(0);
+        game.Roster.Send(captain, Whereabouts.InCompanyOf(guard));
+        Tie hold = new(true), spell = new(false), held = new(true);
+        game.Roster.Ties.Bind(guard, hold);
+        game.Roster.Ties.Bind(guard, spell);
+        game.Roster.Ties.Bind(captain, held);
+        game.Roster.Send(guard, Whereabouts.At(Mill));
+        for (int now = 0; now <= 60; now += 30) game.Roster.Step(now);
+        Assert.Equal([[(Loosening.Asleep, 10)], [(Loosening.Asleep, 10)], [(Loosening.Asleep, 20)]], new[] { hold.Heard, spell.Heard, held.Heard });
+        Assert.Equal([$"{guard} going: Asleep, life 10", $"{captain} going: Asleep, life 20"], game.Told.Where(line => line.Contains("going")));
+
+        game.Grounds[Hamlet.Mill] = Ground.Ready;
+        game.Roster.Step(90);
+        Assert.Equal([Loosening.Asleep, Loosening.Moved], spell.Heard.Select(heard => heard.Item1));
+        Assert.Single(hold.Heard);
+    }
+
+    /// <summary>The day of someone asleep at their post, or away from it, has taken them home, and the ground there isn't ready.</summary>
+    [Theory]
+    [InlineData(true, Ground.Loading)]
+    [InlineData(true, Ground.Elsewhere)]
+    [InlineData(false, Ground.Loading)]
+    [InlineData(false, Ground.Elsewhere)]
+    public void Someone_whose_day_takes_them_where_the_ground_is_not_ready_is_set_down_there_when_it_is(bool asleep, Ground there)
+    {
+        Spot home = new(Hamlet.Gate, new Vector3(40, 0, 0));
+        Hamlet game = new() { MindOf = _ => new Homebody(home), Half = spot => spot.Feet.X > 30 ? there : Ground.Ready };
+        ActorId guard = game.Roster.Make(ActorOrigin.Made("guard"), Hamlet.Post), captain = game.Ledger.Know(Captain);
+        game.Roster.Belong(Hamlet.Gate, [new(Captain, Hamlet.Post)]);
+        game.Roster.Step(0);
+        game.Roster.Send(captain, Whereabouts.InCompanyOf(guard));
+        if (asleep) game.Roster.Sleep(guard);
+        else game.Roster.LeaveAll(Hamlet.Gate);
+        game.Roster.Step(0);
+        if (asleep) game.Roster.Wake(guard);
+        else game.Roster.Belong(Hamlet.Gate, []);
+
+        for (int now = 3600; now <= 3660; now += 30)
+        {
+            game.Roster.Step(now);
+            Assert.NotEqual(Presence.Awake, game.Roster.PresenceOf(guard));
+            Assert.DoesNotContain(game.Roster.Here, who => game.Roster.Where(who) == home);
+        }
+        Assert.Equal(home, new Hamlet(game.Ledger.Read(), 3660).Roster.Where(guard));
+
+        there = Ground.Ready;
+        // What is nowhere near is only looked at again when the game says that the place is there.
+        game.Roster.Belong(Hamlet.Gate, []);
+        game.Roster.Step(3720);
+        Assert.Equal((home, Presence.Awake), (game.Roster.Where(guard), game.Roster.PresenceOf(guard)));
+        // Each stretch counted once.
+        Assert.Equal(3720, game.Told.Where(line => line.StartsWith($"{guard} caught up")).Sum(line => double.Parse(line.Split(' ')[^2])));
+        // Whoever keeps them company takes part again a step later.
+        game.Roster.Step(3720);
+        Assert.Equal(Presence.Awake, game.Roster.PresenceOf(captain));
+    }
+
+    [Fact]
+    public void Leaving_a_place_does_not_stop_someone_who_was_sent_elsewhere_before_they_came()
+    {
+        Hamlet game = new();
+        game.Roster.Belong(Hamlet.Gate, [new(Captain, Hamlet.Post)]);
+        ActorId captain = game.Ledger.Know(Captain);
+        game.Roster.Send(captain, Whereabouts.At(Mill));
+        game.Roster.LeaveAll(Hamlet.Gate);
+        game.Roster.Step(0);
+        Assert.Equal((Mill, Presence.Awake), (game.Roster.Where(captain), game.Roster.PresenceOf(captain)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Someone_the_game_sends_on_while_they_are_caught_up_goes_there_and_does_not_come(bool elsewhere)
+    {
+        Hamlet game = new();
+        ActorId guard = game.Roster.Make(ActorOrigin.Made("guard"), Hamlet.Post);
+        game.Roster.Step(0);
+        game.Roster.LeaveAll(Hamlet.Gate);
+        game.Roster.Step(0);
+        game.OnCatchUp = (who, _) => game.Roster.Send(who, elsewhere ? Whereabouts.At(Mill) : Whereabouts.Nowhere("at sea"));
+        game.Roster.Belong(Hamlet.Gate, []);
+        game.Roster.Step(60);
+        Assert.Equal(Presence.Away, game.Roster.PresenceOf(guard));
+        game.Roster.Step(60);
+        Assert.Equal((elsewhere ? Mill : null, elsewhere ? Presence.Awake : Presence.Away), (game.Roster.Where(guard), game.Roster.PresenceOf(guard)));
+        Assert.Single(game.Told, line => line.Contains("caught up"));
+    }
+
+    /// <summary>Who is awaited, what is bound to whom and the clock are the roster's, and belong to the game that was going on.</summary>
+    [Fact]
+    public void A_ledger_that_has_a_roster_takes_up_no_other_save()
+    {
+        Hamlet game = new() { Grounds = { [Hamlet.Gate] = Ground.Loading } };
+        LedgerState<Kept, string> before = game.Ledger.Read();
+        game.Roster.Make(ActorOrigin.Made("guard"), Hamlet.Post);
+        game.Roster.Step(1);
+        Assert.Empty(game.Roster.Here);
+        Assert.Throws<InvalidOperationException>(() => game.Ledger.Restore(before));
+    }
+
     [Theory]
     [InlineData(Hamlet.Gate)]
     [InlineData(Hamlet.Mill)]
@@ -277,6 +383,13 @@ public sealed class ComingAndGoingTests
             Assert.Equal(seal.Heard, spell.Heard);
             Assert.Equal(why == Loosening.Removed ? [] : [spell], game.Roster.Ties.Of(guard));
         }
+    }
+
+    /// <summary>Whatever the time, their day has taken them home.</summary>
+    private sealed class Homebody(Spot home) : IMind
+    {
+        public Wish Choose(Knowing knowing) => new();
+        public Spot? WhereBy(in Spot last, double elapsed, double now) => home;
     }
 
     private sealed class Tie(bool ends) : ITie
