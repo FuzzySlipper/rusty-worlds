@@ -120,12 +120,9 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
             return new(waypoint, Facing.Yaw(waypoint - from, walker.Yaw), Held: false);
         }
         // One feel for walls as far as a step goes. In the open, with none there, that is all that walls cost.
-        float feel = MathF.Max(most, tuning.Gap), felt = ground.InWall(walker.Body with { Radius = walker.Body.Radius + feel }, from);
+        float feel = MathF.Max(most, tuning.Gap), felt = ground.InWall(walker.Body, from, feel);
         bool nearWall = felt > 0f, byWall = felt > feel - tuning.Gap;
-        // A step may end no further into a wall than the walker stands, but in a gap too narrow for its body, which its route
-        // leads through all the same when its grid is for a narrower one, it squeezes as far in as one alone does.
         float inWall = byWall ? ground.InWall(walker.Body, from) : 0f;
-        if (nearWall && ground.TooNarrow(walker.Body, waypoint, waypoint - from)) inWall = MathF.Max(inWall, ground.InWall(walker.Body, waypoint));
         Vector3 ahead = ground.Walled(walker.Body, from, way.Goal) ? waypoint : way.Goal;
         Vector3 toward = (ahead - from) with { Y = 0f };
         if (toward.LengthSquared() < .000001f || stride < .000001f) return new(waypoint, Facing.Yaw(waypoint - from, walker.Yaw), Held: false);

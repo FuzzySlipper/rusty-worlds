@@ -62,7 +62,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     private const float StepsCarry = 12;
     private const double RecoversIn = 4 * VillageMap.Day;
     private static readonly ulong[] Grids = [Grid];
-    private static readonly BodySize Person = new(.3f, 1.75f), Low = new(.35f, .9f), Tall = new(.4f, 1.3f);
+    private static readonly BodySize Person = new(.3f, 1.75f);
+    // The grid is made for a person, so the wider beasts walk in no more than that and pass wherever it leads.
+    private static readonly BodySize Low = new(.35f, .9f) { WalksIn = Person.Radius }, Tall = new(.4f, 1.3f) { WalksIn = Person.Radius };
     private static readonly ActorOrigin PlayerOrigin = ActorOrigin.Named("player"), Cousin = ActorOrigin.Seeded(VillageMap.Village, "cousin");
     private static readonly string[] People = ["guard", "keeper", "folk-1", "folk-2", "folk-3", "folk-4"], Wolves = ["wolf-1", "wolf-2"];
 

@@ -14,7 +14,15 @@ namespace RustyWorlds.Walking;
 public readonly record struct Walker(ulong Id, Vector3 Feet, float Yaw, BodySize Body, bool Down = false);
 
 /// <summary>How far a body reaches about its feet across the floor, and how tall it stands, in metres.</summary>
-public readonly record struct BodySize(float Radius, float Height);
+public readonly record struct BodySize(float Radius, float Height)
+{
+    /// <summary>
+    /// The radius of the capsule it walks in, for a body wider than the one its grid is made for: a big creature that is to
+    /// pass every doorway its grid leads through. In a crowd walls stop that capsule, and other bodies keep clear of all of
+    /// it. None, it walks in its whole body, and waits in front of a gap too narrow for that while others are about.
+    /// </summary>
+    public float? WalksIn { get; init; }
+}
 
 /// <summary>Which way a yaw looks: 0 is -Z and a quarter turn is +X, as the Engine's character controller counts it.</summary>
 public static class Facing

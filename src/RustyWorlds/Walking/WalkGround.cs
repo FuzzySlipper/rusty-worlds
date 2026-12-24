@@ -89,31 +89,21 @@ public sealed class WalkGround(Barriers barriers)
     internal float InDoor(BodySize body, Vector3 floor) => Vector3.Distance(ClearOfDoors(body, floor), floor);
 
     /// <summary>
-    /// The way out of the scene's walls for a body standing at a point, on the level, as long as it reaches into them.
+    /// The way out of the scene's walls for a body standing at a point, on the level, as long as the capsule it walks in
+    /// (<see cref="BodySize.WalksIn"/>), <paramref name="wider"/> by so many metres, reaches into them.
     /// It is felt for between its shins and its chest, as <see cref="Walled"/> does, so a step or a slope under it and a
     /// ceiling over it are no walls. In two walls at once this is the way out of the one it reaches further into.
     /// </summary>
-    internal Vector3 OutOfWall(BodySize body, Vector3 floor)
+    internal Vector3 OutOfWall(BodySize body, Vector3 floor, float wider = 0f)
     {
-        float half = MathF.Max(0f, body.Height / 2f - ProbeInset - body.Radius), middle = MathF.Max(body.Height / 2f, body.Radius + ProbeInset);
-        SpatialHit wall = spatial.OverlapCapsule(new SpatialCapsuleQueryRequest(session, floor + Vector3.UnitY * middle, half, body.Radius, Vector3.Zero, 0d, Anything, default, default));
+        float radius = (body.WalksIn ?? body.Radius) + wider;
+        float half = MathF.Max(0f, body.Height / 2f - ProbeInset - radius), middle = MathF.Max(body.Height / 2f, radius + ProbeInset);
+        SpatialHit wall = spatial.OverlapCapsule(new SpatialCapsuleQueryRequest(session, floor + Vector3.UnitY * middle, half, radius, Vector3.Zero, 0d, Anything, default, default));
         return wall.Present ? wall.Normal with { Y = 0f } * (float)wall.PenetrationDepth : Vector3.Zero;
     }
 
-    /// <summary>How far a body standing at a point reaches into the scene's walls, in metres.</summary>
-    internal float InWall(BodySize body, Vector3 floor) => OutOfWall(body, floor).Length();
-
-    /// <summary>
-    /// Whether walls to both sides of a way are too near each other for a body at a point of it: out of the one it
-    /// reaches further into, it is in the other.
-    /// </summary>
-    internal bool TooNarrow(BodySize body, Vector3 floor, Vector3 way)
-    {
-        Vector3 right = new(way.Z, 0f, -way.X), first = OutOfWall(body, floor);
-        if (first.Length() <= Touching) return false;
-        Vector3 second = OutOfWall(body, floor + first);
-        return second.Length() > Touching && Vector3.Dot(first, right) * Vector3.Dot(second, right) < 0f;
-    }
+    /// <summary>How far the capsule a body walks in, <paramref name="wider"/> by so many metres, reaches into the scene's walls at a point, in metres.</summary>
+    internal float InWall(BodySize body, Vector3 floor, float wider = 0f) => OutOfWall(body, floor, wider).Length();
 
     /// <summary>
     /// The heading along the wall a step would end further in than <paramref name="allowed"/>, to the side it leans to;
