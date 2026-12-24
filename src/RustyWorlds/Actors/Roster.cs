@@ -123,6 +123,8 @@ public sealed class Roster
         Stay stay = here[who];
         if (stay.Place == place) return;
         if (!rules.Together(stay.Place, place)) throw new ArgumentException($"Nobody walks from '{stay.Place}' to '{place}'. Send them.", nameof(place));
+        // Set down in an outer place and found to be in an inner one, they haven't moved, so their spot is as exact as it was.
+        if (StandsExactly(stay)) stay.Exact = stay.Exact with { Place = place, Feet = stay.Exact.Feet + (rules.SceneOffset(stay.Place) - rules.SceneOffset(place)) };
         stay.Place = place;
         Mark(stay);
     }
@@ -825,11 +827,14 @@ public sealed class Roster
 
     private Spot SpotOf(Stay stay)
     {
+        if (StandsExactly(stay)) return stay.Exact;
         Transform transform = store.Get(stay.Actor.Entity, EngineComponentTypes.Transform);
-        Body? body = BodyOf(stay.Actor);
-        if (stay.ExactAs == transform && stay.Exact.Place == stay.Place && stay.ExactMiddle == (body?.Middle ?? 0)) return stay.Exact;
-        return new Spot(stay.Place, Feet(transform, body) - rules.SceneOffset(stay.Place), transform.Rotation);
+        return new Spot(stay.Place, Feet(transform, BodyOf(stay.Actor)) - rules.SceneOffset(stay.Place), transform.Rotation);
     }
+
+    /// <summary>Whether nothing has moved someone since they were put where they stand.</summary>
+    private bool StandsExactly(Stay stay) =>
+        stay.Exact.Place == stay.Place && stay.ExactAs == store.Get(stay.Actor.Entity, EngineComponentTypes.Transform) && stay.ExactMiddle == (BodyOf(stay.Actor)?.Middle ?? 0);
 
     private static void Give<T>(Actor actor, T part) where T : class
     {

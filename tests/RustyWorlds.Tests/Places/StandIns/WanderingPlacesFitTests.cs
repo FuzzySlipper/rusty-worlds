@@ -113,6 +113,36 @@ public sealed class WanderingPlacesFitTests
     });
 
     /// <summary>
+    /// Sent to a spot of the cave, they stand in its vault, and the first step finds that out while the origin is still at home and
+    /// numbers there are right to three centimetres. Nobody has moved, so the spot is as exact as it was given.
+    /// </summary>
+    [Theory]
+    [InlineData(Cave, 65.13f, 2, 14.77f, Vault, 0, 0, 0)]
+    [InlineData(Tower, 3.33f, 1.27f, 4.41f, "the loft", -2, -1, -3)]
+    public void Someone_found_to_be_in_an_inner_place_stands_as_exactly_as_before(string sent, float x, float y, float z, string found, float byX, float byY, float byZ) => Bed.Run([], bed =>
+    {
+        atlas.Joined("the loft", atlas[Tower], new Bounds(new(0, 0, 0), new(8, 5, 8)), new(2, 1, 3));
+        Grounds grounds = new(atlas, bed.Engine.WorldOrigin);
+        ParishGame game = new(atlas, grounds);
+        SceneOrigin origin = new(grounds, bed.Session, game.Roster);
+        Spot at = new(sent, new(x, y, z), .7f);
+        using Stretch far = grounds.Load(atlas[Land], bed.Session);
+        far.Around(at, 400);
+        far.Ready = true;
+        ActorId player = game.Put("captain", at);
+        Assert.Equal(at, game.Roster.Where(player)!.Value);
+        Spot inner = at with { Place = found, Feet = at.Feet + new Vector3(byX, byY, byZ) };
+        game.Step();
+        Assert.Equal(inner, game.Roster.Where(player)!.Value);
+        using (OriginMove move = origin.Prepare(at)) move.Commit();
+        Assert.Equal(inner, game.Roster.Where(player)!.Value);
+        Assert.InRange(Vector3.Distance(game.Roster.StandingOf(player).Feet, new(x - MathF.Floor(x), y - MathF.Floor(y), z - MathF.Floor(z))), 0, 1e-4f);
+        // Once they walk, they are where they have walked to.
+        game.Go(player, new(.25f, 0, 0));
+        Assert.InRange(Vector3.Distance(inner.Feet + new Vector3(.25f, 0, 0), game.Roster.Where(player)!.Value.Feet), 0, 1e-4f);
+    });
+
+    /// <summary>
     /// #10130: down in a ruin that has a session of its own, the land is hidden and nothing of it is let go. What is to be seen
     /// is whatever lies on the same ground as you, and what is loaded is another question.
     /// </summary>

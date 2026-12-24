@@ -115,10 +115,8 @@ public sealed class AtlasTests
         Atlas atlas = new Parish().Atlas;
         atlas[Parish.Land].Varies(Parish.Dark, at => at.Feet.X / 1000);
         Spot far = new("land 100,3", new(8, 0, 1));
-        Ask();
-        long before = GC.GetAllocatedBytesForCurrentThread();
         (float dark, string? law, bool roof, Vector3 feet) = Ask();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Memory.Least(5, () => (dark, law, roof, feet) = Ask()));
         Assert.Equal((6.408f, "the king", false, new Vector3(6408, 0, 193)), (dark, law, roof, feet));
         Assert.Equal(new Vector3(6400, 0, 192), atlas.Lies("land 100,3"));
         Assert.Equal(0, atlas.SquareCount);

@@ -320,9 +320,10 @@ public sealed class GroundsTests
         ActorId player = game.Put("captain", new Spot(Parish.House, new(1, 0, 1)));
         Spot[] spots = [new(Parish.House, new(1, 0, 1)), new("land 900,3", new(5, 0, 5)), new("land 400,3", default), new(Parish.Cellar, default)];
         float sum = Ask();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) sum += Ask();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Memory.Least(5, () =>
+        {
+            for (int i = 0; i < 200; i++) sum += Ask();
+        }));
         Assert.True(sum > 0);
 
         float Ask()

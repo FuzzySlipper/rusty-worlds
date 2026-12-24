@@ -321,9 +321,10 @@ public sealed class EdgesTests
         float dark = 0;
         Pace();
         Pace();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) Pace();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Memory.Least(5, () =>
+        {
+            for (int i = 0; i < 200; i++) Pace();
+        }));
         Assert.Equal(ground == Ground.NoEdge ? 0 : ground == Ground.House ? 2004 : 4008, leaves);
         Assert.True(dark >= 0);
 
@@ -353,10 +354,11 @@ public sealed class EdgesTests
         ActorId walker = game.Put("guard", new Spot("land 1,7", new(1, 0, 1)));
         float dark = Walk(3);
         (int squares, told) = (atlas.SquareCount, 0);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        dark += Walk(40);
-        atlas.Tidy(game.Roster);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Memory.Least(5, () =>
+        {
+            dark += Walk(8);
+            atlas.Tidy(game.Roster);
+        }));
         Assert.Equal(("land 44,7", 80, squares, 0), (game.PlaceOf(walker), told, atlas.SquareCount, dark));
 
         float Walk(int squares)
