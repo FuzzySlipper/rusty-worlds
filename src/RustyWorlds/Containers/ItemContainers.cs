@@ -28,6 +28,25 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
             store.TryGetItem(item.Entity, out ItemState? state) ? state! : throw new InvalidOperationException($"Item {item.Entity.Value} is contained but not registered."))]);
     }
 
+    internal InventoryStore Store => store;
+    internal ItemDefinition Define(ItemDefinitionId item) => definitions(item);
+
+    /// <summary>
+    /// Takes a container out of the store with everything in it, also what it wouldn't let go of, because whatever it belongs
+    /// to isn't here any more. Whoever wants it again has read it before. Returns the unique items, whose entities the game destroys.
+    /// </summary>
+    public IReadOnlyList<EntityId> Retire(Container container)
+    {
+        InventoryView contents = store.View(container.Owner);
+        using InventoryEdit edit = store.Prepare();
+        foreach (InventoryStack stack in contents.Stacks) edit.Consume(container.Owner, stack.Id, stack.Quantity);
+        foreach (UniqueInventoryItem item in contents.UniqueItems) edit.DestroyUnique(item.Entity);
+        edit.RetireOwner(container.Owner);
+        edit.Publish();
+        details?.Carry([], [.. contents.Stacks.Select(stack => new StackPlace(container.Owner, stack.Id))]);
+        return [.. contents.UniqueItems.Select(item => item.Entity)];
+    }
+
     /// <summary>
     /// Registers a container with the contents it had. They come back even above a limit that has since been lowered, as
     /// the Engine restores them. The game sets the details of the stacks itself.

@@ -1,0 +1,270 @@
+using System.Globalization;
+using Rusty.Engine.Mechanics;
+using RustyWorlds.Actors;
+using RustyWorlds.Containers;
+using RustyWorlds.Playing;
+
+namespace RustyWorlds.Handling;
+
+/// <summary>A container is being filled by the game: it is opened for the first time, or fills up again.</summary>
+/// <param name="Edit">What it is filled by. All of it goes in or nothing does.</param>
+/// <param name="Container">What is filled.</param>
+/// <param name="Now">When that is, on the game's clock (<see cref="Roster.Now"/>).</param>
+/// <param name="Before">When it was filled before, or null for the first time.</param>
+public readonly record struct Filling(ContainerEdit Edit, Container Container, double Now, double? Before);
+
+/// <summary>
+/// The part of a thing or a person that holds things: a chest, a bag, a shelf, a body, a sled, or a pack. Others look inside,
+/// take out of it and put into it. Whether that is so of a single hammer on a bench is only a matter of what it offers: that
+/// is a thing with one item in it, which is taken as a whole and is then gone.
+/// <para>What is in it is decided when somebody first opens it. A thing that nobody has touched costs nothing.</para>
+/// </summary>
+public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, IStands
+{
+    private readonly Contents contents;
+    private readonly bool pack;
+    private Container? container;
+    // What was in it when it was put away, in the game's own words, until somebody asks.
+    private string? written;
+    // Whether anybody has opened it or anything has gone in or out. Until then it is saved as it was, though the words may have
+    // had to know what is in it.
+    private bool touched;
+    private string? untouched;
+    private Verb[]? verbs;
+
+    /// <summary>For a thing. It gets a container of its own as soon as it needs one.</summary>
+    public HoldsThings(Contents contents) => this.contents = contents ?? throw new ArgumentNullException(nameof(contents));
+
+    /// <summary>For a person, whose pack the game makes along with them, saves and lets go of. Others get at it once they are dead.</summary>
+    public HoldsThings(Contents contents, Container pack) : this(contents) => (container, this.pack) = (pack ?? throw new ArgumentNullException(nameof(pack)), true);
+
+    /// <summary>To look inside, which moves nothing. Left out, nobody looks into it: it is a single thing, or something that is only taken whole.</summary>
+    public Use? Look { get; init; }
+
+    /// <summary>The same once somebody has looked and nothing is left in it, such as "Search (empty)". Left out, the words stay as they are.</summary>
+    public Use? LookEmpty { get; init; }
+
+    /// <summary>To take it whole, with whatever fits of what is in it, without looking first. Left out, there is no such use.</summary>
+    public Use? Whole { get; init; }
+
+    /// <summary>Whether something may be put into it.</summary>
+    public bool TakesIn { get; init; } = true;
+
+    /// <summary>Whether it goes when the last thing has left it, whichever way that went. A bag does, and a chest stays.</summary>
+    public bool GoesWhenEmpty { get; init; }
+
+    /// <summary>Puts in what there is to begin with, when somebody opens it first. Left out, there is nothing.</summary>
+    public Action<Filling>? Fills { get; init; }
+
+    /// <summary>Whether it fills up again when somebody opens it now, given when it was filled last. Left out, it never does.</summary>
+    public Func<double, bool>? FillsAgain { get; init; }
+
+    /// <summary>
+    /// Whether whoever asks can get at what is in it. Left out, they can unless a lid is shut over it (<see cref="Openable"/>),
+    /// and get at somebody's pack only once that one is dead. A mule lets them do so while it is alive.
+    /// </summary>
+    public Func<Asking, bool>? OpenTo { get; init; }
+
+    /// <summary>The thing it belongs to, by <see cref="Thing.Id"/>, once that stands somewhere. Null for a person.</summary>
+    public string? Thing { get; private set; }
+
+    /// <summary>When it was filled last, on the game's clock, or null while nobody has opened it.</summary>
+    public double? Filled { get; private set; }
+
+    /// <summary>Whether somebody has looked into it since it is here.</summary>
+    internal bool Seen { get; private set; }
+
+    // What is in the container, as of this state of the store. The store copies whatever it is asked for, and this is asked at every step.
+    private readonly List<Lot> lots = [];
+    private ulong? readAt;
+
+    /// <summary>What it holds now, one line for each stack and each single item. Asked for the first time, what that is gets decided. The same list is filled again when something has changed.</summary>
+    public IReadOnlyList<Lot> Lots => Of(Container);
+
+    private List<Lot> Of(Container its)
+    {
+        if (readAt != contents.Revision)
+        {
+            contents.Fill(its, lots);
+            readAt = contents.Revision;
+        }
+        return lots;
+    }
+
+    /// <summary>What it holds is in here. Asked for the first time, what that is gets decided.</summary>
+    public Container Container
+    {
+        get
+        {
+            Container its = Wake();
+            if (Filled is null && Fills is not null)
+            {
+                untouched = Read();
+                Fill(its);
+            }
+            return its;
+        }
+    }
+
+    bool IOffersUses.ForTheDead => true;
+    IReadOnlyList<Verb> IUsePart.Verbs => verbs ??= [.. new[] { Look?.Verb, LookEmpty?.Verb, Whole?.Verb, contents.Take.Verb, TakesIn ? contents.Put.Verb : null, pack ? contents.Drop.Verb : null }.OfType<Verb>().DistinctBy(verb => verb.Name)];
+
+    /// <summary>The lot as it is now, if it is still there.</summary>
+    internal bool TryFind(in Lot lot, out Lot now)
+    {
+        if (container is not null)
+            foreach (Lot one in Of(container))
+                if (one.Is(lot))
+                {
+                    now = one;
+                    return true;
+                }
+        now = default;
+        return false;
+    }
+
+    /// <summary>Whether nothing is in it, or null while nobody can know.</summary>
+    internal bool? IsEmpty => container is not null ? pack || Filled is not null || Fills is null ? Of(container).Count == 0 : null : written is not null ? written.Length == 0 : Fills is null ? true : null;
+
+    /// <summary>Its container as it is, without deciding anything.</summary>
+    internal Container Wake()
+    {
+        if (container is not null) return container;
+        container = contents.Make(this, written);
+        (written, readAt) = (null, null);
+        return container;
+    }
+
+    internal bool Awake => container is not null;
+
+    /// <summary>Something has gone in or out.</summary>
+    internal void Touch() => touched = true;
+
+    /// <summary>Whether it has nothing left and goes for that.</summary>
+    internal bool Goes => GoesWhenEmpty && (touched || Fills is null) && IsEmpty == true;
+
+    /// <summary>Puts what it holds away until somebody asks for it again.</summary>
+    internal void Sleep()
+    {
+        if (container is null || pack) return;
+        written = contents.Write(container);
+        contents.Retire(container);
+        container = null;
+    }
+
+    private void Fill(Container its)
+    {
+        double? before = Filled;
+        // Whatever goes wrong, it isn't tried anew at every look.
+        Filled = contents.Now;
+        contents.Fill(this, its, before);
+    }
+
+    /// <summary>Somebody opens it, and it may have filled up again since the last time.</summary>
+    internal void Open()
+    {
+        Container its = Container;
+        if (!pack && Fills is not null && Filled is double last && last != contents.Now && FillsAgain?.Invoke(last) == true) Fill(its);
+        Seen = touched = true;
+    }
+
+    /// <summary>Whether somebody gets at what is in it now.</summary>
+    internal bool IsOpen(in Asking asking) => OpenTo is not null ? OpenTo(asking)
+        : asking.Of.Person is ActorId whose ? contents.IsDead(whose) : !(asking.Of.Actor.TryGet(out Openable? lid) && lid.Shut);
+
+    public void Offer(in Asking asking, List<Use> uses)
+    {
+        ArgumentNullException.ThrowIfNull(uses);
+        bool open = IsOpen(asking);
+        if (asking.What is Portion some)
+        {
+            string? shut = open ? null : asking.Of.Person is null ? contents.IsShut : contents.IsAlive;
+            HoldsThings? own = Contents.PackOf(asking.By);
+            if (some.Of is not Lot lot)
+            {
+                if (IsEmpty != true) uses.Add(contents.Take with { Words = contents.TakeAll, WhyNot = shut ?? contents.WhyNot(asking, this, own, some) });
+                if (TakesIn && own?.IsEmpty == false) uses.Add(contents.Put with { Words = contents.PutAll, WhyNot = shut ?? contents.WhyNot(asking, own, this, some) });
+            }
+            else if (container?.Owner == lot.In)
+            {
+                if (TryFind(lot, out Lot now)) uses.Add(contents.Take with { WhyNot = shut ?? contents.TooMany(some, now) ?? contents.WhyNot(asking, this, own, some) });
+            }
+            else if (TakesIn && own is not null && own.container!.Owner == lot.In && own.TryFind(lot, out Lot now))
+                uses.Add(contents.Put with { WhyNot = shut ?? contents.TooMany(some, now) ?? contents.WhyNot(asking, own, this, some) });
+            return;
+        }
+        if (!open) return;
+        if (Look is Use look) uses.Add(LookEmpty is Use nothing && (Seen || touched) && IsEmpty == true ? nothing : look);
+        // What is taken whole is known before: the words say whether it can be carried.
+        if (Whole is Use whole && IsEmpty != true) uses.Add(whole with { WhyNot = whole.WhyNot ?? contents.WhyNot(asking, this, Contents.PackOf(asking.By), Portion.Everything) });
+    }
+
+    /// <summary>Whoever carries this can put things from it down.</summary>
+    public void Bring(in Asking asking, List<Use> uses)
+    {
+        ArgumentNullException.ThrowIfNull(uses);
+        if (!pack || !asking.OfTheirOwn || asking.What is not { Of: Lot lot } some || lot.In != container!.Owner || !TryFind(lot, out Lot now) || contents.KindOf(now) is null) return;
+        uses.Add(contents.Drop with { WhyNot = contents.TooMany(some, now) ?? contents.WhyKept(asking, container, some) });
+    }
+
+    public string? Do(in Asking asking, Verb verb)
+    {
+        ArgumentNullException.ThrowIfNull(verb);
+        HoldsThings? own = Contents.PackOf(asking.By);
+        if (asking.What is Portion some)
+            return asking.OfTheirOwn ? contents.PutDown(asking, this, some)
+                : verb.Name == contents.Put.Verb.Name ? contents.Move(asking, own, this, some) : contents.Move(asking, this, own, some);
+        if (Whole is Use whole && verb.Name == whole.Verb.Name) return contents.Move(asking, this, own, Portion.Everything);
+        Open();
+        return null;
+    }
+
+    public string Part => "holds";
+
+    public string? Read()
+    {
+        if (pack) return null;
+        if (Filled is not null && !touched) return untouched;
+        string? now = container is not null ? contents.Write(container) : written;
+        // As long as nobody has opened it there is nothing to say, but for what somebody has put there.
+        return Filled is null && string.IsNullOrEmpty(now) ? null : Say(Filled, now ?? "");
+    }
+
+    public void Restore(string kept)
+    {
+        (double? filled, string its) = Hear(kept);
+        if (container is not null) contents.Retire(container);
+        (Filled, written, container, touched) = (filled, its, null, filled is not null);
+        contents.LookAgain();
+    }
+
+    internal static string Say(double? filled, string written) => $"{filled?.ToString("R", CultureInfo.InvariantCulture) ?? "-"} {written}";
+
+    internal static (double? Filled, string Written) Hear(string kept)
+    {
+        ArgumentNullException.ThrowIfNull(kept);
+        int space = kept.IndexOf(' ');
+        if (space < 1) throw new FormatException($"nothing holds \"{kept}\"");
+        return (space == 1 && kept[0] == '-' ? null : double.Parse(kept.AsSpan(0, space), CultureInfo.InvariantCulture), kept[(space + 1)..]);
+    }
+
+    public void Show(List<Fact> facts)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        if (Seen && IsEmpty == true) facts.Add(new Fact("inside", "nothing", "empty"));
+    }
+
+    void IStands.Stood(in Usable thing)
+    {
+        if (Thing is not null) return;
+        Thing = thing.Id;
+        contents.Here(this);
+    }
+
+    void IStands.Gone()
+    {
+        contents.NotHere(this);
+        if (container is not null) contents.Retire(container);
+        container = null;
+    }
+}

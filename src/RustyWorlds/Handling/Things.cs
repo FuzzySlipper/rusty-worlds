@@ -148,7 +148,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
         return id;
     }
 
-    private static bool WasPutDown(string id) => id.LastIndexOf('#') is > 0 and int mark && ulong.TryParse(id.AsSpan(mark + 1), out _);
+    internal static bool WasPutDown(string id) => id.LastIndexOf('#') is > 0 and int mark && ulong.TryParse(id.AsSpan(mark + 1), out _);
 
     /// <summary>What was put down is here, now that its ground is.</summary>
     private void Come(string id)
@@ -271,6 +271,19 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     internal void Unread(string id, string part, string why) => warn($"The {part} of '{id}' is as it was at first: {why}.");
 
     internal bool IsHere(string id) => here.ContainsKey(id);
+
+    /// <summary>Whether it is gone for good. One of a place's own that nobody has touched isn't known, and isn't gone.</summary>
+    internal bool IsGone(string id) => !here.ContainsKey(id) && (kept.TryGetValue(id, out ThingState? state) ? state.Gone : WasPutDown(id));
+
+    /// <summary>What it is, for one that was put down.</summary>
+    internal string? KindOf(string id) => here.TryGetValue(id, out One? one) ? one.Kind : kept.GetValueOrDefault(id)?.Kind;
+
+    /// <summary>A point of the scene in the coordinates of a place.</summary>
+    internal Spot InPlace(string place, Vector3 at, float yaw) => new(place, at - places.SceneOffset(place), yaw);
+
+    /// <summary>How a part was left of everything that isn't here now and isn't gone.</summary>
+    internal IReadOnlyList<(string Id, string State)> AllKept(string part) =>
+        [.. kept.Values.Where(state => !state.Gone && state.Parts.ContainsKey(part)).Select(state => (state.Id, state.Parts[part])).OrderBy(one => one.Id, StringComparer.Ordinal)];
 
     /// <summary>How a part was left of a thing that isn't here now, or null while it is as it was when its place began.</summary>
     internal string? KeptOf(string id, string part) => kept.GetValueOrDefault(id)?.Parts.GetValueOrDefault(part);

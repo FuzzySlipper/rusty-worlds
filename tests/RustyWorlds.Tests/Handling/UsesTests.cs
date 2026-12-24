@@ -301,6 +301,7 @@ public sealed class UsesTests
     {
         private static readonly Use Talk = new(new Verb("talk", ""), "Talk"), Search = new(new Verb("search", ""), "Search");
         public IReadOnlyList<Verb> Verbs { get; } = [Talk.Verb, Search.Verb];
+        public bool ForTheDead => true;
         public void Offer(in Asking asking, List<Use> uses) => uses.Add(ledger.FateOf(asking.Of.Person!.Value) == Fate.Alive ? Talk : Search);
         public string? Do(in Asking asking, Verb verb) => null;
     }

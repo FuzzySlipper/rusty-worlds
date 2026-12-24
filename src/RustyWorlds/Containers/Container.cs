@@ -23,6 +23,15 @@ public class Container(EntityId owner)
     public virtual bool Takes(ItemDefinition item) => true;
 
     /// <summary>
+    /// Whether some of a stack may go out, whichever way: to another container, used up or destroyed. A game says no for what
+    /// a quest still needs. It stops only what goes through a <see cref="ContainerEdit"/>.
+    /// </summary>
+    public virtual bool LetsGo(InventoryStack stack) => true;
+
+    /// <summary>The same for a unique item.</summary>
+    public virtual bool LetsGo(UniqueInventoryItem item) => true;
+
+    /// <summary>
     /// The most this container may hold of one measure, such as weight, or null for no limit. It is asked at every move,
     /// so it can change with the game, and it only stops items going in: a container already over it keeps what it has.
     /// A limit the owner was registered with in the Engine holds as well.

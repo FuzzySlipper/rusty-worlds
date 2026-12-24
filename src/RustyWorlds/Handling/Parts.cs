@@ -16,6 +16,12 @@ public sealed record Verb(string Name, string Says)
     /// </summary>
     public string? Takes { get; init; }
 
+    /// <summary>
+    /// Whether it is done to what a container holds, such as to take it or to eat it. Then they can say which of it, and how
+    /// many (<see cref="Portion"/>).
+    /// </summary>
+    public bool Portions { get; init; }
+
     /// <summary>For a use with a time of its own. The game says so to its <see cref="Time.PlayTime"/>: <c>play.Takes(Verb.AtIt, () => uses.Busy(player))</c>.</summary>
     public const string AtIt = "what your hands are at";
 }
@@ -28,6 +34,15 @@ public readonly record struct Asking(ActorId Who, Actor By, Usable Of)
 {
     /// <summary>Where they stand, for what depends on the side they are on.</summary>
     public Vector3 From { get; init; }
+
+    /// <summary>Which of what it holds they mean, or of what they carry themselves. Null when it is about the thing as a whole.</summary>
+    public Portion? What { get; init; }
+
+    /// <summary>Whether it is about something they carry, and nobody else has a part in it.</summary>
+    public bool OfTheirOwn => Of.Person == Who;
+
+    /// <summary>For the part that does it, to tell what changed hands. Null while it is only asked what could be done.</summary>
+    public Handover? Hands { get; init; }
 }
 
 /// <summary>One use, as it stands for whoever asks now.</summary>
@@ -74,6 +89,12 @@ public interface IOffersUses : IUsePart
     /// it changes nothing and makes nothing new.
     /// </summary>
     void Offer(in Asking asking, List<Use> uses);
+
+    /// <summary>
+    /// Whether it is still asked once the person it belongs to is dead. Whatever one does with the living ends with them, so
+    /// nobody is talked to and searched at once.
+    /// </summary>
+    bool ForTheDead => false;
 }
 
 /// <summary>A part of whoever uses things, such as a lockpick they carry or a spell they hold ready. It adds uses to what they point at, or changes what is there.</summary>

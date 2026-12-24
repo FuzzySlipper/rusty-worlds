@@ -1,0 +1,402 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+using Rusty.Engine.Entities;
+using Rusty.Engine.Mechanics;
+using RustyWorlds.Actors;
+using RustyWorlds.Between;
+using RustyWorlds.Containers;
+using RustyWorlds.Walking;
+
+namespace RustyWorlds.Handling;
+
+/// <summary>What a game decides about what things and people hold.</summary>
+public interface IContentRules
+{
+    /// <summary>
+    /// The container of a thing, for a game that wants more of it than <see cref="Container"/> does by itself, such as a limit.
+    /// It isn't registered anywhere yet.
+    /// </summary>
+    /// <param name="owner">Whose it is to be in the store.</param>
+    /// <param name="thing">The thing, by <see cref="Playing.Thing.Id"/>.</param>
+    Container Make(EntityId owner, string thing) => new(owner);
+
+    /// <summary>What a container holds, in words of the game's own, with all it knows of each. Nothing is "".</summary>
+    string Write(Container container);
+
+    /// <summary>Puts back what was written. The container isn't registered yet (<see cref="ItemContainers.Restore"/>).</summary>
+    void Read(Container container, string written);
+
+    /// <summary>These single items aren't in the store any more, because what held them has gone with its place. The game destroys their entities.</summary>
+    void Gone(IReadOnlyList<EntityId> items) { }
+
+    /// <summary>What a lot is called, in one word, for whoever types: "apple".</summary>
+    string Call(in Lot lot) => lot.Item.Value;
+
+    /// <summary>What becomes of a lot that somebody puts down, as a kind of thing (<see cref="Things.Put"/>), or null for what can't be put down.</summary>
+    string? KindOf(in Lot lot) => null;
+
+    /// <summary>
+    /// Why something doesn't go where it should, in a sentence. The words for what is offered and the answer when it is asked
+    /// for are the same.
+    /// </summary>
+    /// <param name="asking">Who asks, about what.</param>
+    /// <param name="stop">What keeps it.</param>
+    /// <param name="intoPack">Whether it should go into their own pack.</param>
+    string Why(in Asking asking, ContainerStop stop, bool intoPack) => stop switch
+    {
+        ContainerStop.Limit => intoPack ? "You can't carry any more." : "It doesn't hold any more.",
+        ContainerStop.Slots => intoPack ? "You have no room for it." : "There is no room for it.",
+        ContainerStop.NotTaken => intoPack ? "You can't carry that." : "That doesn't go in there.",
+        ContainerStop.Kept => "It has to stay where it is.",
+        ContainerStop.Equipped => "It is in use.",
+        _ => "There is nothing left of it.",
+    };
+
+    /// <summary>Something went wrong and is left out.</summary>
+    void Warn(string what);
+}
+
+/// <summary>Where something is: in a thing, or with somebody. Neither needs to be here.</summary>
+public readonly record struct Holder(string? Thing, ActorId? Person);
+
+/// <summary>
+/// What everything holds: chests, bags and bodies, and everybody's pack. It moves things from one to another for whoever takes,
+/// puts in or puts down, and finds and changes what is in a place that isn't loaded.
+/// <para>What a thing holds is in the game's store only while the thing is here and somebody has asked for it. Otherwise it is
+/// a line of words in <see cref="Things"/>, and there is no other place that knows of it.</para>
+/// </summary>
+/// <param name="things">What there is that may hold something.</param>
+/// <param name="ledger">Everybody there is.</param>
+/// <param name="roster">Who is here, and the clock.</param>
+/// <param name="containers">The game's containers. Everybody's pack is among them.</param>
+/// <param name="rules">What the game decides.</param>
+public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemContainers containers, IContentRules rules)
+{
+    private readonly List<HoldsThings> here = [];
+    private readonly Trial[] trials = new Trial[8];
+    private int nextTrial;
+    private ulong emptiedAt = ulong.MaxValue;
+    private bool look = true;
+
+    /// <summary>To take something out, to put something in, and to put something down.</summary>
+    public Use Take { get; init; } = new(new Verb("take", "Takes something along, or as many of it as you say.") { Portions = true }, "Take");
+    public Use Put { get; init; } = new(new Verb("put", "Puts something from your pack into what you have open.") { Portions = true }, "Put in");
+    public Use Drop { get; init; } = new(new Verb("drop", "Puts something from your pack down.") { Portions = true }, "Put down");
+
+    /// <summary>The words for everything at once, and what is said of something with its lid shut.</summary>
+    public string TakeAll { get; init; } = "Take everything";
+    public string PutAll { get; init; } = "Put everything in";
+    public string IsShut { get; init; } = "It is shut.";
+
+    /// <summary>What is said of the pack of somebody who can still hold on to it.</summary>
+    public string IsAlive { get; init; } = "They wouldn't let you.";
+
+    /// <summary>How near another thing of the same kind lies that takes in what is put down, in metres, so that not every apple lies by itself. Nothing, each does.</summary>
+    public float JoinsWithin { get; init; }
+
+    internal double Now => roster.Now;
+    internal IContentRules Rules => rules;
+    internal ItemContainers Containers => containers;
+
+    internal ulong Revision => containers.Store.Revision;
+
+    /// <summary>Everything a container holds, as a list to show: stacks first, and then what is like no other.</summary>
+    public void Fill(Container container, List<Lot> into)
+    {
+        ArgumentNullException.ThrowIfNull(container);
+        ArgumentNullException.ThrowIfNull(into);
+        into.Clear();
+        InventoryView view = containers.Store.View(container.Owner);
+        foreach (InventoryStack stack in view.Stacks) into.Add(Lot.Of(container.Owner, stack));
+        foreach (UniqueInventoryItem item in view.UniqueItems) into.Add(Lot.Of(container.Owner, item));
+    }
+
+    /// <summary>What somebody carries things in, or null when they have nothing of the kind.</summary>
+    public static HoldsThings? PackOf(Actor who) => who is not null && who.TryGet(out HoldsThings? pack) ? pack : null;
+
+    /// <summary>The part of a thing or of somebody here that holds things.</summary>
+    public bool TryGet(string thing, [NotNullWhen(true)] out HoldsThings? its)
+    {
+        its = null;
+        return things.TryGet(thing, out Actor? actor) && actor.TryGet(out its);
+    }
+
+    /// <summary>
+    /// Takes away whatever has nothing left in it and goes then, however its last thing left it. Called once a step.
+    /// </summary>
+    public void Step()
+    {
+        if (!look && containers.Store.Revision == emptiedAt) return;
+        look = false;
+        for (int i = here.Count - 1; i >= 0; i--) if (i < here.Count) GoIfEmpty(here[i]);
+        emptiedAt = containers.Store.Revision;
+    }
+
+    private void GoIfEmpty(HoldsThings its)
+    {
+        if (its is { Goes: true, Thing: string thing }) things.Remove(thing);
+    }
+
+    /// <summary>
+    /// Changes what a thing holds wherever it is, for the game itself: a quest puts something into a chest in another town, or
+    /// takes it back out of the bag it was put in. What nobody has opened yet still gets what belongs in it, and has this
+    /// besides. False, and nothing has changed, when the change was refused or there is no such thing.
+    /// </summary>
+    /// <param name="thing">The thing, by <see cref="Playing.Thing.Id"/>.</param>
+    /// <param name="change">What to do. The edit is published afterwards.</param>
+    public bool Change(string thing, Action<ContainerEdit, Container> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        if (TryGet(thing, out HoldsThings? its))
+        {
+            if (!Change(its.Wake(), change)) return false;
+            its.Touch();
+            GoIfEmpty(its);
+            return true;
+        }
+        if (things.IsHere(thing) || things.IsGone(thing)) return false;
+        (double? filled, string written) = things.KeptOf(thing, "holds") is string kept ? HoldsThings.Hear(kept) : (null, "");
+        return For(thing, written, container =>
+        {
+            if (!Change(container, change)) return false;
+            string now = rules.Write(container);
+            // One that somebody put down and that has nothing in it any more is gone.
+            if (now.Length == 0 && written.Length > 0 && Things.WasPutDown(thing)) things.Remove(thing);
+            else things.Keep(thing, "holds", filled is null && now.Length == 0 ? null : HoldsThings.Say(filled, now));
+            return true;
+        });
+    }
+
+    /// <summary>The same for what somebody carries, wherever they are. False too when they carry nothing at all to put it in.</summary>
+    public bool Change(ActorId who, Action<ContainerEdit, Container> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        using Visit visit = roster.Visit(who);
+        return PackOf(visit.Actor) is HoldsThings pack && Change(pack.Wake(), change);
+    }
+
+    private bool Change(Container container, Action<ContainerEdit, Container> change)
+    {
+        using ContainerEdit edit = containers.Edit();
+        change(edit, container);
+        return edit.Publish();
+    }
+
+    /// <summary>
+    /// Everything and everybody that holds what is looked for, here or anywhere. It goes through all there is, so it is for
+    /// now and then: a quest that wants its ring back, and not for a step of the game. What nobody has opened yet holds only
+    /// what was put there.
+    /// </summary>
+    public IReadOnlyList<Holder> Find(Func<Container, bool> has)
+    {
+        ArgumentNullException.ThrowIfNull(has);
+        List<Holder> found = [];
+        foreach (HoldsThings its in here.ToArray())
+        {
+            bool awake = its.Awake;
+            if (!awake && its.IsEmpty != false) continue;
+            if (has(its.Wake())) found.Add(new(its.Thing, null));
+            if (!awake) its.Sleep();
+        }
+        foreach ((string thing, string kept) in things.AllKept("holds"))
+            if (HoldsThings.Hear(kept).Written is { Length: > 0 } written && For(thing, written, has)) found.Add(new(thing, null));
+        foreach (ActorId who in ledger.Lines.Where(line => line.Fate != Fate.Removed && !line.Over).Select(line => line.Id).ToArray())
+        {
+            using Visit visit = roster.Visit(who);
+            if (PackOf(visit.Actor) is HoldsThings pack && has(pack.Wake())) found.Add(new(null, who));
+        }
+        return found;
+    }
+
+    /// <summary>Opens what a thing holds that isn't here, for as long as this takes.</summary>
+    private bool For(string thing, string written, Func<Container, bool> ask)
+    {
+        EntityId owner = things.Store.Create();
+        Container container = Register(rules.Make(owner, thing), written);
+        try
+        {
+            return ask(container);
+        }
+        finally
+        {
+            Retire(container);
+            things.Store.Destroy(owner);
+        }
+    }
+
+    private Container Register(Container container, string? written)
+    {
+        if (string.IsNullOrEmpty(written)) containers.Restore(container, new([], []));
+        else rules.Read(container, written);
+        return container;
+    }
+
+    internal Container Make(HoldsThings its, string? written)
+    {
+        string thing = its.Thing ?? throw new InvalidOperationException("What a thing holds can't be asked for before the thing is anywhere.");
+        things.TryGet(thing, out Actor? actor);
+        return Register(rules.Make(actor!.Entity, thing), written);
+    }
+
+    internal string Write(Container container) => IsEmpty(container) ? "" : rules.Write(container);
+
+    internal void Retire(Container container)
+    {
+        if (containers.Retire(container) is { Count: > 0 } items) rules.Gone(items);
+    }
+
+    internal void Here(HoldsThings its)
+    {
+        here.Add(its);
+        look = true;
+    }
+
+    internal void LookAgain() => look = true;
+
+    internal void NotHere(HoldsThings its) => here.Remove(its);
+
+    internal bool IsDead(ActorId who) => ledger.FateOf(who) == Fate.Dead;
+
+    internal bool IsEmpty(Container container) => !containers.Store.TryGetInventory(container.Owner, out InventoryState? its) || its!.Stacks.Count == 0 && containers.Store.ContainedEntities(container.Owner).Count == 0;
+
+    /// <summary>Has the game fill a container. When that goes wrong nothing is in it, and the game goes on.</summary>
+    internal void Fill(HoldsThings its, Container container, double? before)
+    {
+        try
+        {
+            using ContainerEdit edit = containers.Edit();
+            its.Fills!(new Filling(edit, container, Now, before));
+            if (!edit.Publish()) rules.Warn($"What belongs in '{its.Thing}' isn't there: {edit.Refusal}.");
+        }
+        catch (Exception wrong)
+        {
+            rules.Warn($"What belongs in '{its.Thing}' isn't there: {wrong.Message}");
+        }
+    }
+
+    internal string? KindOf(in Lot lot) => rules.KindOf(lot);
+
+    /// <summary>What is said when more is asked for than there is. The amount that somebody chose isn't changed for them.</summary>
+    internal string? TooMany(in Portion some, in Lot now) => some.Many <= now.Count ? null : now.Count == 1 ? "There is only one left." : $"There are only {now.Count} left.";
+
+    /// <summary>What was found out by trying a move without doing it, and what that depended on besides the store.</summary>
+    private struct Trial
+    {
+        internal ulong? At;
+        internal EntityId From, To;
+        internal Portion What;
+        internal string? Why;
+        internal (ItemDefinition Item, bool Takes, ulong Stack)[] Items;
+        internal (CapacityMetricId Measure, ulong? Limit)[] Limits;
+    }
+
+    /// <summary>
+    /// Why nothing of this would go from one to the other, or null when some would. It is the same move that would be done, so
+    /// the words and the deed can't differ. It is tried again only when something has changed that it depends on.
+    /// </summary>
+    internal string? WhyNot(in Asking asking, HoldsThings? from, HoldsThings? to, in Portion what)
+    {
+        if (from is null || to is null) return "You have nothing to carry it in.";
+        Container source = from.Container, target = to.Container;
+        for (int i = 0; i < trials.Length; i++)
+            if (trials[i].At == containers.Store.Revision && trials[i].From == source.Owner && trials[i].To == target.Owner && trials[i].What == what && Holds(trials[i], target)) return trials[i].Why;
+        return Try(asking, source, target, to == PackOf(asking.By), what);
+    }
+
+    private string? Try(in Asking asking, Container source, Container target, bool intoPack, Portion what)
+    {
+        using ContainerEdit edit = containers.Edit();
+        ContainerMove move = Move(edit, source, target, what);
+        string? why = move.Moved > 0 ? null : rules.Why(asking, move.Wanted == 0 ? ContainerStop.SourceShort : move.Stop, intoPack);
+        ItemDefinition[] items = [.. Items(source, what).Distinct().Select(containers.Define)];
+        trials[nextTrial] = new Trial
+        {
+            At = containers.Store.Revision, From = source.Owner, To = target.Owner, What = what, Why = why,
+            Items = [.. items.Select(item => (item, target.Takes(item), target.StackLimit(item)))],
+            Limits = [.. items.SelectMany(item => item.CapacityCosts).Select(cost => cost.Metric).Distinct().Select(measure => (measure, target.Limit(measure)))],
+        };
+        nextTrial = (nextTrial + 1) % trials.Length;
+        return why;
+    }
+
+    private static bool Holds(in Trial trial, Container target)
+    {
+        foreach ((ItemDefinition item, bool takes, ulong stack) in trial.Items) if (target.Takes(item) != takes || target.StackLimit(item) != stack) return false;
+        foreach ((CapacityMetricId measure, ulong? limit) in trial.Limits) if (target.Limit(measure) != limit) return false;
+        return true;
+    }
+
+    private IEnumerable<ItemDefinitionId> Items(Container source, Portion what)
+    {
+        if (what.Of is Lot lot) return [lot.Item];
+        InventoryView view = containers.Store.View(source.Owner);
+        return view.Stacks.Select(stack => stack.Definition).Concat(view.UniqueItems.Select(item => item.Definition));
+    }
+
+    /// <summary>Why something may not leave a pack, or null when it may.</summary>
+    internal string? WhyKept(in Asking asking, Container pack, in Portion what)
+    {
+        Lot lot = what.Of!.Value;
+        bool goes = lot.Unique is EntityId item ? pack.LetsGo(new UniqueInventoryItem(item, lot.Item)) : pack.LetsGo(new InventoryStack(lot.Stack!, lot.Item, lot.Count));
+        return goes ? null : rules.Why(asking, ContainerStop.Kept, intoPack: false);
+    }
+
+    private static ContainerMove Move(ContainerEdit edit, Container from, Container to, in Portion what) =>
+        what.Of is not Lot lot ? edit.MoveAll(from, to, WhenFull.MoveWhatFits)
+        : lot.Unique is EntityId item ? edit.MoveUnique(from, to, item, WhenFull.MoveWhatFits) : edit.MoveStack(from, to, lot.Stack!, what.Many, WhenFull.MoveWhatFits);
+
+    /// <summary>Moves what fits, and says why the rest stays. When nothing goes, that is the answer.</summary>
+    internal string? Move(in Asking asking, HoldsThings? from, HoldsThings? to, in Portion what)
+    {
+        if (from is null || to is null) return "You have nothing to carry it in.";
+        bool intoPack = to == PackOf(asking.By);
+        Container source = from.Container, target = to.Container;
+        using ContainerEdit edit = containers.Edit();
+        ContainerMove move = Move(edit, source, target, what);
+        if (move.Moved == 0 || !edit.Publish()) return rules.Why(asking, move.Wanted == 0 ? ContainerStop.SourceShort : move.Stop, intoPack);
+        from.Touch();
+        to.Touch();
+        asking.Hands?.Add(move, source.Owner, target.Owner);
+        if (move.Moved < move.Wanted) asking.Hands?.Stay(move.Wanted - move.Moved, rules.Why(asking, move.Stop, intoPack));
+        GoIfEmpty(from);
+        return null;
+    }
+
+    /// <summary>Puts something down before whoever asks, by itself or with what lies there already.</summary>
+    internal string? PutDown(in Asking asking, HoldsThings pack, in Portion what)
+    {
+        string kind = rules.KindOf(what.Of!.Value)!;
+        Spot at = Before(asking.Who);
+        bool joins = Near(kind, at) is not null;
+        string id = Near(kind, at) ?? things.Put(kind, at);
+        if (!TryGet(id, out HoldsThings? its))
+        {
+            things.Remove(id);
+            return "It can't be put down here.";
+        }
+        string? why = Move(asking, pack, its, what);
+        if (why is null) asking.Hands?.PutDown = id;
+        else if (!joins) things.Remove(id);
+        return why;
+    }
+
+    private string? Near(string kind, in Spot at)
+    {
+        if (JoinsWithin <= 0) return null;
+        foreach (HoldsThings its in here)
+            if (its.Thing is string id && things.KindOf(id) == kind && things.WhereIs(id) is Spot there && there.Place == at.Place
+                && Vector2.DistanceSquared(new(there.Feet.X, there.Feet.Z), new(at.Feet.X, at.Feet.Z)) <= JoinsWithin * JoinsWithin && MathF.Abs(there.Feet.Y - at.Feet.Y) < 1.5f) return id;
+        return null;
+    }
+
+    /// <summary>A little before somebody at the height of their hands, or at their feet when a wall is there.</summary>
+    private Spot Before(ActorId who)
+    {
+        const float ahead = .6f;
+        Standing own = roster.StandingOf(who);
+        Vector3 hands = own.Feet + Vector3.UnitY * (own.Body.Height * .5f), before = hands + Facing.Forward(own.Yaw) * (own.Body.Radius + ahead);
+        return things.InPlace(own.Place, things.Floor?.Barriers.Stops(Reaching.Hand, hands, before) == true ? hands : before, own.Yaw);
+    }
+
+    internal string Call(in Lot lot) => rules.Call(lot);
+}

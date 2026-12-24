@@ -26,6 +26,8 @@ internal sealed class Cottage : IUseRules, ISightRules
         Barriers = barriers ?? Village.Barriers;
         Things = new Things(Village.Store, Village, Warned.Add) { Floor = new WalkGround(Barriers), Makes = (kind, thing) => Made(kind, thing) };
         People = new People(Village.Roster, new BodySize(.9f, .3f), who => Names.GetValueOrDefault(who, $"{who}"));
+        Larder = new Larder(this);
+        Contents = new Contents(Things, Village.Ledger, Village.Roster, Larder.Containers, Larder) { JoinsWithin = .5f };
         Doorways = new Doorways(Ways, Things, People, Barriers, Hamlet.Gate);
         Uses = new Uses(Village.Ledger, Village.Roster, Barriers, this, Things, People);
         Player = Put("player", default);
@@ -51,6 +53,8 @@ internal sealed class Cottage : IUseRules, ISightRules
     internal Things Things { get; }
     internal People People { get; }
     internal Uses Uses { get; }
+    internal Larder Larder { get; }
+    internal Contents Contents { get; }
     internal ActorId Player { get; }
     internal Pointing Pointing { get; }
     internal UseKey Key { get; }
@@ -114,6 +118,7 @@ internal sealed class Cottage : IUseRules, ISightRules
                 case Spell one: thing.Give(one); break;
                 case Latch its: thing.Give(its); break;
                 case Tells tells: thing.Give(tells); break;
+                case HoldsThings holds: thing.Give(holds); break;
                 case Warning warning: thing.Give(warning); break;
                 case Switch one: thing.Give(one); break;
                 case Called called: thing.Give(called); break;
@@ -170,6 +175,7 @@ internal sealed class Cottage : IUseRules, ISightRules
             Doorways.Step(Seconds);
             Things.Step(Seconds);
             Uses.Step(Seconds);
+            Contents.Step();
         }
     }
 

@@ -106,14 +106,20 @@ public sealed class ContainerEdit : IDisposable
     public bool Use(Container from, ItemDefinitionId item, ulong quantity)
     {
         if (Refusal != ContainerStop.None) return false;
+        bool keeps = false;
         foreach (InventoryStack stack in from.EmptyOrder(Inventory.View(from.Owner)).Where(stack => stack.Definition == item))
         {
             if (quantity == 0) break;
+            if (!from.LetsGo(stack))
+            {
+                keeps = true;
+                continue;
+            }
             ulong used = Math.Min(quantity, stack.Quantity);
             UseUp(from, stack.Id, used);
             quantity -= used;
         }
-        return quantity == 0 || Refuse(ContainerStop.SourceShort);
+        return quantity == 0 || Refuse(keeps ? ContainerStop.Kept : ContainerStop.SourceShort);
     }
 
     /// <summary>
@@ -124,7 +130,9 @@ public sealed class ContainerEdit : IDisposable
     {
         if (Refusal != ContainerStop.None) return false;
         if (quantity == 0) return true;
-        if (Inventory.View(from.Owner).Stacks.FirstOrDefault(held => held.Id == stack).Quantity < quantity) return Refuse(ContainerStop.SourceShort);
+        InventoryStack held = Inventory.View(from.Owner).Stacks.FirstOrDefault(held => held.Id == stack);
+        if (held.Quantity < quantity) return Refuse(ContainerStop.SourceShort);
+        if (!from.LetsGo(held)) return Refuse(ContainerStop.Kept);
         UseUp(from, stack, quantity);
         return true;
     }
@@ -137,6 +145,11 @@ public sealed class ContainerEdit : IDisposable
     {
         if (Refusal != ContainerStop.None) return [];
         InventoryView contents = Inventory.View(container.Owner);
+        if (!contents.Stacks.All(container.LetsGo) || !contents.UniqueItems.All(container.LetsGo))
+        {
+            Refuse(ContainerStop.Kept);
+            return [];
+        }
         try
         {
             foreach (InventoryStack stack in contents.Stacks) UseUp(container, stack.Id, stack.Quantity);
@@ -201,6 +214,11 @@ public sealed class ContainerEdit : IDisposable
             foreach (InventoryStack stack in stacks)
             {
                 if (left == 0) break;
+                if (!from.LetsGo(stack))
+                {
+                    Note(ref stop, ContainerStop.Kept);
+                    continue;
+                }
                 StackPlace source = new(from.Owner, stack.Id);
                 left -= Place(to, stack, Math.Min(left, stack.Quantity), Origin(source), onto, (id, amount) =>
                 {
@@ -212,6 +230,11 @@ public sealed class ContainerEdit : IDisposable
             }
             foreach (UniqueInventoryItem item in items)
             {
+                if (!from.LetsGo(item))
+                {
+                    Note(ref stop, ContainerStop.Kept);
+                    continue;
+                }
                 if (!Place(from, to, item, ref stop)) continue;
                 movedItems.Add(item);
                 left--;

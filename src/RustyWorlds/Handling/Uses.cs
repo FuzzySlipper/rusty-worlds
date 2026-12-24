@@ -40,6 +40,12 @@ public readonly record struct Used(ActorId Who, string Thing, Verb Verb, UsedHow
 
     /// <summary>Whether somebody would mind.</summary>
     public bool Minded { get; init; }
+
+    /// <summary>Which of what a container holds it was about, if it was about any.</summary>
+    public Portion? What { get; init; }
+
+    /// <summary>What changed hands by it. Null when nothing did.</summary>
+    public Handover? Hands { get; init; }
 }
 
 /// <summary>What a game decides about using things.</summary>
@@ -82,7 +88,11 @@ public interface IUseRules
 /// <param name="Verb">Which use.</param>
 /// <param name="Words">The words of it.</param>
 /// <param name="Minded">Whether they were told that somebody would mind.</param>
-public readonly record struct Named(string Thing, EntityId Made, Verb Verb, string Words, bool Minded);
+public readonly record struct Named(string Thing, EntityId Made, Verb Verb, string Words, bool Minded)
+{
+    /// <summary>Which of what a container holds, if it is about any.</summary>
+    public Portion? What { get; init; }
+}
 
 /// <summary>A use that takes time and that somebody is at now.</summary>
 /// <param name="Who">Who is at it.</param>
@@ -152,14 +162,23 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     internal void Offer(ActorId who, Func<Verb, bool> only) => askable[who] = only;
 
     /// <summary>Fills a list with what someone can do with a thing as both are now, the first use first. Where they stand isn't asked: <see cref="Reaches"/>.</summary>
-    public void Of(ActorId who, in Usable thing, List<Use> into)
+    /// <param name="who">Who.</param>
+    /// <param name="thing">The thing or person. For what somebody can do with something in their own pack it is they themselves.</param>
+    /// <param name="into">What is filled.</param>
+    /// <param name="what">Which of what a container holds, or null for the thing as a whole.</param>
+    public void Of(ActorId who, in Usable thing, List<Use> into, Portion? what = null)
     {
         ArgumentNullException.ThrowIfNull(into);
         into.Clear();
         if (!roster.TryGet(who, out Actor? by)) return;
-        Asking asking = new(who, by, thing) { From = roster.StandingOf(who).Feet };
-        if (thing.Actor.TryGet(out Parts? its))
-            foreach (IOffersUses part in its.Offers) Ask(part, asking, into, static (part, in asking, into) => part.Offer(asking, into));
+        Asking asking = new(who, by, thing) { From = roster.StandingOf(who).Feet, What = what };
+        // Nobody talks to themselves. What they can do with their own things they bring.
+        if (!asking.OfTheirOwn && thing.Actor.TryGet(out Parts? its))
+        {
+            bool dead = thing.Person is ActorId person && ledger.FateOf(person) is Fate.Dead or Fate.Removed;
+            foreach (IOffersUses part in its.Offers)
+                if (!dead || part.ForTheDead) Ask(part, asking, into, static (part, in asking, into) => part.Offer(asking, into));
+        }
         if (by.TryGet(out Parts? own))
             foreach (IBringsUses part in own.Brings) Ask(part, asking, into, static (part, in asking, into) => part.Bring(asking, into));
         // A verb is one use of a thing. The first part that has it counts.
@@ -207,6 +226,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         if (!roster.TryGet(who, out Actor? by)) return InHand.TooFar;
         Standing own = roster.StandingOf(who);
         Vector3 eyes = Eyes(own);
+        if (thing.Person == who) return InHand.Yes;
         return !thing.Placed.Faces(eyes) ? InHand.WrongSide
             : thing.Placed.From(own.Feet, own.Body) > ReachOf(who, by, thing) ? InHand.TooFar
             : thing.Placed.OpenTo(barriers, Reaching.Hand, eyes) ? InHand.Yes : InHand.InTheWay;
@@ -226,27 +246,31 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     /// <param name="who">Who.</param>
     /// <param name="thing">The thing or person, by <see cref="Thing.Id"/>.</param>
     /// <param name="verb">What they would do, or null for its first use.</param>
-    public Refusal? WouldRefuse(ActorId who, string thing, string? verb = null) => Check(who, thing, verb, null, out _, out _);
+    /// <param name="what">Which of what a container holds, or null for the thing as a whole.</param>
+    public Refusal? WouldRefuse(ActorId who, string thing, string? verb = null, Portion? what = null) => Check(who, thing, verb, null, what, out _, out _);
+
+    /// <summary>The same for what someone was told they would do.</summary>
+    public Refusal? WouldRefuse(ActorId who, in Named named) => Check(who, named.Thing, named.Verb.Name, named, named.What, out _, out _);
 
     /// <summary>Has someone use a thing, if they can. It is done at once, or begun if it takes time. Otherwise why not, and nothing has changed.</summary>
-    /// <inheritdoc cref="WouldRefuse"/>
-    public Refusal? Begin(ActorId who, string thing, string? verb = null) => Begin(who, thing, verb, null);
+    /// <inheritdoc cref="WouldRefuse(ActorId, string, string, Portion?)"/>
+    public Refusal? Begin(ActorId who, string thing, string? verb = null, Portion? what = null) => Begin(who, thing, verb, null, what);
 
     /// <summary>The same for what someone was told they would do, and nothing else: when the thing or its words have changed since, or somebody would mind it now, nothing happens.</summary>
-    public Refusal? Begin(ActorId who, in Named named) => Begin(who, named.Thing, named.Verb.Name, named);
+    public Refusal? Begin(ActorId who, in Named named) => Begin(who, named.Thing, named.Verb.Name, named, named.What);
 
     /// <summary>Whether what someone was told still stands. Null when it does.</summary>
     public Refusal? Changed(ActorId who, in Named named)
     {
         if (!TryGet(named.Thing, out Usable thing) || thing.Actor.Entity != named.Made) return Gone;
-        Of(who, thing, now);
+        Of(who, thing, now, named.What);
         foreach (Use use in now) if (use.Verb.Name == named.Verb.Name) return Differs(named, use);
         return Differs(named, null);
     }
 
-    private Refusal? Begin(ActorId who, string thing, string? verb, Named? named)
+    private Refusal? Begin(ActorId who, string thing, string? verb, Named? named, Portion? what)
     {
-        Refusal? refusal = Check(who, thing, verb, named, out Asking asking, out Use use);
+        Refusal? refusal = Check(who, thing, verb, named, what, out Asking asking, out Use use);
         if (refusal is not null)
         {
             Tell(who, new News(NewsKind.Refused, Why: refusal.Why) { Thing = thing });
@@ -260,7 +284,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         }
         if (use.Takes <= 0) return Do(asking, use, where);
         if (!asking.By.TryGet(out Doing? doing)) asking.By.Add(doing = new Doing());
-        underway.Add(new Underway(who, new Named(thing, asking.Of.Actor.Entity, use.Verb, use.Words, use.Minded), 0, use.Takes) { Hurts = doing.Hurts, Use = use, Where = where });
+        underway.Add(new Underway(who, new Named(thing, asking.Of.Actor.Entity, use.Verb, use.Words, use.Minded) { What = what }, 0, use.Takes) { Hurts = doing.Hurts, Use = use, Where = where });
         Tell(asking, use, UsedHow.Began, null, where);
         return null;
     }
@@ -276,16 +300,17 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     private Refusal? Do(in Asking asking, in Use use, Vector3 where)
     {
         string? failed;
+        Handover hands = new();
         try
         {
-            failed = use.By!.Do(asking, use.Verb);
+            failed = use.By!.Do(asking with { Hands = hands }, use.Verb);
         }
         catch (Exception wrong)
         {
             Break(use.By!, asking.Of.Id, wrong);
             failed = "Nothing comes of it.";
         }
-        Tell(asking, use, failed is null ? UsedHow.Done : UsedHow.Failed, failed, where);
+        Tell(asking, use, failed is null ? UsedHow.Done : UsedHow.Failed, failed, where, failed is null && hands.Any ? hands : null);
         return failed is null ? null : new Refusal(RefusalKind.AgainstTheRules, failed);
     }
 
@@ -308,14 +333,14 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
             underway.RemoveAt(i);
             if (ended is null)
             {
-                ended = Check(at.Who, at.Named.Thing, at.Named.Verb.Name, at.Named, out Asking asking, out Use use)?.Why;
+                ended = Check(at.Who, at.Named.Thing, at.Named.Verb.Name, at.Named, at.Named.What, out Asking asking, out Use use)?.Why;
                 if (ended is null)
                 {
                     Do(asking, use, at.Where);
                     continue;
                 }
             }
-            Tell(at.Who, at.Named.Thing, at.Use, UsedHow.BrokeOff, ended, at.Where);
+            Tell(at.Who, at.Named.Thing, at.Use, UsedHow.BrokeOff, ended, at.Where, at.Named.What);
         }
     }
 
@@ -347,7 +372,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         if (index < 0) return;
         Underway at = underway[index];
         underway.RemoveAt(index);
-        Tell(who, at.Named.Thing, at.Use, UsedHow.BrokeOff, "It was let go.", at.Where);
+        Tell(who, at.Named.Thing, at.Use, UsedHow.BrokeOff, "It was let go.", at.Where, at.Named.What);
     }
 
     /// <summary>What has ended a use that isn't done yet.</summary>
@@ -359,13 +384,13 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         return Reaches(at.Who, thing) == InHand.Yes ? null : "It was too far away.";
     }
 
-    private Refusal? Check(ActorId who, string id, string? verb, Named? named, out Asking asking, out Use use)
+    private Refusal? Check(ActorId who, string id, string? verb, Named? named, Portion? what, out Asking asking, out Use use)
     {
         (asking, use) = (default, default);
         if (!TryGet(id, out Usable thing) || named is Named was && thing.Actor.Entity != was.Made) return Gone;
         if (!roster.TryGet(who, out Actor? by) || !IsUp(who)) return new(RefusalKind.AgainstTheRules, "You can't while you are down.");
         if (Busy(who) || by.TryGet(out Doing? doing) && doing.Attack is not null) return new(RefusalKind.NotReady, "You are still at something else.");
-        asking = new Asking(who, by, thing) { From = roster.StandingOf(who).Feet };
+        asking = new Asking(who, by, thing) { From = roster.StandingOf(who).Feet, What = what };
         switch (Reaches(who, thing))
         {
             case InHand.TooFar:
@@ -374,8 +399,10 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
             case InHand.WrongSide: return new(RefusalKind.AgainstTheRules, "You can't get at it from this side.");
             case InHand.InTheWay: return new(RefusalKind.AgainstTheRules, "Something stands between you and it.");
         }
-        Of(who, thing, now);
+        Of(who, thing, now, what);
         int found = verb is null ? 0 : now.FindIndex(one => one.Verb.Name == verb);
+        // A container says for itself why nothing goes in or out. What it says nothing of it doesn't have.
+        if (found < 0 && what is { Of: not null }) return Gone;
         if (found < 0 || now.Count == 0)
             return named is Named lost ? Differs(lost, null) : now.Count == 0 ? Nothing(who, thing) : new(RefusalKind.AgainstTheRules, "You can't do that with it as it is now.") { Meant = [.. now.Select(one => one.Verb.Name)] };
         use = now[found];
@@ -406,11 +433,11 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
 
     internal static Vector3 Eyes(in Standing own) => own.Feet + Vector3.UnitY * (own.Body.Height * EyesAt);
 
-    private void Tell(in Asking asking, in Use use, UsedHow how, string? why, Vector3 where) => Tell(asking.Who, asking.Of.Id, use, how, why, where);
+    private void Tell(in Asking asking, in Use use, UsedHow how, string? why, Vector3 where, Handover? hands = null) => Tell(asking.Who, asking.Of.Id, use, how, why, where, asking.What, hands);
 
-    private void Tell(ActorId who, string thing, in Use use, UsedHow how, string? why, Vector3 where)
+    private void Tell(ActorId who, string thing, in Use use, UsedHow how, string? why, Vector3 where, Portion? what, Handover? hands = null)
     {
-        rules.Told(new Used(who, thing, use.Verb, how) { Why = why, Where = where, Carries = use.Carries, Minded = use.Minded });
+        rules.Told(new Used(who, thing, use.Verb, how) { Why = why, Where = where, Carries = use.Carries, Minded = use.Minded, What = what, Hands = hands });
         Tell(who, new News(how switch { UsedHow.Began => NewsKind.Began, UsedHow.Done => NewsKind.Used, UsedHow.Waits => NewsKind.Refused, _ => NewsKind.BrokeOff }, Why: why) { Thing = thing });
     }
 

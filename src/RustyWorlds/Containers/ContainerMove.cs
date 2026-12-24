@@ -33,6 +33,9 @@ public enum ContainerStop
     /// <summary>A unique item is equipped. Unequip it first, in the same edit.</summary>
     Equipped,
 
+    /// <summary>The container doesn't let go of it (<see cref="Container.LetsGo(InventoryStack)"/>).</summary>
+    Kept,
+
     /// <summary>A container still holds something, so it can't be removed.</summary>
     NotEmpty,
 
