@@ -37,6 +37,12 @@ public sealed class ContainerEdit : IDisposable
     /// The Engine edit all of this happens in, for what the game adds: unequipping before a move, a grant, a payment.
     /// The Engine throws <see cref="MechanicsException"/> for a call it refuses and then drops the edit, so nothing changes.
     /// </summary>
+    /// <remarks>
+    /// An Engine edit doesn't say what its items weigh, so a unique item that this edit adds or gives another weight is
+    /// weighed as it moves. No limit lets it past. But one too heavy for an Engine limit refuses the whole edit, even under
+    /// <see cref="WhenFull.MoveWhatFits"/>, and one lighter than the store or its definition says may be refused although
+    /// it fits. A new item is weighed exactly against <see cref="Container.Limit"/>.
+    /// </remarks>
     public InventoryEdit Inventory { get; }
 
     /// <summary>Why this edit won't publish, or None while it will.</summary>
@@ -49,7 +55,10 @@ public sealed class ContainerEdit : IDisposable
         return Move(from, to, quantity, contents => from.EmptyOrder(contents).Where(stack => stack.Definition == item), _ => [], null, whenFull);
     }
 
-    /// <summary>Moves some of one stack. With <paramref name="onto"/> it goes to that stack only, new or not.</summary>
+    /// <summary>
+    /// Moves some of one stack. With <paramref name="onto"/> it goes to that stack only, new or not, which has to be one of
+    /// the container's slots if it has any.
+    /// </summary>
     public ContainerMove MoveStack(Container from, Container to, InventoryStackId stack, ulong quantity, WhenFull whenFull, InventoryStackId? onto = null)
     {
         ArgumentOutOfRangeException.ThrowIfZero(quantity);
@@ -162,11 +171,12 @@ public sealed class ContainerEdit : IDisposable
                 left--;
             }
         }
-        catch (MechanicsException refusal) when (refusal.Reason == MechanicsRefusal.Equipped)
+        catch (MechanicsException refusal) when (refusal.Reason is MechanicsRefusal.Equipped or MechanicsRefusal.Capacity)
         {
             // The Engine has dropped the edit, so this can't be left behind like something that doesn't fit.
-            Refuse(ContainerStop.Equipped);
-            return new ContainerMove(wanted.Value, 0, ContainerStop.Equipped, [], []);
+            stop = refusal.Reason == MechanicsRefusal.Equipped ? ContainerStop.Equipped : ContainerStop.Limit;
+            Refuse(stop);
+            return new ContainerMove(wanted.Value, 0, stop, [], []);
         }
 
         if (left > 0 && stop == ContainerStop.None) stop = ContainerStop.SourceShort;
@@ -200,6 +210,7 @@ public sealed class ContainerEdit : IDisposable
         foreach (InventoryStackId id in onto is null ? to.FillOrder(contents, stack) : [onto])
         {
             StackPlace target = new(to.Owner, id);
+            if (to.Slots is not null && !to.Slots.Contains(id)) continue;
             bool joins = held.TryGetValue(id, out InventoryStack there);
             if (joins && (there.Definition != stack.Definition || there.Quantity >= stackLimit || !CanJoin(source, target))) continue;
 
@@ -219,25 +230,40 @@ public sealed class ContainerEdit : IDisposable
     private bool Place(Container from, Container to, UniqueInventoryItem item, ref ContainerStop stop)
     {
         ItemDefinition definition = definitions(item.Definition);
-        IReadOnlyList<ItemCapacityCost> costs = store.TryGetItem(item.Entity, out ItemState? state) ? state!.CapacityCosts : definition.CapacityCosts;
-        if (!to.Takes(definition)) Note(ref stop, ContainerStop.NotTaken);
-        else if (Room(to, Inventory.View(to.Owner), costs) == 0) Note(ref stop, ContainerStop.Limit);
-        else
+        if (!to.Takes(definition))
         {
-            Inventory.TransferUnique(item.Entity, from.Owner, to.Owner);
-            return true;
+            Note(ref stop, ContainerStop.NotTaken);
+            return false;
         }
+
+        // The store knows what an item weighed before this edit. One this edit added may weigh something other than its
+        // definition says, so the game's limit waits for the receipt, which shows what every item really added.
+        InventoryView contents = Inventory.View(to.Owner);
+        ulong room = store.TryGetItem(item.Entity, out ItemState? before)
+            ? Room(to, contents, before!.CapacityCosts)
+            : Room(null, contents, definition.CapacityCosts);
+        if (room > 0)
+        {
+            if (!Overfills(to, Inventory.TransferUnique(item.Entity, from.Owner, to.Owner))) return true;
+            Inventory.TransferUnique(item.Entity, to.Owner, from.Owner);
+        }
+        Note(ref stop, ContainerStop.Limit);
         return false;
     }
 
-    /// <summary>How many items with these costs fit under every limit on them.</summary>
-    private static ulong Room(Container to, InventoryView contents, IReadOnlyList<ItemCapacityCost> costs)
+    /// <summary>Whether an item that arrived took the container over one of the game's limits.</summary>
+    private static bool Overfills(Container to, ItemTransferReceipt arrived) => arrived.ToCapacityAfter.Any(after =>
+        after.Used > (to.Limit(after.Metric) ?? ulong.MaxValue)
+        && after.Used > arrived.ToCapacityBefore.FirstOrDefault(before => before.Metric == after.Metric).Used);
+
+    /// <summary>How many items with these costs fit under every limit on them, or under the Engine's alone without a container.</summary>
+    private static ulong Room(Container? to, InventoryView contents, IReadOnlyList<ItemCapacityCost> costs)
     {
         ulong room = ulong.MaxValue;
         foreach (IGrouping<CapacityMetricId, ItemCapacityCost> cost in costs.GroupBy(cost => cost.Metric))
         {
             CapacityUsage usage = contents.Capacity.FirstOrDefault(used => used.Metric == cost.Key);
-            ulong limit = Math.Min(usage.Maximum ?? ulong.MaxValue, to.Limit(cost.Key) ?? ulong.MaxValue);
+            ulong limit = Math.Min(usage.Maximum ?? ulong.MaxValue, to?.Limit(cost.Key) ?? ulong.MaxValue);
             ulong each = cost.Aggregate(0UL, (total, part) => checked(total + part.Units));
             room = Math.Min(room, limit > usage.Used ? (limit - usage.Used) / each : 0);
         }

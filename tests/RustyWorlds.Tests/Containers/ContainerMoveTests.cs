@@ -129,6 +129,32 @@ public sealed class ContainerMoveTests
         Assert.Equal(("gold a:5", "amber s3:1, gold s2:10"), (shelf.Read(chest), shelf.Read(pack)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void No_stack_is_made_outside_the_slots(bool named)
+    {
+        Shelf shelf = new();
+        Container chest = shelf.Add(1);
+        Container pack = shelf.Add(new Overreaching(new EntityId(2)) { Slots = [Stack("s1"), Stack("s2")] });
+        shelf.Put(chest, Gold, "a", 3);
+        shelf.Put(pack, Amber, "s1", 1);
+        shelf.Put(pack, Amber, "s2", 1);
+
+        using (ContainerEdit edit = shelf.Containers.Edit())
+        {
+            ContainerMove move = edit.MoveStack(chest, pack, Stack("a"), 3, WhenFull.MoveWhatFits, named ? Stack("s3") : null);
+            Assert.Equal((0UL, ContainerStop.Slots), (move.Moved, move.Stop));
+            Assert.True(edit.Publish());
+        }
+        using (ContainerEdit edit = shelf.Containers.Edit())
+        {
+            edit.MoveStack(chest, pack, Stack("a"), 3, WhenFull.RefuseAll, named ? Stack("s3") : null);
+            Assert.False(edit.Publish());
+        }
+        Assert.Equal(("gold a:3", "amber s1:1, amber s2:1"), (shelf.Read(chest), shelf.Read(pack)));
+    }
+
     [Fact]
     public void A_stack_whose_id_is_taken_gets_a_short_one_of_its_own()
     {
@@ -172,6 +198,27 @@ public sealed class ContainerMoveTests
         Assert.Equal(1UL, edit.MoveUnique(chest, pack, light, WhenFull.MoveWhatFits).Moved);
         edit.Publish();
         Assert.Equal("sword 41", shelf.Read(pack));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_item_made_too_heavy_for_an_Engine_limit_in_the_same_edit_refuses_it(bool added)
+    {
+        Shelf shelf = new();
+        Container chest = shelf.Add(1), pack = shelf.Add(2, weight: 30);
+        shelf.Put(chest, Gold, "a", 2);
+        EntityId sword = added ? new EntityId(40) : shelf.PutSword(chest, 40);
+        string before = shelf.Read(chest);
+
+        using ContainerEdit edit = shelf.Containers.Edit();
+        if (added) edit.Inventory.MaterializeUnique(new ItemState(sword, Sword, [new(Weight, 35)]), chest.Owner);
+        else edit.Inventory.SetCapacityCosts(sword, [new(Weight, 35)]);
+        ContainerMove move = edit.MoveAll(chest, pack, WhenFull.MoveWhatFits);
+
+        Assert.Equal((0UL, ContainerStop.Limit), (move.Moved, move.Stop));
+        Assert.False(edit.Publish());
+        Assert.Equal((before, ""), (shelf.Read(chest), shelf.Read(pack)));
     }
 
     [Theory]
@@ -400,6 +447,12 @@ public sealed class ContainerMoveTests
 
         Assert.Equal([chest.Owner], shelf.Store.InventoryOwners);
         Assert.Equal([sword.Entity], shelf.Store.ItemEntities);
+    }
+
+    /// <summary>Offers a stack its own id, whether or not that is one of the slots.</summary>
+    private sealed class Overreaching(EntityId owner) : Container(owner)
+    {
+        public override IEnumerable<InventoryStackId> FillOrder(InventoryView contents, InventoryStack arriving) => [arriving.Id];
     }
 
     private static ContainerMove MoveAll(Shelf shelf, Container from, Container to)

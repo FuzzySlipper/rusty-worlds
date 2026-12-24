@@ -70,6 +70,67 @@ public sealed class WagonLikeTests
     }
 
     [Fact]
+    public void A_transfer_goes_to_one_stack_and_is_refused_when_that_one_would_overflow()
+    {
+        wagon.Capacity = 1100;
+        Give(wagon, Arrow, "bundle", 999, new Meaning("steel"));
+        Give(player, Arrow, "quiver", 2, new Meaning("steel"));
+        ulong revision = store.Revision;
+
+        Assert.False(Transfer(player, wagon, "quiver", 2));
+        Assert.Equal(revision, store.Revision);
+        Assert.Equal([("bundle", 999UL, new Meaning("steel"))], Read(wagon));
+        Assert.Equal([("quiver", 2UL, new Meaning("steel"))], Read(player));
+
+        Assert.True(Transfer(player, wagon, "quiver", 1));
+        Assert.Equal([("bundle", 1000UL, new Meaning("steel"))], Read(wagon));
+    }
+
+    [Theory]
+    [InlineData(300, 350, false)]
+    [InlineData(300, 300, true)]
+    [InlineData(150, 151, false)]
+    [InlineData(150, 100, true)]
+    public void An_item_made_in_the_same_edit_is_weighed_as_it_was_made(ulong capacity, ulong weight, bool fits)
+    {
+        wagon.Capacity = capacity;
+        Give(player, Arrow, "quiver", 1, new Meaning("steel"));
+        EntityId cuirass = new(50);
+        ItemState made = new(cuirass, Cuirass, [new(Weight, weight)]);
+
+        using (ContainerEdit edit = containers.Edit())
+        {
+            edit.Inventory.MaterializeUnique(made, player.Owner);
+            Assert.Equal(fits ? ContainerStop.None : ContainerStop.Limit, edit.MoveUnique(player, wagon, cuirass, WhenFull.RefuseAll).Stop);
+            if (!fits) Assert.False(edit.Publish());
+        }
+        Assert.Empty(store.ItemEntities);
+
+        // Moving what fits, it is made all the same, and stays behind if it's too heavy.
+        using (ContainerEdit edit = containers.Edit())
+        {
+            edit.Inventory.MaterializeUnique(made, player.Owner);
+            Assert.Equal(fits ? 1UL : 0UL, edit.MoveUnique(player, wagon, cuirass, WhenFull.MoveWhatFits).Moved);
+            Assert.True(edit.Publish());
+        }
+        Assert.Equal(cuirass, Assert.Single(store.View((fits ? wagon : player).Owner).UniqueItems).Entity);
+        Assert.Equal(fits ? weight : 0, store.View(wagon.Owner).Capacity.Aggregate(0UL, (total, used) => total + used.Used));
+    }
+
+    [Fact]
+    public void An_item_made_heavier_in_the_same_edit_is_weighed_as_it_is_now()
+    {
+        EntityId cuirass = Give(player, Cuirass, 50, new Meaning("iron"));
+        using ContainerEdit edit = containers.Edit();
+        edit.Inventory.SetCapacityCosts(cuirass, [new(Weight, 350)]);
+        ContainerMove move = edit.MoveUnique(player, wagon, cuirass, WhenFull.MoveWhatFits);
+
+        Assert.Equal((0UL, ContainerStop.Limit), (move.Moved, move.Stop));
+        Assert.True(edit.Publish());
+        Assert.Equal(350UL, store.View(player.Owner).Capacity.Single().Used);
+    }
+
+    [Fact]
     public void Transport_does_not_go_in_the_wagon()
     {
         EntityId horse = Give(player, Horse, 50, new Meaning("brown"));
@@ -136,10 +197,16 @@ public sealed class WagonLikeTests
         Assert.Equal(1050UL, Assert.Single(later.View(laterPlayer.Owner).UniqueItems).Entity.Value);
     }
 
+    /// <summary>Moves part of a stack as Dagger does: to the first stack like it, or a new one, and never to two.</summary>
     private bool Transfer(Container from, Container to, string stack, ulong quantity)
     {
+        StackPlace source = new(from.Owner, InventoryStackId.Parse(stack));
+        ItemDefinitionId item = store.View(from.Owner).Stacks.Single(held => held.Id == source.Stack).Definition;
+        InventoryStackId onto = store.View(to.Owner).Stacks
+            .FirstOrDefault(held => held.Definition == item && meanings.CanJoin(source, new StackPlace(to.Owner, held.Id))).Id ?? source.Stack;
+
         using ContainerEdit edit = containers.Edit();
-        edit.MoveStack(from, to, InventoryStackId.Parse(stack), quantity, WhenFull.RefuseAll);
+        edit.MoveStack(from, to, source.Stack, quantity, WhenFull.RefuseAll, onto);
         return edit.Publish();
     }
 

@@ -34,8 +34,8 @@ public class Container(EntityId owner)
 
     /// <summary>
     /// The stacks an arriving stack is offered to, in order, until all of it has a place. A stack that is full, holds
-    /// something else or may not be joined is passed over, and an unused id becomes a new stack. Unless a game says
-    /// otherwise, stacks of the same kind fill up first.
+    /// something else, may not be joined or isn't one of <see cref="Slots"/> is passed over, and an unused id becomes a new
+    /// stack. Unless a game says otherwise, stacks of the same kind fill up first.
     /// </summary>
     public virtual IEnumerable<InventoryStackId> FillOrder(InventoryView contents, InventoryStack arriving)
     {
