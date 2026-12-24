@@ -1,0 +1,31 @@
+{
+  "id": "useful-spells",
+  "title": "Spells that open, find and calm",
+  "area": "magic",
+  "summary": "Spells that solve a problem without a fight: open a lock, find what is hidden, calm a creature or trap a soul.",
+  "about": "Not every spell harms or heals. These change what the player can reach, know or avoid, so a mage can get through a dungeon in ways a fighter can't.\n\nHow spells are cast and what they cost is a separate feature, and so is travelling by magic.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Lock and open spells wait, once cast, until you next use a door. Detect spells show enemies, magic or treasure within 14 metres, with the direction and distance. Identify tries one magic item in the pack, or all of them. Dispel ends a spell that is working on you, and its two sister spells banish nearby undead or daedra. Create item makes one from a list, for a few minutes. Soul trap catches the soul of a creature that dies under it, if you carry an empty soul gem. Others charm people, calm people or animals, and help you understand creatures' languages.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallDoorMagicEffects.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallDetectors.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallIdentify.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallDispel.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallCreateItem.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallItemSoulEffects.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallSocialMagicEffects.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Not checked yet."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Not looked at yet."
+  }
+}

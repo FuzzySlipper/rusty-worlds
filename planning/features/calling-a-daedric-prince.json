@@ -1,0 +1,26 @@
+{
+  "id": "calling-a-daedric-prince",
+  "title": "Calling up a daedric prince",
+  "area": "quests",
+  "summary": "Pay someone to summon a daedric prince, who offers a quest with a famous artifact as the reward.",
+  "about": "A dangerous bargain for a rich character. The player pays a great deal, on the right day, for a chance to speak with a prince of the daedra. If it works, the prince asks for something and pays with an item nobody else can give.\n\nWhat the artifacts do is a separate feature.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Certain guild and temple people will try, for members of high enough rank, on the one day of the year that belongs to each of the 16 princes. Witches will try on any day: one coven calls a different prince each day, and the others always call Hircine. It costs 200,000 gold, less if their group likes you and more if it doesn't. The chance is about 60 in 100, changed by how the prince sees you. Five of the princes care about the weather, and for them it is only 30 unless it is raining, or for Sheogorath thundering.\n\nEach prince comes once. Refuse the quest and three to five daedra attack; if a witch's attempt fails, one to three do. Now and then Sheogorath turns up instead, more often in a storm.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallDaedricSummoning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallSummoningPanel.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Not checked yet."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Not looked at yet."
+  }
+}

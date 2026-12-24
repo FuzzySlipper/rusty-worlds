@@ -1,0 +1,27 @@
+{
+  "id": "farm-animals-and-pets",
+  "title": "Farm animals and pets",
+  "area": "creatures",
+  "summary": "Horses, cows, pigs, cats and dogs about the towns and farms.",
+  "about": "Animals that belong to people make a farm or a street look lived in. They may only stand there, or they may wander, make a sound and get out of the way.\n\nWild animals, and horses the player rides, are separate features.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "Horses, camels, cows, pigs, cats and dogs stand where the original game placed them, in towns and on farms. They have full bodies in place of the flat pictures, stand on the real ground and breathe.",
+      "gaps": "They never walk, react to the player or get hurt. No task plans more.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.Decorations.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallArtReplacements.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Not checked yet."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Not looked at yet."
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "magical-travel",
+  "title": "Travelling by magic",
+  "area": "travel",
+  "summary": "Jump at once to a place you know, by a guild's favour or by your own spell.",
+  "about": "Magic takes the player straight to another place, with no journey between. Someone may do it for them as a service, or they may mark a spot themselves and come back to it later. It saves a walk home from a deep dungeon, and it is a reason to rise in a guild.\n\nJourneys on the travel map are a separate feature.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "A member of the Mages' Guild of high enough rank can ask to be sent to any place they know, free and at once, by picking it on the travel map. A teleport spell does the other half: cast it once to set an anchor where you stand, and again to come back. It works between towns, buildings, dungeons and your own ship. There is one anchor, it is saved, and coming back uses it up.",
+      "gaps": "An anchor on a ship stops working if the ship is no longer yours.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallTeleport.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpedition.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.Update.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Not checked yet."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Not looked at yet."
+  }
+}

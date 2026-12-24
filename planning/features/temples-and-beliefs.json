@@ -7,12 +7,11 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Each god has a temple that works as a guild, with its own favoured skills, ranks, quests and services. Anyone can pay to be cured of a disease or poison, at 250 gold each, or give money to improve their standing. A member's gift also earns a blessing for up to a day, and members of high enough rank are healed for free. They are also powers on the political board. For a price, certain guild and temple people will try to call up a daedric prince on that prince's day, and witches on any day. Each prince offers one quest, once.",
+      "how": "Each god has a temple that works as a guild, with its own favoured skills, ranks, quests and services. Anyone can pay to be cured of a disease or poison, at 250 gold each, or give money to improve their standing. A member's gift also earns a blessing for up to a day, and members of high enough rank are healed for free. They are also powers on the political board.",
       "gaps": "A temple won't heal wounds for someone who isn't a member. The right to use a temple's library is listed but does nothing.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallConcreteGuildCatalog.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallTempleServiceRuntime.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallDaedricSummoning.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallTempleServiceRuntime.cs"
       ],
       "checked": "1cec4c878"
     },
