@@ -35,8 +35,8 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     private readonly Nearby about = new();
     private readonly Happenings happenings = new(kept: 60);
     private double played;
-    // The last thing that was said to the player, by its number, if anything was.
-    private long said = -1;
+    // Whether the use that is being done has told the player something itself.
+    private bool said;
     private ulong step;
 
     internal Street(IEngineContext engine, SpatialSession session, StreetSave? saved = null)
@@ -234,7 +234,11 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
             return;
         }
         // They have heard or read already what came of it.
-        if (used.How == UsedHow.Done && said == happenings.Count && used.Who == Player) return;
+        if (said && used.How == UsedHow.Done)
+        {
+            said = false;
+            return;
+        }
         // Something that takes time is heard from its beginning.
         bool heard = used.Carries > 0 && (used.How == UsedHow.Began || used.How == UsedHow.Done && used.Verb.Takes is null);
         happenings.Add(new Happening(0, played, StreetWords.Of(used.How))
@@ -249,7 +253,7 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     {
         if (by.Who != Player) return;
         Tell("said", NameOf(Player), words);
-        said = happenings.Count;
+        said = true;
     }
 
     private string? Said(Asking by, string words)

@@ -142,6 +142,7 @@ public sealed class ThingsTests
         List<bool> gate = [];
         game.Add("lever", new(0, 0, -1), new Switch(Tells.One("pull", "Pull the lever"), Tells.One("push", "Push it back"), gate.Add));
         game.Add("tap", new(1, 0, -1), new Switch(Tells.One("turn"), null, _ => { }));
+        game.Add("winch", new(-1, 0, -1), new Switch(Tells.One("wind"), Tells.One("unwind"), _ => { }) { Holds = on => on ? "The chain is caught." : null });
         Assert.Equal("Pull the lever", game.Offers(game.Player, "lever"));
         Assert.Null(game.Uses.Begin(game.Player, "lever"));
         Assert.Equal("Push it back", game.Offers(game.Player, "lever"));
@@ -149,6 +150,8 @@ public sealed class ThingsTests
         Assert.Equal([true, false], gate);
         Assert.Null(game.Uses.Begin(game.Player, "tap"));
         Assert.Equal("", game.Offers(game.Player, "tap"));
+        Assert.Null(game.Uses.Begin(game.Player, "winch"));
+        Assert.Equal("The chain is caught.", game.Uses.Begin(game.Player, "winch")?.Why);
     }
 
     [Fact]

@@ -3,9 +3,11 @@ using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using Crossroads.Tests.Village;
+using Crossroads.Street;
 using Crossroads.Village;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
+using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
@@ -154,7 +156,7 @@ public sealed class KeysAndWordsTests
             };
             // Under the rules in which anyone can die nobody lies there beaten.
             if (asked == default || scene == "village-mortal" && action.Name == "aid") continue;
-            string? by = action.Name switch { "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" => "guard", "search" => Hunted(), _ => null };
+            string? by = scene == "street" ? InTheStreet(action.Name) : action.Name switch { "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -164,7 +166,7 @@ public sealed class KeysAndWordsTests
                 case "room": Village().Take(Village().Keeper, "coin", 1); break;
                 case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;
                 case "peace": Village().Ledger.Hold(Village().Guard, Village().Player, Attitude.Hostile); break;
-                case "deal": asked = new("deal", stage.Sight.Known.First(one => one.InView && action.Fits?.Invoke(one.Thing) != false).Thing.Name); break;
+                case "deal": asked = new("deal", stage.Sight.Known.First(one => one.InView && stage.Actions.WouldRefuse(new("deal", one.Thing.Name)) is null).Thing.Name); break;
             }
             string before = All(stage);
             if (scene == "raid" && action.Name is ("rest" or "travel") && stage.Actions.WouldRefuse(asked) is Refusal near)
@@ -177,6 +179,27 @@ public sealed class KeysAndWordsTests
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
             // Where there is nothing to use, that is only an answer.
             if (action.Name != "deal" || stage.Hands is not null) Assert.NotEqual((asked, before), (asked, All(stage)));
+        }
+
+        // Where each thing of the street can be done, with its people standing still and out of the way.
+        string? InTheStreet(string verb)
+        {
+            Crossroads.Street.Street street = ((StreetScene)stage.Scene).Street;
+            foreach (ActorId who in street.Roster.Here) if (street.Roster.TryGet(who, out Actor? actor) && actor.Has<IMind>()) actor.Remove<IMind>();
+            street.Roster.Walk(street.Of("neighbour"), new(9, 0, 8), 0);
+            switch (verb)
+            {
+                case "open": Lid(false); break;
+                case "shut": Lid(true); break;
+                // Hungry, and near enough to be fed.
+                case "feed": street.Roster.Walk(street.Of("fox"), new(3, 0, 6), 0); stage.Player.Place(new(3, .05f, 8), 0); break;
+            }
+            return verb switch { "use" or "pull" => "lever", "open" or "shut" or "kick" => "barrel", "draw" => "well", "read" => "board", "lie" or "search" => "bed", "take" => "bag", "talk" => "keeper", "feed" => "fox", _ => null };
+
+            void Lid(bool open)
+            {
+                if (street.Things.TryGet("barrel", out Actor? barrel)) barrel.Get<Lid>().Restore(open ? "open" : "");
+            }
         }
 
         Crossroads.Village.Village Village() => ((VillageScene)stage.Scene).Village;
