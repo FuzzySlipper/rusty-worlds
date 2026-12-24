@@ -11,7 +11,8 @@ namespace RustyWorlds.Tests.Walking;
 public sealed class AllocationTests
 {
     private const float Seconds = 1f / 60, Stride = Bed.Speed * Seconds;
-    private const int Rounds = 40;
+    /// <summary>How many steps are thrown away first, while what is allocated once and kept is allocated.</summary>
+    private const int Warm = 5;
 
     [Fact]
     public void A_walker_on_a_whole_route_allocates_nothing_and_asks_the_engine_nothing() => Bed.Run([], bed =>
@@ -37,13 +38,15 @@ public sealed class AllocationTests
         Assert.True(figure.Feet.X > -2, $"It stands at {figure.Feet}.");
     });
 
-    [Fact]
-    public void A_pack_in_a_crowd_taking_turns_allocates_only_the_engines_own_answers() => Bed.Run([], bed =>
+    [Theory]
+    [InlineData(12, 8)]
+    [InlineData(100, 80)]
+    public void A_pack_in_a_crowd_taking_turns_allocates_only_the_engines_own_answers(int count, int waiting) => Bed.Run([], bed =>
     {
         bed.Grid(1, new(-14, -2, -14), new(14, 4, 14));
         Asked asked = Asked.Of(bed.Engine.Spatial);
         // Two alike, one through the recorder and one straight to the Engine, stepped from the same places.
-        Pack recorded = new(bed, asked.Service), direct = new(bed, bed.Engine.Spatial);
+        Pack recorded = new(bed, asked.Service, count), direct = new(bed, bed.Engine.Spatial, count);
         for (int i = 0; i < 90; i++)
         {
             recorded.Step(place: true);
@@ -51,44 +54,54 @@ public sealed class AllocationTests
         }
         Assert.Equal(recorded.Figures.Where(), direct.Figures.Where());
 
-        // A step decided and not taken asks the same things each time.
-        asked.Clear();
-        recorded.Step(place: false);
-        NavigationStepRequest[] steps = [.. asked.Steps];
-        SpatialRaycastRequest[] rays = [.. asked.Rays];
-        Assert.True(steps.Length >= recorded.Figures.Count && rays.Length > 0);
-        for (int i = 0; i < Rounds; i++) direct.Step(place: false);
+        Assert.True(direct.Waiting >= waiting, $"Only {direct.Waiting} wait their turn.");
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < Rounds; i++)
+        // The Engine's rays stop allocating once .NET has optimised them, which may happen at any moment here. So the
+        // Engine's own calls for a step are measured before and after the pack takes it, and the step counts once both
+        // came to the same.
+        for (int step = 0; step < 200; step++)
         {
-            foreach (NavigationStepRequest step in steps) bed.Engine.Spatial.EvaluateNavigationStep(step);
-            foreach (SpatialRaycastRequest ray in rays) bed.Engine.Spatial.CastRay(ray);
+            asked.Clear();
+            recorded.Step(place: false);
+            long engines = Engines(), before = GC.GetAllocatedBytesForCurrentThread();
+            direct.Step(place: false);
+            long all = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (Engines() != engines || step < Warm) continue;
+            Assert.True(asked.Steps.Count >= count && asked.Rays.Count > 0);
+            Assert.True(all == engines, $"Worlds allocated {(all - engines) / (double)count:0.0} bytes a walker a step, beside the Engine's {engines / count}.");
+            return;
         }
-        long engines = GC.GetAllocatedBytesForCurrentThread() - before;
-        before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < Rounds; i++) direct.Step(place: false);
-        long all = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.True(all == engines, $"Worlds allocated {(all - engines) / (double)(Rounds * direct.Figures.Count):0.0} bytes a walker a step, beside the Engine's {engines / (Rounds * direct.Figures.Count)}.");
+        Assert.Fail("The Engine's own calls never allocated the same twice running.");
+
+        long Engines()
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < asked.Steps.Count; i++) bed.Engine.Spatial.EvaluateNavigationStep(asked.Steps[i]);
+            for (int i = 0; i < asked.Rays.Count; i++) bed.Engine.Spatial.CastRay(asked.Rays[i]);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     });
 
     private sealed class Pack
     {
         private readonly Pursuit pursuit;
-        private readonly PursuitMemory[] memories = new PursuitMemory[12];
+        private readonly MeleeCircle circle;
+        private readonly PursuitMemory[] memories;
         private readonly ulong[] grids = [1];
         private ulong step;
 
-        internal Pack(Bed bed, ISpatialService spatial)
+        internal Pack(Bed bed, ISpatialService spatial, int count)
         {
-            Figures = new([.. Enumerable.Range(0, memories.Length).Select(index => new Figure(100 + (ulong)index, new(4 + index % 4, 0, index / 4 - 1), new(.4f, 1.8f)))]);
+            memories = new PursuitMemory[count];
+            Figures = new([.. Enumerable.Range(0, count).Select(index => new Figure(100 + (ulong)index, new(index % 10 - 4.5f, 0, index / 10 - count / 20f), new(.4f, 1.8f)))]);
             Wayfinder ways = new(new WalkGround(spatial, bed.Session), new WalkRules { KeepApart = new BodiesApart(Figures, new()), Backoff = new(8, 256) });
-            MeleeCircle circle = new(new(Slots: 4, Gap: .1f, WaitMargin: .5f, Approach: 2f, KeepPace: .75f, PatienceSeconds: 4f),
+            circle = new(new(Slots: 4, Gap: .1f, WaitMargin: .5f, Approach: 2f, KeepPace: .75f, PatienceSeconds: 4f),
                 (target, place, radius) => ways.Reaches(target.Feet, place, new(radius, 1.8f), grids));
             pursuit = new(ways, circle);
         }
 
         internal Figures Figures { get; }
+        internal int Waiting => circle.WaitingFor(1).Count;
 
         internal void Step(bool place)
         {

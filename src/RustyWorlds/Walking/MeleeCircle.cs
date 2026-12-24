@@ -90,6 +90,8 @@ public sealed class MeleeCircle : IMeleeTurns
     private readonly Func<MeleeBody, Vector3, float, bool> reachable;
     private readonly Dictionary<ulong, Ring> rings = [];
     private readonly Dictionary<ulong, ulong> targets = [];
+    // The arcs about one target that a claim now being settled keeps clear of.
+    private Arc[] arcs = new Arc[16];
 
     /// <summary>How many steps after its last claim a holder or waiter is let go, as one that died, fled or was removed.</summary>
     private const ulong StaleSteps = 30;
@@ -265,7 +267,7 @@ public sealed class MeleeCircle : IMeleeTurns
     /// </summary>
     private (Arc Arc, int Band) Place(Ring ring, MeleeBody target, MeleeBody attacker, float bearing, float waiting, float distance)
     {
-        Span<Arc> taken = ring.Waiters.Count <= MostOnStack ? stackalloc Arc[ring.Waiters.Count] : new Arc[ring.Waiters.Count];
+        Span<Arc> taken = Room(ring.Waiters.Count);
         for (int band = 0; band < Bands; band++)
         {
             int count = 0;
@@ -280,14 +282,18 @@ public sealed class MeleeCircle : IMeleeTurns
     /// <summary>A free slot's angle for an attacker standing on its bearing: one the ground allows beside the holders'.</summary>
     private float? Slot(Ring ring, MeleeBody target, float bearing, float radius, float halfWidth, float body)
     {
-        Span<Arc> taken = ring.Holders.Count <= MostOnStack ? stackalloc Arc[ring.Holders.Count] : new Arc[ring.Holders.Count];
+        Span<Arc> taken = Room(ring.Holders.Count);
         int count = 0;
         foreach (Hold hold in ring.Holders.Values) taken[count++] = hold.Arc;
         return FreeArc(taken, target, bearing, radius, halfWidth, body);
     }
 
-    /// <summary>The most attackers about one target whose arcs are gathered on the stack; a bigger crowd's are allocated.</summary>
-    private const int MostOnStack = 64;
+    /// <summary>Room to gather this many arcs in, kept from one claim to the next.</summary>
+    private Span<Arc> Room(int count)
+    {
+        if (arcs.Length < count) arcs = new Arc[Math.Max(count, arcs.Length * 2)];
+        return arcs.AsSpan(0, count);
+    }
 
     private static bool Nearer(float distance, ulong id, float than, ulong thanId) => distance < than || distance == than && id < thanId;
 
