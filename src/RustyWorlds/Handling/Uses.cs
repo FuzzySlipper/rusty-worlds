@@ -334,16 +334,16 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         if (index < 0) return;
         Underway at = underway[index];
         underway.RemoveAt(index);
-        Tell(who, at.Named.Thing, at.Use, UsedHow.BrokeOff, "They let go.", at.Where);
+        Tell(who, at.Named.Thing, at.Use, UsedHow.BrokeOff, "It was let go.", at.Where);
     }
 
     /// <summary>What has ended a use that isn't done yet.</summary>
     private string? Ended(in Underway at)
     {
-        if (!roster.TryGet(at.Who, out Actor? by) || ledger.FateOf(at.Who) != Fate.Alive) return "They are down.";
-        if (by.TryGet(out Doing? doing) && (doing.Hurts != at.Hurts || doing.Attack is not null)) return doing.Hurts != at.Hurts ? "They were hit." : "They struck out.";
+        if (!roster.TryGet(at.Who, out Actor? by) || ledger.FateOf(at.Who) != Fate.Alive) return "Whoever was at it is down.";
+        if (by.TryGet(out Doing? doing) && (doing.Hurts != at.Hurts || doing.Attack is not null)) return doing.Hurts != at.Hurts ? "A blow broke it off." : "It was left for an attack.";
         if (!TryGet(at.Named.Thing, out Usable thing) || thing.Actor.Entity != at.Named.Made) return Gone.Why;
-        return Reaches(at.Who, thing) == InHand.Yes ? null : "They went too far away.";
+        return Reaches(at.Who, thing) == InHand.Yes ? null : "It was too far away.";
     }
 
     private Refusal? Check(ActorId who, string id, string? verb, Named? named, out Asking asking, out Use use)

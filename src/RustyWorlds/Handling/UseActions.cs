@@ -31,17 +31,31 @@ public sealed class UseActions
         (this.actions, this.sight, this.uses, this.key, this.who) = (actions, sight, uses, key, who);
         actions.Add(new("use", "Does the first thing there is to do with it, as a tap of the key does.", Use)
         {
-            Plain = true, On = ActsOn.WhatIsSeen, Nearest = true, Fits = thing => Offers(thing.Id), Refuses = asked => FirstOf(asked.Id) is { Minded: true } ? null : Refuses(asked, null),
+            Plain = true, On = ActsOn.WhatIsSeen, Nearest = true, Fits = thing => uses.TryGet(thing.Id, out _), Refuses = asked => FirstOf(asked.Id) is { Minded: true } ? null : Refuses(asked, null),
         });
         PlayerAction? deal = null;
         actions.Add(deal = new("deal", "Shows everything you can do with someone or something, as holding the key does.", Deal)
         {
-            Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true, Fits = thing => Offers(thing.Id),
+            Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true, Fits = thing => uses.TryGet(thing.Id, out _),
             Refuses = asked => FirstOf(asked.Id) is not null || !uses.TryGet(asked.Id!, out Usable usable) ? null
                 : uses.Nothing(who, usable) with { Meant = asked.To is string to && sight.Knows(to, out Sighting one) ? actions.Instead(deal!, one.Thing) : [] },
         });
         actions.Also(Learn);
     }
+
+    /// <summary>
+    /// What keeps the world from going on, in a sentence, such as that it is paused, or null while it goes on or waits for the
+    /// player. Nothing can be done then, and whoever asks is told so. The list still shows.
+    /// </summary>
+    public Func<string?>? Held { get; init; }
+
+    /// <summary>
+    /// Why the player can't do this with a thing now, or null when they can: the answer that the key and a typed word would get,
+    /// for the words that are shown.
+    /// </summary>
+    /// <param name="thing">The thing, by <see cref="Thing.Id"/>.</param>
+    /// <param name="verb">The use, or null for the first there is.</param>
+    public Refusal? WouldRefuse(string thing, string? verb = null) => Held?.Invoke() is string held ? new(RefusalKind.QuestionWaiting, held) : uses.WouldRefuse(who, thing, verb);
 
     /// <summary>What the key may ask for, as of now: "use", and every verb the player has come to know.</summary>
     public IReadOnlyList<string> Names => names;
@@ -87,7 +101,7 @@ public sealed class UseActions
         On = ActsOn.WhatIsSeen, Nearest = true, Takes = verb.Takes, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb.Name),
     };
 
-    private Refusal? Refuses(in Asked asked, string? verb) => asked.Id is string id ? uses.WouldRefuse(who, id, verb) : new(RefusalKind.TooFar, "There is nothing of that kind within your reach.");
+    private Refusal? Refuses(in Asked asked, string? verb) => asked.Id is string id ? WouldRefuse(id, verb) : new(RefusalKind.TooFar, "There is nothing of that kind within your reach.");
 
     private void Use(Asked asked)
     {
@@ -115,8 +129,6 @@ public sealed class UseActions
         uses.Of(who, usable, offered);
         return offered.Count == 0 ? null : offered[0];
     }
-
-    private bool Offers(string id) => uses.TryGet(id, out Usable usable) && usable.Actor.TryGet(out Parts? parts) && parts.Offers.Count > 0;
 
     /// <summary>Whether a thing has this verb, or the player brings it to such a thing.</summary>
     private bool Has(string id, Verb verb)

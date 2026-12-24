@@ -1,4 +1,5 @@
 using Crossroads.Containers;
+using Crossroads.Street;
 using Crossroads.Village;
 using Crossroads.Walking;
 using Rusty.Engine;
@@ -21,6 +22,7 @@ internal static class SceneList
         ("village", $"{Village} Nobody of the village dies here.", (engine, play) => new VillageScene(engine, play, new HomelyRules())),
         ("village-mortal", $"{Village} Anyone can die here, a blow can miss, and wounds don't heal by themselves.", (engine, play) => new VillageScene(engine, play, new MortalRules(seed: 7))),
         ("raid", "The village while six raiders come in at the gateway. You have a sword and a bow.", (engine, play) => new VillageScene(engine, play, new HomelyRules(), raiders: 6)),
+        ("street", "A street inside a town's wall, with a shop, a house, an inn and a gate. Nearly everything in it can be used, by you and by the people who live there.", (engine, _) => new StreetScene(engine)),
     ];
 
     private const string Den = "A room, and a corridor north to a den behind a shut door. What lives there comes for you when the door opens. You can't fight, but you can work the door and flood the corridor.",

@@ -4,6 +4,7 @@ using Rusty.Engine;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
+using RustyWorlds.Time;
 
 namespace Crossroads.Scenes;
 
@@ -18,12 +19,12 @@ internal sealed class Hands
     private readonly ActorId who;
     private readonly Sight sight;
 
-    internal Hands(Uses uses, ActorId who, Actions actions, Sight sight, Func<Asked, Refusal?> ask)
+    internal Hands(Uses uses, ActorId who, Actions actions, Sight sight, PlayTime play, Func<Asked, Refusal?> ask)
     {
         (this.uses, this.who, this.sight) = (uses, who, sight);
         Pointing = new Pointing(uses, who);
         Key = new UseKey(uses, Pointing, who, ask);
-        Words = new UseActions(actions, sight, uses, Key, who);
+        Words = new UseActions(actions, sight, uses, Key, who) { Held = () => play.HeldBy is string by ? $"The world is held by {by}." : null };
     }
 
     internal Pointing Pointing { get; }
@@ -65,7 +66,7 @@ internal sealed class Hands
                     Use use = Key.Shown[i];
                     all.Append(i == Key.Chosen ? "> " : "   ").Append(use.Words);
                     if (use.Minded) all.Append(" (somebody would mind)");
-                    if (uses.WouldRefuse(who, thing, use.Verb.Name) is Refusal no) all.Append(": ").Append(no.Why);
+                    if (Words.WouldRefuse(thing, use.Verb.Name) is Refusal no) all.Append(": ").Append(no.Why);
                     all.Append('\n');
                 }
                 return all.Append("E or click: do it. Arrows or right click: another. Q: close.").ToString();
@@ -73,7 +74,7 @@ internal sealed class Hands
             if (uses.TryGetUnderway(who, out Underway at)) return $"{at.Named.Words}: {at.Into:0.0} of {at.Takes:0.#} s";
             if (Pointing.At is not Usable pointed || Pointing.Offered.Count == 0) return "";
             Use first = Pointing.Offered[0];
-            if (uses.WouldRefuse(who, pointed.Id, first.Verb.Name) is Refusal why) return $"{first.Words}: {why.Why}";
+            if (Words.WouldRefuse(pointed.Id, first.Verb.Name) is Refusal why) return $"{first.Words}: {why.Why}";
             return $"E: {first.Words}{(Pointing.Offered.Count > 1 || first.Minded ? " (hold for more)" : "")}";
         }
     }

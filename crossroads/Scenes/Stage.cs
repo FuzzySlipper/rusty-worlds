@@ -262,7 +262,7 @@ internal sealed class Stage : ITypedGame, IDisposable
             }) { Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true });
             return (name, scene, player, play, sight, actions, null, [.. Scenes.Keys.Everywhere, .. scene.Keys]);
         }
-        Hands hands = new(usable.Uses, usable.Player, actions, sight, Ask);
+        Hands hands = new(usable.Uses, usable.Player, actions, sight, play, Ask);
         play.Takes(Verb.AtIt, () => usable.Uses.Busy(usable.Player));
         return (name, scene, player, play, sight, actions, hands, [.. Scenes.Keys.Everywhere, .. scene.Keys, Scenes.Keys.ForUse(hands, player)]);
     }

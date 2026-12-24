@@ -1,0 +1,56 @@
+# The street, and everything that can be done in it: a gate that only a lever moves, a bag that a fox wants too, something
+# hidden at the inn, a chest with a warning on it, and a well that takes its time.
+start street
+expect gate down
+expect bag
+expect not hatch
+expect not fox
+go bag
+take bag
+expect bread true
+expect not bag
+go board
+use board
+expect told Keep the gate down
+deal gate
+expect came Only the lever inside the wall moves it
+go lever
+pull lever
+expect gate up
+wait 6
+expect fox fed false
+deal lever
+expect came Somebody stands under the gate
+deal fox
+expect came feed
+feed fox
+expect fox fed true
+expect bread false
+go bed
+go bed
+use bed
+expect told You lie down on the bed
+search bed
+expect told a hatch in the wall
+go hatch
+use hatch
+expect hatch open
+reload
+expect hatch open
+expect not bag
+go well
+expect gate up
+draw well
+expect told You draw water at the well
+go barrel
+deal barrel
+expect came kick, which somebody would mind
+kick barrel
+expect told You kick the barrel
+go chest
+go chest
+use chest
+expect told Hands off
+expect chest shut
+use chest
+expect chest open

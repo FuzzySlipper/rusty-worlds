@@ -439,7 +439,7 @@ public sealed class Typist
         Thing thing = one.Thing;
         List<Fact> shows = [];
         if (one.InView) sight.Rules.Describe(thing.Id, shows);
-        string[] can = one.InView ? [.. game.Actions.For(thing).Where(action => action.On == ActsOn.WhatIsSeen && game.Actions.WouldRefuse(new Asked(action.Name, thing.Name)) is null).Select(action => action.Name)] : [];
+        string[] can = one.InView ? [.. game.Actions.For(thing).Where(action => action.On == ActsOn.WhatIsSeen && !action.Plain && game.Actions.WouldRefuse(new Asked(action.Name, thing.Name)) is null).Select(action => action.Name)] : [];
         return new Shown(thing.Name, thing.Kind, Bearing.Of(thing.Feet - game.Feet, game.Yaw, thing.Body.Radius), shows, can)
         {
             Hostile = thing.Hostile, Ago = one.InView ? null : Math.Round(played - one.SeenAt, 1),

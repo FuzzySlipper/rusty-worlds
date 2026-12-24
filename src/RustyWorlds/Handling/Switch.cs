@@ -17,14 +17,16 @@ public sealed class Switch(Use turn, Use? back, Action<bool> sets) : IOffersUses
     /// <summary>What shows of it when it is off and when it is on.</summary>
     public (string Off, string On) Looks { get; init; } = ("up", "down");
 
+    /// <summary>Why it can't be moved just now, given whether it is on, such as somebody who stands under the gate. Null when it can.</summary>
+    public Func<bool, string?>? Holds { get; init; }
+
     public string Part => "switch";
     public IReadOnlyList<Verb> Verbs { get; } = back is Use other && other.Verb != turn.Verb ? [turn.Verb, other.Verb] : [turn.Verb];
 
     public void Offer(in Asking asking, List<Use> uses)
     {
         ArgumentNullException.ThrowIfNull(uses);
-        if (!On) uses.Add(turn);
-        else if (back is Use other) uses.Add(other);
+        if ((On ? back : turn) is Use use) uses.Add(Holds?.Invoke(On) is string why ? use with { WhyNot = why } : use);
     }
 
     public string? Do(in Asking asking, Verb verb)
