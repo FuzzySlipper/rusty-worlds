@@ -1,0 +1,36 @@
+name: check
+
+# The default check, on every push. The release workflow runs it too, before it publishes.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Worlds' source and Crossroads each pin an Engine. They differ only while an Engine move is under way.
+      - name: Get rusty and the pinned Engine
+        run: |
+          pin() { sed -nE 's|.*<RustyEnginePackageVersion>(.*)</RustyEnginePackageVersion>.*|\1|p' "$1"; }
+          curl -fsSL https://raw.githubusercontent.com/FuzzySlipper/rusty-engine/main/scripts/install-rusty.sh |
+            bash -s -- --version "$(pin Directory.Build.props)"
+          "$HOME/.local/bin/rusty" install --project crossroads
+
+      - name: Check
+        run: scripts/check.sh
