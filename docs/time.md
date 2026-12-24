@@ -169,7 +169,16 @@ All of this is tested. "The same" means equal to the last digit for whatever is 
 
 ## What it should cost
 
-A fortnight that passes at once, with a thousand things due and a hundred people here, should fit in a tenth of a second. That is a target; nothing has been measured. In ordinary play a step in which nothing is due should cost next to nothing.
+A fortnight that passes at once, with a thousand things due and a hundred people here, should fit in a tenth of a second. In ordinary play a step in which nothing is due should cost next to nothing.
+
+Measured on 2026-12-24 on a nearly idle machine, with 20 tries in each of five runs, this is what it took at the median, from the fastest run to the slowest:
+
+| What passes at once | With a hundred people here | With nobody here |
+| --- | --- | --- |
+| A fortnight, with a thousand things due | 26 to 27 ms | 12 ms |
+| A month in which something happens every minute | 480 to 536 ms | 7 to 8 ms |
+
+So the fortnight takes about a quarter of the time it may. The month by the minute shows what to avoid: each of its 43,200 stops brings all hundred people up to date, and the slowest try took 640 ms. What changes steadily should be worked out over the whole stretch, not minute by minute. What an ordinary step costs hasn't been measured.
 
 ## Left out
 
