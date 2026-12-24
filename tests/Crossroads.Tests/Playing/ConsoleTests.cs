@@ -1,0 +1,300 @@
+using System.Reflection;
+using Crossroads.Player;
+using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
+using Crossroads.Village;
+using Rusty.Engine;
+using Rusty.Engine.Debugging;
+using Rusty.Engine.Testing;
+using RustyWorlds.Actors;
+using RustyWorlds.Playing;
+
+namespace Crossroads.Tests.Playing;
+
+/// <summary>The console in Crossroads' own window: whatever can be typed without a window can be typed there, and comes to the same.</summary>
+public sealed class ConsoleTests
+{
+    private const float Step = 1f / 60;
+
+    public static TheoryData<string> Names => new(SceneList.All.Select(scene => scene.Name));
+
+    /// <summary>
+    /// A script plays to the same end in a window, whatever comes with each update: nothing for a while and then several steps at
+    /// once, as on a slow machine, and a pace that changes on the way.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void A_script_of_a_quick_game_ends_the_same_in_the_window(string scene)
+    {
+        string[] lines = ScriptTests.Script(scene), quick = [];
+        string end = "";
+        Quick(stage =>
+        {
+            foreach (string line in lines) stage.Typist!.Do(line, () => stage.Step(Step));
+            (quick, end) = ([.. stage.Typist!.Script.Skip(1)], ((ITypedGame)stage).Everything());
+        });
+        InTheWindow((product, window) =>
+        {
+            int turn = 0;
+            window.Uneven = () => (uint)(turn++ * 7 % 5);
+            product.Console.Play([Heading.Now.Line, .. lines], new ScriptPace { Fast = 7, Until = $"{lines.Length / 2}" });
+            Until(product, window, () => product.Console.Since(long.MaxValue).Script is null);
+            Assert.Equal("The script is over, and everything was as it says.", product.Console.Since(0).Entries[^1].Says);
+            Assert.Equal(end, ((ITypedGame)product.Stage).Everything());
+            // The window began in a scene of its own, and from there on it wrote the very same script, marks of the world included.
+            Assert.Equal(["start room", "! by hand 0", .. quick], product.Console.Script.Skip(1));
+        });
+    }
+
+    /// <summary>Every action and everything else that can be typed, by itself, to someone and with an amount: the whole answer is the same.</summary>
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void Whatever_can_be_typed_without_a_window_can_be_typed_in_it(string scene)
+    {
+        List<string> lines = [], quick = [];
+        Quick(stage =>
+        {
+            lines.Add($"start {scene}");
+            Do(lines[0]);
+            foreach (PlayerAction action in stage.Actions.All.ToArray())
+            {
+                // These would end the scene for the rest.
+                if (action.Name is "start" or "restart") continue;
+                string? to = stage.Sight.Known.Select(one => one.Thing).Where(thing => action.On is ActsOn.WhatIsSeen or ActsOn.WhatIsKnown && action.Fits?.Invoke(thing) != false).Select(thing => thing.Name).FirstOrDefault() ?? action.Choices?.Invoke().FirstOrDefault();
+                foreach (string line in ((string[])[action.Name, $"{action.Name} {to}", $"{action.Name} 0.2", $"{action.Name} {to} 0.2"]).Select(line => line.Trim().Replace("  ", " ")).Distinct())
+                {
+                    lines.Add(line);
+                    Do(line);
+                }
+            }
+            foreach (string line in (string[])["look", "map", "help", "help go", "note a word", "mark", "within 0.1 wait 3", "expect not dragon", "dance", "restart"])
+            {
+                lines.Add(line);
+                Do(line);
+            }
+
+            void Do(string line) => quick.Add(Same(stage.Typist!.Do(line, () => stage.Step(Step))));
+        });
+        HashSet<string> typed = [.. lines.Select(line => line.Split(' ')[0])];
+        InTheWindow((product, window) =>
+        {
+            Assert.Empty(product.Stage.Actions.All.Select(action => action.Name).Concat(Typist.Asides.Select(aside => aside.Form.Split(' ')[0])).Except(typed));
+            for (int i = 0; i < lines.Count; i++)
+            {
+                long number = product.Console.Type(lines[i]);
+                Until(product, window, () => product.Console.LastAnswer is { } last && last.To == number);
+                Assert.Equal(quick[i], Same(product.Console.LastAnswer!.Value.Answer));
+            }
+        });
+
+        // What happened is with the next answer in a quick game, and in a window a line that only reads leaves it for the one after.
+        static string Same(Answer answer) => AnswerWords.Json(answer with { Happened = [] });
+    }
+
+    /// <summary>
+    /// While the keys belong to the line, no letter does anything in the game. A key that was held when it opened is let go, and
+    /// one that is held when it closes isn't taken for the game's.
+    /// </summary>
+    [Fact]
+    public void No_key_reaches_the_game_while_somebody_types() => InTheWindow((product, window) =>
+    {
+        product.Stage.Start("village");
+        window.Update(60);
+        window.Send(Key(KeyboardControl.KeyW, InputEdge.Pressed));
+        window.Update(10);
+        Assert.True(product.Stage.Player.Moving);
+        product.Console.Open();
+        // The key that was held is let go, and nothing else comes of it.
+        window.Update(2);
+        string stood = All(product);
+        foreach (KeyboardControl key in Enum.GetValues<KeyboardControl>()) window.Tap(key);
+        window.Send(new ProductInputEvent { Kind = InputEventKind.PointerButton, PointerButton = PointerButton.Primary, Edge = InputEdge.Pressed });
+        window.Send(new ProductInputEvent { Kind = InputEventKind.PointerDelta, X = 300, Y = 40 });
+        window.Send(Key(KeyboardControl.KeyD, InputEdge.Pressed));
+        window.Update(30);
+        Assert.Equal(stood, All(product));
+
+        // Closed, the world goes on, and nobody walks although both keys are still down.
+        product.Console.Close();
+        window.Update(30);
+        System.Numerics.Vector3 feet = product.Stage.Player.Feet;
+        window.Update(60);
+        Assert.Equal(feet, product.Stage.Player.Feet);
+        window.Send(Key(KeyboardControl.KeyW, InputEdge.Released));
+        window.Send(Key(KeyboardControl.KeyW, InputEdge.Pressed));
+        window.Update(30);
+        Assert.NotEqual(feet, product.Stage.Player.Feet);
+    });
+
+    /// <summary>Another scene by a key or a tool ends the line that was under way, and the script says where it went on by hand.</summary>
+    [Fact]
+    public void A_scene_begun_by_hand_ends_the_line_and_is_in_the_script() => InTheWindow((product, window) =>
+    {
+        product.Console.Type("start village");
+        long number = product.Console.Type("go keeper");
+        window.Update(5);
+        product.Stage.Start("raid");
+        window.Update(5);
+        Assert.Contains(product.Console.Since(number).Entries, entry => entry.To == number && entry.Says.StartsWith("Another scene began before that was done."));
+        Assert.Null(product.Console.Since(0).Doing);
+        // It is open all the same, the world stands, and nobody of the other village is known here.
+        Assert.True(product.Console.TakesKeys);
+        double played = product.Stage.Played;
+        window.Update(20);
+        Assert.Equal(played, product.Stage.Played);
+        Assert.DoesNotContain(product.Console.Offers("go "), offer => offer.Line == "go deer-1");
+        Type(product, window, "wait 0.5");
+        Assert.Contains(product.Console.Offers("go raider"), offer => offer.Line == "go raider-1");
+        Assert.Equal("wait 0.5", product.Console.Script[^1]);
+        Assert.Contains("start raid", product.Console.Script);
+
+        // While a script plays, the same ends it.
+        product.Console.Play(["start village", "wait 5", "wait 5"], new ScriptPace { Until = "start" });
+        window.Update(20);
+        product.Stage.Start("room");
+        window.Update(5);
+        Assert.Null(product.Console.Since(0).Script);
+        Assert.Contains(product.Console.Since(0).Entries, entry => entry.Says == "The script ends at line 2, because another scene was begun by hand.");
+        Assert.Equal("room", product.Stage.Name);
+    });
+
+    /// <summary>What was seen and named is still known after a reload, and the line stays where it is.</summary>
+    [Fact]
+    public void After_a_reload_the_console_goes_on_as_it_was() => InTheWindow((product, window) =>
+    {
+        Type(product, window, "start raid");
+        Type(product, window, "wait 1");
+        Offer[] before = [.. product.Console.Offers("go raider")];
+        Assert.NotEmpty(before);
+        Assert.StartsWith("You go on from the save.", Type(product, window, "reload").Came);
+        Assert.Equal(before.Select(offer => offer.Line).Order(), product.Console.Offers("go raider").Select(offer => offer.Line).Order());
+        Assert.True(product.Console.TakesKeys);
+        window.Update(30);
+        Assert.False(product.Stage.Play.Goes);
+        // A script goes on across one as well.
+        product.Console.Play(["start raid", "wait 1", "reload", "wait 1"], new ScriptPace());
+        Until(product, window, () => product.Console.Since(0).Script is null);
+        Assert.Equal("The script is over, and everything was as it says.", product.Console.Since(0).Entries[^1].Says);
+    });
+
+    /// <summary>The dead can still look, and are told why nothing else can be done. A script rests at the first thing it can't do any more.</summary>
+    [Fact]
+    public void Whoever_dies_with_the_line_open_is_told_and_can_begin_again() => InTheWindow((product, window) =>
+    {
+        Type(product, window, "start village-mortal");
+        long number = product.Console.Type("wait 20");
+        window.Update(30);
+        Kill();
+        Until(product, window, () => product.Console.Since(0).Doing is null);
+        Assert.Contains("You are dead", string.Join('\n', product.Console.Since(number).Entries.Select(entry => entry.Says)) + Type(product, window, "go keeper").Refused!.Why);
+        Assert.Contains(product.Console.Offers("go kee"), offer => offer.Refused == "You are dead.");
+        Assert.Null(Type(product, window, "look").Refused);
+        Assert.Null(Type(product, window, "restart").Refused);
+        Assert.Null(Type(product, window, "go north 1").Refused);
+
+        product.Console.Play(["start village-mortal", "wait 20", "go north 2", "wait 1"], new ScriptPace());
+        window.Update(5);
+        Kill();
+        Until(product, window, () => product.Console.Since(0).Script?.Rests is not null);
+        Assert.Equal(3, product.Console.Since(0).Script!.Line);
+        Assert.Contains(product.Console.Since(0).Entries, entry => entry is { Kind: EntryKind.Script, Wrong: true } && entry.Says.Contains("You are dead."));
+
+        void Kill()
+        {
+            Crossroads.Village.Village village = ((VillageScene)product.Stage.Scene).Village;
+            village.Harm.KillOnPurpose(village.Player, "a fall");
+            Assert.Equal(Fate.Dead, village.Ledger.FateOf(village.Player));
+        }
+    });
+
+    /// <summary>A blow begun with the button hangs in the air while the console is open, and runs to its end with what is typed next.</summary>
+    [Fact]
+    public void A_blow_that_had_begun_hangs_until_something_is_typed() => InTheWindow((product, window) =>
+    {
+        product.Stage.Start("village");
+        window.Update(30);
+        window.Send(new ProductInputEvent { Kind = InputEventKind.PointerButton, PointerButton = PointerButton.Primary, Edge = InputEdge.Pressed });
+        window.Update(5);
+        string? blow = product.Stage.Play.BusyWith;
+        Assert.NotNull(blow);
+        product.Console.Open();
+        window.Update(120);
+        Assert.Equal(blow, product.Stage.Play.BusyWith);
+        Assert.Null(Type(product, window, "wait ready").Refused);
+        Assert.Null(product.Stage.Play.BusyWith);
+    });
+
+    [Fact]
+    public void The_player_can_have_the_world_run_with_the_line_open_and_the_script_says_what_that_cost() => InTheWindow((product, window) =>
+    {
+        Type(product, window, "start village");
+        Assert.Equal("The world runs.", Type(product, window, "world runs").Came);
+        double played = product.Stage.Played;
+        window.Update(61);
+        Assert.Equal(1, product.Stage.Played - played, .001);
+        Type(product, window, "note a minute passes");
+        Assert.Equal(["world runs", "! by hand 1", "note a minute passes"], product.Console.Script.Skip(4));
+        // Closed, it goes on running, as they chose last.
+        product.Console.Close();
+        Assert.False(product.Stage.Play.Waits);
+    });
+
+    /// <summary>The line takes both kinds, so nobody may ever have to guess which one a word is: a developer's command has a dot in it, and nothing a player types does.</summary>
+    [Fact]
+    public void Nothing_a_player_types_looks_like_a_developers_command()
+    {
+        string[] commands = [.. new[] { typeof(CrossroadsProduct), typeof(PlayConsole) }.SelectMany(type => type.Assembly.GetTypes()).SelectMany(type => type.GetMethods())
+            .Select(method => method.GetCustomAttribute<DebugCommandAttribute>()?.Name).OfType<string>()];
+        Assert.Contains("scene.start", commands);
+        Assert.Contains("words.type", commands);
+        Assert.All(commands, name => Assert.Contains('.', name));
+        foreach (string scene in SceneList.All.Select(scene => scene.Name))
+            Quick(stage =>
+            {
+                stage.Start(scene);
+                Assert.All(stage.Actions.All.Select(action => action.Name).Concat(Typist.Asides.Select(aside => aside.Form.Split(' ')[0])), word => Assert.DoesNotContain('.', word));
+            });
+    }
+
+    private static Answer Type(CrossroadsProduct product, Window window, string line)
+    {
+        long number = product.Console.Type(line);
+        Until(product, window, () => product.Console.LastAnswer is { } last && last.To == number);
+        return product.Console.LastAnswer!.Value.Answer;
+    }
+
+    private static void Until(CrossroadsProduct product, Window window, Func<bool> done)
+    {
+        for (int i = 0; !done(); i++)
+        {
+            Assert.True(i < 40000, $"It never ended: {product.Console.Since(0).Entries[^1]}");
+            window.Send();
+        }
+    }
+
+    private static ProductInputEvent Key(KeyboardControl key, InputEdge edge) => new() { Kind = InputEventKind.Key, Keyboard = key, Edge = edge };
+    private static string All(CrossroadsProduct product) => $"{product.Stage.Name} {((ITypedGame)product.Stage).Everything()}";
+
+    private static void Quick(Action<Stage> play)
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            using Stage stage = new(engine, new PlayerTuning(), "room");
+            stage.Play.Waits = true;
+            stage.Typist = new Typist(stage, "# quick");
+            play(stage);
+        });
+    }
+
+    private static void InTheWindow(Action<CrossroadsProduct, Window> play)
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            using CrossroadsProduct product = new(engine);
+            product.Start();
+            play(product, new Window(engine, product, atOnce: 1));
+        });
+    }
+}

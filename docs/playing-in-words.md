@@ -1,6 +1,6 @@
 # Playing in words
 
-Patch agreed on 2026-12-24 to build this in Crossroads. The quick way is built, and [you can play it](#playing). The line in the window comes next. Neither game changes until he agrees to that too. Both game leads have looked for holes in it, and so has the agent that has sent the most models through Rusty Tales. What they found is worked in. What Patch has decided is at [the end](#what-patch-has-decided).
+Patch agreed on 2026-12-24 to build this in Crossroads. The quick way is built, and [you can play it](#playing). [The line in the window](#the-line-in-the-window) works underneath, but has no page to type it in yet. Neither game changes until he agrees to that too. Both game leads have looked for holes in it, and so has the agent that has sent the most models through Rusty Tales. What they found is worked in. What Patch has decided is at [the end](#what-patch-has-decided).
 
 **The idea:** anything you can do in Crossroads can also be done by typing, and anything you need to know can be read. No window is open and no graphics card is used. A script can then test the game, and a small model can play it and say what's wrong. Rusty Tales works this way already.
 
@@ -84,6 +84,8 @@ A fight in words says nothing about whether the fight is too fast for a person.
 
 - **A script can say what should be true:** `expect folk-3 hurt`, `expect hour 15`, `expect not wolf-1`, `expect told guard goes down`, `expect came stuck`. That turns a bug report into a test. Only what the player knows can be expected.
 - **It keeps your notes and marks,** and refused commands only as comments.
+- **It says how long something went on, if you ended it.** In the window you can type the next thing while you still walk. The script then has `within 0.617 go north 3`, which stops there again. You can type that yourself too.
+- **It says what it can't repeat.** Where someone played with the keys there is `! by hand 0.5`, with the seconds it took, and where a developer command was given there is `! developer` and the command. Whoever plays the script is told, and what comes out differently after that isn't held against it, until a scene begins afresh.
 - **It can be left and gone on with** anywhere, also in the middle of a fight, and the rest comes out the same as without stopping. The script is the save for that: it plays itself up to there, [much faster than real time](#what-it-should-cost).
 - **The game's own save is another matter.** It doesn't keep a blow that is half done, or whose turn it is to step in, and no planned game needs it to. So a fight goes on from it, but not to the same end. `reload` tries it: what a save does keep has to be the same afterwards, and the same script gives the same game with a `reload` in it. It tells you what was under way and is lost, such as an arrow in the air or a raider's blow.
 - **So dice go by something that is saved,** such as this wolf's fourteenth bite, and never by how many steps have run. Otherwise one more step of waiting changes every roll after it. Each question has a roll of its own, whether it hits and how much, so a die added later doesn't change the others.
@@ -103,19 +105,36 @@ If you ask for it, a game also keeps a fuller log for later study: each time wha
 | Speed | As fast as it goes | As fast as you like to watch |
 | Graphics card | No | Yes |
 
-They take the same commands. A script from a quick game can be played in the window, going fast to the moment that matters and then slowly. **At each mark it can take a picture,** so a model that plays without seeing can still show you where to look.
+They take the same commands, and a test types every one of them in both and compares the answers. A script from a quick game can be played in the window, going fast to the moment that matters and then slowly. That moment is the last mark, unless you name another or a line. It goes slowly from the command before the mark on, because you mark something after you have seen it. **At each mark it can rest for a picture,** so a model that plays without seeing can still show you where to look. It also rests at anything that isn't as the script says, until you let it go on.
+
+Going fast is several ordinary steps where there would be one. So a script ends the same at any pace, and on a slow machine too.
 
 A quick game stays open between commands and closes itself after a quarter of an hour alone.
 
 ## The line in the window
 
-You open it with a key and type the same commands. It should be a better console than either game has today. Both use the Engine's. That one already completes a command and remembers the last ones, but it knows only developer commands.
+You open it with a key and type the same commands. What it does is built and tested, and developer commands can already work it from outside. The page with the line, and the key, come next.
+
+It should be a better console than either game has today. Both open the Engine's, with the key left of the 1. That one already completes a command and remembers the last ones, but it knows only developer commands. It completes their names and not what comes after them, and the player's own actions aren't in it. In Dagger you stop the game separately while you type.
 
 - **Everything in one line:** what a player can do, and developer commands, clearly marked. A script in which one was used says so, because it is no longer a player's game.
-- **It helps you type:** it offers what fits here, fills in the names of things you can see, and says why something is refused.
+- **It helps you type:** it offers whole lines that fit here, with the names of things you can see, and says why something would be refused.
+- **What it offers gives nothing away.** Only what you have noticed is in it. For someone you saw before it can say "You don't see wolf-2 now".
 - **What happened runs beside it,** in the same words a tester reads.
-- **Time is at hand:** run or wait, one step, half a second, until ready. Opening the line makes the world wait, unless you say otherwise.
+- **Time is at hand:** run or wait, one step, half a second, until ready. Opening the line makes the world wait, unless you say otherwise. Closing it gives you back what you had before. Neither moves the world.
+- **Between two lines nothing moves at all,** not even an arrow in the air, as in the quick way. Otherwise the script would come out differently each time. So a swing of yours stands still when you open the line, and goes on with the next thing you type or when you close it.
+- **While you type, no key reaches the game.** A key you held when you opened it is let go, and one you hold when you close it does nothing until you press it again. You can also go back into the game and leave the console open. Then the keys are the game's again.
+- **Typing something new ends what goes on,** as soon as you can do anything else, so never in the middle of a blow. `look`, `map` and `help` disturb nothing, and an empty line only stops.
 - **Whatever any game would want goes into the Engine's console.** Worlds adds the actions, the names and what happened.
+
+What happens to it when the game does something else:
+
+| | The line | A script that plays |
+| --- | --- | --- |
+| Something loads | No time passes, and what you typed goes on afterwards | The same |
+| Another scene begins by a key or a tool | It stays open. What you typed ends, and says why | It ends, and says at which line |
+| You die | It stays open, and the world stands. You can look, and `start`, `restart` and `reload`. Anything else is refused with the reason | It rests at the first thing that can't be done |
+| You type something, or give a developer command | | It ends, and says at which line. `look`, `map` and `help` don't end it |
 
 Developer commands stay out of a blind game, above all the ones that put you somewhere. They can make trouble that play never could.
 
@@ -149,7 +168,8 @@ Nothing now. Later, and only with Patch's yes:
 - **No peeking.** Someone behind a wall isn't mentioned until they come out.
 - **Stopping.** `go` stops when a wolf first comes into view and when it bites, but not because it is still there.
 - **Getting stuck** is noticed and said within a second or so of play.
-- **Quick and watched agree.** A script from one ends the same in the other, and also on a machine made slow on purpose.
+- **Quick and watched agree.** A script from one ends the same in the other, and also on a machine made slow on purpose. Whatever can be typed in one can be typed in the other.
+- **The line stays out of the way.** While you type no key reaches the game, none stays held afterwards, and opening and closing it moves nothing.
 - **Blind play.** A small model plays each scene without help. What confused it is fixed in the words, not in its instructions.
 
 ## What it should cost
@@ -157,7 +177,7 @@ Nothing now. Later, and only with Patch's yes:
 - The first answer comes within a second, and the raid runs at least twenty times faster than real time with eight games running. With some of the machine free, the first answer took 0.6 to 0.7 seconds and a later one 0.1, and eight raids at once ran about 35 times faster than real time in their first half minute and 45 to 50 times over two minutes. With about six programs waiting for each processor, the first answer took one to five seconds, and eight raids ran 8 to 13 times faster.
 - To go on from a script costs less than a second for a minute of play in the village, and about one for a minute of the raid, so an hour in the village is well under a minute of waiting. With about six programs waiting for each processor it was two to three seconds for a minute, and up to fourteen for the first half minute of the raid. Nights cost next to nothing.
 - A look round costs a tenth of a millisecond with a hundred people and things about. It is limited by a count, two lines of sight for each, and never by time.
-- Nothing in an ordinary game when nobody is reading.
+- Nothing in an ordinary game when nobody is reading. A game that has the console and keeps it closed does no more work for it.
 
 ## Left out
 

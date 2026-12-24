@@ -10,6 +10,9 @@ internal sealed class Window(IEngineContext engine, CrossroadsProduct product, u
 {
     private ulong step;
 
+    /// <summary>How many steps come with the next update, for a machine that is now quick and now slow.</summary>
+    internal Func<uint>? Uneven { get; set; }
+
     internal double Rate => engine.GameplayTime.Read().Rate;
 
     internal void Update(int times)
@@ -20,7 +23,7 @@ internal sealed class Window(IEngineContext engine, CrossroadsProduct product, u
     internal void Send(params ProductInputEvent[] input)
     {
         double rate = Rate;
-        uint admitted = rate > 0 ? atOnce : 0;
+        uint admitted = rate > 0 ? Uneven?.Invoke() ?? atOnce : 0;
         product.Update(new ProductUpdate(new ProductUpdateFacts(ProductLifecycleState.Running, 1, 1, 0, step, 60, admitted, 0, 1d / 60, true, rate, 0, atOnce / 60d), input));
         step += admitted;
     }

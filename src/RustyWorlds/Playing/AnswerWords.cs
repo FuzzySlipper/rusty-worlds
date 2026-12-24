@@ -11,7 +11,7 @@ public static class AnswerWords
     /// <summary>So many things in view are told of one by one. Of those further off only how many there are, unless the player looks about.</summary>
     private const int Most = 10;
 
-    private static readonly JsonSerializerOptions Plain = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions Plain = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -25,11 +25,7 @@ public static class AnswerWords
     public static string Of(Answer answer)
     {
         StringBuilder text = new();
-        if (answer.Refused is Refusal refused)
-        {
-            text.Append("Not done, and no time has passed: ").AppendLine(refused.Why);
-            if (refused.Meant.Count > 0) text.Append(refused.Kind == RefusalKind.AgainstTheRules ? "You can: " : "You can say: ").Append(string.Join(", ", refused.Meant)).AppendLine(".");
-        }
+        Refused(answer, text);
         if (answer.Came is string came) text.AppendLine(came);
         foreach (Told told in answer.Happened) text.AppendLine(Line(told));
         for (int i = 0; i < answer.New.Count; i++) text.Append(i == 0 && answer.CutShort ? "Cut short: " : "New: ").AppendLine(answer.New[i].Said);
@@ -42,6 +38,28 @@ public static class AnswerWords
         if (answer.Refused is null && answer.Commands is null && answer.About is null && answer.Map is null && answer.Holds is null) Stand(answer, text);
         if (answer.Print is string print) text.Append("The world's mark is ").Append(print).AppendLine(".");
         return text.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// Only what came of the command, for a player who sees the game itself and is told what happens while it does. What they asked
+    /// to be told they are told whole.
+    /// </summary>
+    public static string Brief(Answer answer)
+    {
+        if (answer.Asked is "look" || answer is not { Commands: null, About: null, Map: null }) return Of(answer);
+        StringBuilder text = new();
+        Refused(answer, text);
+        if (answer.Came is string came) text.AppendLine(came);
+        foreach (Alert alert in answer.New) text.AppendLine(alert.Said);
+        if (answer.Took > 0) text.Append(Number($"({answer.Took:0.##} s)"));
+        return text.ToString().TrimEnd();
+    }
+
+    private static void Refused(Answer answer, StringBuilder text)
+    {
+        if (answer.Refused is not Refusal refused) return;
+        text.Append("Not done, and no time has passed: ").AppendLine(refused.Why);
+        if (refused.Meant.Count > 0) text.Append(refused.Kind == RefusalKind.AgainstTheRules ? "You can: " : "You can say: ").Append(string.Join(", ", refused.Meant)).AppendLine(".");
     }
 
     private static void Stand(Answer answer, StringBuilder text)
@@ -82,13 +100,12 @@ public static class AnswerWords
         ? $"{one.Name}, last seen {(one.Ago < 1 ? "just now" : Number($"{one.Ago:0} s ago"))}, {Number($"{one.At.Far:0} m {one.At.Wind}")}"
         : Number($"{one.Name} {one.At.Far:0} m {one.At.Wind}");
 
-    private static string Where(Bearing at) => at is { Far: 0, Up: < 1 and > -1 } ? "here" : Number($"{at.Far:0.#} m, {at.Way}, {at.Wind}") + (Math.Abs(at.Up) < 1 ? "" : Number($", {Math.Abs(at.Up):0.#} m {(at.Up > 0 ? "up" : "down")}"));
+    internal static string Where(Bearing at) => at is { Far: 0, Up: < 1 and > -1 } ? "here" : Number($"{at.Far:0.#} m, {at.Way}, {at.Wind}") + (Math.Abs(at.Up) < 1 ? "" : Number($", {Math.Abs(at.Up):0.#} m {(at.Up > 0 ? "up" : "down")}"));
 
-    private static string Line(Told told)
-    {
-        string said = told.Heard is Bearing from ? $"{told.Said.TrimEnd('.')}, {from.Far.ToString("0", CultureInfo.InvariantCulture)} m to the {from.Wind}." : told.Said;
-        return Number($"#{told.Number} after {told.After:0.0} s: {said}");
-    }
+    private static string Line(Told told) => Number($"#{told.Number} after {told.After:0.0} s: {Heard(told)}");
+
+    /// <summary>What happened in a sentence, with where it came from if they only heard it.</summary>
+    internal static string Heard(Told told) => told.Heard is Bearing from ? Number($"{told.Said.TrimEnd('.')}, {from.Far:0} m to the {from.Wind}.") : told.Said;
 
     private static void Draw(Map map, StringBuilder text)
     {

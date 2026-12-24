@@ -41,6 +41,15 @@ public interface ITypedGame
 
     /// <summary>What there is to say of what was asked for last, beside what happened, or null.</summary>
     string? Outcome => null;
+
+    /// <summary>
+    /// Whoever reads what the player notices, or null. The game has <see cref="Sight"/> look after every step and then tells them of
+    /// it. While there is nobody it does neither.
+    /// </summary>
+    Typist? Typist { get; set; }
+
+    /// <summary>Whether something is loading that the world waits for. What was asked for goes on afterwards, as if no time had passed.</summary>
+    bool Loads => false;
 }
 
 /// <summary>
@@ -76,12 +85,21 @@ public sealed class Typist
     private Vector3 feet, began;
     private Answer answer;
     private string came = "";
-    private double took, atMost;
+    private double took, atMost, step;
     private long told;
+    // What was asked for last and how it was typed, and for how long it may go on if that was said.
+    private Asked asked;
+    private string typed = "";
+    // Which line of the script it is.
+    private int at;
+    private double? limit;
     private int marks, unmarked;
     // Whether the last line had the game do something, whether they have only just come into a scene, where nothing is new, and
     // whether something cut the command short.
     private bool acted, arriving, cut;
+
+    // Whether something else was typed meanwhile, whether the scene was left in the middle of it, and whether it began one.
+    private bool ending, gone, afresh;
 
     /// <param name="game">What is played.</param>
     /// <param name="heading">What the script begins with, as comments, such as the versions it is played on.</param>
@@ -96,6 +114,12 @@ public sealed class Typist
 
     /// <summary>Whether what was asked for still goes on.</summary>
     public bool UnderWay { get; private set; }
+
+    /// <summary>What was typed for what goes on now, or null.</summary>
+    public string? Doing => UnderWay ? answer.Asked : null;
+
+    /// <summary>Told of everything the player notices as it happens, also while a command goes on.</summary>
+    internal Action<Told>? Tells { get; set; }
 
     /// <summary>
     /// Whether each answer gives the world's mark, and the script has them all. Otherwise it has one every ten commands, so that
@@ -114,36 +138,117 @@ public sealed class Typist
         new("help [word]", "Lists everything you can type, or says more about one of them."),
         new("note <words>", "Writes something down for whoever reads this game later."),
         new("mark [words]", "Marks this moment, to be looked at later."),
+        new("within <seconds> <command>", "Does that for no longer than so many seconds of play, but ends no blow in the middle."),
         new("expect [not] <what is so>", "Says whether something is so, for a script that checks itself: 'expect NAME' that you see it, 'expect NAME dead' what shows of it, 'expect health over 0.5' something about yourself, 'expect told WORDS' something you were told in this scene, 'expect came WORDS' what the last answer said, and 'expect not NAME' the opposite."),
     ];
 
     /// <summary>Does what a line asks, with as many steps as that takes.</summary>
     /// <param name="line">What was typed.</param>
-    /// <param name="step">One step of the game. False when it didn't go on.</param>
+    /// <param name="step">One step of the game. False when it didn't go on. While the game loads, this is what waits for it.</param>
     public Answer Do(string line, Func<bool> step)
     {
         Begin(line);
         while (UnderWay)
-            if (!step()) End();
+            if (!step()) Stood();
         return Answer();
     }
+
+    /// <summary>The game didn't go on although something is under way. Unless it is loading, that is the end of it.</summary>
+    internal void Stood()
+    {
+        if (Elsewhere()) return;
+        if (UnderWay) Go();
+        if (!game.Loads) End();
+    }
+
+    /// <summary>
+    /// Ends what goes on because something else was typed, as soon as the player can begin anything. The script then says for how
+    /// long it went on, so that it ends there again. False while they can't yet.
+    /// </summary>
+    internal bool Cut()
+    {
+        if (!UnderWay) return true;
+        ending = true;
+        Go();
+        return !UnderWay;
+    }
+
+    /// <summary>Ends what goes on at once, also in the middle of a blow, because nobody types any more.</summary>
+    internal void Leave()
+    {
+        if (Cut()) return;
+        script[at] = Number($"within {took:0.###} {typed}");
+        game.Stop();
+        End();
+    }
+
+    /// <summary>Answers a line that only reads, also while something goes on: look, map and help. Null for any other.</summary>
+    internal Answer? Read(string line)
+    {
+        string[] words = Words(line);
+        return words.Length > 0 && words[0].ToLowerInvariant() is "look" or "map" or "help" ? Aside(new Answer(line.Trim(), Stand()), words) : null;
+    }
+
+    /// <summary>
+    /// Goes on reading after a while in which nobody did. Everything in view is there already, and what happened meanwhile isn't
+    /// told: whether the player noticed it was never asked.
+    /// </summary>
+    internal void Resume()
+    {
+        long before = told;
+        Arrive();
+        happened.Clear();
+        told = before;
+    }
+
+    /// <summary>
+    /// Takes in that the player is in another scene by nothing that was typed, but by a key or a tool. What was under way is over
+    /// then. True when there was anything.
+    /// </summary>
+    internal bool Elsewhere()
+    {
+        if (game.Sight == sight) return false;
+        bool was = gone = UnderWay;
+        End();
+        Arrive();
+        return was;
+    }
+
+    /// <summary>Whether the last command ended because the scene it was given in was left by hand.</summary>
+    internal bool Gone => gone;
+
+    /// <summary>Writes a line into the script that nobody typed.</summary>
+    internal void Write(string line) => script.Add(line);
 
     /// <summary>Begins what a line asks. While it is <see cref="UnderWay"/> the game goes on, and then there is an answer.</summary>
     public void Begin(string line)
     {
         line = line.Trim();
-        (answer, took, cut, acted, began) = (new Answer(line, answer.Now), 0, false, false, game.Feet);
+        Elsewhere();
+        (answer, took, step, cut, acted, began, limit, ending, gone, afresh) = (new Answer(line, answer.Now), 0, 0, false, false, game.Feet, null, false, false, false);
         news.Clear();
-        string[] words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] words = Words(line);
         if (words.Length == 0 || line[0] == '#') return;
-        if (Aside(words) is Answer aside)
+        typed = line;
+        if (words[0].Equals("within", StringComparison.OrdinalIgnoreCase))
+        {
+            if (words.Length < 3 || !double.TryParse(words[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double most) || !(most >= 0))
+            {
+                answer = Misput(answer, "within");
+                script.Add($"# {line}: {answer.Refused!.Why}");
+                return;
+            }
+            (limit, words) = (most, words[2..]);
+            typed = string.Join(' ', words);
+        }
+        if (Aside(answer, words) is Answer aside)
         {
             answer = aside;
             // To look changes nothing, and the world's marks are written afresh as this game goes.
-            if (words[0].ToLowerInvariant() is "note" or "mark" or "expect") script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
+            if (words[0].ToLowerInvariant() is "note" or "mark" or "expect" or "!") script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
             return;
         }
-        Asked asked = Asked.Read(line)!.Value;
+        asked = Asked.Read(typed)!.Value;
         if (game.Ask(asked) is Refusal refused)
         {
             if (refused.Kind == RefusalKind.NoSuchCommand && game.Actions.Find(asked.Do) is null)
@@ -153,13 +258,14 @@ public sealed class Typist
             script.Add($"# {line}: {refused.Why}");
             return;
         }
+        at = script.Count;
         script.Add(line);
         PlayerAction action = game.Actions.Find(asked.Do) ?? throw new InvalidOperationException($"'{asked.Do}' was done, and is no action.");
         atMost = action.Much?.Unit == "seconds" && asked.Much is double much ? Math.Max(much + 1, LongEnough) : LongEnough;
         if (game.Sight != sight)
         {
             Arrive();
-            arriving = true;
+            (arriving, afresh) = (true, game.Played == 0);
         }
         else
         {
@@ -174,7 +280,8 @@ public sealed class Typist
     /// <summary>The game has gone on by a step, and <see cref="Sight"/> has looked. Told of every step, also between commands.</summary>
     public void Stepped(double seconds)
     {
-        took += seconds;
+        if (Elsewhere()) return;
+        (took, step) = (took + seconds, seconds);
         Notice();
         if (arriving) news.Clear();
         if (UnderWay) Go();
@@ -186,14 +293,14 @@ public sealed class Typist
         if (UnderWay) throw new InvalidOperationException("It still goes on.");
         Answer whole = answer with
         {
-            Now = Stand(), Took = Math.Round(took, 3), Happened = [.. happened], New = [.. news], CutShort = cut,
+            Now = Stand(), Took = Math.Round(took, 3), Happened = [.. happened], New = [.. news], CutShort = cut, Afresh = afresh ? true : null,
         };
         if (acted)
         {
             whole = whole with { Came = Came(whole) };
             came = string.Join(' ', [whole.Came, .. whole.New.Select(one => one.Said)]);
         }
-        if (Marks && whole is { Refused: null, Asked: not "" } && whole.Asked[0] is not ('#' or '='))
+        if (Marks && whole is { Refused: null, Asked: not "" } && whole.Asked[0] is not ('#' or '=' or '!'))
         {
             whole = whole with { Print = Print() };
             if (whole is { Holds: null, Map: null, About: null, Commands: null }) Seal(whole.Print);
@@ -218,6 +325,7 @@ public sealed class Typist
     /// <summary>Whether what was asked for goes on, and whether something new ends it.</summary>
     private void Go()
     {
+        if (game.Loads) return;
         PlayTime time = game.Time;
         bool goes = time.ByHand || time.TakenBy is not null;
         if (goes && time.HeldBy is string by)
@@ -227,12 +335,14 @@ public sealed class Typist
             game.Stop();
             (goes, cut) = (false, true);
         }
-        else if (goes && news.Count == 0 && took >= atMost - 1e-6) news.Add(new Alert(AlertKind.LongEnough, null, "That is half a minute. Ask again to go on."));
+        else if (goes && news.Count == 0 && limit is null && took >= atMost - 1e-6) news.Add(new Alert(AlertKind.LongEnough, null, "That is half a minute. Ask again to go on."));
         // In the middle of a blow there is nothing else they could do.
-        if (goes && news.Count > 0 && time.BusyWith is null)
+        if (goes && (news.Count > 0 || ending || took >= limit - step / 2) && time.BusyWith is null)
         {
             game.Stop();
             (goes, cut) = (false, true);
+            // Nothing in the game ended it, so the script has to say when it did.
+            if (ending && news.Count == 0) script[at] = Number($"within {took:0.###} {typed}");
         }
         if (!goes) End();
     }
@@ -266,6 +376,7 @@ public sealed class Typist
             {
                 After = Math.Round(took, 2), Who = what.Who, By = what.By, With = what.With, Why = what.Why, Much = what.Much, Of = what.Of, Heard = one.Heard is Vector3 from ? Bearing.Of(from, game.Yaw) : null,
             });
+            Tells?.Invoke(happened[^1]);
             said.Add(one.Said);
             hurt |= what.Hurts && what.Who == sight.Rules.Self;
         }
@@ -335,7 +446,8 @@ public sealed class Typist
     /// <summary>What there is to say of a walk, or of something done that nothing told of.</summary>
     private string? Came(Answer whole)
     {
-        string what = whole.Asked.Split(' ')[0].ToLowerInvariant();
+        if (gone) return "Another scene began before that was done.";
+        string what = asked.Do;
         float moved = Off(game.Feet, began);
         Going going = game.Going;
         if (what == "hold") return moved < .2f ? "You get nowhere: something is in the way." : Number($"You walk {moved:0.0} m.") + (game.Outcome is string end ? $" {end}" : "");
@@ -347,7 +459,7 @@ public sealed class Typist
         }
         string to = going.To ?? "the end of it", left = Number($"{going.Left:0.0}");
         // A walk toward a wind ends early where nobody can go on, or as far as they see.
-        bool early = !(Asked.Read(whole.Asked)?.Much <= moved + .5);
+        bool early = !(asked.Much <= moved + .5);
         return Number($"You walk {going.Walked:0.0} m. ") + going.State switch
         {
             GoingState.There when going.To is null => early ? "You see no way further in that direction." : "That is as far as you meant to go.",
@@ -360,7 +472,9 @@ public sealed class Typist
     }
 
     /// <summary>What is only asked or written down, and takes no time. Null when it is no such thing.</summary>
-    private Answer? Aside(string[] words)
+    /// <param name="answer">The answer so far, which has only the line itself.</param>
+    /// <param name="words">The words of the line.</param>
+    private Answer? Aside(Answer answer, string[] words)
     {
         string what = words[0].ToLowerInvariant(), rest = string.Join(' ', words.Skip(1));
         switch (what)
@@ -389,12 +503,22 @@ public sealed class Typist
             case "=" when words.Length == 2:
                 string print = Print();
                 return answer with { Holds = print == words[1], Came = print == words[1] ? "The world is as it was." : $"The world is another one now: its mark was {words[1]}, and it is {print}." };
-            case "map" or "note" or "expect" or "=":
-                return answer with { Refused = new Refusal(RefusalKind.NoSuchCommand, $"It isn't asked for in this way.") { Meant = [.. Asides.Where(one => one.Form.StartsWith(what)).Select(one => one.Form)] } };
+            case "!" when rest.Length > 0:
+                return answer with { ByHand = true, Came = rest.StartsWith(ByHand, StringComparison.Ordinal) ? rest[ByHand.Length..].Trim() is "0" or "" ? "Something was changed by hand here, which no script can repeat." : $"It was played by hand here for {rest[ByHand.Length..].Trim()} s, which no script can repeat." : $"This is no longer a player's game: a developer's command was given here{(words.Length > 2 ? $", '{string.Join(' ', words[2..])}'" : "")}." };
+            case "map" or "note" or "expect" or "=" or "!":
+                return Misput(answer, what);
             default:
                 return null;
         }
     }
+
+    /// <summary>What a script has after "!" where someone played with the keys, before the seconds of it.</summary>
+    internal const string ByHand = "by hand";
+
+    internal static string[] Words(string line) => line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static Answer Misput(Answer answer, string what) =>
+        answer with { Refused = new Refusal(RefusalKind.NoSuchCommand, "It isn't asked for in this way.") { Meant = [.. Asides.Where(one => one.Form.StartsWith(what)).Select(one => one.Form)] } };
 
     private Shown About(string name)
     {
@@ -462,6 +586,7 @@ public sealed class Typist
         }
     }
 
-    private string Print() => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(game.Everything())))[..10];
+    /// <summary>A short mark of the whole world as it is now.</summary>
+    internal string Print() => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(game.Everything())))[..10];
     private static string Number(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 }

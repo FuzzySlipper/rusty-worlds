@@ -15,6 +15,5 @@
     <ProjectReference Include="../crossroads/Crossroads.csproj" />
     <PackageReference Include="Rusty.Engine" Version="[$(RustyEnginePackageVersion)]" />
     <InternalsVisibleTo Include="Crossroads.Tests" />
-    <AssemblyMetadata Include="Engine" Value="$(RustyEnginePackageVersion)" />
   </ItemGroup>
 </Project>

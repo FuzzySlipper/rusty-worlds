@@ -140,8 +140,8 @@ public sealed class ScriptFileTests : IDisposable
         Assert.Contains("still the same after line 11, 'hold right 0.1', and is another one after line 15, 'hold right 0.1'", said);
 
         // Another version is said first, and what goes another way after that isn't held against the script.
-        other[0] = $"{Game.Heading} Worlds 0.0.1, Engine 0.0.1, build 00000000.";
-        (string Said, bool Wrong)[] older = Play(other);
+        other[0] = $"# Crossroads in words. Worlds 0.0.1, Engine 0.0.1, build 00000000.";
+        ScriptRemark[] older = Play(other);
         Assert.Equal([false, false], older.Select(one => one.Wrong));
         Assert.Contains("written by another version", older[0].Said);
         Assert.Contains("0.0.1", older[0].Said);
@@ -150,7 +150,7 @@ public sealed class ScriptFileTests : IDisposable
         Assert.StartsWith("This script was written by another version", first);
         Assert.Contains("From here on it goes another way", first);
 
-        static (string Said, bool Wrong)[] Play(string[] lines)
+        static ScriptRemark[] Play(string[] lines)
         {
             using Table table = new(marks: false, log: null);
             return [.. table.Play(lines)];

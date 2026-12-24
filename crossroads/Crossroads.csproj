@@ -22,6 +22,8 @@
     <ProjectReference Include="$(WorldsSource)/src/RustyWorlds.Presentation/RustyWorlds.Presentation.csproj" Condition="'$(WorldsSource)' != ''" />
     <InternalsVisibleTo Include="Crossroads.Tests" />
     <InternalsVisibleTo Include="Crossroads.Words" />
+    <!-- For the first line of every script. -->
+    <AssemblyMetadata Include="Engine" Value="$(RustyEnginePackageVersion)" />
     <RustyEngineProductUiInput Include="$(TypeScriptRoot)/package-lock.json" />
   </ItemGroup>
 

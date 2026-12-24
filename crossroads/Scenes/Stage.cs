@@ -175,6 +175,7 @@ internal sealed class Stage : ITypedGame, IDisposable
 
     string ITypedGame.Scene => Name;
     double ITypedGame.Played => Played;
+    Typist? ITypedGame.Typist { get => Typist; set => Typist = value; }
     Sight ITypedGame.Sight => Sight;
     Actions ITypedGame.Actions => Actions;
     PlayTime ITypedGame.Time => Play;

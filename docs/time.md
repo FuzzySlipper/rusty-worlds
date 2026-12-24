@@ -32,7 +32,7 @@ The answer comes from three short lists. Each part of the game adds its own line
 
 | List | Lines on it | What it means |
 | --- | --- | --- |
-| Holds the world | A menu, a conversation, ground still loading, the pause key | The world stands still, whatever else is going on |
+| Holds the world | A menu, a conversation, ground still loading, the pause key, [the line you type in](playing-in-words.md#the-line-in-the-window) | The world stands still, whatever else is going on |
 | Takes time | Walking, a swing until you can act again, a fall, your arrow until it lands, a door opening | Something you did is under way, until it says it is done |
 | Changes the speed | The slowed instant of a heavy blow | Play time goes slower than your own |
 

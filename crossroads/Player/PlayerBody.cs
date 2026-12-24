@@ -139,6 +139,9 @@ internal sealed class PlayerBody : IDisposable
         jumpPending = false;
     }
 
+    /// <summary>Forgets held keys because they belong to something else for a while. A jump that was asked for still comes.</summary>
+    internal void LetGoOfKeys() => input.Physical.Clear();
+
     internal void Publish(double worldSeconds)
     {
         engine.CameraView.UpdateCameraSample(new CameraSampleRequest(camera, Descriptor(), worldSeconds, 1d / 60,

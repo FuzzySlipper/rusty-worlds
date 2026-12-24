@@ -38,6 +38,7 @@ internal sealed class YardGame : ITypedGame
         Time.Takes("walking", () => Going.UnderWay, canAct: true);
         Time.Takes("your blow", () => striking > 0);
         Time.Holds("a question", () => Asks);
+        Time.Holds("ground that is loading", () => Loads);
     }
 
     internal Yard Yard { get; } = new();
@@ -54,6 +55,11 @@ internal sealed class YardGame : ITypedGame
 
     internal bool Asks { get; set; }
     internal int Stopped { get; private set; }
+
+    Typist? ITypedGame.Typist { get => typist; set => typist = value; }
+
+    /// <summary>Whether ground is still loading, and no time passes until it is there.</summary>
+    public bool Loads { get; set; }
 
     public string Scene => "yard";
     public double Played { get; private set; }
@@ -92,7 +98,7 @@ internal sealed class YardGame : ITypedGame
         (Yard.Eyes, Yard.Forward) = (Eyes, Facing.Forward(Yaw));
         Sight.Look(Yard.Gaze, Played);
         Time.Passed(Seconds);
-        Typist.Stepped(Seconds);
+        typist?.Stepped(Seconds);
         return true;
     }
 

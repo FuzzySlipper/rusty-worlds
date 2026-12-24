@@ -22,7 +22,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly UiStream stream;
     private readonly UiProjectionPublisher projection;
     private readonly UiValueBuilder values = new();
-    private bool running, disposed;
+    private readonly PlayConsole console;
+    private readonly Func<bool> step;
+    private float stepSeconds;
+    private bool running, disposed, typing;
 
     public CrossroadsProduct(ProductCreateContext context) : this(context.Engine) { }
 
@@ -30,11 +33,14 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     {
         this.engine = engine;
         stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name);
+        console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
+        step = () => stage.Step(stepSeconds);
         stream = engine.Ui.OpenStream(new UiStreamRequest("crossroads", "crossroads.room.v1"));
         projection = new UiProjectionPublisher(engine.Ui, stream);
     }
 
     internal Stage Stage => stage;
+    internal PlayConsole Console => console;
 
     public void Start()
     {
@@ -47,10 +53,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     {
         if (!running || disposed) return ProductUpdateResult.None;
         ProductUpdateFacts facts = update.Facts;
-        FpsInputFrame frame = stage.Player.ReadInput(update.Input, (float)facts.HostElapsedSeconds);
-        stage.Hold(frame);
+        bool began = Keys(update.Input, (float)facts.HostElapsedSeconds);
         // A scene chosen now starts on the next update, with no keys held.
-        if (Asked()) for (uint step = 0; step < facts.AdmittedStepCount && stage.Step((float)facts.FixedDeltaSeconds); step++) { }
+        stepSeconds = (float)facts.FixedDeltaSeconds;
+        if (!began) console.Go(facts.AdmittedStepCount, step);
         // The Engine is told only when it changes, and updates us either way once it has been told anything.
         double rate = stage.Play.Rate;
         if (rate != facts.GameplayRate) engine.GameplayTime.SetRate(rate);
@@ -91,19 +97,35 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "reset", "take", "stow", "strike", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news"], LookBy));
         registrar.Register(new SceneDebugModule(() => stage, Observe));
         registrar.Register(new TimeDebugModule(() => stage, Observe));
+        registrar.Register(new ConsoleDebugModule(console));
     }
 
-    /// <summary>Asks for whatever the keys that went down stand for. False when that began another scene.</summary>
-    private bool Asked()
+    /// <summary>
+    /// Turns the view, holds what is held and asks for whatever the keys that went down stand for. True when that began another
+    /// scene. While the keys belong to the console the game reads none, and no key that was held then stays down for either.
+    /// </summary>
+    private bool Keys(ReadOnlySpan<ProductInputEvent> input, float hostSeconds)
     {
+        if (console.TakesKeys != typing) stage.Player.LetGoOfKeys();
+        typing = console.TakesKeys;
+        if (typing)
+        {
+            stage.Hold(default);
+            return false;
+        }
+        (float yaw, float pitch) = (stage.Player.YawDegrees, stage.Player.PitchDegrees);
+        FpsInputFrame frame = stage.Player.ReadInput(input, hostSeconds);
+        stage.Hold(frame);
+        if (frame.Movement != Vector2.Zero || yaw != stage.Player.YawDegrees || pitch != stage.Player.PitchDegrees) console.Touched();
         IScene before = stage.Scene;
         foreach (Key key in stage.Keys)
         {
             if (!key.Down(stage.Player)) continue;
+            console.Touched();
             stage.Ask(key.Asks());
-            if (stage.Scene != before) return false;
+            if (stage.Scene != before) return true;
         }
-        return true;
+        return false;
     }
 
     private void Publish(double worldSeconds)

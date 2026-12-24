@@ -177,7 +177,7 @@ public sealed class ScriptTests
 
     private static void Hold(Game game, string line)
     {
-        string? fault = Table.Fault(game.Do(line));
+        string? fault = ScriptRun.Fault(game.Do(line));
         Assert.True(fault is null, $"{line}: {fault}");
     }
 }

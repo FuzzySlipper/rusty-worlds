@@ -1,3 +1,4 @@
+using Crossroads.Scenes;
 using RustyWorlds.Playing;
 
 namespace Crossroads.Words;
@@ -51,40 +52,18 @@ internal sealed class Table(bool marks, string? log, ScriptFile? file = null) : 
         return Logged(game.Do("look") with { Came = said.Count == 0 ? null : string.Join('\n', said) });
     }
 
-    /// <summary>
-    /// Plays a script, and says of each line what wasn't as it expects: it was refused, something isn't so, or the world has
-    /// another mark. After the first mark that differs the others do too, so they are left out.
-    /// <para>A script of another version may well go another way. That is said all the same, but it isn't wrong: there only what
-    /// the script expects counts.</para>
-    /// </summary>
-    internal IEnumerable<(string Said, bool Wrong)> Play(IEnumerable<string> lines)
+    /// <summary>Plays a script, and says of each line what wasn't as it expects (<see cref="ScriptRun"/>).</summary>
+    internal IEnumerable<ScriptRemark> Play(IEnumerable<string> lines)
     {
-        int number = 0;
-        bool parted = false, other = false;
-        string same = "", last = "";
-        foreach (string whole in lines)
+        ScriptRun run = new(lines, Heading.Now);
+        int said = 0;
+        while (run.Next() is string line)
         {
-            string line = whole.Trim();
-            number++;
-            if (line.StartsWith(Game.Heading, StringComparison.Ordinal) && line != Game.Header)
-            {
-                other = true;
-                yield return ($"This script was written by another version, so it may go another way now.\n  It has: {line[2..]}\n  This is: {Game.Header[2..]}", false);
-            }
-            if (line is "" or ['#', ..]) continue;
-            bool mark = line[0] == '=';
-            string? fault = Fault(Do(line));
-            if (!mark) last = $"line {number}, '{line}'";
-            else if (fault is null) same = last;
-            if (fault is null || mark && parted) continue;
-            parted |= mark;
-            yield return mark ? ($"line {number}: From here on it goes another way than it did. The world was {(same.Length > 0 ? $"still the same after {same}" : "never seen to be the same")}, and is another one after {last}.", !other)
-                : ($"line {number}: {line}\n  {fault}", true);
+            run.Came(Do(line));
+            for (; said < run.Remarks.Count; said++) yield return run.Remarks[said];
         }
+        for (; said < run.Remarks.Count; said++) yield return run.Remarks[said];
     }
-
-    /// <summary>What was wrong with a line of a script: it was refused, or something isn't as expected. Null when nothing was.</summary>
-    internal static string? Fault(Answer answer) => answer.Refused is Refusal refused ? refused.Why : answer.Holds == false ? answer.Came : null;
 
     public void Dispose() => game.Dispose();
 }

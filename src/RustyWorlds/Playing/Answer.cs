@@ -41,6 +41,12 @@ public sealed record Answer(string Asked, Now Now)
 
     /// <summary>A short mark of the whole world as it is now, if they were asked for. Two games that went alike have the same.</summary>
     public string? Print { get; init; }
+
+    /// <summary>Whether a scene began afresh with it, so that nothing before it matters any more, or null.</summary>
+    public bool? Afresh { get; init; }
+
+    /// <summary>For a line of a script that tells of something no script can repeat: that someone played by hand, or gave a developer's command.</summary>
+    public bool? ByHand { get; init; }
 }
 
 /// <summary>What a command that goes on for a while stops for, when it is new.</summary>

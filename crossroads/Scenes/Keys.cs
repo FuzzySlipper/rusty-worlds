@@ -56,8 +56,9 @@ internal static class Keys
         ("map", "In the window you see it."),
         ("reload", "It is for trying out the save. The window has no menu to save in."),
         ("help", "The window shows its keys."),
-        ("note", "There is nowhere to type in the window yet."),
-        ("mark", "There is nowhere to type in the window yet."),
+        ("note", "It is typed in the console."),
+        ("mark", "It is typed in the console."),
+        ("within", "With keys you stop when you like."),
         ("expect", "It is for scripts."),
     ];
 }
