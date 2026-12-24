@@ -186,6 +186,9 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     /// <summary>One of the things here that open and shut.</summary>
     internal Openable Opening(string thing) => Things.TryGet(thing, out Actor? its) ? its.Get<Openable>() : throw new InvalidOperationException($"There is no {thing}.");
 
+    /// <summary>To shut a door that somebody has left open. One that is broken in stays as it is.</summary>
+    private Errand LeftOpen(string door, Vector3 from) => new(from, 0, door, "shut") { Unless = () => Opening(door).State is Opened.Shut or Opened.ForGood };
+
     internal ActorId Of(string who) => Ledger.Know(who == "player" ? PlayerOrigin : ActorOrigin.Seeded(StreetMap.Street, who));
     internal string NameOf(ActorId who) => Ledger.OriginOf(who).Name;
     internal bool HasBread(ActorId who) => Roster.TryGet(who, out Actor? actor) && actor.Has<Bread>();
@@ -232,14 +235,14 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
                 actor.Add<IMind>(new Rounds(new Comings(Things), () => Hours.ShopHours ? 0 : 1,
                     new Duty([new(shop.Out, 0, "shop-door", "unlock") { Unless = () => !locks.Of(StreetLocks.Shop).Locked }, new(StreetMap.Counter, 20, "shutter", "open") { Unless = () => !Opening("shutter").Shut }],
                         [new(StreetMap.AtBarrel, 2, "barrel", "open"), new(StreetMap.AtBarrel, 1, "barrel", "shut"), new(StreetMap.AtBoard, 1, "board", "read"), new(StreetMap.Counter, 30)]),
-                    new Duty([new(StreetMap.Counter, 1, "shutter", "shut") { Unless = () => Opening("shutter").Shut }, new(shop.Out, 0, "shop-door", "lock") { Unless = () => locks.Of(StreetLocks.Shop).Locked }, new(StreetMap.AtBed, 0, "bed", "lie")], [])));
+                    new Duty([new(StreetMap.Counter, 1, "shutter", "shut") { Unless = () => Opening("shutter").Shut }, LeftOpen("shop-door", shop.Out), new(shop.Out, 0, "shop-door", "lock") { Unless = () => locks.Of(StreetLocks.Shop).Locked }, new(StreetMap.AtBed, 0, "bed", "lie")], [])));
                 actor.Give(new OneUse(new(Talk, "Talk to the keeper"), by => Said(by, HasBread(by.Who) ? "\"That's my bread, but keep it. The fox gets it otherwise.\"" : "\"I left my bag in the street. Mind the fox, if you raise the gate.\"")));
                 break;
             case "neighbour":
-                // At night they are at home behind a barred door.
+                // At night they are at home behind a barred door, whoever left it open.
                 actor.Add<IMind>(new Rounds(new Comings(Things), () => Hours.HouseHours ? 0 : 1,
                     new Duty([], [new(StreetMap.AtWell, 2, "well", "draw"), new(StreetMap.AtCounter, 3, "keeper", "talk"), new(StreetMap.AtChest, 3, "chest", "open"), new(StreetMap.AtChest, 2, "chest", "shut")]),
-                    new Duty([new(StreetMap.Rooms[1].In, 1, StreetLocks.House, "bar"), new(StreetMap.AtChest, 0)], [])));
+                    new Duty([LeftOpen(StreetLocks.House, StreetMap.Rooms[1].In), new(StreetMap.Rooms[1].In, 1, StreetLocks.House, "bar"), new(StreetMap.AtChest, 0)], [])));
                 actor.Give(new OneUse(new(Talk, "Talk to the neighbour"), by => Said(by, "\"Somebody at the inn hid something behind the bed.\"")));
                 break;
             case "fox":

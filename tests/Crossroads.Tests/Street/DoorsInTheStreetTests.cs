@@ -326,6 +326,19 @@ public sealed partial class StreetTests
         Assert.Empty(street.Warned);
     });
 
+    /// <summary>People look after their own doors: whoever left them open in the evening, at night they are shut, locked and barred.</summary>
+    [Fact]
+    public void Whoever_left_a_door_open_it_is_shut_for_the_night() => Play(stage =>
+    {
+        Crossroads.Street.Street street = ((StreetScene)stage.Scene).Street;
+        while (street.Hours.Hour < 19.9) street.Step(Long, new(8, 0, 9), 0);
+        foreach (string door in (string[])["shop-door", "house-door"]) street.Opening(door).Open();
+        while (street.Hours.Hour < 22) street.Step(Long, new(8, 0, 9), 0);
+        Assert.Equal((Opened.Shut, true), (street.Opening("shop-door").State, Part<KeyLock>(street, "shop-door").Locked));
+        Assert.Equal((Opened.Shut, true), (street.Opening("house-door").State, Part<Bar>(street, "house-door").Up));
+        Assert.True(StreetMap.Rooms[1].Has(street.Roster.StandingOf(street.Of("neighbour")).Feet));
+    });
+
     /// <summary>Every door as it stood, its lock and what was tried on it, the bar and the hour.</summary>
     [Fact]
     public void A_save_has_the_doors_as_they_stood() => Play(stage =>
