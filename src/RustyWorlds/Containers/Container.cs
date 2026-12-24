@@ -1,0 +1,65 @@
+using Rusty.Engine.Entities;
+using Rusty.Engine.Mechanics;
+
+namespace RustyWorlds.Containers;
+
+/// <summary>
+/// One inventory owner that items move into and out of: a pack, corpse, chest, wagon, sled or store. The items are in the
+/// Engine's <see cref="InventoryStore"/>, where the game registers the owner; this says how they go in and come out.
+/// Used as it is, a container takes anything, up to the capacity limits its owner was registered with. A game derives
+/// from it to change one part.
+/// </summary>
+public class Container(EntityId owner)
+{
+    public EntityId Owner { get; } = owner;
+
+    /// <summary>
+    /// The only stacks this container may hold, in the order they fill, or null for as many as arrive. Unique items take
+    /// no slot; limit them with a measure.
+    /// </summary>
+    public IReadOnlyList<InventoryStackId>? Slots { get; init; }
+
+    /// <summary>Whether this kind of item may go in at all.</summary>
+    public virtual bool Takes(ItemDefinition item) => true;
+
+    /// <summary>
+    /// The most this container may hold of one measure, such as weight, or null for no limit. It is asked at every move,
+    /// so it can change with the game, and it only stops items going in: a container already over it keeps what it has.
+    /// A limit the owner was registered with in the Engine holds as well.
+    /// </summary>
+    public virtual ulong? Limit(CapacityMetricId measure) => null;
+
+    /// <summary>The most of an item one stack may hold here. The item's own maximum holds as well.</summary>
+    public virtual ulong StackLimit(ItemDefinition item) => item.MaximumQuantity;
+
+    /// <summary>
+    /// The stacks an arriving stack is offered to, in order, until all of it has a place. A stack that is full, holds
+    /// something else or may not be joined is passed over, and an unused id becomes a new stack. Unless a game says
+    /// otherwise, stacks of the same kind fill up first.
+    /// </summary>
+    public virtual IEnumerable<InventoryStackId> FillOrder(InventoryView contents, InventoryStack arriving)
+    {
+        Dictionary<InventoryStackId, ItemDefinitionId> held = contents.Stacks.ToDictionary(stack => stack.Id, stack => stack.Definition);
+        IEnumerable<InventoryStackId> places = Slots ?? contents.Stacks.Select(stack => stack.Id);
+        foreach (InventoryStackId place in places)
+            if (held.TryGetValue(place, out ItemDefinitionId? kind) && kind == arriving.Definition) yield return place;
+
+        if (Slots is not null)
+        {
+            foreach (InventoryStackId slot in Slots)
+                if (!held.ContainsKey(slot)) yield return slot;
+            yield break;
+        }
+
+        // A stack keeps its id where it can. Numbered ids are used again once free, so they don't grow as items travel.
+        if (!held.ContainsKey(arriving.Id)) yield return arriving.Id;
+        for (int number = 1; ; number++)
+        {
+            InventoryStackId unused = InventoryStackId.Parse($"stack.{number}");
+            if (!held.ContainsKey(unused) && unused != arriving.Id) yield return unused;
+        }
+    }
+
+    /// <summary>This container's stacks in the order they give items up.</summary>
+    public virtual IEnumerable<InventoryStack> EmptyOrder(InventoryView contents) => contents.Stacks;
+}
