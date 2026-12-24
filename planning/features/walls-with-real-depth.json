@@ -24,6 +24,6 @@
   },
   "worlds": {
     "plan": "stays",
-    "reason": "Not looked at yet."
+    "reason": "This is Dagger's look, drawn by its own shaders and tuned by hand for each kind of surface. If another game wants the same, the drawing belongs in the Engine, not in Worlds."
   }
 }
