@@ -1,0 +1,66 @@
+name: fresh-machine
+
+# Runs the README's own "Run Crossroads" commands on a machine that has only what the README lists, against the
+# published release Crossroads pins, and asks the running room which Worlds it is. The default check can't show this:
+# it builds Crossroads from a package of its own.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - README.md
+      - crossroads/Directory.Build.props
+      - crossroads/RustyWorlds.props
+      - .github/workflows/fresh-machine.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  crossroads:
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    timeout-minutes: 15
+    steps:
+      # The README's list and nothing else. Mesa's software Vulkan driver stands in for a graphics card.
+      - name: Install what the README lists
+        run: |
+          apt-get update -q
+          apt-get install -q -y --no-install-recommends ca-certificates git curl tar dotnet-sdk-10.0 mesa-vulkan-drivers
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Follow the README
+        shell: bash
+        run: |
+          mkdir -p /tmp/fresh && cd /tmp/fresh
+          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/README.md" |
+            awk '/^```bash$/ && !seen { on = seen = 1; next } /^```$/ { on = 0 } on' > commands.sh
+          # The same session, with the door open to ask it questions.
+          sed -i 's/^rusty dev$/rusty dev --live-debug/' commands.sh
+          cat commands.sh
+          bash -e commands.sh > log 2>&1 &
+          readme=$!
+          export PATH="$HOME/.local/bin:$PATH"
+          url=
+          while [ -z "$url" ]; do
+            kill -0 $readme 2>/dev/null || { cat log; echo "::error::The README's commands stopped before Crossroads was running."; exit 1; }
+            sleep 2
+            url=$(rusty dev list --json 2>/dev/null | grep -oE 'http://[0-9.]+:[0-9]+' | head -n 1) || true
+          done
+          cat log
+
+          room=$("$(ls -d ~/.cache/rusty-engine/pairs/*/runtime-pack/bin)/rusty-live-debug" --origin "$url" --command playtest.observe)
+          echo "$room"
+          pinned=$(sed -nE 's|.*<WorldsVersion>(.*)</WorldsVersion>.*|\1|p' rusty-worlds/crossroads/Directory.Build.props)
+          grep -qF "\"version\":\"$pinned\"" <<<"$room" || { echo "::error::The running room doesn't say it uses Worlds $pinned."; exit 1; }
+          # The Engine puts 40 bytes of its own before the picture.
+          curl -fsS "$url/__rusty/product/runtime/frames/capture?format=png&width=1280&height=720" | tail -c +41 > room.png
+          rusty dev stop --project rusty-worlds/crossroads/Crossroads.csproj
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: room
+          path: /tmp/fresh/room.png

@@ -35,6 +35,7 @@ first build gets it from npm, at the version `package-lock.json` pins.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/FuzzySlipper/rusty-engine/main/scripts/install-rusty.sh | bash
+export PATH="$HOME/.local/bin:$PATH"
 git clone https://github.com/FuzzySlipper/rusty-worlds
 cd rusty-worlds/crossroads
 rusty install
@@ -43,6 +44,10 @@ rusty dev
 
 Open the address it prints. `rusty install` gets the Engine that Crossroads
 pins, and the first build downloads the Worlds release it pins.
+
+The [fresh-machine](.github/workflows/fresh-machine.yml) workflow runs these
+commands on a machine with only this list whenever Crossroads' pins or this page
+change.
 
 ## Work on Worlds
 
