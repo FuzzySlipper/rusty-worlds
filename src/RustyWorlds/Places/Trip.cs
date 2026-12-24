@@ -36,6 +36,12 @@ public sealed class Trip
     public bool HoldsWorld { get; init; }
 
     /// <summary>
+    /// The side of the door they leave by, for a trip through one (<see cref="LeadsTo"/>). Those close behind may come through it
+    /// after them (<see cref="ICrossingRules.Follows"/>). Null for a trip that nobody can follow, such as a spell.
+    /// </summary>
+    public Spot? Through { get; init; }
+
+    /// <summary>
     /// Told once how it ended. Whatever depends on having gone is done here and not before: the spell is spent, the court closes
     /// the case.
     /// </summary>
@@ -153,9 +159,28 @@ public interface ICrossingRules
     void Party(Trip trip, List<Traveller> along) { }
 
     /// <summary>
+    /// How many seconds after the player someone comes through the door behind them, or null when they don't. It is asked as the
+    /// player goes, of everyone awake on the ground that is left but for those who go along. Those who keep somebody company aren't
+    /// asked about, for they come when that one does. By default nobody follows.
+    /// </summary>
+    /// <param name="trip">A trip through a door.</param>
+    /// <param name="who">Who might follow.</param>
+    /// <param name="far">How far from the door they are, in metres and in a straight line. A game that wants to know of a way there asks its walking.</param>
+    double? Follows(Trip trip, ActorId who, float far) => null;
+
+    /// <summary>
+    /// Whether someone who was to follow doesn't after all, because they have lost interest or had no room for too long. It is asked
+    /// when they would come through, and as long as there is no room for them again every second. Then they are where they were.
+    /// Nobody who is down or gone by then comes, and that needs no answer.
+    /// </summary>
+    /// <param name="who">Who was to follow.</param>
+    /// <param name="waited">For how many seconds they have waited for room.</param>
+    bool GivesUp(ActorId who, double waited) => waited >= 5;
+
+    /// <summary>
     /// Where someone can stand by this spot, on the floor, in nothing solid and clear of those who have a spot already, or null when
     /// there is no room (<see cref="ClearSpots.Near"/> looks for it). The player is asked about first, by the spot they go to, and
-    /// everyone else by the player's.
+    /// everyone who goes along by the player's. Those who follow are asked about by the door they come through.
     /// </summary>
     Spot? Room(in Traveller who, in Spot near, IReadOnlyList<Arrival> taken);
 

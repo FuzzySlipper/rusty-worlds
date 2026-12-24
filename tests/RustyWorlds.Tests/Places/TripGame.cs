@@ -83,6 +83,8 @@ internal sealed class TripGame : ICrossingRules, IDisposable
     internal Func<Trip, string?> Refusing { get; set; } = _ => null;
     internal Action<Trip, List<Traveller>> Along { get; set; } = (_, _) => { };
     internal Func<Spot, Spot> Settling { get; set; } = found => found;
+    internal Func<ActorId, float, double?> Behind { get; set; } = (_, _) => null;
+    internal Func<ActorId, double, bool> Tires { get; set; } = (_, waited) => waited >= 5;
     internal Func<Traveller, Spot, IReadOnlyList<Arrival>, Spot?> Finds { get; set; } = (who, near, taken) => near with { Feet = near.Feet + new Vector3(taken.Count, 0, 0) };
 
     /// <summary>Loads the ground about a spot, lays what is solid there, and stands the player on it.</summary>
@@ -138,6 +140,8 @@ internal sealed class TripGame : ICrossingRules, IDisposable
     }
 
     public void Party(Trip trip, List<Traveller> along) => Along(trip, along);
+    public double? Follows(Trip trip, ActorId who, float far) => Behind(who, far);
+    public bool GivesUp(ActorId who, double waited) => Tires(who, waited);
     public Spot? Room(in Traveller who, in Spot near, IReadOnlyList<Arrival> taken) => Finds(who, near, taken);
     public Spot Settles(in Traveller who, in Spot found) => Settling(found);
 

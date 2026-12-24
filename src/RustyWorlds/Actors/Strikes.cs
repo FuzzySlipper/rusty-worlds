@@ -260,6 +260,12 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, Barriers ba
     /// <summary>One shot's step: where it is after it, or null when it has met something or flown its reach.</summary>
     private Shot? Fly(in Shot shot, float seconds)
     {
+        // With the ground under it, whatever it could have met has gone too.
+        if (!roster.IsReady(new Spot(shot.Place, shot.At)))
+        {
+            Tell(shot.By, new News(NewsKind.Missed));
+            return null;
+        }
         float girth = shot.Attack.Girth;
         float far = MathF.Min(shot.Attack.Speed * seconds, shot.Attack.Reach - shot.Gone);
         Vector3 from = roster.InScene(shot.Place, shot.At), to = from + shot.Way * far;

@@ -410,6 +410,12 @@ public sealed class Roster
     /// <summary>Whether being set down at a spot takes someone away from where they stand. Whoever isn't here stands nowhere.</summary>
     internal bool IsElsewhere(ActorId who, in Spot spot) => !here.TryGetValue(who, out Stay? stay) || Elsewhere(stay, spot);
 
+    /// <summary>Whether someone is on their feet somewhere, here or away.</summary>
+    internal bool IsAbout(ActorId who) => ledger.Knows(who) && ledger.Line(who) is { Over: false, Fate: Fate.Alive } && Where(who) is not null;
+
+    /// <summary>Whether someone goes wherever somebody else does.</summary>
+    internal bool KeepsCompany(ActorId who) => ledger.Line(who).Where?.Kind == WhereKind.Company;
+
     internal bool IsReady(in Spot spot) => rules.GroundAt(spot) == Ground.Ready;
 
     /// <summary>Gives someone here another body, with their feet where they were.</summary>
