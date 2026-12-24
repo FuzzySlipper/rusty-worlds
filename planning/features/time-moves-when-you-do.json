@@ -21,8 +21,9 @@
     }
   },
   "worlds": {
-    "plan": "stays",
+    "plan": "candidate",
     "tasks": [12446],
-    "reason": "The Engine already lets a game set how fast the world runs. What is left is deciding which actions count, and only Dagger can say that about its own actions."
+    "reason": "Patch wants this at the centre of how time works, with one place that decides whether the world moves. That place can be shared: what holds the world, what is under way, and whether the world runs or waits. Each game says which screens hold it and how long its actions take. It also lets testing agents think while nothing moves.",
+    "startFrom": "dagger"
   }
 }
