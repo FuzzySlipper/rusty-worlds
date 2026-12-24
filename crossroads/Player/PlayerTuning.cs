@@ -4,6 +4,7 @@ namespace Crossroads.Player;
 internal sealed record PlayerTuning
 {
     internal float Height { get; init; } = 1.8f;
+    internal float CrouchedHeight { get; init; } = 1.1f;
     internal float Radius { get; init; } = .3f;
     /// <summary>How far below the top of the capsule the eye sits.</summary>
     internal float EyeBelowTop { get; init; } = .15f;

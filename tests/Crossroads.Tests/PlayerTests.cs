@@ -48,6 +48,37 @@ public sealed class PlayerTests
         Assert.True(player.Grounded);
     });
 
+    /// <summary>
+    /// Crouching lowers the head and leaves the feet where they are. Set down somewhere else they are crouched still, and stand
+    /// there as they are: nobody falls, and nobody is pushed out of the floor (Dagger #10868).
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Feet_stay_on_the_floor_whether_crouched_or_not(bool crouched) => InTheRoom(player =>
+    {
+        Walk(player, forward: 0, seconds: .5f);
+        Vector3 feet = player.Feet, eyes = player.Eyes;
+        player.Crouch(true);
+        Walk(player, forward: 0, seconds: .5f);
+        Assert.True(player.Crouched && player.Grounded);
+        Assert.InRange(Vector3.Distance(feet, player.Feet), 0, .01f);
+        Assert.Equal(Tuning.Height - Tuning.CrouchedHeight, eyes.Y - player.Eyes.Y, .01f);
+        player.Crouch(crouched);
+        Walk(player, forward: 0, seconds: .5f);
+        Assert.Equal(crouched, player.Crouched);
+        Assert.InRange(Vector3.Distance(feet, player.Feet), 0, .01f);
+
+        player.Place(new(2, 0, 2), 0, onFloor: true);
+        Assert.False(player.InTheAir);
+        for (int i = 0; i < 30; i++)
+        {
+            Walk(player, forward: 0, seconds: Step);
+            Assert.Equal((crouched, true), (player.Crouched, player.Grounded));
+            Assert.InRange(Vector3.Distance(new(2, 0, 2), player.Feet), 0, .02f);
+        }
+    });
+
     private static void InTheRoom(Action<PlayerBody> test)
     {
         using EngineTestHost host = EngineTestHost.Create();

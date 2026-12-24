@@ -35,7 +35,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   use.className = 'use';
   const keys = document.createElement('p');
   keys.textContent =
-    'Click to look around. WASD walks, Space jumps, Esc releases the mouse. T: the world waits for you or runs. P pauses. ' +
+    'Click to look around. WASD walks, Space jumps, C crouches, Esc releases the mouse. T: the world waits for you or runs. P pauses. ' +
     'By hand: N one step, H half a second, G until you can act again, B until something happens.';
   const time = document.createElement('p');
   time.className = 'time';

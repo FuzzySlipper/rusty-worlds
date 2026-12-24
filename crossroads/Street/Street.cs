@@ -204,6 +204,9 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     internal string NameOf(ActorId who) => Ledger.OriginOf(who).Name;
     internal bool HasBread(ActorId who) => Roster.TryGet(who, out Actor? actor) && actor.Has<Bread>();
 
+    /// <summary>The player crouches or stands up, and others see and strike them as tall as they are. Upright they are as tall as anyone here.</summary>
+    internal void Reshape(BodySize player) => Roster.Reshape(Player, new Body(player.Height < Person.Height ? player : Person));
+
     internal StreetSave Save() => new(Ledger.Read(), Things.Read(), played, happenings.Count, [.. happenings.Last]);
 
     /// <summary>What there is of the moment and is in no save: where everyone stands, what they are at, and what they mean to do next.</summary>

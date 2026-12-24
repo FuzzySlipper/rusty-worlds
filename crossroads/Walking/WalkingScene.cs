@@ -17,13 +17,14 @@ internal sealed class WalkingScene : IScene
 {
     private const ulong GridId = 1, Player = 1;
     private const float Pace = 3, Reach = 1.5f, StrikeSeconds = 1;
-    private static readonly BodySize OnFoot = new(.3f, 1.7f), Winged = new(.25f, .7f), PlayerBody = new(.3f, 1.8f);
+    private static readonly BodySize OnFoot = new(.3f, 1.7f), Winged = new(.25f, .7f);
     private static readonly ulong[] Grids = [GridId];
     private static readonly Color Leaf = new(.45f, .28f, .14f, 1), Water = new(.16f, .34f, .48f, 1),
         Coming = new(.50f, .20f, .18f, 1), Waiting = new(.62f, .50f, .22f, 1), Striking = new(.85f, .25f, .15f, 1), Wings = new(.30f, .30f, .42f, 1);
 
     private readonly BoxWorld world;
     private readonly DenDoor door = new();
+    private BodySize body = new(.3f, 1.8f);
     private readonly Flood flood = new();
     private readonly DenwardOut wayOut = new();
     private readonly WalkGrid grid;
@@ -91,6 +92,8 @@ internal sealed class WalkingScene : IScene
         }
     }
 
+    public void Reshape(BodySize player) => body = player;
+
     public void Step(float seconds, Vector3 playerFeet)
     {
         step++;
@@ -101,9 +104,9 @@ internal sealed class WalkingScene : IScene
         {
             // The pack always knows where the player is, and strikes along a clear line from chest to chest.
             float across = Vector2.Distance(new(creature.Feet.X, creature.Feet.Z), new(playerFeet.X, playerFeet.Z));
-            bool clear = !ways.Ground.Barriers.Stops(Reaching.Look, creature.Feet + Vector3.UnitY * creature.Body.Height / 2, playerFeet + Vector3.UnitY * PlayerBody.Height / 2);
+            bool clear = !ways.Ground.Barriers.Stops(Reaching.Look, creature.Feet + Vector3.UnitY * creature.Body.Height / 2, playerFeet + Vector3.UnitY * body.Height / 2);
             PursuitStep next = pursuit.Step(creature.Walker, ref creature.Memory,
-                new Quarry(Player, playerFeet, PlayerBody.Radius, Noticed: true, InSight: clear, across),
+                new Quarry(Player, playerFeet, body.Radius, Noticed: true, InSight: clear, across),
                 new PursuitOrder(PursuitMove.Chase, Reach) { TakesTurn = true },
                 new Gait(Pace * seconds, seconds, Grids, 4096, step) { Height = creature.Flies });
             (creature.Walking, creature.Turn) = (next.Walk.Kind, next.Turn);
@@ -125,7 +128,7 @@ internal sealed class WalkingScene : IScene
         actions.Add(new("door", "Opens the den's door from wherever you are, or shuts it.", _ => WorkDoor())
         {
             Refuses = _ => DoorwayClear ? null
-                : new(RefusalKind.AgainstTheRules, $"{(InDoorway(player, PlayerBody.Radius) ? "You stand" : "Someone stands")} in the doorway, and the door can't shut until it is clear."),
+                : new(RefusalKind.AgainstTheRules, $"{(InDoorway(player, body.Radius) ? "You stand" : "Someone stands")} in the doorway, and the door can't shut until it is clear."),
         });
         actions.Add(new("flood", "Floods the corridor, or drains it.", _ => WorkFlood()));
     }
@@ -217,7 +220,7 @@ internal sealed class WalkingScene : IScene
 
     public void Dispose() => world.Dispose();
 
-    private bool DoorwayClear => door.Shut || !InDoorway(player, PlayerBody.Radius) && !Array.Exists(pack, creature => InDoorway(creature.Feet, creature.Body.Radius));
+    private bool DoorwayClear => door.Shut || !InDoorway(player, body.Radius) && !Array.Exists(pack, creature => InDoorway(creature.Feet, creature.Body.Radius));
 
     private bool InDoorway(Vector3 feet, float radius) =>
         feet.X > door.Leaf.Min.X - radius && feet.X < door.Leaf.Max.X + radius && feet.Z > door.Leaf.Min.Z - radius && feet.Z < door.Leaf.Max.Z + radius;

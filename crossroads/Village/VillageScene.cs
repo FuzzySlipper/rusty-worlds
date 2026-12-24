@@ -78,6 +78,8 @@ internal sealed class VillageScene : IScene
         Village.Controls.Hold(Vector3.Zero, forward);
     }
 
+    public void Reshape(BodySize player) => Village.Reshape(player);
+
     public void Step(float seconds, Vector3 playerFeet)
     {
         // A key names nobody, so it is meant for whoever the view points at. Whoever is named, the view has turned to them.

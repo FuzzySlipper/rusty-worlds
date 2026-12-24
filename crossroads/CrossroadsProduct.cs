@@ -57,6 +57,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         // A scene chosen now starts on the next update, with no keys held.
         stepSeconds = (float)facts.FixedDeltaSeconds;
         if (!began) console.Go(facts.AdmittedStepCount, step);
+        // What is loading comes on also in an update with no step in it, as while the world is held for it.
+        if (facts.AdmittedStepCount == 0) stage.Scene.Meanwhile();
         // The Engine is told only when it changes, and updates us either way once it has been told anything.
         double rate = stage.Play.Rate;
         if (rate != facts.GameplayRate) engine.GameplayTime.SetRate(rate);
@@ -95,7 +97,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
 
     public void RegisterDebugCommands(IDebugCommandModuleRegistrar registrar)
     {
-        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "reset", "take", "stow", "strike", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news", "use", "uses", "next-use"], LookBy));
+        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "crouch", "reset", "take", "stow", "strike", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news", "use", "uses", "next-use"], LookBy));
         registrar.Register(new SceneDebugModule(() => stage, Observe));
         registrar.Register(new TimeDebugModule(() => stage, Observe));
         registrar.Register(new ConsoleDebugModule(console));
@@ -177,6 +179,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         "left" => new(id, "KeyA", 500, true),
         "right" => new(id, "KeyD", 500, true),
         "jump" => new(id, "Space", 100, false),
+        "crouch" => new(id, "KeyC", 100, false),
         "reset" => new(id, "KeyR", 100, false),
         "take" => new(id, "KeyE", 100, false),
         "stow" => new(id, "KeyF", 100, false),

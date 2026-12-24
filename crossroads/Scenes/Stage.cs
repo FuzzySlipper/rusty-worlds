@@ -85,6 +85,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         SightState seen = Sight.Read();
         // Whatever goes on in this moment has no place in a save, and whoever goes on from one should know that.
         List<string> lost = [.. Play.UnderWay];
+        lost.RemoveAll(Scene.Keeps);
         foreach (ref readonly Thing thing in Sight.InView) if (Scene.Strikes(thing.Id)) lost.Add($"{thing.Name}'s attack");
         Begin(Name, kept);
         Sight.Restore(seen);
@@ -132,12 +133,15 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// <summary>One step of the player's body and then the rest of the scene, if the world goes on. Returns whether it did.</summary>
     internal bool Step(float seconds)
     {
+        Scene.Meanwhile();
         if (!Play.Goes) return false;
         if (Scene.Held is not null) CallOff();
         FpsInputFrame frame = Scene.Held is not null ? default : holding is { Way: Vector2 way } ? held with { Movement = way } : going is { UnderWay: true } ? held with { Movement = Steer(going, seconds) } : held;
         Scene.Look(Player.Forward);
         Vector3 was = Player.Feet;
+        BodySize size = Player.Size;
         Player.Step(frame, seconds, Scene.Obstacles);
+        if (Player.Size != size) Scene.Reshape(Player.Size);
         float went = Vector3.Distance(was, Player.Feet);
         Scene.Step(seconds, Player.Feet);
         Played += seconds;
@@ -193,7 +197,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         return listens = Play.LetPass(atMost, () => Sight.Noticed != before);
     }
 
-    private Going Going => going ??= new Going(Sight, Scene.Grid, new BodySize(tuning.Radius, tuning.Height));
+    private Going Going => going ??= new Going(Sight, Scene.Grid ?? throw new InvalidOperationException("Nothing is loaded yet that the player could walk on."), new BodySize(tuning.Radius, tuning.Height));
 
     string ITypedGame.Scene => Name;
     double ITypedGame.Played => Played;
@@ -201,8 +205,8 @@ internal sealed class Stage : ITypedGame, IDisposable
     Sight ITypedGame.Sight => Sight;
     Actions ITypedGame.Actions => Actions;
     PlayTime ITypedGame.Time => Play;
-    Going ITypedGame.Going => Going;
-    WalkGrid ITypedGame.Grid => Scene.Grid;
+    Going? ITypedGame.Going => going;
+    WalkGrid? ITypedGame.Grid => Scene.Grid;
     Vector3 ITypedGame.Feet => Player.Feet;
     Vector3 ITypedGame.Eyes => Player.Eyes;
     float ITypedGame.Yaw => Player.YawDegrees * MathF.PI / 180;
@@ -213,6 +217,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         Play.Stop();
     }
 
+    bool ITypedGame.Loads => Scene.Loads;
     string? ITypedGame.Outcome => outcome ?? (asked is "use" or "deal" ? Hands?.Words.Came : asked is string last ? Scene.CameOf(last) : null);
     IReadOnlyList<Offer>? ITypedGame.Offered => asked is "use" or "deal" ? offered ?? Hands?.Words.Offered : null;
     string ITypedGame.Everything() => $"{Name} {Played:R} {Paused} {Play.Waits} {Play.ByHand} {held.Movement} {holding} {going?.State} {Player.Everything} {Scene.Everything()}";
@@ -252,17 +257,26 @@ internal sealed class Stage : ITypedGame, IDisposable
         PlayTime play = new() { Waits = waits };
         IScene scene = make(engine, play);
         PlayerBody player = new(engine, scene.Session, tuning);
+        player.Crouch(scene.PlayerCrouches);
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees);
         play.Holds("the pause key", () => Paused, alsoByHand: false);
         play.Takes("walking", () => player.Moving || holding is not null || going is { UnderWay: true } || scene.Held is null && held.Movement != Vector2.Zero, canAct: true);
         play.Takes("a jump or a fall", () => player.InTheAir, canAct: true);
+        play.Takes("crouching or standing up", () => player.Bending, canAct: true);
         Sight sight = new(scene, scene.Ground);
-        scene.MovesWithOrigin(by =>
+        scene.MovesPlayer(by =>
         {
             player.MoveOrigin(by);
             sight.MoveOrigin(by);
             going?.MoveOrigin(by);
             Typist?.MoveOrigin(by);
+        }, (feet, yaw) =>
+        {
+            // The walk they were on ends, and the next one goes by the ground they are on now.
+            CallOff();
+            going = null;
+            player.Place(feet, yaw * 180 / MathF.PI, onFloor: true);
+            Typist?.SetDown();
         });
         // Whoever types has looked already, after the last step.
         Actions actions = new(sight, player.LookAt, () => { if (Typist is null) sight.Look(player.Gaze, Played); });
@@ -305,6 +319,16 @@ internal sealed class Stage : ITypedGame, IDisposable
             Plain = true,
             Takes = "a jump or a fall",
             Refuses = _ => CantMove ?? (!Player.InTheAir ? null : new(RefusalKind.NotReady, "You are in the air.")),
+        },
+        new("crouch", "Crouches, or stands up again.", _ =>
+        {
+            Player.Crouch(!Player.Crouched);
+            outcome = Player.Crouched ? "You stand up." : "You crouch.";
+        })
+        {
+            Plain = true,
+            Takes = "crouching or standing up",
+            Refuses = _ => CantMove ?? (Player.Crouched && !Scene.Ground.Fits(Player.Upright, Player.Feet) ? new(RefusalKind.AgainstTheRules, "There is no room to stand up here.") : null),
         },
         new("turn", "Turns the view, to the right unless you say otherwise.", asked =>
         {
@@ -367,6 +391,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     }
 
     private Refusal? CantGo(Asked asked) => CantMove
+        ?? (Scene.Grid is null ? new Refusal(RefusalKind.NotReady, "The ground here is still loading.") : null)
         ?? (!Bearing.Winds.Contains(asked.To) ? asked.Much is null ? null : new(RefusalKind.NoSuchCommand, "So many metres go with a wind, and you go to a thing all the way.") { Meant = [$"go {asked.To}", $"go north {asked.Much:0.##}"] }
             : Toward(asked) is null ? new(RefusalKind.AgainstTheRules, $"Something stands right before you to the {asked.To}.") : null);
 

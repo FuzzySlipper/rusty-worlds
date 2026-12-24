@@ -114,7 +114,9 @@ public sealed class KeysAndWordsTests
             IScene before = stage.Scene;
             stage.Hold(default);
             if (asked is Asked one) stage.Ask(one);
-            if (goes && stage.Scene == before) stage.Step(Step);
+            if (stage.Scene != before) return;
+            if (goes) stage.Step(Step);
+            else stage.Scene.Meanwhile();
         }
     }));
 
@@ -163,6 +165,8 @@ public sealed class KeysAndWordsTests
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
             switch (action.Name)
             {
+                // The ring has just brought them to the spot it knows.
+                case "anchor": Assert.Null(stage.Ask(new("go", "south", 1))); Settle(); break;
                 // A room costs a coin.
                 case "room": Village().Take(Village().Keeper, "coin", 1); break;
                 case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;
@@ -237,7 +241,9 @@ public sealed class KeysAndWordsTests
         int Settle()
         {
             int steps = 0;
-            while (stage.Step(default, Step)) Assert.True(++steps < 5000, "The world never waits again.");
+            // While the world is held for something that loads, no step is made.
+            while (stage.Step(default, Step) ? ++steps < 5000 : stage.Scene.Loads) { }
+            Assert.True(steps < 5000, "The world never waits again.");
             return steps;
         }
 
@@ -447,8 +453,11 @@ public sealed class KeysAndWordsTests
 
     private static ProductInputEvent Edge(KeyboardControl key, InputEdge edge) => new() { Kind = InputEventKind.Key, Keyboard = key, Edge = edge };
 
-    /// <summary>Everything a key could change: the scene and the player in it, which scene it is, how its time goes, and the view.</summary>
-    private static string All(Stage stage) => $"{stage.Name}: {stage.TimeInWords} {stage.Play.Waits} {stage.Paused} {stage.Played:R} {stage.Player.YawDegrees} {stage.Player.PitchDegrees} {stage.Hands?.Key.Showing} {Window.All(stage)}";
+    /// <summary>
+    /// Everything a key could change: the scene and the player in it, which scene it is, how its time goes, and the view. The view's
+    /// last digit is left out, since reading the mouse rounds it, even one that lies still.
+    /// </summary>
+    private static string All(Stage stage) => $"{stage.Name}: {stage.TimeInWords} {stage.Play.Waits} {stage.Paused} {stage.Played:R} {stage.Player.YawDegrees:0.000} {stage.Player.PitchDegrees} {stage.Hands?.Key.Showing} {Window.All(stage)}";
 
     private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play)
     {

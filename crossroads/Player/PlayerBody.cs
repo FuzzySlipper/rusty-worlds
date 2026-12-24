@@ -2,6 +2,7 @@ using System.Numerics;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Playing;
+using RustyWorlds.Walking;
 
 namespace Crossroads.Player;
 
@@ -9,8 +10,8 @@ namespace Crossroads.Player;
 /// The first-person body and camera: the Engine reads the controls, turns the view and moves the capsule one admitted
 /// step at a time; this class keeps where the body is and which way it looks.
 /// Look runs on host time, so turning keeps its speed while the world holds.
-/// Provenance: rusty-fptester <c>PlayerController</c>, trimmed to walking, looking and jumping in one still room. Its
-/// sprint, crouch, head bob, body events, moving supports and recovery from being stuck stay there until a scene needs them.
+/// Provenance: rusty-fptester <c>PlayerController</c>, trimmed to walking, looking, jumping and crouching. Its
+/// sprint, head bob, body events, moving supports and recovery from being stuck stay there until a scene needs them.
 /// </summary>
 internal sealed class PlayerBody : IDisposable
 {
@@ -23,7 +24,7 @@ internal sealed class PlayerBody : IDisposable
     private CharacterMotion motion;
     private LookState look;
     private ulong commandSequence;
-    private bool jumpPending;
+    private bool jumpPending, crouches, bends;
     private bool cut;
 
     internal PlayerBody(IEngineContext engine, SpatialSession session, PlayerTuning tuning)
@@ -34,7 +35,7 @@ internal sealed class PlayerBody : IDisposable
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
         walking = standard with
         {
-            Shape = standard.Shape with { StandingHeight = tuning.Height, Radius = tuning.Radius },
+            Shape = standard.Shape with { StandingHeight = tuning.Height, CrouchedHeight = tuning.CrouchedHeight, Radius = tuning.Radius },
             Ground = standard.Ground with { ForwardSpeed = tuning.Speed, BackwardSpeed = tuning.Speed, StrafeSpeed = tuning.Speed },
             Air = standard.Air with { MaximumSpeed = tuning.Speed, WishSpeedCap = tuning.Speed },
             Vertical = standard.Vertical with { Gravity = tuning.Gravity, JumpSpeed = tuning.JumpSpeed },
@@ -55,16 +56,24 @@ internal sealed class PlayerBody : IDisposable
 
     /// <summary>The middle of the capsule.</summary>
     internal Vector3 Position { get; private set; }
-    internal Vector3 Feet => Position - Vector3.UnitY * (tuning.Height / 2);
-    internal Vector3 Eyes => Feet + Vector3.UnitY * tuning.EyeHeight;
+    internal Vector3 Feet => Position - Vector3.UnitY * (Size.Height / 2);
+    internal Vector3 Eyes => Position + Vector3.UnitY * (Size.Height / 2 - tuning.EyeBelowTop);
     internal Gaze Gaze => new(Eyes, Forward);
     internal bool Grounded => motion.Grounded;
+    internal bool Crouched => motion.Stance == CharacterStance.Crouched;
+
+    /// <summary>The room the body takes as it is now, and what it takes upright.</summary>
+    internal BodySize Size => new(tuning.Radius, Crouched ? tuning.CrouchedHeight : tuning.Height);
+    internal BodySize Upright => new(tuning.Radius, tuning.Height);
+
+    /// <summary>Whether it was asked to crouch or stand up, and is about to.</summary>
+    internal bool Bending => bends;
 
     /// <summary>Whether the body has yet to come to rest across the floor.</summary>
     internal bool Moving => Across(motion.ControlledVelocity) || Across(motion.ExternalVelocity);
 
     /// <summary>Everything there is to the body and the view, to the last digit.</summary>
-    internal string Everything => $"{Position} {motion.ControlledVelocity} {motion.ExternalVelocity} {motion.Grounded} {jumpPending} {look.YawRadians:R} {look.PitchRadians:R}";
+    internal string Everything => $"{Position} {motion.ControlledVelocity} {motion.ExternalVelocity} {motion.Grounded} {motion.Stance} {crouches} {jumpPending} {look.YawRadians:R} {look.PitchRadians:R}";
 
     /// <summary>Whether it is off the floor, or about to leave it for a jump that was asked for.</summary>
     internal bool InTheAir => jumpPending || !motion.Grounded;
@@ -99,9 +108,9 @@ internal sealed class PlayerBody : IDisposable
     {
         CharacterStepReceipt moved = engine.Spatial.ProposeCharacterStep(new CharacterStepRequest(session, Position, motion, default,
             obstacles, ReadOnlyMemory<CharacterMeshInstance>.Empty, walking,
-            new CharacterControllerCommand(frame.Movement, look.YawRadians, jumpPending, frame.JumpHeld, false,
+            new CharacterControllerCommand(frame.Movement, look.YawRadians, jumpPending, frame.JumpHeld, crouches,
                 Vector3.Zero, Vector3.Zero, seconds, ++commandSequence)));
-        jumpPending = false;
+        jumpPending = bends = false;
         Position = moved.Transform.Translation;
         motion = moved.Motion;
     }
@@ -109,11 +118,15 @@ internal sealed class PlayerBody : IDisposable
     /// <summary>The scene's origin has moved. The body goes on as it went, and the view doesn't glide after it.</summary>
     internal void MoveOrigin(Vector3 by) => (Position, motion, cut) = (Position + by, motion.Rebased(by), true);
 
-    /// <summary>Stands the body at rest with its feet here. Yaw 0 faces -Z.</summary>
-    internal void Place(Vector3 feet, float yawDegrees)
+    /// <summary>Sets the body down at rest with its feet here, crouched if it is. Yaw 0 faces -Z.</summary>
+    /// <param name="feet">Where its feet are.</param>
+    /// <param name="yawDegrees">Which way it faces.</param>
+    /// <param name="onFloor">Whether they are known to be on the floor. Otherwise it falls the last little way.</param>
+    internal void Place(Vector3 feet, float yawDegrees, bool onFloor = false)
     {
-        Position = feet + Vector3.UnitY * (tuning.Height / 2 + walking.Shape.ContactSkin);
-        motion = new CharacterMotion(Vector3.Zero, Vector3.Zero, false, CharacterStance.Standing, 0, 0, 0, false, 0,
+        motion = motion with { Stance = crouches ? CharacterStance.Crouched : CharacterStance.Standing };
+        Position = feet + Vector3.UnitY * (Size.Height / 2 + walking.Shape.ContactSkin);
+        motion = new CharacterMotion(Vector3.Zero, Vector3.Zero, onFloor, motion.Stance, 0, 0, 0, false, 0,
             Vector3.Zero, Vector3.Zero, Quaternion.Identity, Vector3.Zero, Position.Y, Position.Y, 0, 0);
         look = new LookState(yawDegrees * MathF.PI / 180, 0);
         ReleaseInput();
@@ -136,11 +149,14 @@ internal sealed class PlayerBody : IDisposable
     /// <summary>Has the body jump at the next step. Whether it may is asked before, in the one list of actions.</summary>
     internal void Jump() => jumpPending = true;
 
+    /// <summary>Has the body crouch or stand up at the next step, with its feet where they are. Whether there is room to is asked before.</summary>
+    internal void Crouch(bool down) => (crouches, bends) = (down, down != Crouched);
+
     /// <summary>Forgets held keys, so nothing stays pressed across a pause or a restart.</summary>
     internal void ReleaseInput()
     {
         input.Physical.Clear();
-        jumpPending = false;
+        jumpPending = bends = false;
     }
 
     /// <summary>Forgets held keys because they belong to something else for a while. A jump that was asked for still comes.</summary>
@@ -163,7 +179,7 @@ internal sealed class PlayerBody : IDisposable
     private static bool Across(Vector3 velocity) => new Vector2(velocity.X, velocity.Z).LengthSquared() > .0001f;
 
     private CameraDescriptor Descriptor() => new(
-        new CameraPose(Position + Vector3.UnitY * (tuning.Height / 2 - tuning.EyeBelowTop), PitchDegrees, YawDegrees),
+        new CameraPose(Eyes, PitchDegrees, YawDegrees),
         CameraBasisMode.Derived, default,
         new CameraProjection(CameraProjectionKind.Perspective, tuning.FieldOfViewDegrees, 0, .05, 120),
         new CameraViewport(0, 0, 1, 1));

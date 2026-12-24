@@ -271,6 +271,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             Sound = sound, Carries = 20, Where = sound is not null && who is ActorId at && Roster.PresenceOf(at) != Presence.Away ? Roster.StandingOf(at).Middle : default,
         });
 
+    /// <summary>The player crouches or stands up, and others see and strike them as tall as they are. Upright they are as tall as anyone here.</summary>
+    internal void Reshape(BodySize player) => Roster.Reshape(Player, new Body(player.Height < Person.Height ? player : Person));
+
     /// <summary>One step of the village. The player's own body has been moved already, and stands here.</summary>
     internal void Step(float seconds, Vector3 playerFeet, float playerYaw)
     {

@@ -56,6 +56,7 @@ internal sealed class StreetScene : IScene
     }
 
     public void Look(Vector3 forward) => looking = forward;
+    public void Reshape(BodySize player) => Street.Reshape(player);
     public void Step(float seconds, Vector3 playerFeet) => Street.Step(seconds, playerFeet, Facing.Yaw(looking));
 
     public void About(List<Thing> things)

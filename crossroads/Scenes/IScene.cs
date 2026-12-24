@@ -19,8 +19,8 @@ internal interface IScene : ISightRules, IDisposable
     SpatialSession Session { get; }
     WalkGround Ground { get; }
 
-    /// <summary>The grid the player is shown the way by.</summary>
-    WalkGrid Grid { get; }
+    /// <summary>The grid the player is shown the way by where they are, or null while their ground loads.</summary>
+    WalkGrid? Grid { get; }
 
     /// <summary>Where the player's feet start, and which way they face: 0 is -Z, a quarter turn is +X.</summary>
     Vector3 PlayerFeet { get; }
@@ -45,8 +45,29 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>What there is to use here and who the player is among those who use it, or null for a scene with nothing of the kind.</summary>
     (Uses Uses, ActorId Player)? Usable => null;
 
-    /// <summary>Has the scene move this with its origin, if it ever moves that: the player's body, and what they go by.</summary>
-    void MovesWithOrigin(Action<Vector3> player) { }
+    /// <summary>The room the player's body takes from now on, as they crouch or stand up. Their feet stay where they are.</summary>
+    void Reshape(BodySize player) { }
+
+    /// <summary>Whether the player begins here crouched, as a save may have them.</summary>
+    bool PlayerCrouches => false;
+
+    /// <summary>
+    /// Gives the scene the two ways in which it moves the player, who otherwise only walks: along with its origin, if it ever moves
+    /// that, and to another spot, by where their feet are and which way they face, in radians.
+    /// </summary>
+    void MovesPlayer(Action<Vector3> withOrigin, Action<Vector3, float> to) { }
+
+    /// <summary>
+    /// Goes on with whatever doesn't wait for the world, such as ground that is loading. Given at every update between two steps, and
+    /// also while the world is held.
+    /// </summary>
+    void Meanwhile() { }
+
+    /// <summary>Whether something is loading that the world waits for.</summary>
+    bool Loads => false;
+
+    /// <summary>Whether something that is under way now goes on from a save, by its line in the play time.</summary>
+    bool Keeps(string underWay) => false;
 
     /// <summary>One admitted step of everything in the scene but the player.</summary>
     void Step(float seconds, Vector3 playerFeet);

@@ -20,7 +20,7 @@ internal sealed record Key(string Name, Func<PlayerBody, bool> Down, IReadOnlyLi
 internal static class Keys
 {
     /// <summary>
-    /// The number keys start the scenes in their order, Space jumps, and R starts the scene now playing again. T has the world wait or run, and
+    /// The number keys start the scenes in their order, Space jumps, C crouches, and R starts the scene now playing again. T has the world wait or run, and
     /// P pauses it. The rest let time pass by hand: N one step, H half a second, G until the player can act again, B until
     /// something happens.
     /// </summary>
@@ -28,6 +28,7 @@ internal static class Keys
     [
         .. SceneList.All.Select((scene, i) => Key.Of(KeyboardControl.Digit1 + (uint)i, new Asked("start", scene.Name))),
         Key.Of(KeyboardControl.Space, new Asked("jump")),
+        Key.Of(KeyboardControl.KeyC, new Asked("crouch")),
         Key.Of(KeyboardControl.KeyR, new Asked("restart")),
         Key.Of(KeyboardControl.KeyT, new Asked("world")),
         Key.Of(KeyboardControl.KeyP, new Asked("pause")),

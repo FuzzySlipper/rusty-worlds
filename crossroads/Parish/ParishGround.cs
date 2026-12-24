@@ -1,0 +1,101 @@
+using System.Numerics;
+using Crossroads.Scenes;
+using RustyWorlds.Actors;
+using RustyWorlds.Places;
+using RustyWorlds.Walking;
+
+namespace Crossroads.Parish;
+
+/// <summary>
+/// Which pieces of the parish are loaded, and what goes with each: its boxes and the ways about it. A piece is loaded once, however
+/// many need it, and goes when nobody does.
+/// </summary>
+internal sealed class ParishGround(BoxWorld world, Grounds grounds, Atlas atlas, WalkGround walk)
+{
+    private readonly List<Piece> pieces = [];
+
+    /// <summary>The piece that the player is on, or null before they are on any.</summary>
+    internal Piece? Here { get; private set; }
+
+    /// <summary>In how many updates a piece is loaded: half a second's worth, as if it came from a disk.</summary>
+    internal int LoadsIn { get; set; } = 30;
+
+    /// <summary>Begins to load a piece, if it isn't loaded or loading already. Whoever needed it lets it go again.</summary>
+    internal Piece Need(Part part)
+    {
+        Piece? piece = pieces.Find(one => one.Part == part);
+        if (piece is null)
+        {
+            Stretch stretch = grounds.Load(atlas[part.Zero.Place], world.Session);
+            stretch.Around(part.Zero with { Feet = part.Zero.Feet + part.Middle }, part.Reach);
+            WalkGrid grid = world.Ways(part.Id);
+            // Every piece has ways of its own, and they go with it.
+            pieces.Add(piece = new Piece(part, stretch, grid, new Wayfinder(walk, new WalkRules { Footing = new Footing(walk, [grid], new(6, 1), within: 1, againAfter: 600) })) { Left = LoadsIn });
+        }
+        piece.Needed++;
+        return piece;
+    }
+
+    /// <summary>Loads a little more of a piece, and says whether all of it is there now.</summary>
+    internal bool GoOn(Piece piece)
+    {
+        if (piece.Stretch.Ready) return true;
+        piece.Left--;
+        Vector3 zero = Zero(piece.Part);
+        // First what is solid, and then the ways between that.
+        if (piece.Left <= LoadsIn / 2) piece.Boxes ??= world.Add(piece.Part.Boxes, zero);
+        if (piece.Left > 0) return false;
+        piece.Grid.Derive(zero + piece.Part.Least, zero + piece.Part.Most);
+        return piece.Stretch.Ready = true;
+    }
+
+    /// <summary>The player is on this piece now, which was loaded for them, and no longer on the one before.</summary>
+    internal void Stand(Piece piece, Roster roster)
+    {
+        Piece? before = Here;
+        Here = piece;
+        if (before is not null) LetGo(before, roster);
+    }
+
+    internal void LetGo(Piece piece, Roster roster)
+    {
+        if (--piece.Needed > 0) return;
+        pieces.Remove(piece);
+        // Whoever is left there leaves the scene while it still says where they stand.
+        piece.Stretch.LetGo(roster);
+        piece.Boxes?.Dispose();
+        piece.Grid.Clear();
+    }
+
+    /// <summary>Where a piece's boxes and things count from, in the scene.</summary>
+    internal Vector3 Zero(Part part) => grounds.InScene(part.Zero);
+
+    /// <summary>Whether someone standing at a spot would be inside a box.</summary>
+    internal bool InABox(in Spot at)
+    {
+        Part part = ParishMap.PartOf(atlas, at);
+        return part.InABox(atlas.In(part.Zero.Place, at).Feet - part.Zero.Feet + Vector3.UnitY * .5f);
+    }
+
+    /// <summary>The scene's origin has moved, and the ways about every piece with it.</summary>
+    internal void MoveOrigin(Vector3 by)
+    {
+        foreach (Piece piece in pieces)
+        {
+            piece.Grid.MoveOrigin(by);
+            piece.Ways.MoveOrigin(by);
+        }
+    }
+
+    internal sealed class Piece(Part part, Stretch stretch, WalkGrid grid, Wayfinder ways)
+    {
+        internal Part Part => part;
+        internal Stretch Stretch => stretch;
+        internal WalkGrid Grid => grid;
+        internal Wayfinder Ways => ways;
+        internal ulong[] Grids { get; } = [part.Id];
+        internal IDisposable? Boxes { get; set; }
+        internal int Left { get; set; }
+        internal int Needed { get; set; }
+    }
+}
