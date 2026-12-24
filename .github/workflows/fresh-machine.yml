@@ -52,10 +52,10 @@ jobs:
           done
           [ -n "$url" ] || { echo "::error::Crossroads printed no address in five minutes."; exit 1; }
 
-          room=$(timeout 60 "$(ls -d ~/.cache/rusty-engine/pairs/*/runtime-pack/bin)/rusty-live-debug" --origin "$url" --command playtest.observe)
+          pin() { sed -nE "s|.*<$1>(.*)</$1>.*|\1|p" rusty-worlds/crossroads/Directory.Build.props; }
+          room=$(timeout 60 ~/.cache/rusty-engine/pairs/"$(pin RustyEnginePackageVersion)"/runtime-pack/bin/rusty-live-debug --origin "$url" --command playtest.observe)
           echo "$room"
-          pinned=$(sed -nE 's|.*<WorldsVersion>(.*)</WorldsVersion>.*|\1|p' rusty-worlds/crossroads/Directory.Build.props)
-          grep -qF "\"version\":\"$pinned\"" <<<"$room" || { echo "::error::The running room doesn't say it uses Worlds $pinned."; exit 1; }
+          grep -qF "\"version\":\"$(pin WorldsVersion)\"" <<<"$room" || { echo "::error::The running room doesn't say it uses Worlds $(pin WorldsVersion)."; exit 1; }
           # The Engine puts 40 bytes of its own before the picture.
           curl -fsS -m 60 "$url/__rusty/product/runtime/frames/capture?format=png&width=1280&height=720" | tail -c +41 > room.png
           ~/.local/bin/rusty dev stop --project rusty-worlds/crossroads/Crossroads.csproj
