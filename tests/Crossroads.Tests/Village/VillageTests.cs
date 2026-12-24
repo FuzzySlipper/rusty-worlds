@@ -131,11 +131,11 @@ public sealed class VillageTests
         play.Village.Harm.Hurt(wolf, new Blow(60 * 10 * minute / wholeAgain, "a fall"));
         Assert.Equal(10, play.Missing(wolf) * wholeAgain / minute, 6);
 
-        play.Village.Roster.Jump(play.Village.Roster.Now + 4 * minute);
+        play.Rest(4 / 60.0);
         play.Village.Ledger.Hold(wolf, play.Village.Guard, Attitude.Hostile);
         Assert.Equal(Held.Nothing, play.Village.PackOf(wolf));
         play.SaveAndLoad();
-        play.Village.Roster.Jump(play.Village.Roster.Now + 3 * minute);
+        play.Rest(3 / 60.0);
         double back = play.Village.Roster.Now;
         play.Go(VillagePlay.FarMoor);
         Assert.NotEqual(Presence.Away, play.Village.Roster.PresenceOf(wolf));
@@ -195,7 +195,7 @@ public sealed class VillageTests
         play.Step(30);
         play.Go(VillagePlay.FarMoor + Vector3.UnitX);
         play.Go(VillagePlay.Street);
-        Assert.Equal(["player"], play.Village.Save().Ledger.Entries.Select(entry => entry.Origin.Name));
+        Assert.Equal(["player"], play.Village.Save().People.Ledger.Entries.Select(entry => entry.Origin.Name));
     });
 
     /// <summary>Walks one way, and counts how often it was asked.</summary>

@@ -50,7 +50,7 @@ public sealed class RaidTests
         play.SaveAndLoad();
         play.Step(5);
         Assert.Contains(hit, who => play.Village.Ledger.FateOf(who) == Fate.Down);
-        play.Village.Rest(14);
+        play.Rest(14);
         play.Step(5);
         Assert.All(hit, who => Assert.Equal(Fate.Alive, play.Village.Ledger.FateOf(who)));
 
@@ -60,7 +60,7 @@ public sealed class RaidTests
         Assert.Equal(Fate.Down, play.Village.Ledger.FateOf(keeper));
         play.Village.Harm.KillOnPurpose(keeper, "the story asks for it", play.Village.Player);
         play.SaveAndLoad();
-        play.Village.Rest(100);
+        play.Rest(100);
         play.Step(5);
         Assert.Equal(Fate.Dead, play.Village.Ledger.FateOf(keeper));
         Assert.Equal(play.Village.Of("cousin"), play.Village.Posts.Holder("stall"));

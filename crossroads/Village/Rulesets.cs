@@ -24,7 +24,9 @@ internal interface IRuleset
 
     /// <summary>What it means for one of a kind to have no health left, when one of another kind took it, if anyone did.</summary>
     Fate WithoutHealth(string kind, string? by);
-    bool GetsUp(Track health);
+
+    /// <summary>How much health someone down lacks to get up again, or null when nobody does here.</summary>
+    double? Lacks(Track health);
 
     /// <summary>How much health this long gives back, in seconds of the village's time.</summary>
     double Mends(Track health, double elapsed);
@@ -56,7 +58,7 @@ internal sealed class HomelyRules : IRuleset
 
     /// <summary>What a wolf brings down lies there and gets up again. People kill what they hunt.</summary>
     public Fate WithoutHealth(string kind, string? by) => kind is "wolf" or "raider" || kind == "deer" && by != "wolf" ? Fate.Dead : Fate.Down;
-    public bool GetsUp(Track health) => health.Current >= health.MaximumValue / 4;
+    public double? Lacks(Track health) => Math.Max(0, health.MaximumValue / 4 - health.Current);
     public double Mends(Track health, double elapsed) => health.MaximumValue * elapsed / WholeAgain;
 }
 
@@ -95,6 +97,6 @@ internal sealed class MortalRules(int seed) : IRuleset
 
     public bool Protects(ActorOrigin origin) => false;
     public Fate WithoutHealth(string kind, string? by) => Fate.Dead;
-    public bool GetsUp(Track health) => false;
+    public double? Lacks(Track health) => null;
     public double Mends(Track health, double elapsed) => 0;
 }

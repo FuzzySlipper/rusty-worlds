@@ -57,14 +57,14 @@ public sealed class FixesTests
     public void Whoever_went_into_the_inn_comes_out_of_the_inn() => VillagePlay.Run(homely: true, play =>
     {
         ActorId keeper = play.Village.Keeper;
-        play.Village.Rest(10.95);
+        play.Rest(10.95);
         play.Step(5);
         Assert.False(OutOfSight(play, keeper));
         play.Until(() => OutOfSight(play, keeper), 1800, "her going in");
         Assert.True(Vector3.Distance(VillageMap.Inn, play.Village.Roster.StandingOf(keeper).Feet) < 1.3f);
 
         // Neither struck nor found while she is in, and out by the same door in the morning.
-        play.Village.Rest(24 + 6.9 - VillageMap.HourOf(play.Village.Roster.Now));
+        play.Rest(24 + 6.9 - VillageMap.HourOf(play.Village.Roster.Now));
         play.Step(5);
         Assert.True(OutOfSight(play, keeper));
         play.Until(() => !OutOfSight(play, keeper), 900, "her coming out");

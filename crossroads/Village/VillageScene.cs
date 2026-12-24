@@ -9,7 +9,8 @@ namespace Crossroads.Village;
 
 /// <summary>
 /// The village to walk about in. The mouse strikes and shoots, E deals with whoever is at hand (searches a body, helps
-/// someone up, makes peace, asks along, parts), and F rests for six hours. With a raid, raiders are at the gate from the start.
+/// someone up, makes peace, asks along, parts), and F rests: until morning at night, six hours by day, and the rest of it once
+/// something has broken it off. With a raid, raiders are at the gate from the start.
 /// </summary>
 internal sealed class VillageScene : IScene
 {
@@ -37,9 +38,11 @@ internal sealed class VillageScene : IScene
     {
         get
         {
-            double hour = VillageMap.HourOf(Village.Roster.Now);
             string player = Village.Ledger.FateOf(Village.Player) switch { Fate.Alive => $"{Village.HealthOf(Village.Player):0%}", Fate.Down => "down", _ => "dead: R starts again" };
-            return $"{(int)hour:00}:{(int)(hour % 1 * 60):00}, {Village.Rules.Name} rules. You: {player}. {Village.Outcome}\nLeft mouse strikes, right shoots. E: deal with whoever is at hand. F: rest six hours.";
+            Hours hours = Village.Hours;
+            string state = string.Concat(hours.PoisonedUntil is null ? "" : ", poisoned", hours.Cold ? ", cold" : "", hours.Wet.At(hours.Now) > .3 ? ", wet" : "", hours.Hungry ? ", starving" : "");
+            string rest = hours.Clock.Passage is { } waits ? waits.Left is double left ? $"back to sleep, {left / Hours.Hour:0.#} hours left" : "back to sleep" : VillageMap.Night(hours.Now) ? "sleep until morning" : "rest six hours";
+            return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\nLeft mouse strikes, right shoots. E: deal with whoever is at hand. F: {rest}.";
         }
     }
 
@@ -53,7 +56,7 @@ internal sealed class VillageScene : IScene
     public void Strike() => Village.Controls.Press("strike");
     public void Shoot() => Village.Controls.Press("shoot");
     public void Take() => Village.Deal();
-    public void Stow() => Village.Rest(6);
+    public void Stow() => Village.Hours.Rest();
 
     public void Publish()
     {
@@ -81,21 +84,7 @@ internal sealed class VillageScene : IScene
         world.Publish();
     }
 
-    public JsonObject Observe() => new()
-    {
-        ["rules"] = Village.Rules.Name,
-        ["hour"] = Math.Round(VillageMap.HourOf(Village.Roster.Now), 2),
-        ["said"] = Village.Outcome,
-        ["raiders"] = Village.Raiders.Count,
-        ["shots"] = Village.Strikes.Shots.Length,
-        ["who"] = new JsonArray([.. Village.Roster.Here.Select(who => (who, standing: Village.Roster.StandingOf(who))).Select(one => new JsonObject
-        {
-            ["name"] = Village.NameOf(one.who),
-            ["fate"] = one.standing.Fate.ToString(),
-            ["health"] = Math.Round(Village.HealthOf(one.who), 3),
-            ["feet"] = new JsonArray(one.standing.Feet.X, one.standing.Feet.Y, one.standing.Feet.Z),
-        })]),
-    };
+    public JsonObject Observe() => VillageFacts.Of(Village);
 
     public void Dispose() => world.Dispose();
 

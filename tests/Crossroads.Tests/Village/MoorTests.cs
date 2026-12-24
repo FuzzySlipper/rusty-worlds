@@ -38,7 +38,7 @@ public sealed class MoorTests
 
         // Days later there is another in its place, and it is nobody who was there before.
         play.Go(VillagePlay.Street);
-        play.Village.Rest(5 * 24);
+        play.Rest(5 * 24);
         play.Go(NearTheHerd);
         play.Step(5);
         Assert.Equal(6, Herd(play).Count);

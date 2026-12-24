@@ -6,6 +6,7 @@ using Crossroads.Village;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
+using RustyWorlds.Time;
 
 namespace Crossroads.Tests.Village;
 
@@ -22,11 +23,11 @@ internal sealed class VillagePlay : IDisposable
     private readonly BoxWorld world;
     private readonly bool homely;
 
-    private VillagePlay(IEngineContext engine, bool homely)
+    private VillagePlay(IEngineContext engine, bool homely, double hour)
     {
         (this.engine, this.homely) = (engine, homely);
         world = new BoxWorld(engine, VillageMap.Boxes);
-        Village = Start(null);
+        Village = Start(null, hour);
     }
 
     internal Crossroads.Village.Village Village { get; private set; }
@@ -36,12 +37,12 @@ internal sealed class VillagePlay : IDisposable
     /// <summary>Everyone's changes of fate, over every load.</summary>
     internal List<FateChange> Changes { get; } = [];
 
-    internal static void Run(bool homely, Action<VillagePlay> play)
+    internal static void Run(bool homely, Action<VillagePlay> play, double hour = 9)
     {
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
         {
-            using VillagePlay one = new(engine, homely);
+            using VillagePlay one = new(engine, homely, hour);
             play(one);
         });
     }
@@ -98,14 +99,33 @@ internal sealed class VillagePlay : IDisposable
     internal string SaveAndLoad()
     {
         Changes.AddRange(Village.Changed);
-        string text = JsonSerializer.Serialize(Village.Save(), Plain);
-        Village = Start(JsonSerializer.Deserialize<VillageSave>(text, Plain));
+        return Load(Village.Save());
+    }
+
+    /// <summary>Goes on from a save, which may have been put together from parts, by way of its text.</summary>
+    internal string Load(VillageSave save)
+    {
+        string text = JsonSerializer.Serialize(save, Plain);
+        Village = Start(JsonSerializer.Deserialize<VillageSave>(text, Plain), 0);
         return text;
+    }
+
+    /// <summary>Rests for so many hours, going back to sleep whenever something breaks it off. A player who is down lies there first until they can get up.</summary>
+    internal void Rest(double hours)
+    {
+        if (Village.Ledger.FateOf(Village.Player) == Fate.Down) Done(Village.Hours.Rest());
+        Done(Village.Hours.Rest(hours));
+
+        void Done(Passing came)
+        {
+            for (int i = 0; came == Passing.Stopped && i < 100; i++) came = Village.Hours.GoOn();
+            Assert.True(came == Passing.Over, $"{came}: {Village.Outcome}");
+        }
     }
 
     internal double Missing(ActorId who) => 1 - Village.HealthOf(who);
     internal int Deaths(ActorId who) => Changes.Count(change => change.Who == who && change.Is == Fate.Dead);
     public void Dispose() => world.Dispose();
 
-    private Crossroads.Village.Village Start(VillageSave? saved) => new(engine, world.Session, homely ? new HomelyRules() : new MortalRules(seed: 7), saved);
+    private Crossroads.Village.Village Start(VillageSave? saved, double hour) => new(engine, world.Session, homely ? new HomelyRules() : new MortalRules(seed: 7), saved, hour);
 }

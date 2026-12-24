@@ -73,6 +73,14 @@ internal sealed class Packs
         return edit.Publish();
     }
 
+    /// <summary>Uses up one of a kind of thing. False when there is none.</summary>
+    internal bool Use(Container pack, string item)
+    {
+        if (!Read(pack).Stacks.Any(stack => stack.Item == item)) return false;
+        using ContainerEdit edit = containers.Edit();
+        return edit.Use(pack, ItemDefinitionId.Parse(item), 1) && edit.Publish();
+    }
+
     /// <summary>Lets go of the pack of someone whose parts are.</summary>
     internal void Close(Container pack)
     {
