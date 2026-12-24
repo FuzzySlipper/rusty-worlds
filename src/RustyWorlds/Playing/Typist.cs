@@ -514,7 +514,7 @@ public sealed class Typist
                 string print = Print();
                 return answer with { Holds = print == words[1], Came = print == words[1] ? "The world is as it was." : $"The world is another one now: its mark was {words[1]}, and it is {print}." };
             case "!" when rest.Length > 0:
-                return answer with { ByHand = true, Came = rest.StartsWith(ByHand, StringComparison.Ordinal) ? rest[ByHand.Length..].Trim() is "0" or "" ? "Something was changed by hand here, which no script can repeat." : $"It was played by hand here for {rest[ByHand.Length..].Trim()} s, which no script can repeat." : $"This is no longer a player's game: a developer's command was given here{(words.Length > 2 ? $", '{string.Join(' ', words[2..])}'" : "")}." };
+                return answer with { ByHand = true, Came = rest.StartsWith(ByHand, StringComparison.Ordinal) ? Hand(words[3..]) : $"This is no longer a player's game: a developer's command was given here{(words.Length > 2 ? $", '{string.Join(' ', words[2..])}'" : "")}." };
             case "map" or "note" or "expect" or "=" or "!":
                 return Misput(answer, what);
             default:
@@ -522,8 +522,18 @@ public sealed class Typist
         }
     }
 
-    /// <summary>What a script has after "!" where someone played with the keys, before the seconds of it.</summary>
-    internal const string ByHand = "by hand";
+    /// <summary>
+    /// What a script has after "!" where someone played with the keys, before the seconds of it. If they left the world waiting or
+    /// running where the script had it otherwise, that comes last, and it is the one thing of it that can be done again: a scene
+    /// that begins afterwards keeps it.
+    /// </summary>
+    internal const string ByHand = "by hand", NowWaits = "waits", NowRuns = "runs";
+
+    private string Hand(string[] words)
+    {
+        if (words is [.., NowWaits or NowRuns]) game.Time.Waits = words[^1] == NowWaits;
+        return words is ["0", ..] or [] ? "Something was changed by hand here, which no script can repeat." : $"It was played by hand here for {words[0]} s, which no script can repeat.";
+    }
 
     internal static string[] Words(string line) => line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 

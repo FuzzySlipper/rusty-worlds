@@ -216,6 +216,69 @@ public sealed class ConsoleTests
         });
     }
 
+    /// <summary>However many steps came with the update in which it ends, and although the world runs on after it.</summary>
+    [Theory]
+    [InlineData(1u)]
+    [InlineData(4u)]
+    public void Where_a_script_ends_does_not_depend_on_the_machine(uint atOnce)
+    {
+        string[] script = ["start room", "world runs", "wait step"];
+        (string, double) end = default;
+        Quick(stage =>
+        {
+            foreach (string line in script) stage.Typist!.Do(line, () => stage.Step(Step));
+            end = (((ITypedGame)stage).Everything(), stage.Played);
+        });
+        InTheWindow((product, window) =>
+        {
+            window.Uneven = () => atOnce;
+            product.Console.Play(script, new ScriptPace { Until = "start" });
+            Until(product, window, () => product.Console.Since(0).Script is null);
+            Assert.Equal(end, (((ITypedGame)product.Stage).Everything(), product.Stage.Played));
+            // From the next update on the world runs, as the script wanted.
+            window.Update(1);
+            Assert.True(product.Stage.Played > end.Item2);
+        });
+    }
+
+    /// <summary>
+    /// What the window writes plays again from its first line to its last, whatever was done by hand in between: a scene that begins
+    /// afresh has nothing of that but whether the world waits, and that is in the script.
+    /// </summary>
+    [Fact]
+    public void The_whole_script_of_a_window_plays_again()
+    {
+        string[] script = [];
+        string end = "";
+        InTheWindow((product, window) =>
+        {
+            Type(product, window, "world runs");
+            window.Update(20);
+            product.Console.Play(["start room", "wait 0.5"], new ScriptPace());
+            Until(product, window, () => product.Console.Since(0).Script is null);
+            // The key that has the world run, and another scene after it.
+            product.Console.AtTheLine = false;
+            window.Tap(KeyboardControl.KeyT);
+            window.Update(10);
+            product.Console.AtTheLine = true;
+            Type(product, window, "start village");
+            Type(product, window, "wait 0.5");
+            end = ((ITypedGame)product.Stage).Everything();
+            product.Console.Close();
+            script = [.. product.Console.Script];
+        });
+        Assert.Contains("! by hand 0.333 waits", script);
+        Assert.Contains(script, line => line.StartsWith("! by hand 0.") && line.EndsWith(" runs"));
+        Assert.StartsWith("= ", script[^1]);
+        Quick(stage =>
+        {
+            ScriptRun run = new(script, Heading.Now);
+            while (run.Next() is string line) run.Came(stage.Typist!.Do(line, () => stage.Step(Step)));
+            Assert.DoesNotContain(run.Remarks, remark => remark.Wrong);
+            Assert.Equal(end, ((ITypedGame)stage).Everything());
+        });
+    }
+
     /// <summary>The dead can still look, and are told why nothing else can be done. A script rests at the first thing it can't do any more.</summary>
     [Fact]
     public void Whoever_dies_with_the_line_open_is_told_and_can_begin_again() => InTheWindow((product, window) =>

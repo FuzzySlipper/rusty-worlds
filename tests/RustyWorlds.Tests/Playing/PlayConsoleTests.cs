@@ -293,6 +293,20 @@ public sealed class PlayConsoleTests
         Assert.InRange(console.Offers(typed).Count, 1, 12);
     }, new(0, 0, 4.8f));
 
+    /// <summary>One letter is enough for the whole line that can be done here, and the command itself is still there for whoever means something else.</summary>
+    [Fact]
+    public void What_can_be_done_now_is_offered_before_the_commands() => Play((game, console) =>
+    {
+        game.Yard.Put("folk-2", new(3.6f, 0, 6));
+        console.Type("wait 0.1");
+        Go(game, console);
+        string[] offered = [.. console.Offers("s").Select(offer => offer.Line)];
+        Assert.Equal(["strike folk-1", "strike "], offered[..2]);
+        // Whom it can't be done to is there too, but last.
+        Assert.Equal("strike folk-2", offered[^1]);
+        Assert.Equal(offered.Distinct(), offered);
+    }, new(0, 0, 4.8f));
+
     /// <summary>What was typed waits with the world, and comes out the same as if nothing had loaded.</summary>
     [Fact]
     public void While_ground_loads_no_time_passes_and_the_line_goes_on_afterwards()

@@ -34,6 +34,8 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
     // How the world was when the last answer was given, for whether anything has changed since that nobody typed.
     private string? print;
     private double played;
+    // Whether the world waits as far as the script has it. Every script begins with one that does.
+    private bool waits = true;
     private Sight? sight;
 
     private ScriptRun? run;
@@ -216,7 +218,7 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         }
         Attach();
         if (typist!.UnderWay && !game.Time.Goes) Inside(typist.Stood);
-        Next();
+        if (Ends()) return;
         for (; steps > 0; steps--)
             for (int i = 0; i < Speed; i++)
             {
@@ -226,8 +228,16 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
                     Inside(typist.Stood);
                     if (typist.UnderWay) return;
                 }
-                Next();
+                if (Ends()) return;
             }
+
+        // However many steps there was time for, whoever looks after this update finds the world as the script left it.
+        bool Ends()
+        {
+            bool script = run is not null;
+            Next();
+            return script && run is null;
+        }
     }
 
     /// <summary>How it stands, and every entry after the one with this number that is still kept.</summary>
@@ -314,7 +324,8 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         Answer answer = Inside(typist.Answer);
         // A scene that somebody else began is still to be written down.
         (print, played, sight) = (null, game.Played, typist.Gone ? null : game.Sight);
-        if (hands) typist.Write(FormattableString.Invariant($"! {Typist.ByHand} {answer.Took:0.###}"));
+        if (hands) WriteHand(answer.Took);
+        waits = game.Time.Waits;
         LastAnswer = (over.Number, answer);
         if (run is null || over.Number is not null)
         {
@@ -365,12 +376,18 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
     private bool NoteHand()
     {
         bool moved = sight != game.Sight;
-        if (!moved && typist!.Print() == print) return false;
+        if (!moved && waits == game.Time.Waits && typist!.Print() == print) return false;
         double by = moved ? game.Played : game.Played - played;
         if (moved && beginning is not null) typist!.Write(beginning());
-        typist!.Write(FormattableString.Invariant($"! {Typist.ByHand} {by:0.###}"));
-        (print, played, sight) = (null, game.Played, game.Sight);
+        WriteHand(by);
+        (print, played, sight, waits) = (null, game.Played, game.Sight, game.Time.Waits);
         return true;
+    }
+
+    private void WriteHand(double seconds)
+    {
+        string left = waits == game.Time.Waits ? "" : $" {(game.Time.Waits ? Typist.NowWaits : Typist.NowRuns)}";
+        typist!.Write(FormattableString.Invariant($"! {Typist.ByHand} {seconds:0.###}{left}"));
     }
 
     private long Add(EntryKind kind, string says, bool? wrong = null, long? to = null)
