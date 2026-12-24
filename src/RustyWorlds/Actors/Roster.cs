@@ -26,6 +26,9 @@ public sealed class Roster
     // Those here of whom something was asked since the last step, and those the step is now seeing to.
     private List<Stay> due = [], seenTo = [];
 
+    // Whether someone may stand where they stood before time passed at once.
+    private bool unplaced;
+
     /// <param name="store">The game's store, with the Engine's transform registered in it.</param>
     /// <param name="ledger">Who everyone is. One roster uses it.</param>
     /// <param name="rules">What the game decides about comings and goings.</param>
@@ -295,6 +298,8 @@ public sealed class Roster
     /// </summary>
     public void Step(double now)
     {
+        // Now that play goes on they are seen, whether or not the game has said so.
+        if (unplaced && now > Now) Place();
         Lived(now);
         (due, seenTo) = (seenTo, due);
         foreach (Stay stay in seenTo) stay.Due = false;
@@ -334,6 +339,7 @@ public sealed class Roster
     {
         foreach (ActorId who in awake) here[who].Line.WorkedOut = Now;
         Lived(now);
+        unplaced = true;
         foreach (Stay stay in here.Values) WorkOut(stay);
     }
 
@@ -343,6 +349,7 @@ public sealed class Roster
     /// </summary>
     public void Place()
     {
+        unplaced = false;
         foreach (Stay stay in here.Values) SetWhereBy(stay);
     }
 
@@ -437,7 +444,7 @@ public sealed class Roster
         line.Over = true;
         ledger.DropKept(line);
         line.Where = parting == Parting.Cleared ? Whereabouts.Cleared : null;
-        (line.WorkedOut, line.HereUntil) = (null, null);
+        (line.WorkedOut, line.HereUntil, line.StoodSince) = (null, null, null);
         if (here.TryGetValue(line.Id, out Stay? stay)) See(stay);
         else if (line.Origin.OneOfMany) ledger.Forget(line.Id, last);
     }
@@ -580,6 +587,11 @@ public sealed class Roster
             End(stay);
             return true;
         }
+        // Someone who hadn't been set where their day had taken them is taken there by all of that time. If no more has passed,
+        // it still goes on, as in a night that was saved halfway.
+        if (elapsed > 0 && line.StoodSince is double stood) elapsed = Now - stood;
+        if (coming.Usual || elapsed > 0) line.StoodSince = null;
+        else if (line.StoodSince is not null) unplaced = true;
         if (!coming.Usual && WhereBy(stay, coming.At, elapsed) is Spot by)
         {
             coming.At = by;
@@ -612,8 +624,8 @@ public sealed class Roster
 
     private void SetWhereBy(Stay stay)
     {
-        if (stay.StoodSince is not double since) return;
-        stay.StoodSince = null;
+        if (stay.Line.StoodSince is not double since) return;
+        stay.Line.StoodSince = null;
         Spot spot = SpotOf(stay);
         if (WhereBy(stay, spot, Now - since) is not Spot by) return;
         if (by.Place != stay.Place || rules.GroundAt(by) != Ground.Ready) Send(stay.Line.Id, Whereabouts.At(by));
@@ -630,7 +642,7 @@ public sealed class Roster
         double from = since;
         double? until = line.HereUntil;
         (line.WorkedOut, line.HereUntil) = (Now, null);
-        if (stay.Presence != Presence.Away) (until, stay.StoodSince) = (Now, stay.StoodSince ?? since);
+        if (stay.Presence != Presence.Away) (until, line.StoodSince) = (Now, line.StoodSince ?? since);
         if (until > from)
         {
             rules.CatchUp(line.Id, stay.Actor, new Lapse(until.Value - from, until.Value, Here: true));
@@ -715,7 +727,7 @@ public sealed class Roster
     /// <summary>Someone away about whom nothing is left is worked out afresh next time, in this game as after a save.</summary>
     private static void Tidy(Line line)
     {
-        if (!line.Changed && !line.Over) (line.Where, line.WorkedOut, line.HereUntil) = (null, null, null);
+        if (!line.Changed && !line.Over) (line.Where, line.WorkedOut, line.HereUntil, line.StoodSince) = (null, null, null, null);
     }
 
     private Spot? Expected(ActorId who) => asked.TryGetValue(who, out Coming? coming) ? coming.At : here.TryGetValue(who, out Stay? stay) ? SpotOf(stay) : null;
@@ -768,9 +780,6 @@ public sealed class Roster
 
         /// <summary>Where they are written among those who stand about, once they are here.</summary>
         internal int Mark { get; set; } = -1;
-
-        /// <summary>Since when they have been caught up but stand where they stood, until they are set where their day has taken them.</summary>
-        internal double? StoodSince { get; set; }
 
         /// <summary>Whether the next step is to look at them, and whether they have left since they were asked for something.</summary>
         internal bool Due { get; set; }

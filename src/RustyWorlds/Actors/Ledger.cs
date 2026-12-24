@@ -59,6 +59,12 @@ public sealed record LedgerEntry<TKept, TNotes>(ActorId Id, ActorOrigin Origin) 
     /// <summary>For someone who slept here before they left, until when they were here.</summary>
     public double? HereUntil { get; init; }
 
+    /// <summary>
+    /// Since when they have stood where they stand although they were caught up, in time that was passing at once when this was
+    /// read. When it is over, their day takes them on by all of it.
+    /// </summary>
+    public double? StoodSince { get; init; }
+
     public IReadOnlyList<Grudge> Grudges { get; init; } = [];
     public TKept? Kept { get; init; }
     public TNotes? Notes { get; init; }
@@ -233,6 +239,7 @@ public sealed class Ledger<TKept, TNotes>(IActorMaker<TKept, TNotes> maker) : Le
             Where = line.Where,
             WorkedOut = line.Changed ? line.WorkedOut : null,
             HereUntil = line.Changed ? line.HereUntil : null,
+            StoodSince = line.Changed ? line.StoodSince : null,
             Grudges = [.. line.Grudges],
             Kept = ((Line<TKept, TNotes>)line).Kept,
             Notes = ((Line<TKept, TNotes>)line).Notes,
@@ -255,7 +262,7 @@ public sealed class Ledger<TKept, TNotes>(IActorMaker<TKept, TNotes> maker) : Le
         {
             Line<TKept, TNotes> line = new(entry.Id, entry.Origin) 
             {
-                Came = true, Over = entry.Fate == Fate.Removed || entry.Fate == Fate.Dead && entry.Where == Whereabouts.Cleared, Protected = entry.Protected, Where = entry.Where, WorkedOut = entry.WorkedOut, HereUntil = entry.HereUntil, Kept = entry.Kept, Notes = entry.Notes,
+                Came = true, Over = entry.Fate == Fate.Removed || entry.Fate == Fate.Dead && entry.Where == Whereabouts.Cleared, Protected = entry.Protected, Where = entry.Where, WorkedOut = entry.WorkedOut, HereUntil = entry.HereUntil, StoodSince = entry.StoodSince, Kept = entry.Kept, Notes = entry.Notes,
             };
             line.Become(entry.Fate, entry.FateSince);
             line.Grudges.AddRange(entry.Grudges);
@@ -282,6 +289,9 @@ internal abstract class Line(ActorId id, ActorOrigin origin)
     internal Whereabouts? Where { get; set; }
     internal double? WorkedOut { get; set; }
     internal double? HereUntil { get; set; }
+
+    /// <summary>Since when they have been caught up but stand where they stood, until they are set where their day has taken them.</summary>
+    internal double? StoodSince { get; set; }
     internal bool? Protected { get; set; }
     internal List<Grudge> Grudges { get; } = [];
 

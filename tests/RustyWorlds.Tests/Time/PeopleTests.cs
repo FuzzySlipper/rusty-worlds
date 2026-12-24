@@ -70,17 +70,68 @@ public sealed class PeopleTests
         Assert.Equal([3.0], stroller.Asked);
     }
 
-    /// <summary>The three lines a game needs for its people.</summary>
-    private static Clock Follow(Hamlet game, Action atThree)
+    /// <summary>Whoever goes by how long it was, and not by what time it is, is still taken on by the whole night.</summary>
+    [Theory]
+    [InlineData(2.5, 2.5)]
+    [InlineData(2.5, 3)]
+    public void A_night_saved_halfway_takes_people_as_far_as_the_whole_night(double peopleAt, double clockAt)
     {
-        double? visit = 3;
+        Stroller stroller = new();
+        Hamlet game = new() { MindOf = _ => stroller };
+        ActorId guard = game.PutGuard();
+        game.Ledger.Protect(guard, true);
+        Clock clock = Follow(game, () => { }, visit: null);
+        clock.Begin("sleep", 8);
+        clock.Pass(peopleAt);
+        LedgerState<Kept, string> people = game.Ledger.Read();
+        Assert.Equal((peopleAt, 0.0), (people.Entries[0].WorkedOut, people.Entries[0].StoodSince));
+        // The clock may have been saved a little later than they were.
+        clock.Pass(clockAt - peopleAt);
+        ClockState time = clock.Read();
+
+        game = new Hamlet(people, peopleAt) { MindOf = _ => stroller };
+        Assert.Equal(guard, game.PutGuard());
+        Assert.Equal(Hamlet.Post.Feet, game.Roster.StandingOf(guard).Feet);
+        clock = Follow(game, () => { }, visit: null, time);
+        Assert.Equal(Passing.Over, clock.Pass());
+        Assert.Equal((8.0, 8.0), (clock.Now, game.Roster.Now));
+        Assert.Equal([8.0], stroller.Asked);
+        Assert.Equal(Hamlet.Post.Feet + 8 * Vector3.UnitX, game.Roster.StandingOf(guard).Feet);
+    }
+
+    /// <summary>Whoever plays on between two pieces sees the world, and so do those who load such a save and play on.</summary>
+    [Fact]
+    public void People_are_placed_when_play_goes_on_between_two_pieces()
+    {
+        Stroller stroller = new();
+        Hamlet game = new() { MindOf = _ => stroller };
+        ActorId guard = game.PutGuard();
+        game.Ledger.Protect(guard, true);
+        Clock clock = Follow(game, () => { }, visit: null);
+        clock.Begin("sleep", 8);
+        clock.Pass(2);
+        LedgerState<Kept, string> people = game.Ledger.Read();
+        clock.Step(.5);
+        game.Roster.Step(clock.Now);
+        Assert.Equal(Hamlet.Post.Feet + 2 * Vector3.UnitX, game.Roster.StandingOf(guard).Feet);
+
+        game = new Hamlet(people, 2) { MindOf = _ => stroller };
+        game.PutGuard();
+        game.Roster.Step(2.5);
+        Assert.Equal(Hamlet.Post.Feet + 2 * Vector3.UnitX, game.Roster.StandingOf(guard).Feet);
+        Assert.Equal([2.0, 2.0], stroller.Asked);
+    }
+
+    /// <summary>The three lines a game needs for its people.</summary>
+    private static Clock Follow(Hamlet game, Action atThree, double? visit = 3, ClockState? saved = null)
+    {
         Clock clock = null!;
         clock = new Clock(new Quiet(),
         [
-            new Steady("people", stretch => { if (stretch.Doing is null) game.Roster.Lived(stretch.To); else game.Roster.Pass(stretch.To); }),
+            new Steady("people", stretch => { if (stretch.Doing is null) game.Roster.Lived(stretch.To); else game.Roster.Pass(stretch.To); }) { From = game.Roster.Now },
             new Due("visitor", () => visit, _ => { visit = null; atThree(); clock.Interrupt("visitor", "Someone comes."); }),
             new AtAStop("people", _ => game.Roster.Place()),
-        ], game.Roster.Now);
+        ], saved ?? new ClockState(game.Roster.Now));
         return clock;
     }
 
