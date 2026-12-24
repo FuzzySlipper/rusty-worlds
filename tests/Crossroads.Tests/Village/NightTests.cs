@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using Crossroads.Village;
 using RustyWorlds.Actors;
+using RustyWorlds.Playing;
 using RustyWorlds.Time;
 
 namespace Crossroads.Tests.Village;
@@ -35,7 +36,7 @@ public sealed class NightTests
         // There is no sleeping with it about, so it has to be dealt with first.
         play.Step();
         Assert.Equal(Passing.Held, hours.GoOn());
-        Assert.Equal("You can't rest with wolf-1 about.", play.Village.Outcome);
+        Assert.Equal("You can't rest with an enemy so near.", play.Village.Outcome);
         play.Village.Harm.Hurt(play.Village.Of("wolf-1"), Blow.Everything("sword", play.Village.Player));
         play.Step(60);
         double awake = hours.Now - 27 * Hour;
@@ -151,7 +152,7 @@ public sealed class NightTests
         Assert.True(shots[0].At < shots[1].At && shots[1].At < shots[2].At);
         // The numbers go on after a save.
         play.SaveAndLoad();
-        play.Village.Deal();
+        play.Village.Tell("test", "Something else.");
         Assert.Equal(shots[2].Number, play.Village.Happenings[^2].Number);
         Assert.Equal(shots[2].Number + 1, play.Village.Happenings[^1].Number);
     });

@@ -217,14 +217,18 @@ internal sealed class Hours : ITimeRules
 
     // What the player can do with their time.
 
+    /// <summary>Why the player can't have a room at the inn, or null.</summary>
+    internal string? WhyNoRoom => village.CanPay(1) ? null : "A room at the inn costs a coin, and you have none.";
+
     /// <summary>Pays for the room at the inn for a day, or for a day longer.</summary>
     internal void HireRoom()
     {
-        if (!village.Pay(1))
+        if (WhyNoRoom is string why)
         {
-            Refuse("A room at the inn costs a coin, and you have none.");
+            Refuse(why);
             return;
         }
+        village.Pay(1);
         Dealings = Dealings with { RoomUntil = Math.Max(Now, Dealings.RoomUntil ?? 0) + VillageMap.Day };
         village.Tell("rent", $"The room at the inn is yours until {VillageFacts.TimeOf(Dealings.RoomUntil.Value)}.", village.Player);
     }
@@ -235,7 +239,7 @@ internal sealed class Hours : ITimeRules
     /// </summary>
     internal Passing SetOut(double piece = double.PositiveInfinity)
     {
-        if (Refusal() is string why) return Refuse(why);
+        if (WhyNoRest(Journey) is string why) return Refuse(why);
         GiveUp();
         Dealings = Dealings with { Road = new Level(0, Now, Most: 2 * Dealings.ToTown), BeenInTown = false };
         LaidAt = Feet;
@@ -261,7 +265,7 @@ internal sealed class Hours : ITimeRules
     internal Passing GoOn(double piece = double.PositiveInfinity)
     {
         if (Clock.Passage is null) return Refuse("There is nothing to go back to.");
-        return Refusal() is string why ? Refuse(why) : Pass(piece);
+        return WhyNoRest() is string why ? Refuse(why) : Pass(piece);
     }
 
     /// <summary>Has a piece of what was begun pass, or all of it.</summary>
@@ -300,20 +304,21 @@ internal sealed class Hours : ITimeRules
 
     private Passing LieDown(string doing, double? length, double piece = double.PositiveInfinity)
     {
-        if (Refusal(doing) is string why) return Refuse(why);
+        if (WhyNoRest(doing) is string why) return Refuse(why);
         GiveUp();
         LaidAt = village.Roster.StandingOf(village.Player).Feet;
         Clock.Begin(doing, length);
         return Pass(piece);
     }
 
-    private string? Refusal(string doing = Sleep)
+    /// <summary>Why the player can't lie down or set out now, or null. It names no one, because they may not have seen who it is.</summary>
+    internal string? WhyNoRest(string doing = Sleep)
     {
         Fate fate = village.Ledger.FateOf(village.Player);
         if (village.Play.HeldBy is string held) return $"Not while {held} holds the world.";
         if (fate == Fate.Dead) return "You are dead.";
         if (doing != Lies && fate != Fate.Alive) return "You are down.";
-        return doing != Lies && village.EnemyWithin(TooNear) is string enemy ? $"You can't rest with {enemy} about." : null;
+        return doing != Lies && village.EnemyWithin(TooNear) ? $"You can't {(doing == Journey ? "set out" : "rest")} with an enemy so near." : null;
     }
 
     private Passing Refuse(string why)

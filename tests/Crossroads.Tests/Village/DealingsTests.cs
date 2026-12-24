@@ -16,10 +16,10 @@ public sealed class DealingsTests
     {
         Hours hours = play.Village.Hours;
         play.Go(VillageMap.Inn);
-        play.Village.Deal();
+        play.Village.Hours.HireRoom();
         Assert.Equal("A room at the inn costs a coin, and you have none.", play.Village.Outcome);
         play.Village.Take(play.Village.Keeper, "coin", 2);
-        play.Village.Deal();
+        play.Village.Hours.HireRoom();
         Assert.Equal("The room at the inn is yours until day 2, 02:00.", play.Village.Outcome);
         Assert.Equal(1UL, Count(play, play.Village.Player, "coin"));
         double until = hours.Dealings.RoomUntil!.Value;
@@ -66,7 +66,7 @@ public sealed class DealingsTests
         VillagePlay.Run(homely: true, play =>
         {
             play.Go(VillageMap.Gateway);
-            play.Village.Deal();
+            play.Village.Hours.SetOut(0);
             for (; play.Village.Hours.OnTheWay; pieces++) play.Step();
             watched = Told(play);
             Assert.Null(play.Village.Hours.Clock.Passage);

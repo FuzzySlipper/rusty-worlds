@@ -8,6 +8,7 @@ namespace Crossroads.Walking;
 internal sealed class Creature(ulong id, Vector3 feet, BodySize body, float? flies = null)
 {
     internal ulong Id { get; } = id;
+    internal string Name { get; } = flies is null ? $"beast-{id % 10 + 1}" : $"bat-{id % 10 + 1}";
     internal BodySize Body { get; } = body;
     internal float? Flies { get; } = flies;
     internal Vector3 Feet { get; set; } = feet;

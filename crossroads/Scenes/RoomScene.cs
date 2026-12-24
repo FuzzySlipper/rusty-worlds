@@ -1,6 +1,8 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Rusty.Engine;
+using RustyWorlds.Playing;
+using RustyWorlds.Walking;
 
 namespace Crossroads.Scenes;
 
@@ -29,13 +31,19 @@ internal sealed class RoomScene : IScene
 
     private readonly BoxWorld world;
 
-    internal RoomScene(IEngineContext engine) => world = new BoxWorld(engine, Boxes, new Vector3(0, WallHeight - .5f, 0));
+    internal RoomScene(IEngineContext engine)
+    {
+        world = new BoxWorld(engine, Boxes, new Vector3(0, WallHeight - .5f, 0));
+        Ground = new WalkGround(engine.Spatial, Session);
+    }
 
     public SpatialSession Session => world.Session;
+    public WalkGround Ground { get; }
     public Vector3 PlayerFeet => SpawnFeet;
     public float PlayerYawDegrees => 0;
     public void Step(float seconds, Vector3 playerFeet) { }
     public void Publish() => world.Publish();
     public JsonObject? Observe() => null;
+    public void About(List<Thing> things) => things.Add(new Thing("post", ThingKind.Something, new(-2.5f, 0, -2), new(.45f, 1.5f)));
     public void Dispose() => world.Dispose();
 }

@@ -22,7 +22,7 @@ public sealed class WalkingSceneTests
         watch.Run(300, InTheRoom);
         WaitsAtTheDoor(watch);
         Assert.Equal(0, watch.Scene.Strikes);
-        watch.Scene.Take();
+        watch.Scene.WorkDoor();
         watch.Run(480, InTheRoom);
         Assert.All(watch.Scene.Pack, creature => Assert.True(creature.Feet.Z > Hall.CorridorEnd, watch.Where));
         Assert.True(watch.Scene.Strikes > 0);
@@ -33,12 +33,12 @@ public sealed class WalkingSceneTests
     [Fact]
     public void The_door_does_not_shut_on_the_player() => Play(pushed: false, watch =>
     {
-        watch.Scene.Take();
+        watch.Scene.WorkDoor();
         watch.Run(1, new(0, 0, Hall.Leaf.Max.Z + .2f));
-        watch.Scene.Take();
+        watch.Scene.WorkDoor();
         Assert.False(watch.Scene.DoorShut);
         watch.Run(1, InTheRoom);
-        watch.Scene.Take();
+        watch.Scene.WorkDoor();
         Assert.True(watch.Scene.DoorShut);
     });
 
@@ -47,17 +47,17 @@ public sealed class WalkingSceneTests
     [InlineData(true)]
     public void The_flood_stays_closed_when_the_door_opens_and_the_door_stays_shut_when_the_flood_drains(bool pushed) => Play(pushed, watch =>
     {
-        watch.Scene.Stow();
-        watch.Scene.Take();
+        watch.Scene.WorkFlood();
+        watch.Scene.WorkDoor();
         watch.Run(420, InTheRoom);
         // Through the door, and up to the water but not into it.
         Assert.All(watch.Scene.Pack, creature => Assert.True(creature.Feet.Z < Hall.Flood.Min.Z + .1f, watch.Where));
         Assert.True(watch.Scene.Pack.Max(creature => creature.Feet.Z) > -1, watch.Where);
 
         watch.Start();
-        watch.Scene.Stow();
+        watch.Scene.WorkFlood();
         watch.Run(120, InTheRoom);
-        watch.Scene.Stow();
+        watch.Scene.WorkFlood();
         watch.Run(180, InTheRoom);
         WaitsAtTheDoor(watch);
     });
@@ -67,9 +67,9 @@ public sealed class WalkingSceneTests
     [InlineData(true)]
     public void A_grid_derived_again_while_the_door_stands_open_still_blocks_once_it_shuts(bool pushed) => Play(pushed, watch =>
     {
-        watch.Scene.Take();
+        watch.Scene.WorkDoor();
         watch.Scene.Rebuild();
-        watch.Scene.Take();
+        watch.Scene.WorkDoor();
         Assert.True(watch.Scene.DoorShut);
         watch.Run(300, InTheRoom);
         WaitsAtTheDoor(watch);
@@ -80,7 +80,7 @@ public sealed class WalkingSceneTests
     [InlineData(true)]
     public void In_the_corridor_one_strikes_and_the_rest_wait_their_turn_behind_it(bool pushed) => Play(pushed, watch =>
     {
-        watch.Scene.Take();
+        watch.Scene.WorkDoor();
         watch.Run(480, InTheCorridor);
         Assert.All(watch.Scene.Pack, creature => Assert.True(creature.Feet.Z < InTheCorridor.Z, $"One got past the player: {watch.Where}"));
         Assert.True(watch.Scene.Strikes > 0);
@@ -97,7 +97,7 @@ public sealed class WalkingSceneTests
     [InlineData(true)]
     public void Those_the_flood_rises_around_get_out_by_the_scenes_own_rule_and_come_on_once_it_drains(bool pushed) => Play(pushed, watch =>
     {
-        watch.Scene.Take();
+        watch.Scene.WorkDoor();
         int caught = 0;
         for (int step = 0; step < 400 && caught < 2; step++)
         {
@@ -106,13 +106,13 @@ public sealed class WalkingSceneTests
         }
         Assert.True(caught >= 2, watch.Where);
         ulong[] wading = [.. watch.Scene.Pack.Where(InFlood).Select(creature => creature.Id)];
-        watch.Scene.Stow();
+        watch.Scene.WorkFlood();
         watch.Run(1, InTheRoom);
         Assert.Contains(watch.Scene.Pack, creature => creature.Walking == WalkKind.WayOut);
         watch.Run(150, InTheRoom);
         // Toward the den, though the far side was as near to some.
         Assert.All(watch.Scene.Pack.Where(creature => wading.Contains(creature.Id)), creature => Assert.True(creature.Feet.Z < Hall.Flood.Min.Z + .1f, watch.Where));
-        watch.Scene.Stow();
+        watch.Scene.WorkFlood();
         watch.Run(480, InTheRoom);
         Assert.All(watch.Scene.Pack, creature => Assert.True(creature.Feet.Z > Hall.CorridorEnd, watch.Where));
     });
@@ -124,11 +124,11 @@ public sealed class WalkingSceneTests
     {
         // Shut again the first step it can be, with some of the pack right up against it. Those through have the den
         // behind the leaf, which is where the scene's rule sends one whose cell has closed.
-        watch.Scene.Take();
+        watch.Scene.WorkDoor();
         for (int step = 0; step < 400 && !watch.Scene.DoorShut; step++)
         {
             watch.Run(1, InTheRoom);
-            if (watch.Scene.Pack.Any(creature => creature.Feet.Z > Hall.Leaf.Max.Z)) watch.Scene.Take();
+            if (watch.Scene.Pack.Any(creature => creature.Feet.Z > Hall.Leaf.Max.Z)) watch.Scene.WorkDoor();
         }
         Assert.True(watch.Scene.DoorShut);
         int through = watch.Scene.Pack.Count(creature => creature.Feet.Z > Hall.Leaf.Max.Z);
@@ -151,7 +151,7 @@ public sealed class WalkingSceneTests
                 watch.Run(200, InTheRoom);
                 if (watch == moved) watch.MoveOrigin(new(64, 0, -128));
                 watch.Run(100, InTheRoom);
-                watch.Scene.Take();
+                watch.Scene.WorkDoor();
                 watch.Run(150, InTheRoom);
                 if (watch == moved) watch.MoveOrigin(new(-512, 32, 256));
                 watch.Run(400, InTheRoom);

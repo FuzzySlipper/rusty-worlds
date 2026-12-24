@@ -40,6 +40,8 @@ Every command has the same plain form: what to do, to whom or what, and how much
 ## Being told
 
 - **Only what the player could see or hear.** Nobody is listed through a wall. One piece of code answers that, and it is built first, because knowing when to stop depends on it too. Worlds checks the line of sight, and each game adds what else hides things: darkness, fog, leaves.
+- **You see all round you,** because turning round takes no time. Whether you saw something is settled in the moment it happens, so nobody can look back later at what went on behind them.
+- **What you only hear has no name.** "You hear a blow, 12 m to the north", and not whose it was. When you see one side of a fight, the other is "someone".
 - **Where things are, in a way you can walk by:** "wolf-1, ahead to the left, 8 m, north-east". The map from above shows only ground you have seen. In Tales nothing helped models explore as much as that map.
 - **What you can do with what is near:** "keeper: deal, strike". If the keeper asks you to choose, the choices are listed.
 - **What is under way.** For yourself, how long until you can act again. For others only what shows: a wolf has been drawing back to leap for a third of a second, but not when it will.

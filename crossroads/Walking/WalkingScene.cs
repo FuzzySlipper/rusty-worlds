@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
+using RustyWorlds.Playing;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Walking;
@@ -30,6 +31,7 @@ internal sealed class WalkingScene : IScene
     private readonly Pursuit pursuit;
     private readonly IMover mover;
     private readonly CharacterObstacle[] leaf = new CharacterObstacle[1];
+    private readonly Happenings happenings = new(kept: 40);
     private Vector3 origin, player;
     private ulong step;
 
@@ -64,6 +66,7 @@ internal sealed class WalkingScene : IScene
     }
 
     public SpatialSession Session => world.Session;
+    public WalkGround Ground => ways.Ground;
     public Vector3 PlayerFeet => new(0, 0, 9);
     public float PlayerYawDegrees => 0;
     public string Notice => $"E: {(door.Shut ? "open" : "shut")} the door. F: {(flood.Risen ? "drain" : "flood")} the corridor. Struck {Strikes} times.";
@@ -102,20 +105,54 @@ internal sealed class WalkingScene : IScene
             if (next.StrikeDue && creature.UntilStrike == 0)
             {
                 Strikes++;
+                happenings.Add(new Happening(0, 0, "hit", $"{creature.Name} strikes you.") { Who = "player", By = creature.Name });
                 creature.UntilStrike = StrikeSeconds;
             }
             mover.Move(creature, next.Walk, seconds, Obstacles);
         }
     }
 
-    /// <summary>E works the door, unless someone stands in the doorway.</summary>
-    public void Take()
+    public IReadOnlyList<Key> Keys => [Key.Of(KeyboardControl.KeyE, new Asked("door")), Key.Of(KeyboardControl.KeyF, new Asked("flood"))];
+
+    public void Offer(Actions actions)
     {
-        if (door.Shut || !InDoorway(player, PlayerBody.Radius) && !Array.Exists(pack, creature => InDoorway(creature.Feet, creature.Body.Radius))) door.Shut = !door.Shut;
+        actions.Add(new("door", "Opens the den's door from wherever you are, or shuts it.", _ => WorkDoor())
+        {
+            Refuses = _ => DoorwayClear ? null : new(RefusalKind.AgainstTheRules, "Someone stands in the doorway."),
+        });
+        actions.Add(new("flood", "Floods the corridor, or drains it.", _ => WorkFlood()));
     }
 
-    /// <summary>F floods the corridor, or drains it.</summary>
-    public void Stow() => flood.Risen = !flood.Risen;
+    /// <summary>Opens the door, or shuts it unless someone stands in the doorway.</summary>
+    internal void WorkDoor()
+    {
+        if (DoorwayClear) door.Shut = !door.Shut;
+    }
+
+    internal void WorkFlood() => flood.Risen = !flood.Risen;
+
+    public void About(List<Thing> things)
+    {
+        Vector3 middle = (door.Leaf.Min + door.Leaf.Max) / 2;
+        things.Add(new Thing("door", ThingKind.Place, middle with { Y = door.Leaf.Min.Y }, new(.6f, Hall.DoorHeight)));
+        things.Add(new Thing("corridor", ThingKind.Place, origin + new Vector3(0, 0, Hall.CorridorEnd), new(.6f, 2)));
+        foreach (Creature creature in pack) things.Add(new Thing(creature.Name, ThingKind.Someone, creature.Feet, creature.Body) { Hostile = true });
+    }
+
+    public void Describe(string name, List<Fact> facts)
+    {
+        if (name == "door") facts.Add(new Fact("door", door.Shut ? "shut" : "open", door.Shut ? "shut" : "open"));
+        else if (name == "corridor") facts.Add(new Fact("flooded", flood.Risen, flood.Risen ? "flooded" : ""));
+        else if (Array.Find(pack, creature => creature.Name == name) is Creature creature)
+        {
+            facts.Add(new Fact("feeling", "hostile", "hostile"));
+            if (creature.Flies is not null) facts.Add(new Fact("flies", true, "flies"));
+        }
+    }
+
+    public void Here(List<Fact> facts) => facts.Add(new Fact("struck", Strikes, $"you have been struck {Strikes} times"));
+    public void HappenedSince(long number, List<Happening> into) => happenings.Since(number, into);
+    public long Happened => happenings.Count;
 
     /// <summary>Derives the grid again from the walls as they stand, whatever the door and the flood are doing.</summary>
     internal void Rebuild() => grid.Derive(origin + new Vector3(-Hall.HalfWidth, -1, -Hall.HalfLength), origin + new Vector3(Hall.HalfWidth, 3, Hall.HalfLength));
@@ -169,6 +206,8 @@ internal sealed class WalkingScene : IScene
     };
 
     public void Dispose() => world.Dispose();
+
+    private bool DoorwayClear => door.Shut || !InDoorway(player, PlayerBody.Radius) && !Array.Exists(pack, creature => InDoorway(creature.Feet, creature.Body.Radius));
 
     private bool InDoorway(Vector3 feet, float radius) =>
         feet.X > door.Leaf.Min.X - radius && feet.X < door.Leaf.Max.X + radius && feet.Z > door.Leaf.Min.Z - radius && feet.Z < door.Leaf.Max.Z + radius;

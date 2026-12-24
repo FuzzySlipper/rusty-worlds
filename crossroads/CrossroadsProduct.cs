@@ -6,8 +6,8 @@ using Rusty.Engine;
 using Rusty.Engine.Debugging;
 using Rusty.Engine.Input;
 using RustyWorlds;
+using RustyWorlds.Playing;
 using RustyWorlds.Presentation;
-using RustyWorlds.Time;
 
 namespace Crossroads;
 
@@ -17,10 +17,6 @@ namespace Crossroads;
 /// </summary>
 public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSource
 {
-    private const KeyboardControl ResetKey = KeyboardControl.KeyR;
-
-    /// <summary>How long time by hand goes on at most when it is let pass until something comes about.</summary>
-    private const double Longest = 30;
     private readonly IEngineContext engine;
     private readonly Stage stage;
     private readonly UiStream stream;
@@ -52,18 +48,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         if (!running || disposed) return ProductUpdateResult.None;
         ProductUpdateFacts facts = update.Facts;
         FpsInputFrame frame = stage.Player.ReadInput(update.Input, (float)facts.HostElapsedSeconds);
+        stage.Hold(frame);
         // A scene chosen now starts on the next update, with no keys held.
-        if (!ChooseScene())
-        {
-            stage.Hold(frame);
-            ChooseTime();
-            if (stage.Player.Pressed(PointerButton.Primary) || stage.Player.Pressed(KeyboardControl.KeyJ)) stage.Scene.Strike();
-            if (stage.Player.Pressed(PointerButton.Secondary) || stage.Player.Pressed(KeyboardControl.KeyK)) stage.Scene.Shoot();
-            // The Engine may have admitted more than the world still needed. Those pass nobody by.
-            for (uint step = 0; step < facts.AdmittedStepCount && stage.Step((float)facts.FixedDeltaSeconds); step++) { }
-            if (stage.Player.Pressed(KeyboardControl.KeyE)) stage.Scene.Take();
-            if (stage.Player.Pressed(KeyboardControl.KeyF)) stage.Scene.Stow();
-        }
+        if (Asked()) for (uint step = 0; step < facts.AdmittedStepCount && stage.Step((float)facts.FixedDeltaSeconds); step++) { }
         // The Engine is told only when it changes, and updates us either way once it has been told anything.
         double rate = stage.Play.Rate;
         if (rate != facts.GameplayRate) engine.GameplayTime.SetRate(rate);
@@ -106,35 +93,17 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new TimeDebugModule(() => stage, Observe));
     }
 
-    /// <summary>The number keys start the scenes in their order, and R starts the one now playing again.</summary>
-    private bool ChooseScene()
+    /// <summary>Asks for whatever the keys that went down stand for. False when that began another scene.</summary>
+    private bool Asked()
     {
-        for (int i = 0; i < SceneList.All.Length; i++)
+        IScene before = stage.Scene;
+        foreach (Key key in stage.Keys)
         {
-            if (!stage.Player.Pressed(KeyboardControl.Digit1 + (uint)i)) continue;
-            stage.Start(SceneList.All[i].Name);
-            return true;
+            if (!key.Down(stage.Player)) continue;
+            stage.Ask(key.Asks());
+            if (stage.Scene != before) return false;
         }
-        if (!stage.Player.Pressed(ResetKey)) return false;
-        stage.Reset();
         return true;
-    }
-
-    /// <summary>T has the world wait or run, and P pauses it. The rest let time pass by hand: N one step, H half a second, G until you can act again, B until something happens.</summary>
-    private void ChooseTime()
-    {
-        PlayTime play = stage.Play;
-        if (stage.Player.Pressed(KeyboardControl.KeyT)) play.Waits = !play.Waits;
-        if (stage.Player.Pressed(KeyboardControl.KeyP))
-        {
-            // Pausing also ends what was let pass by hand.
-            stage.Paused = !stage.Paused || play.ByHand;
-            play.Stop();
-        }
-        if (stage.Player.Pressed(KeyboardControl.KeyN)) play.LetPass(0);
-        if (stage.Player.Pressed(KeyboardControl.KeyH)) play.LetPass(.5);
-        if (stage.Player.Pressed(KeyboardControl.KeyG)) stage.LetPassUntilReady(Longest);
-        if (stage.Player.Pressed(KeyboardControl.KeyB)) stage.LetPassUntilNews(Longest);
     }
 
     private void Publish(double worldSeconds)
@@ -146,7 +115,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("worlds", SampleNotice.Write(values)),
             ("scene", values.String(stage.Name)),
             ("time", values.String(stage.TimeInWords)),
-            ("notice", values.String(stage.Scene.Notice)),
+            // That they are still busy the player can see, and hears often enough.
+            ("notice", values.String(stage.Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{stage.Scene.Notice}\n{why}" : stage.Scene.Notice)),
             ("scenes", values.Array(Array.ConvertAll(SceneList.All, scene => values.String(scene.Name))))));
     }
 

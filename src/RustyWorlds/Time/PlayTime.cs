@@ -48,6 +48,16 @@ public sealed class PlayTime
         }
     }
 
+    /// <summary>What holds the world so that not even time by hand passes, or null.</summary>
+    public string? HeldFast
+    {
+        get
+        {
+            foreach (Hold hold in holds) if (hold.AlsoByHand && hold.IsSo()) return hold.Name;
+            return null;
+        }
+    }
+
     /// <summary>What the player did that is still under way and takes time, or null when nothing is.</summary>
     public string? TakenBy
     {
@@ -138,7 +148,7 @@ public sealed class PlayTime
     {
         if (!(seconds >= 0) || double.IsInfinity(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds));
         Stop();
-        foreach (Hold hold in holds) if (hold.AlsoByHand && hold.IsSo()) return false;
+        if (HeldFast is not null) return false;
         if (until is not null && until()) return true;
         (byHand, this.until) = (Math.Max(seconds, double.Epsilon), until);
         return true;

@@ -4,6 +4,7 @@ using Crossroads.Player;
 using Crossroads.Scenes;
 using Rusty.Engine.Input;
 using Rusty.Engine.Testing;
+using RustyWorlds.Playing;
 
 namespace Crossroads.Tests.Containers;
 
@@ -20,7 +21,7 @@ public sealed class ContainersSceneTests
         host.Call(engine =>
         {
             using Stage stage = new(engine, new PlayerTuning(), "containers");
-            stage.Scene.Take();
+            Assert.Equal(RefusalKind.TooFar, stage.Ask(new("take"))!.Kind);
             Assert.Equal("", Fact(stage, "outcome"));
 
             stage.Player.LookBy(turn, 0);
@@ -28,7 +29,7 @@ public sealed class ContainersSceneTests
             for (int i = 0; i < 180 && Fact(stage, "near") is null; i++) stage.Step(forward, Step);
             Assert.Equal(expected, Fact(stage, "near"));
 
-            stage.Scene.Take();
+            Assert.Null(stage.Ask(new("take")));
             stage.Scene.Publish();
             Assert.Equal(outcome, Fact(stage, "outcome"));
             Assert.Contains(outcome, stage.Scene.Notice);

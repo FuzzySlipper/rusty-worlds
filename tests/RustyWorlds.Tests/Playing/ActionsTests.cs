@@ -15,12 +15,14 @@ public sealed class ActionsTests
     public void What_is_asked_for_is_done_once_after_turning_to_whom_it_is_meant_for() => Play((actions, _) =>
     {
         Assert.Null(actions.Ask(new("strike", "wolf-1")));
-        Assert.Equal((["strike wolf-1"], new Vector3(0, Bed.Person.Height / 2, 4)), (done, turned));
+        Assert.Equal(["strike wolf-1"], done);
+        Assert.Equal(new Vector3(0, Bed.Person.Height / 2, 4), turned);
         turned = null;
         Assert.Null(actions.Ask(new("strike")));
         Assert.Null(actions.Ask(new("rest", Much: 6)));
         Assert.Null(actions.Ask(new("take", "apple", 3)));
-        Assert.Equal((["strike wolf-1", "strike", "rest 6", "take apple 3"], null), (done, turned));
+        Assert.Equal(["strike wolf-1", "strike", "rest 6", "take apple 3"], done);
+        Assert.Null(turned);
     });
 
     [Theory]

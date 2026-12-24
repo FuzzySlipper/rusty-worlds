@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Text.Json;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Village;
@@ -14,7 +13,6 @@ namespace Crossroads.Tests.Scenes;
 public sealed class WaitingTests
 {
     private const float Step = 1f / 60;
-    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
 
     public static TheoryData<string> Names => new(SceneList.All.Select(scene => scene.Name));
 
@@ -26,7 +24,7 @@ public sealed class WaitingTests
         // They land first, from the hand's breadth they start above the floor.
         Assert.InRange(Live(stage, default, 600), 0, 60);
         Assert.Equal("The world waits for you.", stage.TimeInWords);
-        string stood = All(stage);
+        string stood = Window.All(stage);
         for (int i = 0; i < 600; i++)
         {
             stage.Player.LookBy(7, i % 2 == 0 ? 20 : -20);
@@ -35,7 +33,7 @@ public sealed class WaitingTests
             stage.Player.Publish(1);
             stage.Scene.Publish();
         }
-        Assert.Equal(stood, All(stage));
+        Assert.Equal(stood, Window.All(stage));
     });
 
     [Theory]
@@ -59,7 +57,7 @@ public sealed class WaitingTests
         stage.Play.Waits = true;
         Live(stage, default, 600);
         double played = village.Hours.Clock.Played;
-        stage.Scene.Strike();
+        stage.Ask(new("strike"));
         Assert.Equal("The world waits, but for your attack.", stage.TimeInWords);
         int steps = Live(stage, default, 1);
         Attack swing = Swing(village)!;
@@ -69,7 +67,7 @@ public sealed class WaitingTests
 
         // Shot into the sky over the moor, the arrow is in the air for longer than the arms are busy.
         stage.Player.LookBy(0, 10);
-        stage.Scene.Shoot();
+        stage.Ask(new("shoot"));
         steps = Live(stage, default, 1);
         Attack shot = Swing(village)!;
         steps += Live(stage, default, 600);
@@ -86,7 +84,7 @@ public sealed class WaitingTests
         stage.Paused = true;
         stage.Player.LookBy(0, 10);
         stage.Hold(default);
-        stage.Scene.Shoot();
+        stage.Ask(new("shoot"));
         Assert.True(stage.LetPassUntilReady(30));
         int steps = Live(stage, default, 1);
         Attack shot = Swing(village)!;
@@ -95,7 +93,7 @@ public sealed class WaitingTests
         Assert.Single(village.Strikes.Shots.ToArray());
         Assert.Equal(("your arrow", null, "the pause key"), (stage.Play.TakenBy, stage.Play.BusyWith, stage.Play.HeldBy));
         Assert.Null(Swing(village));
-        stage.Scene.Shoot();
+        stage.Ask(new("shoot"));
         stage.Play.LetPass(0);
         Assert.Equal(1, Live(stage, default, 10));
         Assert.NotNull(Swing(village));
@@ -111,9 +109,9 @@ public sealed class WaitingTests
         Assert.Contains(village.Raiders, who => Swinging(village, who));
         stage.Play.Waits = true;
         Live(stage, default, 60);
-        string stood = All(stage);
+        string stood = Window.All(stage);
         Assert.Equal(0, Live(stage, default, 600));
-        Assert.Equal(stood, All(stage));
+        Assert.Equal(stood, Window.All(stage));
         Assert.True(stage.LetPassUntilNews(30));
         long happened = stage.Scene.Happened;
         Assert.InRange(Live(stage, default, 4000), 1, 1800);
@@ -150,9 +148,9 @@ public sealed class WaitingTests
             for (int step = 0; step < 600; step++)
             {
                 if (step % 97 == 20) stage.Player.LookBy(step % 2 == 0 ? 25 : -40, 0);
-                if (step % 60 == 30) stage.Scene.Strike();
-                if (step % 150 == 100) stage.Scene.Shoot();
-                if (step == 400) stage.Scene.Take();
+                if (step % 60 == 30) stage.Ask(new("strike"));
+                if (step % 150 == 100) stage.Ask(new("shoot"));
+                if (step == 400) stage.Ask(new("deal"));
                 stage.Hold(step % 200 < 110 ? Forward : default);
                 if (seed is not null && dice.Next(20) == 0)
                 {
@@ -163,7 +161,7 @@ public sealed class WaitingTests
                 }
                 if (!stage.Play.Goes) stage.Play.LetPass(dice.NextDouble());
                 Assert.True(stage.Step(Step));
-                if (step % 60 == 59) stood.Add(All(stage));
+                if (step % 60 == 59) stood.Add(Window.All(stage));
             }
             Assert.Equal(seed is not null, stoodStill > 300);
             // It was a fight: blows fell, somebody went down, and the player was hit and shot an arrow.
@@ -196,7 +194,7 @@ public sealed class WaitingTests
                     steps += Live(stage, default, 600);
                 }
                 Assert.Equal(60, steps);
-                stood = All(stage);
+                stood = Window.All(stage);
             });
             return stood;
         }
@@ -210,14 +208,14 @@ public sealed class WaitingTests
         bool open = false;
         stage.Play.Holds("a new screen", () => open);
         for (int i = 0; i < 30; i++) stage.Step(Forward, Step);
-        string stood = All(stage);
+        string stood = Window.All(stage);
         open = true;
         Assert.Equal(0, Live(stage, Forward, 300));
         Assert.False(stage.Play.LetPass(1));
-        Assert.Equal((stood, "The world is held by a new screen."), (All(stage), stage.TimeInWords));
+        Assert.Equal((stood, "The world is held by a new screen."), (Window.All(stage), stage.TimeInWords));
         open = false;
         Assert.Equal(30, Live(stage, Forward, 30));
-        Assert.NotEqual(stood, All(stage));
+        Assert.NotEqual(stood, Window.All(stage));
     });
 
     [Fact]
@@ -226,7 +224,7 @@ public sealed class WaitingTests
         Crossroads.Village.Village village = ((VillageScene)stage.Scene).Village;
         stage.Play.Waits = true;
         Live(stage, default, 600);
-        stage.Scene.Stow();
+        stage.Ask(new("rest"));
         Assert.Contains(village.Happenings, one => one.Said is "You slept for 6 hours.");
         Assert.Equal(0, Live(stage, default, 600));
         village.Hours.SetOut(0);
@@ -291,43 +289,6 @@ public sealed class WaitingTests
         });
     }
 
-    /// <summary>What the Engine does of a window: it sends updates, and as many steps with them as the rate it was given comes to.</summary>
-    private sealed class Window(IEngineContext engine, CrossroadsProduct product, uint atOnce)
-    {
-        private ulong step;
-
-        internal double Rate => engine.GameplayTime.Read().Rate;
-
-        internal void Update(int times)
-        {
-            for (int i = 0; i < times; i++) Send();
-        }
-
-        internal void Send(params ProductInputEvent[] input)
-        {
-            double rate = Rate;
-            uint admitted = rate > 0 ? atOnce : 0;
-            product.Update(new ProductUpdate(new ProductUpdateFacts(ProductLifecycleState.Running, 1, 1, 0, step, 60, admitted, 0, 1d / 60, true, rate, 0, atOnce / 60d), input));
-            step += admitted;
-        }
-
-        internal void Tap(KeyboardControl key)
-        {
-            Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = key, Edge = InputEdge.Pressed });
-            Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = key, Edge = InputEdge.Released });
-        }
-
-        /// <summary>How many steps the village lives through in so many updates, and in those in which a key goes down and up.</summary>
-        internal double Played(int updates, KeyboardControl? tap = null)
-        {
-            RustyWorlds.Time.Clock clock = ((VillageScene)product.Stage.Scene).Village.Hours.Clock;
-            double before = clock.Played;
-            if (tap is KeyboardControl key) Tap(key);
-            Update(updates);
-            return Math.Round((clock.Played - before) * 60, 3);
-        }
-    }
-
     private static FpsInputFrame Forward => new(new Vector2(0, 1), false, false, false, false, false, false, Vector2.Zero, Vector2.Zero);
 
     private static void Play(string scene, Action<Stage> play)
@@ -350,12 +311,4 @@ public sealed class WaitingTests
 
     private static Attack? Swing(Crossroads.Village.Village village) => village.Roster.TryGet(village.Player, out Rusty.Engine.Entities.Actor? actor) ? actor.Get<Doing>().Attack : null;
     private static bool Swinging(Crossroads.Village.Village village, ActorId who) => village.Roster.TryGet(who, out Rusty.Engine.Entities.Actor? actor) && actor.TryGet(out Doing? doing) && doing.Attack is { } attack && doing.Into < attack.WindUp;
-
-    /// <summary>Everything there is to a scene, to the last digit.</summary>
-    private static string All(Stage stage)
-    {
-        string all = $"{stage.Player.Feet} {stage.Player.Grounded} {stage.Scene.Observe()?.ToJsonString()}";
-        if (stage.Scene is not VillageScene { Village: var village }) return all;
-        return $"{all} {village.Hours.Clock.Played:R} {string.Join(' ', village.Roster.Here.Select(village.Roster.StandingOf))} {JsonSerializer.Serialize(village.Save(), Plain)}";
-    }
 }

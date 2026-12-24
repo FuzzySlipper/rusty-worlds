@@ -1,0 +1,53 @@
+using System.Text.Json;
+using Crossroads.Scenes;
+using Crossroads.Village;
+using Rusty.Engine;
+
+namespace Crossroads.Tests.Scenes;
+
+/// <summary>What the Engine does of a window: it sends updates, and as many steps with them as the rate it was given comes to.</summary>
+internal sealed class Window(IEngineContext engine, CrossroadsProduct product, uint atOnce)
+{
+    private ulong step;
+
+    internal double Rate => engine.GameplayTime.Read().Rate;
+
+    internal void Update(int times)
+    {
+        for (int i = 0; i < times; i++) Send();
+    }
+
+    internal void Send(params ProductInputEvent[] input)
+    {
+        double rate = Rate;
+        uint admitted = rate > 0 ? atOnce : 0;
+        product.Update(new ProductUpdate(new ProductUpdateFacts(ProductLifecycleState.Running, 1, 1, 0, step, 60, admitted, 0, 1d / 60, true, rate, 0, atOnce / 60d), input));
+        step += admitted;
+    }
+
+    internal void Tap(KeyboardControl key)
+    {
+        Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = key, Edge = InputEdge.Pressed });
+        Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = key, Edge = InputEdge.Released });
+    }
+
+    /// <summary>How many steps the village lives through in so many updates, and in those in which a key goes down and up.</summary>
+    internal double Played(int updates, KeyboardControl? tap = null)
+    {
+        RustyWorlds.Time.Clock clock = ((VillageScene)product.Stage.Scene).Village.Hours.Clock;
+        double before = clock.Played;
+        if (tap is KeyboardControl key) Tap(key);
+        Update(updates);
+        return Math.Round((clock.Played - before) * 60, 3);
+    }
+
+    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
+
+    /// <summary>Everything there is to a scene, to the last digit.</summary>
+    internal static string All(Stage stage)
+    {
+        string all = $"{stage.Player.Feet} {stage.Player.Grounded} {stage.Scene.Observe()?.ToJsonString()}";
+        if (stage.Scene is not VillageScene { Village: var village }) return all;
+        return $"{all} {village.Hours.Clock.Played:R} {string.Join(' ', village.Roster.Here.Select(village.Roster.StandingOf))} {JsonSerializer.Serialize(village.Save(), Plain)}";
+    }
+}

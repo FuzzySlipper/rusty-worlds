@@ -5,6 +5,7 @@ using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Containers;
+using RustyWorlds.Playing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -64,10 +65,10 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     private readonly Nearby seen = new(), about = new();
     private readonly HashSet<string> near = [];
     private readonly HashSet<ActorId> raiders = [];
-    private readonly List<Happening> happenings = [];
+    private readonly Happenings happenings = new(kept: 80);
+    private readonly Dictionary<ActorId, string> names = [];
     private readonly List<Shot> flying = [];
     private readonly HashSet<ActorId> shotSomeone = [];
-    private long happened;
     private ulong step;
 
     // Who gets up next of those lying here, worked out again when anything but time has changed that, and whether it is time
@@ -98,8 +99,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         if (saved is not null) Ledger.Restore(saved.People.Ledger);
         Roster = new Roster(Store, Ledger, this, saved?.People.At ?? hour * 3600);
         Hours = new Hours(this, Roster.Now, saved?.Hours, Roster.Now);
-        happened = saved?.Happened ?? 0;
-        happenings.AddRange(saved?.Happenings ?? []);
+        if (saved is not null) happenings.Restore(saved.Happened, saved.Happenings);
         Harm = new Harm(Ledger, Roster, this);
         Sides = new Sides(Ledger, Roster, Between);
         Minds = new Minds(Ledger, Roster, this);
@@ -159,16 +159,34 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     internal List<FateChange> Changed { get; } = [];
 
     /// <summary>How many things have happened so far.</summary>
-    internal long Happened => happened;
+    internal long Happened => happenings.Count;
+    internal void HappenedSince(long number, List<Happening> into) => happenings.Since(number, into);
 
     /// <summary>What happened last, in words.</summary>
-    internal string Outcome => happenings.Count > 0 ? happenings[^1].Said : "";
+    internal string Outcome => happenings.Last is [.., Happening last] ? last.Said : "";
 
     /// <summary>The last things that happened, in order.</summary>
-    internal IReadOnlyList<Happening> Happenings => happenings;
+    internal IReadOnlyList<Happening> Happenings => happenings.Last;
+
+    /// <summary>What stands between two points here, and where one can stand.</summary>
+    internal WalkGround Walkable => ground;
 
     internal ActorId Of(string who) => Ledger.Know(ActorOrigin.Seeded(who.StartsWith("wolf") ? VillageMap.Moor : VillageMap.Village, who));
-    internal string NameOf(ActorId who) => Ledger.OriginOf(who) is { Kind: OriginKind.Born or OriginKind.Made } many ? $"{many.Name} {many.Seed + 1}" : Ledger.OriginOf(who).Name;
+
+    /// <summary>What someone is called, in one word that nobody else has.</summary>
+    internal string NameOf(ActorId who)
+    {
+        if (names.TryGetValue(who, out string? name)) return name;
+        ActorOrigin origin = Ledger.OriginOf(who);
+        return names[who] = origin.Kind is OriginKind.Born or OriginKind.Made ? $"{origin.Name}-{origin.Seed + 1}" : origin.Name;
+    }
+
+    /// <summary>Whoever is here by that name, or null.</summary>
+    internal ActorId? Called(string name)
+    {
+        foreach (ActorId who in Roster.Here) if (NameOf(who) == name) return who;
+        return null;
+    }
 
     /// <summary>How much of their health someone has, from 0 to 1.</summary>
     internal double HealthOf(ActorId who)
@@ -184,14 +202,15 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         return packs.Read(visit.Actor.Get<Container>());
     }
 
-    internal VillageSave Save() => new(new PeopleSave(Roster.Now, Ledger.Read(), Posts.Read()), Hours.Save(), happened, [.. happenings]);
+    internal VillageSave Save() => new(new PeopleSave(Roster.Now, Ledger.Read(), Posts.Read()), Hours.Save(), happenings.Count, [.. happenings.Last]);
 
-    /// <summary>Writes down that something has happened now.</summary>
-    internal void Tell(string what, string said, ActorId? who = null, string? by = null, string? why = null)
-    {
-        if (happenings.Count == Happening.Kept) happenings.RemoveAt(0);
-        happenings.Add(new Happening(++happened, Roster.Now, what, said) { Who = who is ActorId one ? NameOf(one) : null, By = by, Why = why });
-    }
+    /// <summary>Writes down that something has happened now. A sound is what is heard of it, where it happened to someone.</summary>
+    internal void Tell(string what, string said, ActorId? who = null, string? by = null, string? why = null, string? sound = null) =>
+        happenings.Add(new Happening(0, Roster.Now, what, said)
+        {
+            Who = who is ActorId one ? NameOf(one) : null, By = by, Why = why,
+            Sound = sound, Carries = 20, Where = sound is not null && who is ActorId at && Roster.PresenceOf(at) != Presence.Away ? Roster.StandingOf(at).Middle : default,
+        });
 
     /// <summary>One step of the village. The player's own body has been moved already, and stands here.</summary>
     internal void Step(float seconds, Vector3 playerFeet, float playerYaw)
@@ -284,14 +303,16 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Harm.Heal(who, ruleset.Lacks(actor!.Get<StatsComponent>().GetTrack(ruleset.Health)) ?? 0, "time");
     }
 
-    /// <summary>The name of someone near who is the player's enemy or has something against them. A deer is only afraid.</summary>
-    internal string? EnemyWithin(float reach)
+    /// <summary>Whether someone is the player's enemy or has something against them. A deer is only afraid.</summary>
+    internal bool IsEnemy(ActorId who) => Sides.Of(Player, who) == Attitude.Hostile || Ledger.Holds(who, Player) == Attitude.Hostile;
+
+    internal bool EnemyWithin(float reach)
     {
         Standing own = Roster.StandingOf(Player);
         Roster.Near(own.Place, own.Middle, reach, about);
         foreach (Standing standing in about.All)
-            if (standing.Who != Player && standing.Fate == Fate.Alive && (Sides.Of(Player, standing.Who) == Attitude.Hostile || Ledger.Holds(standing.Who, Player) == Attitude.Hostile)) return NameOf(standing.Who);
-        return null;
+            if (standing.Who != Player && standing.Fate == Fate.Alive && IsEnemy(standing.Who)) return true;
+        return false;
     }
 
     /// <summary>A wolf comes upon the player's camp on the moor, if there is one left to come. Its name, if it does.</summary>
@@ -331,29 +352,35 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 
     private string Whose(ActorId who) => who == Player ? "Your" : $"{NameOf(who)}'s";
 
-    /// <summary>
-    /// The player deals with whoever is at hand: searches a body, or makes peace with someone, asks them along, or parts
-    /// from them. With nobody there, they hire a room at the inn's door, and at the gateway they set out for the town.
-    /// </summary>
-    internal void Deal()
+    /// <summary>How near someone has to be to deal with them.</summary>
+    internal const float ArmsLength = 1.8f;
+
+    /// <summary>Whether there is anything to do with someone: people can be dealt with, and any body can be searched.</summary>
+    internal bool DealsWith(ActorId who) => who != Player && (IsPerson(who) || Ledger.FateOf(who) == Fate.Dead);
+
+    /// <summary>The nearest one the player can deal with from where they stand, or null.</summary>
+    internal ActorId? AtHand()
     {
         Standing own = Roster.StandingOf(Player);
-        Roster.Near(own.Place, own.Middle, 1.8f, about);
+        Roster.Near(own.Place, own.Middle, ArmsLength, about);
         ActorId? nearest = null;
         float least = float.MaxValue;
         foreach (Standing standing in about.All)
         {
-            bool mine = standing.Who == Player || standing.Fate != Fate.Dead && !IsPerson(standing.Who);
-            if (mine || standing.From(own.Middle) is float far && far >= least) continue;
+            if (!DealsWith(standing.Who) || standing.From(own.Middle) is float far && far >= least) continue;
             (nearest, least) = (standing.Who, standing.From(own.Middle));
         }
-        if (nearest is not ActorId who)
-        {
-            if (VillageMap.AtTheInn(own.Feet)) Hours.HireRoom();
-            else if (VillageMap.AtTheGateway(own.Feet)) Hours.SetOut(0);
-            else Tell("deal", "Nobody is at hand.");
-        }
-        else Tell("deal", Ledger.FateOf(who) == Fate.Dead ? $"From {NameOf(who)}: {Search(who)}."
+        return nearest;
+    }
+
+    /// <summary>
+    /// The player deals with someone, or with whoever is at hand: searches a body, helps someone up, makes peace with them,
+    /// asks them along, or parts from them.
+    /// </summary>
+    internal void Deal(ActorId? with = null)
+    {
+        if ((with ?? AtHand()) is not ActorId who) return;
+        Tell("deal", Ledger.FateOf(who) == Fate.Dead ? $"From {NameOf(who)}: {Search(who)}."
             : Ledger.FateOf(who) == Fate.Down ? Help(who)
             : Ledger.Holds(who, Player) == Attitude.Hostile ? MakePeace(who)
             : Ledger.WhereaboutsOf(who)?.With == Player ? Part(who) : Join(who), who, NameOf(Player));
@@ -381,6 +408,12 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     {
         Hours.NoFood = false;
         Hours.Clock.Look();
+    }
+
+    internal bool CanPay(ulong coins)
+    {
+        using Visit payer = Roster.Visit(Player);
+        return packs.Count(payer.Actor.Get<Container>(), "coin") >= coins;
     }
 
     /// <summary>The player pays the keeper, whose brother has the inn.</summary>
@@ -651,7 +684,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         if (who == Player && blow.Cause == Teeth.Name) Hours.Bitten();
         string? striker = blow.By is ActorId one && Ledger.Knows(one) ? NameOf(one) : null;
         double share = lost / actor.Get<StatsComponent>().GetTrack(ruleset.Health).MaximumValue;
-        Tell("hit", $"{striker ?? blow.Cause} {(striker is null ? "hurts" : "hits")} {NameOf(who)}{(striker is null ? "" : $" with {blow.Cause}")} for {share:0%}.", who, striker, blow.Cause);
+        Tell("hit", $"{striker ?? blow.Cause} {(striker is null ? "hurts" : "hits")} {NameOf(who)}{(striker is null ? "" : $" with {blow.Cause}")} for {share:0%}.", who, striker, blow.Cause, striker is null ? null : "a blow");
     }
 
     public void FateChanged(in FateChange change, Actor actor)
@@ -660,7 +693,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Changed.Add(change);
         upChanged = true;
         string said = $"{NameOf(change.Who)} {change.Is switch { Fate.Down => "goes down", Fate.Alive => "gets up", _ => "dies" }}.";
-        Tell(change.Is switch { Fate.Down => "down", Fate.Alive => "up", _ => "death" }, said, change.Who, change.By is ActorId by && Ledger.Knows(by) ? NameOf(by) : null, change.Cause);
+        Tell(change.Is switch { Fate.Down => "down", Fate.Alive => "up", _ => "death" }, said, change.Who, change.By is ActorId by && Ledger.Knows(by) ? NameOf(by) : null, change.Cause, change.Is == Fate.Alive ? null : "a cry");
         if (change.Who == Player) Hours.Became(change.Is, said);
     }
 

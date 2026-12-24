@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using RustyWorlds.Actors;
+using RustyWorlds.Playing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -38,9 +39,15 @@ internal sealed class VillageScene : IScene
     internal Village Village { get; }
 
     public SpatialSession Session => world.Session;
+    public WalkGround Ground => Village.Walkable;
     public Vector3 PlayerFeet => VillageMap.PlayerStart;
     public float PlayerYawDegrees => 0;
-    public bool Held => Village.Hours.OnTheWay || Village.Ledger.FateOf(Village.Player) != Fate.Alive || Village.Driven != Village.Player;
+    public string? Held => Village.Hours.OnTheWay ? "You are on the way to the town." : Village.Ledger.FateOf(Village.Player) switch
+    {
+        Fate.Alive => Village.Driven == Village.Player ? null : "Someone else has the controls.",
+        Fate.Down => "You are down. Rest until you can get up.",
+        _ => "You are dead.",
+    };
 
     public string Notice
     {
@@ -67,10 +74,64 @@ internal sealed class VillageScene : IScene
         pressed = false;
     }
 
-    public void Strike() => Press("strike");
-    public void Shoot() => Press("shoot");
-    public void Take() => Village.Deal();
-    public void Stow() => Village.Hours.Rest();
+    public IReadOnlyList<Key> Keys =>
+    [
+        Key.Of(PointerButton.Primary, new Asked("strike")),
+        Key.Of(KeyboardControl.KeyJ, new Asked("strike")),
+        Key.Of(PointerButton.Secondary, new Asked("shoot")),
+        Key.Of(KeyboardControl.KeyK, new Asked("shoot")),
+        Key.Of(KeyboardControl.KeyE, ["deal", "room", "travel"], () => new Asked(Village.AtHand() is not null ? "deal" : AtTheInn ? "room" : AtTheGateway ? "travel" : "deal")),
+        Key.Of(KeyboardControl.KeyF, new Asked("rest")),
+    ];
+
+    public void Offer(Actions actions)
+    {
+        Hours hours = Village.Hours;
+        actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead."));
+        actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead."));
+        actions.Add(new("deal", "Deals with whoever is at hand: searches a body, helps someone up, makes peace, asks them along, or parts from them.", asked => Village.Deal(Who(asked)))
+        {
+            On = ActsOn.WhatIsSeen,
+            Fits = thing => Village.Called(thing.Name) is ActorId who && Village.DealsWith(who),
+            Reach = Village.ArmsLength,
+            Refuses = asked => Cant ?? (Who(asked) is null && Village.AtHand() is null ? new(RefusalKind.TooFar, "Nobody is at hand.") : null),
+        });
+        actions.Add(new("room", "Hires a room at the inn for a day, for a coin, at its door.", _ => hours.HireRoom())
+        {
+            Refuses = _ => Cant ?? (AtTheInn ? Rules(hours.WhyNoRoom) : new(RefusalKind.TooFar, "You have to be at the inn's door.")),
+        });
+        actions.Add(new("travel", "Sets out for the town and back from the gateway. It takes about a day.", _ => hours.SetOut(0))
+        {
+            Takes = "the way to the town",
+            Refuses = _ => Cant ?? (AtTheGateway ? Rules(hours.WhyNoRest(Hours.Journey)) : new(RefusalKind.TooFar, "You have to be at the gateway.")),
+        });
+        actions.Add(new("rest", "Rests so many hours, or goes back to a rest that was broken off. By itself: until morning at night, and six hours by day.",
+            asked => _ = asked.Much is double many ? hours.Rest(many) : hours.Rest())
+        {
+            Much = new("hours", 1, 24),
+            Refuses = asked => Rules(hours.WhyNoRest(asked.Much is null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? Hours.Lies : Hours.Sleep)),
+        });
+
+        PlayerAction Attack(string deed, string says) => new(deed, says, _ => Press(deed))
+        {
+            On = ActsOn.WhatIsSeen,
+            Fits = thing => thing.Kind == ThingKind.Someone,
+            Takes = "your attack",
+            Refuses = _ => Cant ?? (pressed || Village.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : null),
+        };
+    }
+
+    private bool AtTheInn => VillageMap.AtTheInn(Feet);
+    private bool AtTheGateway => VillageMap.AtTheGateway(Feet);
+    private Vector3 Feet => Village.Roster.StandingOf(Village.Player).Feet;
+    private Refusal? Cant => Rules(Held);
+    private ActorId? Who(Asked asked) => asked.To is string name ? Village.Called(name) : null;
+    private static Refusal? Rules(string? why) => why is null ? null : new(RefusalKind.AgainstTheRules, why);
+
+    public void About(List<Thing> things) => VillageWords.About(Village, things);
+    public void Describe(string name, List<Fact> facts) => VillageWords.Describe(Village, name, facts);
+    public void Here(List<Fact> facts) => VillageWords.Here(Village, facts);
+    public void HappenedSince(long number, List<Happening> happenings) => Village.HappenedSince(number, happenings);
 
     public void Publish()
     {

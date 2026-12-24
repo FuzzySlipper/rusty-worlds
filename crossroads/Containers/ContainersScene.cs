@@ -4,6 +4,8 @@ using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using RustyWorlds.Containers;
+using RustyWorlds.Playing;
+using RustyWorlds.Walking;
 
 namespace Crossroads.Containers;
 
@@ -13,6 +15,7 @@ namespace Crossroads.Containers;
 /// </summary>
 internal sealed class ContainersScene : IScene
 {
+    private const string Chest = "chest", Corpse = "corpse";
     private const float Reach = 2, HalfSize = 5;
 
     private static readonly Color Wall = new(.55f, .56f, .52f, 1);
@@ -31,16 +34,19 @@ internal sealed class ContainersScene : IScene
     private readonly BoxWorld world;
     private readonly Holdings holdings = new(Saved.Start);
     private readonly List<Box> shown = [];
+    private readonly Happenings happenings = new(kept: 40);
     private Container? near;
     private ulong drawnRevision;
 
     internal ContainersScene(IEngineContext engine)
     {
         world = new BoxWorld(engine, Boxes, new Vector3(0, 3, 0));
+        Ground = new WalkGround(engine.Spatial, Session);
         Show();
     }
 
     public SpatialSession Session => world.Session;
+    public WalkGround Ground { get; }
     public Vector3 PlayerFeet => new(0, 0, 3);
     public float PlayerYawDegrees => 0;
     public string Notice { get; private set; } = "";
@@ -52,19 +58,40 @@ internal sealed class ContainersScene : IScene
         if (near != before) Show();
     }
 
-    public void Take()
+    public IReadOnlyList<Key> Keys => [Key.Of(KeyboardControl.KeyE, new Asked("take")), Key.Of(KeyboardControl.KeyF, new Asked("stow"))];
+
+    /// <summary>Both are done to whatever is at hand, or to one of the two by name, if it is at hand.</summary>
+    public void Offer(Actions actions)
     {
-        if (near is null) return;
-        holdings.Take(near);
-        Show();
+        actions.Add(OnOne("take", "Takes the next stack out of the chest for a coin each, or all you can carry off the corpse.", holdings.Take));
+        actions.Add(OnOne("stow", "Puts two apples in.", holdings.Stow));
+
+        PlayerAction OnOne(string name, string says, Action<Container> does) => new(name, says, _ =>
+        {
+            does(near!);
+            happenings.Add(new Happening(0, 0, name, holdings.Outcome));
+            Show();
+        })
+        {
+            On = ActsOn.WhatIsSeen,
+            Fits = thing => thing.Name is Chest or Corpse,
+            Refuses = asked => near is null || asked.To is string one && one != Near ? new(RefusalKind.TooFar, $"Walk up to the {asked.To ?? "chest or the corpse"} first.") : null,
+        };
     }
 
-    public void Stow()
+    private string? Near => near == holdings.Chest ? Chest : near == holdings.Corpse ? Corpse : null;
+
+    public void About(List<Thing> things)
     {
-        if (near is null) return;
-        holdings.Stow(near);
-        Show();
+        things.Add(new Thing(Chest, ThingKind.Something, ChestAt, new(.7f, .6f)));
+        things.Add(new Thing(Corpse, ThingKind.Something, CorpseAt, new(.95f, .3f)));
     }
+
+    public void Describe(string name, List<Fact> facts) => facts.Add(Holds("holds", "holds", name == Chest ? holdings.Save().Chest : holdings.Save().Corpse));
+    public void Here(List<Fact> facts) => facts.Add(Holds("pack", "you carry", holdings.Save().Pack));
+    public void HappenedSince(long number, List<Happening> into) => happenings.Since(number, into);
+    public long Happened => happenings.Count;
+    private static Fact Holds(string name, string words, SavedContainer held) => new(name, Describe(held), $"{words} {Describe(held)}");
 
     public void Publish()
     {
@@ -75,7 +102,7 @@ internal sealed class ContainersScene : IScene
     public JsonObject Observe() => new()
     {
         ["held"] = JsonSerializer.SerializeToNode(holdings.Save()),
-        ["near"] = near == holdings.Chest ? "chest" : near == holdings.Corpse ? "corpse" : null,
+        ["near"] = Near,
         ["outcome"] = holdings.Outcome,
     };
 

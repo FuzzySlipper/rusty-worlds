@@ -55,10 +55,14 @@ internal sealed class PlayerBody : IDisposable
     /// <summary>The middle of the capsule.</summary>
     internal Vector3 Position { get; private set; }
     internal Vector3 Feet => Position - Vector3.UnitY * (tuning.Height / 2);
+    internal Vector3 Eyes => Feet + Vector3.UnitY * tuning.EyeHeight;
     internal bool Grounded => motion.Grounded;
 
-    /// <summary>Whether the body has yet to come to rest across the floor, or to leave it for a jump that was asked for.</summary>
-    internal bool Moving => jumpPending || Across(motion.ControlledVelocity) || Across(motion.ExternalVelocity);
+    /// <summary>Whether the body has yet to come to rest across the floor.</summary>
+    internal bool Moving => Across(motion.ControlledVelocity) || Across(motion.ExternalVelocity);
+
+    /// <summary>Whether it is off the floor, or about to leave it for a jump that was asked for.</summary>
+    internal bool InTheAir => jumpPending || !motion.Grounded;
     internal float YawDegrees => look.YawRadians * 180 / MathF.PI;
     internal float PitchDegrees => look.PitchRadians * 180 / MathF.PI;
 
@@ -112,6 +116,17 @@ internal sealed class PlayerBody : IDisposable
         look = Look.IntegrateClamped(new LookRequest(look,
             new Vector2((float)(yawDegrees * Math.PI / 180), (float)(pitchDegrees * Math.PI / 180)),
             input.Config.PointerLookConfig with { HorizontalRadiansPerUnit = 1, VerticalRadiansPerUnit = 1, InvertVertical = false })).After;
+
+    /// <summary>Turns the view to a point.</summary>
+    internal void LookAt(Vector3 point)
+    {
+        Vector3 way = point - Eyes;
+        double yaw = Math.Atan2(way.X, -way.Z) * 180 / Math.PI, pitch = Math.Atan2(way.Y, Math.Sqrt(way.X * way.X + way.Z * way.Z)) * 180 / Math.PI;
+        LookBy(Math.IEEERemainder(yaw - YawDegrees, 360), pitch - PitchDegrees);
+    }
+
+    /// <summary>Asks for a jump at the next step, as the key does.</summary>
+    internal void Jump() => jumpPending = true;
 
     /// <summary>Forgets held keys, so nothing stays pressed across a pause or a restart.</summary>
     internal void ReleaseInput()
