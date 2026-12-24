@@ -60,7 +60,8 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
         if (released)
         {
             waiting = null;
-            return minded ? Show(meant.Thing) : Do(meant);
+            // What somebody would mind isn't done by a tap. If it could be done, the tap shows the list, as "use" does.
+            return minded ? uses.Changed(who, meant) ?? ask(new Asked("use") { Id = meant.Thing }) : Do(meant);
         }
         if ((held += seconds) < HoldFor) return null;
         waiting = null;

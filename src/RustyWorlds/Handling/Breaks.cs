@@ -39,8 +39,8 @@ public sealed class Breaks(Things things, Use use, Func<Asking, float> blow, Lea
     public void Offer(in Asking asking, List<Use> uses)
     {
         ArgumentNullException.ThrowIfNull(uses);
-        // What stands open needs no breaking, and what is broken can't be broken again.
-        if (Worn < 1 && (!asking.Of.Actor.TryGet(out Openable? door) || door.Shut)) uses.Add(use);
+        // Nobody breaks down what stands open or opens for them, and what is broken can't be broken again.
+        if (Worn < 1 && (!asking.Of.Actor.Has<Openable>() || asking.WhyShut() is not null)) uses.Add(use);
     }
 
     public string? Do(in Asking asking, Verb verb)

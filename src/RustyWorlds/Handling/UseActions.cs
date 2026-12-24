@@ -32,7 +32,7 @@ public sealed class UseActions
         (this.actions, this.sight, this.uses, this.key, this.who) = (actions, sight, uses, key, who);
         actions.Add(new("use", "Does the first thing there is to do with it, as a tap of the key does.", Use)
         {
-            Plain = true, On = ActsOn.WhatIsSeen, Nearest = true, Fits = thing => uses.TryGet(thing.Id, out _), Refuses = asked => FirstOf(asked.Id) is { Minded: true } ? null : Refuses(asked, null),
+            Plain = true, On = ActsOn.WhatIsSeen, Nearest = true, Fits = thing => uses.TryGet(thing.Id, out _), Refuses = asked => Refuses(asked, null),
         });
         PlayerAction? deal = null;
         actions.Add(deal = new("deal", "Shows everything you can do with someone or something, as holding the key does.", Deal)
@@ -61,7 +61,15 @@ public sealed class UseActions
     public Refusal? WouldRefuse(string thing, string? verb = null) => Held?.Invoke() is string held ? new(RefusalKind.QuestionWaiting, held) : uses.WouldRefuse(who, thing, verb);
 
     /// <summary>What the key may ask for, as of now: "use", and every verb the player has come to know.</summary>
-    public IReadOnlyList<string> Names => names;
+    public IReadOnlyList<string> Names
+    {
+        get
+        {
+            // Whoever reads the list has it brought up to date.
+            _ = actions.All;
+            return names;
+        }
+    }
 
     /// <summary>What the list has, in words for whoever can't see it, or null when the last one asked for no list.</summary>
     public string? Came { get; private set; }
