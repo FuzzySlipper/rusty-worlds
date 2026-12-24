@@ -90,7 +90,7 @@ public sealed class WalkRoute(WalkGrid grid, float arrival, float drift)
         while (Index < points.Count - 1 && (Bodies.Planar(points[Index] - floor) <= arrival
             || Bodies.Planar(points[Index + 1] - floor) <= Bodies.Planar(points[Index + 1] - points[Index]))) Index++;
         // Only the way from point to point was searched. A walker carried off it, or a goal gone on past its end, may have
-        // a wall or a shut door before it.
+        // a wall or a shut door before it, or the walker stand in a cell that is closed.
         if (!OnLeg(floor)) return null;
         if (Index < points.Count - 1) return points[Index];
         if (end == RouteEnd.Crossing && Bodies.Planar(points[Index] - floor) <= arrival) return null;
@@ -99,13 +99,16 @@ public sealed class WalkRoute(WalkGrid grid, float arrival, float drift)
         return grid.ColumnAt(goal) == grid.ColumnAt(plannedFor) && Level(goal.Y, lastFloor, lastFloor) ? goal : null;
     }
 
-    /// <summary>Whether a walker is beside the way to its next point, by no more than a cell, and on the floor of it.</summary>
+    /// <summary>
+    /// Whether a walker is on the way to its next point and on the floor of it: no more than half a cell to its side, which
+    /// is as wide as the cells it runs through, or as near as counted as there when it turned.
+    /// </summary>
     private bool OnLeg(Vector3 floor)
     {
         Vector3 from = Index == 0 ? plannedFrom : points[Index - 1], to = points[Index];
         Vector3 leg = (to - from) with { Y = 0f }, gone = (floor - from) with { Y = 0f };
         float along = leg.LengthSquared() > 0f ? Math.Clamp(Vector3.Dot(gone, leg) / leg.LengthSquared(), 0f, 1f) : 0f;
-        return Bodies.Planar(gone - leg * along) <= MathF.Max(arrival, (float)grid.Config.CellSize)
+        return Bodies.Planar(gone - leg * along) <= MathF.Max(arrival, (float)grid.Config.CellSize / 2f)
             && Level(floor.Y, MathF.Min(from.Y, to.Y), MathF.Max(from.Y, to.Y));
     }
 

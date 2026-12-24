@@ -197,6 +197,77 @@ public sealed class RecoveryTests
             Assert.True(ground.Admits(1, figure.Feet), $"It still stands in the flood at {figure.Feet}.");
         });
 
+    [Theory]
+    [InlineData(NoRoute.GoNear, false)]
+    [InlineData(NoRoute.Wait, false)]
+    [InlineData(NoRoute.GoNear, true)]
+    [InlineData(NoRoute.Wait, true)]
+    public void One_waiting_with_no_route_gets_out_however_short_the_shove_that_put_it_in_a_flood(NoRoute choice, bool goalOffTheGrid) =>
+        Bed.Run([new(new(-20, 0, -.2f), new(20, 3, .2f))], bed =>
+        {
+            // It waits by the wall, or where it stands when its goal is off the grid, and the flood begins at its side.
+            Patch flood = new(new(.5f, 0, .2f), new(3, 1, 3)) { Closed = true };
+            WalkGrid grid = bed.Grid(1, Min, Max, .5, flood);
+            Asked asked = Asked.Of(bed.Engine.Spatial);
+            WalkGround ground = new(asked.Service, bed.Session);
+            Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(8, 1.5f)), Backoff = new(600, 600) });
+            Figure figure = new(1, new(.49f, 0, .75f), Bed.Person);
+            WalkRequest Behind(ulong step) => To(new(.49f, 0, goalOffTheGrid ? -30 : -5), step) with { NoRoute = choice };
+            ulong step = 0;
+            for (; step < 60; figure.Place(ways.Step(figure.Walker, Behind(++step)))) { }
+            Assert.Equal(WalkKind.Stay, ways.Step(figure.Walker, Behind(++step)).Kind);
+            Vector3 stood = figure.Feet;
+            // Shoved about its own open cell it goes on waiting, and looks for no route.
+            figure.Feet = stood - Vector3.UnitX * .02f;
+            asked.Clear();
+            Assert.Equal(WalkKind.Stay, ways.Step(figure.Walker, Behind(++step)).Kind);
+            Assert.DoesNotContain(asked.Steps, asks => asks.Target.Z < 0);
+
+            figure.Feet = stood with { X = .51f };
+            WalkStep next = ways.Step(figure.Walker, Behind(++step));
+            Assert.Equal((WalkKind.WayOut, NavigationPathOutcome.StartBlocked), (next.Kind, next.Route));
+        });
+
+    [Fact]
+    public void One_shoved_off_its_whole_route_into_a_flood_beside_it_gets_out() => Bed.Run([], bed =>
+    {
+        // The way runs down the middle of a column of cells, and the flood begins at the column's edge.
+        Patch flood = new(new(.5f, 0, -7), new(3, 1, 7)) { Closed = true };
+        WalkGrid grid = bed.Grid(1, Min, Max, .5, flood);
+        WalkGround ground = new(bed.Engine.Spatial, bed.Session);
+        Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(8, 1.5f)) });
+        WalkRoute route = new(grid, .2f, 1);
+        Figure figure = new(1, new(.25f, 0, 5), Bed.Person);
+        WalkRequest On(ulong step) => To(new(.25f, 0, -5), step) with { Route = route };
+        ulong step = 0;
+        for (; step < 20; figure.Place(ways.Step(figure.Walker, On(++step)))) { }
+        Assert.True(route.Planned && route.Index > 0);
+        figure.Feet = figure.Feet with { X = .55f };
+        Assert.Equal(WalkKind.WayOut, ways.Step(figure.Walker, On(++step)).Kind);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void One_in_a_flood_gets_out_though_no_grid_holds_where_it_is_going(bool second) => Bed.Run([], bed =>
+    {
+        Patch flood = new(new(-2, 0, 0), new(2, 1, 3)) { Closed = true };
+        WalkGrid grid = bed.Grid(1, Min, Max, .5, flood);
+        if (second) bed.Grid(2, new(9, -2, 9), new(12, 4, 12));
+        WalkGround ground = new(bed.Engine.Spatial, bed.Session);
+        Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(8, 1.5f)), Backoff = new(600, 600) });
+        Figure figure = new(1, new(0, 0, 1), Bed.Person);
+        WalkRequest request = To(new(0, 0, -15), 0) with { Grids = second ? [1, 2] : [1] };
+        Assert.Equal(NavigationPathOutcome.GoalNotWalkable, ground.Ask(1, new(0, 0, 5), request.Goal, 1, 8192).Outcome);
+        for (ulong step = 1; step <= 60 && !ground.Admits(1, figure.Feet); step++)
+        {
+            WalkStep next = ways.Step(figure.Walker, request with { Step = step });
+            Assert.Equal((WalkKind.WayOut, NavigationPathOutcome.StartBlocked), (next.Kind, next.Route));
+            figure.Place(next);
+        }
+        Assert.True(ground.Admits(1, figure.Feet), $"It still stands in the flood at {figure.Feet}.");
+    });
+
     [Fact]
     public void A_flyer_is_set_down_no_higher_than_the_ceiling_leaves_room_for() =>
         // A wall to stand too near, and a ceiling 2.4 m up.

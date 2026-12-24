@@ -132,8 +132,11 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     private readonly Dictionary<ulong, Wait> waits = [];
     private readonly GridCrossings crossings = new(ground);
 
-    /// <summary>A walker with no route: from where, what for, over what ground, until when it doesn't ask again, and where it can get nearest.</summary>
-    private readonly record struct Wait(Vector3 From, Vector3 Goal, ulong Ground, ulong Until, ulong Steps, Vector3 Nearest, ulong Grid, NavigationPathOutcome Outcome);
+    /// <summary>
+    /// A walker with no route: from where, where it last stood in an open cell, what for, over what ground, until when it
+    /// doesn't ask again, and where it can get nearest.
+    /// </summary>
+    private readonly record struct Wait(Vector3 From, Vector3 Open, Vector3 Goal, ulong Ground, ulong Until, ulong Steps, Vector3 Nearest, ulong Grid, NavigationPathOutcome Outcome);
 
     public WalkGround Ground => ground;
     public WalkRules Rules => rules;
@@ -168,12 +171,11 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             if (ground.FloorUnder(walker.Feet, FloorAbove, FloorBelow + height) is not float under) return Straight(walker, request, NavigationPathOutcome.StartNotWalkable);
             floor.Y = under;
         }
-        // A door or a cell that has changed, or a goal that has moved, is worth asking about at once. So is another place
-        // to stand: it may be a cell that is closed.
+        // A door or a cell that has changed, or a goal that has moved, is worth asking about at once. So is having been
+        // shoved elsewhere.
         if (rules.Backoff is not null && waits.TryGetValue(walker.Id, out Wait wait) && request.Step < wait.Until
             && Vector3.DistanceSquared(wait.Goal, request.Goal) <= 1f && wait.Ground == ground.Published(request.Grids, request.Step)
-            && (request.NoRoute == NoRoute.GoNear || Vector3.DistanceSquared(wait.From, floor) <= Shoved * Shoved)
-            && Near(walker, request, floor, wait.Nearest, wait.Grid, wait.Outcome) is WalkStep near) return near;
+            && Stands(walker.Id, wait, floor, request.NoRoute)) return Near(walker, request, floor, wait.Nearest, wait.Grid, wait.Outcome);
 
         if (request.Route?.Next(floor, request.Goal) is Vector3 point)
             return Onward(walker, request, floor, Bodies.Within(floor, point, request.Stride), request.Goal, request.Route.Grid.Id, NavigationPathOutcome.Reached);
@@ -212,6 +214,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
                 (route, goal, end) = (ground.Ask(start, floor, crossing, request.Stride, request.MostVisited), crossing, RouteEnd.Crossing);
             else if (rules.Footing?.StandIn(new(start, walker, goal, goal, FootingFor.Goal)) is Vector3 beside)
                 (route, goal, end) = (ground.Ask(start, floor, beside, request.Stride, request.MostVisited), beside, RouteEnd.Beside);
+            // The Engine says a goal is off the grid before it says the walker's own cell is closed.
+            if (route.Outcome == NavigationPathOutcome.GoalNotWalkable && ground.Ask(start, floor, floor, request.Stride, 1) is { Outcome: not NavigationPathOutcome.Reached } own) route = own;
         }
         switch (route.Outcome)
         {
@@ -231,10 +235,22 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
                 if (rules.Backoff is not null)
                 {
                     ulong steps = rules.Backoff.After(waits.TryGetValue(walker.Id, out Wait last) ? last.Steps : 0);
-                    waits[walker.Id] = new(floor, request.Goal, ground.Published(request.Grids, request.Step), request.Step + steps, steps, nearest, carrier, route.Outcome);
+                    waits[walker.Id] = new(floor, floor, request.Goal, ground.Published(request.Grids, request.Step), request.Step + steps, steps, nearest, carrier, route.Outcome);
                 }
-                return Near(walker, request, floor, nearest, carrier, route.Outcome) ?? Waiting(walker, request, floor, carrier, route.Outcome);
+                return Near(walker, request, floor, nearest, carrier, route.Outcome);
         }
+    }
+
+    /// <summary>
+    /// Whether a walker with no route still stands in a cell nothing closes and, unless it is going nearer, about where it
+    /// began to wait. The grid is asked only when it has moved, however little: the next cell may be closed.
+    /// </summary>
+    private bool Stands(ulong walker, in Wait wait, Vector3 floor, NoRoute choice)
+    {
+        if (floor == wait.Open) return true;
+        if (choice == NoRoute.Wait && Vector3.DistanceSquared(wait.From, floor) > Shoved * Shoved || !ground.Admits(wait.Grid, floor)) return false;
+        waits[walker] = wait with { Open = floor };
+        return true;
     }
 
     /// <summary>
@@ -283,11 +299,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         return Placed(still && request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, apart.Floor, apart.Yaw, route, grid);
     }
 
-    /// <summary>
-    /// The step of a walker nothing joins to its goal: as near as the grid takes it, or none. Nothing is returned when the
-    /// cell it stands in is itself the trouble.
-    /// </summary>
-    private WalkStep? Near(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 nearest, ulong grid, NavigationPathOutcome why)
+    /// <summary>The step of a walker nothing joins to its goal: as near as the grid takes it, or none.</summary>
+    private WalkStep Near(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 nearest, ulong grid, NavigationPathOutcome why)
     {
         if (request.NoRoute == NoRoute.GoNear && Vector3.DistanceSquared(nearest, floor) > NearestSlack * NearestSlack)
         {
@@ -299,7 +312,6 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
                 if (request.Route is WalkRoute whole && whole.Grid.Id == grid) whole.Take(nearer.Path.Span, floor, nearest, nearest, RouteEnd.Nearest);
                 return Onward(walker, request, floor, nearer.NextWaypoint, nearest, grid, why);
             }
-            if (nearer.Outcome is NavigationPathOutcome.StartBlocked or NavigationPathOutcome.StartNotTraversable or NavigationPathOutcome.StartNotWalkable) return null;
         }
         return Waiting(walker, request, floor, grid, why);
     }
