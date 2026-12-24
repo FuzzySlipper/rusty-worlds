@@ -52,6 +52,25 @@ public sealed class RoundTests
         Assert.True(hunt.Sees[1] && Vector3.Distance(waits, hunt.Wolves.All[1].Feet) < .5f, $"It left its place at {waits}: {hunt}");
     });
 
+    [Fact]
+    public void One_that_strikes_from_where_no_slot_fits_stays_there_between_two_strikes() => Bed.Run([], bed =>
+    {
+        // Closed ground begins just behind the hunter, where its place on the ring would be.
+        Patch ledge = new(new(1.6f, 0, -4), new(8, 1, 4)) { Closed = true };
+        Vector3 stands = new(1.25f, 0, .25f);
+        Hunt hunt = new(bed, new(.25f, 0, .25f), slots: 4, [ledge], stands);
+        hunt.Until(() => false, 5);
+        Assert.True(hunt.Last[0].StrikeDue);
+        hunt.MayStrike = false;
+        for (int i = 0; i < 60; i++)
+        {
+            hunt.Until(() => false, 1);
+            Assert.True(hunt.Last[0].State == PursuitState.Chase && hunt.Wolves.All[0].Feet == stands, $"It went for a place it can't stand on: {hunt}");
+        }
+        hunt.MayStrike = true;
+        Assert.True(hunt.Until(() => hunt.Last[0].StrikeDue, 1));
+    });
+
     /// <summary>Those who can't get on are asked about every step like anyone, so a few of them mustn't slow the game.</summary>
     [Theory]
     [InlineData(true)]
@@ -99,6 +118,9 @@ public sealed class RoundTests
         internal Figures Wolves { get; }
         internal PursuitStep[] Last { get; }
 
+        /// <summary>Whether their attacks are ready.</summary>
+        internal bool MayStrike { get; set; } = true;
+
         /// <summary>Who has a clear line to the target.</summary>
         internal bool[] Sees { get; }
 
@@ -126,7 +148,7 @@ public sealed class RoundTests
                 // A blow needs a clear line, and lands on the near side of the body it is meant for.
                 Sees[i] = !sight.Blocked(wolf.Feet + Vector3.UnitY * .45f, target + Vector3.UnitY * .45f);
                 Quarry quarry = new(Target, target, TargetRadius, Noticed: true, Sees[i], MathF.Max(0, Figures.Planar(target - wolf.Feet) - TargetRadius));
-                Last[i] = pursuit.Step(wolf.Walker, ref memories[i], quarry, new PursuitOrder(PursuitMove.Chase, Reach) { TakesTurn = true }, new Gait(Stride, Seconds, [1], 8192, step));
+                Last[i] = pursuit.Step(wolf.Walker, ref memories[i], quarry, new PursuitOrder(PursuitMove.Chase, Reach) { TakesTurn = true, MayStrike = MayStrike }, new Gait(Stride, Seconds, [1], 8192, step));
                 told?.Invoke(i, asked.Steps.Count + asked.Rays.Count + asked.Grids.Count);
                 wolf.Place(Last[i].Walk);
             }

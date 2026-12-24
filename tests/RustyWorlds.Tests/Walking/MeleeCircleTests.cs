@@ -91,7 +91,9 @@ public sealed class MeleeCircleTests
         MeleeCircle circle = new(Tuning with { Slots = 2 }, (_, _, _) => false);
         for (ulong step = 1; step <= 3; step++)
         {
-            Assert.Equal(MeleeTurnKind.Slot, Claim(circle, At(100, 0f, 1.2f), step, inReach: true).Kind);
+            // Not at the point on the ring before it, which the ground doesn't allow: it would go there between two strikes.
+            MeleeBody first = At(100, 0f, 1.2f);
+            Assert.Equal(new MeleeTurn(MeleeTurnKind.Slot, first.Feet), Claim(circle, first, step, inReach: true));
             // Right behind the first there is none for it: that one has it.
             Assert.Equal(MeleeTurnKind.Wait, Claim(circle, At(101, 5f, 1.4f), step, inReach: true).Kind);
             Assert.Equal(MeleeTurnKind.Slot, Claim(circle, At(102, 180f, 1.2f), step, inReach: true).Kind);

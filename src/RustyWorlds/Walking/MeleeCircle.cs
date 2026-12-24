@@ -51,8 +51,9 @@ public enum MeleeTurnKind
 }
 
 /// <summary>
-/// One attacker's turn in its target's melee. For a slot, <see cref="Point"/> is the slot's place on the circle; for a
-/// wait, its place on the waiting ring and whether it stands there.
+/// One attacker's turn in its target's melee. For a slot, <see cref="Point"/> is the slot's place on the circle, or where
+/// the attacker stands when it strikes from there and the circle has no ground; for a wait, its place on the waiting ring
+/// and whether it stands there.
 /// </summary>
 public readonly record struct MeleeTurn(MeleeTurnKind Kind, Vector3 Point, bool Standing = false);
 
@@ -201,11 +202,12 @@ public sealed class MeleeCircle : IMeleeTurns
             if (unreached > tuning.PatienceSeconds && ring.Waiters.Count > (waited ? 1 : 0)) yielded = true;
             else
             {
-                float? kept = Reaches(target, held.Arc.Angle, radius, attacker.Radius) ? held.Arc.Angle : Slot(ring, claim, bearing, radius, halfWidth, ref ground);
-                if (kept is float angle)
+                (float Angle, Vector3 Point)? kept = Reaches(target, held.Arc.Angle, radius, attacker.Radius)
+                    ? (held.Arc.Angle, OnRing(target, held.Arc.Angle, radius)) : Slot(ring, claim, bearing, radius, halfWidth, ref ground);
+                if (kept is var (angle, point))
                 {
                     ring.Holders[attacker.Id] = new(new(angle, halfWidth), step, unreached);
-                    return new(MeleeTurnKind.Slot, OnRing(target, angle, radius));
+                    return new(MeleeTurnKind.Slot, point);
                 }
             }
         }
@@ -213,11 +215,11 @@ public sealed class MeleeCircle : IMeleeTurns
         bool shut = false;
         if (!holds && !yielded && ring.Holders.Count < tuning.Slots && Nearest(ring, attacker.Id, distance, step))
         {
-            if (Slot(ring, claim, bearing, radius, halfWidth, ref ground) is float angle)
+            if (Slot(ring, claim, bearing, radius, halfWidth, ref ground) is var (angle, point))
             {
                 ring.Waiters.Remove(attacker.Id);
                 ring.Holders[attacker.Id] = new(new(angle, halfWidth), step, 0f);
-                return new(MeleeTurnKind.Slot, OnRing(target, angle, radius));
+                return new(MeleeTurnKind.Slot, point);
             }
             if (!ground && !claim.InReach) return ComesRound(ring, claim, offset);
             // Others stand before every free slot it could reach from where it stands: the next waiter may try.
@@ -321,17 +323,18 @@ public sealed class MeleeCircle : IMeleeTurns
     }
 
     /// <summary>
-    /// A free slot's angle for an attacker standing on its bearing: one the ground allows beside the holders', or its own
-    /// bearing when it already strikes from there. Without one, <paramref name="ground"/> says whether others have it, or
-    /// there is no ground for one.
+    /// A free slot for an attacker standing on its bearing, and the point to stand at: one on the ring that the ground
+    /// allows beside the holders', or, when it already strikes from there, where it stands. Without one,
+    /// <paramref name="ground"/> says whether others have it, or there is no ground for one.
     /// </summary>
-    private float? Slot(Ring ring, in MeleeClaim claim, float bearing, float radius, float halfWidth, ref bool ground)
+    private (float Angle, Vector3 Point)? Slot(Ring ring, in MeleeClaim claim, float bearing, float radius, float halfWidth, ref bool ground)
     {
         Span<Arc> taken = Room(ring.Holders.Count);
         int count = 0;
         foreach (Hold hold in ring.Holders.Values) taken[count++] = hold.Arc;
-        return FreeArc(taken, claim.Target, bearing, radius, halfWidth, claim.Attacker.Radius, ref ground)
-            ?? (claim.InReach && !Taken(taken, bearing, halfWidth) ? bearing : null);
+        if (FreeArc(taken, claim.Target, bearing, radius, halfWidth, claim.Attacker.Radius, ref ground) is float angle) return (angle, OnRing(claim.Target, angle, radius));
+        // The ring before it is no ground to stand on, so its place is not there.
+        return claim.InReach && !Taken(taken, bearing, halfWidth) ? (bearing, claim.Attacker.Feet) : null;
     }
 
     /// <summary>Room to gather this many arcs in, kept from one claim to the next.</summary>
