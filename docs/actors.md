@@ -1,33 +1,34 @@
 # Actors
 
-A proposal from the Worlds lead, 2026-12-24, for Patch to read. Nothing here is
-built, and neither game changes until he agrees. Three questions for him are at
-[the end](#for-patch-to-decide).
+A proposal from the Worlds lead, 2026-12-24, for Patch to read. Both game leads have looked for holes in it, and what they found is worked in. Nothing here is built, and neither game changes until Patch agrees. Two questions for him are at [the end](#for-patch-to-decide).
 
-**The idea:** the player, an enemy, a deer, a shopkeeper and a hired sword are
-all the same kind of thing, an actor. Anything that works on one works on all of
-them. They differ in the parts they are made of and the mind that drives them.
+**The idea:** the player, an enemy, a deer, a shopkeeper and a hired sword are all the same kind of thing, an actor. Anything that works on one works on all of them. They differ in the parts they are made of and the mind that drives them.
 
 ## Why
 
-- **Wandering has a separate class for each:** player, hunting creature, grazing animal, townsperson. Its weapons only look through the hunting creatures, so they can't hit a deer, and the attack that pays out for a kill isn't the one weapons use.
-- **Dagger already has one kind of actor,** built from parts on the Engine's own entity store. But the player is handled apart in many places, and there is a separate route for almost every way a person can turn up.
+- **Wandering has five separate ways to be someone:** player, hunting creature, grazing animal, townsperson, traveller on the trail. Its weapons only look through the hunting creatures, so they can't hit a deer, and the attack that pays out for a kill isn't the one weapons use.
+- **Dagger already has one kind of actor,** built from parts on the Engine's own entity store. But the player's position is kept somewhere else, so anything that asks where people stand needs a special case, and there is a separate route for almost every way a person can turn up.
 - **Both already remember people the same way,** so that part is a merge, not an invention.
 
 ## Three layers
 
 | Layer | Answers | Holds |
 | --- | --- | --- |
-| Ledger | Who are they? | A lasting number, where they came from, what has changed about them |
+| Ledger | Who are they? | A number for life, where they came from, what has changed about them |
 | Parts | What are they? | Health, body, pack, side, mind and so on |
-| Roster | Where are they now? | Who is here, awake or asleep |
+| Roster | Who is here? | Everyone in the places around the player, awake, asleep or dead |
 
 ### Ledger
 
-- **Three origins,** as in both games now: a place's regular, such as the second guard at the west gate; someone named; or someone made on the spot.
-- **Only changes are kept.** An untouched villager takes no room in a save and is worked out again from the world's seed.
-- **Being away from home is one of those changes:** in another place, with the player, on the road, out of the story, dead, or gone.
-- **A herd is one entry with a count.** An animal gets an entry of its own only when something about it is worth keeping.
+- **Three origins,** as in both games now: someone the world's seed puts in a place, someone named, or someone made on the spot.
+- **Only changes are kept.** An untouched villager takes no room in a save and is worked out again from the seed.
+- **Being away from home is one of those changes:** in another place, with the player, on the road, or out of the story for a reason the game gives.
+- **The game can add its own notes,** such as a hireling's contract, and an entry stays for as long as it has one. A note can be about someone you have never met: "ask Mara at the west gate".
+- **A herd is one entry:** how many it began with, how many are lost, and since when it has been recovering. A wounded animal gets its own entry, keeps its place in the herd so that it isn't made twice, and loses the entry once healed.
+
+### A post is not a person
+
+A place has posts, such as its ruler, its shopkeeper and the guard at the west gate. Each has a usual holder and sometimes someone standing in. When a shopkeeper is arrested, a cousin stands at the counter under their own number, and steps back when the first one returns.
 
 ### Parts
 
@@ -35,96 +36,107 @@ them. They differ in the parts they are made of and the mind that drives them.
 | --- | --- |
 | Health and other numbers, effects, pack, worn gear | The Engine, today |
 | Position, facing, movement | The Engine, today |
-| Body: its size, and whether it walks, flies, swims, crawls or is rooted | Worlds |
+| Body: its size, and whether it walks, flies, swims, crawls, hangs or is rooted | Worlds |
 | Side: whom it fights beside | Worlds; the sides themselves are the game's |
-| Who may hurt it: anyone, no one, or ask the game | Worlds |
+| Who may hurt it: anyone, no one, or ask the game at that moment | Worlds |
 | What it is doing now: standing, walking, striking, falling | Worlds |
 | Mind: what it wants to do next | Worlds has the place for it and some minds; games add theirs |
+| Group: its herd, pack or fight, and what they share, such as a leader, an alarm, or whose turn it is to strike | Worlds has turns in melee; the rest is the game's |
+| Out of sight: here, but can't be seen or hit, such as indoors or under water | Worlds |
 | Family, rank, speech, a glowing crest | The game |
 
-Parts can change while the actor stays the same one. A guard who is promoted, a
-wolf that takes fright and a villager who joins you keep their number, wounds and
-history.
+**An actor can change and stay the same one.** A promoted guard, a villager who joins you and a creature turned into another keep their number and their entry. What happens to wounds, gear and effects is a choice the game states each time: kept, scaled or fresh. Everything else refers to an actor by its number, so nothing breaks when its parts are replaced.
 
 ### Roster
 
-An actor is in one of four states:
+| State | Means |
+| --- | --- |
+| Awake | Taking part in every step |
+| Asleep | Here, perhaps in view, but costing nothing each step |
+| Dead | Here as a body that can be searched, and still here after a save |
+| Away | At most a line in the ledger |
+| Gone | Removed for good; it never comes back by accident |
 
-- **Awake:** near the player and taking part in every step.
-- **Asleep:** here, perhaps in view, but costing nothing each step.
-- **Away:** only a line in the ledger, or not even that.
-- **Gone:** dead or removed. It never comes back by accident.
+It is decided for each actor, not for a whole place, because a neighbouring town can be in view.
 
-## Six rules
+## Seven rules
 
-1. **One way in, one way out.** The game says who belongs in a place. The roster checks the ledger, makes each of them once and sets them on the ground before their first step. Coming and going happen between steps, never during one.
-2. **One way to be hurt.** A blade, a shot, a spell, a fall and the cold all go through it, whoever is hit. It says what happened, and the game does what follows: loot, experience, a crime, a quest.
-3. **A mind chooses and never acts.** It is shown what the actor can know and answers with what it wants: go there, strike, wait. The player's controls are one mind; a hunter, a grazing animal and a shopkeeper's day are others.
-4. **One position,** in three dimensions, in a named place, with which way is up. It is never looked up from the ground below. Some of Wandering's creatures live on ceilings.
+1. **One door in and out.** The game can ask for two things: "these belong here", which makes each of them once, or "make this now, near here", which may answer that there is no room. It can ask at any time and gets the number at once, but the coming or going happens between steps. Nobody is set down or woken until the ground there is loaded.
+2. **One way to be hurt, healed or given new health.** A blade, a spell, a fall, the cold, a night's rest and a transformation all go through it. It names who did it and reports a death once, and then the game does what follows in its own order. Someone who is away can be hurt or healed too: their parts are brought back for the moment and put away again. Things that can be broken but aren't actors, such as a sealed doorway, can be hit the same way.
+3. **A mind chooses and never acts.** It is shown what the actor can know, answers with what it wants, and is told what came of it. The player's controls are one mind; a hunter, a grazing animal and a shopkeeper's day are others.
+4. **One position: where the body really is,** including which way it is turned, in the place's own coordinates. Those stay put when the scene's origin moves. The floor beneath is worked out only for finding a way, because some of Wandering's creatures live on ceilings.
 5. **Pictures and sounds follow the actor.** How it is drawn never decides how it fights. A drawn body may lend its shape so that blows land where they look like they land.
-6. **Waking is told how long it slept.** Each part catches up for itself, and the mind may say where the actor would be by now. A shopkeeper woken at ten at night is at home, not where you last saw them.
+6. **A jump in time is told to everyone here,** awake or asleep: how long it was, and what time it is now. Parts catch up with nobody there to be hurt by it, and the mind may say where the actor would be by now. A shopkeeper woken at ten at night is at home. Each game says what runs on: Dagger pauses a poison on someone you leave behind, and that stays so.
+7. **Ties are let go.** Whatever is bound to an actor is told when it falls asleep, dies or leaves. A held player is freed and a stolen light comes back.
 
 ## The player
 
-An actor like any other, with three differences: its mind is the controls, it
-never sleeps, and the game decides what its death means.
+An actor like any other, with three differences: its mind is the controls, it never sleeps, and the game decides what its death means. "Did the player do it?" stays a real question, because crime, reputation and experience need the answer.
 
 ## How it plays out
 
-- **You shoot a deer.** The shot finds an actor. Its mind learns that it was hurt and chooses to run. If it dies, the herd's count drops by one and the game pays out the meat, hide and experience.
-- **You hire a guard in a tavern.** The same guard gets a new side and a mind that follows you. The ledger says they are with you, so the tavern doesn't make another one. If they die on the road, that is where they stay.
-- **You come back to a village after a month.** Most people are worked out afresh. The one you wronged remembers it, and the one you saw die isn't there.
+- **You shoot a deer.** Its mind learns that it was hurt and chooses to run, and the alarm spreads through its group. If it dies, the herd has lost one, and the game pays out the meat, hide and experience.
+- **You hire a guard in a tavern.** The same guard gets a new side and a mind that follows you. The ledger says they are with you, so the tavern doesn't make another. If they die on the road, their body lies there.
+- **You come back to a village after a month.** Most people are worked out afresh. The one you wronged remembers it, the one you saw die isn't there, and someone else has the post.
 - **You walk back into a ruin after three days.** Its creatures are told so. What had been spent has recovered, and nothing hurts you for the time you were away.
 
 ## What each game would change
 
-- **Wandering changes most and gains most.** Its creatures, animals and people become actors. That is what mends its weapons and kills. Its way of recording herds and its handling of time asleep become the shared ones.
-- **Dagger keeps its structure.** Its actors, parts, ledger and single way to be hurt are the starting point. The many routes in become one, the player joins the rest, and classic creature numbers stay in its content and art.
+- **Wandering changes most and gains most.** Its creatures, animals, people and travellers become actors. That is what mends its weapons and kills. Its records of herds, its handling of time asleep and its waiting for loaded ground become the shared ones.
+- **Dagger keeps its structure.** Its actors, parts, ledger and way to be hurt are the starting point. Its many routes in become one door, the player's position joins everyone else's, and healing goes the same way as harm. Classic creature numbers stay as Dagger's own content, which its rules may use.
 - **What is already built stays.** Walking asks for a few facts about a walker, and an actor supplies them. Systems go on asking only for the facts they use, so they still work without this. The line in [design.md](design.md) saying that Worlds has no actor class would change.
 
-**The games keep** what the numbers are called and how damage is worked out, who
-lives where, names and looks, speech, special attacks, and what a death is worth.
+**The games keep** what the numbers are called and how damage is worked out, who lives where, who may be hurt, names and looks, speech, special attacks, and what a death sets off.
 
 ## Fixes that must not be lost
 
-Each becomes a test in Worlds before any game switches.
+Each becomes a test in Worlds before any game switches. Those about routes, shut doors and crowding belong to walking.
 
 | What was fixed | Where |
 | --- | --- |
 | Someone who has moved or joined you never also appears at home | Dagger #11015 |
-| A guard promoted on the spot is the same guard after saving and coming back | Dagger #11014 |
-| Someone removed while others are still being set down doesn't break the arrival | Dagger #11372 |
-| Everyone stands on the ground before their first step | Dagger #11459 |
+| Two named people of the same family aren't taken for each other when one moves | Dagger #11156 |
+| A guard promoted on the spot has the same number, name and place after a save | Dagger #11014 |
+| A hireling who turned on you is still hostile after a save | Dagger #11101 |
 | Someone whose starting gear was taken isn't given it again | Dagger #11105 |
+| Someone removed while others are still being set down doesn't break the arrival | Dagger #11372 |
+| Arrivals in a place you aren't in don't join the fight where you are | Dagger #11018 |
+| Everyone stands on the ground before their first step | Dagger #11459 |
+| A pack whose ground is half loaded gets the rest when it loads | Wandering #10925 |
 | Blows, arrows and spells spare allies | Dagger #11202 |
+| How a creature is drawn doesn't change how it fights | Dagger #11354 |
+| A swing doesn't reach the floor above or below | Wandering #10876 |
+| A hunter that only hears you still needs a clear line to strike | Wandering #10985 |
+| A quest's ghost can be sent away and raised again without counting as dead | Dagger #11395 |
+| The oldest bodies are cleared first, also after a save | Dagger #11351 |
 | Each step looks actors up and doesn't rebuild the whole list | Dagger #12139 |
 | A roof doesn't lift the creature beneath it | Wandering #9734 |
-| What was spent stays spent while asleep, and recovers for the time slept | Wandering #10963 |
+| What was spent stays spent while asleep, and recovers with nobody there | Wandering #10963 |
+| Someone who went into an inn comes out of the inn | Wandering #11640 |
+| A half-made seal goes when its maker dies, and a stolen light comes back | Wandering #10961, #10966 |
 | A creature in a cave you have left still counts in its herd if it dies | Wandering #10876 |
 | A hunted herd stays hunted between sessions | Wandering #10567 |
 | A number used again is never mistaken for the one who had it before | Wandering #10926 |
+| Untouched people save nothing | Dagger #11015, Wandering #11638 |
 
-Two more come from faults in Wandering today: any weapon can hit any actor that
-may be hurt, and every kill pays out the same way.
+Two more come from faults in Wandering today: any weapon can hit any actor that may be hurt, and every kill pays out the same way.
 
 ## What it should cost
 
-A hundred awake actors step without using new memory, and a thousand asleep cost
-next to nothing. That is a target; nothing has been measured. The Engine's store
-makes a new list each time it is asked for one, so the roster has to keep hold of
-each actor's parts from the moment it arrives.
+A hundred awake actors step without using new memory, and a thousand asleep cost next to nothing. That is a target; nothing has been measured. The Engine's store makes a new list each time it is asked for one, so the roster has to keep hold of each actor's parts from the moment it arrives.
 
-Crossroads proves it first, with a player, a hunter, a herd and a shopkeeper in
-one place. Neither game switches before that.
+Crossroads proves it first, with a player, a hunter, a herd, and a shopkeeper whose post someone else can take. Neither game switches before that.
 
 ## Left out
 
-- **Riding, being carried and being seized,** where one actor moves another. That needs its own design.
+- **Riding and being carried.** That needs its own design. Being seized is covered, because Wandering only notes who holds you.
 - **Birds, fish and insects that can't be touched.** They are scenery.
-- **Time and places** have designs of their own to come. Until then the game gives the time slept in seconds and a name for each place.
+- **Bands and travellers met only on the map.** Today Dagger doesn't kill anyone when a band is beaten out of view. That belongs with the map journey.
+- **Time and places** have designs of their own to come. Until then the game gives the time and a name for each place.
 
 ## For Patch to decide
 
-1. **Does a wounded animal stay wounded if you leave and come back?** In Wandering it doesn't today; only deaths are kept. *Suggested: yes, for a few days, with each game setting how long.*
-2. **Who can be hurt?** This would make it easy for townspeople to be hurt, or for creatures to fight each other, in Wandering. *Suggested: neither for now. Only the grazing animals change.*
-3. **Can old saves end?** What is saved about actors would change in both games, and neither converts old saves. *Suggested: yes, once, when each game switches.*
+1. **In Wandering, does a wounded animal stay wounded if you leave and come back?** Today it doesn't; only deaths are kept. Dagger already keeps wounds, with no limit, and would stay as it is. *Suggested: yes, until it has healed over a few days.*
+2. **In Wandering, can townspeople be hurt, or creatures fight each other?** This would make both easy. Both happen in Dagger and would stay. *Suggested: neither for now. Only the grazing animals change.*
+
+Old saves would end once in each game, when it switches. Both games' own rules already allow that.
