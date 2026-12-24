@@ -20,6 +20,11 @@ public interface IDoors
 /// while it stands open is right when it shuts: while it is shut its leaf closes the cells a wall in its place would, and
 /// every cell under it, and it blocks a clear line. A cell beside it that a body fits in off its middle stays open, so a
 /// body may be sent nearer the leaf than it fits: <see cref="WalkGround.ClearOfDoors"/> says how near it does.
+/// <para>A cell under the leaf is closed even where a wall so thin would leave it open. The Engine doesn't let a route
+/// cross a wall inside a cell, but it knows nothing of the leaf, so one through that cell would go through the door. The
+/// larger the cells, the more there are of these: none at 0.25 m, a few under every leaf at 0.8 m. Making the leaf
+/// collision would leave them open, but costs milliseconds in every step a door moves, and little is lost: whoever stands
+/// in such a cell is still reached, and a passage along a shut door stays open.</para>
 /// </summary>
 public sealed class ShutDoors(IDoors doors) : IGridCells
 {

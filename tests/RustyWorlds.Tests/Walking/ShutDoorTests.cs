@@ -58,6 +58,28 @@ public sealed class ShutDoorTests
         }
     });
 
+    /// <summary>The cells only a door closes, under its leaf, never cut off a passage as narrow as 1 m with the door in its side.</summary>
+    [Theory]
+    [InlineData(.5)]
+    [InlineData(.8)]
+    [InlineData(1)]
+    public void A_passage_along_a_shut_door_stays_open(double cell)
+    {
+        for (float x = 0; x < (float)cell; x += .1f)
+            foreach (float setIn in new[] { 0, .05f })
+            {
+                float west = x - .5f, east = x + .5f;
+                Bed.Run([new(new(west - .2f, 0, -9), new(west, 3, 9)), new(new(east, 0, -9), new(east + .2f, 3, -HalfWidth)), new(new(east, 0, HalfWidth), new(east + .2f, 3, 9))], bed =>
+                {
+                    Door leaf = new(7, new(east + setIn, 0, -HalfWidth), new(east + setIn + 2 * HalfThick, 2.5f, HalfWidth), true);
+                    WalkGrid grid = bed.Grid(1, new(-6, -2, -10), new(6, 4, 10), cell, new ShutDoors(new TestDoors(leaf)));
+                    Assert.True(grid.Blocked > 0);
+                    Assert.Equal(NavigationPathOutcome.Reached, bed.Engine.Spatial.EvaluateNavigationWaypoint(
+                        new NavigationStepRequest(bed.Session, new(x, 0, 6), new(x, 0, -6), Stride, 8192, 1)).Outcome);
+                });
+            }
+    }
+
     [Theory]
     [InlineData(.25, 0, false)]
     [InlineData(.25, .1f, false)]
