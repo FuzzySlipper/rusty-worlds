@@ -1,0 +1,34 @@
+{
+  "id": "turns-in-melee",
+  "title": "Taking turns in melee",
+  "area": "combat-ai",
+  "summary": "Only a few attackers strike at once, and the rest stand back and wait for an opening.",
+  "about": "When a pack reaches its target, a set number may attack. The others keep a ring around the fight, step in when a place opens, and lose patience if one never does. A fight against six stays readable, and nobody stands inside anybody else.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Each target has a ring with a number of attacking places. Attackers claim a place, hold it while they can reach, and give it up when they can't. Those waiting stand further out and move with the target.",
+      "code": [
+        "src/WorldRpg.Kit/Ai/MeleeCircle.cs",
+        "src/WorldRpg.Kit/Ai/PursuitCoordinator.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Every creature in reach strikes on its own timer. Hunters do flank and ring the player as they close in, which looks similar but doesn't limit who may attack.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureSimulation.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Turning it on in Wandering would make fights with several creatures easier and slower, and it overlaps with how hunters already ring the player. Wandering should only take it if Patch likes how it plays.",
+  "worlds": {
+    "plan": "planned",
+    "reason": "It depends on nothing in Dagger, and any game with groups of enemies wants it. How many may attack at once stays the game's choice.",
+    "startFrom": "dagger",
+    "tasks": [12367]
+  }
+}

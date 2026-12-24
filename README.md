@@ -15,6 +15,8 @@ seen, played and tested without loading any of them.
 
 - [docs/design.md](docs/design.md): what belongs here, how a system is shaped,
   and how it reaches the games.
+- [planning/](planning/README.md): every feature of both games, and which are meant
+  to move here.
 - [AGENTS.md](AGENTS.md): how to work in this repository.
 
 Tasks and progress are in Den project `rusty-worlds`. The design was worked out

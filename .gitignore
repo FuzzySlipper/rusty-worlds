@@ -9,3 +9,4 @@ local/
 # Copied into the UI source by each UI build: the package's TypeScript and the Engine's declarations.
 crossroads/ui/worlds/
 crossroads/ui/engine-types/
+.asset-studio/

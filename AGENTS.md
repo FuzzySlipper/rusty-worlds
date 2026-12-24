@@ -39,6 +39,18 @@ Read [docs/design.md](docs/design.md) before adding or changing a system.
   the task.
 - Don't give a game's feature a neutral name to get it in here.
 
+## The feature list
+
+`planning/features` lists every feature of both games and what is meant to move
+here. Asset Studio shows it on this project's Features page;
+[planning/README.md](planning/README.md) explains the fields.
+
+- Read a feature's record before moving it, and correct what you find wrong.
+- When a release first contains it, set `worlds.release`. When a game switches
+  over and its old copy is gone, set that game's `usesWorlds`.
+- Only Patch turns a candidate into a plan.
+- Progress stays in Den. The page reads it from there.
+
 ## Checks
 
 - The default check stays under five minutes and needs no game data, GPU or

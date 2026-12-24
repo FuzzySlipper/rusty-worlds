@@ -1,0 +1,39 @@
+{
+  "id": "moving-items-between-containers",
+  "title": "Moving items between containers",
+  "area": "items",
+  "summary": "Taking, stowing and splitting items between a pack and anything else that holds them, without losing or doubling any.",
+  "about": "The player opens a chest, a corpse, a wagon or a sled beside their own pack and moves things across: one stack, part of a stack, or everything. The totals always add up, and the player is told when something didn't fit.\n\nIt covers the move itself and the rules for what fits. The screens that show it, loot tables and who is allowed to take what are separate features.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Every move is one Engine inventory edit. A move that doesn't fit is refused as a whole. The game can add to the same edit, which it uses to take payment in gold and to unequip an item before it leaves. Corpses, ground piles, the wagon, shops, property storage and companions all go through the same class.",
+      "gaps": "Item details such as condition are copied after the edit rather than in it. Taking from the wagon or from property storage doesn't check how much the player can carry.",
+      "code": [
+        "src/WorldRpg.Kit/Inventory/MechanicsInventoryContainerCoordinator.cs",
+        "src/WorldRpg.Kit/Loot/CorpseLootCoordinator.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallWagonStorage.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "The only container besides the pack is the sled, which holds up to 400 items as plain counts. A move takes what fits and says how much that was.",
+      "gaps": "A move changes one side and then the other, and the two are saved one after the other, so stopping in between could double or lose items. That was read in the code and hasn't been reproduced. Outpost stores and loot caches don't exist yet.",
+      "code": [
+        "src/CraftSurvive.Game/MapSled.cs",
+        "src/CraftSurvive.Game/Modules/Travel/Sled.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs"
+      ],
+      "tasks": [11803],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Dagger refuses a move that doesn't fit; Wandering moves what does. Dagger has unique items with their own details; everything in Wandering is a stack. Dagger limits by weight, Wandering by slots and a carrying cost.",
+  "worlds": {
+    "plan": "planned",
+    "reason": "Both games need it, neither version covers the other, and Wandering's outpost stores would otherwise become a third one. The game keeps its own answer to what happens when something doesn't fit.",
+    "startFrom": "dagger",
+    "tasks": [12368]
+  }
+}

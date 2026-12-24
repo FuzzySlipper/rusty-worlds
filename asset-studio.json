@@ -1,0 +1,57 @@
+{
+  "schema": "asset-studio/1",
+  "project": "rusty-worlds",
+  "title": "Rusty Worlds",
+  "stores": {
+    "sqlite": ".asset-studio/studio.sqlite3",
+    "conceptImages": ".asset-studio/concept-images"
+  },
+  "projectManagement": {
+    "meta": {
+      "description": "The shared layer between Rusty Engine and first-person sandbox RPGs, with Crossroads as its reference game",
+      "status": "active",
+      "tags": ["library", "rpg"]
+    },
+    "docs": {"enabled": true, "roots": ["docs", "planning"], "includeRootMarkdown": true, "writable": true},
+    "tasks": {"enabled": false}
+  },
+  "dataCollections": [
+    {
+      "id": "features",
+      "label": "Feature records",
+      "description": "The records behind the Features page. planning/README.md explains the fields.",
+      "source": {"kind": "glob", "glob": "planning/features/*.json"},
+      "titleField": "title",
+      "listColumns": ["area", "worlds.plan"],
+      "writable": true,
+      "saveWarning": "Run node planning/check.mjs before committing.",
+      "fields": [
+        {"path": "id", "readOnly": true},
+        {"path": "summary", "widget": "multiline"},
+        {"path": "about", "widget": "multiline"},
+        {"path": "compare", "label": "How they differ", "widget": "multiline"},
+        {"path": "games.dagger.state", "widget": "select", "options": ["yes", "partly", "planned", "no", "unwanted"]},
+        {"path": "games.dagger.how", "widget": "multiline"},
+        {"path": "games.dagger.gaps", "widget": "multiline"},
+        {"path": "games.wandering.state", "widget": "select", "options": ["yes", "partly", "planned", "no", "unwanted"]},
+        {"path": "games.wandering.how", "widget": "multiline"},
+        {"path": "games.wandering.gaps", "widget": "multiline"},
+        {"path": "worlds.plan", "widget": "select", "options": ["planned", "candidate", "stays", "engine"]},
+        {"path": "worlds.reason", "widget": "multiline"},
+        {"path": "worlds.startFrom", "widget": "select", "options": ["dagger", "wandering", "both", "neither"]},
+        {"path": "worlds.notes", "widget": "multiline"}
+      ]
+    }
+  ],
+  "plugins": [
+    {
+      "id": "features",
+      "label": "Features",
+      "tabLabel": "Features",
+      "group": "Planning",
+      "uiModule": "planning/features-page.mjs",
+      "slots": ["tab"],
+      "apiProxy": {"command": ["node", "planning/server.mjs", "--port", "{port}"], "healthPath": "/health"}
+    }
+  ]
+}
