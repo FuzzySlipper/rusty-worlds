@@ -40,25 +40,25 @@ jobs:
             awk '/^```bash$/ && !seen { on = seen = 1; next } /^```$/ { on = 0 } on' > commands.sh
           # The same session, with the door open to ask it questions.
           sed -i 's/^rusty dev$/rusty dev --live-debug/' commands.sh
-          cat commands.sh
-          bash -e commands.sh > log 2>&1 &
+          touch log
+          bash -ex commands.sh > log 2>&1 &
           readme=$!
-          export PATH="$HOME/.local/bin:$PATH"
+          tail -n +1 -f log &
           url=
-          while [ -z "$url" ]; do
-            kill -0 $readme 2>/dev/null || { cat log; echo "::error::The README's commands stopped before Crossroads was running."; exit 1; }
+          for ((waited = 0; waited < 300 && ${#url} == 0; waited += 2)); do
+            kill -0 $readme 2>/dev/null || { sleep 1; echo "::error::The README's commands stopped before Crossroads was running."; exit 1; }
             sleep 2
-            url=$(rusty dev list --json 2>/dev/null | grep -oE 'http://[0-9.]+:[0-9]+' | head -n 1) || true
+            url=$(grep -oE 'http://127[0-9.]+:[0-9]+' log | head -n 1) || true
           done
-          cat log
+          [ -n "$url" ] || { echo "::error::Crossroads printed no address in five minutes."; exit 1; }
 
-          room=$("$(ls -d ~/.cache/rusty-engine/pairs/*/runtime-pack/bin)/rusty-live-debug" --origin "$url" --command playtest.observe)
+          room=$(timeout 60 "$(ls -d ~/.cache/rusty-engine/pairs/*/runtime-pack/bin)/rusty-live-debug" --origin "$url" --command playtest.observe)
           echo "$room"
           pinned=$(sed -nE 's|.*<WorldsVersion>(.*)</WorldsVersion>.*|\1|p' rusty-worlds/crossroads/Directory.Build.props)
           grep -qF "\"version\":\"$pinned\"" <<<"$room" || { echo "::error::The running room doesn't say it uses Worlds $pinned."; exit 1; }
           # The Engine puts 40 bytes of its own before the picture.
-          curl -fsS "$url/__rusty/product/runtime/frames/capture?format=png&width=1280&height=720" | tail -c +41 > room.png
-          rusty dev stop --project rusty-worlds/crossroads/Crossroads.csproj
+          curl -fsS -m 60 "$url/__rusty/product/runtime/frames/capture?format=png&width=1280&height=720" | tail -c +41 > room.png
+          ~/.local/bin/rusty dev stop --project rusty-worlds/crossroads/Crossroads.csproj
 
       - uses: actions/upload-artifact@v4
         with:
