@@ -1,0 +1,86 @@
+using Crossroads.Containers;
+using Rusty.Engine.Entities;
+using Rusty.Engine.Mechanics;
+using RustyWorlds.Containers;
+
+namespace Crossroads.Village;
+
+/// <summary>What someone carries, as plain values: how many of each thing, and each tool with its maker's mark.</summary>
+internal sealed record Held(HeldStack[] Stacks, HeldTool[] Tools)
+{
+    internal static Held Nothing { get; } = new([], []);
+
+    // Compared by what is in it, so that a pack nobody has touched isn't saved.
+    public bool Equals(Held? other) => other is not null && Stacks.AsSpan().SequenceEqual(other.Stacks) && Tools.AsSpan().SequenceEqual(other.Tools);
+    public override int GetHashCode() => HashCode.Combine(Stacks.Length, Tools.Length);
+    public override string ToString() => string.Join(", ", [.. Stacks.Select(stack => $"{stack.Quantity} {stack.Item}"), .. Tools.Select(tool => $"{tool.Item} no. {tool.Mark}")]);
+}
+
+internal readonly record struct HeldStack(string Item, ulong Quantity);
+internal readonly record struct HeldTool(string Item, int Mark);
+
+/// <summary>Everyone's packs, in one Engine store, so that a body can be searched like any other container.</summary>
+internal sealed class Packs
+{
+    private static readonly ItemDefinition Hammer = new(ItemDefinitionId.Parse("hammer"), ItemKind.Unique, 1), Venison = new(ItemDefinitionId.Parse("venison"), ItemKind.Fungible, 100);
+
+    private readonly InventoryStore store = new();
+    private readonly ItemContainers containers;
+    private readonly Dictionary<EntityId, int> marks = [];
+    private ulong tools = 1UL << 40;
+
+    internal Packs() => containers = new ItemContainers(store, Of);
+
+    /// <summary>Makes the pack of someone whose parts are being made, with these things in it.</summary>
+    internal Container Open(EntityId owner, Held held)
+    {
+        Container pack = new(owner);
+        List<ItemState> made = [];
+        foreach (HeldTool tool in held.Tools)
+        {
+            EntityId entity = new(++tools);
+            marks.Add(entity, tool.Mark);
+            made.Add(new ItemState(entity, Of(ItemDefinitionId.Parse(tool.Item))));
+        }
+        containers.Restore(pack, new ContainerContents([.. held.Stacks.Select(stack => new InventoryStack(InventoryStackId.Parse(stack.Item), ItemDefinitionId.Parse(stack.Item), stack.Quantity))], made));
+        return pack;
+    }
+
+    internal Held Read(Container pack)
+    {
+        ContainerContents contents = containers.Read(pack);
+        return new Held(
+            [.. contents.Stacks.GroupBy(stack => stack.Definition.Value).OrderBy(kind => kind.Key, StringComparer.Ordinal).Select(kind => new HeldStack(kind.Key, kind.Aggregate(0UL, (sum, stack) => sum + stack.Quantity)))],
+            [.. contents.UniqueItems.Select(item => new HeldTool(item.Definition.Id.Value, marks[item.Entity])).OrderBy(tool => tool.Mark)]);
+    }
+
+    internal bool Has(Container pack, string tool) => store.View(pack.Owner).UniqueItems.Any(item => item.Definition.Value == tool);
+
+    /// <summary>Moves everything from one pack to another and says what went.</summary>
+    internal Held Empty(Container from, Container to)
+    {
+        Held had = Read(from);
+        using ContainerEdit edit = containers.Edit();
+        edit.MoveAll(from, to, WhenFull.RefuseAll);
+        return edit.Publish() ? had : Held.Nothing;
+    }
+
+    /// <summary>Moves one kind of thing.</summary>
+    internal bool Move(Container from, Container to, string item, ulong quantity)
+    {
+        using ContainerEdit edit = containers.Edit();
+        edit.Move(from, to, ItemDefinitionId.Parse(item), quantity, WhenFull.RefuseAll);
+        return edit.Publish();
+    }
+
+    /// <summary>Lets go of the pack of someone whose parts are.</summary>
+    internal void Close(Container pack)
+    {
+        using ContainerEdit edit = containers.Edit();
+        foreach (EntityId tool in edit.Empty(pack)) marks.Remove(tool);
+        edit.Remove(pack);
+        edit.Publish();
+    }
+
+    private static ItemDefinition Of(ItemDefinitionId id) => id == Hammer.Id ? Hammer : id == Venison.Id ? Venison : Goods.Of(id);
+}

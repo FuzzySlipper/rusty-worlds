@@ -1,0 +1,96 @@
+using Rusty.Engine.Mechanics;
+using RustyWorlds.Actors;
+
+namespace Crossroads.Village;
+
+/// <summary>
+/// A game's rules for health and harm. The village is played under two that share nothing, so that a story which works under
+/// both owes nothing to either.
+/// </summary>
+internal interface IRuleset
+{
+    string Name { get; }
+
+    /// <summary>The track that is health here.</summary>
+    TrackId Health { get; }
+
+    /// <summary>The numbers of someone of a kind to whom nothing has happened.</summary>
+    StatsComponent Numbers(string kind);
+
+    /// <summary>What a blow with a weapon does to one of a kind, or null when it goes wide.</summary>
+    double? Hurts(string weapon, string kind);
+
+    bool Protects(ActorOrigin origin);
+    Fate WithoutHealth(string kind);
+    bool GetsUp(Track health);
+
+    /// <summary>How much health this long gives back, in seconds of the village's time.</summary>
+    double Mends(Track health, double elapsed);
+}
+
+/// <summary>
+/// Everyone has vigour out of a hundred or so. Nobody of the village is killed by anything that happens, only laid low, and
+/// everything alive mends with time.
+/// </summary>
+internal sealed class HomelyRules : IRuleset
+{
+    private static readonly StatId Full = StatId.Parse("vigour-at-best");
+    private const double WholeAgain = 2 * VillageMap.Day;
+
+    public string Name => "homely";
+    public TrackId Health { get; } = TrackId.Parse("vigour");
+
+    public StatsComponent Numbers(string kind)
+    {
+        StatsComponent numbers = new();
+        Stat full = new(kind switch { "guard" => 140, "raider" => 90, "wolf" => 60, "deer" => 45, _ => 100 });
+        numbers.AddStat(Full, full);
+        numbers.AddTrack(Health, new Track(full));
+        return numbers;
+    }
+
+    public double? Hurts(string weapon, string kind) => weapon switch { "sword" => 26, "hammer" => 22, "bow" => 30, "teeth" => 14, _ => 8 };
+    public bool Protects(ActorOrigin origin) => origin.Place == VillageMap.Village && origin.Kind == OriginKind.Seeded;
+    public Fate WithoutHealth(string kind) => kind is "wolf" or "deer" or "raider" ? Fate.Dead : Fate.Down;
+    public bool GetsUp(Track health) => health.Current >= health.MaximumValue / 4;
+    public double Mends(Track health, double elapsed) => health.MaximumValue * elapsed / WholeAgain;
+}
+
+/// <summary>
+/// Hit points are counted in ones and tens from toughness, a blow rolls to hit against armour and then for how much, a wound
+/// stays until it is treated, and anyone can die.
+/// </summary>
+internal sealed class MortalRules(int seed) : IRuleset
+{
+    private static readonly StatId Toughness = StatId.Parse("toughness"), Most = StatId.Parse("most-hit-points");
+    private readonly Random dice = new(seed);
+
+    public string Name => "mortal";
+    public TrackId Health { get; } = TrackId.Parse("hit-points");
+
+    public StatsComponent Numbers(string kind)
+    {
+        int toughness = kind switch { "guard" => 16, "player" => 14, "raider" => 12, "wolf" => 9, "deer" => 6, _ => 10 };
+        StatsComponent numbers = new();
+        Stat most = new(4 + toughness * 1.5);
+        numbers.AddStat(Toughness, new Stat(toughness));
+        numbers.AddStat(Most, most);
+        numbers.AddTrack(Health, new Track(most));
+        return numbers;
+    }
+
+    public double? Hurts(string weapon, string kind)
+    {
+        int armour = kind switch { "guard" => 9, "player" => 7, "raider" => 6, _ => 3 };
+        if (dice.Next(1, 21) + 6 < armour) return null;
+        (int count, int sides) = weapon switch { "sword" => (2, 6), "hammer" => (1, 8), "bow" => (1, 10), "teeth" => (1, 6), _ => (1, 2) };
+        double sum = 0;
+        for (int i = 0; i < count; i++) sum += dice.Next(1, sides + 1);
+        return sum;
+    }
+
+    public bool Protects(ActorOrigin origin) => false;
+    public Fate WithoutHealth(string kind) => Fate.Dead;
+    public bool GetsUp(Track health) => false;
+    public double Mends(Track health, double elapsed) => 0;
+}

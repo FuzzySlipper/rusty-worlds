@@ -292,7 +292,8 @@ public sealed class Roster
 
     /// <summary>
     /// Between two steps of the game: whoever was asked to go goes, and whoever was asked to come and has ground to stand on
-    /// comes. The time since the last step is time that everyone awake has lived through.
+    /// comes. The time since the last step is time that everyone awake has lived through, so the game gives it to them before
+    /// this and not after: whoever comes now has been caught up to the end of it.
     /// </summary>
     public void Step(double now)
     {

@@ -59,6 +59,16 @@ internal sealed class PlayerBody : IDisposable
     internal float YawDegrees => look.YawRadians * 180 / MathF.PI;
     internal float PitchDegrees => look.PitchRadians * 180 / MathF.PI;
 
+    /// <summary>Which way the player looks, one metre long.</summary>
+    internal Vector3 Forward
+    {
+        get
+        {
+            (float sin, float cos) = MathF.SinCos(look.PitchRadians);
+            return new Vector3(MathF.Sin(look.YawRadians) * cos, sin, -MathF.Cos(look.YawRadians) * cos);
+        }
+    }
+
     /// <summary>Takes this update's input and turns the view. Call it every update, whether or not the world steps.</summary>
     internal FpsInputFrame ReadInput(ReadOnlySpan<ProductInputEvent> events, float hostSeconds)
     {
@@ -70,6 +80,7 @@ internal sealed class PlayerBody : IDisposable
 
     /// <summary>Whether a key went down in the input last read.</summary>
     internal bool Pressed(KeyboardControl key) => input.Physical.Pressed(key);
+    internal bool Pressed(PointerButton button) => input.Physical.Pressed(button);
 
     /// <summary>One admitted step of the body.</summary>
     internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default)

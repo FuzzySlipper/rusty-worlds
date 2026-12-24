@@ -42,6 +42,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         // A scene chosen now starts on the next update, with no keys held.
         if (!ChooseScene())
         {
+            if (stage.Player.Pressed(PointerButton.Primary) || stage.Player.Pressed(KeyboardControl.KeyJ)) stage.Scene.Strike();
+            if (stage.Player.Pressed(PointerButton.Secondary) || stage.Player.Pressed(KeyboardControl.KeyK)) stage.Scene.Shoot();
             for (uint step = 0; step < facts.AdmittedStepCount; step++) stage.Step(frame, (float)facts.FixedDeltaSeconds);
             if (stage.Player.Pressed(KeyboardControl.KeyE)) stage.Scene.Take();
             if (stage.Player.Pressed(KeyboardControl.KeyF)) stage.Scene.Stow();
@@ -81,7 +83,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
 
     public void RegisterDebugCommands(IDebugCommandModuleRegistrar registrar)
     {
-        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "reset", "take", "stow"], LookBy));
+        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "reset", "take", "stow", "strike", "shoot"], LookBy));
         registrar.Register(new SceneDebugModule(() => stage, Observe));
     }
 
@@ -137,6 +139,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         "reset" => new(id, "KeyR", 100, false),
         "take" => new(id, "KeyE", 100, false),
         "stow" => new(id, "KeyF", 100, false),
+        "strike" => new(id, "KeyJ", 100, false),
+        "shoot" => new(id, "KeyK", 100, false),
         _ => new(id, "", 0, false, false, "Unknown action"),
     };
 

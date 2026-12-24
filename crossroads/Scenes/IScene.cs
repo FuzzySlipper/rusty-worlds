@@ -20,6 +20,10 @@ internal interface IScene : IDisposable
     /// <summary>What the player's body meets that isn't among the session's still boxes, such as a shut door.</summary>
     ReadOnlyMemory<CharacterObstacle> Obstacles => default;
 
+    /// <summary>Which way the player looks, given before each step, and whether something holds them where they are.</summary>
+    void Look(Vector3 forward) { }
+    bool Held => false;
+
     /// <summary>One admitted step of everything in the scene but the player.</summary>
     void Step(float seconds, Vector3 playerFeet);
 
@@ -29,6 +33,10 @@ internal interface IScene : IDisposable
     /// <summary>What the player does to whatever is at hand: E takes from it, F puts into it.</summary>
     void Take() { }
     void Stow() { }
+
+    /// <summary>The player attacks: the left button strikes, the right one shoots.</summary>
+    void Strike() { }
+    void Shoot() { }
 
     /// <summary>Words the page shows for the scene, if it has any.</summary>
     string Notice => "";
