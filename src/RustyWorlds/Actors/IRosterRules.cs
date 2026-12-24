@@ -34,6 +34,12 @@ public enum Parting { Asleep, Left, Cleared, Removed }
 /// <summary>Someone who belongs in a place, and where they would be now, going about their usual day.</summary>
 public readonly record struct Placing(ActorOrigin Who, Spot At);
 
+/// <summary>A stretch of time that someone took no part in.</summary>
+/// <param name="Elapsed">How long it was.</param>
+/// <param name="Now">When it ended, by the game's clock.</param>
+/// <param name="Here">Whether they were here for it, asleep or while the player rested, and not away.</param>
+public readonly record struct Lapse(double Elapsed, double Now, bool Here);
+
 /// <summary>What the roster asks and tells the game.</summary>
 public interface IRosterRules
 {
@@ -46,9 +52,16 @@ public interface IRosterRules
 
     /// <summary>
     /// Works out what time did to someone while they took no part: recovery, a poison if the game has it run on, getting up
-    /// again. Nobody else is there to be hurt by it. It is never told of the same stretch of time twice.
+    /// again. Nobody else is there to be hurt by it. It is never told of the same stretch of time twice, and is told of time
+    /// spent here and time spent away one after the other.
     /// </summary>
-    void CatchUp(ActorId who, Actor actor, double elapsed, double now);
+    void CatchUp(ActorId who, Actor actor, in Lapse lapse);
+
+    /// <summary>
+    /// Whether two places lie in one scene, so that someone in one can be seen, struck or walked into from the other, such
+    /// as a town and the road beside it. A cave beneath a field is not.
+    /// </summary>
+    bool Together(string place, string other) => place == other;
 
     /// <summary>What to add to a place's own coordinates to get the scene's. It changes when the scene's origin moves.</summary>
     Vector3 SceneOffset(string place) => Vector3.Zero;
@@ -57,17 +70,23 @@ public interface IRosterRules
     Spot? Directed(ActorId who, string director) => null;
 
     /// <summary>
-    /// The roster has set someone down without their walking there: as they came, after a jump in time, when they were sent or
-    /// changed bodies. Any motion they had is no longer true.
+    /// The roster has set someone down here without their walking there: as they came, went through a door, were sent, changed
+    /// bodies or after a jump in time. Any motion they had is no longer true.
     /// </summary>
-    void Placed(ActorId who, Actor actor) { }
+    void Placed(ActorId who, Actor actor, in Spot at) { }
 
     /// <summary>Someone is here: they stand where they will take their first step. The game draws them.</summary>
     void Came(ActorId who, Actor actor) { }
 
-    /// <summary>There was no room. Someone made for this is forgotten; anyone else stays away until they are asked for again.</summary>
+    /// <summary>
+    /// There was no room where they were to come or go. Someone here stands where they stood, unless that place has been left.
+    /// Someone away stays away until they are asked for again, and someone made for this is forgotten.
+    /// </summary>
     void NoRoom(ActorId who) { }
 
     /// <summary>Someone is about to fall asleep or go. Their parts can still be read.</summary>
     void Going(ActorId who, Actor actor, Parting parting) { }
+
+    /// <summary>Someone was taken out of the world for good, here or away, and why.</summary>
+    void Removed(ActorId who, string reason) { }
 }

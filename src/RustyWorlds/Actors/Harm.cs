@@ -52,14 +52,15 @@ public interface IHarmRules
     TrackId Health { get; }
 
     /// <summary>
-    /// Whether nothing that happens in play may kill this person. It is asked at the moment they would die, and by who they
-    /// are, not by what parts they have now, so a change of parts can't lose it.
+    /// Whether nothing that happens in play may kill anyone like this, such as all who live in a town. It is asked by who they
+    /// are, not by what parts they have now, so a change of parts can't lose it. A mark on one person comes before it
+    /// (<see cref="Ledger.Protect"/>). Ask <see cref="Harm.Protects"/>, which has both.
     /// </summary>
     bool Protects(ActorId who, ActorOrigin origin);
 
     /// <summary>
-    /// What it means to have no health left: down, or dead. It is asked again when someone down is hurt again. The answer
-    /// for the protected is always down, whatever this says.
+    /// What it means to have no health left: down or dead, and nothing else. It is asked again when someone down is hurt
+    /// again. The answer for the protected is always down, whatever this says.
     /// </summary>
     Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow);
 
@@ -87,6 +88,16 @@ public sealed class Harm(Ledger ledger, Roster roster, IHarmRules rules)
 {
     private readonly Queue<(FateChange Change, Visit Visit)> changes = [];
     private bool telling;
+
+    /// <summary>
+    /// Whether this person can be hurt and downed but not killed by anything that happens in play. A mind, a tool and the game
+    /// ask here, and the answer is the one that keeps them alive.
+    /// </summary>
+    public bool Protects(ActorId who)
+    {
+        Line line = ledger.Line(who);
+        return line.Protected ?? rules.Protects(who, line.Origin);
+    }
 
     public HarmDone Hurt(ActorId who, in Blow blow)
     {
@@ -172,7 +183,14 @@ public sealed class Harm(Ledger ledger, Roster roster, IHarmRules rules)
     private Fate Judge(ActorId who, Actor actor, Track health, in Blow blow)
     {
         Fate was = ledger.FateOf(who);
-        if (health.Current <= health.Minimum) return Become(who, actor, rules.WithoutHealth(who, actor, was, blow), blow, onPurpose: false);
+        // The dead stay dead: a callback may have killed them on purpose while this blow was being told.
+        if (was is Fate.Dead or Fate.Removed) return was;
+        if (health.Current <= health.Minimum)
+        {
+            Fate without = rules.WithoutHealth(who, actor, was, blow);
+            if (without is not (Fate.Down or Fate.Dead)) throw new InvalidOperationException($"Having no health left makes someone down or dead, not {without}.");
+            return Become(who, actor, without, blow, onPurpose: false);
+        }
         return was == Fate.Down && rules.GetsUp(who, actor, health) ? Become(who, actor, Fate.Alive, blow, onPurpose: false) : was;
     }
 
@@ -181,11 +199,11 @@ public sealed class Harm(Ledger ledger, Roster roster, IHarmRules rules)
     {
         Line line = ledger.Line(who);
         Fate was = line.Fate;
-        if (fate == Fate.Dead && !onPurpose && rules.Protects(who, line.Origin)) fate = Fate.Down;
+        if (was is Fate.Dead or Fate.Removed) return was;
+        if (fate == Fate.Dead && !onPurpose && Protects(who)) fate = Fate.Down;
         if (fate == was) return was;
-        if (fate == Fate.Removed) throw new InvalidOperationException("Having no health left makes someone down or dead.");
-        line.Become(fate, roster.Now);
-        if (fate == Fate.Dead) roster.Lie(who);
+        ledger.Become(line, fate, roster.Now);
+        if (fate == Fate.Dead) roster.Ties.Tell(who, actor, Loosening.Died);
         if (actor.TryGet(out IMind? mind)) mind.Told(new News(fate switch { Fate.Alive => NewsKind.GotUp, Fate.Down => NewsKind.WentDown, _ => NewsKind.Died }, blow.By));
         // The visit keeps their parts until this has been told.
         changes.Enqueue((new FateChange(who, was, fate, blow.Cause, blow.By, onPurpose), roster.Visit(who)));

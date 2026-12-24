@@ -47,11 +47,17 @@ public sealed record LedgerEntry<TKept, TNotes>(ActorId Id, ActorOrigin Origin) 
     /// <summary>When their fate last changed, by the game's clock: how long someone has been down, and which body is oldest.</summary>
     public double FateSince { get; init; }
 
+    /// <summary>Whether they in particular are protected or not, whatever the game says of others like them; null when nothing was said.</summary>
+    public bool? Protected { get; init; }
+
     /// <summary>Null when they are at home.</summary>
     public Whereabouts? Where { get; init; }
 
     /// <summary>The time up to which everything about them is worked out, so that no stretch of it counts twice.</summary>
     public double? WorkedOut { get; init; }
+
+    /// <summary>For someone who slept here before they left, until when they were here.</summary>
+    public double? HereUntil { get; init; }
 
     public IReadOnlyList<Grudge> Grudges { get; init; } = [];
     public TKept? Kept { get; init; }
@@ -61,7 +67,11 @@ public sealed record LedgerEntry<TKept, TNotes>(ActorId Id, ActorOrigin Origin) 
 /// <summary>A whole ledger as plain values.</summary>
 /// <param name="Made">How many have been made on the spot so far, so no number is given twice.</param>
 /// <param name="Entries">Everyone about whom anything has changed, by number.</param>
-public sealed record LedgerState<TKept, TNotes>(ulong Made, IReadOnlyList<LedgerEntry<TKept, TNotes>> Entries) where TKept : class where TNotes : class;
+public sealed record LedgerState<TKept, TNotes>(ulong Made, IReadOnlyList<LedgerEntry<TKept, TNotes>> Entries) where TKept : class where TNotes : class
+{
+    /// <summary>Every herd that something has happened to.</summary>
+    public IReadOnlyList<HerdEntry> Herds { get; init; } = [];
+}
 
 /// <summary>
 /// Who everyone is: a number for life, an origin, and what has changed. It is the only owner of what became of someone and
@@ -70,6 +80,7 @@ public sealed record LedgerState<TKept, TNotes>(ulong Made, IReadOnlyList<Ledger
 public abstract class Ledger
 {
     private readonly Dictionary<ActorId, Line> lines = [];
+    private readonly Dictionary<string, Herd> herds = [];
     private protected ulong made;
 
     private protected Ledger() { }
@@ -78,20 +89,39 @@ public abstract class Ledger
     internal Dictionary<ActorId, Line>.ValueCollection Lines => lines.Values;
 
     /// <summary>
-    /// The number of someone seeded or named. Knowing them changes nothing about them and saves nothing, and once they are
-    /// known they can be hurt, moved or noted without ever having been here.
+    /// The number of anyone not made on the spot. Knowing them changes nothing about them and saves nothing, and once they
+    /// are known they can be hurt, moved or noted without ever having been here.
     /// </summary>
     public ActorId Know(ActorOrigin origin)
     {
         ArgumentNullException.ThrowIfNull(origin);
         if (origin.Kind == OriginKind.Made) throw new ArgumentException("Someone made on the spot is made through the roster.", nameof(origin));
+        if (origin.Kind == OriginKind.Born && !HerdOf(origin.Name).Had(origin.Seed)) throw new ArgumentException($"{origin} was never born.", nameof(origin));
         ActorId id = origin.Number();
         if (!lines.TryGetValue(id, out Line? line)) lines.Add(id, NewLine(id, origin));
         else if (line.Origin != origin) throw new InvalidOperationException($"{origin} and {line.Origin} come to the same number. Change either name.");
         return id;
     }
 
+    /// <summary>
+    /// A herd by its key, and how many it began with if nothing is known of it yet. Its members come through the roster like
+    /// anyone else.
+    /// </summary>
+    public Herd KnowHerd(string key, int began)
+    {
+        if (!herds.TryGetValue(key, out Herd? herd)) herds.Add(key, herd = new Herd(key, began));
+        return herd;
+    }
+
+    /// <summary>
+    /// Whether the ledger knows this number. After a load it knows only those with an entry, until the game names the others
+    /// again. A game that saves the number of someone nothing has happened to leaves a note about them.
+    /// </summary>
     public bool Knows(ActorId who) => lines.ContainsKey(who);
+
+    /// <summary>What became of someone, or null when the ledger doesn't know them (<see cref="Knows"/>).</summary>
+    public Fate? FateIfKnown(ActorId who) => lines.TryGetValue(who, out Line? line) ? line.Fate : null;
+
     public ActorOrigin OriginOf(ActorId who) => Line(who).Origin;
     public Fate FateOf(ActorId who) => Line(who).Fate;
 
@@ -119,21 +149,53 @@ public abstract class Ledger
         if (attitude is Attitude held) grudges.Add(new Grudge(toward, held));
     }
 
+    /// <summary>
+    /// Marks one person as protected or not, whatever the game says of others like them. Null leaves it to the game again.
+    /// Whether someone is protected is asked of <see cref="Harm.Protects"/>.
+    /// </summary>
+    public void Protect(ActorId who, bool? protect) => Line(who).Protected = protect;
+
     internal Line Line(ActorId who) => lines.TryGetValue(who, out Line? line) ? line
-        : throw new KeyNotFoundException($"The ledger has no {who}. Give it the origin of someone seeded or named first.");
+        : throw new KeyNotFoundException($"The ledger has no {who}. Give it their origin first, or ask whether it knows them.");
 
     internal ActorId MakeNew(ActorOrigin origin)
     {
-        if (origin.Kind != OriginKind.Made) throw new ArgumentException("Someone seeded or named isn't made: they belong somewhere.", nameof(origin));
+        if (origin.Kind != OriginKind.Made) throw new ArgumentException("Only someone made on the spot is made: anyone else belongs somewhere.", nameof(origin));
         ActorId id = new(++made);
         lines.Add(id, NewLine(id, origin));
         return id;
     }
 
-    internal void Forget(ActorId who) => lines.Remove(who);
+    /// <summary>The one place where what became of someone is written, and so where a herd counts who it has lost.</summary>
+    internal void Become(Line line, Fate fate, double now)
+    {
+        line.Become(fate, now);
+        if (fate is Fate.Dead or Fate.Removed && line.Origin.Kind == OriginKind.Born) HerdOf(line.Origin.Name).Lose(line.Origin.Seed, now);
+        Roster?.Became(line);
+    }
 
+    /// <summary>Forgets one of many who is gone, and what anyone held toward them or was to do with them.</summary>
+    internal void Forget(ActorId who, Spot? last)
+    {
+        lines.Remove(who);
+        foreach (Line line in lines.Values)
+        {
+            line.Grudges.RemoveAll(grudge => grudge.Toward == who);
+            if (line.Where?.With == who) line.Where = last is Spot spot ? Whereabouts.At(spot) : null;
+        }
+    }
+
+    private Herd HerdOf(string key) => herds.TryGetValue(key, out Herd? herd) ? herd : throw new KeyNotFoundException($"The ledger has no herd '{key}'. Give it the herd first.");
+
+    private protected IReadOnlyList<HerdEntry> Herds => [.. herds.Values.Where(herd => herd.Touched).OrderBy(herd => herd.Key, StringComparer.Ordinal).Select(herd => herd.Read())];
     private protected void Put(Line line) => lines.Add(line.Id, line);
-    private protected void Clear() => lines.Clear();
+    private protected void Put(HerdEntry herd) => herds.Add(herd.Key, new Herd(herd));
+    private protected void Clear()
+    {
+        lines.Clear();
+        herds.Clear();
+    }
+
     private protected abstract Line NewLine(ActorId id, ActorOrigin origin);
 
     internal abstract void Make(Line line, Actor actor);
@@ -154,16 +216,21 @@ public sealed class Ledger<TKept, TNotes>(IActorMaker<TKept, TNotes> maker) : Le
     public LedgerState<TKept, TNotes> Read()
     {
         Roster?.KeepEveryone();
-        return new(made, [.. Lines.Where(line => line.Changed).OrderBy(line => line.Id).Select(line => new LedgerEntry<TKept, TNotes>(line.Id, line.Origin)
+        // Whoever keeps company with someone is only somewhere if that one is known.
+        HashSet<ActorId> leaders = [.. Lines.Where(line => line.Changed && line.Where?.With is not null).Select(line => line.Where!.With!.Value)];
+        return new(made, [.. Lines.Where(line => line.Changed || leaders.Contains(line.Id)).OrderBy(line => line.Id).Select(line => new LedgerEntry<TKept, TNotes>(line.Id, line.Origin)
         {
             Fate = line.Fate,
             FateSince = line.FateSince,
+            Protected = line.Protected,
             Where = line.Where,
-            WorkedOut = line.WorkedOut,
+            WorkedOut = line.Changed ? line.WorkedOut : null,
+            HereUntil = line.Changed ? line.HereUntil : null,
             Grudges = [.. line.Grudges],
             Kept = ((Line<TKept, TNotes>)line).Kept,
             Notes = ((Line<TKept, TNotes>)line).Notes,
-        })]);
+        })])
+        { Herds = Herds };
     }
 
     /// <summary>Takes up a saved ledger in place of this one. Nobody may be here.</summary>
@@ -173,9 +240,13 @@ public sealed class Ledger<TKept, TNotes>(IActorMaker<TKept, TNotes> maker) : Le
         if (Roster is { Empty: false }) throw new InvalidOperationException("Everyone has to leave before another ledger is taken up.");
         Clear();
         made = state.Made;
+        foreach (HerdEntry herd in state.Herds) Put(herd);
         foreach (LedgerEntry<TKept, TNotes> entry in state.Entries)
         {
-            Line<TKept, TNotes> line = new(entry.Id, entry.Origin) { Came = true, Where = entry.Where, WorkedOut = entry.WorkedOut, Kept = entry.Kept, Notes = entry.Notes };
+            Line<TKept, TNotes> line = new(entry.Id, entry.Origin) 
+            {
+                Came = true, Protected = entry.Protected, Where = entry.Where, WorkedOut = entry.WorkedOut, HereUntil = entry.HereUntil, Kept = entry.Kept, Notes = entry.Notes,
+            };
             line.Become(entry.Fate, entry.FateSince);
             line.Grudges.AddRange(entry.Grudges);
             Put(line);
@@ -200,6 +271,8 @@ internal abstract class Line(ActorId id, ActorOrigin origin)
     internal double FateSince { get; private set; }
     internal Whereabouts? Where { get; set; }
     internal double? WorkedOut { get; set; }
+    internal double? HereUntil { get; set; }
+    internal bool? Protected { get; set; }
     internal List<Grudge> Grudges { get; } = [];
 
     /// <summary>The place they belong to, once the game has said that they do. It isn't saved, because the game says it again.</summary>
@@ -208,12 +281,20 @@ internal abstract class Line(ActorId id, ActorOrigin origin)
     /// <summary>Whether they have ever been here, or are in a save, so that they are someone and not only asked for.</summary>
     internal bool Came { get; set; }
 
+    /// <summary>Whether they were removed, or their body cleared: nothing about them is read out any more.</summary>
+    internal bool Over { get; set; }
+
     /// <summary>Whether anything but where they stand is worth keeping.</summary>
-    internal bool Marked => Origin.Kind == OriginKind.Made || Fate != Fate.Alive || Grudges.Count > 0 || HasOwn;
-    internal bool Changed => Marked || Where is not null;
+    internal bool Marked => Origin.Kind == OriginKind.Made || Fate != Fate.Alive || Protected is not null || Grudges.Count > 0 || HasOwn;
+
+    /// <summary>
+    /// Whether they are worth an entry. One of many who is gone isn't, nor is someone about whom nothing else is left but that
+    /// they are in the place they belong to.
+    /// </summary>
+    internal bool Changed => !(Over && Origin.OneOfMany) && (Marked || Where is not null && !(Where is { Kind: WhereKind.At, Spot: Spot spot } && spot.Place == Home));
     private protected abstract bool HasOwn { get; }
 
-    /// <summary>Only <see cref="Harm"/>, a removal for good and a restored save change what became of someone.</summary>
+    /// <summary>For the ledger alone (<see cref="Ledger.Become"/>), and for a restored save.</summary>
     internal void Become(Fate fate, double now) => (Fate, FateSince) = (fate, now);
 }
 

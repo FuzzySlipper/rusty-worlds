@@ -22,6 +22,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal static readonly TrackId Life = TrackId.Parse("life");
     internal static readonly StatId MostLife = StatId.Parse("most-life");
     internal static readonly BodySize Person = new(.3f, 1.8f);
+    internal static readonly Spot Post = new(Gate, new Vector3(2, 0, 3));
 
     internal Hamlet(LedgerState<Kept, string>? saved = null, double now = 0)
     {
@@ -46,6 +47,13 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal Vector3 Offset { get; set; }
     internal HashSet<string> Protected { get; } = [];
     internal Func<ActorId, bool> Safe { get; set; } = _ => false;
+    internal Func<Spot, bool> HasRoom { get; set; } = _ => true;
+    internal Action<ActorId>? OnHurt { get; set; }
+    internal Action<ActorId>? OnDeath { get; set; }
+    internal Action<ActorId, Lapse>? OnCatchUp { get; set; }
+
+    /// <summary>A place that no other lies in one scene with.</summary>
+    internal string? Alone { get; set; }
     internal Dictionary<ActorId, Wish> Wishes { get; } = [];
 
     /// <summary>What there is to be: how much life, and what body.</summary>
@@ -53,6 +61,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     {
         ["guard"] = (10, new Body(Person)),
         ["captain"] = (20, new Body(Person)),
+        ["child"] = (5, new Body(new BodySize(.2f, 1.1f))),
     };
 
     internal Func<string, IMind?> MindOf { get; set; } = _ => null;
@@ -61,6 +70,15 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     {
         using Visit visit = Roster.Visit(who);
         return visit.Actor.Get<StatsComponent>().GetTrack(Life).Current;
+    }
+
+    /// <summary>A guard of the gate, standing at it.</summary>
+    internal ActorId PutGuard()
+    {
+        ActorOrigin guard = ActorOrigin.Seeded(Gate, "guard");
+        Roster.Belong(Gate, [new(guard, Post)]);
+        Roster.Step(Roster.Now);
+        return Ledger.Know(guard);
     }
 
     /// <summary>Someone's numbers when nothing has happened to them.</summary>
@@ -93,22 +111,30 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
 
     public Ground GroundAt(in Spot spot) => Near(spot) ? Grounds.GetValueOrDefault(spot.Place, Ground.Ready) : Ground.Elsewhere;
     public Vector3 SceneOffset(string place) => Offset;
-    public Spot? Room(ActorId who, in Spot near, BodySize body) => near;
+    public bool Together(string place, string other) => place == other || Alone != place && Alone != other;
+    public Spot? Room(ActorId who, in Spot near, BodySize body) => HasRoom(near) ? near : null;
 
-    public void CatchUp(ActorId who, Actor actor, double elapsed, double now)
+    public void CatchUp(ActorId who, Actor actor, in Lapse lapse)
     {
-        Told.Add($"{who} caught up {elapsed}");
-        Harm.Heal(who, elapsed / 60, "rest");
+        Told.Add($"{who} caught up {lapse.Elapsed} {(lapse.Here ? "here" : "away")}");
+        if (OnCatchUp is not null) OnCatchUp(who, lapse);
+        else Harm.Heal(who, lapse.Elapsed / 60, "rest");
     }
 
     public void Came(ActorId who, Actor actor) => Told.Add($"{who} came");
     public void NoRoom(ActorId who) => Told.Add($"{who} had no room");
+    public void Removed(ActorId who, string reason) => Told.Add($"{who} removed: {reason}");
     public void Going(ActorId who, Actor actor, Parting parting) => Told.Add($"{who} going: {parting}, life {actor.Get<StatsComponent>().GetTrack(Life).Current}");
 
     public TrackId Health => Life;
     public bool Protects(ActorId who, ActorOrigin origin) => origin.Place is string place && Protected.Contains(place) || Safe(who);
     public Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => Fate.Dead;
-    public void FateChanged(in FateChange change, Actor actor) => Told.Add($"{change.Who} {change.Is} by {change.By?.ToString() ?? "nobody"}: {change.Cause}");
+    public void Hurt(ActorId who, Actor actor, in Blow blow, double lost) => OnHurt?.Invoke(who);
+    public void FateChanged(in FateChange change, Actor actor)
+    {
+        Told.Add($"{change.Who} {change.Is} by {change.By?.ToString() ?? "nobody"}: {change.Cause}");
+        if (change.Is == Fate.Dead) OnDeath?.Invoke(change.Who);
+    }
 
     public void Sense(ActorId who, Actor actor, List<Seen> others) { }
     public void Carry(ActorId who, Actor actor, in Wish wish, float seconds) => Wishes[who] = wish;

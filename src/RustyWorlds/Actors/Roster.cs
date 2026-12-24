@@ -20,8 +20,11 @@ public sealed class Roster
     private readonly Dictionary<ActorId, Stay> here = [], visited = [];
     private readonly Dictionary<ActorId, Coming> asked = [];
     private readonly List<Coming> comings = [];
-    private readonly Queue<Going> goings = [];
     private readonly List<ActorId> awake = [];
+    private readonly Squares squares = new();
+
+    // Those here of whom something was asked since the last step, and those the step is now seeing to.
+    private List<Stay> due = [], seenTo = [];
 
     /// <param name="store">The game's store, with the Engine's transform registered in it.</param>
     /// <param name="ledger">Who everyone is. One roster uses it.</param>
@@ -35,6 +38,9 @@ public sealed class Roster
     }
 
     public double Now { get; private set; }
+
+    /// <summary>What is bound to whom.</summary>
+    public Ties Ties { get; } = new();
 
     /// <summary>Everyone who takes part in this step, in the order they came. It holds until the next <see cref="Step"/>.</summary>
     public ReadOnlySpan<ActorId> Awake => CollectionsMarshal.AsSpan(awake);
@@ -54,30 +60,46 @@ public sealed class Roster
     }
 
     /// <summary>
-    /// Where someone is. The first of these that applies: whoever they keep company with, whatever directs them, their own
-    /// body, the ledger. Null when they are at home and not here, which the game works out, or nowhere at all.
+    /// Where someone is. For someone here that is where their body is. Otherwise it is wherever the one they keep company
+    /// with is, where whatever directs them has them, or what the ledger has. Null when they are at home and not here, which
+    /// the game works out, or nowhere at all.
     /// </summary>
     public Spot? Where(ActorId who)
     {
+        if (here.TryGetValue(who, out Stay? stay)) return SpotOf(stay);
         Whereabouts? written = ledger.Line(who).Where;
-        Spot? body = here.TryGetValue(who, out Stay? stay) ? SpotOf(stay) : null;
-        switch (written?.Kind)
+        return written?.Kind switch
         {
-            case WhereKind.Company:
-                Spot? leader = Where(written.With!.Value);
-                return leader is null || body?.Place == leader.Value.Place ? body ?? leader : leader;
-            case WhereKind.Directed: return rules.Directed(who, written.Why!);
-            case WhereKind.Nowhere: return null;
-            default: return body ?? written?.Spot;
-        }
+            WhereKind.Company => Where(written.With!.Value),
+            WhereKind.Directed => rules.Directed(who, written.Why!),
+            WhereKind.At => written.Spot,
+            _ => null,
+        };
     }
 
     /// <summary>Someone here as walking knows them, in the scene's coordinates.</summary>
-    public Walker WalkerOf(ActorId who)
+    public Walker WalkerOf(ActorId who) => StandingOf(here[who]).Walker;
+
+    /// <summary>
+    /// Finds everyone here whose body is within reach of a point in the scene, but for those out of sight, from the place it
+    /// is asked in and any that lies in one scene with it. They stand where they stood at the last <see cref="Step"/>, or when
+    /// their mind was last carried out, or when <see cref="Moved"/> was last said of them.
+    /// </summary>
+    public void Near(string place, Vector3 at, float reach, Nearby into) => squares.Near(place, at, reach, rules, into.Found);
+
+    /// <summary>Say so when someone here was moved in the middle of a step by anything but their mind, and it matters at once.</summary>
+    public void Moved(ActorId who)
     {
-        Stay stay = here[who];
-        Spot spot = SpotOf(stay);
-        return new Walker(who.Value, spot.Feet + rules.SceneOffset(spot.Place), spot.Yaw, SizeOf(stay), stay.Line.Fate != Fate.Alive);
+        if (here.TryGetValue(who, out Stay? stay)) Mark(stay);
+    }
+
+    /// <summary>
+    /// Say so when the scene's origin has moved: after the Engine has moved every transform, and
+    /// <see cref="IRosterRules.SceneOffset"/> answers for the new one. Nobody has gone anywhere.
+    /// </summary>
+    public void OriginMoved()
+    {
+        foreach (Stay stay in here.Values) Mark(stay);
     }
 
     /// <summary>
@@ -93,6 +115,7 @@ public sealed class Roster
             Line line = ledger.Line(ledger.Know(placing.Who));
             line.Home = placing.At.Place;
             if (here.ContainsKey(line.Id)) continue;
+            Tidy(line);
             bool later = line.WorkedOut < Now;
             // Someone left lying may have got up since, wherever that was.
             if (later && line.Fate == Fate.Down) Visit(line.Id).Dispose();
@@ -118,53 +141,95 @@ public sealed class Roster
         return id;
     }
 
-    public void Leave(ActorId who) => Go(who, GoingKind.Leave);
+    public void Leave(ActorId who)
+    {
+        Cancel(who);
+        if (!here.TryGetValue(who, out Stay? stay)) return;
+        stay.Leaves = true;
+        See(stay);
+    }
 
-    /// <summary>Everyone in a place leaves it. Those who keep company with someone come again wherever that one is.</summary>
+    /// <summary>
+    /// The ground of a place is going, so everyone still there at the next step leaves. That isn't so for anyone who was sent
+    /// out of it, before or after this, or who keeps company with one who was. Those who keep company with someone come again
+    /// wherever that one is.
+    /// </summary>
     public void LeaveAll(string place)
     {
         foreach (Coming coming in comings)
             if (coming.At.Place == place) Cancel(coming.Line.Id);
-        foreach ((ActorId who, Stay stay) in here)
-            if (stay.Place == place) Leave(who);
+        foreach (Stay stay in here.Values)
+            if (stay.Place == place)
+            {
+                stay.Emptied = place;
+                See(stay);
+            }
     }
 
-    public void Sleep(ActorId who) => Go(who, GoingKind.Sleep);
+    public void Sleep(ActorId who) => Rest(who, true);
 
     /// <summary>Has someone here take part again, once the ground beneath them is ready.</summary>
-    public void Wake(ActorId who) => Go(who, GoingKind.Wake);
+    public void Wake(ActorId who) => Rest(who, false);
 
     /// <summary>
     /// Says where someone is from now on: at a spot anywhere, in someone's company, directed by something, out of the story,
-    /// or at home again (null). Someone who joins company here stays where they stand.
+    /// or at home again (null). It is so in the ledger at once, and their body follows at the next step.
+    /// <para>Someone here who is sent to a spot whose ground is ready goes there whole, with everything they were doing, and so
+    /// do all who keep them company. While that ground loads they wait where they stand, asleep. Someone who joins company
+    /// here stays where they stand, unless that one is in another place.</para>
     /// </summary>
     public void Send(ActorId who, Whereabouts? to)
     {
         Line line = ledger.Line(who);
+        if (line.Over) throw new InvalidOperationException($"{who} is gone for good.");
+        for (ActorId? leader = to?.With; leader is ActorId next; leader = ledger.Line(next).Where?.With)
+            if (next == who) throw new ArgumentException($"{who} can't keep company with someone who keeps company with them.", nameof(to));
         Cancel(who);
-        if (here.ContainsKey(who) && to?.Kind != WhereKind.Company)
-        {
-            goings.Enqueue(new Going(who, GoingKind.Send, to));
-            return;
-        }
         line.Where = to;
-        if (to?.Spot is Spot spot) Ask(line, spot);
+        if (here.TryGetValue(who, out Stay? stay))
+        {
+            stay.Said = to?.Kind != WhereKind.Company;
+            stay.Leaves = to?.Kind is not (WhereKind.At or WhereKind.Company);
+            See(stay);
+        }
+        else if (to?.Spot is Spot spot) Ask(line, spot);
     }
 
     /// <summary>
-    /// Clears a dead body away. Someone made on the spot is forgotten with it, and someone in particular stays dead.
+    /// Clears a dead body away. One of many is forgotten with it, and someone in particular stays dead.
     /// </summary>
     public void ClearBody(ActorId who)
     {
-        if (ledger.FateOf(who) != Fate.Dead) throw new InvalidOperationException($"{who} isn't dead.");
-        End(who, GoingKind.Clear);
+        Line line = ledger.Line(who);
+        if (line.Fate != Fate.Dead) throw new InvalidOperationException($"{who} isn't dead.");
+        if (!line.Over) Finish(line, Parting.Cleared);
     }
 
-    /// <summary>Takes someone out of the world for good. It is no death, and nothing that follows a death follows it.</summary>
-    public void Remove(ActorId who)
+    /// <summary>Clears the oldest bodies lying in a place, until no more than this many are left.</summary>
+    public void ClearOldest(string place, int keep)
     {
-        ledger.Line(who);
-        End(who, GoingKind.Remove);
+        ArgumentOutOfRangeException.ThrowIfNegative(keep);
+        Line[] bodies = [.. ledger.Lines.Where(line => line is { Fate: Fate.Dead, Over: false } && Where(line.Id)?.Place == place).OrderBy(line => line.FateSince).ThenBy(line => line.Id)];
+        for (int i = 0; i < bodies.Length - keep; i++) Finish(bodies[i], Parting.Cleared);
+    }
+
+    /// <summary>
+    /// Takes someone out of the world for good, protected or not, and says why. It is no death, and nothing that follows a
+    /// death follows it. Someone dead already stays dead, and their body is cleared.
+    /// </summary>
+    public void Remove(ActorId who, string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        Line line = ledger.Line(who);
+        if (line.Over) return;
+        if (line.Fate == Fate.Dead)
+        {
+            Finish(line, Parting.Cleared);
+            return;
+        }
+        ledger.Become(line, Fate.Removed, Now);
+        Finish(line, Parting.Removed);
+        rules.Removed(who, reason);
     }
 
     /// <summary>Gives someone here another body, with their feet where they were.</summary>
@@ -172,9 +237,23 @@ public sealed class Roster
     {
         Stay stay = here[who];
         Spot spot = SpotOf(stay);
-        if (stay.Actor.Has<Body>()) stay.Actor.Replace(body);
-        else stay.Actor.Add(body);
+        Give(stay.Actor, body);
         Stand(stay, spot);
+    }
+
+    /// <summary>Puts someone here out of sight, such as indoors: nobody sees them, strikes them or walks into them.</summary>
+    public void Hide(ActorId who, string why)
+    {
+        Stay stay = here[who];
+        Give(stay.Actor, new OutOfSight(why));
+        Mark(stay);
+    }
+
+    public void Show(ActorId who)
+    {
+        Stay stay = here[who];
+        if (stay.Actor.Has<OutOfSight>()) stay.Actor.Remove<OutOfSight>();
+        Mark(stay);
     }
 
     /// <summary>
@@ -184,10 +263,22 @@ public sealed class Roster
     public void Step(double now)
     {
         Pass(now);
-        for (int waiting = goings.Count; waiting > 0; waiting--) Carry(goings.Dequeue());
+        (due, seenTo) = (seenTo, due);
+        foreach (Stay stay in seenTo) stay.Due = false;
+        foreach (Stay stay in seenTo)
+            if (stay is { Gone: false, Line.Over: true }) Depart(stay, stay.Line.Fate == Fate.Removed ? Parting.Removed : Parting.Cleared);
+        // Moves come before leavings, so that a place can be left by those who go on and emptied of the rest in one step.
+        foreach (Stay stay in seenTo)
+            if (stay is { Gone: false, Leaves: false }) Go(stay);
+        foreach (Stay stay in seenTo)
+            if (!stay.Gone && (stay.Leaves || stay.Emptied == stay.Place && !stay.Crossing)) Depart(stay, Parting.Left);
+        foreach (Stay stay in seenTo)
+            if (!stay.Gone) Settle(stay);
+        seenTo.Clear();
         for (int i = 0, count = comings.Count; i < count; i++)
             if (!comings[i].Over && Come(comings[i])) Cancel(comings[i].Line.Id);
         comings.RemoveAll(static coming => coming.Over);
+        foreach (ActorId who in awake) Mark(here[who]);
     }
 
     /// <summary>
@@ -215,15 +306,33 @@ public sealed class Roster
 
     internal void End(Stay stay)
     {
-        if (--stay.Visits > 0 || !visited.Remove(stay.Line.Id)) return;
+        Line line = stay.Line;
+        if (--stay.Visits > 0 || !visited.Remove(line.Id)) return;
         Keep(stay);
         Unmake(stay);
+        // One of many who died where nobody knows, and whom the game didn't lay down anywhere, leaves no body to find.
+        if (line is { Fate: Fate.Dead, Where: null, Over: false, Origin.OneOfMany: true }) Finish(line, Parting.Cleared);
     }
 
-    /// <summary>Someone here has died: they lie where they are, and take no more part.</summary>
-    internal void Lie(ActorId who)
+    /// <summary>
+    /// What became of someone has changed. The dead lie where they are and take no more part, whomever they went with and
+    /// wherever they were being sent.
+    /// </summary>
+    internal void Became(Line line)
     {
-        if (here.ContainsKey(who)) goings.Enqueue(new Going(who, GoingKind.Lie));
+        Stay? stay = here.GetValueOrDefault(line.Id);
+        if (line.Fate == Fate.Dead)
+        {
+            if (stay is not null)
+            {
+                (stay.Said, stay.Leaves) = (false, false);
+                line.Where = Whereabouts.At(SpotOf(stay));
+                Uncross(stay);
+                See(stay);
+            }
+            else if (line.Where is { Kind: WhereKind.Company or WhereKind.Directed } && Where(line.Id) is Spot spot) line.Where = Whereabouts.At(spot);
+        }
+        if (stay is not null) Mark(stay);
     }
 
     internal void KeepEveryone()
@@ -239,7 +348,7 @@ public sealed class Roster
 
     private void Ask(Line line, Spot at, bool usual = false)
     {
-        if (line.Fate == Fate.Removed || here.ContainsKey(line.Id) || asked.ContainsKey(line.Id)) return;
+        if (line.Over || here.ContainsKey(line.Id) || asked.ContainsKey(line.Id)) return;
         Coming coming = new(line, at, usual);
         asked.Add(line.Id, coming);
         comings.Add(coming);
@@ -250,71 +359,145 @@ public sealed class Roster
         if (asked.Remove(who, out Coming? coming)) coming.Over = true;
     }
 
-    private void Go(ActorId who, GoingKind kind)
+    /// <summary>Has the next step look at someone here.</summary>
+    private void See(Stay stay)
     {
-        Cancel(who);
-        if (here.ContainsKey(who)) goings.Enqueue(new Going(who, kind));
+        if (stay.Due) return;
+        stay.Due = true;
+        due.Add(stay);
     }
 
-    private void End(ActorId who, GoingKind kind)
+    private void Rest(ActorId who, bool rests)
     {
-        Cancel(who);
-        if (here.ContainsKey(who)) goings.Enqueue(new Going(who, kind));
-        else Finish(ledger.Line(who), kind);
+        if (!here.TryGetValue(who, out Stay? stay)) return;
+        stay.Rests = rests;
+        See(stay);
     }
 
-    private void Finish(Line line, GoingKind kind)
+    /// <summary>Writes that someone is gone for good. Their body, if they are here, goes at the next step.</summary>
+    private void Finish(Line line, Parting parting)
     {
-        if (line.Origin.Kind == OriginKind.Made)
+        Spot? last = Where(line.Id);
+        Cancel(line.Id);
+        line.Over = true;
+        ledger.DropKept(line);
+        line.Where = parting == Parting.Cleared ? Whereabouts.Nowhere("cleared") : null;
+        (line.WorkedOut, line.HereUntil) = (null, null);
+        if (here.TryGetValue(line.Id, out Stay? stay)) See(stay);
+        else if (line.Origin.OneOfMany) ledger.Forget(line.Id, last);
+    }
+
+    /// <summary>Takes someone here to where they were sent, whole, or to whomever they keep company with.</summary>
+    private void Go(Stay stay)
+    {
+        if (stay.Line.Where is { Kind: WhereKind.Company, With: ActorId leader })
         {
-            ledger.Forget(line.Id);
+            if (!here.TryGetValue(leader, out Stay? led)) Crossed(stay);
+            else if (led.Crossing) Cross(stay);
+            else Follow(stay, SpotOf(led));
             return;
         }
-        ledger.DropKept(line);
-        if (kind == GoingKind.Remove) line.Become(Fate.Removed, Now);
-        line.Where = kind == GoingKind.Clear ? Whereabouts.Nowhere("cleared") : null;
-        line.WorkedOut = null;
-    }
-
-    private void Carry(in Going going)
-    {
-        if (!here.TryGetValue(going.Who, out Stay? stay)) return;
-        switch (going.Kind)
+        if (!stay.Said || stay.Line.Where?.Spot is not Spot spot) return;
+        switch (rules.GroundAt(spot))
         {
-            case GoingKind.Sleep when stay.Presence == Presence.Awake:
-                rules.Going(going.Who, stay.Actor, Parting.Asleep);
-                Rest(stay);
+            case Ground.Loading:
+                Cross(stay);
+                See(stay);
                 break;
-            case GoingKind.Lie when stay.Presence == Presence.Awake:
-                Rest(stay);
+            case Ground.Elsewhere:
+                stay.Leaves = true;
                 break;
-            case GoingKind.Wake when stay.Presence == Presence.Asleep && stay.Line.Fate != Fate.Dead:
-                if (rules.GroundAt(SpotOf(stay)) != Ground.Ready)
-                {
-                    goings.Enqueue(going);
-                    break;
-                }
-                CatchUp(stay);
-                stay.Presence = Presence.Awake;
-                awake.Add(going.Who);
-                break;
-            case GoingKind.Leave:
-                Depart(stay, Parting.Left);
-                break;
-            case GoingKind.Send when going.To is { Spot: Spot spot } && spot.Place == stay.Place:
-                stay.Line.Where = going.To;
-                if (rules.Room(going.Who, spot, SizeOf(stay)) is Spot stand) Stand(stay, stand);
-                break;
-            case GoingKind.Send:
-                Depart(stay, Parting.Left);
-                stay.Line.Where = going.To;
-                if (going.To?.Spot is Spot elsewhere) Ask(stay.Line, elsewhere);
-                break;
-            case GoingKind.Clear or GoingKind.Remove:
-                Depart(stay, going.Kind == GoingKind.Clear ? Parting.Cleared : Parting.Removed);
-                Finish(stay.Line, going.Kind);
+            default:
+                Arrive(stay, spot);
                 break;
         }
+    }
+
+    /// <summary>Has someone and their company wait where they stand, with all their parts, for the ground they were sent to.</summary>
+    private void Cross(Stay stay)
+    {
+        if (stay.Crossing) return;
+        stay.Crossing = true;
+        if (stay.Presence == Presence.Awake) PutToRest(stay);
+        else stay.Rests ??= true;
+        foreach (Stay other in here.Values)
+            if (other.Line.Where?.With == stay.Line.Id) Cross(other);
+    }
+
+    private void Follow(Stay stay, in Spot leader)
+    {
+        if (stay.Place != leader.Place) Arrive(stay, leader);
+        else if (stay.Crossing) Crossed(stay);
+    }
+
+    private void Arrive(Stay stay, in Spot near)
+    {
+        ActorId who = stay.Line.Id;
+        Spot? stand = stay.Line.Fate == Fate.Dead ? near : rules.Room(who, near, SizeOf(stay));
+        if (stand is Spot spot)
+        {
+            stay.Said = false;
+            if (spot.Place != stay.Place) Ties.Tell(who, stay.Actor, Loosening.Moved);
+            Stand(stay, spot);
+        }
+        else
+        {
+            // They stand where they stood, and the ledger says so, unless that ground is going: then they are on their way.
+            if (stay.Said && stay.Emptied != stay.Place) (stay.Said, stay.Line.Where) = (false, Whereabouts.At(SpotOf(stay)));
+            rules.NoRoom(who);
+        }
+        Crossed(stay);
+        foreach (Stay other in here.Values)
+            if (other.Line.Where?.With == who) Follow(other, SpotOf(stay));
+    }
+
+    /// <summary>Whoever waited for ground waits no longer, and takes part again unless they were asleep before.</summary>
+    private void Crossed(Stay stay)
+    {
+        if (!stay.Crossing) return;
+        stay.Crossing = false;
+        stay.Rests ??= false;
+        See(stay);
+    }
+
+    /// <summary>Someone isn't going on after all, so neither are those who waited to go with them.</summary>
+    private void Uncross(Stay stay)
+    {
+        Crossed(stay);
+        foreach (Stay other in here.Values)
+            if (other.Crossing && other.Line.Where?.With == stay.Line.Id) Uncross(other);
+    }
+
+    /// <summary>Has someone here fall asleep, wake or lie still.</summary>
+    private void Settle(Stay stay)
+    {
+        if (stay.Crossing) return;
+        stay.Emptied = null;
+        if (stay.Line.Fate == Fate.Dead)
+        {
+            stay.Rests = null;
+            if (stay.Presence == Presence.Awake) PutToRest(stay);
+            return;
+        }
+        if (stay.Rests == false && stay.Presence == Presence.Asleep)
+        {
+            if (rules.GroundAt(SpotOf(stay)) != Ground.Ready)
+            {
+                See(stay);
+                return;
+            }
+            CatchUp(stay);
+            if (stay.Line.Fate is Fate.Dead or Fate.Removed) return;
+            stay.Presence = Presence.Awake;
+            awake.Add(stay.Line.Id);
+        }
+        else if (stay.Rests == true && stay.Presence == Presence.Awake)
+        {
+            Ties.Tell(stay.Line.Id, stay.Actor, Loosening.Asleep);
+            rules.Going(stay.Line.Id, stay.Actor, Parting.Asleep);
+            PutToRest(stay);
+        }
+        stay.Rests = null;
     }
 
     /// <summary>Has someone come, or finds that they can't. False while they wait for the ground.</summary>
@@ -329,12 +512,17 @@ public sealed class Roster
         Stay stay = Open(line);
         stay.Visits++;
         double elapsed = WorkOut(stay);
+        if (line.Over)
+        {
+            End(stay);
+            return true;
+        }
         Spot at = !coming.Usual && WhereBy(stay, coming.At, elapsed) is Spot by && rules.GroundAt(by) == Ground.Ready ? by : coming.At;
         Spot? stand = line.Fate == Fate.Dead ? at : rules.Room(line.Id, at, SizeOf(stay));
         if (stand is null)
         {
             End(stay);
-            if (line.Origin.Kind == OriginKind.Made && !line.Came) ledger.Forget(line.Id);
+            if (line.Origin.Kind == OriginKind.Made && !line.Came) ledger.Forget(line.Id, null);
             rules.NoRoom(line.Id);
             return true;
         }
@@ -342,8 +530,8 @@ public sealed class Roster
         visited.Remove(line.Id);
         here.Add(line.Id, stay);
         line.Came = true;
-        Stand(stay, stand.Value);
         stay.Presence = line.Fate == Fate.Dead ? Presence.Asleep : Presence.Awake;
+        Stand(stay, stand.Value);
         if (stay.Presence == Presence.Awake) awake.Add(line.Id);
         rules.Came(line.Id, stay.Actor);
         return true;
@@ -353,18 +541,27 @@ public sealed class Roster
     {
         Spot spot = SpotOf(stay);
         if (WhereBy(stay, spot, WorkOut(stay)) is not Spot by) return;
-        if (rules.GroundAt(by) == Ground.Elsewhere) Send(stay.Line.Id, Whereabouts.At(by));
-        else if (by.Place == stay.Place && rules.Room(stay.Line.Id, by, SizeOf(stay)) is Spot stand) Stand(stay, stand);
+        if (by.Place != stay.Place || rules.GroundAt(by) == Ground.Elsewhere) Send(stay.Line.Id, Whereabouts.At(by));
+        else if (rules.Room(stay.Line.Id, by, SizeOf(stay)) is Spot stand) Stand(stay, stand);
+        else rules.NoRoom(stay.Line.Id);
     }
 
     /// <summary>Works someone out to now, and answers how long that was.</summary>
     private double WorkOut(Stay stay)
     {
         Line line = stay.Line;
-        if (line.WorkedOut is not double since || since >= Now || line.Fate == Fate.Dead) return 0;
+        if (line.WorkedOut is not double since || since >= Now || line.Fate is Fate.Dead or Fate.Removed) return 0;
         // Written first, so that whatever catching up does to them doesn't catch them up again.
-        line.WorkedOut = Now;
-        rules.CatchUp(line.Id, stay.Actor, Now - since, Now);
+        double from = since;
+        double? until = line.HereUntil;
+        (line.WorkedOut, line.HereUntil) = (Now, null);
+        if (stay.Presence != Presence.Away) until = Now;
+        if (until > from)
+        {
+            rules.CatchUp(line.Id, stay.Actor, new Lapse(until.Value - from, until.Value, Here: true));
+            from = until.Value;
+        }
+        if (Now > from && line.Fate is not (Fate.Dead or Fate.Removed)) rules.CatchUp(line.Id, stay.Actor, new Lapse(Now - from, Now, Here: false));
         return Now - since;
     }
 
@@ -390,14 +587,21 @@ public sealed class Roster
 
     private void Depart(Stay stay, Parting parting)
     {
-        rules.Going(stay.Line.Id, stay.Actor, parting);
+        Line line = stay.Line;
+        Ties.Tell(line.Id, stay.Actor, parting switch { Parting.Cleared => Loosening.Cleared, Parting.Removed => Loosening.Removed, _ => Loosening.Left });
+        rules.Going(line.Id, stay.Actor, parting);
         Keep(stay);
-        here.Remove(stay.Line.Id);
-        awake.Remove(stay.Line.Id);
+        Spot last = SpotOf(stay);
+        stay.Gone = true;
+        here.Remove(line.Id);
+        awake.Remove(line.Id);
+        squares.Drop(stay.Mark);
+        Uncross(stay);
         Unmake(stay);
+        if (line is { Over: true, Origin.OneOfMany: true }) ledger.Forget(line.Id, last);
     }
 
-    private void Rest(Stay stay)
+    private void PutToRest(Stay stay)
     {
         stay.Line.WorkedOut = Now;
         stay.Presence = Presence.Asleep;
@@ -408,19 +612,27 @@ public sealed class Roster
     private void Keep(Stay stay)
     {
         Line line = stay.Line;
+        if (line.Over) return;
         ledger.Keep(line, stay.Actor);
         if (stay.Presence != Presence.Asleep) line.WorkedOut = Now;
-        if (stay.Presence == Presence.Away || line.Where is { Kind: not WhereKind.At }) return;
+        if (stay.Presence == Presence.Away) return;
+        line.HereUntil = line.WorkedOut < Now ? Now : null;
+        if (stay.Said || line.Where?.Kind == WhereKind.Company) return;
         Spot at = SpotOf(stay);
         line.Where = line.Marked || at.Place != line.Home ? Whereabouts.At(at) : null;
     }
 
     private void Unmake(Stay stay)
     {
-        // Someone unchanged is worked out afresh next time, in this game as after a save.
-        if (!stay.Line.Changed) stay.Line.WorkedOut = null;
+        Tidy(stay.Line);
         ledger.Unmake(stay.Line, stay.Actor);
         store.Destroy(stay.Actor.Entity);
+    }
+
+    /// <summary>Someone away about whom nothing is left is worked out afresh next time, in this game as after a save.</summary>
+    private static void Tidy(Line line)
+    {
+        if (!line.Changed && !line.Over) (line.Where, line.WorkedOut, line.HereUntil) = (null, null, null);
     }
 
     private Spot? Expected(ActorId who) => asked.TryGetValue(who, out Coming? coming) ? coming.At : here.TryGetValue(who, out Stay? stay) ? SpotOf(stay) : null;
@@ -430,13 +642,30 @@ public sealed class Roster
         stay.Place = spot.Place;
         Vector3 middle = Vector3.Transform(Vector3.UnitY * (BodyOf(stay.Actor)?.Middle ?? 0), spot.Turn);
         store.Set(stay.Actor.Entity, EngineComponentTypes.Transform, new Transform(spot.Feet + rules.SceneOffset(spot.Place) + middle, spot.Turn, Vector3.One));
-        rules.Placed(stay.Line.Id, stay.Actor);
+        Mark(stay);
+        rules.Placed(stay.Line.Id, stay.Actor, spot);
+    }
+
+    /// <summary>Writes where someone here stands for those who look about.</summary>
+    private void Mark(Stay stay) => stay.Mark = squares.Put(stay.Mark, StandingOf(stay), stay.Line.Fate == Fate.Removed || stay.Actor.Has<OutOfSight>());
+
+    private Standing StandingOf(Stay stay)
+    {
+        Transform transform = store.Get(stay.Actor.Entity, EngineComponentTypes.Transform);
+        Body? body = BodyOf(stay.Actor);
+        return new Standing(stay.Line.Id, Feet(transform, body), Facing.Yaw(Vector3.Transform(-Vector3.UnitZ, transform.Rotation)), body?.Size ?? default, stay.Line.Fate, stay.Place);
     }
 
     private Spot SpotOf(Stay stay)
     {
         Transform transform = store.Get(stay.Actor.Entity, EngineComponentTypes.Transform);
         return new Spot(stay.Place, Feet(transform, BodyOf(stay.Actor)) - rules.SceneOffset(stay.Place), transform.Rotation);
+    }
+
+    private static void Give<T>(Actor actor, T part) where T : class
+    {
+        if (actor.Has<T>()) actor.Replace(part);
+        else actor.Add(part);
     }
 
     private static Body? BodyOf(Actor actor) => actor.TryGet(out Body? body) ? body : null;
@@ -451,6 +680,26 @@ public sealed class Roster
         internal Presence Presence { get; set; }
         internal string Place { get; set; } = "";
         internal int Visits { get; set; }
+
+        /// <summary>Where they are written among those who stand about, once they are here.</summary>
+        internal int Mark { get; set; } = -1;
+
+        /// <summary>Whether the next step is to look at them, and whether they have left since they were asked for something.</summary>
+        internal bool Due { get; set; }
+        internal bool Gone { get; set; }
+
+        /// <summary>Whether the ledger already says where they are to be, and their body hasn't followed yet.</summary>
+        internal bool Said { get; set; }
+
+        /// <summary>Whether they themselves are to leave, and the place whose ground is going, if they stand in one.</summary>
+        internal bool Leaves { get; set; }
+        internal string? Emptied { get; set; }
+
+        /// <summary>Whether they are to fall asleep or to wake; null when neither was asked.</summary>
+        internal bool? Rests { get; set; }
+
+        /// <summary>Whether they wait, asleep and whole, for the ground they are going to.</summary>
+        internal bool Crossing { get; set; }
     }
 
     private sealed class Coming(Line line, Spot at, bool usual)
@@ -462,10 +711,6 @@ public sealed class Roster
         internal bool Usual { get; } = usual;
         internal bool Over { get; set; }
     }
-
-    private enum GoingKind { Sleep, Lie, Wake, Leave, Send, Clear, Remove }
-
-    private readonly record struct Going(ActorId Who, GoingKind Kind, Whereabouts? To = null);
 }
 
 /// <summary>Someone's parts for a moment. Dispose of it when done, so that what changed about someone away is kept.</summary>

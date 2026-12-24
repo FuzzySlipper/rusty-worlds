@@ -97,6 +97,8 @@ public sealed class Minds(Ledger ledger, Roster roster, IMindRules rules)
             knowing.Aware.Clear();
             rules.Sense(who, actor, knowing.Aware);
             rules.Carry(who, actor, mind.Choose(knowing), seconds);
+            // Those after them see where they are now.
+            roster.Moved(who);
         }
     }
 }

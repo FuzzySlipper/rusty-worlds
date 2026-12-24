@@ -21,3 +21,10 @@ public sealed record Body(BodySize Size, Moves Moves = Moves.Walks)
 
 /// <summary>The part that says whose side someone is on, by the game's name for it.</summary>
 public sealed record Side(string Name);
+
+/// <summary>
+/// The part of someone who is here but can't be seen, hit or walked into, such as indoors or under water. Give and take it
+/// with <see cref="Roster.Hide"/> and <see cref="Roster.Show"/>.
+/// </summary>
+/// <param name="Why">The game's word for where they are.</param>
+public sealed record OutOfSight(string Why);
