@@ -140,7 +140,7 @@ public abstract class Ledger
     public bool AtHome(ActorId who)
     {
         Line line = Line(who);
-        return line.Fate == Fate.Alive && (line.Where is null || line.Where is { Kind: WhereKind.At, Spot: Spot spot } && (line.Home is null || spot.Place == line.Home));
+        return line.Fate == Fate.Alive && (line.Where is null || line.Where is { Kind: WhereKind.At, Spot: Spot spot } && (line.Home is null || InHome(line, spot)));
     }
 
     /// <summary>When their fate last changed, by the game's clock.</summary>
@@ -167,6 +167,15 @@ public abstract class Ledger
     /// Whether someone is protected is asked of <see cref="Harm.Protects"/>.
     /// </summary>
     public void Protect(ActorId who, bool? protect) => Line(who).Protected = protect;
+
+    /// <summary>Whether a spot is in the place someone belongs to, or in any that lies in it.</summary>
+    internal bool InHome(Line line, in Spot spot) => line.Home is string home && (spot.Place == home || Roster?.Within(spot.Place, home) == true);
+
+    /// <summary>
+    /// Whether someone is worth an entry. One of many who is gone isn't, nor is someone about whom nothing else is left but that
+    /// they are in the place they belong to.
+    /// </summary>
+    internal bool Changed(Line line) => !(line.Over && line.Origin.OneOfMany) && (line.Marked || line.Where is not null && !(line.Where is { Kind: WhereKind.At, Spot: Spot spot } && InHome(line, spot)));
 
     internal Line Line(ActorId who) => lines.TryGetValue(who, out Line? line) ? line
         : throw new KeyNotFoundException($"The ledger has no {who}. Give it their origin first, or ask whether it knows them.");
@@ -230,16 +239,16 @@ public sealed class Ledger<TKept, TNotes>(IActorMaker<TKept, TNotes> maker) : Le
     {
         Roster?.KeepEveryone();
         // Whoever keeps company with someone is only somewhere if that one is known.
-        HashSet<ActorId> leaders = [.. Lines.Where(line => line.Changed && line.Where?.With is not null).Select(line => line.Where!.With!.Value)];
-        return new(made, [.. Lines.Where(line => line.Changed || leaders.Contains(line.Id)).OrderBy(line => line.Id).Select(line => new LedgerEntry<TKept, TNotes>(line.Id, line.Origin)
+        HashSet<ActorId> leaders = [.. Lines.Where(line => Changed(line) && line.Where?.With is not null).Select(line => line.Where!.With!.Value)];
+        return new(made, [.. Lines.Where(line => Changed(line) || leaders.Contains(line.Id)).OrderBy(line => line.Id).Select(line => new LedgerEntry<TKept, TNotes>(line.Id, line.Origin)
         {
             Fate = line.Fate,
             FateSince = line.FateSince,
             Protected = line.Protected,
             Where = line.Where,
-            WorkedOut = line.Changed ? line.WorkedOut : null,
-            HereUntil = line.Changed ? line.HereUntil : null,
-            StoodSince = line.Changed ? line.StoodSince : null,
+            WorkedOut = Changed(line) ? line.WorkedOut : null,
+            HereUntil = Changed(line) ? line.HereUntil : null,
+            StoodSince = Changed(line) ? line.StoodSince : null,
             Grudges = [.. line.Grudges],
             Kept = ((Line<TKept, TNotes>)line).Kept,
             Notes = ((Line<TKept, TNotes>)line).Notes,
@@ -307,11 +316,6 @@ internal abstract class Line(ActorId id, ActorOrigin origin)
     /// <summary>Whether anything but where they stand is worth keeping.</summary>
     internal bool Marked => Origin.Kind == OriginKind.Made || Fate != Fate.Alive || Protected is not null || Grudges.Count > 0 || HasOwn;
 
-    /// <summary>
-    /// Whether they are worth an entry. One of many who is gone isn't, nor is someone about whom nothing else is left but that
-    /// they are in the place they belong to.
-    /// </summary>
-    internal bool Changed => !(Over && Origin.OneOfMany) && (Marked || Where is not null && !(Where is { Kind: WhereKind.At, Spot: Spot spot } && spot.Place == Home));
     private protected abstract bool HasOwn { get; }
 
     /// <summary>For the ledger alone (<see cref="Ledger.Become"/>), and for a restored save.</summary>

@@ -1,0 +1,29 @@
+# Down into the cave and under the street, and up again into the cottage, with the dog at heel all the way.
+start parish
+expect place hamlet
+expect law the reeve
+expect camp false
+expect roof false
+go doorway
+expect place hamlet
+expect roof true
+go south 3
+expect told You come into the cottage
+expect place cottage
+expect dark 0.3
+go cave-mouth
+expect told You leave the hamlet
+expect place heath
+expect law the king
+expect camp true
+go east
+expect told You come into the cave
+expect place cave
+expect law none
+go stone
+expect dark 1
+expect dog
+go pump
+expect told You come into the hamlet
+expect place hamlet
+expect dog

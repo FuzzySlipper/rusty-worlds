@@ -64,6 +64,9 @@ internal sealed class BoxWorld : IDisposable
         {
             GridId = 1,
             CellSize = .25,
+            // Between two stairs a walker is up to a stair's height off either.
+            SnapAbove = standard.Surface.MaximumStepHeight,
+            SnapBelow = standard.Surface.MaximumStepHeight,
             Character = standard with { Shape = standard.Shape with { StandingHeight = body.Height, Radius = body.Radius } },
         });
         grid.Derive(min, max);

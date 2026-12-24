@@ -32,7 +32,13 @@ public enum Ground
 public enum Parting { Asleep, Left, Cleared, Removed }
 
 /// <summary>Someone who belongs in a place, and where they would be now, going about their usual day.</summary>
-public readonly record struct Placing(ActorOrigin Who, Spot At);
+/// <param name="Who">Who it is.</param>
+/// <param name="At">Where they would be now.</param>
+/// <param name="Home">
+/// The place they belong to, if it is a wider one than they would be in now: a deer belongs to the wilds, and not to the
+/// square of them it grazes in. Nobody anywhere in it is away from home.
+/// </param>
+public readonly record struct Placing(ActorOrigin Who, Spot At, string? Home = null);
 
 /// <summary>A stretch of time that someone took no part in.</summary>
 /// <param name="Elapsed">How long it was.</param>
@@ -58,10 +64,18 @@ public interface IRosterRules
     void CatchUp(ActorId who, Actor actor, in Lapse lapse);
 
     /// <summary>
-    /// Whether two places lie in one scene, so that someone in one can be seen, struck or walked into from the other, such
-    /// as a town and the road beside it. A cave beneath a field is not.
+    /// Whether two places are on the same ground, so that someone in one can be seen, struck or walked up to from the other,
+    /// such as a town and the road beside it, or a field and a cave you walk down into. What stands between them is asked
+    /// apart from this. A cellar with a space of its own behind a door is not.
+    /// <para>Crossing from one to the other on foot is no departure for anyone.</para>
     /// </summary>
     bool Together(string place, string other) => place == other;
+
+    /// <summary>
+    /// Whether a place is this one or lies somewhere in it, joined or apart, such as a house in a village. Someone in the house
+    /// is in the village too: they are at home there, and go when its ground goes if the two are <see cref="Together"/>.
+    /// </summary>
+    bool Within(string place, string around) => place == around;
 
     /// <summary>What to add to a place's own coordinates to get the scene's. It changes when the scene's origin moves.</summary>
     Vector3 SceneOffset(string place) => Vector3.Zero;

@@ -14,6 +14,9 @@ namespace RustyWorlds.Actors;
 /// </summary>
 public sealed class Roster
 {
+    /// <summary>How far making room may move someone, in metres, before they have been taken somewhere else.</summary>
+    private const float MakesRoom = 1;
+
     private readonly EntityStore store;
     private readonly Ledger ledger;
     private readonly IRosterRules rules;
@@ -139,7 +142,8 @@ public sealed class Roster
 
     /// <summary>
     /// These belong in this place, so each of them comes once, along with whoever moved there, was left there or keeps
-    /// company with someone there. Anyone the ledger has elsewhere stays there. Asking again does no harm.
+    /// company with someone there. Anyone the ledger has elsewhere stays there. Asking again does no harm. A place joined to
+    /// this one counts as part of it, because its ground came too.
     /// <para>Someone last seen away from their usual spot, but in the place they belong to, is there again only if no time has
     /// passed or they can't get up. Otherwise they have gone about their day, and are where it says.</para>
     /// </summary>
@@ -148,19 +152,19 @@ public sealed class Roster
         foreach (Placing placing in people)
         {
             Line line = ledger.Line(ledger.Know(placing.Who));
-            line.Home = placing.At.Place;
+            line.Home = placing.Home ?? placing.At.Place;
             if (here.ContainsKey(line.Id)) continue;
             Tidy(line);
             bool later = line.WorkedOut < Now;
             // Someone left lying may have got up since, wherever that was.
             if (later && line.Fate == Fate.Down) Visit(line.Id).Dispose();
-            if (line.Where is null || later && line.Fate == Fate.Alive && line.Where is { Kind: WhereKind.At, Spot: Spot last } && last.Place == line.Home)
+            if (line.Where is null || later && line.Fate == Fate.Alive && line.Where is { Kind: WhereKind.At, Spot: Spot last } && ledger.InHome(line, last))
                 Ask(line, placing.At, usual: true);
         }
         foreach (Line line in ledger.Lines)
-            if (line.Where is { Kind: WhereKind.At, Spot: Spot at } && at.Place == place) Ask(line, at);
+            if (line.Where is { Kind: WhereKind.At, Spot: Spot at } && OnGroundOf(at.Place, place)) Ask(line, at);
         foreach (Line line in ledger.Lines)
-            if (line.Where is { Kind: WhereKind.Company, With: ActorId leader } && Expected(leader) is Spot by && by.Place == place) Ask(line, by);
+            if (line.Where is { Kind: WhereKind.Company, With: ActorId leader } && Expected(leader) is Spot by && OnGroundOf(by.Place, place)) Ask(line, by);
     }
 
     /// <summary>
@@ -185,18 +189,20 @@ public sealed class Roster
     }
 
     /// <summary>
-    /// The ground of a place is going, so everyone still there at the next step leaves. That isn't so for anyone who was sent
+    /// The ground of a place is going, and with it that of every place joined to it, so everyone still there at the next step
+    /// leaves. That isn't so for anyone who was sent
     /// out of it, before or after this, or who keeps company with one who was. Those who keep company with someone come again
     /// wherever that one is.
     /// </summary>
     public void LeaveAll(string place)
     {
         foreach (Coming coming in comings)
-            if (!coming.Over && coming.At.Place == place) Cancel(coming.Line.Id);
+            if (!coming.Over && OnGroundOf(coming.At.Place, place)) Cancel(coming.Line.Id);
         foreach (Stay stay in here.Values)
-            if (stay.Place == place)
+            if (OnGroundOf(stay.Place, place))
             {
-                stay.Emptied = place;
+                // The wider of two that are going is the one they would have to be out of.
+                if (stay.Emptied is null || !OnGroundOf(place, stay.Emptied)) stay.Emptied = place;
                 See(stay);
             }
     }
@@ -211,7 +217,7 @@ public sealed class Roster
     /// or at home again (null). It is so in the ledger at once, and their body follows at the next step.
     /// <para>Someone here who is sent to a spot whose ground is ready goes there whole, with everything they were doing, and so
     /// do all who keep them company. While that ground loads they wait where they stand, asleep. Someone who joins company
-    /// here stays where they stand, unless that one is in another place.</para>
+    /// here stays where they stand, unless that one is where nobody can walk from here (<see cref="IRosterRules.Together"/>).</para>
     /// </summary>
     public void Send(ActorId who, Whereabouts? to)
     {
@@ -240,11 +246,11 @@ public sealed class Roster
         if (!line.Over) Finish(line, Parting.Cleared);
     }
 
-    /// <summary>Clears the oldest bodies lying in a place, until no more than this many are left.</summary>
+    /// <summary>Clears the oldest bodies lying in a place and in those joined to it, until no more than this many are left.</summary>
     public void ClearOldest(string place, int keep)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(keep);
-        Line[] bodies = [.. ledger.Lines.Where(line => line is { Fate: Fate.Dead, Over: false } && Where(line.Id)?.Place == place).OrderBy(line => line.FateSince).ThenBy(line => line.Id)];
+        Line[] bodies = [.. ledger.Lines.Where(line => line is { Fate: Fate.Dead, Over: false } && Where(line.Id) is Spot at && OnGroundOf(at.Place, place)).OrderBy(line => line.FateSince).ThenBy(line => line.Id)];
         for (int i = 0; i < bodies.Length - keep; i++) Finish(bodies[i], Parting.Cleared);
     }
 
@@ -307,7 +313,7 @@ public sealed class Roster
         foreach (Stay stay in seenTo)
             if (stay is { Gone: false, Leaves: false }) Go(stay);
         foreach (Stay stay in seenTo)
-            if (!stay.Gone && (stay.Leaves || stay.Emptied == stay.Place && !stay.Crossing)) Depart(stay, Parting.Left);
+            if (!stay.Gone && (stay.Leaves || Emptying(stay) && !stay.Crossing)) Depart(stay, Parting.Left);
         foreach (Stay stay in seenTo)
             if (!stay.Gone) Settle(stay);
         seenTo.Clear();
@@ -463,7 +469,9 @@ public sealed class Roster
         {
             if (!here.TryGetValue(leader, out Stay? led)) Crossed(stay);
             else if (led.Crossing) Cross(stay);
-            else Follow(stay, SpotOf(led));
+            // They can walk to anyone on the same ground, over any edge there is on the way.
+            else if (SameGround(stay.Place, led.Place)) Crossed(stay);
+            else Arrive(stay, SpotOf(led));
             return;
         }
         if (!stay.Said || stay.Line.Where?.Spot is not Spot spot) return;
@@ -493,32 +501,45 @@ public sealed class Roster
             if (other.Line.Where?.With == stay.Line.Id) Cross(other);
     }
 
-    private void Follow(Stay stay, in Spot leader)
-    {
-        if (stay.Place != leader.Place) Arrive(stay, leader);
-        else if (stay.Crossing) Crossed(stay);
-    }
-
     private void Arrive(Stay stay, in Spot near)
     {
         ActorId who = stay.Line.Id;
+        bool carried = Elsewhere(stay, near);
         Spot? stand = stay.Line.Fate == Fate.Dead ? near : rules.Room(who, near, SizeOf(stay));
         if (stand is Spot spot)
         {
             stay.Said = false;
-            if (spot.Place != stay.Place) Ties.Tell(who, stay.Actor, Loosening.Moved);
+            if (carried) Ties.Tell(who, stay.Actor, Loosening.Moved);
             Stand(stay, spot);
         }
         else
         {
+            carried = false;
             // They stand where they stood, and the ledger says so, unless that ground is going: then they are on their way.
-            if (stay.Said && stay.Emptied != stay.Place) (stay.Said, stay.Line.Where) = (false, Whereabouts.At(SpotOf(stay)));
+            if (stay.Said && !Emptying(stay)) (stay.Said, stay.Line.Where) = (false, Whereabouts.At(SpotOf(stay)));
             rules.NoRoom(who);
         }
         Crossed(stay);
         foreach (Stay other in here.Values)
-            if (other.Line.Where?.With == who) Follow(other, SpotOf(stay));
+            if (other.Line.Where?.With == who)
+                if (carried) Arrive(other, SpotOf(stay));
+                else Crossed(other);
     }
+
+    /// <summary>
+    /// Whether being set down at a spot takes someone away from where they stand, which no edge between places decides. Sent to
+    /// where they stand already, they stay, though they may be moved a little to make room.
+    /// </summary>
+    private bool Elsewhere(Stay stay, in Spot spot) => !SameGround(stay.Place, spot.Place) || Vector3.Distance(InScene(spot.Place, spot.Feet), StandingOf(stay).Feet) > MakesRoom;
+
+    private bool SameGround(string place, string other) => place == other || rules.Together(place, other);
+
+    /// <summary>Whether a place is this one or joined to it, so that its ground comes and goes with it.</summary>
+    private bool OnGroundOf(string place, string around) => place == around || rules.Within(place, around) && rules.Together(place, around);
+
+    private bool Emptying(Stay stay) => stay.Emptied is string going && OnGroundOf(stay.Place, going);
+
+    internal bool Within(string place, string around) => rules.Within(place, around);
 
     /// <summary>Whoever waited for ground waits no longer, and takes part again unless they were asleep before.</summary>
     private void Crossed(Stay stay)
@@ -635,8 +656,12 @@ public sealed class Roster
         stay.Line.StoodSince = null;
         Spot spot = SpotOf(stay);
         if (WhereBy(stay, spot, Now - since) is not Spot by) return;
-        if (by.Place != stay.Place || rules.GroundAt(by) != Ground.Ready) Send(stay.Line.Id, Whereabouts.At(by));
-        else if (rules.Room(stay.Line.Id, by, SizeOf(stay)) is Spot stand) Stand(stay, stand);
+        if (!SameGround(by.Place, stay.Place) || rules.GroundAt(by) != Ground.Ready) Send(stay.Line.Id, Whereabouts.At(by));
+        else if (rules.Room(stay.Line.Id, by, SizeOf(stay)) is Spot stand)
+        {
+            if (Elsewhere(stay, by)) Ties.Tell(stay.Line.Id, stay.Actor, Loosening.Moved);
+            Stand(stay, stand);
+        }
         else rules.NoRoom(stay.Line.Id);
     }
 
@@ -721,7 +746,7 @@ public sealed class Roster
         line.HereUntil = line.WorkedOut < Now ? Now : null;
         if (stay.Said || line.Where?.Kind == WhereKind.Company) return;
         Spot at = SpotOf(stay);
-        line.Where = line.Marked || at.Place != line.Home ? Whereabouts.At(at) : null;
+        line.Where = line.Marked || !ledger.InHome(line, at) ? Whereabouts.At(at) : null;
     }
 
     private void Unmake(Stay stay)
@@ -732,9 +757,9 @@ public sealed class Roster
     }
 
     /// <summary>Someone away about whom nothing is left is worked out afresh next time, in this game as after a save.</summary>
-    private static void Tidy(Line line)
+    private void Tidy(Line line)
     {
-        if (!line.Changed && !line.Over) (line.Where, line.WorkedOut, line.HereUntil, line.StoodSince) = (null, null, null, null);
+        if (!ledger.Changed(line) && !line.Over) (line.Where, line.WorkedOut, line.HereUntil, line.StoodSince) = (null, null, null, null);
     }
 
     private Spot? Expected(ActorId who) => asked.TryGetValue(who, out Coming? coming) ? coming.At : here.TryGetValue(who, out Stay? stay) ? SpotOf(stay) : null;

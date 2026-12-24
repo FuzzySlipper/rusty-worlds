@@ -3,6 +3,7 @@ using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Places;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Actors;
@@ -125,8 +126,13 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal Func<Spot, Ground>? Half { get; init; }
 
     public Ground GroundAt(in Spot spot) => Half is not null ? Half(spot) : Near(spot) ? Grounds.GetValueOrDefault(spot.Place, Ground.Ready) : Ground.Elsewhere;
-    public Vector3 SceneOffset(string place) => Offset;
-    public bool Together(string place, string other) => place == other || Alone != place && Alone != other;
+
+    /// <summary>Its places, for a test that has more than names for them.</summary>
+    internal Atlas? Atlas { get; init; }
+
+    public Vector3 SceneOffset(string place) => Atlas is null ? Offset : Offset + Atlas[place].Lies;
+    public bool Together(string place, string other) => Atlas?.Together(place, other) ?? (place == other || Alone != place && Alone != other);
+    public bool Within(string place, string around) => Atlas?.Within(place, around) ?? place == around;
     public Spot? Room(ActorId who, in Spot near, BodySize body) => HasRoom(near) ? near : null;
 
     public void CatchUp(ActorId who, Actor actor, in Lapse lapse)
@@ -165,7 +171,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
         Standing own = Roster.StandingOf(who);
         Roster.Near(own.Place, own.Middle, 20, about);
         foreach (Standing met in about.All)
-            if (met.Who != who) others.Add(new Seen(met.Who, met.Feet, !Barriers.Stops(Reaching.Look, own.Middle, met.Middle), Sides.Of(who, met.Who), met.Fate));
+            if (met.Who != who) others.Add(new Seen(met.Who, Roster.InPlace(own.Place, met.Feet), !Barriers.Stops(Reaching.Look, own.Middle, met.Middle), Sides.Of(who, met.Who), met.Fate));
     }
 
     /// <summary>Puts them where they want to go at three metres a second, and has them strike.</summary>

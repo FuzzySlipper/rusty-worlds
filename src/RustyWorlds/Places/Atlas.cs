@@ -1,0 +1,198 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Numerics;
+using RustyWorlds.Actors;
+
+namespace RustyWorlds.Places;
+
+/// <summary>
+/// Every place the game has made, and how they lie in one another. It answers which of them a spot is in, how two of them lie
+/// to each other and what it is like there. Who is where stays with the <see cref="Roster"/>.
+/// <para>A game's <see cref="IRosterRules"/> hands on <see cref="Together"/> and <see cref="Within"/>, so that walking over an
+/// edge from one joined place to another is no departure for anyone.</para>
+/// <para>Nothing of it is saved. The game makes its places again, and a spot names the one it is in.</para>
+/// </summary>
+public sealed class Atlas
+{
+    private readonly Dictionary<string, Place> places = [];
+    private readonly Dictionary<string, Place>.AlternateLookup<ReadOnlySpan<char>> byLetters;
+    private readonly Dictionary<object, object> lookers = [];
+    private readonly HashSet<Place> stoodIn = [];
+    private readonly List<Place> squares = [];
+    private ulong made;
+
+    public Atlas() => byLetters = places.GetAlternateLookup<ReadOnlySpan<char>>();
+
+    /// <summary>A place that lies in no other, such as a land.</summary>
+    /// <param name="name">The game's name for it. No other place has it.</param>
+    /// <param name="squares">
+    /// The side of the squares it is divided into, in whole metres, or 0 for none. Each of them is a joined place with a name and
+    /// coordinates of its own, wherever no other place lies, so that a spot stays exact however far out it is, and so that the
+    /// land is remembered and forgotten a square at a time. They are made when somebody comes there, and go again (<see cref="Tidy"/>).
+    /// </param>
+    public Place Outermost(string name, int squares = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(squares);
+        return Add(new Place(name, null, false, Vector3.Zero, null, 0, squares, ++made));
+    }
+
+    /// <summary>A place that is part of the ground of the one around it: you walk in, and nothing loads.</summary>
+    /// <param name="name">The game's name for it. No other place has it.</param>
+    /// <param name="around">The place it lies in. Only what is inside that one too counts as inside this.</param>
+    /// <param name="bounds">The room it takes up, in its own coordinates.</param>
+    /// <param name="at">
+    /// Where its own coordinates begin in those of the place around it, in whole metres. By default they are the same, which is
+    /// simplest for whatever lies close by.
+    /// </param>
+    /// <param name="comesFirst">Which place you are in where two in the same one overlap: the one with the higher number.</param>
+    public Place Joined(string name, Place around, Bounds bounds, Vector3 at = default, int comesFirst = 0)
+    {
+        ArgumentNullException.ThrowIfNull(bounds);
+        if (at != Vector3.Round(at)) throw new ArgumentException($"'{name}' has to lie at whole metres and not at {at}, or whatever stands in it is rounded.", nameof(at));
+        return Add(new Place(name, Known(around), true, at, bounds, comesFirst, 0, ++made));
+    }
+
+    /// <summary>A place with a space of its own, such as one behind a door. It may be bigger than it looks from outside.</summary>
+    /// <param name="name">The game's name for it. No other place has it.</param>
+    /// <param name="around">The place it lies in.</param>
+    /// <param name="at">Where it lies there: the spot by which the place around it answers, for what differs from spot to spot.</param>
+    public Place Apart(string name, Place around, Vector3 at) => Add(new Place(name, Known(around), false, at, null, 0, 0, ++made));
+
+    /// <summary>Takes a place out again, such as a tent that was struck. Nothing lies in it any more, and nobody is there.</summary>
+    public void Remove(Place place)
+    {
+        if (Known(place).Inside.Count > 0) throw new InvalidOperationException($"Other places still lie in '{place}'.");
+        places.Remove(place.Name);
+        if (place.Square is (int, int) square)
+        {
+            place.Around!.Inside.Squares.Remove(square);
+            squares.Remove(place);
+        }
+        else place.Around?.Inside.Remove(place);
+    }
+
+    /// <summary>The place of this name.</summary>
+    public Place this[string name] => Find(name) ?? throw new KeyNotFoundException($"There is no place '{name}'.");
+
+    /// <summary>The place of this name, or null when the game hasn't made it.</summary>
+    public Place? Find(string name) => places.TryGetValue(name, out Place? place) ? place : SquareNamed(name, out Place? land, out (int, int) square) ? Square(land, square) : null;
+
+    /// <summary>
+    /// The one answer to which place a spot is in: the innermost, of all those on the ground of the place it names. Someone here
+    /// is asked for with <see cref="Roster.Where"/>, which knows it already.
+    /// </summary>
+    public Place At(in Spot spot)
+    {
+        Place from = this[spot.Place], now = from.Ground;
+        while (true)
+        {
+            Place? further = now.Inside.Holding(now, from, spot.Feet);
+            if (further is null && now.Squares > 0) further = Square(now, Inside.SquareOf(spot.Feet + (from.Lies - now.Lies), now.Squares));
+            if (further is null) return now;
+            now = further;
+        }
+    }
+
+    /// <summary>The same spot as another place on the same ground has it, so that one place's points can be held against another's.</summary>
+    public Spot In(string place, in Spot spot)
+    {
+        Place from = this[spot.Place], to = this[place];
+        if (from.Ground != to.Ground) throw new ArgumentException($"'{from}' and '{to}' don't share any ground.", nameof(place));
+        return new Spot(place, spot.Feet + (from.Lies - to.Lies), spot.Turn);
+    }
+
+    /// <summary>
+    /// Whether two places are on the same ground, so that you can walk from one to the other: <see cref="IRosterRules.Together"/>.
+    /// A place the game hasn't made is only together with itself.
+    /// </summary>
+    public bool Together(string place, string other) => place == other || NearestMade(place)?.Ground is Place ground && ground == NearestMade(other)?.Ground;
+
+    /// <summary>
+    /// Whether a place is this one or lies somewhere in it, joined or apart: <see cref="IRosterRules.Within"/>.
+    /// </summary>
+    public bool Within(string place, string around)
+    {
+        if (place == around) return true;
+        for (Place? one = NearestMade(place); one is not null; one = one.Around)
+            if (one.Name == around) return true;
+        return false;
+    }
+
+    /// <summary>Has this be asked of the spot itself before any place answers.</summary>
+    public void SpotFirst<T>(Question<T> question, LooksThere<T> looks)
+    {
+        ArgumentNullException.ThrowIfNull(looks);
+        lookers[question] = looks;
+    }
+
+    /// <summary>
+    /// What it is like at a spot. The spot itself answers first, if it can tell, then the place it is in, and then each place
+    /// around that one. It makes nothing new, so it may be asked many times a step.
+    /// </summary>
+    public T Ask<T>(Question<T> question, in Spot at) =>
+        lookers.TryGetValue(question, out object? looks) && ((LooksThere<T>)looks)(at, out T answer) ? answer : AnswerOf(this[at.Place], question, at);
+
+    /// <summary>
+    /// Lets go of the squares that nobody here stands in and that the game has said nothing about. Whoever is away in one, and
+    /// what is remembered of it, goes by its name, and it is made again when somebody comes. <see cref="Edges"/> does this
+    /// when there are many more than there were.
+    /// </summary>
+    public void Tidy(Roster roster)
+    {
+        stoodIn.Clear();
+        foreach (ActorId who in roster.Here)
+            if (places.TryGetValue(roster.StandingOf(who).Place, out Place? place)) stoodIn.Add(place);
+        for (int i = squares.Count - 1; i >= 0; i--)
+            if (squares[i].Plain && !stoodIn.Contains(squares[i])) Remove(squares[i]);
+    }
+
+    /// <summary>How many squares there are now.</summary>
+    public int SquareCount => squares.Count;
+
+    private static T AnswerOf<T>(Place? place, Question<T> question, Spot at)
+    {
+        while (place is not null)
+        {
+            if (place.AnswerTo(question) is Answer<T> answer)
+                return answer.Shading is { } shading ? shading(at, place.Around is null ? question.Otherwise : AnswerOf(place.Around, question, place.Outward(at)))
+                    : answer.There is { } there ? there(at) : answer.Always;
+            if (place.Around is not null) at = place.Outward(at);
+            place = place.Around;
+        }
+        return question.Otherwise;
+    }
+
+    private Place Add(Place place)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(place.Name, "name");
+        if (Find(place.Name) is not null) throw new ArgumentException($"There is a place '{place}' already.", nameof(place));
+        places.Add(place.Name, place);
+        place.Around?.Inside.Add(place);
+        return place;
+    }
+
+    private Place Known(Place place) => places.GetValueOrDefault(place.Name) == place ? place : throw new ArgumentException($"'{place}' isn't one of these places, or no longer.", nameof(place));
+
+    private Place Square(Place land, (int X, int Z) square)
+    {
+        if (land.Inside.Squares.TryGetValue(square, out Place? place)) return place;
+        place = new Place(string.Create(CultureInfo.InvariantCulture, $"{land.Name} {square.X},{square.Z}"), land, true, new Vector3((float)square.X * land.Squares, 0, (float)square.Z * land.Squares), null, 0, 0, ++made) { Square = square };
+        land.Inside.Squares.Add(square, place);
+        places.Add(place.Name, place);
+        squares.Add(place);
+        return place;
+    }
+
+    /// <summary>The place of this name, or for a square that hasn't been made the land it lies in, so that asking makes nothing.</summary>
+    private Place? NearestMade(string name) => places.TryGetValue(name, out Place? place) ? place : SquareNamed(name, out Place? land, out _) ? land : null;
+
+    private bool SquareNamed(ReadOnlySpan<char> name, [NotNullWhen(true)] out Place? land, out (int X, int Z) square)
+    {
+        (land, square) = (null, default);
+        int space = name.LastIndexOf(' '), comma = name.LastIndexOf(',');
+        return space > 0 && comma > space && Whole(name[(space + 1)..comma], out square.X) && Whole(name[(comma + 1)..], out square.Z)
+            && byLetters.TryGetValue(name[..space], out land) && land.Squares > 0;
+
+        static bool Whole(ReadOnlySpan<char> letters, out int number) => int.TryParse(letters, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out number);
+    }
+}

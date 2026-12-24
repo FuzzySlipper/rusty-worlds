@@ -5,7 +5,7 @@ namespace RustyWorlds.Actors;
 /// <summary>What has happened to someone that may loosen what is bound to them.</summary>
 public enum Loosening { Asleep, Died, Left, Cleared, Removed,
 
-    /// <summary>They went through to another place, whole.</summary>
+    /// <summary>They were taken somewhere else, whole: sent to another place, or to a spot some way off in the same one. Walking never says this, whatever edge they walk over.</summary>
     Moved,
 }
 
