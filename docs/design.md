@@ -171,7 +171,12 @@ keeps its body out of other bodies, chases a target and takes its turn in melee.
 - **One owner of a grid's blocked and costly cells.** Doors, deep water, fords
   and sealed doorways each contribute their part, and the owner publishes them
   together. The Engine replaces the whole set each time, so two writers would
-  erase each other.
+  erase each other. Replacing them doesn't derive the grid again.
+- **The game decides when to derive a grid again,** because only it knows when
+  ground has loaded, changed or moved.
+- **A walker in a bad place is not a failed route.** Off walkable ground it is
+  given a point to stand or walk to, which the game can refuse. In a cell that
+  has closed around it, the game says how it gets out.
 - **Policies the game can replace:** what to do when no route exists (wait, or go
   as near as possible), whether bodies keep apart and which ones count, how many
   may attack at once, and how waiting ones stand.
@@ -191,6 +196,8 @@ wagon, a sled, an outpost's store.
 - **The game says how much fits.** Weight, slots and stack sizes are its rules.
 - **The game says what happens when not everything fits:** refuse the whole move,
   as Dagger does, or move what fits and say how much, as Wandering does.
+- **An item can cost more than one measure,** such as weight and count, and each
+  container limits the one it cares about.
 - **A move can span several stacks** on either side. The game can choose which
   slots fill or empty first, and gets the result back for its own message.
 - **Unique items are optional.** A game whose items are all stacks needs no item
