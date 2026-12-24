@@ -1,6 +1,6 @@
 # Playing in words
 
-Patch agreed on 2026-12-24 to build this in Crossroads. The quick way is built, and [you can play it](#playing). [The line in the window](#the-line-in-the-window) works underneath, but has no page to type it in yet. Neither game changes until he agrees to that too. Both game leads have looked for holes in it, and so has the agent that has sent the most models through Rusty Tales. What they found is worked in. What Patch has decided is at [the end](#what-patch-has-decided).
+Patch agreed on 2026-12-24 to build this in Crossroads. The quick way is built, and [you can play it](#playing). So is [the line in the window](#the-line-in-the-window), which Patch has yet to try. Neither game changes until he agrees to that too. Both game leads have looked for holes in it, and so has the agent that has sent the most models through Rusty Tales. What they found is worked in. What Patch has decided is at [the end](#what-patch-has-decided).
 
 **The idea:** anything you can do in Crossroads can also be done by typing, and anything you need to know can be read. No window is open and no graphics card is used. A script can then test the game, and a small model can play it and say what's wrong. Rusty Tales works this way already.
 
@@ -127,7 +127,9 @@ A quick game stays open between commands and closes itself after a quarter of an
 
 ## The line in the window
 
-You open it with a key and type the same commands. What it does is built and tested, and [a script or an agent](#playing) can already use it from outside. The page with the line, and the key, come next.
+In Crossroads the key left of the 1 opens it, at the bottom left. You type the same commands there. The same key or Escape closes it. Crossroads has to run with `rusty dev --live-debug`, and without that the key does nothing. [A script or an agent](#playing) can use it from outside, and then you see it in the window too.
+
+From top to bottom it shows what happened, the buttons for time, what you typed with its answers, and the line with what fits it. A developer command is blue where it happened, and is called one where it is offered.
 
 It should be a better console than either game has today. Both open the Engine's, with the key left of the 1. That one already completes a command and remembers the last ones, but it knows only developer commands. It completes their names and not what comes after them, and the player's own actions aren't in it. In Dagger you stop the game separately while you type.
 
@@ -137,9 +139,9 @@ It should be a better console than either game has today. Both open the Engine's
 - **What happened runs beside it,** in the same words a tester reads.
 - **Time is at hand:** run or wait, one step, half a second, until ready. Opening the line makes the world wait, unless you say otherwise. Closing it gives you back what you had before. Neither moves the world.
 - **Between two lines nothing moves at all,** not even an arrow in the air, as in the quick way. Otherwise the script would come out differently each time. So a swing of yours stands still when you open the line, and goes on with the next thing you type or when you close it.
-- **While you type, no key reaches the game.** A key you held when you opened it is let go, and one you hold when you close it does nothing until you press it again. You can also go back into the game and leave the console open. Then the keys are the game's again.
+- **While you type, no key reaches the game.** A key you held when you opened it is let go, and one you hold when you close it does nothing until you press it again. You can also click into the game and leave the console open. Then the keys are the game's again, and the key left of the 1 brings you back to the line.
 - **Typing something new ends what goes on,** as soon as you can do anything else, so never in the middle of a blow. `look`, `map` and `help` disturb nothing, and an empty line only stops.
-- **Whatever any game would want goes into the Engine's console.** Worlds adds the actions, the names and what happened.
+- **Whatever any game would want goes into the Engine's console.** Worlds adds the actions, the names and what happened. A game says which key opens it, what its lines about time are, and how it gives the keys back.
 
 What happens to it when the game does something else:
 

@@ -152,6 +152,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             // That they are still busy the player can see, and hears often enough.
             ("notice", values.String(stage.Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{stage.Scene.Notice}\n{why}" : stage.Scene.Notice)),
             ("use", values.String(stage.Hands?.Shown ?? "")),
+            // Somebody may have opened the console from outside, and the page shows it then.
+            ("typing", values.Boolean(console.IsOpen)),
             ("scenes", values.Array(Array.ConvertAll(SceneList.All, scene => values.String(scene.Name))))));
     }
 

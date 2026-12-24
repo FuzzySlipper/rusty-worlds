@@ -1,4 +1,6 @@
+import { createLiveDebugHttpTransport, mountLiveDebugPanel } from '@rusty-engine/live-debug';
 import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
+import { mountWordsConsole } from './worlds/words-console.js';
 import { worldsNotice, type WorldsNoticeFacts } from './worlds/worlds-notice.js';
 
 const STYLE = `
@@ -12,6 +14,9 @@ const STYLE = `
   .crossroads .aim { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #f2eee4; }
 `;
 
+/** Opens and closes the line in which one plays by typing: the key left of the 1, whatever is printed on it. */
+const TYPING_KEY = 'Backquote';
+
 /** What `CrossroadsProduct` publishes. */
 interface CrossroadsFacts {
   readonly worlds: WorldsNoticeFacts;
@@ -20,6 +25,7 @@ interface CrossroadsFacts {
   readonly notice: string;
   readonly use: string;
   readonly scenes: readonly string[];
+  readonly typing: boolean;
 }
 
 export const mountProductUi: RustyApplicationUiMount = (root, context) => {
@@ -36,7 +42,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const keys = document.createElement('p');
   keys.textContent =
     'Click to look around. WASD walks, Space jumps, C crouches, Esc releases the mouse. T: the world waits for you or runs. P pauses. ' +
-    'By hand: N one step, H half a second, G until you can act again, B until something happens.';
+    'By hand: N one step, H half a second, G until you can act again, B until something happens. The key left of the 1: play by typing.';
   const time = document.createElement('p');
   time.className = 'time';
   const scenes = document.createElement('p');
@@ -49,6 +55,30 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   panel.append(style, notice.element, words, aim, use, foot, time);
   root.append(panel);
 
+  const typing = mountWordsConsole(root, {
+    mountPanel: mountLiveDebugPanel,
+    link: createLiveDebugHttpTransport(),
+    focusGame: () => context.ui.focusGameplay(),
+    time: {
+      runs: 'world runs',
+      waits: 'world waits',
+      pass: [
+        { label: 'One step', line: 'wait step' },
+        { label: '½ s', line: 'wait 0.5' },
+        { label: 'Until ready', line: 'wait ready' },
+        { label: 'Until news', line: 'wait news' },
+      ],
+    },
+  });
+  // Before anything else gets the key, also while the cursor is in the line.
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.code !== TYPING_KEY || event.repeat) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void typing.toggle();
+  };
+  document.addEventListener('keydown', onKeyDown, true);
+
   const unsubscribe = context.projection?.subscribe((envelope) => {
     if (envelope?.stream !== 'crossroads') return;
     const facts = envelope.value as unknown as CrossroadsFacts;
@@ -56,12 +86,17 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     words.textContent = facts.notice;
     time.textContent = facts.time;
     use.textContent = facts.use;
+    typing.follow(facts.typing);
+    // Keys do nothing in the game now, and what they do would only show through from behind it.
+    foot.hidden = use.hidden = facts.typing;
     const names = facts.scenes.map((name, index) => `${index + 1} ${name}${name === facts.scene ? ' (now)' : ''}`);
     scenes.textContent = `Scenes: ${names.join(', ')}. R starts this one again.`;
   });
   return {
     dispose() {
       unsubscribe?.();
+      document.removeEventListener('keydown', onKeyDown, true);
+      typing.dispose();
       panel.remove();
     },
   };
