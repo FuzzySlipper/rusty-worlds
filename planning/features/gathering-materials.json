@@ -6,8 +6,8 @@
   "about": "The land feeds and equips the player. They hunt, forage and cut, and what a place offers depends on where it is and what time of year.",
   "games": {
     "dagger": {
-      "state": "no",
-      "how": "Ingredients come from loot and shops. Plants and rocks in the world can't be gathered, as in Daggerfall."
+      "state": "planned",
+      "how": "Ingredients come from loot and shops. Plants and rocks in the world can't be gathered, as in Daggerfall. Patch wants a slower, skilled journey to be able to gather supplies along the way. That is still an idea on the survival design page, with no task."
     },
     "wandering": {
       "state": "partly",

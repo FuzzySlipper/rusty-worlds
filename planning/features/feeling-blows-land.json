@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "The view winds up against the cut, follows it through, and jolts when it lands or is thrown back when it is turned aside. World time slows for a few steps on a hit. A blow taken knocks the view away from the attacker, more for a heavy one. The arms jolt too. A setting takes it all from full to none in quarters.",
+      "how": "The view winds up against the cut, follows it through, and jolts when it lands or is thrown back when it is turned aside. World time drops to a quarter speed for an instant on a hit, longer for heavy weapons. A blow taken knocks the view away from the attacker, more for a heavy one. The arms jolt too. A setting takes the movement of the view from full to none in quarters.",
+      "gaps": "The setting changes only the view. The jolt of the arms and the slowed instant can't be turned down.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallStrikeFeel.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallStrikeFeelTuning.cs",

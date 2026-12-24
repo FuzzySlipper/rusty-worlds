@@ -8,7 +8,7 @@
     "dagger": {
       "state": "partly",
       "how": "Rain loops outdoors and crickets sing on clear nights. Single sounds come every 4 to 35 seconds: birds by day, gusts in snow, and 14 dungeon noises heard from 10 to 20 metres away in a random direction. All of it stops when the world is paused.",
-      "gaps": "Loops start and stop at once, without a fade. Buildings and towns are silent, and neither rivers nor the sea can be heard.",
+      "gaps": "Loops start and stop at once, without a fade. Buildings and towns are silent, and rain on the roof cannot be heard from inside. Neither rivers nor the sea make a sound. Crickets sing in every season and climate.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallAmbientPresentation.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallAmbientTuning.cs"

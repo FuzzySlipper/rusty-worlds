@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "no",
-      "how": "The hands and the view stay level while walking, in or out of water. They move only for attacks and blows. Riding is different: there the hands and reins move with the horse's gait.",
+      "how": "The hands and the view take no notice of the player's steps or landings, in or out of water. In 3D the arms always stir a little, the same standing, walking or running, and otherwise move only for attacks, guarding, spells and blows. On a horse the view rises and falls with the gait and the horse moves underneath, but the hands on the reins don't follow it.",
       "checked": "1cec4c878"
     },
     "wandering": {

@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Standing in a fire costs half a health point a second at first, growing by 2 a second up to 10. A body thrown into one burns at 5 a second for 3 seconds. Resistance to fire counts, for the player and for enemies.",
+      "how": "Standing in a campfire or a brazier costs half a health point a second at first, growing by 2 a second up to 10. A body thrown into one burns at 5 a second for 3 seconds. Resistance to fire counts, for the player and for enemies.",
+      "gaps": "Torches don't burn anyone. An enemy that walks into a fire by itself isn't burned, only one thrown there by the player.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallHazards.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallFires.cs"

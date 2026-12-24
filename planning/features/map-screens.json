@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "The local map covers towns, buildings and dungeons. In a dungeon it draws only what has been explored. The player can pan, zoom, pick out buildings by name and pin notes. The world map is an atlas drawn from the land itself, with more places and names the closer it is zoomed, a search box and a pin. Both can be panned and zoomed with a controller.",
+      "how": "The local map covers towns, buildings and dungeons. Inside a building or dungeon it draws only what has been explored, one level at a time if wanted, and the player can pin notes. In a town it draws every building but names only the ones the player knows, and picking one lets people give directions to it. The map can be panned, zoomed and turned. The world map is an atlas drawn from the land itself, with more places and names the closer it is zoomed, a search box, a pin, and a view that colours each region by the crown it answers to. It shows only places the player has discovered. Both can be panned and zoomed with a controller.",
+      "gaps": "The local map shows nothing out in the wild. Notes can't be pinned on a town or on the world map, and the world map holds one pin.",
       "code": [
         "src/ui/maps.ts",
         "src/ui/atlas.ts",

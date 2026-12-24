@@ -7,8 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "A creature within 16 metres calls or moves aloud every 3 to 9 seconds, and has sounds for attacking and being hit. Hostile people speak short lines, at least 2.2 seconds apart. The player's cries of pain follow race and gender, and a player in beast form growls.",
-      "gaps": "Ordinary conversation has no voices.",
+      "how": "A creature within 16 metres calls or moves aloud every 3 to 9 seconds, and has sounds for attacking and being hit. Four kinds of hostile people speak short lines: a family's avenger, a hired tough, a bounty hunter and an assassin. The player's cries of pain follow race and gender, and a player in beast form growls.",
+      "gaps": "Ordinary conversation has no voices. Every other human enemy but the city watch is silent as shipped: no calls and no cries when attacking.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallHostilityAudioBarks.cs",

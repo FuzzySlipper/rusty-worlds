@@ -8,6 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "A script visits a fixed set of heavy scenes, waits for each to settle, and measures drawing and updating. It then turns off one feature at a time to see what each costs, and writes a table.",
+      "gaps": "Someone has to run it. Nothing compares one run with the last or warns when a scene gets slower.",
       "code": [
         "scripts/tour/cost.py",
         "scripts/tour/cost.json"

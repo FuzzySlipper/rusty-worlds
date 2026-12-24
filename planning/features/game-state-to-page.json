@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "After each update the game sends one structured picture of everything the screens show. The page keeps nothing of its own but which tab is open. Choices come back as named actions, and the rules decide them. Pictures travel separately and only when they change.",
+      "how": "After each update the game sends one structured picture of everything the screens show. The page keeps only what is about showing things, such as the open tab, where a map is panned to and the last few lines of a talk. Choices come back as named actions, and the rules decide them. Pictures travel separately and only when they change.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallHudProjection.cs",
         "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallHudFrames.cs",

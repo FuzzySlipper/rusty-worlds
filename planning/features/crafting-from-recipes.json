@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "partly",
-      "how": "Potions are the one thing mixed from ingredients by recipe, at a guild. Spells and enchanted items are made for gold.",
+      "how": "Potions are the one thing mixed from ingredients by recipe, at a temple or guild that offers it. Spells and enchanted items are made for gold.",
       "gaps": "Nothing else can be made. Daggerfall has no general crafting and nothing plans it.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPotionMaking.cs",

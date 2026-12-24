@@ -8,7 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "Every move is one Engine inventory edit. A move that doesn't fit is refused as a whole. The game can add to the same edit, which it uses to take payment in gold and to unequip an item before it leaves. Corpses, ground piles, the wagon, shops, property storage and companions all go through the same class.",
-      "gaps": "Item details such as condition are copied after the edit rather than in it. Taking from the wagon or from property storage doesn't check how much the player can carry.",
+      "gaps": "Item details such as condition are copied after the edit rather than in it. Buying from a shop and taking from the wagon or from property storage don't check how much the player can carry.",
       "code": [
         "src/WorldRpg.Kit/Inventory/MechanicsInventoryContainerCoordinator.cs",
         "src/WorldRpg.Kit/Loot/CorpseLootCoordinator.cs",

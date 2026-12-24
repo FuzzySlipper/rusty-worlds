@@ -7,12 +7,13 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Each hour on the road can bring an attack, as it could if you were walking. Every two hours there is also a fair chance of a band appearing near you, and you can see it coming: bandits, beasts, the dead. You see about three squares and they see about one and a half, less at night, in fog or if you are stealthy, so you can steer round them. If they catch you, the map stops until you step out and face them, and they stand in the world where they were on the map.",
-      "gaps": "It is nearly all fighting. Nothing on the road asks for a choice of any other kind.",
+      "how": "Each hour on the road can bring an attack, as it could if you were walking. Every two hours there is also a fair chance of a band appearing near you, and you can see it coming: bandits, beasts, the dead. You see about three squares and they see about one and a half, less at night, in fog or if you are stealthy, so you can steer round them. Coming on a grain convoy, you choose to defend it, join its raiders or raid it, and you can step into a fight between two other groups or pass it by. If they catch you, the map stops until you step out and face them, and they stand in the world where they were on the map.",
+      "gaps": "Every choice is about a fight. No finds, bad ground or high water stop a journey. A band in sight is forgotten when the map is closed. The game leaves room for a scouting skill to help you see further, but no skill feeds it.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpedition.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpeditionBands.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallHostileOverlandBands.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallHostileOverlandBands.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallRationConvoys.cs"
       ],
       "tasks": [
         10936

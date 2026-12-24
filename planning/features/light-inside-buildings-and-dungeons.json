@@ -7,11 +7,13 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Lamps carry almost all the light, over a very low fill that is a little brighter by day than by night in buildings. Light bounces twice off the walls around the player. Torch haze and tinted shadows follow the kind of dungeon. Homes put their lights out at night.",
+      "how": "Lamps carry almost all the light, over a very low fill that is a little brighter by day than by night in buildings. Light bounces twice off the walls around the player. Torch haze and tinted shadows follow the kind of dungeon. Homes put their lights out at night, and an intruder who is noticed makes them light up again.",
+      "gaps": "No daylight comes in through windows or open doors. A room is only a little brighter by day.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteLighting.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallInteriorLook.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallInteriorSurfaceMaterials.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallInteriorSurfaceMaterials.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallHomeNightRoutine.cs"
       ],
       "tasks": [
         10867,

@@ -6,10 +6,14 @@
   "about": "A choice between an easier and a harder game. It changes how fast the player grows hungry and how much the world hurts, not just how much damage creatures do.",
   "games": {
     "dagger": {
-      "state": "no",
-      "how": "There is no setting. The difficulty points when making a custom class change how fast that character learns, which belongs to character creation.",
+      "state": "partly",
+      "how": "There is nothing in the settings, but Reflexes, chosen when making a character, work as the old game's difficulty. There are five steps. At very high, each claw or bite of a monster gets its chance 70% of the time and skills grow a quarter faster; at very low it is 30% and skills grow a quarter slower. The difficulty points of a custom class also change how fast that character learns.",
+      "gaps": "Reflexes can't be changed once the game has begun. They don't touch enemies who fight with weapons, or tiredness, sickness and prices. Nothing plans a separate setting.",
       "code": [
-        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallCustomCareer.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallCustomCareer.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallFormulaPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactDelivery.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallSkillUseReactions.cs"
       ],
       "checked": "1cec4c878"
     },
@@ -25,7 +29,7 @@
       "checked": "c425a015"
     }
   },
-  "compare": "Dagger follows a game that had no such setting, and nobody has asked for one.",
+  "compare": "Dagger keeps the old game's way: one choice when the character is made, tied to who they are. Nobody has asked for a separate setting.",
   "worlds": {
     "plan": "stays",
     "reason": "Difficulty is a set of numbers over rules that only one game has. A shared setting would be a name and three words. If hunger or healing ever moves to Worlds, that part should take its rates from the game, and the setting stays where it is.",

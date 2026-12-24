@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "The limit is a weight: 1.5 kg for each point of strength, more with some enchanted items. Everything counts, gold too, at 400 coins to the kilogram. Arrows and maps weigh nothing. A thing that would go over the limit can't be picked up. If the limit drops, through a disease for example, the player can't walk until something is put down.",
+      "how": "The limit is a weight: 1.5 kg for each point of strength, more with some enchanted items. Everything counts, gold too, at 400 coins to the kilogram. Arrows and maps weigh nothing. A thing that would go over the limit can't be picked up from the ground, a body or a chest. If the limit drops, through a disease for example, the player can't walk until something is put down.",
+      "gaps": "Buying, stealing from a shop, and taking things from the wagon or from storage at home don't check the limit, so the player can end up unable to walk.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallEncumbrance.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallFormulaPolicy.cs",

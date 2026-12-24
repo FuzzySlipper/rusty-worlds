@@ -8,11 +8,10 @@
     "dagger": {
       "state": "partly",
       "how": "A road network joins cities, towns, villages and taverns. It looks for the least steep way and is then smoothed. It is drawn on the travel map, where it also clears the forest beside it.",
-      "gaps": "Nothing appears on the ground you walk on. A player who goes to where the map shows a road finds plain grass. No task for it was found.",
+      "gaps": "Nothing appears on the ground you walk on. A player who goes to where the map shows a road finds ordinary wild ground. The drawn roads take no notice of rivers and stop at the bank. No task for it was found.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallOverlandRoads.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallHorizonGround.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallRoadTuning.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallHorizonGround.cs"
       ],
       "checked": "1cec4c878"
     },

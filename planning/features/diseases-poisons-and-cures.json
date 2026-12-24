@@ -15,9 +15,6 @@
         "src/WorldRpg.Rulesets.Daggerfall/Afflictions/DaggerfallPoisoning.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallTempleServiceRuntime.cs"
       ],
-      "tasks": [
-        9283
-      ],
       "checked": "1cec4c878"
     },
     "wandering": {

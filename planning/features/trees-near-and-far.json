@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Large trees are drawn as real models, borrowed from Wandering and repainted in the classic pictures' colours. Smaller plants stay as flat pictures. A tree becomes a flat card past about 12 times its own height and is drawn out to 3.2 kilometres. Beyond that a thinner forest of larger trees runs to about 8 kilometres. Trunks are solid within 128 metres. Bark bends and leaves flutter.",
+      "how": "Trees, dead wood and rocks are drawn as real models, borrowed from Wandering and repainted in the classic pictures' colours. Most small plants stay as flat pictures. A tree becomes a flat card past about 12 times its own height and is drawn out to 3.2 kilometres. Beyond that a thinner forest of larger trees runs to about 8 kilometres. Trunks are solid within 128 metres. Bark bends and leaves flutter.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallTreeMesh.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFloraField.cs",

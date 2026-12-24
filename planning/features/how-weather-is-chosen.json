@@ -8,6 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "Each midnight one kind of weather is drawn for each of six climate groups, from odds that depend on the season: sunny, cloudy, overcast, fog, rain, thunder or snow. Each kind has a wind strength, and one wind direction is drawn for the day. The day's weather is saved.",
+      "gaps": "The weather never changes during a day, and a whole climate always has the same weather. After a long rest or journey only the last day's weather is drawn.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherState.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherTuning.cs",

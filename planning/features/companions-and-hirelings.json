@@ -7,8 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "You can hire up to three people by talking to them in taverns and guild halls: road guards, scouts, orc sellswords, knights and battle mages. They ask 25 to 65 gold up front and 12 to 32 a day. Knights and mages need you to have rank in their guild and someone to vouch for you. Only they will go into dungeons, and at most two at once. Each has a willingness out of 100. Two days without pay and they leave. Hit them more than twice and they turn on you. They come with you on the travel map and into fights, follow or wait as you tell them, and can be given gear.",
-      "gaps": "There is no female orc sellsword yet (#11528).",
+      "how": "You can hire up to three people by talking to them in taverns and guild halls: road guards, scouts, orc sellswords, knights and battle mages. They ask about 25 to 65 gold up front and 12 to 32 a day, more or less with the region's troubles and how well you bargain. Someone can also be paid 15 gold to drive your wagon. Knights and mages need you to have rank in their guild and someone to vouch for you. Only knights and mages will go into dungeons, and at most two at once. Each has a willingness out of 100. Two days without pay and they leave. Hit them more than twice and they turn on you. They come with you on the travel map and into fights, follow or wait as you tell them, and can be given gear.",
+      "gaps": "There is no female orc sellsword yet (#11528). Hired knights look the same as road guards.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallPartyHireService.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallRetainerExchange.cs",

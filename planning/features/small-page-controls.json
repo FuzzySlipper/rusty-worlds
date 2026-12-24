@@ -13,7 +13,8 @@
         "src/ui/cycler.ts",
         "src/ui/stepper.ts",
         "src/ui/scrollbar.ts",
-        "src/ui/select-list.ts"
+        "src/ui/select-list.ts",
+        "src/ui/tooltip.ts"
       ],
       "checked": "1cec4c878"
     },

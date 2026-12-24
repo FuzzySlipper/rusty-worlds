@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Within two squares of a port and the sea you can board a ship. A hired one costs 100 gold, your own is free, and some guilds give free passage. A ship crosses a square of sea in about a fifth of the time it takes to swim, and you rest fully on board. You can own a small or a large ship and walk about on it.",
+      "how": "Within two squares of a port and the sea you can board a ship. A hired one costs 100 gold each crossing, your own is free, and some guilds give free passage. A ship crosses a square of sea in about a fifth of the time it takes to swim, which can drown a tired party, and you rest fully on board. You can own a small or a large ship and walk about on it.",
+      "gaps": "There are no rafts, canoes or river boats. Ships sail only on the travel map: in the world a ship is a place to stand on, and can't be steered.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpedition.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallTransportPolicy.cs",

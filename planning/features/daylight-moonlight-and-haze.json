@@ -7,12 +7,16 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "A sun from 6 to 18 and one general fill light the land. The sun leans south, warms near the horizon and casts shadows to 150 metres. At night the fill is cool and follows the moons, down to 45% with neither up. Clear air fades very gently over many kilometres, while rain, snow and fog close in and hide the horizon. With classic art the original's fog is used.",
+      "how": "A sun from 6 to 18 and one general fill light the land. The sun leans south, warms near the horizon and casts shadows to 150 metres. At night the fill is cool and follows the moons, down to 45% with neither up. Clear air fades very gently over many kilometres, while rain, snow and fog close in and hide the horizon.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteLighting.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallWeatherPresentation.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallHorizonTuning.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallAmbientTuning.cs"
+      ],
+      "tasks": [
+        12260,
+        12340
       ],
       "checked": "1cec4c878"
     },

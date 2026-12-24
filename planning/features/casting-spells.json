@@ -15,9 +15,6 @@
         "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallSpellTargets.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallSpellSales.cs"
       ],
-      "tasks": [
-        9281
-      ],
       "checked": "1cec4c878"
     },
     "wandering": {

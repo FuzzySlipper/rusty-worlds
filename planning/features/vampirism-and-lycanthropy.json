@@ -7,15 +7,12 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "A hit from the right creature infects. The first dream comes after a day, and the change after three more. It can be cured before that like a disease.\n\nA new vampire wakes in a cemetery two weeks later, joins the clan of the region, gets large bonuses and some spells, and can't rest without having fed in the last day. A werewolf or wereboar can change once a day and must at full moon. In beast form it can't use its inventory. After 30 days without killing an innocent, its health shrinks. Every 84 days there is a chance of a quest for the cure.",
+      "how": "A hit from the right creature infects. The first dream comes after a day, and the change after three more. It can be cured before that like a disease.\n\nA new vampire wakes in a cemetery two weeks later, joins the clan of the region, gets large bonuses and some spells, and can't rest without having fed in the last day. Sunlight and holy places wound it, 12 health every four game minutes. A werewolf or wereboar can change once a day and must at full moon. In beast form it can't use its inventory. After 30 days without killing an innocent, its health shrinks. Every 84 days there is a chance of a quest for the cure.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Afflictions/DaggerfallVampirism.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Afflictions/DaggerfallLycanthropy.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Afflictions/DaggerfallTransformationInfections.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Afflictions/DaggerfallRacialOverrides.cs"
-      ],
-      "tasks": [
-        9283
       ],
       "checked": "1cec4c878"
     },

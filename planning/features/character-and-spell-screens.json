@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "The sheet has the dressed figure, abilities, skills grouped by career with a bar toward the next rise, guild and legal standing, and worn gear with its wear. Rows explain themselves when pointed at. The same file draws character creation. The spell book has a tab for each school, and beside the list it describes the chosen spell and lets the player ready, cast, reorder or forget it. A similar list covers magic items.",
+      "how": "The sheet has the character's portrait, history, health and tiredness, abilities, resistances, skills grouped by career with a bar toward the next rise, guild and legal standing, and worn gear with its wear. Rows explain themselves when pointed at. Points from a new level are spent here, and making a character uses the same page. The spell book has a tab for each school, and beside the list it describes the chosen spell and lets the player ready, cast, reorder or forget it. A similar list covers magic items.",
+      "gaps": "The dressed figure is on the inventory screen, not on the sheet.",
       "code": [
         "src/ui/character.ts",
         "src/ui/spells.ts",

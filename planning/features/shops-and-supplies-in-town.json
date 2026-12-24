@@ -8,6 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "Each shop has a quality from 0 to 20 and sells and buys its own kinds of goods. The price comes from the item, the shop, the region, the player's trade skill and personality, and how well they are liked. There is no bargaining talk; skill does it. Every price shows its parts. A region's prices start within a quarter of normal and move 2% a day, between a quarter and four times normal.\n\nNew goods come every day, and what the player sold stays. A trade of 500 gold or more asks first. The price is checked again before paying. Only pawnshops take stolen goods.",
+      "gaps": "Buying doesn't check how much the player can carry. Furniture shops have nothing to sell.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallMerchantService.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallTradeQuoteService.cs",

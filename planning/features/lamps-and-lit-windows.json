@@ -7,8 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Town lamps and windows are lit from 17:00 to 8:00, and lamps under a roof always burn. Flames flicker by about 12%, each in its own rhythm, within 60 metres. The player chooses which lamps may cast shadows; as shipped, the main lamps indoors within about 25 metres do. Hanging lanterns swing when pushed and carry their light with them.",
-      "gaps": "Windows glow but throw no light on the street.",
+      "how": "Town lamps and windows are lit from 17:00 to 8:00, and lamps under a roof always burn, except in homes at night. Homes go dark from 22:00 to 6:00. Flames flicker by about 12%, each in its own rhythm, within 60 metres. The player chooses which lamps may cast shadows; as shipped, the main lamps indoors within about 25 metres do. Hanging lanterns swing when pushed and carry their light with them.",
+      "gaps": "Windows glow but throw no light on the street. Lamps in the streets cast no shadows unless the player turns that on. Lamps more than 60 metres away burn without a flicker.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteLighting.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallLampShadowChoice.cs",

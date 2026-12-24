@@ -7,7 +7,10 @@
   "games": {
     "dagger": {
       "state": "no",
-      "how": "Spiders and scorpions keep to the floor like everything else.",
+      "how": "Spiders and scorpions keep to the floor like everything else. Enemies can only walk, swim or fly.",
+      "code": [
+        "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs"
+      ],
       "checked": "1cec4c878"
     },
     "wandering": {

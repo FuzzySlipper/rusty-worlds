@@ -7,9 +7,10 @@
   "games": {
     "dagger": {
       "state": "no",
-      "how": "Rivers have no bridges in the wild, and none were found in the code or planned. Bridges inside imported towns are part of the town's own model.",
+      "how": "Rivers have no bridges in the wild, and none were found in the code, the shipped content or the task list. A river is one to five metres deep in the middle, so a traveller on foot wades or swims it.",
       "code": [
-        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallTerrain.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallTerrain.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallTerrainRivers.cs"
       ],
       "checked": "1cec4c878"
     },

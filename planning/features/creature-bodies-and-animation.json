@@ -7,15 +7,17 @@
   "games": {
     "dagger": {
       "state": "partly",
-      "how": "Many people and monsters are drawn as solid-looking figures built from a cloud of soft points, with skeletons, cloaks that swing, and idle, walking, striking, casting and hurt animations. The rest are the original flat pictures, turned to face the camera. A developer switch goes back to the pictures.",
-      "gaps": "Some creatures still have only their flat picture. Sword-carrying enemies run with their legs going backwards.",
+      "how": "Every kind of enemy, the farm animals and some townspeople are drawn as solid-looking figures built from a cloud of soft points, with skeletons, cloaks that swing, and idle, walking, striking, casting and hurt animations. Other people are flat pictures, turned to face the camera. A developer switch goes back to the pictures.",
+      "gaps": "Most townspeople and named people still have only their flat picture. Sword-carrying enemies run with their legs going backwards. A few bodies are too tall or stretch at the arms.",
       "code": [
         "src/WorldRpg.Kit/Presentation/EnemySplatCrowd.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Developer/DaggerfallEnemySplatSwitch.cs",
         "src/WorldRpg.Kit/Presentation/PartsRigCrowd.cs"
       ],
       "tasks": [
+        11531,
         11799,
+        12171,
         12343,
         12345
       ],

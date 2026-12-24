@@ -7,8 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "The month sets the season. Each of six climate groups has its own chances of each weather in each season. In winter the ground and plants wear their snow pictures in the climates that get snow, the sun is weaker, fallen snow does not melt and puddles freeze.",
-      "gaps": "Winter footsteps crunch by the season and the climate, not by whether snow is really lying.",
+      "how": "The month sets the season. Each of six climate groups has its own chances of each weather in each season. In winter the ground wears its snow pictures everywhere but the deserts and subtropics, mountain and woodland plants wear theirs, the sun is weaker, fallen snow does not melt and puddles freeze. Some enchanted items give their extra spell points in one season only.",
+      "gaps": "Spring, summer and autumn differ only in their weather. Winter footsteps crunch by the season and the climate, not by whether snow is really lying.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallCalendar.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherTuning.cs",

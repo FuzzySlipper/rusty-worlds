@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "partly",
-      "how": "Flyers keep a set height above the floor, from 0.4 to 1.2 m, and come straight at the target in all three directions. The bat, the harpy and the imp land after 8 s with nothing in sight and take off again before they strike. Swimmers move only inside water. Ghosts drift.",
+      "how": "Flyers keep a set height above the floor, from 0.4 to 1.2 m, and come straight at the target in all three directions. The bat, the harpy and the imp land after 8 s with nothing in sight and take off again before they strike. Swimmers move only inside water. Ghosts and wraiths fly like the rest, and walls stop them.",
       "gaps": "Flyers and swimmers find no way round things: they go in a straight line and stop at what they meet.",
       "code": [
         "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs",

@@ -8,7 +8,7 @@
     "dagger": {
       "state": "partly",
       "how": "Those waiting for a turn to strike stand in a ring round the target. Having allies within 8 m makes a hurt enemy less likely to run.",
-      "gaps": "Enemies don't call each other and don't approach from the sides. Each one notices the player for itself.",
+      "gaps": "Enemies don't call each other. None goes round to come from the side or behind: they only spread round the target once they are close. Each one notices the player for itself.",
       "code": [
         "src/WorldRpg.Kit/Ai/MeleeCircle.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallScoredEnemyTactic.cs"

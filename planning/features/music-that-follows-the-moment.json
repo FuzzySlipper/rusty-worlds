@@ -7,8 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "About 20 situations are tried in order: the kind of dungeon, the building or guild, night, then the day's weather. A dungeon keeps its own song for good and a tavern has one each day. A quest can interrupt with its own tune and the old one comes back. Fighting does not change the music, on purpose.",
-      "gaps": "One song stops before the next begins, with no fade between them. The change is immediate, so crossing a doorway cuts the music. One song loops until the situation changes.",
+      "how": "About 20 situations are tried in order: a dungeon or a castle's halls, the building or guild, night, then the day's weather. A dungeon keeps its own song for good and a tavern has one each day. A quest can interrupt with its own tune and the old one comes back. Fighting does not change the music, on purpose.",
+      "gaps": "One song stops before the next begins, with no fade between them. The change is immediate, so crossing a doorway cuts the music. One song loops until the situation changes. All dungeons share one list of songs, whatever their kind.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallMusicDirector.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallMusic.cs",

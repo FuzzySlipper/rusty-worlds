@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Each dungeon, building and outdoor place keeps a list of what is different from its imported start: doors, moved walls, containers and people. It is put back when the player returns or loads.",
+      "how": "Each dungeon, building and outdoor place keeps a list of what is different from its imported start: doors, moved walls, containers, dropped items and people. It is put back when the player returns or loads. There is no digging or building to remember.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSessionPersistence.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallSiteCrossing.cs"

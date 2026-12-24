@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "no",
-      "how": "Birds are heard outdoors but never seen.",
+      "how": "Birds are heard outdoors by day in fair weather, but none fly. The only one to be seen is a still picture of a seagull on a post, in a few towns. The only fish are enemies.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallAmbientPresentation.cs"
       ],

@@ -8,7 +8,7 @@
     "dagger": {
       "state": "partly",
       "how": "In winter the ground, trees and buildings switch to snowy pictures. Snowfall also whitens open ground over about six hours. Once settled it lies all winter and melts outside it, and it buries the small bumps and the grass. Each climate has its own amount, which is saved. High ground is always white.",
-      "gaps": "Snow is only an amount from none to full for a whole climate. It has no depth, slows nobody, and takes no footprints. No plan for these was found.",
+      "gaps": "Snow is only an amount from none to full for a whole climate. It has no depth, slows nobody, and takes no footprints. The winter pictures go by the date: every climate but the deserts and subtropics turns white, even the rainforest, where it never snows. No plan for these was found.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherState.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherTuning.cs",

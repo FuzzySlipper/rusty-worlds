@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "There are 22 kinds of action that count, from landing a blow to talking a creature down. Each adds one use to a skill. Swimming and sneaking count at most once a game minute. When the player rests or travels, every skill with enough uses rises by one and its count starts again. How many are needed depends on the skill, its present value, the class and the level. Skills stop at 100, and only one of the class's main skills may pass 95.",
+      "how": "There are 22 kinds of action that count, from landing a blow to talking a creature down. Each adds one use to a skill. Swimming and sneaking count at most once a game minute. When the player rests, travels or lets time pass in some other way, such as a lesson, every skill with enough uses rises by one and its count starts again. How many are needed depends on the skill, its present value, the class and the level. Skills stop at 100, and only one of the class's main skills may pass 95.",
       "gaps": "Patch wants a design pass over the skill list itself (#10632), so the list may change.",
       "code": [
         "src/WorldRpg.Kit/Progression/ProgressionState.cs",

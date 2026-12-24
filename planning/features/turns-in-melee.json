@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Each target has a ring with a number of attacking places. Attackers claim a place, hold it while they can reach, and give it up when they can't. Those waiting stand further out and move with the target.",
+      "how": "Each target has a ring with four attacking places. Attackers claim a place, hold it while they can reach, and give it up when they can't. Those waiting stand further out and move with the target.",
+      "gaps": "Only walkers that strike up close take turns. Flyers, swimmers, archers and casters come and go as they like.",
       "code": [
         "src/WorldRpg.Kit/Ai/MeleeCircle.cs",
         "src/WorldRpg.Kit/Ai/PursuitCoordinator.cs"

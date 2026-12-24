@@ -8,7 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "What is happening in the region shows in its towns. A festival, a good year, unrest or a witch hunt each put their own things out in the streets, more of them when it is severe, and take them away when it ends. Banners with the ruling crown's arms hang on gates, palaces, guild halls and temples, and change if the region changes hands.",
-      "gaps": "The buildings themselves never change.",
+      "gaps": "The buildings themselves never change. A war, a plague scare, a grain shortage or a rise in monsters puts nothing out in the streets.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallTownDressing.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallTownDressingLayout.cs",

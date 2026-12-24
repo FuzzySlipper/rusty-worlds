@@ -7,7 +7,11 @@
   "games": {
     "dagger": {
       "state": "no",
-      "how": "Enemies stand where they were placed. Some dungeons have traps in the floor and moving parts, but no creature hides, hangs or holds the player.",
+      "how": "Enemies stand in the open where they were placed. None lies disguised, hangs overhead or raises an alarm. The nearest things are spiders and scorpions, whose hits can paralyse, and orc shamans and some mages, who can turn invisible. Traps in dungeon floors are a separate feature.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallDungeonPopulation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallMonsterHitPolicy.cs"
+      ],
       "checked": "1cec4c878"
     },
     "wandering": {

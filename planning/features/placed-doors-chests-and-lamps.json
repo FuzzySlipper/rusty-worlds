@@ -7,9 +7,10 @@
   "games": {
     "dagger": {
       "state": "no",
-      "how": "A bought house or ship has storage the player can use, and dungeons and towns come with working doors and chests. The player cannot place anything. No plan was found.",
+      "how": "A bought house or ship has storage the player can use, and dungeons and towns come with working doors and chests. The player can drop, carry and throw loose items, which stay where they come to rest, but cannot place a door, a chest or a lamp. No plan was found.",
       "code": [
-        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyStorage.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyStorage.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallLooseItems.cs"
       ],
       "checked": "1cec4c878"
     },

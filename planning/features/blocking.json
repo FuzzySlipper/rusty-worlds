@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Holding the guard adds 25% to the chance of turning a blow aside, and 15% more with a shield, up to 85%. It costs 5 stamina a second, stays up for at least 0.3 s, and can cut the recovery of a swing short. It doesn't work with a bow or when winded.",
+      "how": "Holding the guard adds 25% to the chance of turning a blow aside, and 15% more with a shield, up to 85%. It costs 5 stamina a second, stays up for at least 0.3 s, and can cut the recovery of a swing short. It works against blows and arrows from any side, even from behind, but not against spells. It doesn't work with a bow or when winded.",
       "gaps": "Only the player can block. Enemies never do, and there is no timed parry.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactGuard.cs",

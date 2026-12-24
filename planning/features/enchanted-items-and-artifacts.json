@@ -7,16 +7,13 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Enchantments work while worn, when used or when a blow lands. Worn ones add 15 to a skill, 75 magicka, a quarter or half more carrying, slow healing and more. Some depend on the season, the moon or creatures nearby. Using them wears the item out. A found one hides its powers until it is identified, at a guild or by a spell.\n\nA guild or temple that offers it enchants an item for gold. The item's kind and material limit how much it holds, drawbacks buy room for more, and a trapped soul adds power at a price. Artifacts summon allies, copy or change creatures, or trap souls.",
+      "how": "Enchantments work while worn, when used or when a blow lands. Worn ones add 15 to a skill, 75 magicka, a quarter or half more carrying, slow healing and more. Some depend on the season, the moon or creatures nearby. Using them wears the item out. A found one hides its powers until it is identified, at a guild or by a spell.\n\nA guild or temple that offers it enchants an item for gold. The item's kind and material limit how much it holds, drawbacks buy room for more, and a trapped soul adds power at a price. There are 23 artifacts, won through quests, and all of them work. Ten have a power of their own: one summons an ally, one copies a creature, one turns it into another, one can kill at a blow, one throws damage back, one traps souls, one drains magicka, one wins people over, one gives 30 attribute points and one tames the beast in a werewolf. The rest carry several ordinary enchantments each.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallHeldEnchantments.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallItemCastTriggers.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallItemEnchanting.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallArtifactPowers.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallItemMaker.cs"
-      ],
-      "tasks": [
-        9282
       ],
       "checked": "1cec4c878"
     },

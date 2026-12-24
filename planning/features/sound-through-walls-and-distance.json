@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "partly",
-      "how": "Creature calls are heard from where the creature stands, out to 16 metres. If a wall lies straight between them, the call plays at a quarter of its loudness.",
+      "how": "Creature calls are heard from where the creature stands, out to 16 metres. Doors, blows, spells and hostile voices have a place too. If a wall lies straight between them, the call plays at a quarter of its loudness.",
       "gaps": "Only idle creature calls check for walls. A wall lowers the volume but does not dull the sound, an open door round the corner does not help, and nothing echoes. The Engine's own version is not switched on.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.cs",

@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Every creature belongs to a side, and sides are friends, enemies or neither. Allies follow from 3 m, stop at 2 m, step out of the player's way, open doors, and catch up if left behind in a dungeon. Blows pass through friends. Natural enemies clash when a region is overrun or when the game stages a fight. A dungeon's residents leave each other alone until the player is within 20 m or rouses them.",
+      "how": "Every creature belongs to a side, and sides are friends, enemies or neither. Allies follow from 3 m, stop at 2 m, step out of the player's way, open doors, and catch up if left behind in a dungeon. Blows pass through friends. Enemies normally ignore each other and go for the player. Natural enemies fight when the player comes upon two rival bands clashing on the travel map, while trouble in the region sets them against each other, or when a quest asks for it. A dungeon's residents leave each other alone until the player is within 20 m or rouses them.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallActorPlacement.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallCreatureFactionClashes.cs",

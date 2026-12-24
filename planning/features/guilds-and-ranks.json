@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "You can join the fighters' and mages' guilds, a temple and a knightly order by asking. The thieves and the assassins invite you, once you have committed enough of the right crimes. Each looks at your standing and at the skills it cares about. Every 28 days it may review you, and you go up, go down or are thrown out. There are ten steps. Rank opens services such as training, a house, armour, magical transport or entry at any hour.",
+      "how": "You can join the fighters' and mages' guilds, a temple and a knightly order by asking. The thieves and the assassins invite you, once you have committed enough of the right crimes. Each looks at your standing and at the skills it cares about. You can ask for a review once every 28 days, and you go up, go down or are thrown out. The thieves and the assassins never throw you out. There are ten steps. Rank opens services such as training, a house, armour, magical transport or entry at any hour.",
+      "gaps": "The right to use a guild's library is listed for the mages' guild and the temples, but does nothing: bookshelves can't be used. A knight choosing a piece of armour sees only numbers and not what each piece is.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallGuildAdmission.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallGuildMembershipPolicy.cs",

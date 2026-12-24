@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Outdoors nothing adjusts: brightness comes from the lights alone, with a soft shoulder for highlights and a little glow. Indoors one of several moods is chosen by the kind of dungeon or building, with its own tint, haze and fine shading, and eyes that adjust only slightly, between 0.95 and 1.65.",
+      "how": "Outdoors nothing adjusts: brightness comes from the lights alone, with a soft shoulder for highlights and a little glow. Indoors one of six moods is chosen, four for kinds of dungeon, one for taverns and one for other buildings, with its own tint, haze and fine shading, and eyes that adjust only slightly, between 0.95 and 1.65.",
+      "gaps": "The player cannot turn the indoor moods off or choose another.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallInteriorLook.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.Composition.cs",

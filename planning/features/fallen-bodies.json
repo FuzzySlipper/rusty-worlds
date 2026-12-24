@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "A figure drawn with a skeleton falls limp from the pose it died in, pushed by the killing blow, and lies as it settled. One drawn as a flat picture plays its death or changes to a corpse. The corpse holds what the creature carried. An area keeps 20 bodies drawn as themselves; past that the oldest become plain corpses with the same contents. Saves keep how a body lies.",
+      "how": "A figure drawn with a skeleton falls limp from the pose it died in, pushed by the killing blow, and lies as it settled. One drawn as a flat picture plays its death or changes to a corpse. The corpse holds what the creature carried. An area keeps 20 bodies drawn as themselves; past that the oldest become plain corpses with the same contents, or vanish if they hold nothing. Bodies left behind in another area become plain corpses too. Saves keep how a body lies.",
+      "gaps": "A body makes no sound as it hits the ground.",
       "code": [
         "src/WorldRpg.Kit/Presentation/SplatRagdoll.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallCorpseRest.cs",

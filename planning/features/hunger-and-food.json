@@ -6,8 +6,8 @@
   "about": "Food is the cost of being out in the world. The player gets hungry, faster when they work hard or are cold, and eats from what they carry. A fed body mends, and an empty one weakens.\n\nBuying, cooking and carrying food are separate features.",
   "games": {
     "dagger": {
-      "state": "no",
-      "how": "The player never gets hungry. A tavern meal gives back a little health, at most once every four hours, and that is all food does.",
+      "state": "planned",
+      "how": "The player never gets hungry and can't carry food. A tavern meal gives back 2 to 6 health, at most once every four hours, and that is all food does. Patch wants good meals, cooked in camp or bought at an inn, to strengthen a traveller against tiredness. That is still an idea on the survival design page, with no task. Starving is left out on purpose.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallTavernService.cs"
       ],

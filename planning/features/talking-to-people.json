@@ -8,6 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "Almost anyone can be talked to. You choose a polite, plain or blunt tone, and your skill at manners or street talk decides how it goes over with that sort of person. Topics are grouped into talk, your own business, places and services. Ask where something is and they may point the way and mark it on your map, or may not know. Asking the same person again gives the same answer. People also bring up guild matters, quests, work, introductions and what is happening in the region.",
+      "gaps": "The talk window shows no picture of the person's face.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallDialogueService.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallDialogueDirections.cs",

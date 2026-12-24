@@ -7,11 +7,13 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Tools for first-person arms and weapons, people, clothing, trees, rocks, town dressing and the travel map. A set of pages shows the art, its history and what has been approved, and a lab plays the first-person arms and weapons. Inside the game, a workbench adjusts how a held item sits.",
+      "how": "Tools for first-person arms and weapons, people, clothing, trees, rocks, music, town dressing and the travel map. A set of pages shows the art, its history and what has been approved, and can edit people and other game data. A lab plays the first-person arms and weapons. Inside the game, a workbench adjusts how a held item sits. A separate program plays the powers' game for years at a time and reports how balanced it is.",
       "code": [
         "authoring/README.md",
         "studio-plugins/fps-lab.mjs",
-        "src/WorldRpg.Rulesets.Daggerfall/Developer/DaggerfallHeldWorkbench.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Developer/DaggerfallHeldWorkbench.cs",
+        "authoring/cms/README.md",
+        "src/WorldRpg.Politics.Cli/Program.cs"
       ],
       "checked": "1cec4c878"
     },

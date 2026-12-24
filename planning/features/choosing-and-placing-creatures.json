@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Each kind of dungeon, climate and hour has its own table, picked within three levels of the player's. A dungeon's marked places are filled once. Out of doors, or while resting in a dungeon, there is a chance of an encounter about every two and a half hours: 1 in 24 at night, otherwise 1 in 36. Newcomers appear 10 to 20 m away, out of view outdoors. Bands met on the travel map are standing, camped or on the move.",
+      "how": "Each kind of dungeon, climate and hour has its own table, picked mostly from entries near the player's level. A dungeon's marked places are filled once. In open country, in a town at night, or while resting in a dungeon, something may turn up about every two and a half hours of game time: about 4 times in 10 at night outdoors, otherwise 3 in 10. Newcomers appear 10 to 20 m away and out of view, or from 8 m and on any side in a dungeon. Bands met on the travel map are standing, camped or on the move.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEncounterPolicy.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEncounterRuntime.cs",

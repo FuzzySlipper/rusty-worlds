@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "One screen for a person, with a page for each service they offer: talk, trade, training, food, spells, making items, potions and spells, and summoning. Talk has a choice of tone, topics in groups and a log of the conversation. Trade uses the two-sided view. Large purchases, thefts and training ask first.",
+      "how": "One screen for a person, with a page for each service they offer: talk, trade, training, food, spells, enchanting items, making potions and spells, summoning, and swapping gear with a companion. Talk has a choice of tone, topics in groups and a log of the conversation. Trade uses the two-sided view. Large purchases, thefts and training ask first.",
+      "gaps": "There is no picture of the person. A potion recipe the player can't make is greyed out, without saying which ingredients are missing. After changing a spell, the player has to press a button to see its new price before buying.",
       "code": [
         "src/ui/dialogue.ts",
         "src/ui/crafting.ts",

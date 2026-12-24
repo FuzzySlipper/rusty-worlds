@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Tabs for current quests, finished quests, the player's own notes and the book they are reading. Quest text, dates and deadlines come from the game. Notes can be added and removed, and long pages scroll by keys or controller.",
+      "how": "Tabs for current quests, finished quests, standing with families and factions, the player's own notes and the book they are reading. Quest text, dates and deadlines come from the game. Notes can be added, changed, reordered and removed, and long pages scroll by keys or controller.",
+      "gaps": "It has no page of places found. Those are only on the maps.",
       "code": [
         "src/ui/journal.ts",
         "src/ui/notebook.ts",

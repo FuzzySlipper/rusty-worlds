@@ -7,13 +7,14 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "On the travel map fog, rain, thunder and snow make a march take 1.2 to 1.5 times as long, and rain, thunder and snow cost 1.25 to 1.5 times the fatigue. Fog and storms shorten how far roaming bands and the party can see each other. In towns people head indoors a while after rain or snow starts, the hardier ones only in a storm.",
-      "gaps": "In first person, outside towns, weather changes nothing but the picture and the sound.",
+      "how": "On the travel map fog, rain, thunder and snow make a march take 1.2 to 1.5 times as long, and rain, thunder and snow cost 1.25 to 1.5 times the fatigue. Fog and storms shorten how far roaming bands and the party can see each other. In towns people head indoors a while after rain or snow starts, the hardier ones only in a storm. Rain or thunder helps when summoning the Daedric princes who favour it.",
+      "gaps": "On foot, weather does nothing to the player: it does not slow, tire, chill or wet them, and enemies see and hear just as well in fog or a storm.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpeditionTuning.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpeditionBands.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallNpcSchedulePolicy.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallScheduleShelterResolver.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallScheduleShelterResolver.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallDaedricSummoning.cs"
       ],
       "checked": "1cec4c878"
     },

@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Pick any point on a map of the land in 3D and the party sets off toward it in a nearly straight line over land, or by ship. Time runs at 30, 120 or 360 game minutes a second, or stands still. You go carefully or recklessly, which takes half the time and tires you twice as fast. Night slows you by a quarter and bad weather by up to half, and bad weather tires you more. A warning stops the map when you are nearly worn out. If you go on until you drop, you sleep where you fall. You can step out anywhere on land. Regions join without a break, but the law and your name change at the border.",
+      "how": "Pick any point on a map of the land in 3D and the party sets off toward it in a nearly straight line over land, or by ship. Time runs at 30, 120 or 360 game minutes a second, or stands still. You go carefully or recklessly, which takes half the time and tires you twice as fast. Night slows you by a quarter and bad weather by up to half, and bad weather tires you more. A warning stops the map when you are nearly worn out. If you go on until you drop, you lie an hour where you fall, or drown if you are in the water. A journey costs time and tiredness, but no food and no fare on land. With no ship the party swims the sea. You can't set out from indoors or with enemies near. You can step out anywhere on land. Regions join without a break, but the law and your name change at the border.",
       "gaps": "The roads on the map are only for show and don't make travel faster.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallExpedition.cs",

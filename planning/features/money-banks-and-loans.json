@@ -8,6 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "Gold is an item with weight. Each of the 62 regions has its own bank account, and money can be moved between them. A letter of credit is worth at least 100 gold and costs 1%. A loan can be up to 50,000 gold for each level, is repaid with 10% on top, and is due in a year. Reminders come first. Not paying costs 10 reputation in the region and 5 with its people, and the bank won't lend again.",
+      "gaps": "The message when a loan is granted gives the due time as a count of minutes and not a date. The bank screen does show the days left.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallCurrencyService.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallRegionalBankState.cs",

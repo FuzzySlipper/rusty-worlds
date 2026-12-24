@@ -7,7 +7,10 @@
   "games": {
     "dagger": {
       "state": "no",
-      "how": "No wild animals live out of doors. Whatever moves in the country is an enemy or a traveller.",
+      "how": "No wild animals live out of doors. Whatever moves in the country is an enemy or a traveller. Horses, camels, cows, pigs, cats and dogs stand about in towns and on farms, but they are scenery: they breathe and never walk, and can't be scared or hurt.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.Decorations.cs"
+      ],
       "checked": "1cec4c878"
     },
     "wandering": {

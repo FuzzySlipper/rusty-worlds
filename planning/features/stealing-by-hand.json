@@ -7,11 +7,12 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Crouched use on a person tries their pocket, once each, for a few gold pieces. Taking from a shop's shelf uses the same skill. The odds come from the skill, the victim's level and the shop's quality. A failure is a crime that witnesses report.",
+      "how": "Crouched use on a townsperson tries their pocket, once each, for up to six gold pieces. An enemy's pocket can be tried again and again, but a failure angers them. Taking from a shop's shelf or a chest in someone else's house uses the same skill, and so does the Steal choice while trading. The odds come from the skill, an enemy's level, the shop's quality and the weight taken. Failing with a townsperson or a building's goods is a crime that witnesses report.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallPersonActivationOwner.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyLoot.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallCrimes.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallCrimes.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallMerchantService.cs"
       ],
       "checked": "1cec4c878"
     },

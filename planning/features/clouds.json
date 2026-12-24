@@ -7,8 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "A cloud layer at 3,500 metres covers 45% of a fair sky and 90% of a foul one, and drifts with the day's wind. The player chooses flat clouds in chunky pixel cells or towering ones with depth. Fog, rain, storms and snow close the sky in a colour of their own.",
-      "gaps": "The towering clouds keep soft edges. Classic art has painted clouds only.",
+      "how": "A cloud layer at 3,500 metres covers 45% of a fair sky and 90% of a foul one, and drifts with the day's wind. As shipped the clouds are towering ones with depth. A video option changes them to flat ones in chunky pixel cells. Fog, rain, storms and snow close the sky in a colour of their own.",
+      "gaps": "The towering clouds keep soft edges, which sit less well with the pixel art.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallWeatherPresentation.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallHorizonTuning.cs"

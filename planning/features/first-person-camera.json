@@ -7,8 +7,8 @@
   "games": {
     "dagger": {
       "state": "partly",
-      "how": "The eyes are 1.65 metres up, or 1.3 crouched. Players can set how fast the view turns and flip up and down. The view stops just short of straight up and down.",
-      "gaps": "The width of the view is fixed at 65 degrees; no setting was found. Crouching moves the eyes in one jump. There is no bob when walking, and no smoothing on steps was found in the game's code.",
+      "how": "The eyes are 1.65 metres up, or 1.3 crouched. Players can set how fast the mouse turns the view, and flip its up and down. The view stops just short of straight up and down.",
+      "gaps": "The width of the view is fixed at 65 degrees, and no setting changes it. The mouse settings don't reach the controller stick. Crouching moves the eyes in one jump. There is no bob when walking, and no smoothing on steps was found in the game's code.",
       "code": [
         "src/WorldRpg.Kit/Controls/FirstPersonCameraSystem.cs",
         "src/WorldRpg.Kit/Controls/PlayerInputSystem.cs",

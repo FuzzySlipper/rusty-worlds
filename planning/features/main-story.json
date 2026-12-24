@@ -7,8 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "The classic story is in, as about 35 linked quests with the tutorial. A new game starts the first two, and the rest follow from those. The key ones are never cleared away once finished. Its scenes can change a place in the world, and its films play or are skipped.",
-      "gaps": "Its outcome doesn't reach the political board. The board has a reward ready for the power that comes out ahead, but no quest sends it, and no task for that was found. Whether the story can be played through to each ending was not checked, because this was read and not played.",
+      "how": "The classic story is in, as 35 linked quests. A new game starts the first two, and each of the rest is started by one before it or by a guild job. Every quest is there, and the game knows every kind of step they use. There are seven endings, one for each power that can be given the prize, and some parts wait until you reach a certain level. The key ones are never cleared away once finished. Its scenes can change a place in the world, and its films play or are skipped.",
+      "gaps": "The story doesn't reach the political board. The board has a reward ready for the power that comes out ahead, but no quest sends it, and no open task covers it. The classic tutorial quest is in the files, but nothing starts it; Help has its own tutorial instead. Not settled by reading: whether one game can be played from the start to each ending, and what happens if politics drives a ruler the story needs from their throne.",
       "code": [
         "content/worldrpg/packs/daggerfall.base/core/new-game.json",
         "content/worldrpg/packs/daggerfall.quests/payload.json",

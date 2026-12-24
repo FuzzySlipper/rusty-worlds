@@ -7,12 +7,15 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "A bow draws for 0.6 s and looses when the button is let go. The arrow is spent at the draw. It flies straight at 25 m/s for up to 51 m, checked piece by piece, and stops at the first body or wall. Enemy archers lead a moving target and hold fire when something stands in the way. They change to a blade up close, when the bow breaks or when the arrows run out.",
-      "gaps": "Arrows don't drop with distance, and nothing can be thrown.",
+      "how": "A bow draws for 0.6 s and looses when the button is let go, and the arrow is spent then. It flies straight at 25 m/s for up to 51 m, checked piece by piece, and stops at the first body or wall. Enemy archers lead a moving target and hold fire when something stands in the way. They change to a blade up close, when the bow breaks or when the arrows run out.",
+      "gaps": "Arrows don't drop with distance. There are no throwing weapons, and an item thrown by hand does no harm. The bow can't be used while riding.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactDelivery.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallPlayerAttackClock.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallCombatRules.Enemies.cs"
+      ],
+      "tasks": [
+        10624
       ],
       "checked": "1cec4c878"
     },

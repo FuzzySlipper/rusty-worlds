@@ -8,7 +8,7 @@
     "dagger": {
       "state": "partly",
       "how": "There are 29 actions in eight groups. A key or button already in use is refused unless the player ticks swap. Escape always opens the menu and can't be taken. Mouse speed runs from 0.1 to 10 times, and one button puts everything back. Prompts and help always show the player's own choice.",
-      "gaps": "Running, crouching and jumping can't be put on a controller button, walking is always on the left stick, and a few actions have keys only.",
+      "gaps": "Running, crouching and jumping are on the keyboard only and can't be put on a controller button. Walking is always on the left stick. The speed and upside-down settings are for the mouse, not the stick.",
       "code": [
         "src/ui/controls.ts",
         "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallControlSettings.cs",

@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "There is no roll to hit. The player's weapon sweeps an arc in front of them and lands on the first body it meets, tested against the boxes on a drawn figure's own bones where it has them. An enemy's blow fills a box 1.2 m wide and high, out to its reach, and hits every body in it. Reach runs from 1.6 m for fists to 2.3 m for long blades. The player's blows pass through allies, and through townspeople unless the player was aiming at one when the attack began.",
+      "how": "There is no roll to hit. The player's weapon sweeps an arc in front of them and lands on the first body it meets, tested against the boxes on a drawn figure's own bones where it has them. An enemy's blow fills a box 1.2 m wide and high, out to its reach, and hits every body in it that isn't on its own side. Reach runs from 1.6 m for fists to 2.3 m for long blades. The player's blows pass through allies, and through townspeople unless the player was aiming at one when the attack began.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactDelivery.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallStrikeAim.cs",

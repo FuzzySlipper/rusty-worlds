@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "About 126 commands, each with its own description. The panel has pages for time and camera, held items, all commands, people, politics and fighting moves. Named overlays show people, doors, creatures and their senses, hit shapes and walking grids. An extra line can show what the controls are doing. The overlays cost nothing while off.",
+      "how": "About 130 commands, each with its own description. The panel has pages for time, camera and collision, held items, a console, all commands, people, politics and its moves, a second view, the scene and its running costs. It opens only when the game was started for developers. Named overlays show people, doors, creatures and their senses, hit shapes and walking grids. An extra line can show what the controls are doing. The overlays cost nothing while off.",
       "code": [
         "src/ui/developer.ts",
         "src/WorldRpg.Rulesets.Daggerfall/Developer/DaggerfallDebugOverlays.cs",

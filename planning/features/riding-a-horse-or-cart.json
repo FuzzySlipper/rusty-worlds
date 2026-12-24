@@ -8,7 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "Horse and cart are things the player owns and gets on outdoors; going into any building gets them off. A horse reaches about 10.8 metres a second at middling Speed and a cart about 7.6. Forward trots, the run key urges a gallop that tires the rider, and the crouch key reins in. Turning slows from 150 degrees a second at a stand to 65 at full speed. Hills and water slow it, and a wall stops it.",
-      "gaps": "No fighting from the saddle yet. The horse is not an animal in the world: it can't be seen standing, led or hurt.",
+      "gaps": "No fighting from the saddle yet. The horse is not an animal in the world: it can't be seen standing, led or hurt. The controller has no buttons for the gallop or for reining in.",
       "code": [
         "src/WorldRpg.Kit/Controls/RideMotion.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallTransportPolicy.cs",

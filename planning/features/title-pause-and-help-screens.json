@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "The title starts or loads a game and lets the player pick which game set-up to play. The pause menu opens every screen, the shoulder buttons step between them, and it asks before quitting only if something is unsaved. Death fades to black, then offers a new game, a load or the title. Help is a set of pages that show the player's own keys, and a short tutorial can be started from it.",
+      "how": "The title starts a game, continues the newest save or loads another, and lets the player pick which game set-up to play. The pause menu opens every screen, the shoulder buttons step between them, and it asks before quitting only if something is unsaved. Death fades to black, then offers a new game, a load or the title. Help is a set of pages that show the player's own keys, and a short tutorial can be started from it.",
+      "gaps": "The pause menu can't go back to the title. The player has to quit the game, or die.",
       "code": [
         "src/ui/entry.ts",
         "src/ui/menu.ts",

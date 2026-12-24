@@ -7,8 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Near ground is drawn in steps of 3.2 metres out to about 400 metres, then 6.4 metres to about 1.2 kilometres, then 25.6 metres to about 3.3 kilometres. Beyond that, three rings carry on to about 205 kilometres. Far land is sunk 150 metres under the near ground and rises back to its true height between 2.9 and 3.7 kilometres. Distant mountain ranges are drawn up to 4.5 times taller, so they stand out as the classic game's painted ones did.",
-      "gaps": "It is switched off when the classic art is chosen.",
+      "how": "Near ground is drawn in steps of 3.2 metres out to about 400 metres, then 6.4 metres to about 1.2 kilometres, then 25.6 metres to about 3.3 kilometres. Beyond that, three rings carry on to about 205 kilometres. Far land is sunk 150 metres under the near ground and rises back to its true height between 2.9 and 3.7 kilometres. Distant mountain ranges are drawn up to 4.5 times taller, so they stand out as the classic game's painted ones did. Rain, snow and fog hide the far land altogether.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallHorizon.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallHorizonGround.cs"

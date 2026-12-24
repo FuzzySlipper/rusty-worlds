@@ -8,6 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "A horse halves the time a journey takes and a cart cuts it by a quarter. A cart carries far more and can be reached from just inside a dungeon's entrance. You own them once you have bought them, and the map uses the best you have. In the world you can ride either.",
+      "gaps": "There are no sleds.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallTransportPolicy.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallWagonStorage.cs"

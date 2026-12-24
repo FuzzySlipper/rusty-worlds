@@ -8,6 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "The settings page has a level for each kind of sound, in steps of 5%. Levels are kept with the player's other choices and passed to the Engine's sound channels at once.",
+      "gaps": "There is no one level for everything.",
       "code": [
         "src/ui/controls.ts",
         "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerControls.cs",

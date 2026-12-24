@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Use on a loose thing takes it, and use on a chest, shelf, pile or body opens it beside the pack. What the player may take depends on whose it is; taking from a shop's shelf is stealing.",
+      "how": "Use on a loose thing takes it, and use on a chest, shelf, pile or body opens it beside the pack. What the player may take depends on whose it is; taking from a shop's shelf or a chest in someone else's house is stealing.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallActivationModule.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyLoot.cs",

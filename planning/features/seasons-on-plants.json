@@ -8,7 +8,7 @@
     "dagger": {
       "state": "partly",
       "how": "In winter the mountain and woodland climates swap to the classic snowy plant pictures, tree models get snow on their leaves, and grass is gone. The change follows the game's calendar.",
-      "gaps": "There are only two looks, winter and the rest of the year, as in the classic game. Spring and autumn look like summer.",
+      "gaps": "There are only two looks, winter and the rest of the year, as in the classic game. Spring and autumn look like summer. Swamp and rainforest plants stay green in winter, though the ground under them turns white. Crops on farms never change.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallExteriorEnvironment.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFloraField.cs",

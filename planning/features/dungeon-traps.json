@@ -2,16 +2,17 @@
   "id": "dungeon-traps",
   "title": "Dungeon traps",
   "area": "underground",
-  "summary": "Traps that wound, poison or drain you, and that can be turned against the enemies chasing you.",
+  "summary": "Traps that wound you, drain you or cast spells at you, and that can be turned against the enemies chasing you.",
   "about": "Traps make you look where you step. They are more fun when they do not care who sets them off, so a clever player can use one.",
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Imported traps go off when stepped on or touched. They wound, poison or drain magic, and get worse as the player's level rises. A trap the player sets off also catches anyone standing close by. An enemy thrown onto a trap springs it.",
-      "gaps": "Enemies walking by themselves were not seen to set traps off.",
+      "how": "Imported traps go off when the player steps on, walks into or uses them. They wound, drain magic or cast a spell at the player. The wounds get worse as the player's level rises. A trap the player sets off also catches anyone standing close by. An enemy thrown onto a trap springs it.",
+      "gaps": "An enemy walking over a trap never sets it off: only the player's own steps count, or a body the player throws. A trap goes off once as you step on, and not again while you stay on it, where the original keeps hurting you as you move. The original's one poison trap does nothing, as in the original.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallTraps.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonHazardActions.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonHazardActions.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonActionTriggerRuntime.cs"
       ],
       "checked": "1cec4c878"
     },

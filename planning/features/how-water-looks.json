@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "One shader draws the sea near and far, the rivers and the water of the 3D travel map. The sun and both moons leave glinting paths, wide or narrow by how rough the water is. Rivers are ribbons built along each course within two map squares of the player, falling with the land and faster and whiter on steep reaches. With classic art the original water is shown.",
+      "how": "One shader draws the sea near and far, the rivers and the water of the 3D travel map. The sun and both moons leave glinting paths, wide or narrow by how rough the water is. Rivers are ribbons built along each course within two map squares of the player, falling with the land and faster and whiter on steep reaches. Broken water and foam run downstream with the current.",
+      "gaps": "The surface of a river is flat: the wind only changes how the light falls on it.",
       "code": [
         "content/worldrpg/packs/daggerfall.art-replacements/media/sea/sea.wgsl",
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallRiverWater.cs",

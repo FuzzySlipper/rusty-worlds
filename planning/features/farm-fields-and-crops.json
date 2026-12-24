@@ -6,10 +6,14 @@
   "about": "Settlements should be fed by something. Coming in from the wild you cross rough grazing, then fields, then gardens, and you know a village is close before you see it.",
   "games": {
     "dagger": {
-      "state": "no",
-      "how": "None were found. The land round a town or farm is the same wild ground as anywhere else, apart from what the imported town model includes. No plan was found.",
+      "state": "partly",
+      "how": "The original map's 1,841 farms bring their own small fields. Each farm has about 50 crop plants, such as sunflowers, and most have patches of ploughed ground. The crops are flat pictures, redrawn for the refreshed look. The models of farms on the travel map have fields and hedges too.",
+      "gaps": "A farm's fields end at the edge of its own plot, about 100 metres across. Villages and towns have no fields round them. Crops look the same all year and cannot be picked. No plan was found.",
       "code": [
-        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallFloraField.cs"
+        "src/Daggerfall.Import/Arena2/MapsDecoder.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallGroundBlend.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallOverlandPlacePalette.cs",
+        "content/worldrpg/packs/daggerfall.art-replacements/payload.json"
       ],
       "checked": "1cec4c878"
     },

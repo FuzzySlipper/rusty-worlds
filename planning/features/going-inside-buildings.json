@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Every building that has an inside in the classic game can be entered. The inside is a separate place that loads when you use the door, and you come out where you went in. Shops and guild halls greet you as you enter. Going in also puts the building's name on your town map. Whether you are allowed in depends on the hour, the lock and who you are.",
+      "how": "Every building that has an inside in the classic game can be entered. The inside is a separate place that loads when you use the door, and you come out where you went in. Shops greet you with a few words, and in a private house someone calls out as you come in. Going in also puts the building's name on your town map. Whether you are allowed in depends on the hour, the lock and who you are.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallSiteCrossing.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallInteriors.cs",

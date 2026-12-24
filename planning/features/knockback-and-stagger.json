@@ -8,7 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "A blow's force is set against the target's weight: 400 for a quick attack, 900 for a heavy one, 1,600 for a kick, and more with strength. Enough of it staggers for half a second. Twice that, from a heavy blow or a kick, knocks down for 1.6 s. Bodies are thrown at up to 7 m/s, walls stop them, falls hurt them, and they burn in fires and set off traps. Ghosts aren't moved at all.",
-      "gaps": "Only the player's blows do this. Nothing throws or staggers the player.",
+      "gaps": "Only the player's blows do this. Nothing throws or staggers the player. An enemy knocked down has no lying pose: it stands hurt until the time is up.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallStrikes.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallHazards.cs",

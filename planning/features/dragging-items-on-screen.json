@@ -8,6 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "A press becomes a drag only after the pointer moves, so a click stays a click. A ghost of the item follows the pointer. Without a mouse, the item is held while focus moves between slots. Slots light up or refuse according to what the rules allow. Escape, Back or losing the window cancels the move.",
+      "gaps": "Only the pack and worn gear can be dragged. Loot, storage and shops use buttons.",
       "code": [
         "src/ui/drag.ts",
         "src/ui/inventory.ts"

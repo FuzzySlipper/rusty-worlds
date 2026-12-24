@@ -6,8 +6,8 @@
   "about": "Being out in bad weather should matter. Rain soaks, wind and cold chill, and the worst storms wound. A roof, an overhang or good clothes help. The player reads the sky and decides whether to press on.\n\nThe weather itself, and what it does to journeys and to other people, are separate features.",
   "games": {
     "dagger": {
-      "state": "no",
-      "how": "On foot, rain, snow and storms are seen and heard but do nothing to the player's body. On the travel map they slow and tire a journey. No task was found that plans more.",
+      "state": "planned",
+      "how": "On foot, rain, snow and storms are seen and heard but do nothing to the player's body, and clothes give no warmth. On the travel map they slow and tire a journey. Patch wants warmth to matter, both on the move and in camp, as part of a larger camp screen. That is still an idea on the survival design page, with no rules settled and no task.",
       "checked": "1cec4c878"
     },
     "wandering": {

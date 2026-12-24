@@ -7,13 +7,14 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Speed comes from the character. At middling Speed and Running the player walks at about 4.4 metres a second and runs at about 7.6; crouched it is about 2.5. Running tires the player and trains the Running skill. A player carrying too much can't move at all. Crouch is a toggle, and standing up is refused while there is no headroom. Steps up to 0.75 metres are walked over.",
-      "gaps": "Crouching doesn't make the player harder to notice. Enemies look less often for someone moving under half walking speed, and a crouched walk is just above that. Rain and snow don't change the footing.",
+      "how": "Speed comes from the character. At middling Speed and Running the player walks at about 4.4 metres a second and runs at about 7.6; crouched it is about 2.5. Running tires the player and trains the Running skill. A player carrying too much can't move at all. Crouch is a toggle, and standing up is refused while there is no headroom. At night in someone else's home, a crouched player with no light spell wakes a sleeper only within 1.8 to 4 metres, depending on the Stealth skill, instead of 7.5. Steps up to 0.75 metres are walked over.",
+      "gaps": "Enemies don't care whether the player is crouched. They look less often for someone moving under half walking speed, and a crouched walk is just above that. Rain and snow don't change the footing.",
       "code": [
         "src/WorldRpg.Kit/Controls/SpatialMovementSystem.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallLocomotionPolicy.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerMovement.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallPerceptionPolicy.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallPerceptionPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallHomeNightRoutine.cs"
       ],
       "checked": "1cec4c878"
     },

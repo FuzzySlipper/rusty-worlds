@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "partly",
-      "how": "Most enemies use the original pattern: a spell on a small chance at the right distance, else a blow or an arrow when in reach. A few weigh everything open to them each time: blow, arrow, spell, leap, new position or flight. Below 60% health those may run, less often if they are brave or have allies within 8 m. They run 15 m or for up to 6 s, turn and fight if cornered, and then leave the player alone for 15 game minutes unless struck. Spells cost their caster magicka and need a clear line.",
+      "how": "Most enemies use the original pattern: a spell on a small chance at the right distance, else a blow or an arrow when in reach. A few weigh everything open to them each time: blow, arrow, spell, leap, new position or flight. Those may run when badly hurt. Alone, that is below about a quarter of its health for a battlemage, a third for a ranger and nearly half for a bear, and lower still with allies within 8 m. They run 15 m or for up to 6 s, turn and fight if cornered, and then leave the player alone for 15 game minutes unless struck. Spells cost their caster magicka and need a clear line.",
       "gaps": "Only the battlemage, the ranger and the bear use the weighing. Every other enemy keeps the original pattern and never loses heart.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyTactic.cs",

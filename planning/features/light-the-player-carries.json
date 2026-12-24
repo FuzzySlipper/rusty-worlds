@@ -7,8 +7,8 @@
   "games": {
     "dagger": {
       "state": "partly",
-      "how": "The Light spell sets a floating candle 1.4 metres ahead of the player that lights 15 metres around. It casts no shadows and ends with the spell. Hands and weapons brighten and darken with the light where the player stands.",
-      "gaps": "Lanterns, torches and candles in the pack give no light. Oil refills a lantern, but a full lantern does nothing. No task for this was found.",
+      "how": "The Light spell sets a floating candle 1.4 metres ahead of the player that lights 15 metres around. It casts no shadows and ends with the spell. Hands and weapons brighten and darken as a whole with the light where the player stands.",
+      "gaps": "Lanterns, torches and candles in the pack give no light: using one only says it cannot be used. Oil refills a lantern, but a full lantern does nothing. Hands and weapons are not lit from one side, and no shadow falls on them. No task for these was found.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteLighting.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallViewLight.cs",

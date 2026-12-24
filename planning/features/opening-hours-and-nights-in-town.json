@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Each kind of building has its own hours. Most shops open in the morning and close by evening, taverns and temples never close, and shops stay shut on one holiday. A closed door tells you the hours. Its lock is harder in a better building, and you can pick it, break it or be let in by a guild that trusts you. City gates stand open by day and shut at night. Windows glow after dark with a slight flicker. From 22:00 to 06:00 the lights are out in private homes and the residents are in bed. If they wake and find you there, they report you.",
+      "how": "Each kind of building has its own hours. Most shops open in the morning and close by evening, taverns and temples never close, and shops stay shut on one holiday. Most private houses are unlocked from 06:00 to 18:00. A closed door tells you the hours. Its lock is harder in a better building, and you can pick it, break it or be let in by a guild that trusts you. City gates stand open by day and shut at night. Windows glow after dark with a slight flicker. From 22:00 to 06:00 the lights are out in private homes and the residents are in bed. If they wake and find you there, they report you.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallBuildingEntryPolicy.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallCityGates.cs",

@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "An effect is tested in a fixed order: immunity, absorbing it as magicka, reflecting it at the caster, then resisting its element. After that comes a saving throw from willpower, race, class and background, which can stop it or let part of it through. The elements are fire, frost, shock, magic, and poison or disease. A reflected spell can't be reflected again. Spells on oneself skip the throw. A level 1 player can't catch ordinary diseases.",
+      "how": "An effect is tested in a fixed order: immunity, absorbing it as magicka if it is a destructive spell, reflecting it at the caster, then resisting its element. After that comes a saving throw from willpower, race, class and background, which can stop it or let part of it through. The elements are fire, frost, shock, magic, and poison or disease. A reflected spell can't be reflected again. Spells on oneself skip the throw. A level 1 player can't catch ordinary diseases.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallMagicAdmissionPolicy.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallCasting.cs",

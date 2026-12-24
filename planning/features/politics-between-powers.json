@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Behind the scenes the powers of the bay play a card game on a board of 44 regions, one turn each Sunday. Each has goals, a small hand of cards and things it wants kept secret. There is no winner. In tests a region changed hands about one to three times a year, and there were three to seven wars in ten years.\n\nThe results reach the world. When a region is taken, its ruler and officials change, banners change, and it is occupied for 13 weeks. If it is pressed too hard for 16 weeks it may revolt. You affect it only through quests, raids and what you do about a region's troubles.",
+      "how": "Behind the scenes the powers of the bay play a card game on a board of 44 regions, one turn each Sunday. Each has goals, a small hand of cards and things it wants kept secret. There is no winner. In tests a region changed hands about one to three times a year, and there were three to seven wars in ten years.\n\nThe results reach the world. When a region is taken, its ruler and officials change, banners change, and it is occupied for 13 weeks. If it is pressed too hard for 16 weeks it may revolt. You can push it in small ways: with quests, by raiding or guarding grain convoys, by stopping or carrying sealed messages, by easing a region's troubles, and by killing or reporting someone who holds office.",
       "gaps": "The board knows how to reward a power that gains from the main story, but nothing in the story tells it to.",
       "code": [
         "src/WorldRpg.Politics/Board.cs",

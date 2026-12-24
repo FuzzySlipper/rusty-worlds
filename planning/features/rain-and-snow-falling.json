@@ -8,6 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "Up to 14,000 raindrops or 20,000 flakes fall within 18 metres, in blocks of three screen pixels to suit the art. The amount follows the weather and eases over two seconds. A look 12 metres straight up tells whether the player is sheltered. Wind slants the fall and night darkens it.",
+      "gaps": "Under any roof the falling stops all round, so from a porch or a gateway no rain is seen in the street beyond. There is no blown dust or sand.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallWeatherPresentation.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallAmbientTuning.cs"

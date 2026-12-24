@@ -8,6 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "Shows 180 degrees, with eight named directions and a tick every 15 degrees. Creatures, magic and treasure found by detection spells appear as marks, and the three nearest are named with their distance. The same list is kept as text for screen readers.",
+      "gaps": "Places, people and quest targets are never marked, so without a detection spell the strip shows only directions.",
       "code": [
         "src/ui/hud.ts",
         "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallHudProjection.cs"

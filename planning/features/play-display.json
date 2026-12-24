@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Bars with numbers for health, fatigue and spell points, and a breath bar in water. Active effects are listed by name with a line of detail. Messages sit in a box of fixed height at the bottom: older ones slide off the top, and a message too tall for the box waits 1.2 seconds, then scrolls at 0.9 seconds a line. The prompt names the action, the target and one useful fact, with the key or controller button the player has set for the device in use. A small ring marks the centre, and speech shows in bubbles over nearby speakers. The place, date, readied spell and weapon are in the quick command ring instead.",
+      "how": "Bars with numbers for health, stamina, fatigue and spell points, and a breath bar in water. Active effects are listed by name with a line of detail. Messages sit in a box of fixed height at the bottom: older ones slide off the top, and a message too tall for the box waits 1.2 seconds, then scrolls at 0.9 seconds a line. The prompt names the action, the target and one useful fact, with the key or controller button the player has set for the device in use. A small ring marks the centre, and speech shows in bubbles over nearby speakers. The place, date, readied spell and weapon are in the quick command ring instead.",
       "code": [
         "src/ui/hud.ts",
         "src/ui/shell.ts",

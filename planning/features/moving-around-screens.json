@@ -8,6 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "Each window says when it opens and how it closes, and the top one holds focus. Accept, Back, stepping between tabs and turning pages have the same keys and buttons everywhere. Focus survives a screen being redrawn under it. Players with a controller type names on a drawn set of letters.",
+      "gaps": "The drawn letters have no numbers.",
       "code": [
         "src/ui/navigation.ts",
         "src/ui/interaction.ts",

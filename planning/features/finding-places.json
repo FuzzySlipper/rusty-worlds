@@ -7,13 +7,14 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "There are over 15,000 places in the province. Many are known from the start. The rest are put on the map when you arrive, when someone tells you, when a quest points you there, or when you read a map you found, which reveals one place in the region. In a town, buildings are named on the town map once you have been in or been told.",
+      "how": "There are over 15,000 places in the province. Many are known from the start. The rest are put on the map when you arrive, when someone tells you, when a quest points you there, or when you read a map you found, which reveals one place in the region. In a town, buildings are named on the town map once you have been in, been told, or stood close enough to the door to read whose it is.",
       "gaps": "Seeing a place from far off does not put it on the map. You have to reach it or hear of it.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallSiteContext.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallMapPosition.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallDialogueDirections.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallTravelMap.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallTravelMap.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDoorActivation.cs"
       ],
       "checked": "1cec4c878"
     },

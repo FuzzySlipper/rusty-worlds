@@ -7,11 +7,13 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Every dungeon is the original one, put together from its imported blocks with its own doors, wall pictures, treasure, levers and enemies in place. Nothing is invented, so a dungeon is the same for everyone and matches old maps and guides.",
+      "how": "Every dungeon is the original one, put together from its imported blocks with its own doors, wall pictures, treasure, levers and enemies in place. Nothing is invented, so the rooms are the same for everyone and match old maps and guides. Which enemy stands at many of the marked spots, and what the treasure holds, is drawn by chance from the dungeon's kind and the player's level.",
+      "gaps": "A quest can swap in a different version of a town block, but not of a dungeon block.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallLocationAssembly.cs",
         "src/Daggerfall.Import/Arena2/RdbDecoder.cs",
-        "src/Daggerfall.Import/Normalization/RdbBlockContent.cs"
+        "src/Daggerfall.Import/Normalization/RdbBlockContent.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEncounterRuntime.cs"
       ],
       "checked": "1cec4c878"
     },

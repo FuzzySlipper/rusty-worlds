@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Settings has pages for the game, controls and picture. The Engine supplies the picture settings and keeps them. Dagger adds ground plants and their reach (half to double), which lamps cast shadows, and how deep walls and buildings are carved. Its own choices are stored apart from saves. If they can't be read, they go back to the defaults with a message.",
+      "how": "Settings has pages for the game, controls and picture. The Engine supplies the picture settings and keeps them. Dagger adds ground plants and their reach (half to double), which lamps cast shadows, and how deep walls and buildings are carved. The game page adds camera motion, the size of the interface, time that moves only with the player, and covering up revealing figures. Its own choices are stored apart from saves. If they can't be read, they go back to the defaults with a message.",
+      "gaps": "No setting changes how far or how wide the player sees.",
       "code": [
         "src/ui/settings.ts",
         "src/ui/video.ts",

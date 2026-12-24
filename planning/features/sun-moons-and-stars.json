@@ -7,7 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Two moons follow a 32-day cycle, drawn from the original pictures of each phase; the same phases drive the curse of the werewolf. Stars wheel around a pole once a day. The painted skies are kept, with their painted horizon removed so the real land shows. With classic art the original painted sky is used, without moons or star points.",
+      "how": "Two moons follow a 32-day cycle, drawn from the original pictures of each phase; the same phases drive the curse of the werewolf. Stars wheel around a pole once a day. The painted skies are kept, with their painted horizon removed so the real land shows.",
+      "gaps": "The moons cross the sky backwards: they rise in the west and set in the east, while the sun goes the right way. No open task for it was found.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallMoons.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallWeatherPresentation.cs",

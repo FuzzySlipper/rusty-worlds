@@ -8,6 +8,7 @@
     "dagger": {
       "state": "yes",
       "how": "Opens with X or the controller's Y and holds the world while open. It draws the weapon and opens spells, inventory, character, journal, map, travel, rest and the menu. A command that can't be used is dimmed and says why. The middle shows the place, date, readied spell and weapon.",
+      "gaps": "Its commands are fixed. The player can't put a spell or an item on it.",
       "code": [
         "src/ui/radial.ts",
         "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallRadialCommands.cs"

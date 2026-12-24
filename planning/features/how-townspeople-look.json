@@ -7,8 +7,8 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "The player chooses between the classic flat pictures and detailed bodies made from scans. Each person's walk, stance and pace are picked by their own number, so a street doesn't march in step. They blink, and people at their posts look round once when you come within about four metres.",
-      "gaps": "Some people have no detailed body yet (#11799). On some, the arms stretch (#11531). Dead bodies still blink (#12170). Seven bodies come out at 1.90 metres tall (#12171).",
+      "how": "Those with a finished body are drawn as detailed figures; the rest are flat pictures. The player has no choice of look; only developer commands change it. Each person's walk, stance and pace are picked by their own number, so a street doesn't march in step. They blink, and people at their posts look round once when you come within about four metres.",
+      "gaps": "Some people have no detailed body yet (#11799). On some, the arms stretch (#11531). Eight of the newest bodies don't blink yet (#12170). Seven bodies come out at 1.90 metres tall (#12171). Two knights' swords leave their scabbards when they cross their arms (#11522).",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallCivilians.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallStationedNotice.cs",
@@ -18,7 +18,8 @@
         11799,
         11531,
         12170,
-        12171
+        12171,
+        11522
       ],
       "checked": "1cec4c878"
     },

@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "A bank sells houses and, in port towns, ships. A house costs more the bigger it is. A small ship costs 100,000 gold and a large one 200,000. The bank buys back at 85%. A house's chests and a ship's hold keep what is put in them, and the player can board their ship from the map. A knightly order can also give a house as an honour.",
+      "how": "A bank sells houses and, in port towns, ships. The player can own one house in each region and one ship, and which houses are for sale changes each month. A house costs more the bigger it is. A small ship costs 100,000 gold and a large one 200,000. The bank buys back at 85%. A house's chests and a ship's hold keep what is put in them, and the player can board their ship from the map. A knightly order can also give a house as an honour.",
       "gaps": "Taking things out of storage at home doesn't check how much the player can carry.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyHoldings.cs",

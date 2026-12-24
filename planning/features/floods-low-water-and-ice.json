@@ -7,7 +7,7 @@
   "games": {
     "dagger": {
       "state": "no",
-      "how": "The sea, rivers and dungeon water stand at fixed heights all year. In winter puddles freeze and snow lies, but the rivers and the sea do not change.",
+      "how": "The sea, rivers and dungeon water stand at fixed heights all year. In winter puddles freeze and snow lies, but the rivers and the sea neither rise, fall nor freeze, and they look the same in every season. No plan was found.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallRiverWater.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherState.cs"
