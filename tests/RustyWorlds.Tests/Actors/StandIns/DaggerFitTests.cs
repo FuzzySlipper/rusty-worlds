@@ -156,7 +156,7 @@ public sealed class DaggerFitTests
         game.Roster.TryGet(who, out Actor? actor);
         actor!.Replace(new Definition("imp", TurnedInto: "daedra"));
         game.Roster.Reshape(who, new Body(new(.35f, 1.8f)));
-        game.Harm.Renew(who, DaggerStandIn.Numbers("daedra", 1), Wounds.Kept, "wabbajack");
+        game.Harm.Renew(who, DaggerStandIn.Numbers("daedra", 1), Renewal.Kept, "wabbajack");
         Assert.Equal(42 - 3, HitsOf(game, who));
         game = Loaded(game, Dungeon);
         game.Roster.Belong(Dungeon, []);

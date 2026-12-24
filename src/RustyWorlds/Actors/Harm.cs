@@ -32,17 +32,27 @@ public readonly record struct HarmDone(double Amount, Fate Was, Fate Is)
 /// </summary>
 public readonly record struct FateChange(ActorId Who, Fate Was, Fate Is, string Cause, ActorId? By, bool OnPurpose);
 
-/// <summary>What becomes of someone's wounds when they are given new health.</summary>
-public enum Wounds
+/// <summary>What becomes of something of someone's when they are given new numbers.</summary>
+public enum Carried
 {
-    /// <summary>The same amount of health is missing as before.</summary>
+    /// <summary>It stays as it was. Of wounds, the same amount of health is missing as before.</summary>
     Kept,
 
-    /// <summary>The same share of health is missing as before.</summary>
+    /// <summary>It stays in proportion. Of wounds, the same share of health is missing as before.</summary>
     Scaled,
 
-    /// <summary>Nothing is missing.</summary>
+    /// <summary>It is gone. Of wounds, no health is missing.</summary>
     Fresh,
+}
+
+/// <summary>What the game says becomes of someone's wounds, of the effects on them and of what they wear, each time it gives them new numbers.</summary>
+public readonly record struct Renewal(Carried Wounds, Carried Effects, Carried Gear)
+{
+    /// <summary>Everything stays as it was.</summary>
+    public static Renewal Kept { get; } = new(Carried.Kept, Carried.Kept, Carried.Kept);
+
+    /// <summary>Nothing of what was is left.</summary>
+    public static Renewal Fresh { get; } = new(Carried.Fresh, Carried.Fresh, Carried.Fresh);
 }
 
 /// <summary>What the game decides about being hurt.</summary>
@@ -66,6 +76,17 @@ public interface IHarmRules
 
     /// <summary>Whether someone down gets up, now that they have this much health.</summary>
     bool GetsUp(ActorId who, Actor actor, Track health) => health.Current > health.Minimum;
+
+    /// <summary>
+    /// Someone has been given new numbers, and nothing is on them yet. Put the effects and the worn gear that are to stay onto
+    /// them, as <paramref name="how"/> says, and take off the rest. The wounds are reckoned after this, so a belt that gives
+    /// health counts.
+    /// </summary>
+    /// <param name="who">Whom it is about.</param>
+    /// <param name="actor">Their parts, with the new numbers among them.</param>
+    /// <param name="before">The numbers they had, with everything that was on them.</param>
+    /// <param name="how">What the game said when it asked for this.</param>
+    void Renewed(ActorId who, Actor actor, StatsComponent before, in Renewal how) { }
 
     /// <summary>Whether this harm may touch them at all, just now.</summary>
     bool MayHurt(ActorId who, Actor actor, in Blow blow) => true;
@@ -132,26 +153,40 @@ public sealed class Harm(Ledger ledger, Roster roster, IHarmRules rules)
     }
 
     /// <summary>
-    /// Gives someone other numbers, as when they change shape or are promoted. The game says what becomes of their wounds.
+    /// Gives someone other numbers, as when they change shape or are promoted. The game says each time what becomes of their
+    /// wounds, of the effects on them and of what they wear. It puts the last two onto the new numbers itself
+    /// (<see cref="IHarmRules.Renewed"/>).
     /// </summary>
-    public HarmDone Renew(ActorId who, StatsComponent numbers, Wounds wounds, string cause, ActorId? by = null)
+    public HarmDone Renew(ActorId who, StatsComponent numbers, in Renewal how, string cause, ActorId? by = null)
     {
         ArgumentNullException.ThrowIfNull(numbers);
         using Visit visit = roster.Visit(who);
         Fate was = ledger.FateOf(who);
+        visit.Actor.TryGet(out StatsComponent? former);
+        // Read first: what is on the old numbers may be taken off them.
         Track? old = HealthOf(visit.Actor);
-        double before = old?.Current ?? 0;
-        if (numbers.TryGetTrack(rules.Health, out Track? health) && old is not null && was != Fate.Dead)
-            health.SetCurrent(wounds switch
+        (double current, double missing, double share) = old is null ? default : (old.Current, old.MaximumValue - old.Current, Share(old));
+        if (former is null) visit.Actor.Add(numbers);
+        else
+        {
+            visit.Actor.Replace(numbers);
+            rules.Renewed(who, visit.Actor, former, how);
+        }
+        if (HealthOf(visit.Actor) is not Track health) return new HarmDone(0, was, was);
+        if (was == Fate.Dead)
+        {
+            health.SetCurrent(health.Minimum);
+            return new HarmDone(0, was, was);
+        }
+        // Someone who had no health until now has what the game gave them.
+        if (old is not null)
+            health.SetCurrent(how.Wounds switch
             {
-                Wounds.Kept => health.MaximumValue - (old.MaximumValue - old.Current),
-                Wounds.Scaled => health.Minimum + (health.MaximumValue - health.Minimum) * Share(old),
+                Carried.Kept => health.MaximumValue - missing,
+                Carried.Scaled => health.Minimum + (health.MaximumValue - health.Minimum) * share,
                 _ => health.MaximumValue,
             }, clamp: true);
-        if (visit.Actor.Has<StatsComponent>()) visit.Actor.Replace(numbers);
-        else visit.Actor.Add(numbers);
-        if (health is null || was == Fate.Dead) return new HarmDone(0, was, was);
-        return new HarmDone(health.Current - before, was, Judge(who, visit.Actor, health, new Blow(0, cause, by)));
+        return new HarmDone(health.Current - current, was, Judge(who, visit.Actor, health, new Blow(0, cause, by)));
     }
 
     /// <summary>

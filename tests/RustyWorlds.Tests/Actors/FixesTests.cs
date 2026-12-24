@@ -62,7 +62,7 @@ public sealed class FixesTests
         ActorId guard = game.PutGuard();
         game.Harm.Hurt(guard, new Blow(4, "bite"));
         Actor(game, guard).Replace(new Trade("captain"));
-        game.Harm.Renew(guard, game.Numbers("captain"), Wounds.Kept, "promoted");
+        game.Harm.Renew(guard, game.Numbers("captain"), Renewal.Kept, "promoted");
 
         Hamlet later = new(game.Ledger.Read());
         Assert.Equal(guard, later.PutGuard());

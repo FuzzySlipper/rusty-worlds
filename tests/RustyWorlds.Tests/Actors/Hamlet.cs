@@ -54,6 +54,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal Func<Spot, bool> HasRoom { get; set; } = _ => true;
     internal Action<ActorId>? OnHurt { get; set; }
     internal Action<ActorId>? OnCame { get; set; }
+    internal Action<Stat, Renewal>? OnRenewed { get; set; }
     internal Action<ActorId>? OnDeath { get; set; }
     internal Action<ActorId, Lapse>? OnCatchUp { get; set; }
 
@@ -143,6 +144,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     public bool Protects(ActorId who, ActorOrigin origin) => origin.Place is string place && Protected.Contains(place) || Safe(who);
     public Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => Fate.Dead;
     public void Hurt(ActorId who, Actor actor, in Blow blow, double lost) => OnHurt?.Invoke(who);
+    public void Renewed(ActorId who, Actor actor, StatsComponent before, in Renewal how) => OnRenewed?.Invoke(actor.Get<StatsComponent>().GetStat(MostLife), how);
     public void FateChanged(in FateChange change, Actor actor)
     {
         Told.Add($"{change.Who} {change.Is} by {change.By?.ToString() ?? "nobody"}: {change.Cause}");

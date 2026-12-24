@@ -23,7 +23,7 @@ public sealed class ProtectedTests
         ["new numbers that keep the wounds"] = (game, who) =>
         {
             game.Harm.Hurt(who, new Blow(9, "bite"));
-            game.Harm.Renew(who, game.Numbers("child"), Wounds.Kept, "changed");
+            game.Harm.Renew(who, game.Numbers("child"), Renewal.Kept, "changed");
         },
         ["the game writing the track itself"] = (game, who) =>
         {
@@ -136,7 +136,7 @@ public sealed class ProtectedTests
         game.Roster.Step(0);
         Hamlet loaded = new(game.Ledger.Read());
         if (townIsSafe) loaded.Protected.Add(Hamlet.Gate);
-        loaded.Harm.Renew(guard, loaded.Numbers("captain"), Wounds.Fresh, "promoted");
+        loaded.Harm.Renew(guard, loaded.Numbers("captain"), Renewal.Fresh, "promoted");
         Assert.Equal(townIsSafe ? Fate.Dead : Fate.Down, loaded.Harm.Hurt(guard, Blow.Everything("bite")).Is);
 
         ActorId other = loaded.Ledger.Know(ActorOrigin.Seeded(Hamlet.Gate, "captain"));

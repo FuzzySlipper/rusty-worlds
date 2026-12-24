@@ -79,7 +79,7 @@ public sealed class GuardTests
         game.Roster.Step(0);
         Assert.True(game.Harm.Hurt(guard, new Blow(50, "bite")).WentDown);
         Assert.Equal(Fate.Down, game.Harm.Hurt(guard, Blow.Everything("spell")).Is);
-        Assert.Equal(Fate.Down, game.Harm.Renew(guard, game.Numbers("captain"), Wounds.Scaled, "changed").Is);
+        Assert.Equal(Fate.Down, game.Harm.Renew(guard, game.Numbers("captain"), Renewal.Kept with { Wounds = Carried.Scaled }, "changed").Is);
         game.Roster.Leave(guard);
         game.Roster.Step(0);
         Assert.Equal(Fate.Down, game.Harm.Hurt(guard, Blow.Everything("raid")).Is);
