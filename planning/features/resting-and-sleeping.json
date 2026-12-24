@@ -43,6 +43,7 @@
     "needs": [
       "clock-calendar-and-passing-time"
     ],
+    "release": "0.1.5-dev",
     "notes": "The shared timed effects, task 12370, must cope with hours passing at once, because both games do it here."
   }
 }

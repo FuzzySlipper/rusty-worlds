@@ -28,6 +28,7 @@
       12446
     ],
     "reason": "Patch wants this at the centre of how time works. One place in Worlds decides whether the world moves: what holds it, what you are doing that takes time, and whether it runs or waits. Each screen or action adds one line, and nothing else asks. Dagger's own version has to know every screen by name. It also lets testing agents think while nothing moves.",
-    "startFrom": "neither"
+    "startFrom": "neither",
+    "release": "0.1.5-dev"
   }
 }

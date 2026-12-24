@@ -41,7 +41,9 @@ public sealed class FortnightTests
                 // It did do all of it, and each thing once.
                 int all = warm + tries;
                 Assert.Equal((n * all, rounds ? all * d * 24 * 60 : 0, all * d), (world.Happened, world.Rounds, world.Days));
-                Assert.Equal(p * all * d * Day, world.People.CaughtUp, 3);
+                // Added up a minute at a time for a hundred people, it is a hundred million sums, and they round.
+                double lived = p * all * d * Day;
+                Assert.InRange(world.People.CaughtUp, lived * (1 - 1e-7), lived * (1 + 1e-7));
                 Array.Sort(took);
                 lines.Add(string.Create(CultureInfo.InvariantCulture, $"{what}, {n} due, {p} people here: median {took[tries / 2]:0.0} ms, most {took[^1]:0.0} ms, {used / 1024d:0.0} KB of memory"));
             });

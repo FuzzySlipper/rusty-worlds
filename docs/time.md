@@ -99,8 +99,8 @@ A rest or a journey may have no length: a march until you arrive, or a rest unti
 3. **Anything can ask for the player** while hours pass: an enemy, a message, a storm reaching a poor shelter, an empty stomach, death. The rest or journey stops there, everyone here is set where they are by now, and it says why it stopped and how much is left. It goes on only if it is taken up again. If you do something else instead, the game gives it up. The game says what may interrupt what. In a cell it may be nothing but death. What only happens in play today, such as guards noticing a wanted player, doesn't start happening in your sleep unless the game asks for it.
 4. **Time inside time is added.** A lesson of three hours that begins during a journey takes three hours, and then the journey goes on.
 5. **What is far away or slow is worked out when it matters.** People who are away are worked out when you meet them, as [actors](actors.md) says. Snow and rivers may be worked out on the side and catch up when someone looks. Each knows how far it has got. If the game needs the exact moment, such as a caravan's arrival, it makes it due.
-6. **Everything saved says what time it had reached.** A game may save its parts a few seconds apart, as Wandering does so that you don't feel it. On loading, the clock starts at the latest of them and the others catch up. Apart from that, loading isn't time passing.
-7. **People are where they should be when you look.** They are told of each stretch as it passes. When the hours are up, or something stops them, everyone here is set where their day has taken them, before you see them.
+6. **Everything saved says what time it had reached.** A game may save its parts a few seconds apart, as Wandering does so that you don't feel it. On loading, the clock starts at the latest of them and the others catch up. What a part missed then happens at its own moment, not at the latest one. An amount that depends on something in another part, such as healing that waits for a poison to end, goes by a running total that both parts note. A deed that changes two parts at once belongs in one save. Apart from that, loading isn't time passing.
+7. **People are where they should be when you look.** They are told of each stretch as it passes. When the hours are up, or something stops them, everyone here is set where their day has taken them, before you see them. Whoever was sent to you, such as the wolf that woke you, is there at that moment too, and not a step later. A waiting world takes no step until you act.
 
 ## How it plays out
 
@@ -152,7 +152,7 @@ What happens to people who slept or were away is in the table in [actors.md](act
 
 ## What Crossroads has to show
 
-All of this is tested. "The same" means equal to the last digit for whatever is worked out from when it last changed, and equal to a millionth for health, which is added up piece by piece. A night is also cut and saved at random moments with everything the village has in it. Nobody has watched any of it in a window yet, and rain is told in words but not drawn.
+All of this is tested. "The same" means equal to the last digit for whatever is worked out from when it last changed, and equal to a millionth for health, which is added up piece by piece. A night is also cut and saved at random moments with everything the village has in it. The village has been played in its window, running and waiting, with a night broken by a wolf and a journey watched on the way. The inn, its storyteller and the errand haven't been. Nights aren't drawn darker than days and rain isn't drawn, so both are told in words only.
 
 - **The same night three ways.** Eight hours in one go, by the hour and by the minute. Hunger, wounds, wet ground, rent and the shopkeeper come out the same.
 - **The same journey two ways.** In one go, and in a thousand small pieces while you watch. It ends the same, and what happens at the end happens once.

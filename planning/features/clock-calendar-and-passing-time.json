@@ -37,6 +37,7 @@
       12446
     ],
     "reason": "Patch decided that time gets a design of its own, with one clock and one way to move it. A night, a journey and a prison sentence all go from one thing that is due to the next, so nothing is missed or happens late. Neither game does that today. The calendar and the length of a day stay with each game.",
-    "startFrom": "neither"
+    "startFrom": "neither",
+    "release": "0.1.5-dev"
   }
 }
