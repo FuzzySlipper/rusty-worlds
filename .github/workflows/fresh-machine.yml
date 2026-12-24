@@ -27,7 +27,7 @@ jobs:
       - name: Install what the README lists
         run: |
           apt-get update -q
-          apt-get install -q -y --no-install-recommends ca-certificates git curl tar dotnet-sdk-10.0 mesa-vulkan-drivers
+          apt-get install -q -y --no-install-recommends ca-certificates git curl tar dotnet-sdk-10.0 mesa-vulkan-drivers libasound2t64
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -46,7 +46,7 @@ jobs:
           tail -n +1 -f log &
           url=
           for ((waited = 0; waited < 300 && ${#url} == 0; waited += 2)); do
-            kill -0 $readme 2>/dev/null || { sleep 1; echo "::error::The README's commands stopped before Crossroads was running."; exit 1; }
+            { kill -0 $readme 2>/dev/null && ! grep -q paused-fault log; } || { sleep 1; echo "::error::The README's commands stopped before Crossroads was running."; exit 1; }
             sleep 2
             url=$(grep -oE 'http://127[0-9.]+:[0-9]+' log | head -n 1) || true
           done

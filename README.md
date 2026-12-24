@@ -29,6 +29,8 @@ A Linux x64 machine needs:
 - the .NET 10 SDK
 - Node.js 22 or later, with npm
 - a Vulkan driver, to draw the room
+- the ALSA library, which the Engine loads even for a silent game
+  (`libasound2t64` on Ubuntu 24.04)
 
 Nothing else, and no other checkout. TypeScript isn't on the list because the
 first build gets it from npm, at the version `package-lock.json` pins.
