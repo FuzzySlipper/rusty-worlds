@@ -32,6 +32,7 @@
     "startFrom": "dagger",
     "tasks": [
       12367
-    ]
+    ],
+    "release": "0.1.3-dev"
   }
 }

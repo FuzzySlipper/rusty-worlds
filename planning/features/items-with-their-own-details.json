@@ -38,6 +38,7 @@
     "tasks": [
       12368
     ],
+    "release": "0.1.3-dev",
     "notes": "Only the keeping and moving of details is in the task. Wandering can leave them out altogether."
   }
 }
