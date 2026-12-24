@@ -1,6 +1,6 @@
 # Actors
 
-Patch agreed on 2026-12-24 to try this in Crossroads. Both game leads and the planner have looked for holes in it, and what they found is worked in. Neither game changes until the trial works and Patch agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided).
+Patch agreed on 2026-12-24 to try this in Crossroads. Both game leads and the planner looked for holes in it first. The trial is built (#12420), and this page now says what it taught. Neither game changes until Patch agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided).
 
 **The idea:** the player, an enemy, a deer, a shopkeeper and a hired sword are all the same kind of thing, an actor. Anything that works on one works on all of them. They differ in the parts they are made of and the mind that drives them. Rusty Tales already works this way, and several rules here come from [what it learned](https://github.com/FuzzySlipper/rusty-tales/blob/main/docs/characters.md).
 
@@ -20,16 +20,16 @@ Patch agreed on 2026-12-24 to try this in Crossroads. Both game leads and the pl
 
 ### Ledger
 
-- **Three origins,** as in both games now: someone the world's seed puts in a place, someone named, or someone made on the spot.
+- **Four origins:** someone the world's seed puts in a place, someone named, someone made on the spot, or someone born into a herd. Both games have the first three today.
 - **Only changes are kept, and any change can be:** wounds, strength, gear, a grudge. That holds for a deer as much as for a shopkeeper. An untouched villager takes no room in a save and is worked out again from the seed.
 - **Being away from home is one of those changes:** in another place, with the player, on the road, or out of the story for a reason the game gives.
 - **What someone holds against one other person is kept here,** and comes before what their sides think of each other. It lasts through a change of parts and a save.
 - **The game can add its own notes,** such as a hireling's contract, and an entry stays for as long as it has one. A note can be about someone you have never met: "ask Mara at the west gate".
-- **A herd is one entry:** how many it began with, how many are lost, and since when it has been recovering. An animal counts as lost when it dies or leaves for good, wherever that happens. One born to replace it is someone new, with a number of its own. A wounded animal gets its own entry, keeps its place in the herd so that it isn't made twice, and loses the entry once healed.
+- **A herd is one entry:** how many it began with, how many are lost, and since when it has been recovering. An animal counts as lost when it dies or leaves for good, wherever that happens. One born to replace it is someone new, with a number of its own, so a herd that is whole again keeps its entry and never gives a number out twice. A wounded animal gets its own entry, keeps its place in the herd so that it isn't made twice, and loses the entry once healed.
 
 ### A post is not a person
 
-A place has posts, such as its ruler, its shopkeeper and the guard at the west gate. Each has a usual holder and sometimes someone standing in. When a shopkeeper is arrested, a cousin stands at the counter under their own number, and steps back when the first one returns.
+A place has posts, such as its ruler, its shopkeeper and the guard at the west gate. Each has a usual holder and sometimes someone standing in. When a shopkeeper is arrested, a cousin stands at the counter under their own number, and steps back when the first one returns. The game says when to look at the posts again, such as when you arrive or after a rest. Otherwise the cousin takes over the stall in the middle of the raid.
 
 ### Parts
 
@@ -48,7 +48,7 @@ A missing part is something that actor doesn't do. A ghost without health can't 
 | Out of sight: here, but can't be seen or hit, such as indoors or under water | Worlds |
 | Family, rank, speech, a glowing crest | The game |
 
-**An actor can change and stay the same one.** A promoted guard, a villager who joins you and a creature turned into another keep their number and their entry. What happens to wounds, gear and effects is a choice the game states each time: kept, scaled or fresh. Everything else refers to an actor by its number, so nothing breaks when its parts are replaced. A game that saves someone's number leaves a note about them too, so that the number still means someone after loading.
+**An actor can change and stay the same one.** A promoted guard, a villager who joins you and a creature turned into another keep their number and their entry. What happens to wounds, gear and effects is a choice the game states each time: kept, scaled or fresh. Wounds are worked out last, after the gear and effects that were kept, so someone whom only a spell kept standing falls when it goes. Everything else refers to an actor by its number, so nothing breaks when its parts are replaced. A game that saves someone's number leaves a note about them too, so that the number still means someone after loading.
 
 ### Roster
 
@@ -59,9 +59,9 @@ Two questions are kept apart, because someone can die where you can't see it:
 | Are they here? | Awake: taking part in every step. Asleep: here, perhaps in view, but costing nothing each step. Away: at most a line in the ledger. |
 | What became of them? | Alive, down, dead, or removed for good. Down is beaten but not dead, and healing ends it. The game says which one it means to have no health left. |
 
-A dead guard can be here or away. The ledger remembers the death, the place and what is left in their pack. The game decides whether there is a body to search when you get there. Once a body is cleared away, someone made on the spot is forgotten, but someone in particular stays dead.
+A dead guard can be here or away. The ledger remembers the death, the place and what is left in their pack. The game decides whether there is a body to search when you get there. Once a body is cleared away, someone made on the spot is forgotten, but someone in particular stays dead. Removing someone who is already dead only clears the body.
 
-**Only one thing says where someone is.** The first of these that applies: the player's company, if they travel with it; whatever is directing them; their body, if they are here; the ledger. A caravan or a war can direct someone who is away. It decides only where they go. Their wounds and belongings stay their own, and it hands them back before you arrive.
+**Only one thing says where someone is.** If they are here, their body does. If not, the first of these that applies: the player's company, if they travel with it; whatever is directing them; the ledger. A caravan or a war can direct someone who is away. They don't come in with "these belong here": the game asks where they are, and sends them in when you come near. It decides only where they go. Their wounds and belongings stay their own, and it hands them back before you arrive.
 
 Being here is decided for each actor, not for a whole place, because a neighbouring town can be in view.
 
@@ -82,17 +82,17 @@ A raid on a village can then leave everyone on the ground and nobody missing.
 
 ## Seven rules
 
-1. **One door in and out.** The game can ask for two things: "these belong here", which makes each of them once, or "make this now, near here", which may answer that there is no room. It can ask at any time and gets the number at once, but the coming or going happens between steps. Nobody is set down or woken until the ground there is loaded. Someone who goes through a door to a place that is ready is moved whole, not taken apart and made again.
+1. **One door in and out.** The game can ask for two things: "these belong here", which makes each of them once, or "make this now, near here", which may answer that there is no room. It can ask at any time and gets the number at once, but the coming or going happens between steps. Nobody is set down or woken until the ground there is loaded. Someone made before that waits in the ledger and comes in when it is. Someone who goes through a door to a place that is ready is moved whole, not taken apart and made again.
 2. **One way to be hurt, healed or given new health.** A blade, a spell, a fall, the cold, a night's rest and a transformation all go through it. It names who did it and reports someone going down, or dying, once, and then the game does what follows in its own order. It also keeps the protected alive. Someone who is away can be hurt or healed too: their parts are brought back for the moment without a body, so the ground there never has to be loaded. Things that can be broken but aren't actors, such as a sealed doorway, can be hit the same way.
-3. **A mind chooses and never acts.** It is shown what the actor can know, answers with what it wants, and is told what came of it. The player's controls are one mind; a hunter, a grazing animal and a shopkeeper's day are others. Whoever drives, the same wish has the same cost and timing.
+3. **A mind chooses and never acts.** It is shown what the actor can know, answers with what it wants, and is told what came of it. The player's controls are one mind; a hunter, a grazing animal and a shopkeeper's day are others. Someone who follows you is always told where you are, however far off, or they would be lost as soon as you were out of sight. Whoever drives, the same wish has the same cost and timing.
 4. **One position: where the body really is,** including which way it is turned, in the place's own coordinates. Those stay put when the scene's origin moves. The floor beneath is worked out only for finding a way, because some of Wandering's creatures live on ceilings.
 5. **Pictures and sounds follow the actor.** How it is drawn never decides how it fights. A drawn body may lend its shape so that blows land where they look like they land.
-6. **A jump in time is told to everyone here,** awake or asleep: how long it was, and what time it is now. Everyone catches up with nobody there to be hurt by it. The ledger remembers how far each of them has been worked out, so no stretch of time counts twice, and the game is told whether they were here or away for it. Then the mind may say where the actor would be by now. A shopkeeper woken at ten at night is at home. Each game says what runs on: Dagger pauses a poison on someone you leave behind, and that stays so.
-7. **Ties are told.** Whatever is bound to an actor is told when it falls asleep, dies or leaves, while the actor can still be read. The game says whether the tie ends, and what happens to the things they carried. A held player is freed and a stolen light comes back, but a mage's spell on you keeps running when you walk away.
+6. **A jump in time is told to everyone here,** awake or asleep: how long it was, and what time it is now. Everyone catches up with nobody there to be hurt by it. The ledger remembers how far each of them has been worked out, so no stretch of time counts twice, and the game is told whether they were here or away for it. In ordinary play the game gives everyone awake the step's time first, and only then lets people come and go, because whoever comes in is already caught up to now. Then the mind may say where the actor would be by now. A shopkeeper woken at ten at night is at home. Each game says what runs on: Dagger pauses a poison on someone you leave behind, and that stays so.
+7. **Ties are told.** Whatever is bound to an actor is told when it falls asleep, dies, leaves or goes through a door, while the actor can still be read. The game says whether the tie ends, and what happens to the things they carried. A held player is freed and a stolen light comes back, but a mage's spell on you keeps running when you walk away.
 
 ## The player
 
-An actor like any other, with three differences: its mind is the controls, it never sleeps, and the game decides what its death means. "Did the player do it?" stays a real question, because crime, reputation and experience need the answer.
+An actor like any other, with four differences: its mind is the controls, it never sleeps, it belongs to no place, so where it is is always saved, and the game decides what its death means. "Did the player do it?" stays a real question, because crime, reputation and experience need the answer.
 
 ## How it plays out
 
@@ -112,7 +112,7 @@ An actor like any other, with three differences: its mind is the controls, it ne
 
 ## Fixes that must not be lost
 
-Each becomes a test in Worlds before any game switches. Those about routes, shut doors and crowding belong to walking.
+Each is a test in Worlds or Crossroads now, listed in #12420. Those about routes, shut doors and crowding belong to walking.
 
 | What was fixed | Where |
 | --- | --- |
@@ -149,7 +149,7 @@ A hundred awake actors step without using new memory, and a thousand asleep cost
 
 ## What Crossroads has to show
 
-Neither game switches before these work there, with a player, a hunter, a herd, a guard and a shopkeeper:
+All of these work there now, with a player, a hunter, a herd, a guard and a shopkeeper:
 
 - **A death out of sight.** The guard is killed while you are away. You visit, take one thing from the body, leave, save and come back. There was one death, there is no living copy, and only the rest of their things are left.
 - **Anyone can be driven.** The guard is handed to the player's controls, uses their own weapon, and is handed back with a shot in the air. No key stays held down, nobody strikes twice, and the shot is still the guard's. It is a developer's test, not a feature for either game.
@@ -161,10 +161,11 @@ Neither game switches before these work there, with a player, a hunter, a herd, 
 
 ## Left out
 
+- **Not built in the trial:** a drawn body lending its shape to blows, and saving an arrow in the air. Every body is upright and round for now.
 - **Riding and being carried.** That needs its own design. Being seized is covered, because Wandering only notes who holds you.
 - **Birds, fish and insects that can't be touched.** They are scenery.
 - **Bands and travellers met only on the map.** Today Dagger doesn't kill anyone when a band is beaten out of view. That belongs with the map journey.
-- **Time and places** have designs of their own to come. Until then the game gives the time and a name for each place.
+- **[Time](time.md) and [places](places.md)** have designs of their own, proposed. Until those are built the game gives the time and a name for each place.
 
 ## What Patch has decided
 
