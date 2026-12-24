@@ -76,9 +76,21 @@ internal sealed class Packs
     /// <summary>Uses up one of a kind of thing. False when there is none.</summary>
     internal bool Use(Container pack, string item)
     {
-        if (!Read(pack).Stacks.Any(stack => stack.Item == item)) return false;
+        if (Count(pack, item) == 0) return false;
         using ContainerEdit edit = containers.Edit();
         return edit.Use(pack, ItemDefinitionId.Parse(item), 1) && edit.Publish();
+    }
+
+    internal ulong Count(Container pack, string item) => containers.Read(pack).Stacks.Where(stack => stack.Definition.Value == item).Aggregate(0UL, (sum, stack) => sum + stack.Quantity);
+
+    /// <summary>Fills up one kind of thing to this many, out of nowhere. False when there were as many.</summary>
+    internal bool FillUp(Container pack, string item, ulong most)
+    {
+        ulong had = Count(pack, item);
+        if (had >= most) return false;
+        using ContainerEdit edit = containers.Edit();
+        edit.Inventory.Grant(pack.Owner, Of(ItemDefinitionId.Parse(item)), InventoryStackId.Parse(item), most - had);
+        return edit.Publish();
     }
 
     /// <summary>Lets go of the pack of someone whose parts are.</summary>

@@ -7,15 +7,28 @@ using RustyWorlds.Time;
 namespace Crossroads.Tests.Village;
 
 /// <summary>
-/// It must not matter how time is cut up. One night with everything the village has in it is slept in one go, and then cut at
-/// random moments, saved and loaded on the way. When a night comes out otherwise, the first moment that differs is named.
+/// It must not matter how time is cut up. A night on the moor, and a night at the inn with two journeys after it, have
+/// everything the village has in them. Each passes in one go, and is then cut at random moments, saved and loaded on the way.
+/// When it comes out otherwise, the first moment that differs is named.
 /// </summary>
 public sealed class CutTests
 {
-    private const double Hour = Hours.Hour, Night = 12, Mark = Hour / 2;
+    private const double Hour = Hours.Hour, Mark = Hour / 2;
 
     // Close to the gateway, so that both the village and the moor are around.
     private static readonly Vector3 Camp = new(-13, 0, -6);
+
+    /// <summary>What the player does, one after another. Each begins something, and none of it passes yet.</summary>
+    private static readonly Func<VillagePlay, Passing>[] ANight = [play => play.Village.Hours.Rest(12, 0)], AtTheInn =
+    [
+        play => play.Village.Hours.SleepUntilMorning(0),
+        play =>
+        {
+            play.Go(VillageMap.Gateway);
+            return play.Village.Hours.SetOut(0);
+        },
+        play => play.Village.Hours.SetOut(0),
+    ];
     private static readonly string[] People = ["guard", "keeper", "folk-1", "folk-2", "folk-3", "folk-4", "wolf-1", "wolf-2"];
 
     [Theory]
@@ -24,33 +37,58 @@ public sealed class CutTests
     public void However_a_night_is_cut_and_saved_it_is_the_same_night(bool homely) => VillagePlay.Run(homely, play =>
     {
         VillageSave evening = Evening(play);
-        List<Moment> whole = Sleep(play, evening, _ => double.PositiveInfinity, _ => false);
+        List<Moment> whole = Live(play, evening, ANight, _ => double.PositiveInfinity, _ => false);
         // Everything that can happen in a night has happened in this one.
         string all = string.Join('\n', whole.Select(moment => moment.Told));
         foreach (string part in (string[])["begins to rain", "rain stops", "stopped festering", "starving", "wet and cold", "comes upon your camp", "slept for 12 hours", .. homely ? (string[])["folk-1 gets up", "folk-2 gets up"] : []])
             Assert.Contains(part, all);
 
+        Assert.Equal(24, CutAtRandom(play, evening, ANight, whole, seeds: 12));
+    }, hour: 21);
+
+    /// <summary>A story in the night, rent that runs out, fresh apples, an errand's deadline on the road, two lessons, and rain on the way home.</summary>
+    [Fact]
+    public void However_a_night_at_the_inn_and_two_journeys_are_cut_they_come_out_the_same() => VillagePlay.Run(homely: true, play =>
+    {
+        play.Go(VillageMap.Inn);
+        play.Village.Take(play.Village.Keeper, "coin", 2);
+        play.Village.Take(play.Village.Keeper, "apple", 2);
+        play.Village.Hours.HireRoom();
+        VillageSave evening = play.Village.Save();
+        evening = evening with { Hours = evening.Hours with { Dealings = evening.Hours.Dealings with { RoomUntil = 26.5 * Hour, Asked = true, ErrandUntil = 36 * Hour } } };
+        List<Moment> whole = Live(play, evening, AtTheInn, _ => double.PositiveInfinity, _ => false);
+        string all = string.Join('\n', whole.Select(moment => moment.Told));
+        foreach (string part in (string[])["storyteller", "story is over", "no longer paid for", "fresh apples", "waited long enough", "come to the town", "learned something in 3 hours", "begins to rain", "eat an apple", "home again"])
+            Assert.Contains(part, all);
+        Dealings came = play.Village.Hours.Dealings;
+        Assert.Equal((1, 2, 2, false), (came.Nights, came.Lessons, came.Journeys, came.Kept));
+        CutAtRandom(play, evening, AtTheInn, whole, seeds: 8);
+    }, hour: 21);
+
+    /// <summary>Holds what was cut in many ways against what was cut at the marks, and that against one go. Returns how many marks there were.</summary>
+    private static int CutAtRandom(VillagePlay play, VillageSave from, Func<VillagePlay, Passing>[] deeds, List<Moment> whole, int seeds)
+    {
         // How things stood on the way is only known of a night that was cut, so all others are held against this one.
-        List<Moment> noted = Sleep(play, evening, _ => Hour, _ => false);
-        Assert.Equal(24, noted.Count(moment => moment.Stood.Length > 0));
-        for (int seed = 0; seed < 12; seed++)
+        List<Moment> noted = Live(play, from, deeds, _ => Hour, _ => false);
+        for (int seed = 0; seed < seeds; seed++)
         {
             Random dice = new(seed);
             // From a few seconds to a few hours at a time.
             double most = Hour * Math.Pow(10, 1 - dice.NextDouble() * 2.5);
-            Same($"seed {seed}", noted, Sleep(play, evening, _ => dice.NextDouble() * most, _ => seed % 3 != 0 && dice.Next(6) == 0));
+            Same($"seed {seed}", noted, Live(play, from, deeds, _ => dice.NextDouble() * most, _ => seed % 3 != 0 && dice.Next(6) == 0));
         }
         Same("by the half hour, against one go", whole, [.. noted.Where((moment, i) => moment.Stood.Length == 0 || i == noted.Count - 1)]);
-    }, hour: 21);
+        return noted.Count(moment => moment.Stood.Length > 0);
+    }
 
     /// <summary>The people were written down at five to two, and everything else five minutes later.</summary>
     [Fact]
     public void Parts_of_a_save_written_down_at_different_moments_give_the_same_night() => VillagePlay.Run(homely: true, play =>
     {
         VillageSave evening = Evening(play);
-        List<Moment> noted = Sleep(play, evening, _ => Hour, _ => false);
+        List<Moment> noted = Live(play, evening, ANight, _ => Hour, _ => false);
         PeopleSave? people = null;
-        List<Moment> parted = Sleep(play, evening, now => now < 25.9 * Hour ? 25.9 * Hour - now : now < 26 * Hour ? 26 * Hour - now : Hour, now =>
+        List<Moment> parted = Live(play, evening, ANight, now => now < 25.9 * Hour ? 25.9 * Hour - now : now < 26 * Hour ? 26 * Hour - now : Hour, now =>
         {
             if (Math.Abs(now - 25.9 * Hour) < 1) people = play.Village.Save().People;
             return people is not null && Math.Abs(now - 26 * Hour) < 1;
@@ -80,18 +118,21 @@ public sealed class CutTests
     private sealed record Moment(double At, string Told, params (string Of, double Is)[] Stood);
 
     /// <summary>
-    /// Sleeps twelve hours from there, and goes back to sleep whenever something breaks it. The wolf that comes is killed. How
-    /// things stand is noted at every half hour, except in one go, and at the end.
+    /// Does one thing after another from there, and goes back to it whenever something breaks it. The wolf that comes is
+    /// killed. How things stand is noted at every half hour, except in one go, and at the end.
     /// </summary>
-    private static List<Moment> Sleep(VillagePlay play, VillageSave evening, Func<double, double> piece, Func<double, bool> saves, Func<VillageSave, VillageSave>? parted = null)
+    private static List<Moment> Live(VillagePlay play, VillageSave from, Func<VillagePlay, Passing>[] deeds, Func<double, double> piece, Func<double, bool> saves, Func<VillageSave, VillageSave>? parted = null)
     {
-        play.Load(evening);
+        play.Load(from);
+        play.Feet = play.Village.Roster.StandingOf(play.Village.Player).Feet;
         List<Moment> moments = [];
-        long told = evening.Happened;
-        double begun = play.Village.Hours.Now, mark = begun;
-        Passing came = play.Village.Hours.Rest(Night, 0);
-        while (came != Passing.Over)
+        long told = from.Happened;
+        double mark = play.Village.Hours.Now;
+        int done = 0;
+        Passing came = Passing.Over;
+        while (came != Passing.Over || done < deeds.Length)
         {
+            if (came == Passing.Over) came = deeds[done++](play);
             Hours hours = play.Village.Hours;
             if (came == Passing.Stopped)
             {
@@ -135,11 +176,16 @@ public sealed class CutTests
         [
             ("ground", hours.Ground.At(hours.Now)), ("wet", hours.Wet.At(hours.Now)), ("chill", hours.Chill), ("cold", hours.Cold ? 1 : 0), ("fed", hours.Fed.At(hours.Now)), ("starving", hours.Hungry ? 1 : 0),
             ("poisoned until", hours.PoisonedUntil ?? 0), ("player's health", village.HealthOf(village.Player)),
+            ("road", hours.Dealings.Road?.At(hours.Now) ?? 0), ("room", hours.Dealings.RoomUntil ?? 0), ("errand", hours.Dealings.ErrandUntil ?? 0),
+            ("good nights", hours.Dealings.Nights), ("lessons", hours.Dealings.Lessons), ("journeys", hours.Dealings.Journeys),
+            ("coins", Count(village.Player, "coin")), ("apples", Count(village.Player, "apple")), ("the stall's apples", Count(village.Keeper, "apple")),
             .. People.Select(who => ($"{who}'s health", village.HealthOf(village.Of(who)))), .. People.Select(who => ($"{who}'s fate", (double)village.Ledger.FateOf(village.Of(who)))),
         ]);
+
+        double Count(ActorId who, string item) => village.PackOf(who).Stacks.Where(stack => stack.Item == item).Sum(stack => (double)stack.Quantity);
     }
 
-    /// <summary>Goes through two nights side by side and names the first moment that differs, and in what.</summary>
+    /// <summary>Goes through two of them side by side and names the first moment that differs, and in what.</summary>
     private static void Same(string how, List<Moment> right, List<Moment> cut)
     {
         for (int i = 0; i < Math.Max(right.Count, cut.Count); i++)

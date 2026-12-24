@@ -61,6 +61,10 @@ internal static class VillageMap
         return null;
     }
 
+    internal static bool AtTheInn(Vector3 feet) => Vector3.Distance(feet, Inn) < 2.5f;
+    internal static bool AtTheStall(Vector3 feet) => Vector3.Distance(feet, Stall) < 4;
+    internal static bool AtTheGateway(Vector3 feet) => Vector3.Distance(feet, Gateway) < 2.5f;
+
     /// <summary>Whether the rain is kept off here: under the awning of the stall.</summary>
     internal static bool Roofed(Vector3 feet) => feet is { X: > 4.6f and < 7.4f, Z: > 11.8f and < 14 };
 

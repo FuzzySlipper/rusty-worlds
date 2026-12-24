@@ -10,7 +10,8 @@ namespace Crossroads.Village;
 /// <summary>
 /// The village to walk about in. The mouse strikes and shoots, E deals with whoever is at hand (searches a body, helps
 /// someone up, makes peace, asks along, parts), and F rests: until morning at night, six hours by day, and the rest of it once
-/// something has broken it off. With a raid, raiders are at the gate from the start.
+/// something has broken it off. With nobody at hand, E hires a room at the inn's door for a coin, and at the gateway it sets out
+/// for the town and back. With a raid, raiders are at the gate from the start.
 /// </summary>
 internal sealed class VillageScene : IScene
 {
@@ -32,7 +33,7 @@ internal sealed class VillageScene : IScene
     public SpatialSession Session => world.Session;
     public Vector3 PlayerFeet => VillageMap.PlayerStart;
     public float PlayerYawDegrees => 0;
-    public bool Held => Village.Ledger.FateOf(Village.Player) != Fate.Alive || Village.Driven != Village.Player;
+    public bool Held => Village.Hours.OnTheWay || Village.Ledger.FateOf(Village.Player) != Fate.Alive || Village.Driven != Village.Player;
 
     public string Notice
     {
@@ -41,7 +42,8 @@ internal sealed class VillageScene : IScene
             string player = Village.Ledger.FateOf(Village.Player) switch { Fate.Alive => $"{Village.HealthOf(Village.Player):0%}", Fate.Down => "down", _ => "dead: R starts again" };
             Hours hours = Village.Hours;
             string state = string.Concat(hours.PoisonedUntil is null ? "" : ", poisoned", hours.Cold ? ", cold" : "", hours.Wet.At(hours.Now) > .3 ? ", wet" : "", hours.Hungry ? ", starving" : "");
-            string rest = hours.Clock.Passage is { } waits ? waits.Left is double left ? $"back to sleep, {left / Hours.Hour:0.#} hours left" : "back to sleep" : VillageMap.Night(hours.Now) ? "sleep until morning" : "rest six hours";
+            string rest = hours.Clock.Passage is { } waits ? $"go on with your {waits.Doing}{(waits.Left is double left ? $", {left / Hours.Hour:0.#} hours left" : "")}" : VillageMap.Night(hours.Now) ? "sleep until morning" : "rest six hours";
+            if (hours.OnTheWay) state += $". {hours.Dealings.Road!.Value.At(hours.Now):0.#} of {2 * Dealings.ToTown} km";
             return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\nLeft mouse strikes, right shoots. E: deal with whoever is at hand. F: {rest}.";
         }
     }

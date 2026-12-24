@@ -174,16 +174,23 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     /// <summary>One step of the village. The player's own body has been moved already, and stands here.</summary>
     internal void Step(float seconds, Vector3 playerFeet, float playerYaw)
     {
+        // On the way to the town the player watches the map, and nothing else goes on a step at a time.
+        if (Hours.OnTheWay)
+        {
+            Hours.Pass(seconds * Hours.MapPace);
+            return;
+        }
         // Time first, for everyone as they stood through it.
         if (!Hours.Clock.Step(seconds)) return;
         step++;
         // The player's death leaves the body where it fell.
         if (Ledger.FateOf(Player) != Fate.Dead)
         {
+            Vector3 stood = Roster.StandingOf(Player).Feet;
             Roster.Enter(Player, VillageMap.PlaceAt(playerFeet));
             Roster.Walk(Player, playerFeet, playerYaw);
             Around(playerFeet);
-            Hours.Went(playerFeet);
+            Hours.Went(stood, playerFeet);
         }
         Roster.Step(Hours.Now);
         if (review) Review();
@@ -304,7 +311,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 
     /// <summary>
     /// The player deals with whoever is at hand: searches a body, or makes peace with someone, asks them along, or parts
-    /// from them.
+    /// from them. With nobody there, they hire a room at the inn's door, and at the gateway they set out for the town.
     /// </summary>
     internal void Deal()
     {
@@ -318,7 +325,12 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             if (mine || standing.From(own.Middle) is float far && far >= least) continue;
             (nearest, least) = (standing.Who, standing.From(own.Middle));
         }
-        if (nearest is not ActorId who) Tell("deal", "Nobody is at hand.");
+        if (nearest is not ActorId who)
+        {
+            if (VillageMap.AtTheInn(own.Feet)) Hours.HireRoom();
+            else if (VillageMap.AtTheGateway(own.Feet)) Hours.SetOut(0);
+            else Tell("deal", "Nobody is at hand.");
+        }
         else Tell("deal", Ledger.FateOf(who) == Fate.Dead ? $"From {NameOf(who)}: {Search(who)}."
             : Ledger.FateOf(who) == Fate.Down ? Help(who)
             : Ledger.Holds(who, Player) == Attitude.Hostile ? MakePeace(who)
@@ -329,15 +341,49 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     internal Held Search(ActorId body)
     {
         using Visit from = Roster.Visit(body), to = Roster.Visit(Player);
-        Hours.NoFood = false;
-        return packs.Empty(from.Actor.Get<Container>(), to.Actor.Get<Container>());
+        Held had = packs.Empty(from.Actor.Get<Container>(), to.Actor.Get<Container>());
+        Got();
+        return had;
     }
 
     internal bool Take(ActorId from, string item, ulong quantity)
     {
         using Visit giver = Roster.Visit(from), taker = Roster.Visit(Player);
+        bool took = packs.Move(giver.Actor.Get<Container>(), taker.Actor.Get<Container>(), item, quantity);
+        if (took) Got();
+        return took;
+    }
+
+    /// <summary>The player has something they hadn't: perhaps something to eat, or what was asked for.</summary>
+    private void Got()
+    {
         Hours.NoFood = false;
-        return packs.Move(giver.Actor.Get<Container>(), taker.Actor.Get<Container>(), item, quantity);
+        Hours.Clock.Look();
+    }
+
+    /// <summary>The player pays the keeper, whose brother has the inn.</summary>
+    internal bool Pay(ulong coins)
+    {
+        using Visit payer = Roster.Visit(Player), taker = Roster.Visit(Keeper);
+        return packs.Count(payer.Actor.Get<Container>(), "coin") >= coins && packs.Move(payer.Actor.Get<Container>(), taker.Actor.Get<Container>(), "coin", coins);
+    }
+
+    /// <summary>The player hands over so many of a thing to whoever keeps the stall, and is paid for it. False when they haven't got it, or nobody is there.</summary>
+    internal bool Deliver(string item, ulong many, ulong coins)
+    {
+        if (Posts.Holder(StallPost) is not ActorId holder) return false;
+        using Visit giver = Roster.Visit(Player), taker = Roster.Visit(holder);
+        if (packs.Count(giver.Actor.Get<Container>(), item) < many || !packs.Move(giver.Actor.Get<Container>(), taker.Actor.Get<Container>(), item, many)) return false;
+        packs.FillUp(giver.Actor.Get<Container>(), "coin", packs.Count(giver.Actor.Get<Container>(), "coin") + coins);
+        return true;
+    }
+
+    /// <summary>Early in the morning whoever keeps the stall has apples again.</summary>
+    internal void Restock()
+    {
+        if (Posts.Holder(StallPost) is not ActorId holder) return;
+        using Visit visit = Roster.Visit(holder);
+        if (packs.FillUp(visit.Actor.Get<Container>(), "apple", 6)) Tell("stock", "There are fresh apples at the stall.", holder);
     }
 
     internal string Help(ActorId who)

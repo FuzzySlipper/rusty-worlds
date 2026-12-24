@@ -23,6 +23,7 @@ internal static class VillageFacts
             ["heldBy"] = village.Hours.HeldBy,
             ["you"] = You(village),
             ["rest"] = Rest(village.Hours.Clock),
+            ["dealings"] = Of(village.Hours.Dealings, now),
             ["said"] = village.Outcome,
             ["happened"] = new JsonArray([.. village.Happenings.Select(one => Told(one))]),
             ["raiders"] = village.Raiders.Count,
@@ -42,7 +43,7 @@ internal static class VillageFacts
             ["health"] = Round(village.HealthOf(village.Player)),
             ["mending"] = hours.Mending > 0,
             ["place"] = own.Place,
-            ["underRoof"] = VillageMap.Roofed(own.Feet),
+            ["underRoof"] = hours.Roofed,
             ["wet"] = Round(hours.Wet.At(hours.Now)),
             ["chill"] = Round(hours.Chill),
             ["cold"] = hours.Cold,
@@ -53,13 +54,26 @@ internal static class VillageFacts
         };
     }
 
-    /// <summary>What was broken off and waits to be taken up, how much of it is left, and why it stopped. Null when nothing waits.</summary>
+    /// <summary>What the player has going with others.</summary>
+    private static JsonObject Of(Dealings dealings, double now) => new()
+    {
+        ["roomForHours"] = dealings.RoomUntil is double room ? Round((room - now) / Hours.Hour) : null,
+        ["errand"] = dealings.ErrandUntil is not null ? $"bring {Dealings.Wanted} venison to the stall" : dealings.Kept switch { true => "done", false => "too late", _ => null },
+        ["errandForHours"] = dealings.ErrandUntil is double until ? Round((until - now) / Hours.Hour) : null,
+        ["kilometres"] = dealings.Road is { } road ? Round(road.At(now)) : null,
+        ["ofKilometres"] = dealings.Road is null ? null : 2 * Dealings.ToTown,
+        ["goodNights"] = dealings.Nights,
+        ["lessons"] = dealings.Lessons,
+        ["journeys"] = dealings.Journeys,
+    };
+
+    /// <summary>What is passing, or was broken off and waits to be taken up, how much of it is left, and why it stopped. Null when nothing is.</summary>
     private static JsonObject? Rest(Clock clock) => clock.Passage is not Passage waits ? null : new JsonObject
     {
         ["doing"] = waits.Doing,
         ["hoursPassed"] = Round(waits.Passed / Hours.Hour),
         ["hoursLeft"] = waits.Left is double left ? Round(left / Hours.Hour) : null,
-        ["until"] = waits.Length is null ? "morning" : null,
+        ["until"] = waits.Length is not null ? null : waits.Doing switch { Hours.Journey => "home again", Hours.Lies => "you can get up", _ => "morning" },
         ["stoppedBy"] = clock.StoppedBy?.By,
         ["why"] = clock.StoppedBy?.Why,
     };
