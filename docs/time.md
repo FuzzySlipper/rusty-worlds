@@ -1,6 +1,6 @@
 # Time
 
-Patch agreed on 2026-12-24 to try this in Crossroads. Both game leads have looked for holes in it, and what they found is worked in. Neither game changes until the trial works and Patch agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided).
+Patch agreed on 2026-12-24 to try this in Crossroads. Both game leads looked for holes in it first. The trial is built (#12446, #12452), and this page now says what it taught. Neither game changes until Patch agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided).
 
 **The idea:** there is one clock and one way to move it. When hours pass at once, the clock goes to the next thing that is due, lets it happen, and goes on, until the hours are up or something wants the player.
 
@@ -34,7 +34,11 @@ The answer comes from three short lists. Each part of the game adds its own line
 | --- | --- | --- |
 | Holds the world | A menu, a conversation, ground still loading, the pause key | The world stands still, whatever else is going on |
 | Takes time | Walking, a swing until you can act again, a fall, your arrow until it lands, a door opening | Something you did is under way, until it says it is done |
-| Changes the speed | The slowed instant of a heavy blow, running the world fast | How fast play time goes |
+| Changes the speed | The slowed instant of a heavy blow | Play time goes slower than your own |
+
+**A line that takes time also says whether you can do something else meanwhile.** You can while you walk, fall or have an arrow in the air. You can't in the middle of a swing. A waiting world goes on for both, but "until you can act again" waits only for the second kind.
+
+**Running the world fast isn't on the list.** It is several ordinary steps where there would be one, never longer ones. Then everything still happens step by step and people really walk.
 
 **The world either runs or waits.** That is one setting, and a player may choose it too.
 
@@ -65,6 +69,10 @@ Everything that cares about time picks one.
 | At the end | Happens once when the hours are up, however they were cut | Your skills rise, today's holiday is announced, a quest goes on after its lesson |
 | Play time | Counts seconds of play and ignores the rest | A swing, a cooldown |
 
+**What is steady can't ask for the player.** It hears about a stretch afterwards, so it doesn't know at which moment something was reached. An empty stomach, a whole hour of rest or an arrival is a line of its own, as due.
+
+**Many things of one kind need only one line.** A thousand rents can be one line that names the earliest. Something needs its own line only if it needs its own place in the order.
+
 **It must not matter how the time is cut up.** Eight hours in one go, hour by hour or minute by minute end in the same world. That one rule catches most of the faults in the table below, and it can be tested for everything at once.
 
 **So whatever goes in steps does so at fixed moments of the clock,** such as on the hour, and never counted from when you lay down. Wandering's rivers already work like that. It also suits Dagger's bands on the road, which move by the quarter day.
@@ -81,6 +89,8 @@ Everything that cares about time picks one.
 4. **If something wants the player, stop.** Otherwise go on.
 
 In ordinary play the same thing happens in tiny stretches, and mostly nothing is due. A journey you watch on the map does too, a little each frame at whatever speed the map runs. It has a beginning and an end like a night's sleep, so what happens at the end still happens once.
+
+A rest or a journey may have no length: a march until you arrive, or a rest until you are whole. Then something on the list has to be able to end it. If nothing can, the clock says so by name and doesn't go on for ever.
 
 ## Seven rules
 
@@ -104,14 +114,14 @@ In ordinary play the same thing happens in tiny stretches, and mostly nothing is
 ## What each game would change
 
 - **Dagger already lets a player choose a waiting world.** One place decides it, but that place knows eleven screens and questions by name and goes through them again to say why the world is still. Each would add its own line instead.
-- **Dagger keeps its clock and its list.** What is on the list says when it next wants to be told, where it now works out what it missed. Prison, lessons and becoming a vampire go day by day like everything else, which [you would notice](#what-patch-has-decided). It keeps minutes as its rounds, and its choice to stop working out effects after two days, which saves time but also stops a curse from hurting.
+- **Dagger keeps its clock and its list.** What is on the list says when it next wants to be told, where it now works out what it missed. Prison, lessons and becoming a vampire go day by day like everything else, which [you would notice](#what-patch-has-decided). It keeps minutes as its rounds, and its choice to stop working out effects after two days, which saves time but also stops a curse from hurting. What follows a lesson inside a quest moves to the end of the lesson. Healing goes by time rested, so two minutes across the hour no longer count as an hour.
 - **Wandering gains a world that can wait.** Today more than a dozen of its files ask for themselves whether the game is paused or the map or a town is open.
-- **Wandering gains the list.** Sleeping, camping, marching, detours and the inn all use it. Hunger, warmth, wetness, tiredness and the ground follow from it, so weather counts wherever you are. Its map journey keeps running before your eyes at one, two or four times the speed. Pods, seals and the workings of a ruin change to world time, so they go on while you sleep.
+- **Wandering gains the list.** Sleeping, camping, marching, detours and the inn all use it. Hunger, warmth, wetness, tiredness and the ground follow from it, so weather counts wherever you are. Its map journey keeps running before your eyes at one, two or four times the speed. Pods, seals and the workings of a ruin change to world time, so they go on while you sleep. What may happen on a march is rolled at fixed moments, where it now goes by the length of each frame, so that watching a march can't change it.
 - **The games keep** the length of a day, the calendar and its names, what each hour costs or heals, what may interrupt, and how passing time looks on the screen.
 
 ## Fixes that must not be lost
 
-Each becomes a test in Worlds before any game switches.
+Each is now a test in Worlds or Crossroads, except the fade when you die. That counts your own seconds, which the clock has no part in, so the test there is that the view still turns while the world stands still. Which test holds which row is in #12446.
 
 | What was fixed | Where |
 | --- | --- |
@@ -141,6 +151,8 @@ Each becomes a test in Worlds before any game switches.
 What happens to people who slept or were away is in the table in [actors.md](actors.md).
 
 ## What Crossroads has to show
+
+All of this is tested. "The same" means equal to the last digit for whatever is worked out from when it last changed, and equal to a millionth for health, which is added up piece by piece. A night is also cut and saved at random moments with everything the village has in it. Nobody has watched any of it in a window yet, and rain is told in words but not drawn.
 
 - **The same night three ways.** Eight hours in one go, by the hour and by the minute. Hunger, wounds, wet ground, rent and the shopkeeper come out the same.
 - **The same journey two ways.** In one go, and in a thousand small pieces while you watch. It ends the same, and what happens at the end happens once.
