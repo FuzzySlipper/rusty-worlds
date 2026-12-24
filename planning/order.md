@@ -10,11 +10,9 @@ marked by where they came from, Daggerfall's old code or a world of blocks, so
 they get a design of their own and both games move to it:
 
 - **Actors:** proposed in [docs/actors.md](../docs/actors.md).
-- **Time:** the old game's minutes and rounds in Dagger, counted steps in
-  Wandering.
+- **Time:** the old game's minutes and rounds in Dagger, counted steps in Wandering.
 - **Places:** one active site in Dagger, separate spaces added on in Wandering.
-- **Things you can use:** a class for each kind in Dagger, no use key yet in
-  Wandering.
+- **Things you can use:** a class for each kind in Dagger, no use key yet in Wandering.
 
 The test is whether Crossroads would have to know about Daggerfall or blocks to
 use it. Each design starts from the fixes both games have already made, so they
@@ -22,15 +20,10 @@ aren't lost. Everything else follows the rule below.
 
 ## When the two games disagree
 
-1. **One version becomes the base, and the other game takes it.** That includes
-   how it behaves, not just the code. The better parts of the other version go
-   into the base first.
-2. **Numbers, content and looks always stay with each game.** How fast, how much,
-   which sounds, what it is called.
-3. **A difference in behaviour survives only if Patch would miss it in play.**
-   Then Worlds offers both as a choice. Without that, it goes.
-4. **The old copy is deleted in the same piece of work.** Until both games have
-   switched, there are three versions instead of two.
+1. **One version becomes the base, and the other game takes it.** That includes how it behaves, not just the code. The better parts of the other version go into the base first.
+2. **Numbers, content and looks always stay with each game.** How fast, how much, which sounds, what it is called.
+3. **A difference in behaviour survives only if Patch would miss it in play.** Then Worlds offers both as a choice. Without that, it goes.
+4. **The old copy is deleted in the same piece of work.** Until both games have switched, there are three versions instead of two.
 
 The base is the version that works in play today, has tests, and has the least of
 its own game tied into it. For the 53 features marked to move, that is Dagger's
@@ -74,18 +67,11 @@ its own.
 
 ## The order
 
-1. **Prove the whole path once, with containers.** They are built, but neither
-   game uses them. Line the games and Worlds up on one Engine version, switch
-   both games and delete the old copies. This shows what a switch really costs.
-   Dagger can take walking next. Wandering's waits for actors, or it would be
-   connected to several classes and then done again.
+1. **Prove the whole path once, with containers.** They are built, but neither game uses them. Line the games and Worlds up on one Engine version, switch both games and delete the old copies. This shows what a switch really costs. Dagger can take walking next. Wandering's waits for actors, or it would be connected to several classes and then done again.
 2. **Actors,** designed and tried in Crossroads while the containers switch.
-3. **Actions, Screens, and Time and effects.** The most other work stands on
-   these, and they touch different files, so they can run side by side.
-4. **Fighting, Creatures' minds, and People.** Fighting first: Wandering's is
-   half broken now, so it has the least to lose by changing.
-5. **Being in a place, Surroundings, and Journeys and land.** These need little
-   from the others, so any of them can come sooner if Patch wants it.
+3. **Actions, Screens, and Time and effects.** The most other work stands on these, and they touch different files, so they can run side by side.
+4. **Fighting, Creatures' minds, and People.** Fighting first: Wandering's is half broken now, so it has the least to lose by changing.
+5. **Being in a place, Surroundings, and Journeys and land.** These need little from the others, so any of them can come sooner if Patch wants it.
 
 A game should take one switch at a time. The building in Worlds can run in
 parallel; the switching can't, because it all lands in the same two games.
