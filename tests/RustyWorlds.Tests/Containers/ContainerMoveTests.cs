@@ -203,22 +203,39 @@ public sealed class ContainerMoveTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void An_item_made_too_heavy_for_an_Engine_limit_in_the_same_edit_refuses_it(bool added)
+    public void An_item_made_too_heavy_for_an_Engine_limit_in_the_same_edit_stays_behind(bool added)
     {
         Shelf shelf = new();
         Container chest = shelf.Add(1), pack = shelf.Add(2, weight: 30);
         shelf.Put(chest, Gold, "a", 2);
         EntityId sword = added ? new EntityId(40) : shelf.PutSword(chest, 40);
-        string before = shelf.Read(chest);
 
         using ContainerEdit edit = shelf.Containers.Edit();
         if (added) edit.Inventory.MaterializeUnique(new ItemState(sword, Sword, [new(Weight, 35)]), chest.Owner);
         else edit.Inventory.SetCapacityCosts(sword, [new(Weight, 35)]);
         ContainerMove move = edit.MoveAll(chest, pack, WhenFull.MoveWhatFits);
 
-        Assert.Equal((0UL, ContainerStop.Limit), (move.Moved, move.Stop));
-        Assert.False(edit.Publish());
-        Assert.Equal((before, ""), (shelf.Read(chest), shelf.Read(pack)));
+        Assert.Equal((2UL, ContainerStop.Limit), (move.Moved, move.Stop));
+        Assert.True(edit.Publish());
+        Assert.Equal(("sword 40", "gold a:2"), (shelf.Read(chest), shelf.Read(pack)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_item_made_light_enough_for_an_Engine_limit_in_the_same_edit_goes_in(bool added)
+    {
+        Shelf shelf = new();
+        Container chest = shelf.Add(1), pack = shelf.Add(2, weight: 10);
+        EntityId sword = added ? new EntityId(40) : shelf.PutSword(chest, 40);
+
+        using ContainerEdit edit = shelf.Containers.Edit();
+        if (added) edit.Inventory.MaterializeUnique(new ItemState(sword, Sword, [new(Weight, 10)]), chest.Owner);
+        else edit.Inventory.SetCapacityCosts(sword, [new(Weight, 10)]);
+
+        Assert.Equal(1UL, edit.MoveUnique(chest, pack, sword, WhenFull.RefuseAll).Moved);
+        Assert.True(edit.Publish());
+        Assert.Equal(("", "sword 40"), (shelf.Read(chest), shelf.Read(pack)));
     }
 
     [Theory]
@@ -569,6 +586,29 @@ public sealed class ContainerMoveTests
 
         Assert.Equal("gold a:5, gold b:7, sword 40", later.Read(chest));
         Assert.Equal(shelf.Store.View(chest.Owner).Capacity, later.Store.View(chest.Owner).Capacity);
+    }
+
+    [Fact]
+    public void Contents_come_back_above_a_limit_that_was_lowered_and_nothing_more_goes_in()
+    {
+        Shelf shelf = new();
+        Container chest = shelf.Add(1, weight: 100);
+        shelf.Put(chest, Gold, "a", 5);
+        EntityId first = shelf.PutSword(chest, 40);
+        shelf.PutSword(chest, 41);
+        ContainerContents saved = shelf.Containers.Read(chest);
+
+        Shelf later = new();
+        later.Containers.Restore(chest, saved, [new InventoryCapacityLimit(Weight, 30)]);
+        Container pack = later.Add(2);
+        later.Put(pack, Gold, "b", 1);
+
+        Assert.Equal("gold a:5, sword 40, sword 41", later.Read(chest));
+        using ContainerEdit edit = later.Containers.Edit();
+        Assert.Equal(ContainerStop.Limit, edit.Move(pack, chest, Gold.Id, 1, WhenFull.MoveWhatFits).Stop);
+        Assert.Equal(1UL, edit.MoveUnique(chest, pack, first, WhenFull.RefuseAll).Moved);
+        Assert.True(edit.Publish());
+        Assert.Equal(("gold a:5, sword 41", "gold b:1, sword 40"), (later.Read(chest), later.Read(pack)));
     }
 
     [Fact]
