@@ -14,8 +14,8 @@ try
     {
         case ["open", ..] when words.Count <= 2:
             string scene = Scene(words.ElementAtOrDefault(1) ?? "village"), opened = Open.Begin(scene, from, marks, log, alone is null ? Open.LeftAlone : double.Parse(alone));
-            Console.WriteLine($"Game {opened} is open: type a line with 'scripts/play.sh {opened} help'. It closes itself when nobody has typed for {alone ?? $"{Open.LeftAlone}"} minutes.");
-            Console.WriteLine(json ? Open.Type(opened, "look", json) : Open.Type(opened, "first", json));
+            Console.WriteLine(json ? Open.About(opened, "open") : $"Game {opened} is open: type a line with 'scripts/play.sh {opened} help'. It closes itself when nobody has typed for {alone ?? $"{Open.LeftAlone}"} minutes.");
+            Console.WriteLine(Open.Type(opened, "first", json));
             return 0;
         case ["here", ..] when words.Count <= 2:
             return Here(Scene(words.ElementAtOrDefault(1) ?? "village"));
@@ -74,7 +74,7 @@ int Here(string scene)
     string name = ScriptFile.Claim(Open.Folder);
     using ScriptFile script = ScriptFile.Open(Open.Folder, name);
     using Table table = new(marks, log, script);
-    Console.WriteLine(from is null ? table.Say($"start {scene}", json) : table.GoOn(File.ReadLines(from)));
+    Console.WriteLine(Table.Written(from is null ? table.Do($"start {scene}") : table.GoOn(File.ReadLines(from)), json));
     while (Console.ReadLine() is string line)
     {
         if (line.Trim() is "close" or "quit") break;

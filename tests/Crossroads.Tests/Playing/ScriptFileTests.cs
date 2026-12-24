@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using Crossroads.Words;
+using RustyWorlds.Playing;
 
 namespace Crossroads.Tests.Playing;
 
@@ -39,13 +41,42 @@ public sealed class ScriptFileTests : IDisposable
         }
     }
 
+    /// <summary>A script with one command changed, gone on from by the real program: whoever reads words and whoever reads data are told the same.</summary>
+    [Fact]
+    public async Task Going_on_from_a_script_says_where_it_goes_another_way_in_words_and_as_data()
+    {
+        string script = Path.Combine(folder, "changed.txt"), log = Path.Combine(folder, "log");
+        JsonElement[] opened = Data(await Program("open", "room", "--marks", "--json"));
+        Assert.Equal(("1", "open"), (opened[0].GetProperty("game").GetString(), opened[0].GetProperty("now").GetString()));
+        Assert.Equal("room", opened[1].GetProperty("now").GetProperty("scene").GetString());
+        await Program("1", "turn", "30");
+        JsonElement closed = Assert.Single(Data(await Program("close", "1", "--json")));
+        Assert.Equal("closed", closed.GetProperty("now").GetString());
+        File.WriteAllText(script, File.ReadAllText(closed.GetProperty("script").GetString()!).Replace("turn 30", "turn 60").Replace("# Crossroads in words. ", "# Crossroads in words. Older "));
+
+        const string Version = "This script was written by another version", Way = "and is another one after line 4, 'turn 60'";
+        string words = await Program("open", "--from", script), again = await Program("here", "--from", script);
+        string? data = Data(await Program("open", "--from", script, "--json", "--log", log))[1].GetProperty("came").GetString();
+        string? here = Data(await Program("here", "--from", script, "--json"))[0].GetProperty("came").GetString();
+        foreach (string? said in (string?[])[words, again, data, here, Data(File.ReadAllText(log))[^1].GetProperty("came").GetString()])
+        {
+            Assert.Contains(Version, said);
+            Assert.Contains(Way, said);
+        }
+        await Program("close", "2");
+        await Program("close", "4");
+
+        // What isn't an answer is said beside them, and isn't data.
+        static JsonElement[] Data(string said) => [.. said.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(line => line[0] == '{').Select(line => JsonDocument.Parse(line).RootElement)];
+    }
+
     /// <summary>All games of one user are numbered in one folder, so a wrong number may well be somebody else's game.</summary>
     [Fact]
     public async Task A_line_typed_from_another_checkout_is_refused_and_does_nothing()
     {
         string game = (await Program("open", "room", "--alone", "0.5")).Split(' ')[1], here = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
         foreach (string line in (string[])["wait 1", "close"])
-            Assert.Equal($"That game isn't yours. Game {game} was opened from {here}, and you type from /another/checkout. Nothing was done.", Type("/another/checkout", line));
+            Assert.Equal($"failed\nThat game isn't yours. Game {game} was opened from {here}, and you type from /another/checkout. Nothing was done.", Type("/another/checkout", line));
         Assert.Contains("Now: room, 1.0 s played.", await Program(game, "wait", "1"));
         await Program("close", game);
         Assert.Equal(["start room", "wait 1"], ScriptTests.Lines(File.ReadAllText(Path.Combine(folder, $"crossroads-{Environment.UserName}", $"{game}.txt"))).Where(line => line[0] != '='));
@@ -115,7 +146,7 @@ public sealed class ScriptFileTests : IDisposable
         Assert.Contains("written by another version", older[0].Said);
         Assert.Contains("0.0.1", older[0].Said);
         using Table goesOn = new(marks: false, log: null);
-        string first = goesOn.GoOn(other);
+        string first = AnswerWords.Of(goesOn.GoOn(other));
         Assert.StartsWith("This script was written by another version", first);
         Assert.Contains("From here on it goes another way", first);
 
@@ -129,11 +160,12 @@ public sealed class ScriptFileTests : IDisposable
     /// <summary>Runs the program as scripts/play.sh does, with its games in this test's own folder.</summary>
     private async Task<string> Program(params string[] words)
     {
-        ProcessStartInfo start = new("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
+        ProcessStartInfo start = new("dotnet") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Crossroads.Words.dll"));
         foreach (string word in words) start.ArgumentList.Add(word);
         start.Environment["TMPDIR"] = folder;
         using Process process = Process.Start(start)!;
+        process.StandardInput.Close();
         Task<string> said = process.StandardOutput.ReadToEndAsync(), wrong = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(40));
         return await said + await wrong;

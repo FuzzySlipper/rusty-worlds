@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using RustyWorlds.Playing;
 
 namespace Crossroads.Words;
@@ -13,7 +14,9 @@ internal static class Open
 {
     /// <summary>For how many minutes a game waits for the next line, unless it was told how long.</summary>
     internal const double LeftAlone = 15;
-    private const string Elsewhere = "That game isn't yours.";
+
+    // What an answer begins with: that a line was typed in the game, or that it couldn't be, and then the rest says why.
+    private const string Fine = "fine", Failed = "failed";
     private static readonly TimeSpan ToOpen = TimeSpan.FromSeconds(30);
 
     /// <summary>Where the games of this user are. A socket's path can't be longer than about a hundred letters, and some have a longer one to their own temporary folder.</summary>
@@ -29,6 +32,9 @@ internal static class Open
     /// can't land in a game that somebody opened from another checkout.
     /// </summary>
     private static string Here => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+
+    /// <summary>A game that has been opened or closed, as data.</summary>
+    internal static string About(string name, string now) => JsonSerializer.Serialize(new { game = name, now, script = ScriptOf(name) });
 
     /// <summary>Opens a game in the background and answers with its name once it listens.</summary>
     /// <param name="scene">Which scene.</param>
@@ -72,9 +78,10 @@ internal static class Open
         stream.Write(Encoding.UTF8.GetBytes($"{Here}\n{(json ? "json" : "words")} {line.ReplaceLineEndings(" ")}\n"));
         socket.Shutdown(SocketShutdown.Send);
         using StreamReader reader = new(stream, Encoding.UTF8);
+        string? came = reader.ReadLine();
         string answer = reader.ReadToEnd();
-        if (answer.StartsWith(Elsewhere, StringComparison.Ordinal)) throw new InvalidOperationException(answer);
-        return answer.Length > 0 ? answer : throw new InvalidOperationException($"Game {name} broke at that line, which is the last one of its script. {After(name)}");
+        if (came == Failed) throw new InvalidOperationException(answer);
+        return came == Fine ? answer : throw new InvalidOperationException($"Game {name} broke at that line, which is the last one of its script. {After(name)}");
     }
 
     /// <summary>Why a game that was open isn't any more, as it wrote down itself.</summary>
@@ -85,7 +92,7 @@ internal static class Open
     {
         using ScriptFile script = ScriptFile.Open(Folder, name);
         using Table table = new(marks, log, script);
-        string first = from is null ? table.Say($"start {scene}", json: false) : table.GoOn(File.ReadLines(from));
+        Answer first = from is null ? table.Do($"start {scene}") : table.GoOn(File.ReadLines(from));
         using Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         // It is there under another name until it listens, so nobody finds it too early.
         string socket = SocketOf(name), early = socket + ".new";
@@ -106,23 +113,23 @@ internal static class Open
                 if (asked.Length < 2) continue;
                 if (sender != Here)
                 {
-                    Answer(stream, $"{Elsewhere} Game {name} was opened from {Here}, and you type from {sender}. Nothing was done.");
+                    Send(stream, Failed, $"That game isn't yours. Game {name} was opened from {Here}, and you type from {sender}. Nothing was done.");
                     continue;
                 }
-                bool close = asked[1] == "close";
-                string answer;
+                bool close = asked[1] == "close", json = asked[0] == "json";
+                string answer, came = Fine;
                 try
                 {
                     if (close) table.Leave();
-                    answer = close ? $"Game {name} is closed. {After(name)}" : asked[1] == "first" ? first : table.Say(asked[1], asked[0] == "json");
+                    answer = !close ? Table.Written(asked[1] == "first" ? first : table.Do(asked[1]), json) : json ? About(name, "closed") : $"Game {name} is closed. {After(name)}";
                 }
                 catch (Exception broken)
                 {
                     // The game is no longer to be trusted, and its script has the line at its end.
-                    (answer, close, why) = ($"The game broke at that line, which is the last one of its script: {broken.Message} {After(name)}", true, "Closed, because it broke at the line above.");
+                    (came, answer, close, why) = (Failed, $"The game broke at that line, which is the last one of its script: {broken.Message} {After(name)}", true, "Closed, because it broke at the line above.");
                     script.Remark(broken.ToString().ReplaceLineEndings("\n# "));
                 }
-                Answer(stream, answer);
+                Send(stream, came, answer);
                 if (!close) continue;
                 why ??= "Closed by whoever played it.";
                 return;
@@ -136,11 +143,11 @@ internal static class Open
             File.Delete(socket);
         }
 
-        static void Answer(NetworkStream stream, string answer)
+        static void Send(NetworkStream stream, string came, string answer)
         {
             try
             {
-                stream.Write(Encoding.UTF8.GetBytes(answer));
+                stream.Write(Encoding.UTF8.GetBytes($"{came}\n{answer}"));
             }
             catch (IOException)
             {

@@ -154,8 +154,8 @@ Nothing now. Later, and only with Patch's yes:
 
 ## What it should cost
 
-- The first answer comes within a second, and the raid runs at least twenty times faster than real time with eight games running. How much of the machine is free decides that. With about three programs waiting for each processor, the first answer took 0.4 seconds, a later one 0.2, and eight raids at once ran 22 to 35 times faster than real time in their first minute. With about six waiting, the first answer took one to five seconds, a later one about one, and eight raids ran 8 to 13 times faster.
-- To go on from a script costs two to three seconds for a minute of play in the village, and two to fourteen for a minute of the raid, on a machine that busy. An hour in the village is then two to three minutes of waiting. Nights cost next to nothing, about four hundredths of a second each. A short game costs more than its length says, because the first half minute of play takes about a second more while the program warms up.
+- The first answer comes within a second, and the raid runs at least twenty times faster than real time with eight games running. With some of the machine free, the first answer took 0.6 to 0.7 seconds and a later one 0.1, and eight raids at once ran about 35 times faster than real time in their first half minute and 45 to 50 times over two minutes. With about six programs waiting for each processor, the first answer took one to five seconds, and eight raids ran 8 to 13 times faster.
+- To go on from a script costs less than a second for a minute of play in the village, and about one for a minute of the raid, so an hour in the village is well under a minute of waiting. With about six programs waiting for each processor it was two to three seconds for a minute, and up to fourteen for the first half minute of the raid. Nights cost next to nothing.
 - A look round costs a tenth of a millisecond with a hundred people and things about. It is limited by a count, two lines of sight for each, and never by time.
 - Nothing in an ordinary game when nobody is reading.
 

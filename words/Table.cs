@@ -20,13 +20,18 @@ internal sealed class Table(bool marks, string? log, ScriptFile? file = null) : 
         // What the script begins with comes before its first line.
         if (file is not null && !began) file.Follow(game.Script);
         began = true;
-        Answer answer = file is null ? game.Do(line) : file.During(line, () => game.Do(line), game.Script);
-        // The fuller log: every answer has what the player knew and what was on offer, and so the choice after it is explained.
+        return Logged(file is null ? game.Do(line) : file.During(line, () => game.Do(line), game.Script));
+    }
+
+    /// <summary>The fuller log: every answer has what the player knew and what was on offer, and so the choice after it is explained.</summary>
+    private Answer Logged(Answer answer)
+    {
         if (log is not null) File.AppendAllText(log, AnswerWords.Json(answer) + "\n");
         return answer;
     }
 
-    internal string Say(string line, bool json) => json ? AnswerWords.Json(Do(line)) : AnswerWords.Of(Do(line));
+    internal string Say(string line, bool json) => Written(Do(line), json);
+    internal static string Written(Answer answer, bool json) => json ? AnswerWords.Json(answer) : AnswerWords.Of(answer);
 
     /// <summary>Leaves the game: its script ends with the world's mark, so that whoever goes on from it can tell whether it came out the same.</summary>
     internal void Leave()
@@ -35,12 +40,15 @@ internal sealed class Table(bool marks, string? log, ScriptFile? file = null) : 
         file?.Follow(game.Script);
     }
 
-    /// <summary>Plays a script to its end and says how things are then, and before that what in it wasn't as it says.</summary>
-    internal string GoOn(IEnumerable<string> lines)
+    /// <summary>
+    /// Plays a script to its end, and answers with how things are then. What in it wasn't as it says is what came of it, so that
+    /// whoever reads the answer as data is told too.
+    /// </summary>
+    internal Answer GoOn(IEnumerable<string> lines)
     {
         List<string> said = [.. Play(lines).Select(one => one.Said)];
-        string more = said.Count > MostSaid ? $"And {said.Count - MostSaid} more after that. Play the script with 'run' to see them all.\n" : "";
-        return string.Concat(said.Take(MostSaid).Select(one => $"{one}\n")) + more + Say("look", json: false);
+        if (said.Count > MostSaid) said = [.. said.Take(MostSaid), $"And {said.Count - MostSaid} more after that. Play the script with 'run' to see them all."];
+        return Logged(game.Do("look") with { Came = said.Count == 0 ? null : string.Join('\n', said) });
     }
 
     /// <summary>
