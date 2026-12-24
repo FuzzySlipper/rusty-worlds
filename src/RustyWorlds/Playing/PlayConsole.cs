@@ -37,6 +37,8 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
     // Whether the world waits as far as the script has it. Every script begins with one that does.
     private bool waits = true;
     private Sight? sight;
+    // What the last answer said can be typed next. It holds only for as long as nothing has moved.
+    private IReadOnlyList<Offer>? next;
 
     private ScriptRun? run;
     private ScriptPace pace = new();
@@ -131,13 +133,18 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         return number;
     }
 
-    /// <summary>What fits a line that somebody has begun to type. It names only what the player has seen.</summary>
+    /// <summary>
+    /// What fits a line that somebody has begun to type. It names only what the player has seen. Before anything is typed, what
+    /// the last answer listed comes first.
+    /// </summary>
     public IReadOnlyList<Offer> Offers(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
         if (!IsOpen) return [];
         Attach();
-        return Inside(() => Playing.Offers.For(game, line));
+        IReadOnlyList<Offer> fits = Inside(() => Playing.Offers.For(game, line));
+        if (next is null || !string.IsNullOrWhiteSpace(line) || played != game.Played || sight != game.Sight) return fits;
+        return [.. next, .. fits.Where(one => next.All(listed => listed.Line != one.Line))];
     }
 
     /// <summary>
@@ -327,6 +334,7 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         if (hands) WriteHand(answer.Took);
         waits = game.Time.Waits;
         LastAnswer = (over.Number, answer);
+        next = answer.Offers;
         if (run is null || over.Number is not null)
         {
             Answered(answer, over.Number);
@@ -380,7 +388,7 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         double by = moved ? game.Played : game.Played - played;
         if (moved && beginning is not null) typist!.Write(beginning());
         WriteHand(by);
-        (print, played, sight, waits) = (null, game.Played, game.Sight, game.Time.Waits);
+        (print, played, sight, waits, next) = (null, game.Played, game.Sight, game.Time.Waits, null);
         return true;
     }
 

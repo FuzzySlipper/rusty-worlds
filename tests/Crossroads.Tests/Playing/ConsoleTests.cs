@@ -279,6 +279,22 @@ public sealed class ConsoleTests
         });
     }
 
+    /// <summary>Whoever asks what can be done with a thing finds that at the top of the empty line, for as long as nothing has moved.</summary>
+    [Fact]
+    public void What_was_listed_is_offered_first() => InTheWindow((product, window) =>
+    {
+        Type(product, window, "start street");
+        Type(product, window, "wait 0.5");
+        Assert.DoesNotContain(product.Console.Offers("").Take(2), offer => offer.Line.EndsWith(" barrel"));
+        Type(product, window, "deal barrel");
+        string[] offered = [.. product.Console.Offers("").Select(offer => offer.Line)];
+        Assert.Equal(["open barrel", "kick barrel"], offered[..2]);
+        Assert.Equal(offered.Distinct(), offered);
+        Assert.StartsWith("go ", product.Console.Offers("g")[0].Line);
+        Type(product, window, "wait step");
+        Assert.NotEqual("open barrel", product.Console.Offers("")[0].Line);
+    });
+
     /// <summary>The dead can still look, and are told why nothing else can be done. A script rests at the first thing it can't do any more.</summary>
     [Fact]
     public void Whoever_dies_with_the_line_open_is_told_and_can_begin_again() => InTheWindow((product, window) =>
