@@ -88,7 +88,7 @@ places come with each effort.
 
 ## The order
 
-1. **Prove the whole path once, with containers.** They are built, but neither game uses them. Line the games and Worlds up on one Engine version, switch both games and delete the old copies. This shows what a switch really costs. Dagger can take walking next. Wandering's waits for actors, or it would be connected to several classes and then done again.
+1. **Prove the whole path once, with containers.** Both games use them on their `worlds` branches, and their old copies are deleted. The switch took a bit over an hour in Wandering, for the pack and the sled, and about two and a half in Dagger, for everything that holds items. Dagger's code got about 1,500 lines shorter and Wandering's about 60. What paid off most was recording a long fixed run on the old code first, and comparing it afterwards. Dagger can take walking next. Wandering's waits for actors, or it would be connected to several classes and then done again.
 2. **Actors,** built and tried in Crossroads. Both games move to them before places, because actors only need a name for the place someone is in, and until places are built each game gives that itself. In Wandering they come straight after containers, and in Dagger after walking. The move goes one kind at a time, such as creatures, then townspeople.
 3. **Actions, Screens, and Time and effects.** The most other work stands on these, and they touch different files, so they can run side by side.
 4. **Fighting, Noticing and minds, and People.** Fighting first: Wandering's was only ever test code, so it has nothing to lose by changing.
