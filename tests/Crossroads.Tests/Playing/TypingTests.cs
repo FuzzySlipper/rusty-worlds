@@ -197,15 +197,19 @@ public sealed class TypingTests
             Assert.Equal(4, File.ReadLines(log).Count(line => JsonDocument.Parse(line).RootElement.TryGetProperty("now", out _)));
             Assert.Contains("as expected", Run("run", script));
 
-            // It goes on from there under another number, and is gone after three seconds without a word.
-            string on = Run("open", "--from", script, "--alone", "0.05");
+            // It goes on from there under another number.
+            string on = Run("open", "--from", script);
             Assert.Contains("Game 2 is open", on);
             Assert.Contains("chest: 0.8 m", on);
             Assert.Contains("1 coin", Run("2", "look"));
+            Assert.Contains("Game 2 is closed.", Run("close", "2"));
+
+            // One that is left alone for three seconds is gone, and not before. Counted from before it opens, a slow machine only adds to that.
             Stopwatch waited = Stopwatch.StartNew();
-            while (File.Exists(Path.Combine(folder, $"crossroads-{Environment.UserName}", "2.sock")) && waited.Elapsed.TotalSeconds < 60) Thread.Sleep(50);
-            Assert.InRange(waited.Elapsed.TotalSeconds, 2, 59);
-            Assert.Contains("No game 2 is open. Closed by itself, because nobody had typed for 0.05 minutes. Its script is ", Run("2", "look"));
+            Assert.Contains("Game 3 is open", Run("open", "containers", "--alone", "0.05"));
+            while (File.Exists(Path.Combine(folder, $"crossroads-{Environment.UserName}", "3.sock")) && waited.Elapsed.TotalSeconds < 60) Thread.Sleep(50);
+            Assert.InRange(waited.Elapsed.TotalSeconds, 3, 59);
+            Assert.Contains("No game 3 is open. Closed by itself, because nobody had typed for 0.05 minutes. Its script is ", Run("3", "look"));
         }
         finally
         {
