@@ -31,7 +31,7 @@ internal sealed class VillageScene : IScene
         Village = new Village(engine, Session, ruleset, play);
         if (raiders > 0) Village.Raid(raiders);
         play.Takes("your attack", () => pressed || Village.Attacking);
-        play.Takes("your arrow", () => Village.ArrowFlies);
+        play.Takes("your arrow", () => Village.ArrowFlies, canAct: true);
         play.Takes("the way to the town", () => Village.Hours.OnTheWay);
     }
 

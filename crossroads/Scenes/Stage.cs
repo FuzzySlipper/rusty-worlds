@@ -71,8 +71,8 @@ internal sealed class Stage : IDisposable
         return Step(seconds);
     }
 
-    /// <summary>Lets time pass by hand until the player can do something else, or until something has happened. False when something keeps it from passing.</summary>
-    internal bool LetPassUntilReady(double atMost) => Play.LetPass(atMost, () => Play.TakenBy is null);
+    /// <summary>Lets time pass by hand until the player can begin something else, or until something has happened. False when something keeps it from passing.</summary>
+    internal bool LetPassUntilReady(double atMost) => Play.LetPass(atMost, () => Play.BusyWith is null);
     internal bool LetPassUntilNews(double atMost)
     {
         long before = Scene.Happened;
@@ -97,6 +97,7 @@ internal sealed class Stage : IDisposable
         ["waits"] = Play.Waits,
         ["heldBy"] = Play.HeldBy,
         ["takenBy"] = Play.TakenBy,
+        ["busyWith"] = Play.BusyWith,
         ["byHand"] = Play.ByHand,
     };
 
@@ -113,8 +114,8 @@ internal sealed class Stage : IDisposable
         PlayerBody player = new(engine, scene.Session, tuning);
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees);
         play.Holds("the pause key", () => Paused, alsoByHand: false);
-        play.Takes("walking", () => player.Moving || !scene.Held && held.Movement != Vector2.Zero);
-        play.Takes("a jump or a fall", () => !player.Grounded);
+        play.Takes("walking", () => player.Moving || !scene.Held && held.Movement != Vector2.Zero, canAct: true);
+        play.Takes("a jump or a fall", () => !player.Grounded, canAct: true);
         return (name, scene, player, play);
     }
 

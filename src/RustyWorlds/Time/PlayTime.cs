@@ -10,6 +10,7 @@ namespace RustyWorlds.Time;
 /// <example><code>
 /// play.Holds("the pack", () => pack.Open);
 /// play.Takes("your swing", () => player.Swinging);
+/// play.Takes("your arrow", () => player.Arrow is not null, canAct: true);
 ///
 /// // Every update, for as many steps as there are to take:
 /// for (uint i = 0; i &lt; steps &amp;&amp; play.Goes; i++)
@@ -28,7 +29,7 @@ public sealed class PlayTime
     private double byHand;
 
     private readonly record struct Hold(string Name, Func<bool> IsSo, bool AlsoByHand);
-    private readonly record struct Taking(string Name, Func<bool> IsSo);
+    private readonly record struct Taking(string Name, Func<bool> IsSo, bool CanAct);
     private readonly record struct Change(string Name, Func<double> Speed);
 
     /// <summary>Whether the world waits for the player. A setting, which the player may choose and the game keeps.</summary>
@@ -47,12 +48,22 @@ public sealed class PlayTime
         }
     }
 
-    /// <summary>What the player does that takes time, or null when they could do something else.</summary>
+    /// <summary>What the player did that is still under way and takes time, or null when nothing is.</summary>
     public string? TakenBy
     {
         get
         {
             foreach (Taking taking in takes) if (taking.IsSo()) return taking.Name;
+            return null;
+        }
+    }
+
+    /// <summary>What keeps the player from beginning anything else, or null when they can act. Their arrow may still be in the air then.</summary>
+    public string? BusyWith
+    {
+        get
+        {
+            foreach (Taking taking in takes) if (!taking.CanAct && taking.IsSo()) return taking.Name;
             return null;
         }
     }
@@ -98,11 +109,14 @@ public sealed class PlayTime
     /// their arrow until it lands, a door they open. What others do doesn't belong here, or a fight would never wait.
     /// <para>It has to be so from the moment it is asked for, or in a world that waits it would never begin.</para>
     /// </summary>
-    public void Takes(string name, Func<bool> isSo)
+    /// <param name="name">What it is, for whoever asks why a waiting world goes on.</param>
+    /// <param name="isSo">Whether it is under way now.</param>
+    /// <param name="canAct">Whether the player can begin something else meanwhile, as they can while they walk or their arrow flies, and can't during a swing.</param>
+    public void Takes(string name, Func<bool> isSo, bool canAct = false)
     {
         RefuseTwice(name);
         ArgumentNullException.ThrowIfNull(isSo);
-        takes.Add(new(name, isSo));
+        takes.Add(new(name, isSo, canAct));
     }
 
     /// <summary>Something that changes how fast play time goes, such as the slowed instant of a heavy blow. 1 changes nothing.</summary>

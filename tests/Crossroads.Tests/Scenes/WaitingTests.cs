@@ -77,6 +77,31 @@ public sealed class WaitingTests
         Assert.Equal(0, village.Strikes.Shots.Length);
     });
 
+    /// <summary>Paused, until the player can act again: that is when the arms are free, with the arrow still in the air, and the next shot begins at once.</summary>
+    [Fact]
+    public void By_hand_until_you_can_act_again_does_not_wait_for_the_arrow() => Play("village", stage =>
+    {
+        Crossroads.Village.Village village = ((VillageScene)stage.Scene).Village;
+        Live(stage, default, 30);
+        stage.Paused = true;
+        stage.Player.LookBy(0, 10);
+        stage.Hold(default);
+        stage.Scene.Shoot();
+        Assert.True(stage.LetPassUntilReady(30));
+        int steps = Live(stage, default, 1);
+        Attack shot = Swing(village)!;
+        steps += Live(stage, default, 2000);
+        Assert.InRange(steps * Step, shot.Whole - Step, shot.Whole + 2 * Step);
+        Assert.Single(village.Strikes.Shots.ToArray());
+        Assert.Equal(("your arrow", null, "the pause key"), (stage.Play.TakenBy, stage.Play.BusyWith, stage.Play.HeldBy));
+        Assert.Null(Swing(village));
+        stage.Scene.Shoot();
+        stage.Play.LetPass(0);
+        Assert.Equal(1, Live(stage, default, 10));
+        Assert.NotNull(Swing(village));
+        Assert.Single(village.Strikes.Shots.ToArray());
+    });
+
     /// <summary>A raider hangs in the middle of a blow while the player looks round, and lands it once they go on.</summary>
     [Fact]
     public void Nobody_elses_blow_keeps_a_waiting_world_going() => Play("raid", stage =>
@@ -251,7 +276,7 @@ public sealed class WaitingTests
             window.Tap(KeyboardControl.KeyP);
             Assert.Equal((0d, "The world is held by the pause key."), (window.Played(20, KeyboardControl.KeyJ), product.Stage.TimeInWords));
             Assert.InRange(window.Played(200, KeyboardControl.KeyG), 30, 60);
-            Assert.Null(product.Stage.Play.TakenBy);
+            Assert.Null(product.Stage.Play.BusyWith);
             window.Tap(KeyboardControl.KeyP);
             Assert.Equal("The world waits for you.", product.Stage.TimeInWords);
 

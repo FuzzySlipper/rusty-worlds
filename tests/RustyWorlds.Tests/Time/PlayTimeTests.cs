@@ -12,7 +12,7 @@ public sealed class PlayTimeTests
         internal PlayTime Play { get; } = new();
         internal bool Menu, Loading, Paused, Walking;
         internal double Slowed = 1;
-        internal int Swing, Steps, Bites;
+        internal int Swing, Arrow, Steps, Bites;
 
         internal Game(bool waits)
         {
@@ -20,7 +20,8 @@ public sealed class PlayTimeTests
             Play.Holds("a menu", () => Menu);
             Play.Holds("ground that is loading", () => Loading);
             Play.Holds("the pause key", () => Paused, alsoByHand: false);
-            Play.Takes("walking", () => Walking);
+            Play.Takes("walking", () => Walking, canAct: true);
+            Play.Takes("your arrow", () => Arrow > 0, canAct: true);
             Play.Takes("your swing", () => Swing > 0);
             Play.Changes("a heavy blow", () => Slowed);
         }
@@ -33,6 +34,7 @@ public sealed class PlayTimeTests
             {
                 Steps++;
                 if (Swing > 0) Swing--;
+                if (Arrow > 0) Arrow--;
                 if (Steps % 50 == 0) Bites++;
                 Play.Passed(Step);
             }
@@ -99,15 +101,23 @@ public sealed class PlayTimeTests
     [Fact]
     public void By_hand_until_you_can_act_again_or_until_something_happens()
     {
-        Game game = new(waits: true) { Swing = 30, Paused = true };
-        Assert.True(game.Play.LetPass(10, () => game.Play.TakenBy is null));
-        Assert.Equal(30, game.Update(1000));
+        // Their arrow is still in the air when they can act again, and it doesn't make them wait.
+        Game game = new(waits: true) { Swing = 30, Arrow = 45, Paused = true };
+        Assert.Equal("your swing", game.Play.BusyWith);
+        Assert.True(game.Play.LetPass(10, () => game.Play.BusyWith is null));
+        Assert.Equal((30, 15), (game.Update(1000), game.Arrow));
+        Assert.Equal(("your arrow", null), (game.Play.TakenBy, game.Play.BusyWith));
         // They can act already, so nothing passes.
-        Assert.True(game.Play.LetPass(10, () => game.Play.TakenBy is null));
+        Assert.True(game.Play.LetPass(10, () => game.Play.BusyWith is null));
         Assert.Equal(0, game.Update(1000));
+        // Once they don't pause, a waiting world goes on until it has landed.
+        game.Paused = false;
+        Assert.Equal((15, 0), (game.Update(1000), game.Arrow));
+        game.Paused = true;
+        game.Update(1000);
         int bites = game.Bites;
         game.Play.LetPass(10, () => game.Bites > bites);
-        Assert.Equal((20, 1), (game.Update(1000), game.Bites));
+        Assert.Equal((5, 1), (game.Update(1000), game.Bites));
         // Or until it has been long enough.
         game.Play.LetPass(.25, () => false);
         Assert.Equal(15, game.Update(1000));
