@@ -1,0 +1,102 @@
+using System.Numerics;
+using Rusty.Engine.Entities;
+
+namespace RustyWorlds.Actors;
+
+/// <summary>
+/// What drives someone. It is shown what they can know, answers with what they want, and is told what came of it; it never
+/// moves or strikes by itself. The player's controls are one. It is a part, added as <c>actor.Add&lt;IMind&gt;(mind)</c>, and
+/// may be replaced at any time: the next step asks the new one.
+/// </summary>
+public interface IMind
+{
+    Wish Choose(Knowing knowing);
+
+    /// <summary>What came of a wish, or what was done to them. Someone away can be told too.</summary>
+    void Told(in News news) { }
+
+    /// <summary>Where they would be by now, after time they took no part in. Null when they'd be where they were.</summary>
+    Spot? WhereBy(in Spot last, double elapsed, double now) => null;
+}
+
+/// <summary>What someone can know this step. The same object is used for everyone in turn, so a mind copies what it wants to remember.</summary>
+public sealed class Knowing
+{
+    public ActorId Self { get; internal set; }
+    public Spot Here { get; internal set; }
+    public double Now { get; internal set; }
+
+    /// <summary>The time this step lasts, in the seconds actions are timed in.</summary>
+    public float Seconds { get; internal set; }
+
+    /// <summary>The others they are aware of, as the game's senses have it.</summary>
+    public IReadOnlyList<Seen> Others => Aware;
+
+    internal List<Seen> Aware { get; } = [];
+}
+
+/// <summary>Another actor that someone is aware of.</summary>
+/// <param name="Who">The other's number.</param>
+/// <param name="Feet">Where they seem to be, in the coordinates of the place the one who looks is in.</param>
+/// <param name="Clear">Whether nothing stands between the two. Someone only heard is known without it.</param>
+/// <param name="Feeling">How the one who looks feels about them.</param>
+/// <param name="Fate">Whether they are up, down or dead.</param>
+public readonly record struct Seen(ActorId Who, Vector3 Feet, bool Clear, Attitude Feeling, Fate Fate);
+
+public enum Way
+{
+    Stay,
+
+    /// <summary>Find a way to a point.</summary>
+    To,
+
+    /// <summary>Straight along a direction, as held keys ask.</summary>
+    Along,
+}
+
+/// <summary>What someone wants to do next: where to go, which way to look, and what to do.</summary>
+/// <param name="Way">Whether to go anywhere, and how.</param>
+/// <param name="Toward">A point in their place for <see cref="Way.To"/>, or a direction for <see cref="Way.Along"/>.</param>
+/// <param name="Pace">How much of their speed to use, from 0 to 1.</param>
+/// <param name="Look">Which way to face and aim, or null to face the way they go.</param>
+/// <param name="Do">The game's name for an action, such as a swing or a shot, or null for none.</param>
+/// <param name="At">Whom it is meant for, if anyone in particular.</param>
+public readonly record struct Wish(Way Way = Way.Stay, Vector3 Toward = default, float Pace = 1, Vector3? Look = null, string? Do = null, ActorId? At = null);
+
+public enum NewsKind { Hurt, WentDown, GotUp, Died, Began, Refused, Landed, Missed }
+
+/// <summary>Something a mind is told.</summary>
+/// <param name="Kind">What it is.</param>
+/// <param name="Who">Who did it to them, or whom they did it to.</param>
+/// <param name="Amount">How much health it cost.</param>
+/// <param name="Why">Why a wish was refused, in the game's words.</param>
+public readonly record struct News(NewsKind Kind, ActorId? Who = null, double Amount = 0, string? Why = null);
+
+/// <summary>What the game does for its minds.</summary>
+public interface IMindRules
+{
+    /// <summary>Adds everyone this one is aware of.</summary>
+    void Sense(ActorId who, Actor actor, List<Seen> others);
+
+    /// <summary>Carries out a wish. Whoever drives, it comes here and has the same checks, cost and timing.</summary>
+    void Carry(ActorId who, Actor actor, in Wish wish, float seconds);
+}
+
+/// <summary>Asks everyone awake, alive and minded what they want, once a step, and has it carried out.</summary>
+public sealed class Minds(Ledger ledger, Roster roster, IMindRules rules)
+{
+    private readonly Knowing knowing = new();
+
+    public void Step(float seconds)
+    {
+        foreach (ActorId who in roster.Awake)
+        {
+            // Parts are looked up as they are now: a mind or a body may have been replaced since the last step.
+            if (ledger.FateOf(who) != Fate.Alive || !roster.TryGet(who, out Actor? actor) || !actor.TryGet(out IMind? mind)) continue;
+            (knowing.Self, knowing.Here, knowing.Now, knowing.Seconds) = (who, roster.Where(who)!.Value, roster.Now, seconds);
+            knowing.Aware.Clear();
+            rules.Sense(who, actor, knowing.Aware);
+            rules.Carry(who, actor, mind.Choose(knowing), seconds);
+        }
+    }
+}
