@@ -186,6 +186,17 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     /// <summary>One of the things here that open and shut.</summary>
     internal Openable Opening(string thing) => Things.TryGet(thing, out Actor? its) ? its.Get<Openable>() : throw new InvalidOperationException($"There is no {thing}.");
 
+    /// <summary>What a door near the player waits for, in a sentence of its own, or "" when none does.</summary>
+    internal string Waiting
+    {
+        get
+        {
+            foreach (string door in (ReadOnlySpan<string>)["gate", "shutter", StreetLocks.Shop, StreetLocks.House, "inn-door"])
+                if (Opening(door).Waits && Things.TryGet(door, out Usable its) && Vector3.Distance(its.Placed.At, Roster.StandingOf(Player).Feet) < 5) return $" The {door} waits: somebody is in the way.";
+            return "";
+        }
+    }
+
     /// <summary>To shut a door that somebody has left open. One that is broken in stays as it is.</summary>
     private Errand LeftOpen(string door, Vector3 from) => new(from, 0, door, "shut") { Unless = () => Opening(door).State is Opened.Shut or Opened.ForGood };
 

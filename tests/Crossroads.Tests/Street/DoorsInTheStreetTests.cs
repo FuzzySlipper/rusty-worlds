@@ -326,6 +326,30 @@ public sealed partial class StreetTests
         Assert.Empty(street.Warned);
     });
 
+    /// <summary>What the page and a typed line say while a door waits for somebody, and that it goes on by itself.</summary>
+    [Fact]
+    public void A_door_that_waits_for_you_says_so() => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        Stand(stage, "inn-door");
+        Assert.Null(stage.Ask(new("open", "inn-door")));
+        Wait(stage, 1);
+        Assert.Null(stage.Ask(new("shut", "inn-door")));
+        stage.Player.Place(new(-5.65f, .02f, 6.65f), 0);
+        Wait(stage, 2);
+        Assert.Equal((Opened.Shutting, true), (street.Opening("inn-door").State, street.Opening("inn-door").Waits));
+        Assert.Contains("The inn-door waits: somebody is in the way.", stage.Scene.Notice);
+        List<RustyWorlds.Playing.Fact> facts = [];
+        stage.Scene.Describe("inn-door", facts);
+        Assert.Contains(facts, fact => fact.Words == "shutting, with somebody in the way");
+        Vector3 stood = stage.Player.Feet;
+        Assert.True(Vector3.Distance(stood, new(-5.65f, 0, 6.65f)) < .1f, $"The door put them to {stood}.");
+        Stand(stage, "inn-door");
+        Wait(stage, 1);
+        Assert.True(street.Opening("inn-door").Shut);
+        Assert.DoesNotContain("waits", stage.Scene.Notice);
+    });
+
     /// <summary>People look after their own doors: whoever left them open in the evening, at night they are shut, locked and barred.</summary>
     [Fact]
     public void Whoever_left_a_door_open_it_is_shut_for_the_night() => Play(stage =>

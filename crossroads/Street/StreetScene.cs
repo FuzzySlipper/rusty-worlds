@@ -41,7 +41,7 @@ internal sealed class StreetScene : IScene
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }
     public (Uses, ActorId)? Usable => (Street.Uses, Street.Player);
-    public string Notice => $"{StreetWords.Time(Street.Hours.Hour)}. {(Street.HasBread(Street.Player) ? "You carry a loaf of bread. " : "")}{Street.ForThePlayer}\nE uses what you point at. Hold it to see everything you can do.";
+    public string Notice => $"{StreetWords.Time(Street.Hours.Hour)}. {(Street.HasBread(Street.Player) ? "You carry a loaf of bread. " : "")}{Street.ForThePlayer}{Street.Waiting}\nE uses what you point at. Hold it to see everything you can do.";
 
     /// <summary>What the player's body meets beside the walls: every door that is shut.</summary>
     public ReadOnlyMemory<CharacterObstacle> Obstacles
