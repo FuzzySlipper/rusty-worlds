@@ -63,8 +63,9 @@ public sealed record SightState(IReadOnlyList<Sighting> Known, long Read, long N
 /// What the player can see and hear, and the only place that decides it. Whatever tells a player who doesn't see the picture
 /// what is about, or stops because something came into view, asks here.
 /// <para>Unless the scene says otherwise they see all round them, since turning takes no time, and as far as nothing solid
-/// stands between. What they have seen they remember, where they last saw it, and by the name it was given then. It costs
-/// nothing until someone asks it to look.</para>
+/// stands between. What they have seen they remember, where they last saw it, and by the name it was given then. Only a thing
+/// that goes before their eyes, such as a bag they pick up, they don't look for again. It costs nothing until someone asks it
+/// to look.</para>
 /// </summary>
 /// <param name="rules">What the scene says of itself.</param>
 /// <param name="ground">The ground they walk on, whose <see cref="Barriers"/> says what a look and a sound get past.</param>
@@ -76,7 +77,8 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     private const float OffFloor = .3f;
 
     private readonly List<Thing> about = [], view = [];
-    private readonly HashSet<string> before = new(StringComparer.Ordinal), now = new(StringComparer.Ordinal);
+    // Of what was in view before, stood has the things. People and animals only walk off.
+    private readonly HashSet<string> before = new(StringComparer.Ordinal), now = new(StringComparer.Ordinal), stood = new(StringComparer.Ordinal);
     // What they know, by the name they have for it, and those names by what it is.
     private readonly Dictionary<string, Sighting> known = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> names = new(StringComparer.Ordinal);
@@ -122,6 +124,8 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     {
         From = from;
         about.Clear();
+        stood.Clear();
+        foreach (ref readonly Thing one in CollectionsMarshal.AsSpan(view)) if (one.Stands is not null) stood.Add(one.Name);
         view.Clear();
         noticed.Clear();
         before.Clear();
@@ -140,6 +144,22 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
         foreach (string gone in before)
             if (!now.Contains(gone) && known.TryGetValue(gone, out Sighting last)) known[gone] = last with { InView = false };
         Listen();
+        // What happened to it was still told by its name.
+        foreach (string gone in stood)
+            if (!now.Contains(gone) && known.TryGetValue(gone, out Sighting last) && Missing(last) && !IsAbout(last.Thing.Id)) Forget(last.Thing);
+    }
+
+    /// <summary>Whether it is still somewhere here, such as behind the player's back in a scene where they don't see all round them.</summary>
+    private bool IsAbout(string id)
+    {
+        foreach (ref readonly Thing one in CollectionsMarshal.AsSpan(about)) if (one.Id == id) return true;
+        return false;
+    }
+
+    private void Forget(in Thing thing)
+    {
+        known.Remove(thing.Name);
+        names.Remove(thing.Id);
     }
 
     /// <summary>What the player calls something: by its own name, or else by its sort and the next number, for good.</summary>

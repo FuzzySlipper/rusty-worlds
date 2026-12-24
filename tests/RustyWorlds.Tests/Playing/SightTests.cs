@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json;
 using Rusty.Engine;
 using RustyWorlds.Between;
+using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 using RustyWorlds.Tests.Walking;
 using RustyWorlds.Walking;
@@ -82,6 +83,41 @@ public sealed class SightTests
         Assert.Empty(Seen(sight));
         Assert.True(sight.Knows("wolf-1", out Sighting last));
         Assert.Equal((false, 3d, Beside), (last.InView, last.SeenAt, last.Thing.Feet));
+    });
+
+    /// <summary>They pick up a bag, or see somebody do it. Nobody who asks for "bag" after that means the one that is gone.</summary>
+    [Fact]
+    public void A_thing_that_goes_before_their_eyes_is_forgotten_and_one_that_goes_behind_a_wall_is_not() => Play((yard, sight, _) =>
+    {
+        Lay("bag-a", Beside);
+        yard.Put("w40", Beside + Vector3.UnitX * 2, sort: "wolf");
+        sight.Look(yard.Gaze, 0);
+        Assert.Equal(["bag-1", "wolf-1"], Seen(sight));
+        yard.Things.Clear();
+        sight.Look(yard.Gaze, 1);
+        // Whoever walks is still somewhere, and is remembered where they were.
+        Assert.Equal(["wolf-1"], sight.Known.Select(one => one.Thing.Name));
+        Lay("bag-b", Beside);
+        sight.Look(yard.Gaze, 2);
+        Assert.Equal(["bag-1"], Seen(sight));
+
+        // From behind the wall they don't see it go.
+        Vector3 before = yard.Eyes;
+        yard.Eyes = new(6, 1.65f, -7);
+        sight.Look(yard.Gaze, 3);
+        yard.Things.Clear();
+        sight.Look(yard.Gaze, 4);
+        Assert.True(sight.Knows("bag-1", out Sighting last));
+        Assert.Equal((false, 2d), (last.InView, last.SeenAt));
+        yard.Eyes = before;
+        sight.Look(yard.Gaze, 5);
+        Assert.True(sight.Missing(last));
+
+        void Lay(string id, Vector3 at)
+        {
+            BodySize size = new(.15f, .3f);
+            yard.Things.Add(new Thing(id, ThingKind.Place, at, size) { Sort = "bag", Stands = new Placed(at, 0, Shape.Of(size)) });
+        }
     });
 
     [Fact]
