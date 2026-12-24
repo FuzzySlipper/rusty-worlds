@@ -16,7 +16,11 @@ public enum NoRoute
 /// <param name="Goal">Where it is going: a point on, or just above, the floor there.</param>
 /// <param name="Stride">The furthest it may go this step, in metres.</param>
 /// <param name="Seconds">How long the step is.</param>
-/// <param name="Grids">The grids it may walk on, in the order to try them: the first that takes its start and reaches its goal carries it.</param>
+/// <param name="Grids">
+/// The grids it may walk on, in the order to try them: the first that takes its start and reaches its goal carries it. None
+/// at all, it always goes straight on to its goal, a flyer to its height over it (<see cref="WalkKind.Straight"/>), and
+/// counts as joined to it. Nothing is asked about the ground, so it is for a game whose body finds its own way.
+/// </param>
 /// <param name="MostVisited">The most cells one search may visit.</param>
 /// <param name="Step">The game's own count of steps, which times how often a walker with no route asks again.</param>
 public readonly record struct WalkRequest(Vector3 Goal, float Stride, float Seconds, IReadOnlyList<ulong> Grids, uint MostVisited, ulong Step)
@@ -63,7 +67,7 @@ public enum WalkKind
     /// <summary>It goes to the point, along its route.</summary>
     Walk,
     /// <summary>
-    /// No grid it may walk on has its feet. The point is straight on toward its goal, and nothing has been checked: the
+    /// No grid it may walk on has its feet, or it was given none. The point is straight on toward its goal, and nothing has been checked: the
     /// game moves it as a body that collides, or not at all.
     /// </summary>
     Straight,
@@ -80,7 +84,7 @@ public enum WalkKind
 /// <param name="Kind">What kind of step it is.</param>
 /// <param name="Feet">Where its feet go, no further than a stride.</param>
 /// <param name="Yaw">Which way it faces.</param>
-/// <param name="Route">What the Engine said of the way to its goal: a walker may walk nearer with <c>NoPath</c>.</param>
+/// <param name="Route">What the Engine said of the way to its goal: a walker may walk nearer with <c>NoPath</c>. One given no grids has <c>Reached</c>.</param>
 /// <param name="Grid">The grid it goes by; none, no grid had it.</param>
 public readonly record struct WalkStep(WalkKind Kind, Vector3 Feet, float Yaw, NavigationPathOutcome Route, ulong? Grid)
 {
@@ -187,6 +191,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     {
         request.Validate();
         if (walker.Down) return new(WalkKind.Stay, walker.Feet, walker.Yaw, NavigationPathOutcome.Reached, null);
+        if (request.Grids.Count == 0) return Straight(walker, request, NavigationPathOutcome.Reached);
         Vector3 floor = walker.Feet;
         if (request.Height is float height)
         {
@@ -401,7 +406,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
 
     private WalkStep OffEveryGrid(in Walker walker, in WalkRequest request, Vector3 floor, NavigationPathOutcome why)
     {
-        if (rules.Footing is null || request.Grids.Count == 0) return Straight(walker, request, why);
+        if (rules.Footing is null) return Straight(walker, request, why);
         for (int i = 0; i < request.Grids.Count; i++)
         {
             if (rules.Footing.StandIn(new(request.Grids[i], walker, floor, request.Goal, FootingFor.Start)) is not Vector3 footing) continue;

@@ -30,7 +30,7 @@ public enum PursuitState
     Search,
     /// <summary>It has lost its target and has nowhere left to look. It says so once, then is idle.</summary>
     Lost,
-    /// <summary>Nothing has joined it to where it is going for several steps.</summary>
+    /// <summary>For several steps nothing has joined it to where it is going, or its body hasn't got on where it goes straight.</summary>
     Blocked,
 }
 
@@ -73,7 +73,10 @@ public readonly record struct PursuitOrder(PursuitMove Move, float? Reach)
     /// <summary>How it looks for a target it no longer notices; none, it gives up.</summary>
     public PursuitSearch? Search { get; init; }
 
-    /// <summary>How many steps running nothing joins it to where it is going before it counts as blocked.</summary>
+    /// <summary>
+    /// How many steps running nothing joins it to where it is going before it counts as blocked. One that goes straight on
+    /// (<see cref="WalkKind.Straight"/>) is judged by its body instead: a step counts when the last one left it where it stood.
+    /// </summary>
     public uint BlockedAfter { get; init; } = 2;
 
     internal void Validate()
@@ -112,11 +115,17 @@ public readonly record struct Gait(float Stride, float Seconds, IReadOnlyList<ul
 /// <param name="LastSeen">Where it last noticed them.</param>
 /// <param name="Heading">Which way they were going then, or none.</param>
 /// <param name="Searched">How far past there it has looked, in metres.</param>
-/// <param name="Failures">How many steps running nothing has joined it to where it is going.</param>
+/// <param name="Failures">How many steps running nothing has joined it to where it is going, or it hasn't got on.</param>
 public readonly record struct PursuitMemory(PursuitState State, ulong? Target, Vector3 LastSeen, Vector3 Heading, float Searched, uint Failures)
 {
+    /// <summary>
+    /// Where it stood when the last step told it to go straight on, or none. A save may leave it out: the first step after
+    /// it then counts as getting on.
+    /// </summary>
+    public Vector3? Stood { get; init; }
+
     /// <summary>The same memory after the world's origin has moved.</summary>
-    public PursuitMemory MoveOrigin(Vector3 by) => this with { LastSeen = LastSeen + by };
+    public PursuitMemory MoveOrigin(Vector3 by) => this with { LastSeen = LastSeen + by, Stood = Stood + by };
 
     internal PursuitMemory Forgotten => this with { Target = null, LastSeen = default, Heading = default, Searched = 0f };
 
@@ -145,6 +154,9 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
     /// <summary>The least share of its stride a waiter must come nearer its place to count as on its way rather than queued.</summary>
     private const float QueuedShare = .25f;
 
+    /// <summary>The least share of its stride a body told to go straight on must have gone to count as getting on. One that starts from rest is slow at first.</summary>
+    private const float LeastOn = .01f;
+
     /// <summary>How far above a goal its floor is looked for, and how far below, in metres.</summary>
     private const float FloorAbove = .25f, FloorBelow = 16f;
 
@@ -163,6 +175,10 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
             turns?.Release(walker.Id);
             return new(PursuitState.Idle, new(WalkKind.Stay, walker.Feet, walker.Yaw, NavigationPathOutcome.Reached, null), false, null);
         }
+
+        // Worlds doesn't move it, so only the next step shows whether its body got on.
+        bool stuck = memory.Stood is Vector3 stood && (gait.Height is null ? Bodies.Planar(walker.Feet - stood) : Vector3.Distance(walker.Feet, stood)) < gait.Stride * LeastOn;
+        memory = memory with { Stood = null };
 
         bool noticed = quarry is { Noticed: true };
         Vector3? search = null;
@@ -215,13 +231,15 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
                 PursuitState.Strafe => Around(walker.Feet, quarry!.Value.Feet, order.Aside * order.Side),
                 _ => place ?? quarry!.Value.Feet,
             };
+            // Over no floor at all it keeps its height.
+            float level = walker.Feet.Y - (gait.Height ?? 0f);
             Vector3? straight = state switch
             {
-                PursuitState.Retreat => OnFloor(BackFrom(walker.Feet, quarry!.Value.Feet, gait.Stride), walker.Feet.Y),
-                PursuitState.Strafe => OnFloor(Around(walker.Feet, quarry!.Value.Feet, gait.Stride * order.Side), walker.Feet.Y),
+                PursuitState.Retreat => OnFloor(BackFrom(walker.Feet, quarry!.Value.Feet, gait.Stride), level),
+                PursuitState.Strafe => OnFloor(Around(walker.Feet, quarry!.Value.Feet, gait.Stride * order.Side), level),
                 _ => null,
             };
-            step = ways.Step(walker, gait.To(OnFloor(goal, walker.Feet.Y)) with { Straight = straight, ClosesIn = state == PursuitState.Chase && place is null });
+            step = ways.Step(walker, gait.To(OnFloor(goal, level)) with { Straight = straight, ClosesIn = state == PursuitState.Chase && place is null });
             if (waiting && step.Joined && Bodies.Planar(walker.Feet - goal) - Bodies.Planar(step.Feet - goal) < gait.Stride * QueuedShare)
             {
                 // One that comes no nearer its place, queued behind others, waits where it stands rather than be slid
@@ -229,7 +247,7 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
                 state = PursuitState.Wait;
                 step = Facing(ways.Hover(walker, gait.To(walker.Feet)), walker, quarry!.Value.Feet);
             }
-            else if (step.Joined || step.Kind is WalkKind.WayOut or WalkKind.SetDown)
+            else if (step.Kind == WalkKind.Straight ? !stuck : step.Joined || step.Kind is WalkKind.WayOut or WalkKind.SetDown)
             {
                 memory = memory with { Failures = 0 };
                 if (state is PursuitState.Retreat or PursuitState.Strafe) step = Facing(step, walker, quarry!.Value.Feet);
@@ -239,6 +257,8 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
                 memory = memory with { Failures = Math.Min(memory.Failures, uint.MaxValue - 1) + 1 };
                 if (memory.Failures >= order.BlockedAfter) state = PursuitState.Blocked;
             }
+            // One that is there already isn't told to go anywhere.
+            if (step.Kind == WalkKind.Straight && Vector3.Distance(step.Feet, walker.Feet) > gait.Stride * LeastOn) memory = memory with { Stood = walker.Feet };
         }
         else
         {

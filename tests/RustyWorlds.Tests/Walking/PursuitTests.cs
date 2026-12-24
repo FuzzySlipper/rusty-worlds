@@ -107,7 +107,7 @@ public sealed class PursuitTests
         PursuitMemory memory = default;
         PursuitOrder order = Chase with { Search = new(4, 1) };
         pursuit.Step(At(0, 0), ref memory, Seen(5, 0), order, Gait(1));
-        PursuitMemory restored = new(memory.State, memory.Target, memory.LastSeen, memory.Heading, memory.Searched, memory.Failures);
+        PursuitMemory restored = new(memory.State, memory.Target, memory.LastSeen, memory.Heading, memory.Searched, memory.Failures) { Stood = memory.Stood };
         Assert.Equal(memory, restored);
         restored = restored.MoveOrigin(new(-3, 0, 0));
         PursuitStep next = pursuit.Step(At(-3, 0), ref restored, new(99, default, .3f, false, false, 0), order, Gait(2));
@@ -176,6 +176,85 @@ public sealed class PursuitTests
             Assert.Equal([PursuitState.Chase, PursuitState.Chase, PursuitState.Blocked, PursuitState.Blocked], states);
             Assert.Equal(4U, memory.Failures);
         });
+
+    /// <summary>
+    /// Off every grid, or given none, it goes straight on and its body finds out what stands there. It is on its way as long
+    /// as the body gets on, along a wall too, and blocked where that is held.
+    /// </summary>
+    [Theory]
+    [InlineData(PursuitMove.Chase, true, false)]
+    [InlineData(PursuitMove.Chase, false, false)]
+    [InlineData(PursuitMove.Flee, true, false)]
+    [InlineData(PursuitMove.Flee, false, false)]
+    [InlineData(PursuitMove.Chase, true, true)]
+    [InlineData(PursuitMove.Chase, false, true)]
+    public void One_that_goes_straight_on_is_on_its_way_until_its_body_no_longer_gets_on(PursuitMove move, bool grids, bool searches)
+    {
+        // A wall across its way, and one it meets at the end of that.
+        Solid[] walls = [new(new(-8, 0, -.2f), new(8, 3, .2f)), new(new(3, 0, .2f), new(3.4f, 3, 6))];
+        Bed.Run(walls, bed =>
+        {
+            bed.Grid(1, new(12, -2, 12), new(16, 4, 16));
+            Pursuit pursuit = new(new Wayfinder(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new()));
+            PursuitMemory memory = default;
+            Figure figure = new(1, new(0, 0, 4), Bed.Person);
+            Vector3 there = new(6, 0, -6);
+            PursuitOrder order = Chase with { Move = move, Refuge = there, Search = new(4, 1) };
+            PursuitState going = move == PursuitMove.Flee ? PursuitState.Flee : searches ? PursuitState.Search : PursuitState.Chase;
+            ulong step = 0;
+            if (searches) figure.Push(bed, pursuit.Step(figure.Walker, ref memory, Seen(figure.Feet, there.X, there.Z), order, Gait(++step)).Walk, Seconds);
+            (int blocked, int still) = (0, 0);
+            void Go(int steps)
+            {
+                blocked = 0;
+                for (int i = 0; i < steps; i++)
+                {
+                    PursuitStep next = pursuit.Step(figure.Walker, ref memory, Seen(figure.Feet, there.X, there.Z) with { Noticed = !searches }, order, Gait(++step) with { Grids = grids ? [1] : [] });
+                    Assert.Equal((WalkKind.Straight, !grids), (next.Walk.Kind, next.Walk.Joined));
+                    Assert.Equal(still > 1 ? PursuitState.Blocked : going, next.State);
+                    if (next.State == PursuitState.Blocked) blocked++;
+                    Vector3 stood = figure.Feet;
+                    figure.Push(bed, next.Walk, Seconds);
+                    still = Figures.Planar(figure.Feet - stood) < .001f ? still + 1 : 0;
+                }
+            }
+            Go(150);
+            Assert.True(figure.Feet.X > 2.5f && figure.Feet.Z < .6f && blocked > 20, $"It stands at {figure.Feet}, and was blocked {blocked} times.");
+            // Its way is free again.
+            bed.Lay(new Solid(new(-20, -1, -20), new(20, 0, 20)));
+            Go(20);
+            Assert.True(blocked <= 1 && figure.Feet.Z < 0, $"It stands at {figure.Feet}, and was blocked {blocked} times.");
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_flyer_given_no_grids_goes_straight_to_its_height_over_its_goal_or_level_over_no_ground_until_something_stops_it(bool overGround) => Bed.Run([], bed =>
+    {
+        if (!overGround) bed.Lay(new Solid(new(-20, -1, -20), new(-19, 0, -19)));
+        Pursuit pursuit = new(new Wayfinder(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new()));
+        PursuitMemory memory = default;
+        Figure flyer = new(1, new(0, 3, 4), new(.3f, .6f));
+        Vector3 target = new(0, 0, -6), over = target with { Y = overGround ? 1.5f : flyer.Feet.Y };
+        PursuitOrder order = Chase with { MayStrike = false };
+        for (ulong step = 1; step <= 52; step++)
+        {
+            PursuitStep next = pursuit.Step(flyer.Walker, ref memory, Seen(flyer.Feet, target.X, target.Z), order, Gait(step) with { Height = 1.5f, Grids = [] });
+            Assert.Equal((PursuitState.Chase, WalkKind.Straight, NavigationPathOutcome.Reached), (next.State, next.Walk.Kind, next.Walk.Route));
+            Assert.Equal(Vector3.Distance(flyer.Feet, over) - Stride, Vector3.Distance(next.Walk.Feet, over), .001f);
+            // Something it can't see holds it halfway.
+            if (step <= 50) flyer.Place(next.Walk);
+        }
+        Assert.Equal(PursuitState.Blocked, pursuit.Step(flyer.Walker, ref memory, Seen(flyer.Feet, target.X, target.Z), order, Gait(53) with { Height = 1.5f, Grids = [] }).State);
+        // Once it is there, it isn't told to go anywhere, and isn't blocked.
+        flyer.Feet = over;
+        for (ulong step = 54; step <= 60; step++)
+        {
+            PursuitStep hovers = pursuit.Step(flyer.Walker, ref memory, Seen(flyer.Feet, target.X, target.Z), order, Gait(step) with { Height = 1.5f, Grids = [] });
+            Assert.Equal((PursuitState.Chase, over), (hovers.State, hovers.Walk.Feet));
+        }
+    });
 
     [Theory]
     [InlineData(true)]
