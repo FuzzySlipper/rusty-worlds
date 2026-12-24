@@ -79,6 +79,17 @@ Walking into a joined place needs none of this. Only the answer to "where am I" 
 
 **The far part of a land can be made ready beside the near one.** That was tried on the real Engine, with ground at 0 and at 300 km. Before you move, the far ground is already there to stand and walk on, a few centimetres off. Once the scene's origin has moved it is exact, and the near ground is still loaded. So a far journey needs neither a held world nor a way of putting you back.
 
+## What the trial taught
+
+- **Whoever remembers a point has to move it with the scene's origin.** That includes the part that keeps bodies apart: it remembered where each one stood, and after every move of the origin a crowd at rest began to push again. Someone who stands still keeps their spot exactly as it was given, so going far away and back rounds nothing off.
+- **People far away can't stop the origin from moving.** The Engine keeps bodies within 16 km of it and refuses a move for anyone further off. So it isn't asked about them, and the ledger stands them where they belong again.
+- **A trip that replaces another clears only its own note.** If you faint on a journey, the faint is written down first. The journey then ends, and must not wipe the note of the faint, or a save made at that moment forgets it.
+- **Too low to stand isn't the same as inside something.** In a low passage you arrive at its nearer end, and not behind the wall.
+- **Ask about the innermost place.** A spot in a cellar, named by the land around it, was raised to the street above.
+- **A map in typed play belongs to one ground.** On other ground it begins anew.
+- **A game with one scene for everything** gives each place apart coordinates that overlap nothing else that can be loaded with it.
+- **Someone stuck deep inside something is freed before the next step.** The Engine refuses to move a body that begins there.
+
 ## How it plays out
 
 - **You run into a house with a wolf at your heels.** Dagger's wolf stays outside today. It could come in a moment after you, if the game says that wolves use doors.
