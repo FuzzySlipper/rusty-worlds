@@ -1,0 +1,29 @@
+{
+  "id": "walls-with-real-depth",
+  "title": "Walls and stone with real depth",
+  "area": "light",
+  "summary": "Bricks, carved stone and timber stand out from walls near you, and moss and carpet have thickness.",
+  "about": "A flat picture of a brick wall looks flat when you stand beside it. Here the wall keeps its simple shape, but its surface is drawn with depth, so stones stick out, mortar sinks in and the edge of a wall is uneven.\n\nThe ground has its own version, described with the ground materials.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Walls, doors and roofs near the player show depth, indoors, in dungeons and outside. Stonework, timber and trim are also pushed outward, so they stick out past the wall's edge. Moss, carpets and tapestries indoors are built up from thin layers. The player can set how strong it is and how far it reaches, and turn the outward part off.",
+      "gaps": "It fades to flat with distance. Moss and carpets have no setting of their own.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.Surfaces.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.ExteriorExtrude.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.InteriorExtrude.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteAppearance.InteriorShells.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Not checked yet."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "This is Dagger's look, drawn by its own shaders and tuned by hand for each kind of surface. If another game wants the same, the drawing belongs in the Engine, not in Worlds."
+  }
+}

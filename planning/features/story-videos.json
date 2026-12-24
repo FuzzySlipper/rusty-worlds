@@ -1,0 +1,29 @@
+{
+  "id": "story-videos",
+  "title": "Story films",
+  "area": "quests",
+  "summary": "Short films at the start of a game and at big moments, which any key skips.",
+  "about": "A film stops play for a moment to show something the game can't show in the world: the opening, a prince of the daedra appearing, a curse taking hold.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Three films play when a new game starts. Others play when a quest asks for one, when a daedric prince is summoned, and when a curse turns the player into a vampire or a were-beast. Any key or button skips the film.",
+      "gaps": "The films are there only if they were included when the player's game files were imported. Without them, each one counts as skipped and nothing says so.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallCinematicPresentation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallOpeningCinematics.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallQuestEnvironment.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Afflictions/DaggerfallTransformationInfections.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Not checked yet."
+    }
+  },
+  "worlds": {
+    "plan": "engine",
+    "reason": "The Engine already plays the films and lets the player skip them. What is left is choosing which film goes with which moment, and that is each game's story."
+  }
+}

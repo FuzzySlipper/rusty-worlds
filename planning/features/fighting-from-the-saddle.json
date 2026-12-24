@@ -1,0 +1,30 @@
+{
+  "id": "fighting-from-the-saddle",
+  "title": "Fighting from the saddle",
+  "area": "combat",
+  "summary": "Swinging a weapon or shooting a bow while riding.",
+  "about": "The rider can strike as they pass or shoot from horseback, so that a horse is worth having in a fight as well as on the way to one. How riding itself feels is a separate feature.",
+  "games": {
+    "dagger": {
+      "state": "planned",
+      "how": "Not there yet. The reins take the player's hands, so a weapon can only be drawn on foot or aboard a ship. Patch wants fighting on horseback, and the task lists what he still has to decide: which attacks work, how much speed adds to a blow, and whether an enemy can knock the rider off.",
+      "gaps": "Nothing is built. Not settled by reading: whether a spell can already be cast while riding.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Travel/DaggerfallTransportPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallRadialCommands.cs"
+      ],
+      "tasks": [
+        10624
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Not checked yet."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Only Dagger has mounts, and how it should work isn't decided yet. Look at it again once Dagger has built it."
+  }
+}

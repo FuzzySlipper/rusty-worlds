@@ -1,0 +1,29 @@
+{
+  "id": "who-takes-over",
+  "title": "Who takes over when someone falls",
+  "area": "society",
+  "summary": "When a shopkeeper, officer or ruler is killed, jailed or thrown out, someone else steps in and the place carries on.",
+  "about": "People who matter can be lost, and the world has to go on without them. A shop finds a new keeper, a guild a new head and a throne a new ruler. The player sees that what they did had an effect, and the town still works.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "When a shopkeeper is murdered, the shop shuts for 2 days and then a grown-up relative opens it again. With no family left, the town sends someone after 5 days. If the keeper is only in jail, someone minds the shop for the 5 days until they return.\n\nOffices work the same way. A local one is filled in 1 to 2 days, a ruler's or a regional one in 7 to 14. Someone thrown out of office lives on in exile and will tell you about it. You can help them back with good standing or with gold, 500 to 2,000 depending on the office, and you can report a guilty office holder to the watch or the court.",
+      "gaps": "Not settled by reading: what happens to the main story if the ruler who falls is one it needs.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallShopContinuity.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallOfficeLedger.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Dialogue/DaggerfallExileDialogue.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Content/DaggerfallPeopleContent.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Not checked yet."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Who steps in, and how soon, follows Daggerfall's families, guilds and offices. The part any game could use is small: a post, who holds it, and the day it is filled again."
+  }
+}

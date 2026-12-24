@@ -1,0 +1,27 @@
+{
+  "id": "creatures-special-hits",
+  "title": "Creatures' special hits",
+  "area": "combat",
+  "summary": "Some creatures' blows do more than wound: they paralyse, tire you or pass on a sickness or a curse.",
+  "about": "A bite or a claw can carry something with it. It gives a kind of creature its own danger, and a reason to bring a cure or keep your distance.\n\nWhat the sicknesses and curses then do are separate features.",
+  "games": {
+    "dagger": {
+      "state": "yes",
+      "how": "Spiders and scorpions paralyse whoever they hit, unless the target resists or is already paralysed. Nymphs and lamias take tiredness as well as health. Rats and giant bats can pass on one of three diseases, and zombies and mummies one of eleven, on 2 to 5 hits in 100. A vampire's hit can give plague about once in 70. About one hit in 170 from a werewolf, wereboar or vampire passes on their curse, and only the player can catch it.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallMonsterHitPolicy.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallMonsterHits.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallCombatRules.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "no",
+      "how": "Not checked yet."
+    }
+  },
+  "worlds": {
+    "plan": "stays",
+    "reason": "Which creature carries what, and how often, is each game's own bestiary. What the hit leaves behind, such as paralysis, is a timed effect, and that part is planned to move."
+  }
+}
