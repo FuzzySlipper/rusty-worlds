@@ -262,7 +262,8 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     {
         if (!here.TryGetValue(id, out One? one)) return;
         ThingState? state = StateOf(one);
-        Drop(one);
+        // What lay on it goes with the same place, and is no reason to fall.
+        Drop(one, disturbs: false);
         if (state is not null) kept[id] = state;
         KeptChanges++;
     }
@@ -326,8 +327,10 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
         one.Settles = false;
         if (places.GroundAt(to) == Ground.Elsewhere)
         {
+            Extent before = one.Placed.Bounds;
             (one.At, one.Falls) = (to, true);
             Leave(id);
+            Disturb(before);
             return true;
         }
         Set(one, to, placed);
@@ -544,12 +547,12 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
         foreach (IStands part in parts.Stands) part.Stood(now);
     }
 
-    private void Drop(One one)
+    private void Drop(One one, bool disturbs = true)
     {
         here.Remove(one.Id);
         Exit(one);
         falling?.Forget(one);
-        Disturb(one.Placed.Bounds);
+        if (disturbs) Disturb(one.Placed.Bounds);
         if (one.Actor.TryGet(out Parts? parts)) foreach (IStands part in parts.Stands) part.Gone();
         store.Destroy(one.Actor.Entity);
     }

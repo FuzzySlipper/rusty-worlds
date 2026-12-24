@@ -178,6 +178,24 @@ public sealed class LyingTests
         Assert.Equal(0, Where(later, bag).Y);
     }
 
+    /// <summary>The ground is left, and what the place has goes before what was put down on it. That is no reason to fall either.</summary>
+    [Fact]
+    public void What_lay_still_on_a_table_lies_there_again_after_its_place_was_left()
+    {
+        game.Add("table", new(0, 0, -1));
+        string bag = game.Things.Put("bag", Cottage.Spot(new(0, 1, -1), 0));
+        game.Step(20);
+        game.Things.Leave("table");
+        game.Village.Grounds[Hamlet.Gate] = Ground.Elsewhere;
+        game.Step(5);
+        Assert.False(Assert.Single(game.Changed).Falls);
+        game.Village.Grounds.Clear();
+        game.Step(20);
+        game.Add("table", new(0, 0, -1));
+        game.Step(20);
+        Assert.Equal(.8f, Where(bag).Y, .001f);
+    }
+
     /// <summary>A thing of one place may have been taken to another. It is there, and not where its place has it.</summary>
     [Fact]
     public void A_thing_that_was_moved_to_another_place_is_there_and_not_at_home()
