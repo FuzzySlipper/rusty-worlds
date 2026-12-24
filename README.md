@@ -25,12 +25,14 @@ on the crew board, in the
 
 A Linux x64 machine needs:
 
+- glibc 2.43 or later, which the published Engine is built for: Ubuntu 26.04
+  has it, 24.04 doesn't
 - Git, `curl` and `tar`
 - the .NET 10 SDK
 - Node.js 22 or later, with npm
 - a Vulkan driver, to draw the room
 - the ALSA library, which the Engine loads even for a silent game
-  (`libasound2t64` on Ubuntu 24.04)
+  (`libasound2t64` on Ubuntu)
 
 Nothing else, and no other checkout. TypeScript isn't on the list because the
 first build gets it from npm, at the version `package-lock.json` pins.

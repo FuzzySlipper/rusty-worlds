@@ -20,7 +20,7 @@ permissions:
 jobs:
   crossroads:
     runs-on: ubuntu-latest
-    container: ubuntu:24.04
+    container: ubuntu:26.04
     timeout-minutes: 15
     steps:
       # The README's list and nothing else. Mesa's software Vulkan driver stands in for a graphics card.
