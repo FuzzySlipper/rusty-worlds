@@ -291,6 +291,50 @@ public sealed class DoorTests
         game.Things.Remove("door");
         Within();
         Assert.False(game.Of("within").Get<KeyLock>().Locked);
+
+        // The same from a save, in a scene where both sides stand already as they were at first.
+        game.Of("within").Get<KeyLock>().Failed(game.Player, Picks, 7);
+        IReadOnlyList<ThingState> broken = game.Things.Read();
+        Play((_, later) =>
+        {
+            House same = new(later) { Locked = true };
+            Hang(later, same.Locks.Of("door"));
+            later.Add("within", new(0, 0, 2), Leaf, 0, Door(later), same.Locks.Of("door"));
+            KeyLock left = later.Of("within").Get<KeyLock>();
+            Assert.True(left.Locked);
+            later.Things.Restore(broken);
+            Assert.False(later.Things.TryGet("door", out Actor? _));
+            Assert.False(later.Barriers.Stops(Reaching.Body, new(0, 1, 1), new(0, 1, -1)));
+            Assert.Equal((false, false), (left.Locked, left.IsWorthTrying(later.Player, Picks, 7)));
+            Assert.Equivalent(broken, later.Things.Read(), strict: true);
+        });
+    });
+
+    /// <summary>One damaged entry of a save leaves out its thing, with a warning, whether that thing stands here already or not. The rest goes on.</summary>
+    [Fact]
+    public void A_door_with_a_damaged_save_is_left_out_and_the_rest_is_there() => Play((_, game) =>
+    {
+        Openable lid = new(game.Doorways, new(Opens, "Open"), new Use(Shuts, "Shut"));
+        Hang(game);
+        game.Add("chest", new(0, 0, 3), lid);
+        game.Things.Restore([State("door", "ajar"), State("chest", "open")]);
+        Assert.False(game.Things.TryGet("door", out Actor? _));
+        Assert.Empty(game.Ways.All);
+        Assert.Equal(Opened.Open, lid.State);
+        Assert.Contains("'door' is left out", Assert.Single(game.Warned));
+        // Nothing of it is lost by that.
+        Assert.Equal("ajar", game.Things.Read().Single(state => state.Id == "door").Parts["opens"]);
+
+        // A lock that can't be read is as it was at first for the other side, and that is said once.
+        House house = new(game) { Locked = true };
+        game.Add("within", new(0, 0, 2), Leaf, 0, Door(game), house.Locks.Of("door"));
+        game.Warned.Clear();
+        game.Things.Restore([State("door", "unlocked", "lock")]);
+        Assert.True(game.Of("within").Get<KeyLock>().Locked);
+        Assert.Equal("Locked. They open at eight.", WhyNot(game, game.Player, thing: "within"));
+        Assert.Contains("The lock of 'door'", Assert.Single(game.Warned));
+
+        static ThingState State(string id, string kept, string part = "opens") => new(id, Found: false, Gone: false, new Dictionary<string, string> { [part] = kept });
     });
 
     /// <summary>Wandering #11260, #11289: a tower's gate opens from inside only, by whatever means, and then for good.</summary>
@@ -332,6 +376,11 @@ public sealed class DoorTests
         Strike();
         Assert.Equal(Opened.Shut, door.State);
         Strike();
+        // It has given way and swings, and from here on nothing shuts it.
+        Assert.Equal((Opened.Opening, ""), (door.State, game.Offers(game.Player, "door")));
+        int told = game.Told.Count;
+        Assert.NotNull(Try(game, game.Player, "shut"));
+        Assert.DoesNotContain(game.Told.Skip(told), one => one.EndsWith("Done"));
         game.Step(11);
         Assert.Equal((Opened.ForGood, "open for good, broken"), (door.State, Shows(game)));
         Assert.Equal("", game.Offers(game.Player, "door"));
@@ -539,6 +588,37 @@ public sealed class DoorTests
         game.Add("chest", new(0, 0, .5f), again);
         Assert.Equal(Opened.Shut, again.State);
         Assert.Equal("shut", Assert.Single(saved).Parts["opens"]);
+    });
+
+    /// <summary>The order in which it is given its parts makes no difference, also from a save.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_door_that_begins_open_lets_everything_through_at_once(bool closesFirst) => Play((_, game) =>
+    {
+        Openable door = Begin();
+        Assert.Equal((Opened.Open, 1f, false), (door.State, door.Far, Stops()));
+        Assert.Null(Try(game, game.Player, "shut"));
+        game.Step(11);
+        Assert.Equal((Opened.Shut, true), (door.State, Stops()));
+        game.Things.Leave("door");
+        door = Begin();
+        Assert.Equal((Opened.Shut, true), (door.State, Stops()));
+
+        Openable Begin()
+        {
+            Openable its = new(game.Doorways, new(Opens, "Open"), new Use(Shuts, "Shut")) { Takes = .5f, Begins = true, WhenOpen = Leaf.Swung(new(-.7f, 0, 0), right: false) };
+            ClosesWay way = new(game.Doorways);
+            Assert.True(game.Add("door", default, Leaf, 0, closesFirst ? [way, its] : [its, way]));
+            return its;
+        }
+
+        bool Stops()
+        {
+            bool body = game.Barriers.Stops(Reaching.Body, new(0, 1, 1), new(0, 1, -1));
+            Assert.Equal(body, game.Barriers.Stops(Reaching.Look, new(0, 1, 1), new(0, 1, -1)));
+            return body;
+        }
     });
 
     /// <summary>The world's origin moves, and every door with it.</summary>

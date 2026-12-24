@@ -119,6 +119,9 @@ public sealed class Things(EntityStore store, Action<string> warn) : IUsables
         KeptChanges++;
     }
 
+    /// <summary>What was kept of a part can't be read, so it is as it was when its place began.</summary>
+    internal void Unread(string id, string part, string why) => warn($"The {part} of '{id}' is as it was at first: {why}.");
+
     internal bool IsHere(string id) => here.ContainsKey(id);
 
     /// <summary>How a part was left of a thing that isn't here now, or null while it is as it was when its place began.</summary>
@@ -239,11 +242,32 @@ public sealed class Things(EntityStore store, Action<string> warn) : IUsables
     {
         ArgumentNullException.ThrowIfNull(states);
         kept.Clear();
-        KeptChanges++;
         foreach (ThingState state in states)
-            if (!here.TryGetValue(state.Id, out One? one)) kept[state.Id] = state;
-            else if (state.Gone) Remove(state.Id);
-            else Restore(one, state);
+        {
+            string? wrong = null;
+            if (here.TryGetValue(state.Id, out One? one))
+            {
+                if (!state.Gone && (wrong = TryRestore(one, state)) is null) continue;
+                Drop(one);
+            }
+            // With what others still have together with it.
+            kept[state.Id] = state;
+            if (wrong is not null) LeaveOut(state.Id, wrong);
+        }
+        KeptChanges++;
+    }
+
+    private static string? TryRestore(One one, ThingState state)
+    {
+        try
+        {
+            Restore(one, state);
+            return null;
+        }
+        catch (Exception wrong)
+        {
+            return wrong.Message;
+        }
     }
 
     private static void Restore(One one, ThingState state)

@@ -189,10 +189,15 @@ public sealed class KeyLock : IHoldsShut, IOffersUses, IKeeps
         seen = locks.Things.KeptChanges;
         if (locks.Things.IsHere(Id)) return;
         if (locks.Things.KeptOf(Id, Part) is string kept)
-        {
-            Restore(kept);
-            return;
-        }
+            try
+            {
+                Restore(kept);
+                return;
+            }
+            catch (Exception wrong)
+            {
+                locks.Things.Unread(Id, Part, wrong.Message);
+            }
         (turned, until) = (null, double.PositiveInfinity);
         tries.Clear();
     }
