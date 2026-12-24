@@ -1,6 +1,6 @@
 # Actors
 
-A proposal from the Worlds lead, 2026-12-24, for Patch to read. Both game leads have looked for holes in it, and what they found is worked in. Nothing here is built, and neither game changes until Patch agrees. Two questions for him are at [the end](#for-patch-to-decide).
+A proposal from the Worlds lead, 2026-12-24, for Patch to read. Both game leads and the planner have looked for holes in it, and what they found is worked in. Nothing here is built, and neither game changes until Patch agrees. Two questions for him are at [the end](#for-patch-to-decide).
 
 **The idea:** the player, an enemy, a deer, a shopkeeper and a hired sword are all the same kind of thing, an actor. Anything that works on one works on all of them. They differ in the parts they are made of and the mind that drives them.
 
@@ -16,7 +16,7 @@ A proposal from the Worlds lead, 2026-12-24, for Patch to read. Both game leads 
 | --- | --- | --- |
 | Ledger | Who are they? | A number for life, where they came from, what has changed about them |
 | Parts | What are they? | Health, body, pack, side, mind and so on |
-| Roster | Who is here? | Everyone in the places around the player, awake, asleep or dead |
+| Roster | Who is here? | Everyone in the places around the player, living or dead |
 
 ### Ledger
 
@@ -49,24 +49,25 @@ A place has posts, such as its ruler, its shopkeeper and the guard at the west g
 
 ### Roster
 
-| State | Means |
-| --- | --- |
-| Awake | Taking part in every step |
-| Asleep | Here, perhaps in view, but costing nothing each step |
-| Dead | Here as a body that can be searched, and still here after a save |
-| Away | At most a line in the ledger |
-| Gone | Removed for good; it never comes back by accident |
+Two questions are kept apart, because someone can die where you can't see it:
 
-It is decided for each actor, not for a whole place, because a neighbouring town can be in view.
+| Question | Answers |
+| --- | --- |
+| Are they here? | Awake: taking part in every step. Asleep: here, perhaps in view, but costing nothing each step. Away: at most a line in the ledger. |
+| What became of them? | Alive, dead, or removed for good. |
+
+A dead guard can be here or away. The ledger remembers the death, the place and what is left in their pack. The game decides whether there is a body to search when you get there.
+
+Being here is decided for each actor, not for a whole place, because a neighbouring town can be in view.
 
 ## Seven rules
 
 1. **One door in and out.** The game can ask for two things: "these belong here", which makes each of them once, or "make this now, near here", which may answer that there is no room. It can ask at any time and gets the number at once, but the coming or going happens between steps. Nobody is set down or woken until the ground there is loaded.
-2. **One way to be hurt, healed or given new health.** A blade, a spell, a fall, the cold, a night's rest and a transformation all go through it. It names who did it and reports a death once, and then the game does what follows in its own order. Someone who is away can be hurt or healed too: their parts are brought back for the moment and put away again. Things that can be broken but aren't actors, such as a sealed doorway, can be hit the same way.
-3. **A mind chooses and never acts.** It is shown what the actor can know, answers with what it wants, and is told what came of it. The player's controls are one mind; a hunter, a grazing animal and a shopkeeper's day are others.
+2. **One way to be hurt, healed or given new health.** A blade, a spell, a fall, the cold, a night's rest and a transformation all go through it. It names who did it and reports a death once, and then the game does what follows in its own order. Someone who is away can be hurt or healed too: their parts are brought back for the moment without a body, so the ground there never has to be loaded. Things that can be broken but aren't actors, such as a sealed doorway, can be hit the same way.
+3. **A mind chooses and never acts.** It is shown what the actor can know, answers with what it wants, and is told what came of it. The player's controls are one mind; a hunter, a grazing animal and a shopkeeper's day are others. Whoever drives, the same wish has the same cost and timing.
 4. **One position: where the body really is,** including which way it is turned, in the place's own coordinates. Those stay put when the scene's origin moves. The floor beneath is worked out only for finding a way, because some of Wandering's creatures live on ceilings.
 5. **Pictures and sounds follow the actor.** How it is drawn never decides how it fights. A drawn body may lend its shape so that blows land where they look like they land.
-6. **A jump in time is told to everyone here,** awake or asleep: how long it was, and what time it is now. Parts catch up with nobody there to be hurt by it, and the mind may say where the actor would be by now. A shopkeeper woken at ten at night is at home. Each game says what runs on: Dagger pauses a poison on someone you leave behind, and that stays so.
+6. **A jump in time is told to everyone here,** awake or asleep: how long it was, and what time it is now. Parts catch up with nobody there to be hurt by it, and each remembers how far it has been worked out, so no stretch of time counts twice. Then the mind may say where the actor would be by now. A shopkeeper woken at ten at night is at home. Each game says what runs on: Dagger pauses a poison on someone you leave behind, and that stays so.
 7. **Ties are told.** Whatever is bound to an actor is told when it falls asleep, dies or leaves, and the game says whether it ends. A held player is freed and a stolen light comes back, but a mage's spell on you keeps running when you walk away.
 
 ## The player
@@ -123,9 +124,17 @@ Two more come from faults in Wandering today: any weapon can hit any actor that 
 
 ## What it should cost
 
-A hundred awake actors step without using new memory, and a thousand asleep cost next to nothing. That is a target; nothing has been measured. The Engine's store makes a new list each time it is asked for one, so the roster has to keep hold of each actor's parts from the moment it arrives.
+A hundred awake actors step without using new memory, and a thousand asleep cost next to nothing. That is a target; nothing has been measured. The roster keeps a list of who is awake and reads each one's current parts every step, because a mind or a body may have been replaced since the last one. It doesn't ask the Engine's store who has a part each step, because that makes a new list every time.
 
-Crossroads proves it first, with a player, a hunter, a herd, and a shopkeeper whose post someone else can take. Neither game switches before that.
+## What Crossroads has to show
+
+Neither game switches before these work there, with a player, a hunter, a herd, a guard and a shopkeeper:
+
+- **A death out of sight.** The guard is killed while you are away. You visit, take one thing from the body, leave, save and come back. There was one death, there is no living copy, and only the rest of their things are left.
+- **Anyone can be driven.** The guard is handed to the player's controls, uses their own weapon, and is handed back with a shot in the air. No key stays held down, nobody strikes twice, and the shot is still the guard's. It is a developer's test, not a feature for either game.
+- **Time counts once.** A creature needs ten minutes to recover. You leave, four pass, something happens to it, you save and load, three more pass, and you return. It needs three more.
+- **Parts can be swapped while awake.** The guard gets a new mind and a new body, and the next step uses only the new ones.
+- **A post changes hands.** The shopkeeper is taken away, someone stands in, and the first one comes back.
 
 ## Left out
 
