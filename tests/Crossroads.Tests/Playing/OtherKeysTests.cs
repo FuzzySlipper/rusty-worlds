@@ -245,6 +245,10 @@ public sealed class OtherKeysTests
         Assert.Equal(["keys strike reset others"], alone.Refused.Meant);
         Assert.EndsWith("(t, j, button-7)", Told("keys strike"));
         Assert.Contains("strike has mouse-primary, j, button-7 now. world has t, button-13 now.", Told(alone.Refused.Meant[0]));
+        // What has nothing to give for a key can't swap it, only take it.
+        Answer nothing = Do("keys pause also t swap");
+        Assert.Equal((RefusalKind.AgainstTheRules, "Pause has nothing there to give World waits or runs."), (nothing.Refused!.Kind, nothing.Refused.Why));
+        Assert.Equal(["keys pause also t take"], nothing.Refused.Meant);
         Assert.Contains("strike has t, j, button-7 now. world has mouse-primary, button-13 now.", Told("keys strike t swap"));
         Assert.Contains("strike has p, j, button-7 now. pause has button-12 now.", Told("keys strike p take"));
         // What means something only elsewhere is no clash.

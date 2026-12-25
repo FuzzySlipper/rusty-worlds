@@ -72,7 +72,8 @@ internal static class KeyWords
             else if (!controls.TryBind(action, key, clash, out refusal, also ? 1u : 0u))
             {
                 string again = $"{Name} {action} {(also ? $"{Also} " : "")}{Typed(key)}";
-                return Refuse(refusal, clash == default && Holds(key) ? [$"{again} {Take}", $"{again} {Swap}"] : []);
+                // Not everything can be swapped, but what can't be can still be taken.
+                return Refuse(refusal, !Holds(key) || clash == PlayerBindingClash.Take ? [] : clash == PlayerBindingClash.Swap ? [$"{again} {Take}"] : [$"{again} {Take}", $"{again} {Swap}"]);
             }
         }
         return Changed($"{action} has the same keys as before.");

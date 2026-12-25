@@ -167,9 +167,10 @@ Developer commands stay out of a blind game, above all the ones that put you som
 | `keys`, `keys strike` | Says which keys and buttons everything has, or this one |
 | `keys strike m`, `keys strike mouse-back`, `keys strike button-3` | Gives it that key, mouse button or controller button in place of the one it had |
 | `keys strike also m`, `keys strike not m` | Gives it a second key, or takes one away |
-| `keys strike t take`, `keys strike t swap` | Takes a key that something else has, or swaps the two. Without that word nothing changes, and you read who has it |
+| `keys strike t take`, `keys strike t swap` | Takes a key that something else has, or swaps the two. Without that word nothing changes, and you read who has it. A swap works only if there is a key to give in return, and the other can have it |
 | `keys crouch hold`, `keys crouch switch` | Whether you hold the key, or press it once and once again |
-| `keys strike reset`, `keys reset` | Puts back what the game began with |
+| `keys strike reset`, `keys reset` | Puts back what the game began with, for this one or for everything |
+| `keys strike reset others` | If you have given one of its keys to something else, nothing changes without this word. With it, the other one goes back too |
 
 What you change in the window stays on your machine, as it does from the menu. A quick game and a script begin with the game's own keys.
 
