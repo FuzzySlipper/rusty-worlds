@@ -35,6 +35,7 @@
     ],
     "reason": "It is one of the four pieces proposed to be designed afresh, because Dagger starts from one active site and Wandering adds separate spaces to an open world. The design is written and both leads have looked for holes in it. How land, towns and caves are made, and what each is like, would stay with each game.",
     "startFrom": "neither",
+    "release": "0.1.8-dev",
     "notes": "Patch has settled two questions in the design and approved a trial in Crossroads. The trial is built, and the page says what it taught."
   }
 }
