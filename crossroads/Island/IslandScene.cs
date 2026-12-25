@@ -38,6 +38,10 @@ internal sealed class IslandScene : IScene
     // The next island while it is made, with how long that took, and the one there is.
     private Task<(IslandLand Land, IslandCoast Coast, TimeSpan Took)>? making;
     private IslandGround? ground;
+    private IslandTrunks? trunks;
+    // Only what draws the island makes these.
+    private PlantLooks? looks;
+    private IslandWoods? woods;
     private IslandRoutes? routes;
     private WalkGrid? grid;
     private IslandDog? dog;
@@ -50,6 +54,8 @@ internal sealed class IslandScene : IScene
     // Whether they are still on their way to an island, and whether they swam in the last step.
     private bool arriving, swims;
     private ulong step;
+    // The tree that is nearest, if any is near.
+    private Plant? tree;
     // The nearest water of each kind, or null where the island has none.
     private readonly (string Name, Vector3? At)[] nearest = [("river", null), ("lake", null), ("coast", null)];
 
@@ -70,6 +76,8 @@ internal sealed class IslandScene : IScene
     /// <summary>The island one stands on, or null while it is made.</summary>
     internal IslandLand? Land => arriving ? null : ground?.Land;
     internal IslandDog? Dog => dog;
+    internal IslandTrunks? Trunks => arriving ? null : trunks;
+    internal IslandWoods? Woods => woods;
     internal bool IsDrawn => ground is { IsDrawn: true };
     internal uint? RingUnder(Vector3 eyes) => ground?.RingUnder(eyes);
     internal IslandGround? Drawn => ground;
@@ -110,6 +118,7 @@ internal sealed class IslandScene : IScene
             Leave();
             ground = new IslandGround(engine, Session, land, coast);
             routes = new IslandRoutes(engine, land);
+            trunks = new IslandTrunks(engine, Session, land.Plants);
             feet = land.Start;
             brought = null;
         }
@@ -133,7 +142,8 @@ internal sealed class IslandScene : IScene
         if (Land is not IslandLand land) return new(eyes, LandingStop.NoGround);
         double x = eyes.X, z = eyes.Z, half = IslandGround.Cell / 2, east = land.Height(x + half, z) - land.Height(x - half, z), south = land.Height(x, z + half) - land.Height(x, z - half);
         return new(land.On(x, z), land.Depth(x, z) > IslandLand.Wades ? LandingStop.TooDeep
-            : Math.Atan(Math.Sqrt(east * east + south * south) / IslandGround.Cell) > steepest ? LandingStop.TooSteep : LandingStop.None);
+            : Math.Atan(Math.Sqrt(east * east + south * south) / IslandGround.Cell) > steepest ? LandingStop.TooSteep
+            : land.Plants.InTheWay(eyes, body.Radius) ? LandingStop.NoRoom : LandingStop.None);
     }
 
     /// <summary>The world waits until the ground there carries.</summary>
@@ -147,6 +157,7 @@ internal sealed class IslandScene : IScene
     private void StandAt(Vector3 spot, float way)
     {
         (feet, yaw, brought, swims) = (spot, way, null, false);
+        trunks!.Follow(feet, deferred: false);
         grid!.Derive(Reach, feet);
         dog!.Place(feet, yaw);
         LookRound(ground!.Land);
@@ -162,6 +173,7 @@ internal sealed class IslandScene : IScene
         deep.Land = land;
         // Another island is other ground, and a grid of its own tells the player's map so.
         grid = world.WaysOf(1, WideAs, deep);
+        trunks!.Follow(feet, deferred: false);
         grid.Derive(Reach, feet);
         dog = new IslandDog(Ground, grid);
         dog.Place(feet, yaw);
@@ -172,9 +184,11 @@ internal sealed class IslandScene : IScene
     private void Leave()
     {
         grid?.Clear();
+        woods?.Dispose();
+        trunks?.Dispose();
         ground?.Dispose();
         routes?.Dispose();
-        (grid, dog, ground, routes) = (null, null, null, null);
+        (grid, dog, woods, trunks, ground, routes, tree) = (null, null, null, null, null, null, null);
     }
 
     public void Step(float seconds, Vector3 playerFeet)
@@ -182,7 +196,8 @@ internal sealed class IslandScene : IScene
         step++;
         feet = playerFeet;
         ground!.Sea?.Passed(seconds);
-        // Whoever plays in words gets the same game each time, and so never a grid that is a little late.
+        // Whoever plays in words gets the same game each time, and so never a trunk or a grid that is a little late.
+        trunks!.Follow(feet, deferred: !play.Waits);
         if (grid!.Left(Reach, feet)) grid.Derive(Reach, feet, deferred: !play.Waits);
         grid.Update();
         dog!.Step(seconds, feet, yaw, swims, step);
@@ -211,9 +226,10 @@ internal sealed class IslandScene : IScene
             new(feet.X - wide, feet.Y - 50, feet.Z - wide), new(feet.X + wide, surface, feet.Z + wide), GravityScale: 1, Buoyancy: 1 / sinksTo, ClimbReach: 0), carries);
     }
 
-    /// <summary>Which river, lake and coast are the nearest from here.</summary>
+    /// <summary>Which river, lake, coast and tree are the nearest from here.</summary>
     private void LookRound(IslandLand land)
     {
+        tree = trunks!.Nearest(feet, Farthest);
         nearest[0].At = IslandPlaces.Nearest(land.Places.Rivers, feet);
         nearest[1].At = IslandPlaces.Nearest(land.Places.Lakes, feet);
         nearest[2].At = IslandPlaces.Nearest(land.Places.Coast, feet);
@@ -242,6 +258,8 @@ internal sealed class IslandScene : IScene
         things.Add(new Thing("dog", ThingKind.Someone, dog!.Feet, IslandDog.Body) { Place = Called, InCompany = true });
         foreach ((string name, Vector3? spot) in nearest)
             if (spot is Vector3 at) things.Add(new Thing(name, ThingKind.Place, at, new(.5f, .5f)) { Place = Called, OnMap = true });
+        // One of them stands for all, or else there would be no end of them.
+        if (tree is Plant near) things.Add(new Thing("tree", ThingKind.Something, near.Foot, new(near.Trunk, 3)) { Place = Called, OnMap = true });
     }
 
     private string Called => $"island {Seed}";
@@ -253,8 +271,20 @@ internal sealed class IslandScene : IScene
         string country = land.Country(feet.X, feet.Z);
         facts.Add(new("island", Seed, $"you are on island {Seed}"));
         facts.Add(new("country", country, $"you are {country}"));
+        facts.Add(Trees());
         double deep = land.Depth(feet.X, feet.Z);
         facts.Add(new("water", swims ? "swimming" : deep > .05 ? "wading" : "none", swims ? "you swim" : deep > .05 ? $"you wade, {deep:0.0} m deep" : ""));
+    }
+
+    /// <summary>Whether trees stand about the player, and which.</summary>
+    private Fact Trees()
+    {
+        const float about = 20;
+        const int all = 9;
+        (int oaks, int pines, int birches) = trunks!.About(feet, about);
+        int many = oaks + pines + birches;
+        string most = oaks >= pines && oaks >= birches ? "oaks" : pines >= birches ? "pines" : "birches";
+        return new("trees", many >= all ? most : many > 0 ? "a few" : "none", many >= all ? $"trees stand all round you, mostly {most}" : many > 1 ? "a few trees stand about you" : many > 0 ? "a tree stands near you" : "");
     }
 
     public string Notice(Func<InputAction, string, string> key)
@@ -277,14 +307,24 @@ internal sealed class IslandScene : IScene
         seen["deep"] = Math.Round(land.Depth(feet.X, feet.Z), 2);
         seen["swims"] = swims;
         seen["dog"] = $"{dog!.Feet}";
+        seen["trunks"] = trunks!.Count;
+        seen["tree"] = tree is Plant near ? $"{near.Name} {near.Foot}" : null;
         foreach ((string name, Vector3? at) in nearest) seen[name] = $"{at}";
         return seen;
     }
 
-    public string Everything() => $"{Seed} {step} {feet} {swims} {dog?.Feet} {dog?.Yaw:R} {grid?.Min} {string.Join(' ', nearest)}";
+    public string Everything() => $"{Seed} {step} {feet} {swims} {dog?.Feet} {dog?.Yaw:R} {grid?.Min} {tree?.Spot} {string.Join(' ', nearest)}";
 
     public void Publish()
     {
+        // They begin to grow while the ground still loads, about whoever will see them.
+        looks ??= new PlantLooks(engine);
+        if (ground is not null)
+        {
+            Vector3 eyes = (arriving ? null : seenFrom) ?? feet;
+            woods ??= new IslandWoods(engine, looks, ground.Land, eyes);
+            woods.Follow(eyes);
+        }
         if (Land is not null)
         {
             Vector3 forward = Facing.Forward(dog!.Yaw), at = dog.Feet;
@@ -300,6 +340,8 @@ internal sealed class IslandScene : IScene
 
     public void Dispose()
     {
+        woods?.Dispose();
+        looks?.Dispose();
         ground?.Dispose();
         routes?.Dispose();
         options.Dispose();

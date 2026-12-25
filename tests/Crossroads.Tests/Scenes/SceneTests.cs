@@ -16,7 +16,7 @@ public sealed class SceneTests
     [MemberData(nameof(Names))]
     public void A_reset_scene_starts_where_it_started_and_runs_the_same(string name)
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Loaded.Host();
         Stage stage = Loaded.Begin(host, name);
         Vector3 start = stage.Player.Feet;
         (Vector3 Feet, string? Facts) first = host.Call(_ => Run(stage));
@@ -33,7 +33,7 @@ public sealed class SceneTests
     [Fact]
     public void An_unknown_name_is_refused_and_the_scene_plays_on()
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
         {
             using Stage stage = new(engine, new PlayerTuning(), "room");

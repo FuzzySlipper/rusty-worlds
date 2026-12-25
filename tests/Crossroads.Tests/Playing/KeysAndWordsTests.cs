@@ -292,7 +292,7 @@ public sealed class KeysAndWordsTests
     public void The_same_by_key_and_in_words_ends_the_same(string scene, bool changed)
     {
         const int While = 45;
-        using EngineTestHost keys = EngineTestHost.Create(), words = EngineTestHost.Create();
+        using EngineTestHost keys = Loaded.Host(), words = Loaded.Host();
         (CrossroadsProduct product, Window window) = Loaded.Open(keys, scene);
         Stage stage = Loaded.Begin(words, scene);
         stage.Play.Waits = true;

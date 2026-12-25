@@ -213,18 +213,18 @@ public sealed class IslandTests
         float Off(Vector3 at) => Vector2.Distance(new(at.X, at.Z), new(stage.Player.Feet.X, stage.Player.Feet.Z));
     }
 
-    /// <summary>On this island water too deep to wade lies before the nearest river, 260 m off, and the way round to it is four times as long.</summary>
+    /// <summary>On this island water too deep to wade lies before the nearest river, 540 m off, and the way round to it is much longer.</summary>
     [Fact]
     public void They_walk_all_the_way_round_deep_water_to_the_far_shore()
     {
         using EngineTestHost host = EngineTestHost.Create();
         Stage stage = Loaded.Begin(host, "island");
         stage.Play.Waits = true;
-        host.Call(_ => Assert.Null(stage.Ask(new("island", Much: 31))));
+        host.Call(_ => Assert.Null(stage.Ask(new("island", Much: 20))));
         Loaded.Wait(host, () => stage);
         IslandScene scene = (IslandScene)stage.Scene;
         IslandLand land = scene.Land!;
-        Assert.Equal(31ul, land.Seed);
+        Assert.Equal(20ul, land.Seed);
         Vector3 begun = stage.Player.Feet, river = Assert.NotNull(IslandPlaces.Nearest(land.Places.Rivers, begun));
         Assert.Contains(Enumerable.Range(0, 100), n => Deep(Vector3.Lerp(begun, river, n / 100f)));
         host.Call(_ => Assert.Null(stage.Ask(new("go", "river"))));
@@ -240,7 +240,7 @@ public sealed class IslandTests
         }
         Assert.Equal(GoingState.There, going.State);
         Assert.InRange(Vector2.Distance(new(stage.Player.Feet.X, stage.Player.Feet.Z), new(river.X, river.Z)), 0, .5f);
-        Assert.InRange(going.Walked, 800, 1300);
+        Assert.InRange(going.Walked, 800, 1100);
         host.Call(_ => stage.Dispose());
 
         bool Deep(Vector3 at) => land.Depth(at.X, at.Z) > IslandLand.Wades;
@@ -252,6 +252,7 @@ public sealed class IslandTests
     {
         using Game game = new();
         game.Do("start island");
+        game.Do("island 8");
         Stage stage = game.Stage;
         IslandPlaces places = ((IslandScene)stage.Scene).Land!.Places;
         HashSet<Vector3> coasts = [];

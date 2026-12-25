@@ -176,7 +176,11 @@ internal sealed class PlayerBody : IDisposable
         (cut, Swims) = (true, false);
     }
 
-    internal void LookBy(double yawDegrees, double pitchDegrees) => TurnBy(new Vector2((float)(yawDegrees * Math.PI / 180), (float)(pitchDegrees * Math.PI / 180)));
+    internal void LookBy(double yawDegrees, double pitchDegrees)
+    {
+        // The Engine rounds, and no turn at all shall leave the view just as it is.
+        if (yawDegrees != 0 || pitchDegrees != 0) TurnBy(new Vector2((float)(yawDegrees * Math.PI / 180), (float)(pitchDegrees * Math.PI / 180)));
+    }
 
     /// <summary>Turns the view so far to the right and up, in radians.</summary>
     private void TurnBy(Vector2 radians) =>

@@ -442,7 +442,7 @@ public sealed class ConsoleTests
 
     internal static void Quick(Action<Stage> play)
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
         {
             using Stage stage = new(engine, new PlayerTuning(), "room");
@@ -454,7 +454,7 @@ public sealed class ConsoleTests
 
     private static void InTheWindowByCalls(Action<EngineTestHost, CrossroadsProduct, Window> play)
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Loaded.Host();
         (CrossroadsProduct product, Window window) = host.Call(engine =>
         {
             CrossroadsProduct product = new(engine);
@@ -467,7 +467,7 @@ public sealed class ConsoleTests
 
     internal static void InTheWindow(Action<CrossroadsProduct, Window> play)
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
         {
             using CrossroadsProduct product = new(engine);

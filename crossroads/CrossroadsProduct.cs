@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
+using Crossroads.Island;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Rusty.Engine;
@@ -105,6 +106,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new TimeDebugModule(() => stage, Observe));
         registrar.Register(new PointingDebugModule(() => stage));
         registrar.Register(new FlyingDebugModule(stage.View));
+        registrar.Register(new PlantsDebugModule(() => stage));
         registrar.Register(new ConsoleDebugModule(console));
     }
 

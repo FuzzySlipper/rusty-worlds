@@ -12,6 +12,8 @@
     <ProjectReference Include="../../crossroads/Crossroads.csproj" />
     <ProjectReference Include="../../words/Crossroads.Words.csproj" />
     <Content Include="../../words/scripts/*.txt" Link="scripts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- What a scene draws comes from the game's own files. -->
+    <Content Include="../../crossroads/content/**" Exclude="../../crossroads/content/.gitkeep" LinkBase="content" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
     <AssemblyMetadata Include="WorldsVersion" Value="$(WorldsVersion)" Condition="'$(WorldsSource)' == ''" />
     <AssemblyMetadata Include="WorldsVersion" Value="0.1.0-source" Condition="'$(WorldsSource)' != ''" />

@@ -242,7 +242,7 @@ public sealed class WaitingTests
     [InlineData(4)]
     public void In_the_window_the_keys_choose_and_the_Engine_gets_the_rate(uint atOnce)
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
         {
             using CrossroadsProduct product = new(engine);

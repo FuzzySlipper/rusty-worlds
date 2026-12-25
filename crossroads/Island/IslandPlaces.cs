@@ -102,12 +102,12 @@ internal sealed class IslandPlaces
     }
 
     /// <summary>
-    /// The level spot from which most of the island and its water can be seen, and which way to look for that. It isn't the top of
-    /// the highest mountain, for the way down from there would be long, and it isn't far from a river, a lake and the coast.
+    /// The level spot from which most of the island and its water can be seen over the woods, and which way to look for that. It isn't
+    /// the top of the highest mountain, for the way down from there would be long, and it isn't far from a river, a lake and the coast.
     /// </summary>
     internal (Vector3 Feet, float Yaw) Outlook()
     {
-        const double eyes = 1.65, lowest = 12, highest = 90, level = .12, step = 60, far = 2400, near = 350, tooFar = 1800;
+        const double eyes = 1.65, lowest = 12, highest = 90, level = .12, step = 60, far = 2400, near = 350, tooFar = 1200, open = 100;
         const int ways = 24;
         LandGrid grid = land.Grid;
         float[] height = land.Map.Fields.Elevation;
@@ -118,6 +118,8 @@ internal sealed class IslandPlaces
             double x = grid.X(i), z = grid.Z(i);
             if (land.Depth(x, z) < -.3 && Rise(x, z, 1.5) < level && Rise(x, z, 12) < level * 1.5 && land.Ways.Reaches(x, z)) spots.Add(i);
         }
+        float[] top = new float[grid.Count];
+        for (int i = 0; i < grid.Count; i++) top[i] = height[i] + (height[i] < IslandLand.Sea ? 0 : (float)land.Plants.Hides(grid.X(i), grid.Z(i)));
         // The number of an island's level spots differs, and only so many are tried.
         int every = Math.Max(1, spots.Count / 300);
         (double Seen, int At, int Way) best = (-1, grid.Nearest(0, 0), 0);
@@ -127,13 +129,19 @@ internal sealed class IslandPlaces
             double x = grid.X(spots[n]), z = grid.Z(spots[n]), eye = land.Height(x, z) + eyes, worth = 1;
             foreach (Vector3[] water in (Vector3[][])[Rivers, Lakes, Coast])
                 if (Nearest(water, new((float)x, 0, (float)z)) is Vector3 spot) worth *= 1.1 - LandNoise.Ease(near, tooFar, Vector2.Distance(new(spot.X, spot.Z), new((float)x, (float)z)));
+            // One begins under the open sky rather than in the midst of a wood.
+            for (int way = 0; way < 8; way++)
+            {
+                (double sin, double cos) = Math.SinCos(way * Math.Tau / 8);
+                if (land.Plants.Hides(x + sin * open, z - cos * open) > 0) worth *= .9;
+            }
             for (int way = 0; way < ways; way++)
             {
                 (double sin, double cos) = Math.SinCos(way * Math.Tau / ways);
                 (double highestSo, double sum) = (double.NegativeInfinity, 0);
                 for (double gone = step; gone <= far; gone += step)
                 {
-                    double ground = Math.Max(IslandLand.Sea, grid.Between(height, x + sin * gone, z - cos * gone));
+                    double ground = Math.Max(IslandLand.Sea, grid.Between(top, x + sin * gone, z - cos * gone));
                     double rises = (ground - eye) / gone;
                     if (rises < highestSo) continue;
                     // Land with hills on it is more to look at than so much sea.

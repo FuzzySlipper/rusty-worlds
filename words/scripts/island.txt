@@ -1,6 +1,8 @@
 # From the best view down to a lake, for a swim, while the dog waits on the shore. Through a river, and to another island and back.
 start island
 expect island 1
+island 8
+expect island 8
 expect water none
 expect not lake
 go lake
@@ -14,6 +16,7 @@ hold forward 8
 expect water swimming
 hold back 12
 expect not water swimming
+go river
 go river
 expect came at river
 hold forward 2

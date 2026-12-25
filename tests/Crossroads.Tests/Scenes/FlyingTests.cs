@@ -119,7 +119,7 @@ public sealed class FlyingTests
     [MemberData(nameof(Names))]
     public void Another_key_sets_the_player_down_under_the_view(string scene)
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Loaded.Host();
         (CrossroadsProduct product, Window window) = Loaded.Open(host, scene);
         Stage stage = product.Stage;
         Vector3 spot = host.Call(_ =>
@@ -182,7 +182,7 @@ public sealed class FlyingTests
     [Fact]
     public void On_the_island_the_drawn_ground_follows_the_view_and_the_solid_ground_the_player()
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Loaded.Host();
         (CrossroadsProduct product, Window window) = Loaded.Open(host, "island");
         Stage stage = product.Stage;
         IslandScene scene = (IslandScene)stage.Scene;
@@ -262,7 +262,7 @@ public sealed class FlyingTests
     [Fact]
     public void A_view_that_flies_off_while_an_island_loads_begins_from_where_the_player_comes_to_stand()
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Loaded.Host();
         (CrossroadsProduct product, Window window) = host.Call(engine =>
         {
             CrossroadsProduct product = new(engine);

@@ -23,7 +23,8 @@ internal sealed class IslandLand
     private const double MapSeaDepth = 4, FallsFrom = 1;
 
     /// <summary>The sand reaches this far up from the sea, and thins out over so much more.</summary>
-    private const double SandTo = 3.4, SandThins = 1.6;
+    internal const double SandTo = 3.4;
+    private const double SandThins = 1.6;
 
     /// <summary>The small bumps between the land's points: over how many metres, and how high at most.</summary>
     private const double Hummock = 26, HummockHeight = 1.3, Lump = 8, LumpHeight = .35;
@@ -45,6 +46,7 @@ internal sealed class IslandLand
         }
         Ways = new IslandWays(this);
         Places = new IslandPlaces(this);
+        Plants = new IslandPlants(this);
         (Start, StartYaw) = Places.Outlook();
     }
 
@@ -56,6 +58,7 @@ internal sealed class IslandLand
     internal LandGrid Grid => Map.Fields.Grid;
     internal IslandWays Ways { get; }
     internal IslandPlaces Places { get; }
+    internal IslandPlants Plants { get; }
 
     /// <summary>Where one begins: dry, level, and with a view. The way one looks is in radians.</summary>
     internal Vector3 Start { get; }
@@ -196,7 +199,8 @@ internal sealed class IslandLand
 
     private static readonly Color Sand = Color.FromSrgb(.83f, .76f, .58f), Bare = Color.FromSrgb(.52f, .49f, .45f), Bed = Color.FromSrgb(.47f, .43f, .34f);
 
-    private static Color ColorOf(Biome kind) => kind switch
+    /// <summary>The colour of the ground in one kind of country, which is also that of its grass.</summary>
+    internal static Color ColorOf(Biome kind) => kind switch
     {
         Biome.IceField => Color.FromSrgb(.90f, .93f, .96f),
         Biome.Tundra => Color.FromSrgb(.58f, .58f, .46f),

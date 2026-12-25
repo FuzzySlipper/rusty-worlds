@@ -11,9 +11,19 @@ namespace Crossroads.Tests.Scenes;
 /// </summary>
 internal static class Loaded
 {
+    /// <summary>The Engine with the game's own files, for a test in which a scene is drawn.</summary>
+    internal static EngineTestHost Host() => EngineTestHost.Create(new() { Content = Files.Value });
+
+    private static readonly Lazy<Dictionary<string, ReadOnlyMemory<byte>>> Files = new(() =>
+    {
+        string content = Path.Combine(AppContext.BaseDirectory, "content");
+        return Directory.EnumerateFiles(content, "*", SearchOption.AllDirectories)
+            .ToDictionary(file => Path.GetRelativePath(content, file).Replace('\\', '/'), file => (ReadOnlyMemory<byte>)File.ReadAllBytes(file));
+    });
+
     internal static void Play(string scene, Action<Stage> play)
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Host();
         Stage stage = Begin(host, scene);
         host.Call(_ =>
         {
@@ -30,7 +40,7 @@ internal static class Loaded
 
     internal static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play)
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Host();
         (CrossroadsProduct product, Window window) = Open(host, scene);
         host.Call(_ =>
         {
