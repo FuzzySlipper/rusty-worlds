@@ -270,8 +270,17 @@ public sealed class Harm(Ledger ledger, Roster roster, IHarmRules rules)
         }
     }
 
-    private Track? HealthOf(Actor actor) =>
+    internal Track? HealthOf(Actor actor) =>
         actor.TryGet(out StatsComponent? numbers) && numbers.TryGetTrack(rules.Health, out Track? health) ? health : null;
+
+    // Bodies works out what many small harms did over a stretch of time. It makes sure that nobody falls or gets up by them, and
+    // has whatever does come here in the ordinary way.
+
+    /// <summary>Whether this harm may touch them just now.</summary>
+    internal bool May(ActorId who, Actor actor, in Blow blow) => rules.MayHurt(who, actor, blow);
+
+    /// <summary>Tells the game what someone has lost over a stretch of time. Nobody flinches at it, and their mind isn't told.</summary>
+    internal void Wore(ActorId who, Actor actor, in Blow blow) => rules.Hurt(who, actor, blow, blow.Amount);
 
     private static double Share(Track health) =>
         health.MaximumValue > health.Minimum ? (health.Current - health.Minimum) / (health.MaximumValue - health.Minimum) : 1;

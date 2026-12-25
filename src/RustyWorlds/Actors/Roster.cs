@@ -562,6 +562,9 @@ public sealed class Roster
     /// <summary>What time it is for someone: how far they have got while they are being caught up, and otherwise the game's clock.</summary>
     public double TimeOf(ActorId who) => StayOf(who)?.CatchingUp is { } stretch ? stretch.Reached ?? stretch.Until : Now;
 
+    /// <summary>Since when someone took no part who is being caught up.</summary>
+    internal double CaughtUpFrom(ActorId who) => StayOf(who)?.CatchingUp?.From ?? Now;
+
     private Stay? StayOf(ActorId who) => here.GetValueOrDefault(who) ?? visited.GetValueOrDefault(who);
 
     /// <summary>
