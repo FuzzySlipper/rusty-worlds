@@ -1,5 +1,6 @@
 using Crossroads.Player;
 using Rusty.Engine;
+using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
 
@@ -7,12 +8,18 @@ namespace Crossroads.Scenes;
 
 /// <summary>A key or a button, and what it asks for.</summary>
 /// <param name="Control">Which it is.</param>
-/// <param name="Stands">What pressing, holding and letting go of it ask for, or null when <see cref="Hands"/> works it.</param>
+/// <param name="Stands">What pressing, holding and letting go of it ask for, or null when <see cref="Hands"/> or the hotbar work it.</param>
 /// <param name="Actions">Every action it may ask for: which one can depend on where the player stands, and on how long it is held.</param>
-/// <param name="Asks">What a tap of it asks for now.</param>
-internal sealed record Key(Control Control, PlayerKey? Stands, IReadOnlyList<string> Actions, Func<Asked> Asks)
+/// <param name="Asks">What a tap of it asks for now, or null when that is nothing.</param>
+internal sealed record Key(Control Control, PlayerKey? Stands, IReadOnlyList<string> Actions, Func<Asked?> Asks)
 {
-    internal string Name => Control.ToString();
+    /// <summary>Another key that has to be down for it, or null. Without that one the same key may stand for something else.</summary>
+    internal KeyboardControl? With { get; init; }
+
+    /// <summary>What it does on the hotbar, in place of asking by itself. Why nothing came of it, or null.</summary>
+    internal Func<Refusal?>? OnHotbar { get; init; }
+
+    internal string Name => With is KeyboardControl other ? $"{other}+{Control}" : Control.ToString();
 
     internal static Key Of(Control control, Asked asked) => Of(control, PlayerKey.Once(asked));
     internal static Key Of(Control control, PlayerKey stands) => new(control, stands, [.. stands.Asks.Select(one => one.Do).Distinct()], () => stands.Asks.First());
@@ -22,13 +29,13 @@ internal sealed record Key(Control Control, PlayerKey? Stands, IReadOnlyList<str
 internal static class Keys
 {
     /// <summary>
-    /// The number keys start the scenes in their order, Space jumps, C crouches, and R starts the scene now playing again. T has the world wait or run, and
-    /// P pauses it. The rest let time pass by hand: N one step, H half a second, G until the player can act again, B until
-    /// something happens.
+    /// With Y held down the number keys start the scenes in their order. Space jumps, C crouches, and R starts the scene now
+    /// playing again. T has the world wait or run, and P pauses it. The rest let time pass by hand: N one step, H half a second,
+    /// G until the player can act again, B until something happens.
     /// </summary>
     internal static readonly Key[] Everywhere =
     [
-        .. SceneList.All.Select((scene, i) => Key.Of(KeyboardControl.Digit1 + (uint)i, new Asked("start", scene.Name))),
+        .. SceneList.All.Select((scene, i) => Key.Of(KeyboardControl.Digit1 + (uint)i, new Asked("start", scene.Name)) with { With = ForScenes }),
         Key.Of(KeyboardControl.Space, new Asked("jump")),
         Key.Of(KeyboardControl.KeyC, new Asked("crouch")),
         Key.Of(KeyboardControl.KeyR, new Asked("restart")),
@@ -39,6 +46,28 @@ internal static class Keys
         Key.Of(KeyboardControl.KeyG, new Asked("wait", "ready")),
         Key.Of(KeyboardControl.KeyB, new Asked("wait", "news")),
     ];
+
+    /// <summary>What has to be held for the number keys to start scenes. By themselves they are the hotbar's.</summary>
+    internal const KeyboardControl ForScenes = KeyboardControl.KeyY;
+
+    /// <summary>How many places the hotbar has, one for each number key but the 0.</summary>
+    internal const int Places = 9;
+
+    /// <summary>
+    /// The number keys press the places of the hotbar, and V or the controller's upper button asks for what is chosen. The wheel
+    /// and the controller's cross go along it (<see cref="Along"/>).
+    /// </summary>
+    internal static IEnumerable<Key> ForHotbar(Hotbar hotbar) =>
+    [
+        .. Enumerable.Range(1, hotbar.Count).Select(place => Of(KeyboardControl.Digit1 + (uint)(place - 1), () => hotbar[place], () => hotbar.Press(place))),
+        .. ((Control[])[KeyboardControl.KeyV, ControllerButton.Button3]).Select(control => new Key(control, null, [.. OnIt(hotbar)], () => hotbar.Chosen is int place ? hotbar[place] : null) { OnHotbar = hotbar.Use }),
+    ];
+
+    private static Key Of(Control control, Func<Asked?> asks, Func<Refusal?> does) => new(control, null, asks() is Asked now ? [now.Do] : [], asks) { OnHotbar = does };
+    private static IEnumerable<string> OnIt(Hotbar hotbar) => Enumerable.Range(1, hotbar.Count).Select(place => hotbar[place]?.Do).OfType<string>().Distinct();
+
+    /// <summary>How many places further along the hotbar a button goes, or 0 for any other. It chooses, and asks for nothing.</summary>
+    internal static int Along(Control control) => control.Pad switch { ControllerButton.Button14 => -1, ControllerButton.Button15 => 1, _ => 0 };
 
     /// <summary>The one key for things. <see cref="Hands"/> works it, because it can be held, and asks for what it does. A tap is in words "use".</summary>
     internal static Key ForUse(Hands hands, PlayerBody player) => new(KeyboardControl.KeyE, null, hands.Words.Names, () => new Asked("use", hands.At(player.Gaze)));
@@ -60,6 +89,10 @@ internal static class Keys
     internal static readonly (string Name, string Why)[] LeftOut =
     [
         ("Escape", "It lets go of the mouse, which belongs to the window."),
+        ("KeyY", "It does nothing by itself. With it the number keys start the scenes."),
+        ("Button14", "It chooses a place on the hotbar. In words you say what lies there."),
+        ("Button15", "It chooses a place on the hotbar. In words you say what lies there."),
+        ("the wheel", "It chooses a place on the hotbar. In words you say what lies there."),
         ("go", "With keys you find the way yourself."),
         ("look", "In the window you see it."),
         ("map", "In the window you see it."),

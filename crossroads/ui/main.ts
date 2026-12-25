@@ -11,6 +11,9 @@ const STYLE = `
   .crossroads .notice { position: absolute; top: 72px; left: 28px; margin: 0; white-space: pre-line; }
   .crossroads .time { position: absolute; top: 24px; right: 28px; margin: 0; }
   .crossroads .use { position: absolute; top: calc(50% + 28px); left: 50%; transform: translateX(-50%); margin: 0; white-space: pre; }
+  .crossroads .hotbar { position: absolute; bottom: 120px; right: 28px; margin: 0; padding: 0; list-style: none; text-align: right; }
+  .crossroads .hotbar .cannot { opacity: .5; }
+  .crossroads .hotbar .chosen { border-right: 3px solid #d8a657; padding-right: 8px; }
   .crossroads .aim { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #f2eee4; }
 `;
 
@@ -24,6 +27,8 @@ interface CrossroadsFacts {
   readonly time: string;
   readonly notice: string;
   readonly use: string;
+  /** What lies on the number keys, and why it can't be used now, or ''. */
+  readonly hotbar: readonly { readonly text: string; readonly whyNot: string; readonly chosen: boolean }[];
   readonly scenes: readonly string[];
   readonly typing: boolean;
 }
@@ -42,6 +47,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const keys = document.createElement('p');
   keys.textContent =
     'Click to look around. WASD walks, Space jumps, C crouches, Esc releases the mouse. T: the world waits for you or runs. P pauses. ' +
+    'Where there is a hotbar, the numbers and the wheel choose on it, and V does what is chosen. ' +
     'By hand: N one step, H half a second, G until you can act again, B until something happens. The key left of the 1: play by typing.';
   const time = document.createElement('p');
   time.className = 'time';
@@ -52,7 +58,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   foot.append(scenes, keys);
   const words = document.createElement('p');
   words.className = 'notice';
-  panel.append(style, notice.element, words, aim, use, foot, time);
+  const hotbar = document.createElement('ul');
+  hotbar.className = 'hotbar';
+  let onHotbar = '';
+  panel.append(style, notice.element, words, aim, use, hotbar, foot, time);
   root.append(panel);
 
   const typing = mountWordsConsole(root, {
@@ -86,11 +95,24 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     words.textContent = facts.notice;
     time.textContent = facts.time;
     use.textContent = facts.use;
+    const lies = JSON.stringify(facts.hotbar);
+    if (lies !== onHotbar) {
+      onHotbar = lies;
+      hotbar.replaceChildren(
+        ...facts.hotbar.map((place) => {
+          const line = document.createElement('li');
+          line.textContent = place.whyNot === '' ? place.text : `${place.text} (${place.whyNot})`;
+          line.classList.toggle('cannot', place.whyNot !== '');
+          line.classList.toggle('chosen', place.chosen);
+          return line;
+        }),
+      );
+    }
     typing.follow(facts.typing);
     // Keys do nothing in the game now, and what they do would only show through from behind it.
-    foot.hidden = use.hidden = facts.typing;
+    foot.hidden = use.hidden = hotbar.hidden = facts.typing;
     const names = facts.scenes.map((name, index) => `${index + 1} ${name}${name === facts.scene ? ' (now)' : ''}`);
-    scenes.textContent = `Scenes: ${names.join(', ')}. R starts this one again.`;
+    scenes.textContent = `Scenes: ${names.join(', ')}. Hold Y and press the number. R starts this one again.`;
   });
   return {
     dispose() {

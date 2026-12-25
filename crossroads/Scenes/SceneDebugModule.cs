@@ -2,7 +2,7 @@ using Rusty.Engine.Debugging;
 
 namespace Crossroads.Scenes;
 
-/// <summary>Chooses scenes from a tool, as the number keys do in the window.</summary>
+/// <summary>Chooses scenes from a tool, as Y and a number do in the window.</summary>
 internal sealed class SceneDebugModule(Func<Stage> stage, Func<DebugCommandResult> observe) : IDebugCommandModule
 {
     [DebugCommand("scene.list", Description = "Name every scene, and the one now playing.")]

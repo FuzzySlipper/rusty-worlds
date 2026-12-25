@@ -33,10 +33,10 @@ internal sealed class Larder : IContentRules
     internal HashSet<string> Needed { get; } = [];
     internal List<EntityId> Destroyed { get; } = [];
 
-    /// <summary>Gives somebody a pack that carries so much.</summary>
-    internal Pack PackFor(ActorId who, ulong carries = 20)
+    /// <summary>Gives somebody a pack that carries so much, with so many places if it has any.</summary>
+    internal Pack PackFor(ActorId who, ulong carries = 20, int places = 0)
     {
-        Pack pack = new(game.Of(who).Entity, this) { Carries = carries, Whose = who };
+        Pack pack = new(game.Of(who).Entity, this) { Carries = carries, Whose = who, Slots = places == 0 ? null : [.. Enumerable.Range(1, places).Select(place => InventoryStackId.Parse($"place.{place}"))] };
         Containers.Restore(pack, new([], []));
         game.Of(who).Give(pack.Its = new HoldsThings(game.Contents, pack, who) { Look = Search });
         return pack;
@@ -130,7 +130,10 @@ internal sealed class Larder : IContentRules
 
         /// <summary>How many stacks it has room for, or null for any number.</summary>
         internal int? Only { get; set; }
-        public override IEnumerable<InventoryStackId> FillOrder(InventoryView contents, InventoryStack arriving) => base.FillOrder(contents, arriving).TakeWhile(id => Only is null || contents.Stacks.Count < Only || contents.Stacks.Any(held => held.Id == id));
+
+        /// <summary>Which places are filled only when no other is free.</summary>
+        internal Func<InventoryStackId, bool> Last { get; set; } = _ => false;
+        public override IEnumerable<InventoryStackId> FillOrder(InventoryView contents, InventoryStack arriving) => (Slots is null ? base.FillOrder(contents, arriving) : base.FillOrder(contents, arriving).OrderBy(Last)).TakeWhile(id => Only is null || contents.Stacks.Count < Only || contents.Stacks.Any(held => held.Id == id));
         public override IEnumerable<InventoryStack> EmptyOrder(InventoryView contents) => larder.game.Ownership is Ownership those && Whose is ActorId who ? those.OwnFirst(who, this, contents.Stacks) : contents.Stacks;
         internal ulong Carries { get; set; }
         public override ulong? Limit(CapacityMetricId measure) => Carries;

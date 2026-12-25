@@ -4,6 +4,7 @@ using Rusty.Engine;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
+using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
@@ -45,6 +46,16 @@ internal interface IScene : ISightRules, IDisposable
 
     /// <summary>What there is to use here and who the player is among those who use it, or null for a scene with nothing of the kind.</summary>
     (Uses Uses, ActorId Player)? Usable => null;
+
+    /// <summary>
+    /// What lies on the hotbar here, to begin with or as a save has it, or null for a scene that has none. The one that is made of
+    /// it is given to the scene, which saves it.
+    /// </summary>
+    HotbarState? Hotbar => null;
+    void Opens(Hotbar hotbar) { }
+
+    /// <summary>Whether the player's pack has places, which can be used by their numbers.</summary>
+    bool PackHasPlaces => false;
 
     /// <summary>The room the player's body takes from now on, as they crouch or stand up. Their feet stay where they are.</summary>
     void Reshape(BodySize player) { }

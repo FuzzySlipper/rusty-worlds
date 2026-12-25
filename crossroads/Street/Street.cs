@@ -7,6 +7,7 @@ using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Containers;
 using RustyWorlds.Handling;
+using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
@@ -26,7 +27,11 @@ internal sealed record Kept(string? Pack = null, bool Fed = false, int Learned =
 internal sealed record Notes(bool Lends = false, bool Knows = false);
 
 /// <summary>Everything a save has of the street, as plain values: only what isn't as it was to begin with.</summary>
-internal sealed record StreetSave(LedgerState<Kept, Notes> People, ThingsState Things, double Played, long Happened, IReadOnlyList<Happening> Happenings, IReadOnlyList<string> Left, float Owed = 0);
+internal sealed record StreetSave(LedgerState<Kept, Notes> People, ThingsState Things, double Played, long Happened, IReadOnlyList<Happening> Happenings, IReadOnlyList<string> Left, float Owed = 0)
+{
+    /// <summary>What lies on the hotbar, and which place is chosen.</summary>
+    public HotbarState? Hotbar { get; init; }
+}
 
 /// <summary>
 /// A small game made of things to use: a gate that a lever moves, houses with doors, a shop that opens and shuts, a chest, a
@@ -357,7 +362,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         actor.Add(new Being(origin.Name, Hands: origin.Name != "fox"));
         actor.Add(new Body(origin.Name == "fox" ? Small : Person));
         if (origin.Name != "fox")
-            actor.Give(new HoldsThings(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin)), who) { Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)") }).Give(new PackUses(Contents, food)).Give(new Provisions(Contents));
+            actor.Give(new HoldsThings(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin), who == Player ? StreetGoods.Places : 0), who) { Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)") }).Give(new PackUses(Contents, food)).Give(new Provisions(Contents));
         if (origin == PlayerOrigin) actor.Give(new Lockpicks(kept?.Learned ?? 0));
         switch (origin.Name)
         {

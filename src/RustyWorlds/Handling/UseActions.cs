@@ -66,6 +66,7 @@ public sealed class UseActions
     /// then, and what they do keeps them once the world goes on (<see cref="Uses.Owed"/>). Left out, it is the same as for all else.
     /// </summary>
     public Func<string?>? HeldFromPack { get; init; }
+    internal string? HeldForTheirOwn => (HeldFromPack ?? Held)?.Invoke();
 
     /// <summary>
     /// Why the player can't do this with a thing now, or null when they can: the answer that the key and a typed word would get,
@@ -139,7 +140,7 @@ public sealed class UseActions
         : new(verb.Name, verb.Says, asked => Begin(asked, verb, search))
         {
             On = ActsOn.WhatIsSeen, Nearest = true, Takes = verb.Takes, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb, search),
-            Choices = () => search.Names(verb), Much = new("how many", 1),
+            Choices = () => search.Names(verb), Much = new("how many", 1), Unknown = word => $"There is no '{word}' here to {verb.Name}.",
         };
 
     /// <summary>A name without an identity is one of what they have open or carry.</summary>
@@ -150,7 +151,7 @@ public sealed class UseActions
         if (asked.To is not string name)
             return search.Names(verb).ToArray() is { Length: > 0 } these ? new(RefusalKind.WhichOne, $"Say what to {verb.Name}.") { Meant = these } : new(RefusalKind.TooFar, $"There is nothing here to {verb.Name}.");
         Named? found = search.Find(verb, name, asked.Much);
-        return (found is Named { Thing: string about } && about == uses.IdOf(who) ? HeldFromPack ?? Held : Held)?.Invoke() is string held ? new(RefusalKind.QuestionWaiting, held)
+        return (found is Named { Thing: string about } && about == uses.IdOf(who) ? HeldForTheirOwn : Held?.Invoke()) is string held ? new(RefusalKind.QuestionWaiting, held)
             : found is Named named ? uses.WouldRefuse(who, named)
             : asked.Much is not null && Search.IsAll(name) ? new(RefusalKind.NoSuchCommand, $"Say how many of one thing, or \"{verb.Name} {Search.All}\" without a number.")
             : new(RefusalKind.Changed, "It isn't there any more.");
@@ -163,9 +164,16 @@ public sealed class UseActions
             Begin(asked, verb.Name);
             return;
         }
+        if (search.Find(verb, asked.To!, asked.Much) is Named named) Begin(named);
+        else key.Close();
+    }
+
+    /// <summary>Does what somebody was told they would do with what they carry or have open.</summary>
+    internal void Begin(in Named named)
+    {
         key.Close();
         (Came, Offered) = (null, null);
-        if (search.Find(verb, asked.To!, asked.Much) is Named named) uses.Begin(who, named);
+        uses.Begin(who, named);
     }
 
     private void Pack(Search search)

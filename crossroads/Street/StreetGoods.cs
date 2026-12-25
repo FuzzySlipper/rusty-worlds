@@ -24,12 +24,16 @@ internal sealed class StreetGoods(EntityStore entities, Ownership whose, ItemMar
     /// <summary>How much somebody can carry.</summary>
     internal const ulong Carries = 12;
 
+    /// <summary>How many places the player's pack has. That is more than ever are full.</summary>
+    internal const int Places = 12;
+
     internal ItemContainers Containers { get; } = new(new InventoryStore(), Of, marks: marks);
 
-    /// <summary>Somebody's pack with what was written of it.</summary>
-    internal Container Open(EntityId owner, ActorId who, string written)
+    /// <summary>Somebody's pack with what was written of it, and with so many places if it has any.</summary>
+    internal Container Open(EntityId owner, ActorId who, string written, int places = 0)
     {
-        Pack pack = new(owner, who, whose);
+        // They are named as stacks are anywhere else, so one that goes into a chest is nothing special there.
+        Pack pack = new(owner, who, whose) { Slots = places == 0 ? null : [.. Enumerable.Range(1, places).Select(place => InventoryStackId.Parse($"stack.{place}"))] };
         Read(pack, written);
         return pack;
     }

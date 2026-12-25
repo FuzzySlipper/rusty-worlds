@@ -6,6 +6,7 @@ using Rusty.Engine;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
+using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
@@ -29,6 +30,7 @@ internal sealed class StreetScene : IScene
         world = new BoxWorld(engine, StreetMap.Boxes);
         Street = new Street(engine, Session, play, saved);
         everyone = new RosterThings(Street.Ledger, Street.Roster, Street.Player, Street.Lying, (who, _) => new Thing(Street.NameOf(who), ThingKind.Someone, default, default));
+        Hotbar = saved?.Hotbar ?? new([new("eat", "apple"), new(PackPlaces.Name, Much: 1), new("pack")]);
         Spot start = Street.Roster.Where(Street.Player)!.Value;
         (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
     }
@@ -43,6 +45,13 @@ internal sealed class StreetScene : IScene
     public (Uses, ActorId)? Usable => (Street.Uses, Street.Player);
     public Contents? Contents => Street.Contents;
     public void Opens(Search search) => Street.Search = search;
+
+    // A thing by its name, whatever lies in the first place of the pack, and an action.
+    private Hotbar? hotbar;
+    public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
+    public void Opens(Hotbar hotbar) => this.hotbar = hotbar;
+    public bool PackHasPlaces => true;
+    private StreetSave Save() => Street.Save() with { Hotbar = Hotbar };
     public string Say(in Lot lot) => Street.Say(lot);
     public string Notice => $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}. {Street.ForThePlayer}{Street.Waiting}\nE uses what you point at. Hold it to see everything you can do. I shows what you carry.";
 
@@ -156,12 +165,12 @@ internal sealed class StreetScene : IScene
         ["warned"] = new JsonArray([.. Street.Warned.Select(one => (JsonNode)one)]),
     };
 
-    public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Street.Save(), Plain)}";
+    public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), Plain)}";
 
     /// <summary>The street from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<IEngineContext, PlayTime, IScene> Kept()
     {
-        string text = JsonSerializer.Serialize(Street.Save(), Plain);
+        string text = JsonSerializer.Serialize(Save(), Plain);
         return (engine, play) => new StreetScene(engine, play, JsonSerializer.Deserialize<StreetSave>(text, Plain));
     }
 

@@ -8,6 +8,7 @@ using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Containers;
 using RustyWorlds.Handling;
+using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
@@ -24,7 +25,11 @@ internal sealed record Changes(double? Health = null, Held? Pack = null, string?
 /// stall. So the people and their hours are one part. The wet ground goes by the rain and the light alone, and nothing goes
 /// by it.</para>
 /// </summary>
-internal sealed record VillageSave(PeopleSave People, GroundSave Ground);
+internal sealed record VillageSave(PeopleSave People, GroundSave Ground)
+{
+    /// <summary>What lies on the hotbar, and which place is chosen.</summary>
+    public HotbarState? Hotbar { get; init; }
+}
 
 /// <summary>Everyone, who holds which post, their hours, and what has happened, all at the time of the clock.</summary>
 internal sealed record PeopleSave(LedgerState<Changes, string> Ledger, IReadOnlyList<PostEntry> Posts, HoursSave Hours, long Happened, IReadOnlyList<Happening> Happenings)

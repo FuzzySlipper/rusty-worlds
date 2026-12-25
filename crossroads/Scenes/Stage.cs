@@ -4,6 +4,7 @@ using Crossroads.Player;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Handling;
+using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
 using RustyWorlds.Time;
@@ -31,8 +32,8 @@ internal sealed class Stage : ITypedGame, IDisposable
     // What the use key couldn't do last, and what they pointed at then.
     private (Refusal Why, string? At)? refusedAt;
 
-    // Whether a list or a chest was open at the last update.
-    private bool opened;
+    // Whether a list or a chest was open at the last update, and whether the key is held with which the numbers start scenes.
+    private bool opened, starts;
 
     // What there is to say of what was asked for last, beside what happened.
     private string? outcome, asked;
@@ -42,7 +43,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         this.engine = engine;
         this.tuning = tuning;
-        (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Keys) = Make(first, MakerOf(first), waits: false);
+        (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Hotbar, Keys) = Make(first, MakerOf(first), waits: false);
     }
 
     internal string Name { get; private set; }
@@ -61,6 +62,9 @@ internal sealed class Stage : ITypedGame, IDisposable
 
     /// <summary>What is held and what was pressed a moment too early, from a finger to the list.</summary>
     internal Presses Presses { get; private set; }
+
+    /// <summary>What lies on the number keys, or null in a scene that has no hotbar.</summary>
+    internal Hotbar? Hotbar { get; private set; }
 
     /// <summary>What the player uses things with, or null in a scene that has nothing to use.</summary>
     internal Hands? Hands { get; private set; }
@@ -106,8 +110,8 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         Dispose();
         Presses.Forget();
-        (held, holding, going, listens, opened, Paused) = (default, null, null, false, false, false);
-        (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Keys) = Make(name, make, Play.Waits);
+        (held, holding, going, listens, opened, starts, Paused) = (default, null, null, false, false, false, false);
+        (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Hotbar, Keys) = Make(name, make, Play.Waits);
     }
 
     /// <summary>Starts the scene now playing again.</summary>
@@ -140,14 +144,54 @@ internal sealed class Stage : ITypedGame, IDisposable
             Used(refused, open);
             return true;
         }
+        if (control == Scenes.Keys.ForScenes) starts = down;
+        if (Scenes.Keys.Along(control) is not 0 and int by && Hotbar is not null)
+        {
+            if (down) GoAlong(by);
+            return true;
+        }
         foreach (Key key in Keys)
         {
-            if (key.Control != control || key.Stands is not PlayerKey stands) continue;
-            if (down) Presses.Down(stands);
+            if (key.Control != control || key.With is not null && !starts || key.With is null && starts && IsNumber(control)) continue;
+            if (key.OnHotbar is { } does)
+            {
+                if (!down) return true;
+                (outcome, offered, asked) = (null, null, null);
+                // What it asks for goes the way of every press, and only of an empty place there is something to say here.
+                if (does() is Refusal nothing) Refused = nothing;
+            }
+            else if (key.Stands is not PlayerKey stands) continue;
+            else if (down) Presses.Down(stands);
             else Presses.Up(stands);
             return true;
         }
         return false;
+    }
+
+    private bool IsNumber(Control control) => Array.Exists(Keys, key => key.Control == control && key.With is not null);
+
+    /// <summary>
+    /// The places of the hotbar as the page shows them: what each holds, and why that can't be done now. An empty one is there
+    /// only while it is chosen.
+    /// </summary>
+    internal IEnumerable<(string Text, string WhyNot, bool Chosen)> OnHotbar()
+    {
+        for (int i = 1; i <= (Hotbar?.Count ?? 0); i++)
+        {
+            HotbarPlace place = Hotbar!.Look(i);
+            if (place.Asks is null && !place.Chosen) continue;
+            // That they are still busy the player can see.
+            string why = place.WhyNot is { Kind: not RefusalKind.NotReady, Why: string no } ? no : "";
+            string text = place.Lot is Lot lot ? Scene.Say(lot) : place.Asks is { Do: PackPlaces.Name } asks ? $"place {asks.Much} of your pack" : place.Asks?.ToString() ?? "";
+            yield return ($"{i} {text}", why, place.Chosen);
+        }
+    }
+
+    /// <summary>Chooses another place on the hotbar, as the wheel does.</summary>
+    internal void GoAlong(int by)
+    {
+        Hotbar?.Go(by);
+        Refused = null;
     }
 
     /// <summary>The key for using things may be held, which is given at every update. True while it is, or while something is open.</summary>
@@ -180,6 +224,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     internal void LoseKeys(string to)
     {
         Hands?.LetGo();
+        starts = false;
         Presses.Lose(to);
     }
 
@@ -335,7 +380,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// <summary>How long a press that came too early is kept, in seconds of play. One that is later still in coming nobody means any more.</summary>
     internal const double Early = .3;
 
-    private (string, IScene, PlayerBody, PlayTime, Sight, Actions, Presses, Hands?, Key[]) Make(string name, Func<IEngineContext, PlayTime, IScene> make, bool waits)
+    private (string, IScene, PlayerBody, PlayTime, Sight, Actions, Presses, Hands?, Hotbar?, Key[]) Make(string name, Func<IEngineContext, PlayTime, IScene> make, bool waits)
     {
         PlayTime play = new() { Waits = waits };
         IScene scene = make(engine, play);
@@ -381,12 +426,15 @@ internal sealed class Stage : ITypedGame, IDisposable
                 offered = [.. can.Select(action => new Offer($"{action.Name} {asked.To}", action.Says) { Refused = actions.WouldRefuse(new(action.Name, asked.To))?.Why })];
                 outcome = can.Length == 0 ? "There is nothing you can do with it." : $"{asked.To}: {string.Join(", ", can.Select(action => action.Name))}.";
             }) { Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true });
-            return (name, scene, player, play, sight, actions, presses, null, [.. Scenes.Keys.Everywhere, .. scene.Keys]);
+            return (name, scene, player, play, sight, actions, presses, null, null, [.. Scenes.Keys.Everywhere, .. scene.Keys]);
         }
         Hands hands = new(usable.Uses, usable.Player, scene, actions, sight, play, Ask);
         play.Takes(Verb.AtIt, () => usable.Uses.Busy(usable.Player));
         player.Helped = (by, seconds, walks) => hands.Turn(player, Help, by, seconds, walks);
-        return (name, scene, player, play, sight, actions, presses, hands, [.. Scenes.Keys.Everywhere, .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? [] : Scenes.Keys.ForPack]);
+        Hotbar? hotbar = scene.Hotbar is HotbarState lies ? new(Scenes.Keys.Places, presses.Press, actions.WouldRefuse, lies) { Pack = hands.Places } : null;
+        if (hotbar is not null) scene.Opens(hotbar);
+        return (name, scene, player, play, sight, actions, presses, hands, hotbar,
+            [.. Scenes.Keys.Everywhere, .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? [] : Scenes.Keys.ForPack, .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
     }
 
     /// <summary>What the player can do in every scene.</summary>

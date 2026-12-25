@@ -32,7 +32,9 @@ public sealed class KeysAndWordsTests
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(asked).Except(left));
         Assert.Empty(left.Intersect(asked));
-        Assert.All(Keys.LeftOut, one => Assert.True(listed.Contains(one.Name) || Enum.IsDefined(Enum.Parse<KeyboardControl>(one.Name)), one.Name));
+        // One that is said to do nothing by itself does nothing in this scene either.
+        Assert.Empty(left.Intersect(stage.Keys.Select(key => key.Name)));
+        Assert.All(Keys.LeftOut, one => Assert.True(listed.Contains(one.Name) || one.Name == "the wheel" || Enum.TryParse(one.Name, out KeyboardControl _) || Enum.TryParse(one.Name, out ControllerButton _), one.Name));
         Assert.Distinct(stage.Keys.Select(key => key.Name).Concat(Keys.Held.Select(held => held.Name)));
     });
 
@@ -62,8 +64,8 @@ public sealed class KeysAndWordsTests
     });
 
     /// <summary>
-    /// Each key in turn in the window, and what it stands for in words beside it, in a world that waits. The number keys are the
-    /// same everywhere, so one scene tries them for all.
+    /// Each key in turn in the window, and what it stands for in words beside it, in a world that waits. The keys that start
+    /// scenes are the same everywhere, so one scene tries them for all.
     /// </summary>
     [Theory]
     [MemberData(nameof(Names))]
@@ -83,22 +85,25 @@ public sealed class KeysAndWordsTests
             Live(walks ? While + 1 : 2);
             Both(name, [], null);
         }
-        foreach (string name in stage.Keys.OrderBy(key => key.Actions[0] == "start").Select(key => key.Name).ToArray())
+        foreach (string name in stage.Keys.OrderBy(key => key.Actions is ["start"]).Select(key => key.Name).ToArray())
         {
             // The key as the scene now playing has it, since one of them began the scene again.
             Key key = Array.Find(stage.Keys, key => key.Name == name)!;
-            if (key.Actions[0] == "start" && scene != "room") continue;
+            if (key.Actions is ["start"] && scene != "room") continue;
             // One that can also be held does nothing until it is let go.
-            Both(key.Name, [Edge(key.Control, InputEdge.Pressed), Edge(key.Control, InputEdge.Released)], key.Asks(), late: key.Actions.Count > 1 && key.Stands is not null);
+            ProductInputEvent[] tap = [Edge(key.Control, InputEdge.Pressed), Edge(key.Control, InputEdge.Released)];
+            if (key.With is KeyboardControl other) tap = [Edge(other, InputEdge.Pressed), .. tap, Edge(other, InputEdge.Released)];
+            Both(key.Name, tap, key.Asks(), late: key.Actions.Count > 1 && key.Stands is not null, ahead: key.With is null ? 0 : 1);
         }
 
-        void Both(string what, ProductInputEvent[] taps, Asked? asked, bool late = false)
+        void Both(string what, ProductInputEvent[] taps, Asked? asked, bool late = false, int ahead = 0)
         {
             foreach (ProductInputEvent tap in taps) window.Send(tap);
             window.Update(90 - taps.Length);
-            if (late) Live(1);
+            if (late) ahead++;
+            Live(ahead);
             Update(asked);
-            Live(late ? 88 : 89);
+            Live(89 - ahead);
             Assert.True(All(product.Stage) == All(stage), $"{what}: by key\n{All(product.Stage)}\nand by '{asked}'\n{All(stage)}");
         }
 
@@ -156,6 +161,7 @@ public sealed class KeysAndWordsTests
                 // Whether the world waits is what the rest is measured by, and another scene begins in the air.
                 "world" or "pause" or "start" or "restart" or "reload" => default,
                 "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
+                PackPlaces.Name => new(action.Name, Much: 1),
                 _ => new(action.Name),
             };
             // Under the rules in which anyone can die nobody lies there beaten.
@@ -223,8 +229,9 @@ public sealed class KeysAndWordsTests
                     break;
                 // Hungry, and near enough to be fed.
                 case "feed": Bread(); street.Roster.Walk(street.Of("fox"), new(3, 0, 6), 0); stage.Player.Place(new(3, .05f, 8), 0); break;
-                // From their own pack, or into the barrel.
-                case "drop" or "eat" or "put":
+                // From their own pack, or into the barrel. Nothing else lies in the first place.
+                case "drop" or "eat" or "put" or PackPlaces.Name:
+                    if (verb == PackPlaces.Name) Assert.True(street.Contents.Change(street.Player, (edit, pack) => edit.Empty(pack)));
                     Bread();
                     if (verb == "put") Lid(true);
                     break;
@@ -370,7 +377,7 @@ public sealed class KeysAndWordsTests
                 stage.Sight.Look(stage.Player.Gaze, 0);
                 string name = stage.Sight.Known.Single(one => one.Thing.Id == meant).Thing.Name;
                 if (view is { } seen) stage.Player.LookBy(seen.Yaw - stage.Player.YawDegrees, seen.Pitch - stage.Player.PitchDegrees);
-                Assert.Null(stage.Ask(view is null ? new("strike", name) : Assert.Single(stage.Keys, key => key.Name == nameof(KeyboardControl.KeyJ)).Asks()));
+                Assert.Null(stage.Ask(view is null ? new("strike", name) : Assert.Single(stage.Keys, key => key.Name == nameof(KeyboardControl.KeyJ)).Asks()!.Value));
                 for (int i = 0; i < 40 && village.HealthOf(village.Of("wolf-1")) + village.HealthOf(village.Of("wolf-2")) == 2; i++) stage.Step(default, Step);
                 Assert.True(village.HealthOf(village.Of(meant)) < 1, $"{meant} is not hurt.");
                 Assert.Equal(1, village.HealthOf(village.Of(meant == "wolf-1" ? "wolf-2" : "wolf-1")));
@@ -425,14 +432,14 @@ public sealed class KeysAndWordsTests
         Key e = Assert.Single(stage.Keys, key => key.Name == nameof(KeyboardControl.KeyE));
         StandAt(new(6, 0, 11.2f));
         Assert.InRange(Vector3.Distance(stage.Player.Feet, village.Roster.StandingOf(village.Keeper).Feet), 1, 2.1f);
-        foreach (Asked asked in (Asked[])[e.Asks(), new("use"), new("use", "keeper"), new("invite", "keeper"), new("deal", "keeper")])
+        foreach (Asked asked in (Asked[])[e.Asks()!.Value, new("use"), new("use", "keeper"), new("invite", "keeper"), new("deal", "keeper")])
         {
             string stood = All(stage);
             Assert.NotNull(stage.Ask(asked));
             Assert.Equal(stood, All(stage));
         }
         StandAt(new(6, 0, 14.5f));
-        Assert.Null(stage.Ask(e.Asks()));
+        Assert.Null(stage.Ask(e.Asks()!.Value));
         Assert.Equal(village.Player, village.Ledger.WhereaboutsOf(village.Keeper)?.With);
 
         void StandAt(Vector3 feet)

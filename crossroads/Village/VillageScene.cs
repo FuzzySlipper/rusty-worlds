@@ -6,6 +6,7 @@ using Rusty.Engine;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
+using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
 using RustyWorlds.Time;
@@ -40,6 +41,7 @@ internal sealed class VillageScene : IScene
     {
         world = new BoxWorld(engine, VillageMap.Boxes);
         Village = new Village(engine, Session, ruleset, play, saved);
+        Hotbar = saved?.Hotbar ?? new([new("strike-hard"), new("shoot"), new("rest", Much: 6)]);
         everyone = VillageWords.Everyone(Village);
         if (saved is null && raiders > 0) Village.Raid(raiders);
         play.Takes("your attack", () => pressed || Village.Attacking);
@@ -91,6 +93,10 @@ internal sealed class VillageScene : IScene
         Village.Step(seconds, playerFeet, Facing.Yaw(looking));
         pressed = false;
     }
+
+    private Hotbar? hotbar;
+    public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
+    public void Opens(Hotbar hotbar) => this.hotbar = hotbar;
 
     private static readonly PlayerKey Attacks = PlayerKey.LetGo(new Asked("strike"), new Asked("strike-hard"), after: .35);
 
@@ -183,7 +189,7 @@ internal sealed class VillageScene : IScene
     /// <summary>The village from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<IEngineContext, PlayTime, IScene> Kept()
     {
-        string text = JsonSerializer.Serialize(Village.Save(), Plain);
+        string text = JsonSerializer.Serialize(Village.Save() with { Hotbar = Hotbar }, Plain);
         IRuleset ruleset = Village.Rules;
         return (engine, play) => new VillageScene(engine, play, ruleset, saved: JsonSerializer.Deserialize<VillageSave>(text, Plain));
     }

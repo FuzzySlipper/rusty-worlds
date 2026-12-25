@@ -58,9 +58,10 @@ rusty dev
 Open the address it prints. `rusty install` gets the Engine that Crossroads
 pins, and the first build downloads the Worlds release it pins.
 
-Crossroads is a set of small named scenes. The number keys start them, and R
-starts the current one again. From a tool, `scene.list`, `scene.start <name>`
-and `scene.reset` do the same. A test makes a `Stage` with a scene's name.
+Crossroads is a set of small named scenes. Hold Y and press a number to start
+one, and R starts the current one again. From a tool, `scene.list`,
+`scene.start <name>` and `scene.reset` do the same. A test makes a `Stage` with
+a scene's name.
 
 The [fresh-machine](.github/workflows/fresh-machine.yml) workflow runs these
 commands on a machine with only this list whenever Crossroads' pins or this page

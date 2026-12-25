@@ -38,6 +38,8 @@ internal sealed class Hands
         Key = new UseKey(uses, Pointing, who, ask) { Search = Search };
         Words = new UseActions(actions, sight, uses, Key, who, Search) { Held = () => HeldBy(Looking, null), HeldFromPack = () => HeldBy(Looking, Stage.PauseKey) };
 
+        if (scene.PackHasPlaces) Places = new PackPlaces(actions, Words, uses, who);
+
         string? HeldBy(string but, string? orBut) => play.HeldBy is string by && by != but && by != orBut ? $"The world is held by {by}." : null;
     }
 
@@ -57,6 +59,9 @@ internal sealed class Hands
     internal Pointing Pointing { get; }
     internal UseKey Key { get; }
     internal UseActions Words { get; }
+
+    /// <summary>The places of the player's pack, in a scene where it has some.</summary>
+    internal PackPlaces? Places { get; }
 
     /// <summary>Whether a list or a chest is open, which has the mouse's buttons and some of the keys for as long.</summary>
     internal bool IsOpen => Key.Showing is not null || Search is { IsOpen: true };

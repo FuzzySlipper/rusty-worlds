@@ -9,7 +9,7 @@ using RustyWorlds.Time;
 namespace Crossroads.Scenes;
 
 /// <summary>
-/// Every scene by name, in the order the number keys start them. Add a scene by adding its line here. A scene in which the
+/// Every scene by name, in the order of the numbers that start them with Y held. Add a scene by adding its line here. A scene in which the
 /// player does something that takes time, or something can hold the world, adds that to the play time it is given.
 /// </summary>
 internal static class SceneList

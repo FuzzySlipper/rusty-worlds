@@ -185,7 +185,7 @@ public sealed class PressesTests
     {
         product.Stage.Player.Place(StreetMap.PlayerStart with { Y = .05f }, 0);
         window.Update(10);
-        Asked use = Assert.Single(product.Stage.Keys, key => key.Name == nameof(KeyboardControl.KeyE)).Asks();
+        Asked use = Assert.Single(product.Stage.Keys, key => key.Name == nameof(KeyboardControl.KeyE)).Asks()!.Value;
         long before = product.Stage.Scene.Happened;
         Refusal? said = product.Stage.Actions.WouldRefuse(use);
         window.Send(Edge(KeyboardControl.KeyE, InputEdge.Pressed), Edge(KeyboardControl.KeyE, InputEdge.Released));

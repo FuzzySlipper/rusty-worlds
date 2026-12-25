@@ -245,6 +245,6 @@ Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/` and Wandering's at `
 | Sticks and help with pointing | `src/WorldRpg.Kit/Controls/PlayerInputSystem.cs` | `Player/PlayerInputState.cs` | Engine: `RadialDeadzone`, `AimAssist`, `docs/controller-interaction.md` |
 | Reasons | `Character/DaggerfallInputRefusals.cs` | `Actions/PlayerActionModule.cs` | `src/RustyWorlds/Playing/` |
 | The world that waits | `Time/DaggerfallPlayerTime.cs` | None | `src/RustyWorlds/Time/PlayTime.cs` |
-| Hotbar | None | `Inventory/InventorySlots.cs`, `Actions/PlayerActionModule.cs`, `src/ui/hotbar.ts` | None |
+| Hotbar | None | `Inventory/InventorySlots.cs`, `Actions/PlayerActionModule.cs`, `src/ui/hotbar.ts` | `src/RustyWorlds/Hotbars/Hotbar.cs`, `src/RustyWorlds/Handling/PackPlaces.cs`, `crossroads/Scenes/Stage.cs` |
 | Lines of the ring | `UiProjection/DaggerfallRadialCommands.cs` | `src/ui/command-radial.ts` | None |
 | Using things from the pack | `Items/DaggerfallInventoryUseService.cs` | `Inventory/InventoryModule.cs` | `src/RustyWorlds/Handling/` |

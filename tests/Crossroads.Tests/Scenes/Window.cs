@@ -34,6 +34,14 @@ internal sealed class Window(IEngineContext engine, CrossroadsProduct product, u
         Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = key, Edge = InputEdge.Released });
     }
 
+    /// <summary>The key of a scene, with the other one held that it needs.</summary>
+    internal void Start(KeyboardControl number)
+    {
+        Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = Keys.ForScenes, Edge = InputEdge.Pressed });
+        Tap(number);
+        Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = Keys.ForScenes, Edge = InputEdge.Released });
+    }
+
     /// <summary>How many steps the village lives through in so many updates, and in those in which a key goes down and up.</summary>
     internal double Played(int updates, KeyboardControl? tap = null)
     {

@@ -98,7 +98,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
 
     public void RegisterDebugCommands(IDebugCommandModuleRegistrar registrar)
     {
-        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "crouch", "reset", "take", "stow", "strike", "strike-hard", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news", "use", "uses", "next-use", "pack", "fewer", "more", "another-use", "other-side", "close"], LookBy));
+        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "crouch", "reset", "take", "stow", "strike", "strike-hard", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news", "place-1", "place-2", "place-3", "use-chosen", "use", "uses", "next-use", "pack", "fewer", "more", "another-use", "other-side", "close"], LookBy));
         registrar.Register(new SceneDebugModule(() => stage, Observe));
         registrar.Register(new TimeDebugModule(() => stage, Observe));
         registrar.Register(new PointingDebugModule(() => stage));
@@ -138,6 +138,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
                 stage.LoseKeys(one.ClearReason == InputClearReason.FocusLoss ? "another window" : "the window");
                 stage.RegainKeys();
             }
+            // The Engine will count a touchpad's many small scrolls as a wheel's few (rusty-engine #12620). Until then each is a place.
+            if (one.Kind == InputEventKind.Wheel && one.Y != 0) stage.GoAlong(MathF.Sign(one.Y));
             if (Control.Of(one) is not Control control || !stage.Press(control, one.Edge == InputEdge.Pressed)) continue;
             console.Touched();
             if (stage.Scene != before) return true;
@@ -160,6 +162,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             // That they are still busy the player can see, and hears often enough.
             ("notice", values.String(stage.Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{stage.Scene.Notice}\n{why}" : stage.Scene.Notice)),
             ("use", values.String(stage.Hands?.Shown ?? "")),
+            ("hotbar", values.Array(console.IsOpen ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
             // Somebody may have opened the console from outside, and the page shows it then.
             ("typing", values.Boolean(console.IsOpen)),
             ("scenes", values.Array(Array.ConvertAll(SceneList.All, scene => values.String(scene.Name))))));
@@ -202,6 +205,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         "half-second" => new(id, "KeyH", 100, false),
         "until-ready" => new(id, "KeyG", 100, false),
         "until-news" => new(id, "KeyB", 100, false),
+        "place-1" => new(id, "Digit1", 100, false),
+        "place-2" => new(id, "Digit2", 100, false),
+        "place-3" => new(id, "Digit3", 100, false),
+        "use-chosen" => new(id, "KeyV", 100, false),
         "use" => new(id, "KeyE", 100, false),
         "uses" => new(id, "KeyE", 600, false),
         "next-use" => new(id, "ArrowDown", 100, false),
