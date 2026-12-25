@@ -43,14 +43,14 @@ public sealed class LandMap
     private const double MiddleCurrent = 1.5;
 
     private readonly double[] rock, uneven;
-    private readonly Dictionary<int, double> lakeLevel = [];
-    private readonly HeightSettings heights;
-    private readonly WaterSettings water;
+    private readonly Lazy<Rivers> rivers;
+    // The lake at each node of a basin; where two basins share one, that with the higher level.
+    private readonly Dictionary<int, Lake> lakeAt = [];
 
     /// <param name="seed">The one the land was made from.</param>
     public LandMap(LandFields fields, ulong seed, HeightSettings heights, WaterSettings water, GroundSettings ground)
     {
-        (Fields, this.heights, this.water) = (fields, heights, water);
+        (Fields, Seed, Heights, Water) = (fields, seed, heights, water);
         LandGrid grid = fields.Grid;
         rock = new double[grid.Count];
         uneven = new double[grid.Count];
@@ -65,25 +65,42 @@ public sealed class LandMap
 
         Lakes = Land.Lakes.Find(grid, fields.Elevation, fields.Discharge, fields.Temperature, fields.Sinks, heights.WaterLevel, water);
         foreach (Lake lake in Lakes)
-            foreach (int i in lake.Basin) lakeLevel[i] = Math.Max(lake.Level, lakeLevel.GetValueOrDefault(i, double.NegativeInfinity));
+            foreach (int i in lake.Basin)
+                if (!(lake.Level <= lakeAt.GetValueOrDefault(i)?.Level)) lakeAt[i] = lake;
 
-        double[] filled = [.. fields.Elevation.Select(v => (double)v)], even = new double[grid.Count];
+        rivers = new(TraceRivers);
+    }
+
+    private Rivers TraceRivers()
+    {
+        LandGrid grid = Fields.Grid;
+        double[] filled = [.. Fields.Elevation.Select(v => (double)v)], even = new double[grid.Count];
         Array.Fill(even, 1);
-        Flow flow = Flow.Route(grid, filled, Land.Lakes.Outlets(grid, filled, fields.Sinks, heights.WaterLevel), even);
-        Rivers = Rivers.Trace(grid, flow, Land.Lakes.Rounded(filled), fields.Discharge, heights.WaterLevel, water, seed);
+        Flow flow = Flow.Route(grid, filled, Land.Lakes.Outlets(grid, filled, Fields.Sinks, Heights.WaterLevel), even);
+        return Rivers.Trace(grid, flow, Land.Lakes.Rounded(filled), Fields.Discharge, Heights.WaterLevel, Water, Seed);
     }
 
     public LandFields Fields { get; }
+    public ulong Seed { get; }
+    public HeightSettings Heights { get; }
+    public WaterSettings Water { get; }
     public IReadOnlyList<Lake> Lakes { get; }
-    public Rivers Rivers { get; }
+    /// <summary>
+    /// Its rivers, traced when they are first asked for, as <see cref="At"/> does. On a large map they are long and take much memory. One
+    /// whose rivers come from a <see cref="RiverNetwork"/> never needs them.
+    /// </summary>
+    public Rivers Rivers => rivers.Value;
 
     /// <summary>The land at a point. One outside gets what is at the border.</summary>
     public Ground At(double x, double z)
     {
         double radius = Fields.Grid.Radius;
-        Ground land = Smooth(x, z) with { LakeSurface = LakeLevel(x, z) };
+        Ground land = WithoutRivers(x, z);
         return Rivers.Nearest(Math.Clamp(x, -radius, radius), Math.Clamp(z, -radius, radius)) is NearRiver river ? Cut(land, river) : land;
     }
+
+    /// <summary>The land at a point as it would be if no river had cut into it.</summary>
+    public Ground WithoutRivers(double x, double z) => Smooth(x, z) with { LakeSurface = LakeAt(x, z)?.Level ?? double.NegativeInfinity };
 
     /// <summary>
     /// A game's own field with one value for each node, at a point: as smooth as the land itself. So a game can have, say, damper
@@ -99,7 +116,8 @@ public sealed class LandMap
         return sum;
     }
 
-    private Ground Smooth(double x, double z)
+    /// <summary>The land alone, without rivers and lakes.</summary>
+    internal Ground Smooth(double x, double z)
     {
         Span<int> nodes = stackalloc int[16];
         Span<double> weights = stackalloc double[16];
@@ -144,17 +162,20 @@ public sealed class LandMap
         w[3] = t3 / 6;
     }
 
-    /// <summary>The highest level among the lakes that one of the four nodes about a point belongs to.</summary>
-    private double LakeLevel(double x, double z)
+    /// <summary>
+    /// The lake whose basin a point lies in, if any: of those that one of the four nodes about it belongs to, the one with the highest
+    /// level. The ground may stand above that.
+    /// </summary>
+    public Lake? LakeAt(double x, double z)
     {
-        if (lakeLevel.Count == 0) return double.NegativeInfinity;
+        if (lakeAt.Count == 0) return null;
         LandGrid grid = Fields.Grid;
         double gx = (Math.Clamp(x, -grid.Radius, grid.Radius) + grid.Radius) / grid.Spacing, gz = (Math.Clamp(z, -grid.Radius, grid.Radius) + grid.Radius) / grid.Spacing;
         int corner = Math.Min((int)gz, grid.Segments - 1) * grid.Side + Math.Min((int)gx, grid.Segments - 1);
-        double level = double.NegativeInfinity;
+        Lake? highest = null;
         foreach (int node in (ReadOnlySpan<int>)[corner, corner + 1, corner + grid.Side, corner + grid.Side + 1])
-            level = Math.Max(level, lakeLevel.GetValueOrDefault(node, double.NegativeInfinity));
-        return level;
+            if (lakeAt.TryGetValue(node, out Lake? lake) && !(lake.Level <= highest?.Level)) highest = lake;
+        return highest;
     }
 
     /// <summary>A river's channel, shaped like a parabola, with low banks and level ground beyond them.</summary>
@@ -163,20 +184,21 @@ public sealed class LandMap
         if (river.InChannel)
         {
             double across = river.Distance / river.HalfWidth;
-            double bed = Math.Max(heights.Lowest, river.Surface - river.Depth * (1 - across * across));
+            double bed = Math.Max(Heights.Lowest, river.Surface - river.Depth * (1 - across * across));
             double current = MiddleCurrent * (1 - across * across);
+            if (river.Full <= 0) return land with { Elevation = Math.Min(land.Elevation, bed), Rock = 0, Uneven = 0 };
             return land with
             {
-                Elevation = Math.Min(land.Elevation, bed), Rock = 0, Uneven = 0, RiverSurface = river.Surface, Reach = river.Reach,
+                Elevation = Math.Min(land.Elevation, bed), Rock = 0, Uneven = 0, RiverSurface = river.WaterSurface, Reach = river.Reach,
                 FlowX = river.DownX * current, FlowZ = river.DownZ * current,
             };
         }
         double bank = LandNoise.Ease(river.HalfWidth, river.HalfWidth + river.Bank, river.Distance);
-        double quiet = LandNoise.Ease(river.HalfWidth + river.Bank, water.Quiet(river.HalfWidth), river.Distance);
-        double shore = river.Surface + water.BankHeight;
+        double quiet = LandNoise.Ease(river.HalfWidth + river.Bank, Water.Quiet(river.HalfWidth), river.Distance);
+        double shore = river.Surface + Water.BankHeight;
         double height = shore + (land.Elevation - shore) * bank;
         // The land beside a river may dip below its water between two nodes. It is held up there, but not a sea's or a lake's bed.
-        if (height < river.Surface && land.Elevation >= heights.WaterLevel && double.IsNegativeInfinity(land.LakeSurface))
+        if (height < river.Surface && land.Elevation >= Heights.WaterLevel && double.IsNegativeInfinity(land.LakeSurface))
             height += (river.Surface - height) * (1 - quiet);
         return land with { Elevation = height, Rock = land.Rock * bank, Uneven = land.Uneven * quiet };
     }

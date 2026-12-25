@@ -1,15 +1,20 @@
 namespace RustyWorlds.Land;
 
 /// <summary>A point on the middle line of a river, in metres. The surface never rises downstream.</summary>
-public readonly record struct RiverPoint(double X, double Z, double Surface, double HalfWidth, double Depth);
+/// <param name="Wet">1 where the river runs, 0 where its bed is dry, and between them on the way from one to the other.</param>
+public readonly record struct RiverPoint(double X, double Z, double Surface, double HalfWidth, double Depth, double Wet = 1);
 
 /// <summary>The river nearest a point.</summary>
-/// <param name="Reach">Its place in <see cref="Rivers.Reaches"/>.</param>
+/// <param name="Reach">Its place in <see cref="Rivers.Reaches"/>, or the number it was given.</param>
 /// <param name="Distance">Metres from its middle line.</param>
+/// <param name="Surface">How high the water stands in a full bed.</param>
 /// <param name="DownX">With <paramref name="DownZ"/>, the way it runs, one long.</param>
-public readonly record struct NearRiver(int Reach, double Distance, double Surface, double HalfWidth, double Depth, double Bank, double DownX, double DownZ)
+/// <param name="Full">How much of the bed's depth the water fills, 0 to 1.</param>
+public readonly record struct NearRiver(int Reach, double Distance, double Surface, double HalfWidth, double Depth, double Bank, double DownX, double DownZ, double Full = 1)
 {
     public bool InChannel => Distance < HalfWidth;
+    /// <summary>How high the water stands, for a bed that isn't dry.</summary>
+    public double WaterSurface => Surface - Depth * (1 - Full);
 }
 
 /// <summary>
@@ -20,15 +25,19 @@ public sealed class Rivers
 {
     // Squares of this many metres that say which stretches of river come near them.
     private const double Square = 32;
+    // A river dwindles between a node where it runs and one where it is dry: full down to the first, and nothing from the second on.
+    private const double StillFull = 0.9, RunsOut = 0.5;
     private readonly RiverPoint[][] reaches;
+    private readonly int[]? numbers;
     private readonly WaterSettings water;
     private readonly (int Reach, int Point)[] near;
     private readonly Dictionary<(int X, int Z), (int Start, int Count)> squares;
 
     /// <summary>Rivers from lines a game has, for example some of its own beside those of <see cref="Trace"/>.</summary>
-    public Rivers(IEnumerable<RiverPoint[]> lines, WaterSettings water)
+    /// <param name="numbers">What <see cref="NearRiver.Reach"/> calls each, if not by its place.</param>
+    public Rivers(IEnumerable<RiverPoint[]> lines, WaterSettings water, int[]? numbers = null)
     {
-        (reaches, this.water) = ([.. lines], water);
+        (reaches, this.water, this.numbers) = ([.. lines], water, numbers);
         Dictionary<(int, int), List<(int, int)>> lists = [];
         for (int r = 0; r < reaches.Length; r++)
             for (int p = 0; p + 1 < reaches[r].Length; p++)
@@ -59,14 +68,19 @@ public sealed class Rivers
     /// <param name="filled">Those heights.</param>
     /// <param name="discharge">The saved discharge.</param>
     public static Rivers Trace(LandGrid grid, Flow flow, float[] filled, float[] discharge, double waterLevel, WaterSettings water, ulong seed) =>
-        new(Paths(grid, flow, filled, discharge, waterLevel, water).Select((path, number) => RiverLine.Wind(grid.Spacing,
-        [
-            .. path.Select(i =>
-            {
-                double running = water.FlowFrom(Catchment(grid, discharge[i]));
-                return new RiverPoint(grid.X(i), grid.Z(i), Math.Max(waterLevel, filled[i]), water.HalfWidth(running), water.Depth(running));
-            }),
-        ], water, seed, number)), water);
+        new(Paths(grid, flow, filled, discharge, waterLevel, water).Select((path, number) =>
+            RiverLine.Wind(grid.Spacing, Points(grid, path, filled, discharge, waterLevel, water), water, seed, number)), water);
+
+    /// <summary>A reach from node to node, before it winds.</summary>
+    /// <param name="dry">The nodes where its bed has no water.</param>
+    public static RiverPoint[] Points(LandGrid grid, int[] path, float[] filled, float[] discharge, double waterLevel, WaterSettings water, bool[]? dry = null) =>
+    [
+        .. path.Select(i =>
+        {
+            double running = water.FlowFrom(Catchment(grid, discharge[i]));
+            return new RiverPoint(grid.X(i), grid.Z(i), Math.Max(waterLevel, filled[i]), water.HalfWidth(running), water.Depth(running), dry is not null && dry[i] ? 0 : 1);
+        }),
+    ];
 
     /// <summary>Square kilometres with rain 1 that would give this discharge.</summary>
     public static double Catchment(LandGrid grid, double discharge) => discharge * grid.Spacing * grid.Spacing / 1e6;
@@ -113,7 +127,8 @@ public sealed class Rivers
             // Downstream is where the surface falls. Where it is level, the line itself runs downstream.
             double way = b.Surface > a.Surface ? -1 : 1;
             (double downX, double downZ) = length > 0 ? (way * (b.X - a.X) / length, way * (b.Z - a.Z) / length) : (0, 0);
-            best = new(r, distance, a.Surface + (b.Surface - a.Surface) * t, halfWidth, a.Depth + (b.Depth - a.Depth) * t, bank, downX, downZ);
+            best = new(numbers is null ? r : numbers[r], distance, a.Surface + (b.Surface - a.Surface) * t, halfWidth, a.Depth + (b.Depth - a.Depth) * t, bank, downX, downZ,
+                Full(a.Wet + (b.Wet - a.Wet) * t));
         }
         return best;
     }
@@ -147,6 +162,8 @@ public sealed class Rivers
         double ox = x - a.X - dx * t, oz = z - a.Z - dz * t;
         return (t, Math.Sqrt(ox * ox + oz * oz), Math.Sqrt(squared));
     }
+
+    private static double Full(double wet) => wet >= StillFull ? 1 : wet <= RunsOut ? 0 : LandNoise.Smooth((wet - RunsOut) / (StillFull - RunsOut));
 
     private static int SquareOf(double v) => (int)Math.Floor(v / Square);
 }
@@ -229,5 +246,5 @@ public static class RiverLine
     }
 
     private static RiverPoint Mix(RiverPoint a, RiverPoint b, double t) => new(a.X + ((b.X - a.X) * t), a.Z + ((b.Z - a.Z) * t),
-        a.Surface + ((b.Surface - a.Surface) * t), a.HalfWidth + ((b.HalfWidth - a.HalfWidth) * t), a.Depth + ((b.Depth - a.Depth) * t));
+        a.Surface + ((b.Surface - a.Surface) * t), a.HalfWidth + ((b.HalfWidth - a.HalfWidth) * t), a.Depth + ((b.Depth - a.Depth) * t), a.Wet + ((b.Wet - a.Wet) * t));
 }

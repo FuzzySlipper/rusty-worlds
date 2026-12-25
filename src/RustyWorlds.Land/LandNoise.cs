@@ -33,12 +33,13 @@ public static class LandNoise
     }
 
     /// <summary>Octaves laid over each other, each finer and weaker by <paramref name="persistence"/> than the last. About -1 to 1.</summary>
-    public static double Fbm(ulong seed, double x, double z, int octaves, double persistence)
+    /// <param name="shown">Only so many of them, each as strong as with all: what a coarser grid can show of the same land.</param>
+    public static double Fbm(ulong seed, double x, double z, int octaves, double persistence, int shown = int.MaxValue)
     {
         double sum = 0, weight = 1, total = 0, frequency = 1;
         for (int i = 0; i < octaves; i++)
         {
-            sum += weight * Gradient(seed + (ulong)i * OctaveSalt, x * frequency, z * frequency);
+            if (i < shown) sum += weight * Gradient(seed + (ulong)i * OctaveSalt, x * frequency, z * frequency);
             total += weight;
             weight *= persistence;
             frequency *= Lacunarity;
