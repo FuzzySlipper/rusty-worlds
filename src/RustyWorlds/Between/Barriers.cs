@@ -129,7 +129,7 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
     }
 
     private SpatialHit Cast(Vector3 from, Vector3 along, float length) =>
-        spatial.CastRay(new SpatialRaycastRequest(session, from, along, length, Anything, doors?.Colliders ?? default, default, default));
+        spatial.CastRay(new SpatialRaycastRequest(session, from, along, length, Anything, doors?.Near(from, from + along * length) ?? default, default, default));
 
     /// <summary>How far along a line it comes out of a shut door.</summary>
     private float Leaves(ulong door, Vector3 from, Vector3 way, Vector3 met)

@@ -59,9 +59,12 @@ public interface IDoors
 /// </summary>
 public sealed class ShutDoors(IDoors doors) : IGridCells
 {
+    /// <summary>How far beside a line a box still counts as near it, in metres, so that rounding never leaves out one it touches.</summary>
+    private const float Beside = .01f;
+
     // Each grid's cells as last handed in, which say what these doors close there.
     private readonly Dictionary<ulong, GridCells> closed = [];
-    private SpatialEntityCollider[] shut = [];
+    private SpatialEntityCollider[] shut = [], near = [];
     private ulong? shutAt;
 
     public ulong Revision => doors.Revision;
@@ -76,9 +79,23 @@ public sealed class ShutDoors(IDoors doors) : IGridCells
             foreach (Door door in doors.All)
                 if (door.Shut)
                     foreach ((Vector3 min, Vector3 max) in door.Upright()) now.Add(new SpatialEntityCollider(door.Key, min, max, 0, 0, true, true, false));
-            (shut, shutAt) = ([.. now], doors.Revision);
+            (shut, near, shutAt) = ([.. now], new SpatialEntityCollider[now.Count], doors.Revision);
             return shut;
         }
+    }
+
+    /// <summary>
+    /// The boxes of <see cref="Colliders"/> that reach into the box round two points, so that the Engine, which goes through
+    /// all it is given, isn't given a whole town's doors for one line. Good until the next call.
+    /// </summary>
+    internal ReadOnlyMemory<SpatialEntityCollider> Near(Vector3 one, Vector3 other)
+    {
+        Vector3 low = Vector3.Min(one, other) - new Vector3(Beside), high = Vector3.Max(one, other) + new Vector3(Beside);
+        int count = 0;
+        foreach (ref readonly SpatialEntityCollider leaf in Colliders.Span)
+            if (leaf.Min.X <= high.X && leaf.Max.X >= low.X && leaf.Min.Z <= high.Z && leaf.Max.Z >= low.Z && leaf.Min.Y <= high.Y && leaf.Max.Y >= low.Y)
+                near[count++] = leaf;
+        return near.AsMemory(0, count);
     }
 
     public void AddTo(GridCells cells)

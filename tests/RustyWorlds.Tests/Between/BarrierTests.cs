@@ -92,6 +92,38 @@ public sealed class BarrierTests
         }
     });
 
+    /// <summary>
+    /// #12744: the Engine goes through every box it is given with a line, and a town has hundreds of doors. A line gets only
+    /// those near it, and meets just what it met with all of them, doors that stand askew and lines along a leaf among it.
+    /// </summary>
+    [Fact]
+    public void A_line_is_given_only_the_doors_near_it_and_meets_what_it_met_with_all() => Bed.Run(Yard, bed =>
+    {
+        const int Side = 20;
+        ShutDoors town = new(new TestDoors([.. Enumerable.Range(0, Side * Side).Select(i =>
+        {
+            Vector3 at = new((i % Side - Side / 2) * .8f, i % 3 * .5f, (i / Side - Side / 2) * .8f);
+            return new Door((ulong)i + 1, at - new Vector3(.3f, 0, .05f), at + new Vector3(.3f, 2, .05f), Shut: i % 7 != 0, Turn: i % 4 * .4f);
+        })]));
+        Asked asked = Asked.Of(bed.Engine.Spatial);
+        Barriers barriers = new(asked.Service, bed.Session, town);
+        Random random = new(12744);
+        int doors = 0, most = 0;
+        Vector3 Place() => new(random.NextSingle() * 16 - 8, random.NextSingle() * 3, random.NextSingle() * 16 - 8);
+        for (int i = 0; i < 2000; i++)
+        {
+            Vector3 from = Place(), to = i % 2 == 0 ? Place() : from + (Place() - from) * .1f;
+            if (i % 5 == 0) from.Z = to.Z = MathF.Round(from.Z / .8f) * .8f + .05f; // along the face of a row of leaves
+            barriers.Clear(Reaching.Body, from, to, out SpatialHit met);
+            SpatialRaycastRequest given = asked.Rays[^1];
+            Assert.Equal(bed.Engine.Spatial.CastRay(given with { Entities = town.Colliders }), met);
+            if (met.Kind == SpatialHitKind.Entity) doors++;
+            if (i % 2 == 1) most = Math.Max(most, given.Entities.Length);
+        }
+        Assert.True(doors > 500, $"Only {doors} lines met a door.");
+        Assert.InRange(most, 1, town.Colliders.Length / 10);
+    });
+
     /// <summary>The gate is a grating and the fence has gaps.</summary>
     private sealed class Loose : IBarrierRules
     {

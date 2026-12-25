@@ -283,7 +283,8 @@ public sealed class WalkGround(Barriers barriers)
     {
         float radius = body.WalksIn ?? body.Radius, lift = Math.Clamp(body.Height - 2 * radius, Touching, ProbeInset);
         float half = MathF.Max(0, (body.Height - lift) / 2 - radius);
-        return !spatial.OverlapCapsule(new SpatialCapsuleQueryRequest(session, floor + Vector3.UnitY * (lift + radius + half), half, radius, Vector3.Zero, 0d, Anything, doors?.Colliders ?? default, default)).Present;
+        Vector3 middle = floor + Vector3.UnitY * (lift + radius + half), reach = new(radius, radius + half, radius);
+        return !spatial.OverlapCapsule(new SpatialCapsuleQueryRequest(session, middle, half, radius, Vector3.Zero, 0d, Anything, doors?.Near(middle - reach, middle + reach) ?? default, default)).Present;
     }
 
     /// <summary>Whether a body can be stood at a point: it <see cref="Fits(BodySize, Vector3)"/>, or only touches what is beside it.</summary>
