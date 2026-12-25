@@ -98,7 +98,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
 
     public void RegisterDebugCommands(IDebugCommandModuleRegistrar registrar)
     {
-        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "crouch", "reset", "take", "stow", "strike", "strike-hard", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news", "place-1", "place-2", "place-3", "use-chosen", "use", "uses", "next-use", "pack", "fewer", "more", "another-use", "other-side", "close"], LookBy));
+        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "crouch", "reset", "take", "stow", "strike", "strike-hard", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news", "place-1", "place-2", "place-3", "place-4", "use-chosen", "use", "uses", "next-use", "pack", "fewer", "more", "another-use", "other-side", "close"], LookBy));
         registrar.Register(new SceneDebugModule(() => stage, Observe));
         registrar.Register(new TimeDebugModule(() => stage, Observe));
         registrar.Register(new PointingDebugModule(() => stage));
@@ -208,6 +208,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         "place-1" => new(id, "Digit1", 100, false),
         "place-2" => new(id, "Digit2", 100, false),
         "place-3" => new(id, "Digit3", 100, false),
+        "place-4" => new(id, "Digit4", 100, false),
         "use-chosen" => new(id, "KeyV", 100, false),
         "use" => new(id, "KeyE", 100, false),
         "uses" => new(id, "KeyE", 600, false),

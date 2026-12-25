@@ -152,7 +152,7 @@ public sealed class TypingTests
     [InlineData("walking", "Someone stands in the doorway, and the door can't shut until it is clear.", "door", "go door", "go door", "go door", "door")]
     [InlineData("village", "'deal' can't be done to stall.", "go keeper", "deal stall")]
     [InlineData("village", "Still under way: your arrow.", "go gateway", "shoot")]
-    [InlineData("village", "You carry your sword and bow, and nothing else.", "look")]
+    [InlineData("village", "You carry your sword and bow, and 3 bandage.", "look")]
     [InlineData("village", " m from gateway.", "go keeper", "use keeper", "go gateway")]
     [InlineData("village", "keeper: invite.", "deal with keeper")]
     [InlineData("village", "keeper: part.", "go keeper", "invite keeper", "deal with keeper")]

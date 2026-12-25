@@ -71,6 +71,12 @@ public interface IUseRules
     /// <summary>Why someone isn't able to do such a thing at all, or null when they are: a wolf has no hands.</summary>
     string? Unable(in Asking asking, in Use use) => null;
 
+    /// <summary>
+    /// Whether someone is at something that only the game knows of, such as a blow that was asked for and begins with the next
+    /// step. They can begin no use then, and are refused as whoever is too early (<see cref="RefusalKind.NotReady"/>).
+    /// </summary>
+    bool IsBusy(ActorId who) => false;
+
     /// <summary>Why there is nothing for someone to do with this now, in a sentence that may say what to do instead, or null for a plain no.</summary>
     string? WhyNothing(in Asking asking) => null;
 
@@ -498,7 +504,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         (asking, use) = (default, default);
         if (!TryGet(id, out Usable thing) || named is Named was && thing.Actor.Entity != was.Made) return Gone;
         if (!roster.TryGet(who, out Actor? by) || !IsUp(who)) return new(RefusalKind.AgainstTheRules, "You can't while you are down.");
-        if (TryGetUnderway(who, out _) || Owed(who) > 0 && !(what is not null && StandsStill) || by.TryGet(out Doing? doing) && doing.Attack is not null) return new(RefusalKind.NotReady, "You are still at something else.");
+        if (TryGetUnderway(who, out _) || Owed(who) > 0 && !(what is not null && StandsStill) || by.TryGet(out Doing? doing) && doing.Attack is not null || rules.IsBusy(who)) return new(RefusalKind.NotReady, "You are still at something else.");
         asking = new Asking(who, by, thing) { From = roster.StandingOf(who).Feet, What = what };
         switch (Reaches(who, thing))
         {

@@ -21,7 +21,7 @@ internal sealed class Cottage : IUseRules, ISightRules
     internal static readonly Shape Bag = new(new Extent(new(-.15f, 0, -.15f), new(.15f, .3f, .15f)));
     internal static readonly Shape Box = new(new Extent(new(-.4f, 0, -.3f), new(.4f, .8f, .3f)));
 
-    internal Cottage(Barriers? barriers = null, ClosedWays? ways = null, IOwnerRules? owners = null)
+    internal Cottage(Barriers? barriers = null, ClosedWays? ways = null, IOwnerRules? owners = null, bool drops = true)
     {
         Ways = ways ?? new ClosedWays();
         Barriers = barriers ?? Village.Barriers;
@@ -30,6 +30,7 @@ internal sealed class Cottage : IUseRules, ISightRules
         Larder = new Larder(this);
         if (owners is not null) Ownership = new Ownership(Things, Village.Ledger, Larder.Marks, owners);
         Contents = new Contents(Things, Village.Ledger, Village.Roster, Larder.Containers, Larder) { JoinsWithin = .5f, Ownership = Ownership };
+        if (!drops) Contents = new Contents(Things, Village.Ledger, Village.Roster, Larder.Containers, Larder) { Drop = null };
         Doorways = new Doorways(Ways, Things, People, Barriers, Hamlet.Gate);
         Uses = new Uses(Village.Ledger, Village.Roster, Barriers, this, Things, People) { Ownership = Ownership, Play = Play };
         Player = Put("player", default);
@@ -101,6 +102,7 @@ internal sealed class Cottage : IUseRules, ISightRules
     internal Action<Asking, List<Use>> Arranged { get; set; } = (_, _) => { };
     internal Func<Asking, string?> Nothing { get; set; } = _ => null;
     internal Func<Usable, float> OrderOf { get; set; } = _ => 0;
+    internal Func<ActorId, bool> AtSomething { get; set; } = _ => false;
 
     internal ActorId Put(string kind, Vector3 feet, string? name = null)
     {
@@ -200,6 +202,7 @@ internal sealed class Cottage : IUseRules, ISightRules
     }
 
     public float Reach(ActorId who, Actor actor) => 1.5f;
+    public bool IsBusy(ActorId who) => AtSomething(who);
     public string? Unable(in Asking asking, in Use use) => asking.By.Get<Trade>().Name == "wolf" && use.Verb.Name is not "sniff" ? "It takes hands." : null;
     public void Arrange(in Asking asking, List<Use> uses) => Arranged(asking, uses);
     public string? Before(in Asking asking, in Use use) => FirstOf(asking, use);

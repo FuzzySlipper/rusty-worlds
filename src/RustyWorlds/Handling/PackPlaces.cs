@@ -78,7 +78,7 @@ public sealed class PackPlaces
         Portion one = new(lot, 1);
         uses.Of(who, usable, offered, one);
         foreach (Use use in offered)
-            if (use.Verb.Name != pack.OfTheirOwn.Name) return new Named(self, usable.Actor.Entity, use.Verb, use.Words, use.Minded) { What = one };
+            if (use.Verb.Name != pack.OfTheirOwn?.Name) return new Named(self, usable.Actor.Entity, use.Verb, use.Words, use.Minded) { What = one };
         return null;
     }
 }

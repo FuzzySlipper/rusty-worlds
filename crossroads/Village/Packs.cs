@@ -2,6 +2,7 @@ using Crossroads.Containers;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Containers;
+using RustyWorlds.Handling;
 
 namespace Crossroads.Village;
 
@@ -19,17 +20,28 @@ internal sealed record Held(HeldStack[] Stacks, HeldTool[] Tools)
 internal readonly record struct HeldStack(string Item, ulong Quantity);
 internal readonly record struct HeldTool(string Item, int Mark);
 
-/// <summary>Everyone's packs, in one Engine store, so that a body can be searched like any other container.</summary>
-internal sealed class Packs
+/// <summary>
+/// Everyone's packs, in one Engine store, so that a body can be searched like any other container. Nothing else here holds
+/// anything, so what there is to write down of a pack is in the ledger with whoever has it.
+/// </summary>
+internal sealed class Packs : IContentRules
 {
+    internal static readonly ItemDefinition Bandage = new(ItemDefinitionId.Parse("bandage"), ItemKind.Fungible, 20);
     private static readonly ItemDefinition Hammer = new(ItemDefinitionId.Parse("hammer"), ItemKind.Unique, 1), Venison = new(ItemDefinitionId.Parse("venison"), ItemKind.Fungible, 100);
 
     private readonly InventoryStore store = new();
     private readonly ItemContainers containers;
     private readonly Dictionary<EntityId, int> marks = [];
+    private readonly Action<string> warn;
     private ulong tools = 1UL << 40;
 
-    internal Packs() => containers = new ItemContainers(store, Of);
+    internal Packs(Action<string> warn) => (this.warn, containers) = (warn, new ItemContainers(store, Of));
+
+    internal ItemContainers Containers => containers;
+    void IContentRules.Warn(string what) => warn(what);
+    string IContentRules.Write(Container container) => throw OnlyPeople();
+    void IContentRules.Read(Container container, string written) => throw OnlyPeople();
+    private static NotSupportedException OnlyPeople() => new("In the village only people hold anything, and the ledger has what they do.");
 
     /// <summary>Makes the pack of someone whose parts are being made, with these things in it.</summary>
     internal Container Open(EntityId owner, Held held)
@@ -102,5 +114,5 @@ internal sealed class Packs
         edit.Publish();
     }
 
-    private static ItemDefinition Of(ItemDefinitionId id) => id == Hammer.Id ? Hammer : id == Venison.Id ? Venison : Goods.Of(id);
+    private static ItemDefinition Of(ItemDefinitionId id) => id == Hammer.Id ? Hammer : id == Venison.Id ? Venison : id == Bandage.Id ? Bandage : Goods.Of(id);
 }

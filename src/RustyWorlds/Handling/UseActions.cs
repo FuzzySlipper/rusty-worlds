@@ -102,7 +102,7 @@ public sealed class UseActions
         Take(key.Pointing.At?.Id);
         Take(key.Showing);
         if (uses.PartsOf(who) is Parts own)
-            foreach (IBringsUses part in own.Brings) Know(part is HoldsThings pack ? [pack.OfTheirOwn] : part.Verbs);
+            foreach (IBringsUses part in own.Brings) Know(part is not HoldsThings pack ? part.Verbs : pack.OfTheirOwn is Verb drops ? [drops] : []);
         return learned;
 
         void Take(string? id)

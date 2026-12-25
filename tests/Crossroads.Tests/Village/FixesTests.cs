@@ -24,7 +24,7 @@ public sealed class FixesTests
         play.Go(VillagePlay.Street);
         Assert.Equal(Presence.Awake, play.Village.Roster.PresenceOf(keeper));
         Assert.Equal(Held.Nothing, play.Village.PackOf(keeper));
-        Assert.Equal(had, play.Village.PackOf(play.Village.Player));
+        Assert.Equal(had with { Stacks = [new("apple", 6), new("bandage", 3), new("coin", 12)] }, play.Village.PackOf(play.Village.Player));
     });
 
     [Fact]

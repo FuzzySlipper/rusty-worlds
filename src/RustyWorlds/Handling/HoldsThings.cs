@@ -128,7 +128,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     }
 
     bool IOffersUses.ForTheDead => true;
-    IReadOnlyList<Verb> IUsePart.Verbs => verbs ??= [.. new[] { contents.Take.Verb, TakesIn ? contents.Put.Verb : null, IsPack ? contents.Drop.Verb : null, Look?.Verb, LookEmpty?.Verb, Whole?.Verb }.OfType<Verb>().DistinctBy(verb => verb.Name)];
+    IReadOnlyList<Verb> IUsePart.Verbs => verbs ??= [.. new[] { contents.Take.Verb, TakesIn ? contents.Put.Verb : null, IsPack ? contents.Drop?.Verb : null, Look?.Verb, LookEmpty?.Verb, Whole?.Verb }.OfType<Verb>().DistinctBy(verb => verb.Name)];
 
     /// <summary>The lot as it is now, if it is still there.</summary>
     internal bool TryFind(in Lot lot, out Lot now)
@@ -223,8 +223,8 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
         if (Whole is Use whole && IsEmpty != true) uses.Add(whole with { WhyNot = whole.WhyNot ?? contents.WhyNot(asking, whole.Verb, this, Contents.PackOf(asking.By), Portion.Everything) });
     }
 
-    /// <summary>What somebody can do with their own pack before they know of anything else.</summary>
-    internal Verb OfTheirOwn => contents.Drop.Verb;
+    /// <summary>What somebody can do with their own pack before they know of anything else, if there is anything.</summary>
+    internal Verb? OfTheirOwn => contents.Drop?.Verb;
 
     internal bool IsToPut(Verb verb) => verb.Name == contents.Put.Verb.Name;
 
@@ -232,8 +232,8 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     public void Bring(in Asking asking, List<Use> uses)
     {
         ArgumentNullException.ThrowIfNull(uses);
-        if (!IsPack || !asking.OfTheirOwn || asking.What is not { Of: Lot lot } some || lot.In != container!.Owner || !TryFind(lot, out Lot now) || contents.KindOf(now) is null) return;
-        uses.Add(contents.Drop with { WhyNot = Contents.TooMany(some, now) ?? contents.WhyKept(asking, this, now) });
+        if (!IsPack || !asking.OfTheirOwn || asking.What is not { Of: Lot lot } some || lot.In != container!.Owner || !TryFind(lot, out Lot now) || contents.Drop is not Use drop || contents.KindOf(now) is null) return;
+        uses.Add(drop with { WhyNot = Contents.TooMany(some, now) ?? contents.WhyKept(asking, this, now) });
     }
 
     public string? Do(in Asking asking, Verb verb)

@@ -32,7 +32,7 @@ public sealed class VillageTests
         Assert.Single(play.Village.Roster.Here, who => play.Village.NameOf(who) == "guard");
         Assert.Equal(Fate.Dead, play.Village.Roster.StandingOf(guard).Fate);
         Assert.Equal(new Held([new("coin", 2)], []), play.Village.PackOf(guard));
-        Assert.Equal(new Held([new("coin", 1)], []), play.Village.PackOf(play.Village.Player));
+        Assert.Equal(new Held([new("bandage", 3), new("coin", 1)], []), play.Village.PackOf(play.Village.Player));
     });
 
     [Fact]

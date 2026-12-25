@@ -37,6 +37,7 @@ public sealed class TellingTests
         Assert.Equal(Passing.Stopped, play.Village.Hours.Rest(8));
         play.Village.Hours.GoOn();
         play.Village.Harm.Hurt(play.Village.Player, new Blow(20, "teeth", play.Village.Of("wolf-1")));
+        play.Village.Dress(play.Village.Player, 1, .05);
         foreach (string wolf in (string[])["wolf-1", "wolf-2"]) play.Village.Harm.Hurt(play.Village.Of(wolf), Blow.Everything("sword", play.Village.Player));
         play.Step(2);
         play.Rest(8);

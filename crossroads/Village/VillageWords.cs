@@ -66,7 +66,7 @@ internal static class VillageWords
         State("wet", hours.Wet.At(now) > .3);
         State("starving", hours.Hungry);
         string pack = village.PackOf(village.Player).ToString();
-        facts.Add(new Fact("pack", pack, pack == "nothing" ? "you carry your sword and bow, and nothing else" : $"you carry {pack}"));
+        facts.Add(new Fact("pack", pack, pack == "nothing" ? "you carry your sword and bow, and nothing else" : $"you carry your sword and bow, and {pack}"));
         if (hours.Dealings.RoomUntil is double room) facts.Add(new Fact("room", Math.Round((room - now) / Hours.Hour, 1), $"your room at the inn is paid until {VillageFacts.TimeOf(room)}"));
         if (hours.Dealings.ErrandUntil is double errand)
             facts.Add(new Fact("errand", Math.Round((errand - now) / Hours.Hour, 1), $"{Dealings.Wanted} venison are wanted at the stall by {VillageFacts.TimeOf(errand)}, for {Dealings.Pays} coins"));
@@ -97,6 +97,7 @@ internal static class VillageWords
         ["up"] = one => Does(one.Who, "get up", "gets up"),
         ["death"] = one => Does(one.Who, "die", "dies"),
         ["search"] = one => $"You search {one.Who} and {(one.With == "nothing" ? "find nothing" : $"take {one.With}")}.",
+        ["bandage"] = one => $"You put on {one.With}, and have {one.Much:0%} health.",
         ["help"] = one => $"You give {one.Who} a hand{(one.Why == "up" ? "" : ", but they still can't get up")}.",
         ["peace"] = one => $"{one.Who} makes peace with you.",
         ["company"] = one => $"{one.Who} comes with you.",

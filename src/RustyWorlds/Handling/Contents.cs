@@ -78,10 +78,12 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     private ulong emptiedAt = ulong.MaxValue;
     private bool look = true;
 
-    /// <summary>To take something out, to put something in, and to put something down.</summary>
+    /// <summary>To take something out, and to put something in.</summary>
     public Use Take { get; init; } = new(new Verb("take", "Takes something along, or as many of it as you say.") { Portions = true }, "Take");
     public Use Put { get; init; } = new(new Verb("put", "Puts something from your pack into what you have open.") { Portions = true }, "Put in");
-    public Use Drop { get; init; } = new(new Verb("drop", "Puts something from your pack down.") { Portions = true }, "Put down");
+
+    /// <summary>To put something down. Null in a game where nobody ever does, and then the player is offered no such word.</summary>
+    public Use? Drop { get; init; } = new(new Verb("drop", "Puts something from your pack down.") { Portions = true }, "Put down");
 
     /// <summary>The words for everything at once, and what is said of something with its lid shut.</summary>
     public string TakeAll { get; init; } = "Take everything";

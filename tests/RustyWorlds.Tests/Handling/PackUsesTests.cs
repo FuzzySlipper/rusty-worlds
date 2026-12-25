@@ -191,6 +191,38 @@ public sealed class PackUsesTests
         Assert.Equal(("", 0f), (In, game.Uses.Owed(game.Player)));
     }
 
+    /// <summary>A blow that was asked for begins only with the next step, and the game alone knows of it until then.</summary>
+    [Fact]
+    public void Whoever_the_game_says_is_at_something_can_use_nothing_yet()
+    {
+        game.Add("chest", new(0, 0, -1), new Lid());
+        Has((Larder.Apple, 2));
+        game.AtSomething = who => who == game.Player;
+        foreach (string line in (string[])["eat apple", "open chest", "drop apple"]) Assert.Equal((line, RefusalKind.NotReady), (line, Ask(line)?.Kind));
+        // Going through their pack while the world stands still doesn't get them out of it either.
+        game.Held = true;
+        Assert.Equal((RefusalKind.NotReady, "apple 2"), (Ask("eat apple")!.Kind, In));
+        (game.Held, game.AtSomething) = (false, _ => false);
+        Assert.Null(Ask("eat apple"));
+    }
+
+    [Fact]
+    public void In_a_game_where_nothing_is_put_down_nobody_is_offered_it()
+    {
+        Cottage other = new(drops: false);
+        other.Village.Walls.Add((new(-30, -1, -30), new(30, 0, 30)));
+        Larder.Pack carries = other.Larder.PackFor(other.Player, carries: 40);
+        other.Of(other.Player).Give(new PackUses(other.Contents, new Remedies(other)));
+        other.Larder.Put(carries, Larder.Apple, 2);
+        other.Village.Harm.Hurt(other.Player, new Blow(8, "a fall"));
+        Assert.Null(other.Search.ShowPack());
+        Assert.Equal(["eat"], other.Search.Offered.Select(use => use.Verb.Name));
+        Assert.Equal(RefusalKind.NoSuchCommand, other.Ask(new("drop", "apple"))!.Kind);
+        Assert.Null(other.Ask(new("eat", "apple")));
+        Assert.Equal("apple 1", other.Larder.In(carries));
+        Assert.Empty(other.Warned);
+    }
+
     /// <summary>
     /// Behind a screen that holds the world each is done at once, and what it takes adds up. The world has to go on before they can
     /// do anything else, and a world that waits goes on by itself for as long (Dagger #10039).

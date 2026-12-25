@@ -162,6 +162,7 @@ public sealed class KeysAndWordsTests
                 "world" or "pause" or "start" or "restart" or "reload" => default,
                 "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
                 PackPlaces.Name => new(action.Name, Much: 1),
+                "apply" => new(action.Name, "bandage"),
                 _ => new(action.Name),
             };
             // Under the rules in which anyone can die nobody lies there beaten.
@@ -181,6 +182,7 @@ public sealed class KeysAndWordsTests
                 // A room costs a coin.
                 case "room": Village().Take(Village().Keeper, "coin", 1); break;
                 case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;
+                case "apply": Village().Harm.Hurt(Village().Player, new Blow(5, "a fall")); break;
                 case "peace": Village().Ledger.Hold(Village().Guard, Village().Player, Attitude.Hostile); break;
                 case "deal": asked = new("deal", stage.Sight.Known.ToArray().First(one => one.InView && stage.Actions.WouldRefuse(new("deal", one.Thing.Name)) is null).Thing.Name); break;
             }

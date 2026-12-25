@@ -148,9 +148,9 @@ public sealed class HotbarTests
         window.Update(60);
         window.Send(Edge(Keys.ForScenes, InputEdge.Pressed));
         window.Send(new ProductInputEvent { Kind = InputEventKind.Clear, ClearReason = InputClearReason.FocusLoss });
-        Tap(window, KeyboardControl.Digit4);
+        Tap(window, KeyboardControl.Digit5);
         window.Update(2);
-        Assert.Equal(("village", "Nothing lies on place 4."), (stage.Name, stage.Refused?.Why));
+        Assert.Equal(("village", "Nothing lies on place 5."), (stage.Name, stage.Refused?.Why));
         window.Start(KeyboardControl.Digit1);
         Assert.Equal((SceneList.All[0].Name, null), (stage.Name, stage.Hotbar));
         Tap(window, KeyboardControl.Digit2);

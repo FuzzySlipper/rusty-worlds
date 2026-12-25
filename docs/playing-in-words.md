@@ -49,7 +49,7 @@ Every command has the same plain form: what to do, to whom or what, and how much
 | `open chest`, `invite keeper`, `draw well` | What can be done with a thing or a person. Each word is known from the moment you have seen something that has it |
 | `use chest`, `deal with chest` | What the use key does: the first thing there is to do, as a tap does, or the list of everything, as holding it does. What somebody would mind isn't done by `use`: it shows the list, and you say the word itself |
 | `search chest`, `take apple 3`, `put all`, `drop coin 2`, `pack` | Shows what is in something, moves some or all of it, puts it down, or shows what you carry. Without a number it means all there is of it. Behind what isn't yours it says whose it is |
-| `eat bread`, `eat apple 3` | Uses something out of your pack: one of it, or as many as you say. It is done at once and then keeps you for as long as it takes, three times as long for three. If the world stands still just then, that time passes once it goes on |
+| `eat bread`, `eat apple 3`, `apply bandage` | Uses something out of your pack: one of it, or as many as you say. It is done at once and then keeps you for as long as it takes, three times as long for three. If the world stands still just then, that time passes once it goes on |
 | `use place 3` | Uses one of whatever lies in the third place of your pack, where a pack has places. It is what a place on the hotbar asks for when it belongs to the pack |
 | `rest 6`, `door` | The scene's own actions |
 | `wait 0.5`, `wait ready`, `wait news` | Lets time pass: so long, until you can act again, or until you notice something happen |

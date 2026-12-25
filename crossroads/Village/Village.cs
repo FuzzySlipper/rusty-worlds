@@ -36,6 +36,9 @@ internal sealed record PeopleSave(LedgerState<Changes, string> Ledger, IReadOnly
 {
     /// <summary>How many blows of each have met someone, by name, for those here and those the ledger keeps something about. The next one's dice go by it.</summary>
     public IReadOnlyDictionary<string, int> Blows { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>How long what the player has just done still keeps them, in seconds of play.</summary>
+    public float Owed { get; init; }
 }
 
 /// <summary>The part that says what someone is, by the village's word, and which of them.</summary>
@@ -85,7 +88,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     private readonly WalkGround ground;
     private readonly Wayfinder ways;
     private readonly Pursuit pursuit;
-    private readonly Packs packs = new();
+    private readonly Packs packs;
     private readonly HerdSense herd = new(VillageMap.Herd);
     private readonly Nearby seen = new(), about = new();
     private readonly HashSet<string> near = [];
@@ -135,9 +138,11 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Posts.Found(StallPost, ActorOrigin.Seeded(VillageMap.Village, "keeper"));
         Posts.Restore(saved?.People.Posts ?? []);
         Things = new Things(Store, this, Warned.Add);
+        packs = new Packs(Warned.Add);
+        Contents = new Contents(Things, Ledger, Roster, packs.Containers, packs) { Drop = null };
         Things.Add(VillageWords.InnDoor, new Spot(VillageMap.Village, VillageMap.InnDoor.Centre), VillageMap.InnDoor.Shape(-Vector3.UnitZ, reach: 2.5f), door => door.Give(new OneUse(new(AskForARoom, "Hire a room for a coin"), _ => Did(Hours.HireRoom)) { WhyNot = () => Hours.WhyNoRoom }));
         Things.Add(VillageWords.Gateway, new Spot(VillageMap.Village, VillageMap.Signpost.Centre), VillageMap.Signpost.Shape(reach: 3), sign => sign.Give(new OneUse(new(SetOut, "Set out for the town"), _ => Did(() => Hours.SetOut(0))) { WhyNot = () => Hours.WhyNoRest(Hours.Journey) }));
-        Uses = new Uses(Ledger, Roster, ground.Barriers, this, Things, new People(Roster, VillageWords.Lying, NameOf));
+        Uses = new Uses(Ledger, Roster, ground.Barriers, this, Things, new People(Roster, VillageWords.Lying, NameOf)) { Play = play };
         Ledger.KnowHerd(Deer, HerdSize);
 
         // The player comes like anyone else, and before the rest, so that their company has someone to come to.
@@ -149,6 +154,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Roster.Step(Roster.Now);
         foreach (string place in near) Arrive(place);
         Roster.Step(Roster.Now);
+        if (saved is not null) Uses.Owe(Player, saved.People.Owed);
         // A raid goes on after a save, and still has to end.
         foreach (LedgerEntry<Changes, string> entry in saved?.People.Ledger.Entries ?? [])
             if (entry is { Origin: { Kind: OriginKind.Made, Name: "raider" }, Fate: Fate.Alive }) raiders.Add(entry.Id);
@@ -168,6 +174,12 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     internal Things Things { get; }
     internal Uses Uses { get; }
 
+    /// <summary>What the player carries, as something to look into and to use. What anybody else has is had by searching the body.</summary>
+    internal Contents Contents { get; }
+
+    /// <summary>What the player has open, which hears of what they do with it.</summary>
+    internal Search? Opened { get; set; }
+
     /// <summary>What went wrong with a thing or a part, for whoever works on the village. The player isn't told.</summary>
     internal List<string> Warned { get; } = [];
 
@@ -185,6 +197,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 
     /// <summary>Whether whoever the controls drive is at an attack, and can't do anything else yet.</summary>
     internal bool Attacking => Ledger.FateOf(driven) == Fate.Alive && Roster.TryGet(driven, out Actor? actor) && actor.TryGet(out Doing? doing) && doing.Attack is not null;
+
+    /// <summary>Whether a key for an attack went down since the last step. It begins with the next.</summary>
+    internal bool Pressed { get; set; }
 
     /// <summary>Whether an arrow of theirs is still in the air.</summary>
     internal bool ArrowFlies
@@ -249,7 +264,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 
     internal VillageSave Save() => new(new PeopleSave(Ledger.Read(), Posts.Read(), Hours.Save(), happenings.Count, [.. happenings.Last])
     {
-        Blows = new SortedDictionary<string, int>(blows, StringComparer.Ordinal),
+        Blows = new SortedDictionary<string, int>(blows, StringComparer.Ordinal), Owed = Uses.Owed(Player),
     }, Hours.SaveGround());
 
     /// <summary>What there is of the moment and is in no save: where everyone here stands, what they are at, and what is in the air.</summary>
@@ -437,12 +452,13 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     // Using things and people, which for now only the player does here.
 
     float IUseRules.Order(in Usable thing) => thing.Person is null ? 0 : 1;
+    bool IUseRules.IsBusy(ActorId who) => Pressed && who == driven;
     string? IUseRules.Unable(in Asking asking, in Use use) => asking.Who == Player ? WhyNot : null;
     string? IUseRules.WhyNothing(in Asking asking) => asking.Of.Person is ActorId who ? VillageWords.NoDealing(this, who) : null;
     void IUseRules.Warn(string what) => Warned.Add(what);
 
-    /// <summary>What came of it has been told by the part that did it, with what it alone knows, such as what a body had.</summary>
-    void IUseRules.Told(in Used used) { }
+    /// <summary>The player has been told by the part that did it, with what it alone knows, such as what a body had. The list they have open hears of it here.</summary>
+    void IUseRules.Told(in Used used) => Opened?.Told(used);
 
     private static string? Did(Action what)
     {
@@ -519,6 +535,20 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         using Visit visit = Roster.Visit(who);
         Track health = visit.Actor.Get<StatsComponent>().GetTrack(ruleset.Health);
         return Harm.Heal(who, health.MaximumValue * .3, "a hand up", Player).GotUp;
+    }
+
+    /// <summary>Whether it shows that someone is hurt. The last scratch is no use for a bandage.</summary>
+    internal bool IsHurt(Actor actor)
+    {
+        Track health = actor.Get<StatsComponent>().GetTrack(ruleset.Health);
+        return Math.Round(health.Current / health.MaximumValue, 2) < 1;
+    }
+
+    /// <summary>Someone puts on so many bandages, each of which gives back this share of their health.</summary>
+    internal void Dress(ActorId who, ulong many, double share)
+    {
+        using (Visit visit = Roster.Visit(who)) Harm.Heal(who, visit.Actor.Get<StatsComponent>().GetTrack(ruleset.Health).MaximumValue * share * many, "a bandage", who);
+        Tell("bandage", who, with: many == 1 ? "a bandage" : $"{many} bandages", much: HealthOf(who));
     }
 
     internal void MakePeace(ActorId who) => Ledger.Hold(who, Player, null);
@@ -678,6 +708,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         "guard" => new Held([new("coin", 3)], []),
         "raider" => new Held([new("coin", 2)], []),
         "deer" => new Held([new("venison", 2)], []),
+        "player" => new Held([new("bandage", 3)], []),
         _ => Held.Nothing,
     };
 
@@ -691,7 +722,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         actor.Add(new Side(kept?.Side ?? SideOf(trade.Kind)));
         actor.Add(ruleset.Numbers(trade.Kind));
         if (kept?.Health is double health) actor.Get<StatsComponent>().GetTrack(ruleset.Health).SetCurrent(health);
-        actor.Add(packs.Open(actor.Entity, kept?.Pack ?? StartingPack(origin)));
+        Container pack = packs.Open(actor.Entity, kept?.Pack ?? StartingPack(origin));
+        actor.Add(pack);
+        if (origin == PlayerOrigin) actor.Give(new HoldsThings(Contents, pack, who)).Give(new PackUses(Contents, new Dressing(this)));
         actor.Add(new Stride());
         actor.Add(new Doing());
         actor.Add(MindOf(trade, Ledger.WhereaboutsOf(who)?.With));

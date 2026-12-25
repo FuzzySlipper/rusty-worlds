@@ -17,7 +17,7 @@ namespace Crossroads.Village;
 /// <summary>
 /// The village to walk about in. The mouse strikes, hard when its button is held a moment, and shoots, E uses whoever or whatever the player points at (searches a
 /// body, helps someone up, makes peace, asks along, parts, hires a room at the inn's door for a coin, sets out for the town and
-/// back by the signpost in the gateway), and F rests: until morning at night, six hours by day, and the rest of it once
+/// back by the signpost in the gateway), I shows what they carry, with bandages to put on, and F rests: until morning at night, six hours by day, and the rest of it once
 /// something has broken it off. With a raid, raiders are at the gate from the start.
 /// </summary>
 internal sealed class VillageScene : IScene
@@ -30,9 +30,6 @@ internal sealed class VillageScene : IScene
     private readonly RosterThings everyone;
     private Vector3 looking = -Vector3.UnitZ;
 
-    // Whether a key for an attack went down since the last step.
-    private bool pressed;
-
     // The attack asked for in this step, and whom it was meant for when they were named.
     private (string Deed, Attack With)? asks;
     private (ActorId Who, string Name)? meant;
@@ -41,10 +38,10 @@ internal sealed class VillageScene : IScene
     {
         world = new BoxWorld(engine, VillageMap.Boxes);
         Village = new Village(engine, Session, ruleset, play, saved);
-        Hotbar = saved?.Hotbar ?? new([new("strike-hard"), new("shoot"), new("rest", Much: 6)]);
+        Hotbar = saved?.Hotbar ?? new([new("strike-hard"), new("shoot"), new("rest", Much: 6), new("apply", "bandage")]);
         everyone = VillageWords.Everyone(Village);
         if (saved is null && raiders > 0) Village.Raid(raiders);
-        play.Takes("your attack", () => pressed || Village.Attacking);
+        play.Takes("your attack", () => Village.Pressed || Village.Attacking);
         play.Takes("your arrow", () => Village.ArrowFlies, canAct: true);
         play.Takes(Village.OnTheRoad, () => Village.Hours.OnTheWay);
         Spot start = Village.Roster.Where(Village.Player)!.Value;
@@ -61,6 +58,8 @@ internal sealed class VillageScene : IScene
     public float PlayerYawDegrees { get; }
     public string? Held => Village.WhyNot;
     public (Uses, ActorId)? Usable => (Village.Uses, Village.Player);
+    public Contents? Contents => Village.Contents;
+    public void Opens(Search search) => Village.Opened = search;
 
     public string? CameOf(string action) => action is "strike" or "strike-hard" or "shoot" && meant is { } one && Village.Met is ActorId met && met != one.Who ? $"You meant {one.Name}, but someone else was in the way." : null;
 
@@ -91,7 +90,7 @@ internal sealed class VillageScene : IScene
         if (asks is { } one) Village.Controls.Press(one.Deed, meant?.Who ?? Village.Strikes.Ahead(Village.Driven, one.With, looking));
         asks = null;
         Village.Step(seconds, playerFeet, Facing.Yaw(looking));
-        pressed = false;
+        Village.Pressed = false;
     }
 
     private Hotbar? hotbar;
@@ -119,15 +118,15 @@ internal sealed class VillageScene : IScene
             asked => _ = asked.Much is double many ? hours.Rest(many) : hours.Rest())
         {
             Much = new("hours", 1, 24),
-            Refuses = asked => asked.Much is not null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? new(RefusalKind.AgainstTheRules, "You are down, and lie there until you can get up. Nobody can say beforehand how many hours that is.") { Meant = ["rest"] }
-                : Rules(hours.WhyNoRest(asked.Much is null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? Hours.Lies : Hours.Sleep)),
+            Refuses = asked => StillAtIt ?? (asked.Much is not null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? new(RefusalKind.AgainstTheRules, "You are down, and lie there until you can get up. Nobody can say beforehand how many hours that is.") { Meant = ["rest"] }
+                : Rules(hours.WhyNoRest(asked.Much is null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? Hours.Lies : Hours.Sleep))),
         });
 
         PlayerAction Attack(string deed, string says, Attack with) => new(deed, says, asked =>
         {
             asks = (deed, with);
             meant = asked.Id is string id && Village.Called(id) is ActorId who ? (who, asked.To!) : null;
-            pressed = true;
+            Village.Pressed = true;
         })
         {
             On = ActsOn.WhatIsSeen,
@@ -135,11 +134,14 @@ internal sealed class VillageScene : IScene
             Unfit = thing => thing.Kind == ThingKind.Someone ? $"{thing.Name} is dead already." : null,
             Reach = with.Reach,
             Takes = "your attack",
-            Refuses = _ => Cant ?? (pressed || Village.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : null),
+            Refuses = _ => Cant ?? StillAtIt ?? (Village.Pressed || Village.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : null),
         };
     }
 
     private Refusal? Cant => Rules(Held);
+
+    /// <summary>What they have just used still keeps them, such as a bandage. Whoever puts one on while the world is held can ask for no blow besides.</summary>
+    private Refusal? StillAtIt => Village.Uses.Busy(Village.Player) ? new(RefusalKind.NotReady, "You are still at something else.") : null;
     private static Refusal? Rules(string? why) => why is null ? null : new(RefusalKind.AgainstTheRules, why);
 
     public void About(List<Thing> things)
