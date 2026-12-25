@@ -308,6 +308,31 @@ public sealed class Roster
     }
 
     /// <summary>
+    /// Forgets a herd, as when the place it lives in is grown anew: it is as if nobody had ever met it. Everyone born to it is
+    /// taken out of the world at once, wherever they are and whatever became of them, because the same numbers are given again.
+    /// The next <see cref="Ledger.KnowHerd"/> has it whole. A herd that nobody knows stays as it is.
+    /// <para>Say it between steps, and not while someone of the herd is being looked at or caught up. A <see cref="Herd"/> the
+    /// game held on to isn't the one in the ledger any more: ask for it again. Whatever else the game has written down by one of
+    /// their numbers, such as whose a thing is, means the new one from then on.</para>
+    /// </summary>
+    public void ForgetHerd(string key, string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        Line[] members = [.. ledger.Lines.Where(line => line.Origin.Kind == OriginKind.Born && line.Origin.Name == key)];
+        foreach (Line line in members)
+            if (StayOf(line.Id) is { Visits: > 0 } or { CatchingUp: not null }) throw new InvalidOperationException($"{line.Id} of the herd '{key}' is being looked at or caught up. Forget the herd after that.");
+        foreach (Line line in members)
+        {
+            // What the game does about one may have done for another.
+            if (!ledger.Knows(line.Id)) continue;
+            Remove(line.Id, reason);
+            if (here.TryGetValue(line.Id, out Stay? stay)) Depart(stay, line.Fate == Fate.Removed ? Parting.Removed : Parting.Cleared);
+        }
+        ledger.ForgetHerd(key);
+    }
+
+    /// <summary>
     /// Sets several down at once, each at a spot that somebody has found room at, wherever they are now: whole, and with
     /// everything they were doing. Whoever is away comes. It is said between two steps, and none of it can be refused.
     /// </summary>

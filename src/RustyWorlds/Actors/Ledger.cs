@@ -207,6 +207,8 @@ public abstract class Ledger
         }
     }
 
+    internal void ForgetHerd(string key) => herds.Remove(key);
+
     private Herd HerdOf(string key) => herds.TryGetValue(key, out Herd? herd) ? herd : throw new KeyNotFoundException($"The ledger has no herd '{key}'. Give it the herd first.");
 
     private protected IReadOnlyList<HerdEntry> Herds => [.. herds.Values.Where(herd => herd.Touched).OrderBy(herd => herd.Key, StringComparer.Ordinal).Select(herd => herd.Read())];
