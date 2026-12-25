@@ -21,6 +21,7 @@ seen, played and tested without loading any of them.
 - [docs/things.md](docs/things.md): things you can use, doors, searching, and whose a thing is, to be tried in Crossroads.
 - [docs/playing-in-words.md](docs/playing-in-words.md): playing Crossroads by typing, with nothing drawn, for scripts and small models. `scripts/play.sh` runs it.
 - [docs/actions.md](docs/actions.md): keys, controllers, the hotbar and using what is in your pack, all from one list of actions. A proposal.
+- [docs/screens.md](docs/screens.md): what every screen does the same way, from moving round it to maps and books, under each game's own look. A proposal.
 - [planning/](planning/README.md): every feature of both games, and which are meant
   to move here.
 - [AGENTS.md](AGENTS.md): how to work in this repository.

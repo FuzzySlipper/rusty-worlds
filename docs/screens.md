@@ -1,0 +1,247 @@
+# Screens
+
+This is a proposal. Nothing on this page is built until Patch agrees to it, except where it says that Crossroads has it already. What he has to decide is at [the end](#questions-for-patch). It follows the page about [actions](actions.md).
+
+**The idea:** a screen is a view of what the game says, and whatever you can press on it asks for something on the list of [actions](actions.md). How a screen looks is each game's own. How you move round it, pick something up, divide a pile, turn a page and close it again is the same everywhere, and is written once.
+
+Then every screen can be worked with the mouse alone, with the keys alone, with a controller alone, and in words.
+
+## Why
+
+- **Both games have nearly the same thing, written twice.** Wandering made its moving round, dragging, two-sided view, compass, ring and interface size after Dagger's, by hand. Since then each has learned things that the other hasn't. In Dagger a controller can type a name letter by letter. In Wandering you can drag half a pile, and the ring opens further rings.
+- **What stops the world is decided in different ways.** In Dagger every screen does, and one place knows sixteen of them by name. In Wandering the pause menu, a conversation and the map each do it by a check of their own, and the pack, crafting and journal let the world run on.
+- **In Wandering a controller doesn't reach everything.** Going by the code, it can't choose an answer in a conversation, nor press a button on the world map.
+- **Some reasons only show to a mouse.** In both games the keys and the controller step over whatever can't be pressed. So where the reason is a note on the button itself, as for Wandering's sled, they never get to read it.
+- **Dragging works in the pack only.** In Dagger, chests, shops and storage have buttons instead.
+- **Little helps those who see or move less well.** The whole interface can be made larger, but not the text alone. Neither game has anything for contrast, and only Dagger can calm the camera.
+- **Hardly any screen can be read in words.** Crossroads can do it for containers, talking and trading.
+
+## What every screen does
+
+1. **The one on top has all the keys.** Nothing beneath it hears one, and neither does the world. The [line you type in](playing-in-words.md#the-line-in-the-window) counts as a screen here. When the last one closes, the game has the keys at once, without a click. What you held meanwhile is let go, as [actions](actions.md#from-a-press-to-a-deed) says.
+2. **A direction goes to the nearest thing that way,** with the arrow keys, a stick or the cross. One button presses it, one goes back, two step through the tabs, and two turn pages or zoom.
+3. **Back takes one step at a time:** first it lets go of what you hold, then it leaves the part you are in, then the screen. What has to be answered, such as the court's question, can't be closed with it.
+4. **You are never left on nothing.** A screen opens where you were last time. When it is redrawn you stay where you are, when the thing under you disappears you are on the one beside it, and when the page scrolls away you are on something you can see.
+5. **What can't be pressed can still be reached,** and says why.
+6. **The line at the bottom names the keys** for the device you touched last.
+7. **Nothing needs hovering or dragging.** Whatever a mouse gets that way has a way by keys and controller too.
+8. **A controller can type,** letter by letter, wherever a name or a note is asked for.
+9. **What you press is what you saw.** A press names the thing, and not only its place on the screen. If it has changed in the meantime, nothing happens and you are told, as with [things](things.md#eight-rules).
+10. **What can't be taken back asks first,** and the answer you stand on is no. Closing the screen that asked is a no as well.
+11. **A screen shows only what has happened.** You put the bread into the chest, and it lies there once the game has moved it.
+
+## A screen and the world
+
+**A screen never stops the world. It has one line in [time's list](time.md#does-the-world-move) at most.** The game writes there, once for each screen, whether the world is held while it is open. Nothing on the screen knows about that or asks for it, and no other part of the game asks whether a screen is open.
+
+- **In a world that waits it makes no difference,** because opening, reading and choosing take no time.
+- **In a world that runs, the game chooses.** Dagger's screens all hold it. Wandering's pack doesn't, so a wolf can find you while you sort it. This is a [question](#questions-for-patch).
+- **The world can go on behind a screen, and you see it.** What the screen shows follows, without your losing your place.
+- **What takes time takes it afterwards.** What you do on a screen that holds the world is done at once, and its time passes when you come back. [Actions](actions.md#in-a-world-that-waits) says how.
+
+## In words
+
+A screen gives out the same things in words that it draws: its title, its tabs, each line with what can be done and why not, and how many. `look` reads the one that is open. What you type then is the ordinary list of actions.
+
+**You don't have to open a screen to do what is on it.** "Drop 2 bread" works in the street. The screen is only one more way to ask.
+
+| | In words |
+| --- | --- |
+| Pack, chest, sled, shop | What lies there, how many, whose it is and what it costs. Take, put, split, sort. Crossroads has most of it |
+| Hotbar and ring | They need no words of their own, since each line on them is something you could type |
+| Compass | The answers already say it: "the mill, ahead to the left, 120 m, north-east" |
+| Map | The places you know, with how far and which way, your marks and notes, and the plan drawn with letters that `map` gives today |
+| Books, letters, notes | Read it, next page, write a note, change it, take it out |
+| Questions | The question and its answers. Until one is given, you can only look |
+| Loading | That it is loading, and what. No time passes, and what you typed goes on afterwards |
+| Text size, contrast, the size of the interface | Left out. Words have no size, so nothing is missing |
+
+A screen that only a game has, such as Dagger's spell maker, follows the same rule. If it can't be done in words yet, it stands on the written list of what is left out, with the reason.
+
+Words can't tell whether a screen looks right or whether a button is in the right place. The Engine's playtest tools stay for that.
+
+## Picking up and putting down
+
+- **With the mouse you drag.** A press becomes a drag only once the pointer has moved, so a click stays a click. A picture of the thing follows the pointer.
+- **With keys or a controller you pick it up, move and put it down.** Every place lights up or is marked as one that won't take it, and says why.
+- **You can take half,** or say how many.
+- **Going back, leaving the window or losing the thing ends it,** and everything lies where it was.
+- **It works between any two sides:** pack, what you wear, hotbar, chest, sled, shop. The game says what each place takes, and dropping something at a shop asks the price first.
+
+## The pack, and what lies beside it
+
+- **A game says what limits a pack:** places, weight, or both. In Wandering the places are real, and when they are full nothing more fits. In Dagger only the weight counts, and places are for keeping order. What fits is settled by the containers that Worlds has already.
+- **A thing stays where you put it,** also in a save. What you find goes onto a pile of the same, or into the next free place. Two things can change places, and a pile can be divided or joined.
+- **One press sorts it,** in the game's order.
+- **Nothing is ever hidden.** If there is more than the screen has places for, there is another row.
+- **A chest, a body, a sled, a shop and a companion all use the same view with two sides.** Each side says how full it is. With a pile you choose how many, and a price is the game's for that many. What can't go across stays where it is and says why. Who minds is said beforehand, as in [things](things.md#whose-it-is).
+- **The figure in its clothes, the tabs and what a click does first** stay each game's.
+
+## The command ring
+
+- **You point in a direction,** with the mouse or a stick, and needn't hit anything small. Keys go round it.
+- **A tap opens it and it stays.** Or you hold the key, point, and let go. The press that opened it doesn't close it, and a mouse lying still doesn't overrule the stick.
+- **What can't be done now is dim, and the middle says why.**
+- **A line can open another ring,** and Back returns to the first.
+- **What is on it is the game's,** and every line is something from the list of actions.
+
+## Compass and maps
+
+**There is one list of what to point to:** places you know, home, your sled, a quest's goal and your own marks. Compass, map and somebody telling you the way all use it, so they can't disagree. The game says what goes on it, from how far each shows, and how much help that is meant to be.
+
+- **The compass** shows the half of the world in front of you, with marks for what lies there and the names of the nearest few. The same list is there as text, for whoever can't see the band. Under the ground, marks from above are gone, because they would point the wrong way.
+- **On every map you move about and zoom the same way,** by mouse, keys and controller. It opens where you are.
+- **You can put marks and notes on any map,** also on a town and on the whole land.
+- **A map of a cave or a house draws itself** from what you have really looked at. It is kept for each place, and saved. Dagger has that, and it doesn't care how the cave was made. How finely it remembers, and how much, is set by the game, because Wandering's caves are far larger.
+- **What is drawn is each game's own:** Dagger's atlas with its crowns, Wandering's land in three dimensions.
+
+## Loading
+
+- **A click is answered at once.** The screen changes first, and the work begins after that.
+- **It says what is happening,** with a bar where that can be measured and one that just moves where it can't.
+- **It goes when the first picture is ready,** and not before.
+- **If something fails, you are where you were,** and you are told why.
+- **It works with both ways of loading:** in steps between two pictures, as in Dagger, and in the background, as in Wandering.
+
+It holds the world by a line in time's list, like any other screen.
+
+## Books, notes and the journal
+
+Patch asked for one plain way to handle longer text, since Wandering will have books too.
+
+- **A book, a letter, a notice on a board and a note of your own are all the same thing:** a text with a title, perhaps a writer, and pages.
+- **You read it page by page,** and it opens again where you stopped, also after a load. If the text is made larger the pages change, so what is kept is the spot in the text and not the number of a page.
+- **The journal is where you find it again.** The game says what goes in and under which headings: quests, people, places, books.
+- **You can write notes,** change them, put them in order and take them out. Taking one out asks first. A note on a map is one of them, with a place.
+- **The books, how a page looks and what a quest writes** stay in the game.
+
+## Easier to see and to read
+
+- **The whole interface** fits the window by itself, or is set from half to three times the size, as in both games now.
+- **Text alone** can be made larger. Then lines break and lists scroll, and nothing is cut off.
+- **Less movement** is one setting for everything that sways, slides or flashes, from the camera to the bars.
+- **Stronger contrast** is another.
+- **Colour is never the only sign.** What is red also has a mark or a word.
+- **Every control has a name that a screen reader can say.** Dagger has most of that.
+
+## How it plays out
+
+- **You search a chest with a controller.** You go down the list, press on the arrows, choose 20 of 60, and they are in your pack. The lamp is dim, and as you step onto it you read that it is nailed to the wall.
+- **You sort your pack in Wandering, and a wolf comes.** You see it move behind the screen, and go back once. The game has the keys at once.
+- **You read a book on a ship.** The bell rings, you close it, and at night it opens on the same page.
+- **You make the text larger,** and the letter that had one page has two.
+- **You get lost in a cave.** The map shows the passages you have seen and the note you left at the fork: "Left is water."
+
+## Who owns what
+
+- **The Engine:** drawing a page over the game, passing pictures of the game's state to it and choices back, who has the pointer, and the size of a page. All of this exists.
+- **Worlds:** everything above that isn't marked as a game's. It comes as small parts, and a game can use one without the others. Each part says what is what, and the game gives it its look.
+- **Each game:** its screens and what is on them, every word, every picture, which of them hold the world, and how it passes its state to them.
+
+Character, spells, talking, shops, crafting, the journal's contents, the title, pause, death and help stay with the games. They use the same parts.
+
+## What each game would change
+
+- **Dagger is the starting point** for moving round, dragging, the pack, loading, maps, and books and notes. Its place that names sixteen screens becomes sixteen lines, each beside its screen. Chests, shops and storage can be dragged to and from. The compass gets quest goals and places, if Patch wants them there.
+- **Wandering is the starting point** for the compass, half a pile, and the ring, where a controller can also hold, point and let go. It gains sorting, typing by controller, moving about a map by controller, and books. The three checks for pause, talking and the map go away. Its store at an outpost and its caches can use the two-sided view from the first day.
+
+## Fixes that must not be lost
+
+Each becomes a test in Worlds before any game switches. Those in [things](things.md#fixes-that-must-not-be-lost) and [actions](actions.md#fixes-that-must-not-be-lost) aren't repeated.
+
+| What was fixed | Where |
+| --- | --- |
+| Escape closes only what is on top, and only one thing however long you hold it | Wandering #10532 |
+| One press of Escape in play opens the menu, and opening a map or a conversation isn't taken for one | Dagger #10206, Wandering #10532 |
+| Closing the last screen gives the game the pointer at once, whichever key closed it | Dagger #10119, #10930 |
+| A redraw leaves you where you were, and a line that goes hands you to another | Dagger #10108, #11079, Wandering #11782 |
+| Going down from a wide row you come to the first button beneath it: Buy, and not Steal | Dagger #10119 |
+| What is folded away is stepped over | Dagger #10113 |
+| While you use keys, only the line you are on is lit, and not also the one under the mouse | Dagger #10113 |
+| A screen doesn't open on its own Back button | Dagger #10108 |
+| After turning a page you never press something that has scrolled out of sight | Wandering #11784 |
+| Every long page scrolls by controller, and turning pages and changing tabs have keys of their own | Wandering #11784 |
+| A click stays a click, and a drag begins only after a little way | Dagger #10109, Wandering #11784 |
+| A drag ends with the button, wherever you let go, and a redraw doesn't break it | Dagger #10116, Wandering #11784 |
+| Only places that the game will take light up, and it counts the weight too | Wandering #11784, #11804 |
+| The number you chose stays after a refusal, and never exceeds what is there | Wandering #11784 |
+| A refusal, or only a part going across, is said on the screen itself, and an old one isn't said again | Wandering #11784 |
+| The price shown is the game's, for the number you chose | Dagger #10113 |
+| A pile shows the weight and the worth of all of it | Dagger #10712 |
+| Your order in the pack is the same after a load | Dagger #10825 |
+| Throwing something away asks first | Wandering #11784 |
+| Moving over a list of choices doesn't choose | Wandering #11785 |
+| A slider follows your hand, reaches both ends and takes a typed number | Wandering #9759, Dagger #11003 |
+| Hold, point and let go picks from the ring, and a mouse lying still doesn't interfere | Wandering #11783 |
+| What the ring offers and why not comes from the game, and is never guessed by the page | Dagger #10714, Wandering #11783 |
+| From the ring to a screen there is no moment of play in between | Wandering #11783 |
+| The whole ring can be worked with the mouse alone, and so can talking | Wandering #11784, #11785 |
+| Under the ground the compass shows no marks from above | Wandering #11783 |
+| A point on a map takes a click, although dragging moves the map | Dagger #10116 |
+| Where there is no map, the screen says why | Dagger #10930 |
+| The interface fits the window exactly, and offers only sizes that work | Dagger #10421, Wandering 699c00af |
+| The explanation beside a button goes away with the button, and shows by keys too | Dagger #10421 |
+| A click on something slow is answered in the same moment | Dagger #10224 |
+| A loading screen stays until there is ground to stand on and the scene is drawn, and that takes no time in the world | Dagger #10333, #11001 |
+| The old world can't be played while the new one is being made | Wandering #11784 |
+| Messages stay long enough to be read, and a new one doesn't cut off the last | Wandering #11783, #11785 |
+| A note written with the world held counts as unsaved | Dagger #10938 |
+
+### Left for the switch to fix
+
+These are wrong today. They were read in the code, and nobody has tried them. A game's switch isn't finished until each has a test there that passes.
+
+- **Both games:** a second question takes the place of the first, unanswered. A choice made from a list while the screen beneath it is redrawn is dropped without a word. Keys and controllers can't reach what is dimmed, so they don't get its reason.
+- **Wandering, controller:** you can't answer in a conversation or press a button on the world map. A stick held near its threshold can step several times.
+- **Wandering, map:** after you press a button on it, the wheel and the map's keys do nothing until you click the map. The casting ring opens on top of it.
+- **Wandering, pack:** after a drag that you broke off, the next click may do nothing. Throwing away and moving name the place and not the thing, while the world goes on behind. So the wrong thing could go.
+
+## What Crossroads has to show
+
+Its look stays plain on purpose. It has a pack, a chest and a shop already. It would gain a ring, a compass, a map of the parish and its cellar, a notice on a board, a book in the inn, notes, and a loading screen between scenes.
+
+- **Each screen four times:** with the mouse alone, the keys alone, a controller alone, and in words. The same comes of it.
+- **Nothing gets lost.** While you are on a line, the list is redrawn, the line disappears, another screen opens on top and closes again.
+- **The world and the screens.** Each one in a world that runs and in one that waits, held and not held, with a fight going on behind it. The time that passes is what time's list says, to the step.
+- **At half and at three times the size,** and with large text in the smallest window, nothing is cut off and everything can be reached.
+- **A pack with places and a pack with weight** beside one chest, and more things than there are places.
+- **A load that fails** at each of its steps.
+- **A game's own look,** which changes every colour and picture without a change in Worlds.
+
+## What it should cost
+
+A screen that is closed does no work. One that is open is drawn again only when something on it has changed. The compass moves with every turn of the head, so it uses no new memory while nothing but the direction changes. Looking for what a map should remember is limited by a count of looks, as [playing in words](playing-in-words.md) does it, and never by time. Nothing here has been measured.
+
+## Left out
+
+- **How the screens look,** and the display while you play: health, breath, messages.
+- **What counts as a place you know,** and from how far. That belongs to finding places.
+- **What a quest writes,** and what people say.
+- **Travelling by map.** That belongs to travel.
+- **Other languages.** Neither game has them.
+
+## Questions for Patch
+
+1. **Should the world go on behind Wandering's pack, crafting and journal?** Today it does there, and in Dagger nothing moves. Suggested: leave both as they are, since looking into a pack with a wolf about suits Wandering. Whoever wants peace can let the world wait, and then it stands still behind every screen.
+2. **Should Wandering have a map of its caves that draws itself?** Its caves are far easier to get lost in than Dagger's halls, and getting lost may be the point. Suggested: yes, showing only what you have seen. The game can still ask for something in return, such as paper to draw on.
+3. **What goes into the journal by itself?** Suggested: every letter, notice and book you have read, in both games, so that a clue can't be lost because you put the letter down. Who has the book itself doesn't change.
+4. **Which help for seeing and reading comes first?** Suggested: larger text, less movement, and never colour alone. Stronger contrast comes after that, because each game's look has to be made for it.
+
+## Where it is in the code
+
+Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` branches, where nothing else is said.
+
+| | Dagger | Wandering | Worlds and Crossroads |
+| --- | --- | --- | --- |
+| Who has the keys | `interaction.ts`, `input-claims.ts` | `interaction.ts`, `layers.ts` | `src/ui/words-console.ts`, on the branch for the line you type in |
+| Moving round a screen | `navigation.ts`, `redraw.ts`, `select-list.ts`, `letter-picker.ts` | `navigation.ts`, `redraw.ts`, `select-list.ts` | None |
+| What holds the world | `src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallOpenInteractions.cs` | `src/CraftSurvive.Game/CraftSurviveProduct.cs`, `GameMenu.cs` | `src/RustyWorlds/Time/PlayTime.cs` |
+| Dragging | `drag.ts` | `drag.ts` | None |
+| The pack's places | `src/WorldRpg.Kit/Inventory/InventoryGridLayout.cs`, `inventory.ts` | `src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs`, `slots.ts` | `src/RustyWorlds/Containers/` |
+| Two sides | `transfer.ts`, `loot.ts` | `transfer.ts` | `src/RustyWorlds/Handling/Search.cs` |
+| Ring | `radial.ts` | `command-radial.ts` | None |
+| Compass | `hud.ts` | `compass.ts` | None |
+| Maps | `maps.ts`, `atlas.ts`, `world-map.ts`; `src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonDiscovery.cs` | `map.ts`, `world.ts` | `src/RustyWorlds/Playing/SeenGround.cs` |
+| Loading | `loading.ts`; `src/WorldRpg.Kit/Presentation/LoadingScreen.cs` | `loading.ts` | None |
+| Books and notes | `notebook.ts`, `journal.ts`; `src/WorldRpg.Rulesets.Daggerfall/Text/DaggerfallBookNotebook.cs` | None | None |
+| Size | `scale.ts` | `scale.ts` | None |
