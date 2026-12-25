@@ -6,14 +6,15 @@ using RustyWorlds.Actors;
 namespace RustyWorlds.Living;
 
 /// <summary>
-/// What time does to bodies: effects begin, act and wear off, and wounds heal. A step of play, a night's sleep and ten days
-/// away all go through here, so the same hours do the same however they pass.
+/// What time does to bodies: effects begin, act and wear off, wounds heal, and whatever else a body has rises and falls, such as
+/// hunger and stamina. A step of play, a night's sleep and ten days away all go through here, so the same hours do the same
+/// however they pass.
 /// <para>The game calls it from four places. A steady line of its clock has everyone awake live through each stretch
 /// (<see cref="Live"/>), and <see cref="IRosterRules.CatchUp"/> hands on whoever is caught up (<see cref="CatchUp"/>). A line of
 /// what is due asks for <see cref="Next"/> and lets it <see cref="Happen"/>. And <see cref="IHarmRules.FateChanged"/> hands on
 /// who fell, got up or died (<see cref="FateChanged"/>).</para>
 /// <para>Harm that comes in many small times is worked out in one go for each stretch. The clock stops only where something
-/// comes of it: someone falls or can get up, or an effect begins, ends or does more than harm.</para>
+/// comes of it: someone falls or can get up, an effect begins, ends or does more than harm, or a mark on a gauge is reached.</para>
 /// </summary>
 public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules rules)
 {
@@ -25,9 +26,16 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     private const int MostAtOnce = 10_000;
 
     // How little health is none, as a share of all there can be. Fractions added up differently differ by less.
-    private const double Sliver = 1e-9;
+    internal const double Sliver = 1e-9;
 
     private readonly List<(double At, ActorId Who)> due = [];
+
+    /// <summary>What comes of a body next: of which effect or which gauge, or of neither.</summary>
+    private readonly record struct Found(double At, Effect.Phase What, Effect? Effect = null, Gauge? Gauge = null)
+    {
+        internal static Found None => new(double.PositiveInfinity, Living.Effect.Phase.Nothing);
+        internal bool Before(in Found other) => At < other.At || At == other.At && What < other.What;
+    }
 
     private enum Deals
     {
@@ -189,6 +197,48 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
         else Remove(who, visit.Actor, condition, effect, Ending.UsedUp);
     }
 
+    /// <summary>
+    /// Gives someone more or less of what a gauge holds: a blow or a stretch of climbing costs stamina, and a meal fills them.
+    /// What a body spends on its own motion is counted together with that motion, by the second of play, so how far a full bar
+    /// carries them doesn't depend on how long the game's day is. A mark that they come to by it is told at once.
+    /// </summary>
+    /// <returns>How much it really changed, which is less where there was no more to take or to fill.</returns>
+    public double Change(ActorId who, GaugeKind kind, double by)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+        if (!double.IsFinite(by)) throw new ArgumentOutOfRangeException(nameof(by));
+        if (by == 0 || ledger.FateOf(who) is Fate.Dead or Fate.Removed) return 0;
+        using Visit visit = roster.Visit(who);
+        if (ledger.FateOf(who) == Fate.Dead || !visit.Actor.TryGet(out Condition? condition) || condition.Of(kind) is not Gauge gauge || Condition.TrackOf(visit.Actor, kind) is not Track track) return 0;
+        double now = roster.TimeOf(who), before = track.Current;
+        condition.Reached ??= now;
+        Move(track, by);
+        if (kind.Quiet > 0 && by > 0 == kind.Empty) gauge.QuietUntil = now + kind.Quiet;
+        condition.Reckoned = null;
+        Work(who, visit.Actor, condition, now, Deals.Now);
+        return track.Current - before;
+    }
+
+    /// <summary>
+    /// Adds everything that is on someone to a list: the effects at work in them, and the marks they have reached. One that is
+    /// still to begin isn't in it, because nobody feels it yet.
+    /// </summary>
+    public void List(ActorId who, List<Sign> into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        using Visit visit = roster.Visit(who);
+        if (!visit.Actor.TryGet(out Condition? condition)) return;
+        double now = roster.TimeOf(who);
+        foreach (Effect effect in condition.List) if (effect.Begun) into.Add(new(effect.Kind.Name, effect.Strength, effect.Left(now), effect));
+        foreach (Gauge gauge in condition.Gauges)
+        {
+            if (Condition.TrackOf(visit.Actor, gauge.Kind) is not Track track) continue;
+            double range = track.MaximumValue - track.Minimum, share = range > 0 ? (track.Current - track.Minimum) / range : 0, rate = gauge.RateAt(now);
+            foreach (Mark mark in gauge.Kind.Marks)
+                if (gauge.Is(mark)) into.Add(new(mark.Name, share, (mark.Until - share) * range / rate is double left and > 0 && double.IsFinite(left) ? left : null, Gauge: gauge));
+        }
+    }
+
     /// <summary>Someone went down, got up or died. What ends with it is over.</summary>
     public void FateChanged(in FateChange change, Actor actor)
     {
@@ -203,10 +253,12 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
 
     /// <summary>
     /// Someone has been given new numbers. What stays on them changes the new ones, and what doesn't is over
-    /// (<see cref="IHarmRules.Renewed"/>).
+    /// (<see cref="IHarmRules.Renewed"/>). They are as hungry, wet and tired as they were, as a share of all there can be, unless
+    /// their effects are to be fresh. Then all is well with them.
     /// </summary>
-    public void Renewed(ActorId who, Actor actor, in Renewal how)
+    public void Renewed(ActorId who, Actor actor, StatsComponent before, in Renewal how)
     {
+        ArgumentNullException.ThrowIfNull(before);
         if (!actor.TryGet(out Condition? condition)) return;
         condition.Reckoned = null;
         foreach (Effect effect in condition.List.ToArray())
@@ -219,6 +271,13 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
             effect.TakeOff();
             if (effect.Begun && actor.TryGet(out StatsComponent? numbers)) effect.PutOn(numbers);
         }
+        foreach (Gauge gauge in condition.Gauges)
+        {
+            if (Condition.TrackOf(actor, gauge.Kind) is not Track track) continue;
+            double amount = how.Effects != Carried.Fresh && before.TryGetTrack(gauge.Kind.Track, out Track? old) && old.MaximumValue > old.Minimum
+                ? track.Minimum + (old.Current - old.Minimum) / (old.MaximumValue - old.Minimum) * (track.MaximumValue - track.Minimum) : gauge.Fresh(track);
+            track.SetCurrent(amount, clamp: true);
+        }
     }
 
     private double NextOf(ActorId who, Actor actor, Condition condition)
@@ -229,10 +288,11 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
         if (fate == Fate.Dead) return double.PositiveInfinity;
         Track? health = harm.HealthOf(actor);
         Standing stands = StandingOf(who, actor, fate, health);
-        if (StillHolds(who, actor, condition, stands)) return condition.Next;
+        if (Ask(who, actor, condition) & StillHolds(who, actor, condition, stands)) return condition.Next;
         Settle(condition, fate, away: false);
         condition.Next = Run(who, actor, condition, health, stands, double.PositiveInfinity, ahead: true).At;
         condition.Reckoned = stands;
+        Note(actor, condition);
         return condition.Next;
     }
 
@@ -252,6 +312,33 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
         foreach ((Effect effect, double takes, bool may) in condition.Answers)
             if (harm.May(who, actor, new Blow(takes, effect.Kind.Name, effect.By)) != may) return false;
         return true;
+    }
+
+    /// <summary>
+    /// Asks the game how fast each gauge changes from here on. Returns whether all of them are and go on as they were when the
+    /// time ahead was looked at last.
+    /// </summary>
+    private bool Ask(ActorId who, Actor actor, Condition condition)
+    {
+        bool same = true;
+        foreach (Gauge gauge in condition.Gauges)
+        {
+            if (Condition.TrackOf(actor, gauge.Kind) is not Track track) continue;
+            same &= gauge.Reckoned == (track.Current, track.MaximumValue);
+            if (gauge.Kind.Every is not null) continue;
+            double rate = RateOf(who, actor, gauge, condition.Reached!.Value);
+            same &= gauge.Rate == rate;
+            gauge.Rate = rate;
+        }
+        return same;
+    }
+
+    private double RateOf(ActorId who, Actor actor, Gauge gauge, double at) =>
+        rules.Rate(who, actor, gauge.Kind, at) is double rate && double.IsFinite(rate) ? rate : throw new InvalidOperationException($"Nobody can say how fast the {gauge} of {who} changes.");
+
+    private static void Note(Actor actor, Condition condition)
+    {
+        foreach (Gauge gauge in condition.Gauges) if (Condition.TrackOf(actor, gauge.Kind) is Track track) gauge.Reckoned = (track.Current, track.MaximumValue);
     }
 
     /// <summary>Works someone out up to a moment, in the order in which things happen to them.</summary>
@@ -276,20 +363,21 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
                 Track? health = harm.HealthOf(actor);
                 Standing stands = StandingOf(who, actor, fate, health);
                 double before = condition.Reached!.Value;
-                bool holds = StillHolds(who, actor, condition, stands);
+                bool holds = Ask(who, actor, condition) & StillHolds(who, actor, condition, stands);
                 Settle(condition, fate, away);
-                (double at, Effect? effect, Effect.Phase what) = Run(who, actor, condition, health, stands, to, ahead: false);
-                if (what == Effect.Phase.Nothing || deals == Deals.No)
+                Found found = Run(who, actor, condition, health, stands, to, ahead: false);
+                if (found.What == Effect.Phase.Nothing || deals == Deals.No)
                 {
                     // What was found out for the time ahead is still true: they only got as far as it said.
                     condition.Reckoned = holds ? stands with { Health = health?.Current ?? 0 } : null;
+                    if (holds) Note(actor, condition);
                     return;
                 }
                 many = condition.Reached == before ? many + 1 : 0;
-                if (many > MostAtOnce) throw new InvalidOperationException($"{effect} on {who} goes on happening at {at}.");
+                if (many > MostAtOnce) throw new InvalidOperationException($"{found.Effect ?? (object?)found.Gauge} on {who} goes on happening at {found.At}.");
                 if (deals == Deals.OnItsDay) roster.Reach(who, Math.Max(condition.Reached.Value, roster.CaughtUpFrom(who)));
                 condition.Reckoned = null;
-                Let(who, actor, condition, health, effect, what);
+                Let(who, actor, condition, health, found);
             }
         }
         finally
@@ -299,9 +387,10 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     }
 
     /// <summary>Lets something happen that something comes of.</summary>
-    private void Let(ActorId who, Actor actor, Condition condition, Track? health, Effect? effect, Effect.Phase what)
+    private void Let(ActorId who, Actor actor, Condition condition, Track? health, in Found found)
     {
-        switch (what)
+        Effect? effect = found.Effect;
+        switch (found.What)
         {
             case Effect.Phase.Begins:
                 effect!.Begun = true;
@@ -325,6 +414,17 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
                 harm.Heal(who, Math.Max(0, rules.UpWith(who, actor, health!)!.Value - health!.Current), Time);
                 if (ledger.FateOf(who) == Fate.Down) throw new InvalidOperationException($"{who} has all the health they need to get up, and the game's rules for harm say that they don't.");
                 break;
+            case Effect.Phase.Marks:
+                Mark mark = found.Gauge!.Kind.Marks[found.Gauge.NextMark];
+                if (found.Gauge.Cross(found.Gauge.NextMark)) rules.Reached(who, actor, found.Gauge.Kind, mark);
+                else rules.Recovered(who, actor, found.Gauge.Kind, mark);
+                break;
+            case Effect.Phase.Asks:
+                double now = condition.Reached!.Value;
+                if (found.Gauge!.QuietUntil <= now) found.Gauge.QuietUntil = null;
+                if (!(found.Gauge.NextAsked(now) <= now)) break;
+                (found.Gauge.Rate, found.Gauge.Asked) = (RateOf(who, actor, found.Gauge, now), now);
+                break;
         }
     }
 
@@ -332,34 +432,42 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     /// Goes through the time ahead of someone until something comes of it, or up to a moment. Between two things that happen
     /// their wounds heal. Looking ahead writes nothing down.
     /// </summary>
-    private (double At, Effect? Effect, Effect.Phase What) Run(ActorId who, Actor actor, Condition condition, Track? health, in Standing stands, double to, bool ahead)
+    private Found Run(ActorId who, Actor actor, Condition condition, Track? health, in Standing stands, double to, bool ahead)
     {
         (Fate fate, double mends, double now, double most, double? up) = stands;
         double time = condition.Reached!.Value, least = health?.Minimum ?? 0;
+        double begins = time;
         if (ahead) condition.Answers.Clear();
         foreach (Effect each in condition.List)
         {
             (each.Ahead, each.May, each.Lost) = (each.Times, null, 0);
             each.Look(each.Times);
         }
-        (double At, Effect? Effect, Effect.Phase What) found = (double.PositiveInfinity, null, Effect.Phase.Nothing);
+        // Nothing in here changes how the gauges go on, so what comes of them first is known beforehand.
+        Found gauges = Found.None, found = Found.None;
+        foreach (Gauge each in condition.Gauges)
+        {
+            if (Condition.TrackOf(actor, each.Kind) is not Track track) continue;
+            each.Look(track, time);
+            if (new Found(each.NextAt, each.NextIs, Gauge: each) is Found first && first.Before(gauges)) gauges = first;
+        }
         for (int acted = 0; ;)
         {
             double others = double.PositiveInfinity;
-            (double At, Effect? Effect, Effect.Phase What) next = (double.PositiveInfinity, null, Effect.Phase.Nothing);
+            Found next = gauges;
             foreach (Effect each in condition.List)
             {
-                if (each.NextAt < next.At || each.NextAt == next.At && each.NextIs < next.What)
+                if (new Found(each.NextAt, each.NextIs, each) is Found one && one.Before(next))
                 {
                     others = next.At;
-                    next = (each.NextAt, each, each.NextIs);
+                    next = one;
                 }
                 else others = Math.Min(others, each.NextAt);
             }
             if (up is double enough)
             {
-                double gets = time + Math.Max(0, enough - now) / mends;
-                if (gets < next.At) next = (gets, null, Effect.Phase.GetsUp);
+                Found gets = new(time + Math.Max(0, enough - now) / mends, Effect.Phase.GetsUp);
+                if (gets.Before(next)) next = gets;
                 // Every harm puts it off.
                 others = double.NegativeInfinity;
             }
@@ -400,14 +508,17 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
             }
             if (turns)
             {
-                found = (time, acts, Effect.Phase.Acts);
+                found = new(time, Effect.Phase.Acts, acts);
                 break;
             }
-            if (acted > LooksAhead) return (time, null, Effect.Phase.Nothing);
+            if (acted > LooksAhead) return Found.None with { At = time };
         }
         if (ahead) return found;
         condition.Reached = time;
         if (health is not null && now != health.Current) health.SetCurrent(now);
+        if (time > begins)
+            foreach (Gauge each in condition.Gauges)
+                if (Condition.TrackOf(actor, each.Kind) is Track track && each.RateAt(begins) * (time - begins) is double by and not 0) Move(track, by);
         // Told once for the whole stretch.
         foreach (Effect each in condition.List) each.Times = each.Ahead;
         for (int i = 0; i < condition.List.Count; i++)
@@ -420,6 +531,13 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
             harm.Wore(who, actor, new Blow(lost, each.Kind.Name, each.By));
         }
         return found;
+    }
+
+    /// <summary>Adds to an amount or takes from it. What only rounding would leave to nothing or to all of it goes with it.</summary>
+    private static void Move(Track track, double by)
+    {
+        double amount = track.Current + by, sliver = (track.MaximumValue - track.Minimum) * Sliver;
+        track.SetCurrent(by < 0 && amount <= track.Minimum + sliver ? track.Minimum : by > 0 && amount >= track.MaximumValue - sliver ? track.MaximumValue : amount);
     }
 
     /// <summary>How much health one of an effect's times really takes. Someone who is down has nothing left for it to take, so it can't kill them there.</summary>

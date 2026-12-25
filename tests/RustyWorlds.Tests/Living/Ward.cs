@@ -46,6 +46,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
         Clock = new Clock(this,
         [
             new Steady("people", Live),
+            new Turns("rain", time => Turns(time)),
             new Due("bodies", () => Bodies.Next, Bodies.Happen),
             new AtAStop("people", _ => Stops++),
         ], saved?.Clock ?? new ClockState(start));
@@ -68,6 +69,15 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     internal Func<ActorId, double, double> MendsBy { get; set; } = (_, usual) => usual;
     internal Func<Blow, bool> Holds { get; set; } = _ => false;
     internal Func<ActorId, double?> Enough { get; set; } = _ => null;
+
+    /// <summary>What everyone has that rises and falls, up to a hundred of each. How fast it does is up to the test, and so is what comes of a mark.</summary>
+    internal IReadOnlyList<GaugeKind> Has { get; init; } = [];
+    internal Func<string, GaugeKind, bool> HasIt { get; init; } = (_, _) => true;
+    internal Func<Ward, Actor, GaugeKind, double, double> RateBy { get; init; } = (_, _, _, _) => 0;
+    internal Action<Ward, ActorId, Mark, bool> Marked { get; init; } = (_, _, _, _) => { };
+
+    /// <summary>When the weather changes next.</summary>
+    internal Func<double, double> Turns { get; init; } = _ => double.PositiveInfinity;
 
     string? ITimeRules.HeldBy => null;
     bool ITimeRules.MayStop(in Interruption asks, Passage passage) => true;
@@ -102,6 +112,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
 
     internal double LifeOf(string name) => Read(name, static actor => actor.Get<StatsComponent>().GetTrack(Life).Current);
     internal double StrengthOf(string name) => Read(name, static actor => actor.Get<StatsComponent>().GetStat(Strength).Value);
+    internal double AmountOf(string name, GaugeKind kind) => Read(name, actor => actor.Get<StatsComponent>().GetTrack(kind.Track).Current);
     internal Effect? On(string name, string same) => Read(name, actor => actor.Get<Condition>().Find(same));
     internal double? LeftOf(string name, string same) => On(name, same)?.Left(Roster.TimeOf(Of(name)));
     internal Effect? Give(string name, EffectKind kind, double strength = 1, double? lasts = null, double after = 0, string? from = null, string? by = null) =>
@@ -135,7 +146,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     internal Ward SaveAndLoad(params string[] names)
     {
         WardSave save = JsonSerializer.Deserialize<WardSave>(JsonSerializer.Serialize(new WardSave(Clock.Read(), Ledger.Read(), [.. Told], Lost), Plain), Plain)!;
-        Ward loaded = new(kinds.Values.Where(static kind => kind != OutCold), save) { MendsBy = MendsBy, Holds = Holds, Enough = Enough };
+        Ward loaded = new(kinds.Values.Where(static kind => kind != OutCold), save) { MendsBy = MendsBy, Holds = Holds, Enough = Enough, Has = Has, HasIt = HasIt, RateBy = RateBy, Marked = Marked, Turns = Turns };
         loaded.Admit(names);
         return loaded;
     }
@@ -145,8 +156,10 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     public void Make(ActorId who, Actor actor, ActorOrigin origin, Chart? kept, string? notes)
     {
         actor.Add(new Body(new BodySize(.3f, 1.8f)));
-        actor.Add(Numbers(100, 10));
-        Condition.Give(actor, kept?.On, name => kinds[name]);
+        StatsComponent numbers = Numbers(100, 10);
+        foreach (GaugeKind kind in Has) if (HasIt(origin.Name, kind)) numbers.AddTrack(kind.Track, new Track(100));
+        actor.Add(numbers);
+        Condition.Give(actor, kept?.On, name => kinds[name], Has);
         if (kept?.Life is double life) actor.Get<StatsComponent>().GetTrack(Life).SetCurrent(life);
     }
 
@@ -163,7 +176,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     public Chart? Read(ActorId who, Actor actor, ActorOrigin origin)
     {
         Track life = actor.Get<StatsComponent>().GetTrack(Life);
-        Chart chart = new(life.Current < life.MaximumValue ? life.Current : null, actor.Get<Condition>().Read());
+        Chart chart = new(life.Current < life.MaximumValue ? life.Current : null, Condition.Read(actor));
         return chart == new Chart() ? null : chart;
     }
 
@@ -182,7 +195,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
         Lost[key] = Lost.GetValueOrDefault(key) + lost;
     }
 
-    public void Renewed(ActorId who, Actor actor, StatsComponent before, in Renewal how) => Bodies.Renewed(who, actor, how);
+    public void Renewed(ActorId who, Actor actor, StatsComponent before, in Renewal how) => Bodies.Renewed(who, actor, before, how);
 
     public void FateChanged(in FateChange change, Actor actor)
     {
@@ -192,6 +205,20 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     }
 
     public double Mends(ActorId who, Actor actor) => Ledger.FateOf(who) == Fate.Down && Enough(who) is null || actor.Get<Condition>().Has("poison") ? 0 : MendsBy(who, .05);
+    public double Rate(ActorId who, Actor actor, GaugeKind gauge, double at) => RateBy(this, actor, gauge, at);
+
+    public void Reached(ActorId who, Actor actor, GaugeKind gauge, Mark mark)
+    {
+        Tell(who, $"is {mark}");
+        Marked(this, who, mark, true);
+    }
+
+    public void Recovered(ActorId who, Actor actor, GaugeKind gauge, Mark mark)
+    {
+        Tell(who, $"is {mark} no longer");
+        Marked(this, who, mark, false);
+    }
+
     public double? UpWith(ActorId who, Actor actor, Track health) => Enough(who);
     public void Began(ActorId who, Actor actor, Effect effect) => Tell(who, $"begins {effect.Kind}");
     public void Ended(ActorId who, Actor actor, Effect effect, Ending why)

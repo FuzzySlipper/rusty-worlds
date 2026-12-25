@@ -87,7 +87,21 @@ public sealed class Effect
     internal Phase NextIs { get; private set; }
     internal (double Harm, bool Is)? May { get; set; }
 
-    internal enum Phase { Begins, Acts, Ends, GetsUp, Nothing }
+    /// <summary>What can come of a body as time passes. Of two at one moment, the first here comes first.</summary>
+    internal enum Phase
+    {
+        Begins,
+        Acts,
+        Ends,
+        GetsUp,
+
+        /// <summary>A mark on a gauge is reached, or is over.</summary>
+        Marks,
+
+        /// <summary>The game is asked anew how fast a gauge changes.</summary>
+        Asks,
+        Nothing,
+    }
 
     /// <summary>What comes next of it, when it has acted this often.</summary>
     internal void Look(long times)

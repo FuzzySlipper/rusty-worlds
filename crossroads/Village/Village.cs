@@ -722,7 +722,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Track health = actor.Get<StatsComponent>().GetTrack(ruleset.Health);
         Held pack = packs.Read(actor.Get<Container>());
         string side = actor.Get<Side>().Name;
-        Changes changes = new(health.Current < health.MaximumValue ? health.Current : null, pack.Equals(StartingPack(origin)) ? null : pack, side == SideOf(KindOf(origin)) ? null : side, actor.Get<Condition>().Read());
+        Changes changes = new(health.Current < health.MaximumValue ? health.Current : null, pack.Equals(StartingPack(origin)) ? null : pack, side == SideOf(KindOf(origin)) ? null : side, Condition.Read(actor));
         return changes == new Changes() ? null : changes;
     }
 

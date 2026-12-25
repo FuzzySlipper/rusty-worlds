@@ -8,17 +8,19 @@ namespace RustyWorlds.Living;
 /// <summary>What is on someone's body as plain values, for a save.</summary>
 /// <param name="Count">How many effects they have ever had, so that a new one's dice aren't those of one already at work.</param>
 /// <param name="Effects">Those that are on them.</param>
-public sealed record ConditionState(long Count, IReadOnlyList<EffectState> Effects);
+/// <param name="Gauges">What isn't as it is when all is well.</param>
+public sealed record ConditionState(long Count, IReadOnlyList<EffectState> Effects, IReadOnlyList<GaugeState>? Gauges = null);
 
 /// <summary>
-/// The part of an actor that holds what is on their body. Someone without it carries no effects. It is only read here:
-/// <see cref="Bodies"/> gives, changes and ends them.
+/// The part of an actor that holds what is on their body, and what a body has that rises and falls. Someone without it carries
+/// no effects and doesn't tire or hunger. It is only read here: <see cref="Bodies"/> changes it.
 /// <para>The Engine has a list of effects too, which knows who may stack with whom but neither time nor a strength that
 /// changes. Beside this one it would be a second list of the same.</para>
 /// </summary>
 public sealed class Condition
 {
     private readonly List<Effect> effects = [];
+    private Gauge[] gauges = [];
 
     /// <summary>Everything on them, in the order it came.</summary>
     public ReadOnlySpan<Effect> Effects => CollectionsMarshal.AsSpan(effects);
@@ -37,8 +39,33 @@ public sealed class Condition
         return false;
     }
 
-    /// <summary>What to save, or null when nothing is on them.</summary>
-    public ConditionState? Read() => effects.Count == 0 ? null : new(Count, [.. effects.Select(static effect => effect.Read())]);
+    /// <summary>Every gauge they have.</summary>
+    public ReadOnlySpan<Gauge> Gauges => gauges;
+
+    /// <summary>What there is to know about a gauge of theirs, or null when they don't have it.</summary>
+    public Gauge? Of(GaugeKind kind)
+    {
+        foreach (Gauge gauge in gauges) if (gauge.Kind == kind) return gauge;
+        return null;
+    }
+
+    /// <summary>Whether they have reached this mark, on whichever gauge it is, and haven't got better since.</summary>
+    public bool Is(Mark mark)
+    {
+        foreach (Gauge gauge in gauges) if (gauge.Is(mark)) return true;
+        return false;
+    }
+
+    /// <summary>What to save of someone's body, or null when nothing is on them and all is well. It has the amounts of their gauges, and not their health.</summary>
+    public static ConditionState? Read(Actor actor)
+    {
+        if (!actor.TryGet(out Condition? condition)) return null;
+        List<GaugeState> amounts = [];
+        foreach (Gauge gauge in condition.gauges)
+            if (TrackOf(actor, gauge.Kind) is Track track && gauge.Read(track) is GaugeState state) amounts.Add(state);
+        return condition.effects.Count == 0 && amounts.Count == 0 ? null
+            : new(condition.Count, [.. condition.effects.Select(static effect => effect.Read())], amounts.Count == 0 ? null : amounts);
+    }
 
     /// <summary>
     /// Gives an actor this part, as the game makes them, with what was saved. They need their numbers first, and their health
@@ -46,8 +73,9 @@ public sealed class Condition
     /// </summary>
     /// <param name="actor">Who is being made.</param>
     /// <param name="saved">What <see cref="Read"/> said, or null.</param>
-    /// <param name="kinds">The game's kinds by name.</param>
-    public static void Give(Actor actor, ConditionState? saved, Func<string, EffectKind> kinds)
+    /// <param name="kinds">The game's kinds of effects by name.</param>
+    /// <param name="has">Every gauge that there is in the game. They have those whose track is among their numbers.</param>
+    public static void Give(Actor actor, ConditionState? saved, Func<string, EffectKind> kinds, IReadOnlyList<GaugeKind>? has = null)
     {
         Condition condition = new() { Count = saved?.Count ?? 0 };
         foreach (EffectState each in saved?.Effects ?? [])
@@ -56,8 +84,17 @@ public sealed class Condition
             condition.effects.Add(effect);
             if (effect.Begun && actor.TryGet(out StatsComponent? numbers)) effect.PutOn(numbers);
         }
+        condition.gauges = [.. (has ?? []).Where(kind => TrackOf(actor, kind) is not null).Select(kind => Gauge.Restored(saved?.Gauges?.FirstOrDefault(each => each.Kind == kind.Name), kind))];
+        foreach (Gauge gauge in condition.gauges)
+        {
+            Track track = TrackOf(actor, gauge.Kind)!;
+            double amount = saved?.Gauges?.FirstOrDefault(each => each.Kind == gauge.Kind.Name)?.Amount ?? gauge.Fresh(track);
+            track.SetCurrent(Math.Clamp(amount, track.Minimum, track.MaximumValue));
+        }
         actor.Add(condition);
     }
+
+    internal static Track? TrackOf(Actor actor, GaugeKind kind) => actor.TryGet(out StatsComponent? numbers) && numbers.TryGetTrack(kind.Track, out Track? track) ? track : null;
 
     internal List<Effect> List => effects;
     internal long Count { get; set; }
