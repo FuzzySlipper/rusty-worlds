@@ -234,7 +234,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
         {
             if (Condition.TrackOf(visit.Actor, gauge.Kind) is not Track track) continue;
             double range = track.MaximumValue - track.Minimum, share = range > 0 ? (track.Current - track.Minimum) / range : 0, rate = gauge.RateAt(now);
-            foreach (Mark mark in gauge.Kind.Marks)
+            foreach (GaugeMark mark in gauge.Kind.Marks)
                 if (gauge.Is(mark)) into.Add(new(mark.Name, share, (mark.Until - share) * range / rate is double left and > 0 && double.IsFinite(left) ? left : null, Gauge: gauge));
         }
     }
@@ -415,7 +415,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
                 if (ledger.FateOf(who) == Fate.Down) throw new InvalidOperationException($"{who} has all the health they need to get up, and the game's rules for harm say that they don't.");
                 break;
             case Effect.Phase.Marks:
-                Mark mark = found.Gauge!.Kind.Marks[found.Gauge.NextMark];
+                GaugeMark mark = found.Gauge!.Kind.Marks[found.Gauge.NextMark];
                 if (found.Gauge.Cross(found.Gauge.NextMark)) rules.Reached(who, actor, found.Gauge.Kind, mark);
                 else rules.Recovered(who, actor, found.Gauge.Kind, mark);
                 break;

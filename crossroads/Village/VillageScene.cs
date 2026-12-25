@@ -68,7 +68,7 @@ internal sealed class VillageScene : IScene
     {
         string player = Village.Ledger.FateOf(Village.Player) switch { Fate.Alive => $"{Village.HealthOf(Village.Player):0%}", Fate.Down => "down", _ => $"dead. {key(Scenes.Keys.Restart, " starts again")}".TrimEnd('.', ' ') };
         Hours hours = Village.Hours;
-        string state = string.Concat(Village.PoisonedFor(Village.Player) is null ? "" : ", poisoned", hours.Cold ? ", cold" : "", hours.Wet.At(hours.Now) > .3 ? ", wet" : "", hours.Hungry ? ", starving" : "");
+        string state = string.Concat(Village.PoisonedFor(Village.Player) is null ? "" : ", poisoned", Village.Is(Village.Player, Needs.Cold) ? ", cold" : "", Village.Is(Village.Player, Needs.Soaked) ? ", wet" : "", Village.Is(Village.Player, Needs.Starving) ? ", starving" : "");
         string rest = hours.Clock.Passage is { } waits ? $"go on with your {waits.Doing}{(waits.Left is double left ? $", {left / Hours.Hour:0.#} hours left" : "")}" : VillageMap.Night(hours.Now) ? "sleep until morning" : "rest six hours";
         if (hours.OnTheWay) state += $". {hours.Dealings.Road!.Value.At(hours.Now):0.#} of {2 * Dealings.ToTown} km";
         return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\n{key(Scenes.Keys.Strike, " strikes, and hard when you hold it and let go. ")}{key(Scenes.Keys.Shoot, " shoots. ")}{key(Scenes.Keys.Rest, $": {rest}.")}";

@@ -6,12 +6,12 @@ namespace RustyWorlds.Living;
 /// A point on a gauge that someone is told of when they reach it: hungry, freezing, exhausted. They are told once, and again
 /// only after it has got better in between.
 /// </summary>
-public sealed class Mark
+public sealed class GaugeMark
 {
     /// <param name="name">What the game calls it.</param>
     /// <param name="at">Where it is reached, as a share of all there can be.</param>
     /// <param name="until">Where it is over again. More than <paramref name="at"/> for a gauge that runs low, less for one that fills up.</param>
-    public Mark(string name, double at, double until)
+    public GaugeMark(string name, double at, double until)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (!(at is >= 0 and <= 1)) throw new ArgumentOutOfRangeException(nameof(at));
@@ -65,7 +65,7 @@ public sealed class GaugeKind(string name, TrackId track)
         init => field = value is null or > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
     }
 
-    public IReadOnlyList<Mark> Marks { get; init; } = [];
+    public IReadOnlyList<GaugeMark> Marks { get; init; } = [];
 
     public override string ToString() => Name;
 }

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using RustyWorlds.Actors;
+using RustyWorlds.Living;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
 
@@ -44,12 +45,13 @@ internal static class VillageFacts
             ["mending"] = village.PoisonedFor(village.Player) is null,
             ["place"] = own.Place,
             ["underRoof"] = hours.Roofed,
-            ["wet"] = Round(hours.Wet.At(hours.Now)),
-            ["chill"] = Round(hours.Chill),
-            ["cold"] = hours.Cold,
-            ["fed"] = Round(hours.Fed.At(hours.Now)),
-            ["starving"] = hours.Hungry,
+            ["wet"] = Round(village.AmountOf(village.Player, Needs.Wet)),
+            ["chill"] = Round(village.AmountOf(village.Player, Needs.Chill)),
+            ["cold"] = village.Is(village.Player, Needs.Cold),
+            ["fed"] = Round(village.AmountOf(village.Player, Needs.Food)),
+            ["starving"] = village.Is(village.Player, Needs.Starving),
             ["poisonedForHours"] = village.PoisonedFor(village.Player) is double left ? Round(left / Hours.Hour) : null,
+            ["on"] = On(village, village.Player),
             ["pack"] = village.PackOf(village.Player).ToString(),
         };
     }
@@ -97,11 +99,19 @@ internal static class VillageFacts
             ["name"] = village.NameOf(who),
             ["fate"] = standing.Fate.ToString(),
             ["health"] = Round(village.HealthOf(who)),
-            ["poisonedForHours"] = village.PoisonedFor(who) is double left ? Round(left / Hours.Hour) : null,
+            ["on"] = On(village, who),
             ["upInHours"] = village.HoursDown(who) is double hours ? Math.Round(hours, 2) : null,
             ["feet"] = new JsonArray(standing.Feet.X, standing.Feet.Y, standing.Feet.Z),
         };
     }
 
     private static double Round(double number) => Math.Round(number, 3);
+
+    /// <summary>Everything on somebody's body: what works in them, and what they have come to be, such as cold.</summary>
+    private static JsonArray On(Village village, ActorId who)
+    {
+        List<Sign> all = [];
+        village.Bodies.List(who, all);
+        return [.. all.Select(static sign => new JsonObject { ["name"] = sign.Name, ["strength"] = Round(sign.Strength), ["hoursLeft"] = sign.Left is double left ? Round(left / Hours.Hour) : null })];
+    }
 }

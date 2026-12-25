@@ -31,7 +31,7 @@ public sealed class Gauge
     public double? QuietUntil { get; internal set; }
 
     /// <summary>Whether they have reached this mark, and haven't got better since.</summary>
-    public bool Is(Mark mark)
+    public bool Is(GaugeMark mark)
     {
         for (int i = 0; i < reached.Length; i++) if (Kind.Marks[i] == mark) return reached[i];
         return false;
@@ -55,7 +55,7 @@ public sealed class Gauge
         double range = track.MaximumValue - track.Minimum, rate = RateAt(now), had = track.Current;
         for (int i = 0; i < reached.Length; i++)
         {
-            Mark mark = Kind.Marks[i];
+            GaugeMark mark = Kind.Marks[i];
             double lacks = track.Minimum + range * (reached[i] ? mark.Until : mark.At) - had;
             bool up = mark.Low == reached[i];
             // There already, but for what sums leave over, or on the way there.

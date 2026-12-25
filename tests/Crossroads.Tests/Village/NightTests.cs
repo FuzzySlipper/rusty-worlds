@@ -78,13 +78,13 @@ public sealed class NightTests
     {
         open.Step();
         Assert.Equal(Passing.Stopped, open.Village.Hours.Rest(8));
-        Assert.Equal(("cold", true), (open.Village.Hours.Clock.StoppedBy?.By, open.Village.Hours.Cold));
+        Assert.Equal(("cold", true), (open.Village.Hours.Clock.StoppedBy?.By, open.Village.Is(open.Village.Player, Needs.Cold)));
         Assert.InRange(VillageMap.HourOf(open.Village.Hours.Now), 3, 4);
         VillagePlay.Run(homely: true, roofed =>
         {
             roofed.Go(Awning);
             Assert.Equal(Passing.Over, roofed.Village.Hours.Rest(8));
-            Assert.Equal((0.0, 0.0, false), (roofed.Village.Hours.Wet.At(roofed.Village.Hours.Now), roofed.Village.Hours.Chill, roofed.Village.Hours.Cold));
+            Assert.Equal((0.0, 0.0, false), (roofed.Amount(Needs.Wet), roofed.Amount(Needs.Chill), roofed.Village.Is(roofed.Village.Player, Needs.Cold)));
             // It rained all the same: the ground is wet, though the rain has come and gone.
             Assert.InRange(roofed.Village.Hours.Ground.At(roofed.Village.Hours.Now), .7, .9);
         }, hour: 22);
@@ -126,13 +126,13 @@ public sealed class NightTests
     public void Whoever_lies_there_starving_gets_up_in_the_end() => VillagePlay.Run(homely: true, play =>
     {
         play.Step();
-        VillageSave save = play.Village.Save();
-        play.Load(save with { People = save.People with { Hours = save.People.Hours with { Fed = new Level(.01, play.Village.Hours.Now) } } });
+        play.Village.Bodies.Change(play.Village.Player, Needs.Food, -.99);
+        play.SaveAndLoad();
         play.Village.Harm.Hurt(play.Village.Player, Blow.Everything("teeth", play.Village.Of("wolf-1")));
         Assert.Null(play.Village.HoursDown(play.Village.Player));
         double at = play.Village.Hours.Now;
         Assert.Equal(Passing.Over, play.Village.Hours.Rest());
-        Assert.True(play.Village.Hours.Hungry);
+        Assert.True(play.Village.Is(play.Village.Player, Needs.Starving));
         Assert.Equal(Fate.Alive, play.Village.Ledger.FateOf(play.Village.Player));
         // Four hours of poison, and then a quarter of the health at a quarter of the pace.
         Assert.Equal(4 + 48, (play.Village.Hours.Now - at) / Hour, 6);

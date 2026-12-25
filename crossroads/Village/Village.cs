@@ -363,6 +363,20 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         return ruleset.Lacks(actor.Get<StatsComponent>().GetTrack(ruleset.Health)) / mends / Hours.Hour;
     }
 
+    /// <summary>How much someone has of this, from 0 to 1.</summary>
+    internal double AmountOf(ActorId who, GaugeKind gauge)
+    {
+        using Visit visit = Roster.Visit(who);
+        return visit.Actor.Get<StatsComponent>().GetTrack(gauge.Track).Current;
+    }
+
+    /// <summary>Whether someone has reached this mark and hasn't got better since.</summary>
+    internal bool Is(ActorId who, GaugeMark mark)
+    {
+        using Visit visit = Roster.Visit(who);
+        return visit.Actor.Get<Condition>().Is(mark);
+    }
+
     /// <summary>How long venom still works in someone, or null when there is none in them.</summary>
     internal double? PoisonedFor(ActorId who)
     {
@@ -705,8 +719,10 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         actor.Add(trade);
         actor.Add(new Body(trade.Kind switch { "wolf" => Low, "deer" => Tall, _ => Person }));
         actor.Add(new Side(kept?.Side ?? SideOf(trade.Kind)));
-        actor.Add(ruleset.Numbers(trade.Kind));
-        Condition.Give(actor, kept?.On, Ailments.Called);
+        StatsComponent numbers = ruleset.Numbers(trade.Kind);
+        Needs.AddTo(numbers, trade.Kind);
+        actor.Add(numbers);
+        Condition.Give(actor, kept?.On, Ailments.Called, Needs.All);
         if (kept?.Health is double health) actor.Get<StatsComponent>().GetTrack(ruleset.Health).SetCurrent(health);
         Container pack = packs.Open(actor.Entity, kept?.Pack ?? StartingPack(origin));
         actor.Add(pack);
@@ -769,6 +785,14 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     /// <summary>Nothing heals while venom works. Otherwise everyone mends alike, but for the player, whose nights differ.</summary>
     public double Mends(ActorId who, Actor actor) =>
         actor.Get<Condition>().Has(Ailments.Venom.Same) ? 0 : ruleset.Mends(actor.Get<StatsComponent>().GetTrack(ruleset.Health), 1) * (who == Player ? Hours.Mending : 1);
+
+    public double Rate(ActorId who, Actor actor, GaugeKind gauge, double at) => who == Player ? Hours.RateOf(gauge, at) : 0;
+    public void Reached(ActorId who, Actor actor, GaugeKind gauge, GaugeMark mark) => Hours.Came(mark);
+
+    public void Recovered(ActorId who, Actor actor, GaugeKind gauge, GaugeMark mark)
+    {
+        if (mark == Needs.Cold) Tell("cold", who, why: "warm");
+    }
 
     public double? UpWith(ActorId who, Actor actor, Track health) => ruleset.Lacks(health) is double lacks ? health.Current + lacks : null;
 

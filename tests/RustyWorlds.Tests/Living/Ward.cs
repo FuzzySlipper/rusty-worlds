@@ -74,7 +74,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     internal IReadOnlyList<GaugeKind> Has { get; init; } = [];
     internal Func<string, GaugeKind, bool> HasIt { get; init; } = (_, _) => true;
     internal Func<Ward, Actor, GaugeKind, double, double> RateBy { get; init; } = (_, _, _, _) => 0;
-    internal Action<Ward, ActorId, Mark, bool> Marked { get; init; } = (_, _, _, _) => { };
+    internal Action<Ward, ActorId, GaugeMark, bool> Marked { get; init; } = (_, _, _, _) => { };
 
     /// <summary>When the weather changes next.</summary>
     internal Func<double, double> Turns { get; init; } = _ => double.PositiveInfinity;
@@ -207,13 +207,13 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     public double Mends(ActorId who, Actor actor) => Ledger.FateOf(who) == Fate.Down && Enough(who) is null || actor.Get<Condition>().Has("poison") ? 0 : MendsBy(who, .05);
     public double Rate(ActorId who, Actor actor, GaugeKind gauge, double at) => RateBy(this, actor, gauge, at);
 
-    public void Reached(ActorId who, Actor actor, GaugeKind gauge, Mark mark)
+    public void Reached(ActorId who, Actor actor, GaugeKind gauge, GaugeMark mark)
     {
         Tell(who, $"is {mark}");
         Marked(this, who, mark, true);
     }
 
-    public void Recovered(ActorId who, Actor actor, GaugeKind gauge, Mark mark)
+    public void Recovered(ActorId who, Actor actor, GaugeKind gauge, GaugeMark mark)
     {
         Tell(who, $"is {mark} no longer");
         Marked(this, who, mark, false);

@@ -34,10 +34,10 @@ public interface IBodyRules
     double Rate(ActorId who, Actor actor, GaugeKind gauge, double at) => 0;
 
     /// <summary>They have reached a mark. It is told once, and again only after it was over in between.</summary>
-    void Reached(ActorId who, Actor actor, GaugeKind gauge, Mark mark) { }
+    void Reached(ActorId who, Actor actor, GaugeKind gauge, GaugeMark mark) { }
 
     /// <summary>A mark they had reached is over.</summary>
-    void Recovered(ActorId who, Actor actor, GaugeKind gauge, Mark mark) { }
+    void Recovered(ActorId who, Actor actor, GaugeKind gauge, GaugeMark mark) { }
 
     /// <summary>An effect has begun. It is told once, and not again after loading.</summary>
     void Began(ActorId who, Actor actor, Effect effect) { }

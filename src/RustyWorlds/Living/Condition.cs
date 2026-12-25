@@ -50,7 +50,7 @@ public sealed class Condition
     }
 
     /// <summary>Whether they have reached this mark, on whichever gauge it is, and haven't got better since.</summary>
-    public bool Is(Mark mark)
+    public bool Is(GaugeMark mark)
     {
         foreach (Gauge gauge in gauges) if (gauge.Is(mark)) return true;
         return false;

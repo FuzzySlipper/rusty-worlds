@@ -128,8 +128,8 @@ public sealed class CutTests
         village.Harm.Heal(village.Of("folk-2"), 7.3, "a drink");
         village.Take(village.Keeper, "apple", 1);
         play.Step();
-        VillageSave save = village.Save();
-        return With(save, save.People.Hours with { Fed = new Level(.15, village.Hours.Now) });
+        village.Bodies.Change(village.Player, Needs.Food, .15 - play.Amount(Needs.Food));
+        return village.Save();
     }
 
     private static VillageSave With(VillageSave save, HoursSave hours) => save with { People = save.People with { Hours = hours } };
@@ -193,7 +193,7 @@ public sealed class CutTests
         Hours hours = village.Hours;
         return new Moment(hours.Now, "how things stand",
         [
-            ("ground", hours.Ground.At(hours.Now)), ("wet", hours.Wet.At(hours.Now)), ("chill", hours.Chill), ("cold", hours.Cold ? 1 : 0), ("fed", hours.Fed.At(hours.Now)), ("starving", hours.Hungry ? 1 : 0),
+            ("ground", hours.Ground.At(hours.Now)), ("wet", play.Amount(Needs.Wet)), ("chill", play.Amount(Needs.Chill)), ("cold", village.Is(village.Player, Needs.Cold) ? 1 : 0), ("fed", play.Amount(Needs.Food)), ("starving", village.Is(village.Player, Needs.Starving) ? 1 : 0),
             ("poisoned for", village.PoisonedFor(village.Player) ?? 0), ("player's health", village.HealthOf(village.Player)),
             ("road", hours.Dealings.Road?.At(hours.Now) ?? 0), ("room", hours.Dealings.RoomUntil ?? 0), ("errand", hours.Dealings.ErrandUntil ?? 0),
             ("good nights", hours.Dealings.Nights), ("lessons", hours.Dealings.Lessons), ("journeys", hours.Dealings.Journeys),

@@ -9,7 +9,7 @@ namespace RustyWorlds.Tests.Living;
 /// <summary>What a body has that rises and falls with the clock: food, wetness, chill, tiredness, stamina and breath.</summary>
 public sealed class GaugesTests
 {
-    private static readonly Mark Hungry = new("hungry", .3, .5), Starving = new("starving", 0, .1), Cold = new("cold", .5, .25), Worn = new("worn out", 1, .8), Choking = new("choking", 0, .05);
+    private static readonly GaugeMark Hungry = new("hungry", .3, .5), Starving = new("starving", 0, .1), Cold = new("cold", .5, .25), Worn = new("worn out", 1, .8), Choking = new("choking", 0, .05);
 
     private static readonly GaugeKind
         Food = new("food", TrackId.Parse("food")) { Marks = [Hungry, Starving] },
@@ -114,7 +114,7 @@ public sealed class GaugesTests
     [Fact]
     public void A_mark_moves_with_how_much_they_can_have()
     {
-        Mark half = new("half empty", .5, .6);
+        GaugeMark half = new("half empty", .5, .6);
         GaugeKind wind = new("wind", TrackId.Parse("wind")) { Marks = [half] };
         Stat most = new(100);
         Ward ward = new([]) { Has = [wind], HasIt = static (_, _) => false, RateBy = static (_, _, _, _) => -1 };
@@ -350,8 +350,8 @@ public sealed class GaugesTests
     [Fact]
     public void A_mark_has_to_get_better_than_where_it_was_reached()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(static () => new Mark("cold", .5, .5));
-        Assert.Throws<ArgumentOutOfRangeException>(static () => new Mark("cold", 1.5, .5));
+        Assert.Throws<ArgumentOutOfRangeException>(static () => new GaugeMark("cold", .5, .5));
+        Assert.Throws<ArgumentOutOfRangeException>(static () => new GaugeMark("cold", 1.5, .5));
         Assert.True(Hungry.Low);
         Assert.False(Cold.Low);
     }

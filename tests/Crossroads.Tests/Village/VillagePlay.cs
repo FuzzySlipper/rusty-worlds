@@ -137,6 +137,7 @@ internal sealed class VillagePlay : IDisposable
         }
     }
 
+    internal double Amount(RustyWorlds.Living.GaugeKind of) => Village.AmountOf(Village.Player, of);
     internal double Missing(ActorId who) => 1 - Village.HealthOf(who);
     internal int Deaths(ActorId who) => Changes.Count(change => change.Who == who && change.Is == Fate.Dead);
     public void Dispose()

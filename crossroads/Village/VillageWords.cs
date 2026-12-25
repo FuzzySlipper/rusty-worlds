@@ -63,9 +63,9 @@ internal static class VillageWords
         facts.Add(new Fact("fate", fate.ToString().ToLowerInvariant(), fate switch { Fate.Down => "you are down", Fate.Dead => "you are dead", _ => "" }));
         if (fate != Fate.Dead) facts.Add(new Fact("health", health, $"you have {health:0%} health"));
         State("poisoned", village.PoisonedFor(village.Player) is not null, ", and your wounds don't heal until the bite stops festering");
-        State("cold", hours.Cold);
-        State("wet", hours.Wet.At(now) > .3);
-        State("starving", hours.Hungry);
+        State("cold", village.Is(village.Player, Needs.Cold));
+        State("wet", village.Is(village.Player, Needs.Soaked));
+        State("starving", village.Is(village.Player, Needs.Starving));
         string pack = village.PackOf(village.Player).ToString();
         facts.Add(new Fact("pack", pack, pack == "nothing" ? "you carry your sword and bow, and nothing else" : $"you carry your sword and bow, and {pack}"));
         if (hours.Dealings.RoomUntil is double room) facts.Add(new Fact("room", Math.Round((room - now) / Hours.Hour, 1), $"your room at the inn is paid until {VillageFacts.TimeOf(room)}"));

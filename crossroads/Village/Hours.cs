@@ -1,18 +1,19 @@
 using System.Numerics;
 using RustyWorlds.Actors;
+using RustyWorlds.Living;
 using RustyWorlds.Time;
 
 namespace Crossroads.Village;
 
-/// <summary>Everything a save has of the village's time, and of what time does to the player.</summary>
-internal sealed record HoursSave(ClockState Clock, double WeatherTold, Level Wet, double Chill, bool Cold, Level Fed, bool Hungry, bool NoFood, Vector3 LaidAt, Dealings Dealings);
+/// <summary>Everything a save has of the village's time, but for what it does to bodies, which goes with each of them.</summary>
+internal sealed record HoursSave(ClockState Clock, double WeatherTold, bool NoFood, Vector3 LaidAt, Dealings Dealings);
 
 /// <summary>How wet the ground was at this time.</summary>
 internal sealed record GroundSave(double At, Level Wet);
 
 /// <summary>
 /// The village's time: its one clock, everything that follows it (<see cref="List"/>), and what the hours do to the player.
-/// They get hungry, wet and cold, and at night on the moor a wolf may come. A room is paid for by the
+/// They get hungry, wet and cold (<see cref="Needs"/>), and at night on the moor a wolf may come. A room is paid for by the
 /// day, an errand has its deadline, and the way to the town takes a day there and back.
 /// </summary>
 internal sealed class Hours : ITimeRules
@@ -32,9 +33,8 @@ internal sealed class Hours : ITimeRules
     internal Hours(Village village, double start, HoursSave? saved, GroundSave? ground)
     {
         this.village = village;
-        saved ??= new(new ClockState(start), start, new(0, start), 0, false, new(1, start), false, false, default, new Dealings());
-        (weatherTold, Wet, Chill, Cold, Fed, Hungry, NoFood, LaidAt, Dealings) =
-            (saved.WeatherTold, saved.Wet, saved.Chill, saved.Cold, saved.Fed, saved.Hungry, saved.NoFood, saved.LaidAt, saved.Dealings);
+        saved ??= new(new ClockState(start), start, false, default, new Dealings());
+        (weatherTold, NoFood, LaidAt, Dealings) = (saved.WeatherTold, saved.NoFood, saved.LaidAt, saved.Dealings);
         Ground = ground?.Wet ?? new(0, start);
         soaks = new Steady("ground", stretch => Ground = Ground.Pass(stretch, (Sky.Raining(stretch.From) ? .3 : VillageMap.Night(stretch.From) ? -.05 : -.15) / Hour)) { From = ground?.At ?? double.NaN };
         Clock = new Clock(this, List(), saved.Clock) { Pace = Village.Pace };
@@ -43,17 +43,8 @@ internal sealed class Hours : ITimeRules
     internal Clock Clock { get; }
     internal double Now => Clock.Now;
 
-    /// <summary>How wet the ground is, and the player: 0 is dry and 1 is soaked.</summary>
+    /// <summary>How wet the ground is: 0 is dry and 1 is soaked.</summary>
     internal Level Ground { get; private set; }
-    internal Level Wet { get; private set; }
-
-    /// <summary>How chilled the player is, from 0 to 1. It feeds on being wet, so it goes in steps.</summary>
-    internal double Chill { get; private set; }
-    internal bool Cold { get; private set; }
-
-    /// <summary>How well fed the player is: 1 is full.</summary>
-    internal Level Fed { get; private set; }
-    internal bool Hungry { get; private set; }
 
     /// <summary>Whether the player has looked for something to eat and found nothing. Whoever gives them something says so.</summary>
     internal bool NoFood { get; set; }
@@ -73,7 +64,7 @@ internal sealed class Hours : ITimeRules
     /// How fast the player's wounds mend, against anyone else's: twice as fast asleep, and a quarter as fast starving or cold.
     /// Neither may stop it, or someone beaten would lie there for ever.
     /// </summary>
-    internal double Mending => (Clock.Doing == Sleep ? 2 : 1) * (Hungry || Cold ? .25 : 1);
+    internal double Mending => (Clock.Doing == Sleep ? 2 : 1) * (village.Is(village.Player, Needs.Starving) || village.Is(village.Player, Needs.Cold) ? .25 : 1);
 
     string? ITimeRules.HeldBy => village.Play.HeldBy;
 
@@ -92,20 +83,11 @@ internal sealed class Hours : ITimeRules
             weatherTold = at;
             village.Tell("weather", why: Sky.Raining(at) ? "rain" : "dry");
         }),
-        // Venom wears off, a wound is healed enough to get up with, somebody falls.
+        // Venom wears off, a wound is healed enough to get up with, somebody falls, the player is cold or starving.
         new Due("bodies", () => village.Bodies.Next, village.Bodies.Happen),
         soaks,
-        new Steady("wet", stretch => Wet = Wet.Pass(stretch, (Roofed ? -.5 : Sky.Raining(stretch.From) ? .5 : -.25) / Hour)),
-        new Steady("food", stretch => Fed = Fed.Pass(stretch, FedRate)),
         new Steady("road", stretch => { if (Dealings.Road is Level road && road.Pass(stretch, RoadRate(stretch.From)) is Level on && on != road) Dealings = Dealings with { Road = on }; }),
-        new Every("chill", 600, Chills),
-        new Due("meal", MealAt, _ => Eat()),
-        new Due("empty stomach", () => Hungry ? null : Fed.Reaches(0, Now, FedRate), _ =>
-        {
-            Hungry = true;
-            village.Tell("hunger", village.Player);
-            Clock.Interrupt("hunger", "Your stomach is empty.");
-        }),
+        new Due("meal", () => !NoFood && Clock.Doing is not (Sleep or Lies) && village.Is(village.Player, Needs.Peckish) ? Now : null, _ => Eat()),
         new Due("rent", () => Dealings.RoomUntil, _ =>
         {
             bool slept = InTheRoom && Clock.Doing is Sleep or Story;
@@ -139,34 +121,37 @@ internal sealed class Hours : ITimeRules
 
     /// <summary>Kilometres in a second: four in an hour, three in the rain, and none while the player does something else.</summary>
     private double RoadRate(double at) => Clock.Doing != Journey ? 0 : (Sky.Raining(at) ? 3 : 4) / Hour;
-    private double FedRate => -1 / ((Clock.Doing == Sleep ? 48 : 24) * Hour);
 
-    /// <summary>Wet clothes chill, and dry ones warm up again.</summary>
-    private void Chills(double at)
+    /// <summary>
+    /// How fast the player hungers, gets wet and is chilled from this moment on, by what they do and where they are. The same
+    /// holds whether they walk, sleep or are on the way to the town, so the same hours do the same.
+    /// </summary>
+    internal double RateOf(GaugeKind gauge, double at) =>
+        gauge == Needs.Food ? -1 / ((Clock.Doing == Sleep ? 48 : 24) * Hour)
+        : gauge == Needs.Wet ? (Roofed ? -.5 : Sky.Raining(at) ? .5 : -.25) / Hour
+        : gauge == Needs.Chill ? village.AmountOf(village.Player, Needs.Wet) is double wet and > 0 ? .36 * wet / Hour : -.3 / Hour
+        : 0;
+
+    /// <summary>The player is told once that they starve or are cold, and either breaks a rest.</summary>
+    internal void Came(GaugeMark mark)
     {
-        double wet = Wet.At(at);
-        Chill = Math.Clamp(Chill + (wet > 0 ? .06 * wet : -.05), 0, 1);
-        if (!Cold && Chill >= .5)
+        if (mark == Needs.Cold)
         {
-            Cold = true;
             village.Tell("cold", village.Player, why: "cold");
             Clock.Interrupt("cold", "You are wet and cold.");
         }
-        else if (Cold && Chill < .25)
+        else if (mark == Needs.Starving)
         {
-            Cold = false;
-            village.Tell("cold", village.Player, why: "warm");
+            village.Tell("hunger", village.Player);
+            Clock.Interrupt("hunger", "Your stomach is empty.");
         }
     }
-
-    /// <summary>Awake, the player eats as soon as they are half empty, if they have anything.</summary>
-    private double? MealAt() => NoFood || Clock.Doing is Sleep or Lies ? null : Fed.At(Now) <= .5 ? Now : Fed.Reaches(.5, Now, FedRate);
 
     private void Eat()
     {
         NoFood = !village.EatOne();
         if (NoFood) return;
-        (Fed, Hungry) = (Fed.Set(Now, Fed.At(Now) + .4), false);
+        village.Bodies.Change(village.Player, Needs.Food, .4);
         village.Tell("meal", village.Player, with: "apple");
     }
 
@@ -311,7 +296,7 @@ internal sealed class Hours : ITimeRules
         else Clock.Interrupt("you", how);
     }
 
-    internal HoursSave Save() => new(Clock.Read(), weatherTold, Wet, Chill, Cold, Fed, Hungry, NoFood, LaidAt, Dealings);
+    internal HoursSave Save() => new(Clock.Read(), weatherTold, NoFood, LaidAt, Dealings);
     internal GroundSave SaveGround() => new(soaks.Reached, Ground);
 
     private Passing LieDown(string doing, double? length, double piece = double.PositiveInfinity)

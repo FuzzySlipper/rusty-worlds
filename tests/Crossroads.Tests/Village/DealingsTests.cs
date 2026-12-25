@@ -29,10 +29,10 @@ public sealed class DealingsTests
         Assert.Equal(Passing.Stopped, hours.Rest(6));
         Assert.Equal(until, hours.Now);
         Assert.Equal(("rent", "The room is no longer yours."), (hours.Clock.StoppedBy?.By, hours.Clock.StoppedBy?.Why));
-        Assert.Equal(0, hours.Wet.At(hours.Now));
+        Assert.Equal(0, play.Amount(Needs.Wet));
         Assert.Null(hours.Dealings.RoomUntil);
         hours.GoOn(Hour);
-        Assert.Equal(.5, hours.Wet.At(hours.Now), 6);
+        Assert.Equal(.5, play.Amount(Needs.Wet), 6);
     }, hour: 2);
 
     [Fact]
