@@ -13,6 +13,7 @@ The list itself exists. It was built for [playing in words](playing-in-words.md)
 - **Each game has the half that the other lacks.** In Dagger you can change your keys, and a press is never lost. In Wandering a slanted push of the stick feels right, a key pressed a moment too early still counts, and there is a hotbar.
 - **Neither game can be played with a controller alone.** In Dagger no button runs, jumps or crouches, so you can't pick a lock or swim up. In Wandering no button strikes or draws a weapon, so you can't fight. Going by the code, you can't answer anyone in a conversation there either.
 - **In Wandering keys get in each other's way.** They are read in several places. X is meant to open the command ring and also to put the weapon away, and going by the code only the first ever happens. The page that lists the keys is written by hand, wrong in one line, and lacks several.
+- **In Dagger you can choose keys that then don't work.** The page takes a mouse button for everything. Going by the code, one that you walk with never stops walking, and run, crouch and jump do nothing on one.
 - **In Dagger one new action costs players their settings.** Saved keys that don't fit the list any more are thrown away, all of them, together with the levels for sound and picture that are kept beside them. That happened when the one use key came (#11413).
 - **What you put on Wandering's hotbar is forgotten,** unless it is a thing. Techniques, formulas and actions are gone after a load.
 
@@ -130,18 +131,27 @@ Each becomes a test in Worlds before any game switches. Those about using, reach
 | --- | --- |
 | A press between two steps waits for the next one and counts once, however many steps follow | Dagger #10039 |
 | When the game loses the keys, what was held and what was waiting are both forgotten, the press to crouch too | Dagger #10870 |
-| A key taken off an action while you hold it doesn't leave you walking | Dagger e6086a9b6 |
+| Whatever opens over the game, also a loading screen or your death, nobody walks on afterwards | Dagger #10224 |
+| A blow you are drawing back for when the game loses the keys is dropped, and not let go | Dagger #10592 |
+| Changing a key while you hold it doesn't leave you walking | Dagger cc9377577 |
+| The press that starts the game, or closes a screen, does nothing in the game | Dagger c265dec70 |
 | One press strikes once, and doesn't go on striking | Wandering c2b64618 |
 | A very fast turn of the mouse turns you as far as one step may, and doesn't stop the game | Dagger #8765 |
 | You look round with the mouse and the stick while the world stands still | Dagger #10039 |
 | What you did on a screen wakes a waiting world when you come back | Dagger #10039 |
 | A guard you hold keeps a waiting world going, so that it can be raised, tire you and come down | Dagger #10081 |
 | Your blow waits for one that is already landing on you and comes after it, in order. If you fall, it doesn't come at all | Dagger #9614 |
-| Opening a menu in the same moment drops the blow, and says so | Dagger #10931 |
+| A guard asked for during your own swing comes up after it, also when it was only a tap | Dagger #11411 |
+| Opening something in the same moment drops the blow, whichever came first, and says so | Dagger #10931 |
 | Whatever a press doesn't do has its reason, also while a screen has the keys | Dagger #10931 |
 | Crouching is a switch. Whoever has no room to stand up stays down until the next press | Dagger #10870 |
 | A key that is taken is named, and changes hands only when you say so | Dagger #10115 |
 | The menu keeps its key and its button, and the same button ends the choosing of a new one | Dagger #10115 |
+| A new set of keys is checked as a whole, and if it can't be used the old one stays | Dagger cc9377577 |
+| Putting the keys back leaves sound and picture as they are | Dagger #10115 |
+| Loading by key asks first, just as the button does | Dagger #10115 |
+| Each controller button means one thing in play. Talking to somebody doesn't make you crouch | Dagger #10282 |
+| A trigger pulled slowly counts once | Dagger d3f5b7592 |
 | The words on the screen change with the device, also when only the mouse or a stick has moved | Dagger #10117 |
 | The press that opens or closes the ring isn't half heard by the game, which would cost you the next press | Dagger #10714 |
 | Sticks have a round centre, and move slowly just outside it. A stick turns you equally fast at any frame rate | Wandering cb277f8f, Dagger d3f5b7592 |
@@ -168,7 +178,8 @@ Each becomes a test in Worlds before any game switches. Those about using, reach
 
 These are wrong today. They were read in the code, and nobody has tried them. A game's switch isn't finished until each has a test there that passes.
 
-- **Dagger** throws every setting away when the list of actions changes, and judges a stick's two directions apart.
+- **Dagger, settings:** all of them are thrown away when the list of actions changes. A mouse button doesn't work for walking, running, crouching and jumping. Putting the keys back also turns off the waiting world, without saying so. Swapping a button can leave the other action with none, and that isn't said either.
+- **Dagger, play:** a stick's two directions are judged apart. Drawing and putting away within one step count as one press. On the travel map the letters are fixed, whatever keys you chose.
 - **Wandering, keys:** X has two meanings. A jump pressed and let go within one step is lost. Two presses for building within one step cancel each other. Of the two Shift and Ctrl keys, letting go of one lets go of both. The first right click with the gun put away places something as well as aiming.
 - **Wandering, controller:** its list says the right trigger attacks, and it digs. The stick turns the view only while the world moves. The words on the screen follow the device you last used in a menu, and not the one you play with.
 - **Wandering, hotbar:** its actions are forgotten on a load. Something you pick up can land behind one of them, out of sight. Food is eaten although you are full.

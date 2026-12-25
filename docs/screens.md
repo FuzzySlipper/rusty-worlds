@@ -155,6 +155,11 @@ Each becomes a test in Worlds before any game switches. Those in [things](things
 | One press of Escape in play opens the menu, and opening a map or a conversation isn't taken for one | Dagger #10206, Wandering #10532 |
 | Closing the last screen gives the game the pointer at once, whichever key closed it | Dagger #10119, #10930 |
 | A redraw leaves you where you were, and a line that goes hands you to another | Dagger #10108, #11079, Wandering #11782 |
+| A button isn't replaced while you press it, so the click counts | Dagger #9798 |
+| What you are typing stays as it is while the screen is redrawn | Dagger #10108 |
+| Whatever is open holds the world from the moment it opens, and lets it go when it closes, also when you walk away from the bank or the page breaks | Dagger #8933, #9834, #12543 |
+| Behind a screen that holds the world nobody recovers from a blow or draws back for one | Dagger #10738, #10885 |
+| When you die, what is open closes, and the fade goes on although the world is held | Dagger #11462 |
 | Going down from a wide row you come to the first button beneath it: Buy, and not Steal | Dagger #10119 |
 | What is folded away is stepped over | Dagger #10113 |
 | While you use keys, only the line you are on is lit, and not also the one under the mouse | Dagger #10113 |
@@ -162,6 +167,7 @@ Each becomes a test in Worlds before any game switches. Those in [things](things
 | After turning a page you never press something that has scrolled out of sight | Wandering #11784 |
 | Every long page scrolls by controller, and turning pages and changing tabs have keys of their own | Wandering #11784 |
 | A click stays a click, and a drag begins only after a little way | Dagger #10109, Wandering #11784 |
+| Lists, sliders, explanations, questions and dragging are drawn by the game, because the window's own don't work there | Dagger #9910, #10128, #10938, Wandering e58c7f12 |
 | A drag ends with the button, wherever you let go, and a redraw doesn't break it | Dagger #10116, Wandering #11784 |
 | Only places that the game will take light up, and it counts the weight too | Wandering #11784, #11804 |
 | The number you chose stays after a refusal, and never exceeds what is there | Wandering #11784 |
@@ -170,6 +176,8 @@ Each becomes a test in Worlds before any game switches. Those in [things](things
 | A pile shows the weight and the worth of all of it | Dagger #10712 |
 | Your order in the pack is the same after a load | Dagger #10825 |
 | Throwing something away asks first | Wandering #11784 |
+| A question begins on no, and goes away with the screen that asked it | Dagger #10128, Wandering e58c7f12 |
+| What you agree to pay is what you were asked, or nothing is paid | Dagger #10113 |
 | Moving over a list of choices doesn't choose | Wandering #11785 |
 | A slider follows your hand, reaches both ends and takes a typed number | Wandering #9759, Dagger #11003 |
 | Hold, point and let go picks from the ring, and a mouse lying still doesn't interfere | Wandering #11783 |
@@ -184,17 +192,21 @@ Each becomes a test in Worlds before any game switches. Those in [things](things
 | A click on something slow is answered in the same moment | Dagger #10224 |
 | A loading screen stays until there is ground to stand on and the scene is drawn, and that takes no time in the world | Dagger #10333, #11001 |
 | The old world can't be played while the new one is being made | Wandering #11784 |
+| A picture that was asked for during loading still comes, and until then something stands in its place | Dagger #11218 |
 | Messages stay long enough to be read, and a new one doesn't cut off the last | Wandering #11783, #11785 |
+| A map moves by keys and by controller too, and going back ends that first | Dagger #10116 |
+| Time on the travel map stands still behind the menu, another screen or a message | Dagger #10935 |
 | A note written with the world held counts as unsaved | Dagger #10938 |
 
 ### Left for the switch to fix
 
 These are wrong today. They were read in the code, and nobody has tried them. A game's switch isn't finished until each has a test there that passes.
 
-- **Both games:** a second question takes the place of the first, unanswered. A choice made from a list while the screen beneath it is redrawn is dropped without a word. Keys and controllers can't reach what is dimmed, so they don't get its reason.
+- **Both games:** after a drag that you broke off, the next click may do nothing. A second question takes the place of the first, unanswered. A choice made from a list while the screen beneath it is redrawn is dropped without a word. Keys and controllers can't reach what is dimmed, so they don't get its reason.
+- **Dagger:** the keys for its panels still work while a question or a list is open over them. On its two large maps a drag can go on after you let go. A note you have changed goes back to its old text when you move to the button that saves it. A new note is lost if the game refuses it. Two explanations never show.
 - **Wandering, controller:** you can't answer in a conversation or press a button on the world map. A stick held near its threshold can step several times.
 - **Wandering, map:** after you press a button on it, the wheel and the map's keys do nothing until you click the map. The casting ring opens on top of it.
-- **Wandering, pack:** after a drag that you broke off, the next click may do nothing. Throwing away and moving name the place and not the thing, while the world goes on behind. So the wrong thing could go.
+- **Wandering, pack:** throwing away and moving name the place and not the thing, while the world goes on behind. So the wrong thing could go.
 
 ## What Crossroads has to show
 
