@@ -120,7 +120,8 @@ the game.
   install step.
 - **`RustyWorlds.Land` comes with every release,** with the same number and a hash
   of its own. It uses no Engine. `RustyWorlds` doesn't depend on it, so a game that
-  makes no land has nothing to change for it.
+  makes no land has nothing to change for it. A game that isn't ready for a newer
+  Engine can still take newer land: `WorldsLandVersion` names that release.
 - **The TypeScript travels in the package.** A build target copies it into an
   ignored folder in the game's UI source, and the game compiles it with its own
   code. Every way of building or testing the UI goes through that copy.

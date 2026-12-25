@@ -144,7 +144,8 @@ doesn't make land never sees it. Every release has it, under the same number.
    beside the project's `Directory.Build.props`. Put `WorldsVersion` and
    `WorldsLandSha256` from a release page in that file, and import the copy below
    them. If the project uses `RustyWorlds` too, `RustyWorlds.props` comes first,
-   and `WorldsVersion` is there already.
+   and `WorldsVersion` is there already. To take newer land without moving the
+   Engine and the rest, name its release in `WorldsLandVersion` as well.
 2. Add the two reference lines at the top of `RustyWorlds.Land.props` to each
    project that makes land.
 

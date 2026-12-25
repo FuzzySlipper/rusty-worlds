@@ -21,6 +21,12 @@ dotnet build LandAlone.csproj --nologo -v quiet -o "$work/out" "$@"
 "$work/out/LandAlone" | tee "$work/said"
 grep -qF "RustyWorlds.Land $version" "$work/said" || { echo "That is not the package just packed, $version." >&2; exit 1; }
 
+# The land from one release beside another version of Worlds, which isn't there and isn't asked for.
+mapfile -t land < <(grep -oE -- '-p:WorldsLand[^ ]+' <<<"$*")
+dotnet build LandAlone.csproj --nologo -v quiet -o "$work/apart" "${land[@]}" -p:WorldsVersion=0.0.1-none
+"$work/apart/LandAlone" | grep -qF "RustyWorlds.Land $version" || { echo "WorldsLandVersion alone doesn't decide which land is used." >&2; exit 1; }
+echo "ok a-version-of-its-own"
+
 others=$(find "$work/out" -name '*.dll' ! -name LandAlone.dll ! -name RustyWorlds.Land.dll)
 [[ -z $others ]] || { echo "The land brought more than itself:" $others >&2; exit 1; }
 echo "It needs nothing else."
