@@ -199,7 +199,7 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, Barriers ba
 
     /// <summary>
     /// Adds everyone on their feet whom an attack could meet from where someone is now, no further beside the way they look than so
-    /// many radians. Whoever is out of its reach, behind something that stops it or out of sight isn't among them. It is for what
+    /// many radians. Whoever is out of its reach, behind something that stops it or hidden from their eyes isn't among them. It is for what
     /// helps a player keep their view on somebody (<see cref="Handling.ViewHelp"/>), and changes no attack.
     /// </summary>
     /// <param name="who">Who would strike.</param>
@@ -223,7 +223,9 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, Barriers ba
         foreach (ref readonly Standing met in near.All)
         {
             Vector3 there = met.Middle - eyes;
-            if (met.Who == who || met.Fate != Fate.Alive || Vector3.Dot(there, way) < least * there.Length() || !foe(met.Who) || barriers.Stops(attack.As, from, met.Middle)) continue;
+            if (met.Who == who || met.Fate != Fate.Alive || Vector3.Dot(there, way) < least * there.Length() || !foe(met.Who)
+                // What lets the attack by may still hide them: a gap that a swing goes through below the eyes, or a wall that a spell goes through.
+                || barriers.Stops(attack.As, from, met.Middle) || barriers.Stops(Reaching.Look, eyes, met.Middle)) continue;
             into.Add(new(new(met.Who.Value, 0), "", met.Middle, float.MaxValue, InteractionVisibility.Visible, InteractionAvailability.Available));
         }
     }

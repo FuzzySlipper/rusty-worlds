@@ -1,7 +1,9 @@
 using System.Numerics;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
+using RustyWorlds.Between;
 using RustyWorlds.Handling;
+using RustyWorlds.Tests.Actors;
 
 namespace RustyWorlds.Tests.Handling;
 
@@ -132,6 +134,28 @@ public sealed class ViewHelpTests
         game.Walk(game.Player, new(0, 0, -1));
         game.LookAt(new(.2f, .5f, -2.6f));
         Assert.NotEqual(Vector2.Zero, Turn(0));
+    }
+
+    /// <summary>A swing would go through under the wall, but the eyes don't. So nothing says that a wolf is there, and what they can see has the view.</summary>
+    [Fact]
+    public void Whoever_only_a_blow_could_get_to_doesnt_hold_the_view()
+    {
+        Vector3 cup = new(0, 1.2f, -1);
+        game.Add("cup", cup, Knob, 0, new Lid());
+        bow = new("sword", 3, .1f, .1f);
+        game.Pointing.Tuning = Help(Follows, Follows, Follows);
+        Left(2, cup);
+        Vector2 toCup = Turn(0);
+        Assert.NotEqual(Vector2.Zero, toCup);
+
+        Vector3 wolf = game.Village.Roster.StandingOf(game.Put("wolf", new(.2f, 0, -2.6f))).Middle;
+        Vector2 toWolf = Turn(0);
+        Assert.NotEqual(toCup, toWolf);
+        game.Village.Walls.Add((new(-5, .7f, -1.8f), new(5, 3, -1.7f)));
+        Assert.False(game.Barriers.Stops(Reaching.Blow, new(0, Hamlet.Person.Height * bow.Starts, 0), wolf));
+        Assert.Equal(toCup, Turn(0));
+        game.Village.Walls.Clear();
+        Assert.Equal(toWolf, Turn(0));
     }
 
     /// <summary>The help is with looking. An arrow goes the way it was sent, past the wolf that the view is held on to.</summary>
