@@ -67,7 +67,7 @@ There are two kinds of screen. What tells them apart is who knows which line you
 
 **A screen never stops the world. It has one line in [time's list](time.md#does-the-world-move) at most.** The game writes there, once for each screen, whether the world is held while it is open. Nothing on the screen knows about that or asks for it, and no other part of the game asks whether a screen is open.
 
-- **In a world that waits it makes no difference,** because opening, reading and choosing take no time.
+- **In a world that waits, opening, reading and choosing take no time.** But a screen that doesn't hold the world doesn't stop what is under way either: an arrow in the air still lands, and then the world waits again. Behind one that does hold it, the arrow hangs there until the last such screen has closed.
 - **In a world that runs, the game chooses.** Dagger's screens all hold it. Wandering's pack doesn't, so a wolf can find you while you sort it. This is a [question](#questions-for-patch).
 - **The world can go on behind a screen, and you see it.** What the screen shows follows, without your losing your place.
 - **The hours can go on while nothing moves.** On Dagger's travel map the clock runs as the party marches, and nobody in the world takes a step. So its line says two things: play is held, and the journey moves the [clock](time.md). Another screen or a message on top stops the journey too.
@@ -82,7 +82,7 @@ A screen gives out the same things in words that it draws: its title, its tabs, 
 | | In words |
 | --- | --- |
 | Pack, chest, sled, shop | What lies there, how many, whose it is and what it costs. Take, put, split, sort. Crossroads has most of it |
-| Hotbar and ring | They need no words of their own, since each line on them is something you could type |
+| Hotbar and ring | Doing what lies there needs no words of its own, since each line is something you could type. What lies where can be read, set, swapped and emptied, and none of that does it. The same words are for a ring of your own, if there is [one](#questions-for-patch) |
 | Compass | The answers already say it: "the mill, ahead to the left, 120 m, north-east" |
 | Map | The places you know, with how far and which way, your marks and notes, and the plan drawn with letters that `map` gives today |
 | Books, letters, notes | Read it, next page, write a note, change it, take it out |
@@ -116,9 +116,10 @@ Words can't tell whether a screen looks right or whether a button is in the righ
 What a place on it can hold is on the page about [actions](actions.md#the-hotbar). This is how you fill it.
 
 - **You put something there from wherever you see it:** a thing in your pack, a formula, a technique, a line of the ring. With the mouse you drag it. With keys or a controller you press "Put on the hotbar", go to a place and press again.
-- **You choose the place.** What lies there now is named before you let go, and nothing is lost by it: an action only leaves the hotbar, and a thing stays in your pack.
+- **You choose the place.** What lies there now is named before you let go. If that is only a request, such as a formula or "eat bread", it leaves the hotbar and nothing else happens.
+- **In Wandering the places are also the first of the pack,** so the bread itself may lie there. Then it goes to a free place in the pack first. If there is none, both stay as they were and you read why. The shared hotbar refuses that today, and Wandering finds the free place by itself. That part moves to Worlds.
 - **Two places can change with each other, and any can be emptied.** That is the same for a thing and for an action.
-- **In words** you say which place and what: "hotbar 3 eat bread". That is new too.
+- **In words** "hotbar" reads the whole row, and "hotbar 3 eat bread" puts something there. Swapping and emptying have words too, and none of them eats the bread. That is new.
 
 ## The command ring
 
@@ -282,9 +283,11 @@ Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar and th
 - **Each screen four times:** with the mouse alone, the keys alone, a controller alone, and in words. The same comes of it.
 - **With other keys.** Every key of a screen about things in the world is changed, and each still does the same. The fixed ones still work the options menu when all others are taken away.
 - **Nothing gets lost.** While you are on a line, the list is redrawn, the line disappears, another screen opens on top and closes again.
-- **The world and the screens.** Each one in a world that runs and in one that waits, held and not held, with a fight going on behind it. The time that passes is what time's list says, to the step.
+- **The world and the screens.** Each one in a world that runs and in one that waits, held and not held, with a fight going on behind it. The time that passes is what time's list says, to the step. In the world that waits, an arrow lands behind the pack that doesn't hold it, and hangs in the air behind the one that does. A bandage used in a pause heals at once and costs its two seconds once, also when you save and load in between.
 - **At half and at three times the size,** chosen in the options menu while another screen is open beneath it, and with large text in the smallest window, nothing is cut off and everything can be reached.
 - **A pack with places and a pack with weight** beside one chest, and more things than there are places.
+- **Something on the hotbar where bread lies.** With a full pack, a formula put on place 3 changes nothing and says why. With one place free it goes there, and after saving and loading the bread is there once and 3 still casts. Beside it stands a hotbar that holds requests only.
+- **From one kind of screen to the other.** With another key for choosing in the pack, you hold a direction while a question or a page comes up, and go back. Each press counts for one screen, the held direction does nothing there until you have let go, the line at the bottom names the right keys, and you are back on the same line of the pack. The menu's key still leads from the pack to the options when going back has no key at all.
 - **A load that fails** at each of its steps.
 - **A game's own look,** which changes every colour and picture without a change in Worlds.
 
@@ -302,7 +305,7 @@ A screen that is closed does no work. One that is open is drawn again only when 
 
 ## Questions for Patch
 
-1. **Should the world go on behind Wandering's pack, crafting and journal?** Today it does when you open them while you play. Opened from the pause, they hold it. In Dagger nothing moves behind any screen. Suggested: leave both games as they are, since looking into a pack with a wolf about suits Wandering. Whoever wants peace can pause first, or let the world wait, and then it stands still behind every screen. That is no way to cheat in a fight: a bandage put on during the pause still takes its two seconds when you go on.
+1. **Should the world go on behind Wandering's pack, crafting and journal?** Today it does when you open them while you play. Opened from the pause, they hold it. In Dagger nothing moves behind any screen. Suggested: leave both games as they are, since looking into a pack with a wolf about suits Wandering. Whoever wants peace can pause first. One thing comes with that: what you use in a pause works at once, and its time passes afterwards. So a bandage can heal you before a blow that was already coming, and costs you its two seconds after it. If that is too easy for Wandering, the pack could be only for looking and sorting while the game is paused.
 2. **Should Wandering have a map of its caves that draws itself?** Its caves are far easier to get lost in than Dagger's halls, and getting lost may be the point. Suggested: yes, showing only what you have seen. The game can still ask for something in return, such as paper to draw on.
 3. **What goes into the journal by itself?** Suggested: every letter, notice and book you have read, in both games, so that a clue can't be lost because you put the letter down. Who has the book itself doesn't change.
 4. **Which help for seeing and reading comes first?** Suggested: larger text, less movement, and never colour alone. Stronger contrast comes after that, because each game's look has to be made for it.
