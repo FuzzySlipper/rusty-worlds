@@ -75,7 +75,7 @@ here. Asset Studio shows it on this project's Features page;
   agreed with both lead seats. `docs/design.md` has the rules under "Moving
   versions".
 - Write what a game has to change into the release's notes while you make the
-  change.
+  change: a file in `next-release/`, as the README says under "Release".
 
 ## Code
 
