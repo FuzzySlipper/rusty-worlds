@@ -56,7 +56,8 @@ public enum Leave
 /// </summary>
 /// <param name="Of">Whose it is, wherever it goes.</param>
 /// <param name="With">With what leave whoever took it from there has it, or had it when they put it here. Null when nobody took it: its owner left it here.</param>
-public readonly record struct Mark(Owner Of, Leave? With = null)
+/// <param name="By">Who had it with that leave and put it here. Whoever else finds it here doesn't have that leave. Null in somebody's own pack, where it is whoever's the pack is.</param>
+public readonly record struct Mark(Owner Of, Leave? With = null, ActorId? By = null)
 {
     /// <summary>No mark: it is whoever's the place is that it is in.</summary>
     public static Mark None => default;

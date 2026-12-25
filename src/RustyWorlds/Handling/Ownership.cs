@@ -211,8 +211,9 @@ public sealed class Ownership(Things things, Ledger ledger, ItemMarks marks, IOw
 
     /// <summary>
     /// With what leave somebody takes something from where it is. Whoever has it there may mind as well, though it isn't theirs:
-    /// a shop that has bought it in good faith. But what was taken before, and lies where nobody else has it, isn't taken from
-    /// anybody again. Whoever comes back for what they stole has it as they had it.
+    /// a shop that has bought it in good faith. Whoever comes back for what they had, lent or stolen, to where nobody else has
+    /// it, has it as they had it, and takes it from nobody again. Anybody else who finds it there has no part in that leave:
+    /// its owner is asked about them.
     /// </summary>
     /// <param name="asking">Who takes it.</param>
     /// <param name="verb">How.</param>
@@ -228,7 +229,7 @@ public sealed class Ownership(Things things, Ledger ledger, ItemMarks marks, IOw
         Owner holder = lot.Its is HoldsThings its ? Now(Of(its)) : Owner.Nobody;
         if (holder.IsNobody || IsTheirs(asking.Who, holder))
         {
-            if (!minded || MarkOf(lot).With is not Leave had) return leave;
+            if (!minded || HadBy(lot) != asking.Who || MarkOf(lot).With is not Leave had) return leave;
             minded = false;
             return had;
         }
@@ -238,6 +239,9 @@ public sealed class Ownership(Things things, Ledger ledger, ItemMarks marks, IOw
         (say, minded) = (holder, theirs == Leave.No);
         return theirs;
     }
+
+    /// <summary>Who had it with the leave it is marked with: whoever put it there, or else whoever's pack it is in.</summary>
+    private ActorId? HadBy(in Lot lot) => MarkOf(lot) is { With: not null } mark ? mark.By ?? lot.Its?.Person : null;
 
     /// <summary>
     /// Says of each use whose it is about, and whether they mind. What is their own, or free to them, is left as it is.
@@ -312,12 +316,13 @@ public sealed class Ownership(Things things, Ledger ledger, ItemMarks marks, IOw
 
     /// <summary>
     /// How something is marked where it arrives when somebody takes it, puts it in or puts it down, and with what leave whoever
-    /// has it then has it. It stays whose it is. Only what they take changes how they have it.
+    /// has it then has it. It stays whose it is. Only what they take changes how they have it, and what they put somewhere says
+    /// that it was they who had it so.
     /// </summary>
     internal (Mark Mark, Leave? With) Arrives(in Asking asking, Verb verb, in Lot lot, HoldsThings to)
     {
         Owner owner = Of(lot);
-        if (to.Person != asking.Who) return NeedsNone(owner, lot, to) ? (Mark.None, null) : (new Mark(owner, MarkOf(lot).With), MarkOf(lot).With);
+        if (to.Person != asking.Who) return NeedsNone(owner, lot, to) ? (Mark.None, null) : (new Mark(owner, MarkOf(lot).With, HadBy(lot)), MarkOf(lot).With);
         Leave leave = May(asking, verb, lot, out Owner say, out _);
         if (leave == Leave.Free) return (Mark.None, null);
         // What was nobody's any more is whoever's who had it there.
@@ -328,7 +333,8 @@ public sealed class Ownership(Things things, Ledger ledger, ItemMarks marks, IOw
     /// <summary>
     /// How something is marked with whoever is given it, for a game that moves it in an edit of its own
     /// (<see cref="ContainerEdit.MoveStack"/>), such as with what is paid for it. A gift or a sale makes it theirs, if it was the
-    /// giver's to give. What wasn't stays its owner's, and they have found it.
+    /// giver's to give. What wasn't stays its owner's, and they have found it. Whoever tells afterwards whose it was
+    /// (<see cref="Handed.Of"/>) asks that before the edit is published.
     /// </summary>
     /// <param name="lot">What is given.</param>
     /// <param name="from">What it is in. A shop's shelf gives what is the shop's, whoever stands at the counter.</param>
@@ -348,17 +354,17 @@ public sealed class Ownership(Things things, Ledger ledger, ItemMarks marks, IOw
     /// <summary>Whether it is with its owner there, or with whoever has the claim now, or is nobody's. A coin in a pack is always its owner's.</summary>
     private bool NeedsNone(Owner owner, in Lot lot, HoldsThings to) => Now(owner) is not { IsNobody: false } now || now == Now(Of(to)) || to.Person is not null && rules.AreAllAlike(lot.Item);
 
-    // What a save has of it: "shop No", or "@Seeded/0/street/neighbour Lent".
+    // What a save has of it: "shop No", "@Seeded/0/street/neighbour Lent", or in a bag "shop No @Seeded/0/street/player".
 
     /// <summary>A mark as text for a save, without a comma, a semicolon or a line's end in it. Nothing for no mark.</summary>
-    public string Write(in Mark mark) => mark.Of.IsNobody ? "" : mark.With is Leave with ? $"{Write(mark.Of)} {with}" : Write(mark.Of);
+    public string Write(in Mark mark) => mark.Of.IsNobody ? "" : mark.With is not Leave with ? Write(mark.Of) : mark.By is ActorId by ? $"{Write(mark.Of)} {with} {Write(Owner.Of(by))}" : $"{Write(mark.Of)} {with}";
 
     public Mark ReadMark(string written)
     {
         ArgumentNullException.ThrowIfNull(written);
         if (written.Length == 0) return Mark.None;
-        int space = written.IndexOf(' ');
-        return space < 0 ? new Mark(ReadOwner(written)) : new Mark(ReadOwner(written[..space]), Enum.Parse<Leave>(written.AsSpan(space + 1)));
+        string[] parts = written.Split(' ');
+        return new Mark(ReadOwner(parts[0]), parts.Length > 1 ? Enum.Parse<Leave>(parts[1]) : null, parts.Length > 2 ? ReadOwner(parts[2]).Person : null);
     }
 
     /// <summary>

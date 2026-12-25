@@ -83,7 +83,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
             played = saved.Played;
         }
         ItemMarks marks = new();
-        Whose = new Ownership(Things, Ledger, marks, new StreetOwners(Ledger, () => Hours!.HouseHours, () => HasLent(Of("neighbour"))));
+        Whose = new Ownership(Things, Ledger, marks, new StreetOwners(Ledger, () => Hours!.HouseHours, who => who == Player && HasLent(Of("neighbour"))));
         Goods = new StreetGoods(Store, Whose, marks, Warned.Add);
         Roster = new Roster(Store, Ledger, this, played);
         Contents = new Contents(Things, Ledger, Roster, Goods.Containers, Goods) { JoinsWithin = .6f, Ownership = Whose };

@@ -13,8 +13,8 @@ namespace Crossroads.Street;
 /// </summary>
 /// <param name="ledger">Who is still there.</param>
 /// <param name="open">Whether the house is open to whoever comes in.</param>
-/// <param name="lends">Whether the neighbour has said that the key may be taken.</param>
-internal sealed class StreetOwners(Ledger ledger, Func<bool> open, Func<bool> lends) : IOwnerRules
+/// <param name="lends">Whether the neighbour has said to somebody that they may take the key.</param>
+internal sealed class StreetOwners(Ledger ledger, Func<bool> open, Func<ActorId, bool> lends) : IOwnerRules
 {
     internal static readonly Owner Shop = Owner.Of("shop"), House = Owner.Of("house"), Inn = Owner.Of("inn"), Town = Owner.Of("town");
 
@@ -37,7 +37,7 @@ internal sealed class StreetOwners(Ledger ledger, Func<bool> open, Func<bool> le
         return verb.Name switch
         {
             "break" or "pick" or "kick" => Leave.No,
-            "take" => thing == "key" && lends() ? Leave.Lent : Leave.No,
+            "take" => thing == "key" && lends(asking.Who) ? Leave.Lent : Leave.No,
             // What the shop has may be looked at. The house is open by day, and its chest never.
             "open" or "search" when owner != Shop && thing is not ("gate" or "postern") => thing == StreetLocks.House && open() ? Leave.Free : Leave.No,
             "shut" when thing == "shutter" => Leave.No,
@@ -92,14 +92,16 @@ internal sealed class Counter(Street street, ActorId who) : IOffersUses
         // What is in them is decided before any of it moves.
         Container source = from.Container, target = to.Container, payer = (buys ? buyer : till).Container, paid = (buys ? till : buyer).Container;
         Mark mark = who == street.Of("cousin") ? Mark.None : street.Whose.Given(goods, from, to);
+        // So is whose it was, which nobody can tell any more once it is sold.
+        Owner was = street.Whose.Of(goods);
+        IReadOnlyList<StackMove> stacks = [];
         bool done = street.Contents.Change("shelf", (edit, _) =>
         {
-            if (goods.Unique is EntityId one) edit.MoveUnique(source, target, one, WhenFull.RefuseAll, mark);
-            else edit.MoveStack(source, target, goods.Stack!, 1, WhenFull.RefuseAll, mark: mark);
+            stacks = (goods.Unique is EntityId one ? edit.MoveUnique(source, target, one, WhenFull.RefuseAll, mark) : edit.MoveStack(source, target, goods.Stack!, 1, WhenFull.RefuseAll, mark: mark)).Stacks;
             edit.Move(payer, paid, Wares.Coin.Id, buys ? 1 : ForARing, WhenFull.RefuseAll);
         });
         if (!done) return "You can't carry any more.";
-        asking.Hands?.Add(new Handed(goods.Item, 1, source.Owner, target.Owner) { Stack = goods.Stack, Unique = goods.Unique, Of = street.Whose.Of(goods), With = mark.With });
+        asking.Hands?.Add(new Handed(goods.Item, 1, source.Owner, target.Owner) { Stack = stacks is [StackMove one] ? one.To : null, Unique = goods.Unique, Of = was, With = mark.With });
         return null;
     }
 

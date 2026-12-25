@@ -118,6 +118,47 @@ public sealed partial class StreetTests
         Assert.Empty(street.Warned);
     });
 
+    /// <summary>What is told of a sale says whose it was before it, also when that ends with it, and which stack it is now.</summary>
+    [Fact]
+    public void A_sale_says_whose_it_was_and_where_it_is_now() => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        StandAt(stage, AtTable, StreetMap.Ring.Centre);
+        Assert.Null(stage.Ask(new("take", "ring")));
+        street.Roster.Send(street.Of("keeper"), Whereabouts.Nowhere("arrested"));
+        Wait(stage, .2f);
+        ActorId cousin = street.Of("cousin");
+        Still(stage);
+        street.Roster.Walk(cousin, StreetMap.Counter, 0);
+        Assert.True(street.Contents.Change(cousin, (edit, pack) => street.Goods.Put(edit, pack, Wares.Coin, 5)));
+        StandAt(stage, StreetMap.AtCounter, StreetMap.Counter + Vector3.UnitY);
+        HoldsThings own = Contents.PackOf(Player(street))!;
+        Handed sold = Deal("sell");
+        Assert.Equal((StreetGoods.Ring.Id, StreetOwners.House, null, own.Container.Owner, street.Shelf.Container.Owner), (sold.Item, sold.Of, sold.With, sold.From, sold.To));
+        Lot ring = LotIn(street, "shelf", "ring");
+        Assert.Equal((ring.Unique, Mark.None), (sold.Unique, street.Whose.MarkOf(ring)));
+
+        // One loaf they have stolen, and one is theirs. The one they buy goes to their own.
+        Assert.Null(street.Uses.Begin(street.Player, "shelf", "take", new Portion(LotIn(street, "shelf", "bread"), 1)));
+        Assert.Null(street.Uses.Begin(street.Player, "cousin", "buy"));
+        Assert.Equal(["bread 1", "bread 1 (not yours)", "coin 4"], Pack(street));
+        Handed bought = Deal("buy");
+        Assert.Equal((StreetOwners.Shop, null), (bought.Of, bought.With));
+        Lot loaf = own.Lots.Single(lot => lot.Stack == bought.Stack);
+        Assert.Equal((StreetGoods.Bread.Id, 2UL, Mark.None), (loaf.Item, loaf.Count, street.Whose.MarkOf(loaf)));
+        Assert.NotEqual(LotIn(street, "shelf", "bread").Stack, loaf.Stack);
+        Assert.Empty(street.Warned);
+
+        Handed Deal(string verb)
+        {
+            Assert.True(street.Uses.TryGet("cousin", out Usable at));
+            Counter counter = at.Actor.Get<Counter>();
+            Handover hands = new();
+            Assert.Null(counter.Do(new Asking(street.Player, Player(street), at) { Hands = hands }, counter.Verbs.Single(one => one.Name == verb)));
+            return Assert.Single(hands.Went);
+        }
+    });
+
     /// <summary>What the neighbour has lent is still the neighbour's, and nobody calls it stolen.</summary>
     [Fact]
     public void What_is_lent_is_theirs_and_is_not_stolen() => Play(stage =>
@@ -133,6 +174,9 @@ public sealed partial class StreetTests
         StandAt(stage, StreetMap.AtWell, StreetMap.Key.Centre);
         // Whose it is they still read, but nobody would mind, and a tap does it.
         Assert.Equal("E: Take the key (the neighbour's)", Point(stage).Shown);
+        // It is lent to the player, and to nobody else who comes by.
+        Assert.True(street.Uses.TryGet("key", out Usable key));
+        Assert.Equal((Leave.Lent, Leave.No), (street.Uses.May(street.Player, key, street.Contents.Take.Verb), street.Uses.May(street.Of("keeper"), key, street.Contents.Take.Verb)));
         street.Roster.Walk(street.Of("neighbour"), StreetMap.AtWell + new Vector3(1.5f, 0, 0), 0);
         Assert.Null(Tap(stage.Hands!));
         Wait(stage, .2f);

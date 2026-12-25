@@ -229,6 +229,81 @@ public sealed class WhoseTests
         Assert.Equal("Take (the smiths')*", Words("shelf", larder.Lot("shelf", "hammer")));
     }
 
+    /// <summary>What Mara has lent to one is lent to nobody else who finds it where they put it down, also after a load.</summary>
+    [Fact]
+    public void What_is_lent_to_one_isnt_lent_to_whoever_finds_it()
+    {
+        ActorId other = game.Put("keeper", new(.5f, 0, 0), "other");
+        larder.PackFor(other);
+        larder.Put(larder.PackFor(mara), Larder.Hammer, 1);
+        Assert.NotNull(game.Contents.Give(PackOf(mara), PackOf(game.Player), new(Line(PackOf(mara), "hammer")), Leave.Lent));
+        Assert.Null(Drop(game.Player, "hammer"));
+        string bag = game.All[^1].Hands!.PutDown!;
+        Is(game, Whose);
+        Cottage later = Loaded(later => later.Put("keeper", new(.5f, 0, 0), "other"));
+        later.Step();
+        Is(later, later.Ownership!);
+
+        // Whoever takes it all the same is seen, and has stolen it. From then on it isn't lent to the first one any more.
+        game.LooksOn = (_, _, by) => by.Add(mara);
+        Assert.Null(game.Uses.Begin(other, bag, "take", new Portion(larder.Lot(bag, "hammer"))));
+        Assert.Equal((true, 1, Leave.No), (game.All[^1].Minded, game.All[^1].Noticed.Count, game.All[^1].Hands!.Went[0].With));
+        Assert.Equal("hammer 1 Mara No", Marked(PackOf(other)));
+        Assert.Null(Drop(other, "hammer"));
+        bag = game.All[^1].Hands!.PutDown!;
+        Assert.Equal(("Take (Mara's)*", "Take (Mara's)"), (Words(bag, larder.Lot(bag, "hammer")), Words(bag, larder.Lot(bag, "hammer"), who: other)));
+
+        void Is(Cottage game, Ownership whose)
+        {
+            Assert.True(game.Contents.TryGet(bag, out HoldsThings? its));
+            Assert.Equal(new Mark(Owner.Of(mara), Leave.Lent, game.Player), whose.MarkOf(its.Lots[0]));
+            Assert.True(game.Uses.TryGet(bag, out Usable lies));
+            Assert.Equal((Leave.Lent, Leave.No), (game.Uses.May(game.Player, lies, Larder.Whole.Verb), game.Uses.May(other, lies, Larder.Whole.Verb)));
+            foreach ((ActorId who, bool minded) in ((ActorId, bool)[])[(game.Player, false), (other, true)])
+            {
+                List<Use> uses = [];
+                game.Uses.Of(who, lies, uses);
+                Assert.Equal([minded, minded], uses.Select(use => use.Minded));
+            }
+        }
+    }
+
+    /// <summary>In one bag each finds what they had themselves, and takes it with the leave they had it with.</summary>
+    [Fact]
+    public void What_two_have_put_down_in_one_bag_each_takes_back_as_they_had_it()
+    {
+        ActorId other = game.Put("keeper", new(.5f, 0, 0), "other");
+        larder.Put(pack, Larder.Apple, 2, mark: new(Smiths, Leave.Lent));
+        larder.Put(larder.PackFor(other), Larder.Apple, 3, mark: new(Smiths, Leave.Lent));
+        game.Add("bag", new(0, 0, 1), larder.Bag());
+        Assert.Null(Do("put", "bag", Line(PackOf(game.Player), "apple")));
+        Assert.Null(game.Uses.Begin(other, "bag", "put", new Portion(Line(PackOf(other), "apple"))));
+        Lot[] lots = [.. In("bag").Lots];
+        Assert.Equal([2UL, 3UL], lots.Select(lot => lot.Count));
+        Assert.Equal(("Take (the smiths')", "Take (the smiths')*"), (Words("bag", lots[0]), Words("bag", lots[1])));
+        Assert.Equal(("Take (the smiths')*", "Take (the smiths')"), (Words("bag", lots[0], who: other), Words("bag", lots[1], who: other)));
+        Assert.Null(Do("take", "bag", lots[0]));
+        Assert.Null(Do("take", "bag", lots[1]));
+        Assert.Equal("apple 2 smiths Lent, apple 3 smiths No", Marked(PackOf(game.Player)));
+    }
+
+    /// <summary>What the dead had lent to them, or had stolen, they leave to nobody. It is still its owner's, who is asked.</summary>
+    [Fact]
+    public void What_the_dead_had_of_somebody_elses_is_no_ones_for_the_taking()
+    {
+        ActorId bandit = game.Put("keeper", new(0, 0, -1), "bandit");
+        larder.Put(larder.PackFor(bandit), Larder.Apple, 2);
+        larder.Put(PackOf(bandit).Container, Larder.Hammer, 1, mark: new(Owner.Of(mara), Leave.No));
+        folk.Ownerless.Add(bandit);
+        game.Village.Harm.Hurt(bandit, new Blow(99, "fall"));
+        string body = game.People.IdOf(bandit)!;
+        Assert.Equal(("Take", "Take (Mara's)*"), (Words(body, Line(PackOf(bandit), "apple")), Words(body, Line(PackOf(bandit), "hammer"))));
+        // A game may well say that they have found it.
+        folk.Asked = (asking, _, _) => asking.Of.Person == bandit ? Leave.Found : Leave.No;
+        Assert.Null(Do("take", body, Line(PackOf(bandit), "hammer")));
+        Assert.Equal("hammer 1 Mara Found", Marked(PackOf(game.Player)));
+    }
+
     /// <summary>A shop has bought in good faith what wasn't the seller's. To take it from there takes the shop's leave too, and it stays its owner's.</summary>
     [Fact]
     public void Whoever_has_somebody_elses_thing_minds_too()
@@ -583,6 +658,8 @@ public sealed class WhoseTests
         Assert.DoesNotContain(written, letter => letter is ',' or ';');
         Assert.Equal(new Mark(Owner.Of(name), Leave.InTrust), Whose.ReadMark(written));
         Assert.Equal((Mark.None, ""), (Whose.ReadMark(""), Whose.Write(Mark.None)));
+        Mark put = new(Owner.Of(name), Leave.Lent, game.Player), left = new(Owner.Of(name));
+        Assert.Equal((put, left), (Whose.ReadMark(Whose.Write(put)), Whose.ReadMark(Whose.Write(left))));
     }
 
     /// <summary>Somebody whom nothing has happened to is in no save, and is known again by where they come from.</summary>
