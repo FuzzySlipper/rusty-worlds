@@ -58,7 +58,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         stepSeconds = (float)facts.FixedDeltaSeconds;
         if (!began) console.Go(facts.AdmittedStepCount, step);
         // What is loading comes on also in an update with no step in it, as while the world is held for it.
-        if (facts.AdmittedStepCount == 0) stage.Scene.Meanwhile();
+        if (facts.AdmittedStepCount == 0) stage.Meanwhile();
         // The Engine is told only when it changes, and updates us either way once it has been told anything.
         double rate = stage.Play.Rate;
         if (rate != facts.GameplayRate) engine.GameplayTime.SetRate(rate);
@@ -70,13 +70,14 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     {
         running = false;
         stage.Player.ReleaseInput();
-        stage.Hands?.Key.LetGo();
+        stage.LoseKeys("the pause");
     }
 
     public void Resume()
     {
         running = true;
         stage.Player.ReleaseInput();
+        stage.RegainKeys();
     }
 
     public void Restart()
@@ -97,7 +98,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
 
     public void RegisterDebugCommands(IDebugCommandModuleRegistrar registrar)
     {
-        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "crouch", "reset", "take", "stow", "strike", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news", "use", "uses", "next-use", "pack", "fewer", "more", "another-use", "other-side", "close"], LookBy));
+        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "crouch", "reset", "take", "stow", "strike", "strike-hard", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news", "use", "uses", "next-use", "pack", "fewer", "more", "another-use", "other-side", "close"], LookBy));
         registrar.Register(new SceneDebugModule(() => stage, Observe));
         registrar.Register(new TimeDebugModule(() => stage, Observe));
         registrar.Register(new PointingDebugModule(() => stage));
@@ -105,18 +106,21 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     }
 
     /// <summary>
-    /// Turns the view, holds what is held and asks for whatever the keys that went down stand for. True when that began another
-    /// scene. While the keys belong to the console the game reads none, and no key that was held then stays down for either.
-    /// An open list of uses has the mouse's buttons.
+    /// Turns the view, holds what is held and passes on every key that went down or came up, in the order in which they did. True
+    /// when that began another scene. While the keys belong to the console the game reads none, and no key that was held then
+    /// stays down for either.
+    /// <para>The Engine is getting a part that says by name what was pressed, held and let go, with the player's own keys
+    /// (rusty-engine #12620). It takes the place of the loop here and of the controls in <see cref="Scenes.Keys"/>.</para>
     /// </summary>
     private bool Keys(ReadOnlySpan<ProductInputEvent> input, float hostSeconds)
     {
         if (console.TakesKeys != typing)
         {
+            typing = !typing;
             stage.Player.LetGoOfKeys();
-            stage.Hands?.Key.LetGo();
+            if (typing) stage.LoseKeys("the console");
+            else stage.RegainKeys();
         }
-        typing = console.TakesKeys;
         if (typing)
         {
             stage.Hold(default);
@@ -126,16 +130,19 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         FpsInputFrame frame = stage.Player.ReadInput(input, hostSeconds);
         stage.Hold(frame);
         if (frame.Movement != Vector2.Zero || yaw != stage.Player.YawDegrees || pitch != stage.Player.PitchDegrees) console.Touched();
-        bool listed = stage.Use(frame.UseHeld, hostSeconds);
-        if (listed || frame.UseHeld) console.Touched();
         IScene before = stage.Scene;
-        foreach (Key key in stage.Keys)
+        foreach (ref readonly ProductInputEvent one in input)
         {
-            if (!key.Down(stage.Player) || listed && key.Name.EndsWith(" button", StringComparison.Ordinal)) continue;
+            if (one.Kind == InputEventKind.Clear)
+            {
+                stage.LoseKeys(one.ClearReason == InputClearReason.FocusLoss ? "another window" : "the window");
+                stage.RegainKeys();
+            }
+            if (Control.Of(one) is not Control control || !stage.Press(control, one.Edge == InputEdge.Pressed)) continue;
             console.Touched();
-            stage.Ask(key.Asks());
             if (stage.Scene != before) return true;
         }
+        if (stage.Use(hostSeconds)) console.Touched();
         return false;
     }
 
@@ -187,6 +194,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         "take" => new(id, "KeyE", 100, false),
         "stow" => new(id, "KeyF", 100, false),
         "strike" => new(id, "KeyJ", 100, false),
+        "strike-hard" => new(id, "KeyJ", 600, false),
         "shoot" => new(id, "KeyK", 100, false),
         "wait" => new(id, "KeyT", 100, false),
         "pause" => new(id, "KeyP", 100, false),

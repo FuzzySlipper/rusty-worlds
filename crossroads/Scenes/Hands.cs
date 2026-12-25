@@ -26,8 +26,8 @@ internal sealed class Hands
     private readonly IScene scene;
     private readonly PlayTime play;
     private readonly ViewHelp view;
-    // Whether the mouse's button is down for the list or for the chest, and not since before that was open.
-    private bool clicked;
+    // Whether the use key and its button on a controller are down, and the mouse's button if it went down for the list or the chest.
+    private bool key, button, clicked;
 
     internal Hands(Uses uses, ActorId who, IScene scene, Actions actions, Sight sight, PlayTime play, Func<Asked, Refusal?> ask)
     {
@@ -58,13 +58,8 @@ internal sealed class Hands
     internal UseKey Key { get; }
     internal UseActions Words { get; }
 
-    /// <summary>Closes what is open. False when nothing was.</summary>
-    internal bool CloseIfOpen()
-    {
-        bool open = Search is { IsOpen: true };
-        Search?.Close();
-        return open;
-    }
+    /// <summary>Whether a list or a chest is open, which has the mouse's buttons and some of the keys for as long.</summary>
+    internal bool IsOpen => Key.Showing is not null || Search is { IsOpen: true };
 
     /// <summary>
     /// How far the view turns when the player turned it so far, with as much help as their device gets, or as they asked for. Only
@@ -84,30 +79,55 @@ internal sealed class Hands
         return null;
     }
 
-    /// <summary>Takes this update's input. The list has the mouse's buttons while it is open, and then the answer is true.</summary>
-    internal bool Update(PlayerBody player, bool held, float seconds, out Refusal? refused)
+    /// <summary>
+    /// A key or a button went down or came up. True when it is for what they have open or for using things, and then for nothing
+    /// else. Why nothing came of it, if anything speaks against it, is in <paramref name="refused"/>.
+    /// </summary>
+    internal bool Press(Control control, bool down, out Refusal? refused)
     {
-        bool open = Key.Showing is not null;
-        if (open)
+        refused = null;
+        if (control == PointerButton.Primary && (down ? IsOpen : clicked)) clicked = down;
+        else if (control == KeyboardControl.KeyE) key = down;
+        else if (control == ControllerButton.Button2) button = down;
+        else return down && IsOpen && (Moves(control) || control.Mouse != default);
+        refused = Key.Update(key || button || clicked, 0);
+        return true;
+    }
+
+    /// <summary>Whether they hold the key for using things.</summary>
+    internal bool IsHeld => key || button;
+
+    /// <summary>Told at every update, since a key that is held shows the list after a while.</summary>
+    internal Refusal? Hold(float seconds) => Key.Update(key || button || clicked, seconds);
+
+    /// <summary>Forgets what is held, because the keys belong to something else.</summary>
+    internal void LetGo()
+    {
+        (key, button, clicked) = (false, false, false);
+        Key.LetGo();
+    }
+
+    /// <summary>What the other keys do with what is open. False for one that means nothing there.</summary>
+    private bool Moves(Control control)
+    {
+        if (Key.Showing is not null)
         {
-            if (player.Pressed(KeyboardControl.ArrowUp) || player.Pressed(ControllerButton.Button12)) Key.Move(-1);
-            if (player.Pressed(KeyboardControl.ArrowDown) || player.Pressed(ControllerButton.Button13) || player.Pressed(PointerButton.Secondary)) Key.Move(1);
-            if (player.Pressed(KeyboardControl.KeyQ) || player.Pressed(ControllerButton.Button1)) Key.Close();
+            if (control == KeyboardControl.ArrowUp || control == ControllerButton.Button12) Key.Move(-1);
+            else if (control == KeyboardControl.ArrowDown || control == ControllerButton.Button13 || control == PointerButton.Secondary) Key.Move(1);
+            else if (control == KeyboardControl.KeyQ || control == ControllerButton.Button1) Key.Close();
+            else return false;
+            return true;
         }
-        else if (Search is { IsOpen: true } search)
-        {
-            open = true;
-            if (player.Pressed(KeyboardControl.ArrowUp) || player.Pressed(ControllerButton.Button12)) search.Move(-1);
-            if (player.Pressed(KeyboardControl.ArrowDown) || player.Pressed(ControllerButton.Button13) || player.Pressed(PointerButton.Secondary)) search.Move(1);
-            if (player.Pressed(KeyboardControl.ArrowLeft) || player.Pressed(ControllerButton.Button14)) search.More(-1);
-            if (player.Pressed(KeyboardControl.ArrowRight) || player.Pressed(ControllerButton.Button15)) search.More(1);
-            if (player.Pressed(KeyboardControl.KeyF) || player.Pressed(ControllerButton.Button3) || player.Pressed(PointerButton.Middle)) search.Another();
-            if (player.Pressed(KeyboardControl.KeyX) || player.Pressed(ControllerButton.Button5)) search.Turn();
-            if (player.Pressed(KeyboardControl.KeyQ) || player.Pressed(ControllerButton.Button1)) search.Close();
-        }
-        clicked = open && (player.Pressed(PointerButton.Primary) || clicked && player.Holds(PointerButton.Primary));
-        refused = Key.Update(held || clicked, seconds);
-        return open;
+        Search search = Search!;
+        if (control == KeyboardControl.ArrowUp || control == ControllerButton.Button12) search.Move(-1);
+        else if (control == KeyboardControl.ArrowDown || control == ControllerButton.Button13 || control == PointerButton.Secondary) search.Move(1);
+        else if (control == KeyboardControl.ArrowLeft || control == ControllerButton.Button14) search.More(-1);
+        else if (control == KeyboardControl.ArrowRight || control == ControllerButton.Button15) search.More(1);
+        else if (control == KeyboardControl.KeyF || control == ControllerButton.Button3 || control == PointerButton.Middle) search.Another();
+        else if (control == KeyboardControl.KeyX || control == ControllerButton.Button5) search.Turn();
+        else if (control == KeyboardControl.KeyQ || control == ControllerButton.Button1 || control == KeyboardControl.KeyI || control == ControllerButton.Button8) search.Close();
+        else return false;
+        return true;
     }
 
     /// <summary>What they have open, line by line, and what the key would do with the chosen one.</summary>

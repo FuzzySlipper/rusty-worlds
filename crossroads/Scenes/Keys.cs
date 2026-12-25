@@ -1,19 +1,21 @@
 using Crossroads.Player;
 using Rusty.Engine;
 using RustyWorlds.Playing;
+using RustyWorlds.Pressing;
 
 namespace Crossroads.Scenes;
 
-/// <summary>A key or a mouse button, and the action it asks for when it goes down.</summary>
-/// <param name="Name">What it is called.</param>
-/// <param name="Down">Whether it went down in the input last read.</param>
-/// <param name="Actions">Every action it may ask for: which one can depend on where the player stands.</param>
-/// <param name="Asks">What it asks for now.</param>
-internal sealed record Key(string Name, Func<PlayerBody, bool> Down, IReadOnlyList<string> Actions, Func<Asked> Asks)
+/// <summary>A key or a button, and what it asks for.</summary>
+/// <param name="Control">Which it is.</param>
+/// <param name="Stands">What pressing, holding and letting go of it ask for, or null when <see cref="Hands"/> works it.</param>
+/// <param name="Actions">Every action it may ask for: which one can depend on where the player stands, and on how long it is held.</param>
+/// <param name="Asks">What a tap of it asks for now.</param>
+internal sealed record Key(Control Control, PlayerKey? Stands, IReadOnlyList<string> Actions, Func<Asked> Asks)
 {
-    internal static Key Of(KeyboardControl key, Asked asked) => Of(key, [asked.Do], () => asked);
-    internal static Key Of(KeyboardControl key, IReadOnlyList<string> actions, Func<Asked> asks) => new(key.ToString(), player => player.Pressed(key), actions, asks);
-    internal static Key Of(PointerButton button, Asked asked) => new($"{button} button", player => player.Pressed(button), [asked.Do], () => asked);
+    internal string Name => Control.ToString();
+
+    internal static Key Of(Control control, Asked asked) => Of(control, PlayerKey.Once(asked));
+    internal static Key Of(Control control, PlayerKey stands) => new(control, stands, [.. stands.Asks.Select(one => one.Do).Distinct()], () => stands.Asks.First());
 }
 
 /// <summary>What the controls ask for in every scene.</summary>
@@ -39,10 +41,10 @@ internal static class Keys
     ];
 
     /// <summary>The one key for things. <see cref="Hands"/> works it, because it can be held, and asks for what it does. A tap is in words "use".</summary>
-    internal static Key ForUse(Hands hands, PlayerBody player) => new(nameof(KeyboardControl.KeyE), _ => false, hands.Words.Names, () => new Asked("use", hands.At(player.Gaze)));
+    internal static Key ForUse(Hands hands, PlayerBody player) => new(KeyboardControl.KeyE, null, hands.Words.Names, () => new Asked("use", hands.At(player.Gaze)));
 
-    /// <summary>The key for what they carry. It closes what it has opened.</summary>
-    internal static Key ForPack(Hands hands) => new(nameof(KeyboardControl.KeyI), player => (player.Pressed(KeyboardControl.KeyI) || player.Pressed(ControllerButton.Button8)) && !hands.CloseIfOpen(), ["pack"], () => new Asked("pack"));
+    /// <summary>The key and the button for what they carry. With anything open they are the hands', and close it.</summary>
+    internal static readonly Key[] ForPack = [Key.Of(KeyboardControl.KeyI, new Asked("pack")), Key.Of(ControllerButton.Button8, new Asked("pack"))];
 
     /// <summary>What is held or moved for as long as it lasts, which the Engine reads, and the action that does the same in words.</summary>
     internal static readonly (string Name, Asked Asked)[] Held =

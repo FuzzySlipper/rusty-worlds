@@ -115,14 +115,6 @@ internal sealed class PlayerBody : IDisposable
         return frame;
     }
 
-    /// <summary>Whether a key went down in the input last read.</summary>
-    internal bool Pressed(KeyboardControl key) => input.Physical.Pressed(key);
-    internal bool Pressed(PointerButton button) => input.Physical.Pressed(button);
-    internal bool Pressed(ControllerButton button) => input.Physical.Pressed(button);
-
-    /// <summary>Whether a button of the mouse is down now.</summary>
-    internal bool Holds(PointerButton button) => input.Physical.Held(button);
-
     /// <summary>One admitted step of the body.</summary>
     internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default)
     {

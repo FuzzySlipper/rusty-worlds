@@ -5,6 +5,7 @@ using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
+using RustyWorlds.Pressing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -30,6 +31,9 @@ internal sealed class Stage : ITypedGame, IDisposable
     // What the use key couldn't do last, and what they pointed at then.
     private (Refusal Why, string? At)? refusedAt;
 
+    // Whether a list or a chest was open at the last update.
+    private bool opened;
+
     // What there is to say of what was asked for last, beside what happened.
     private string? outcome, asked;
     private IReadOnlyList<Offer>? offered;
@@ -38,7 +42,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         this.engine = engine;
         this.tuning = tuning;
-        (Name, Scene, Player, Play, Sight, Actions, Hands, Keys) = Make(first, MakerOf(first), waits: false);
+        (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Keys) = Make(first, MakerOf(first), waits: false);
     }
 
     internal string Name { get; private set; }
@@ -54,6 +58,9 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// <summary>Everything the player can do here, and the keys that ask for it.</summary>
     internal Actions Actions { get; private set; }
     internal Key[] Keys { get; private set; }
+
+    /// <summary>What is held and what was pressed a moment too early, from a finger to the list.</summary>
+    internal Presses Presses { get; private set; }
 
     /// <summary>What the player uses things with, or null in a scene that has nothing to use.</summary>
     internal Hands? Hands { get; private set; }
@@ -98,8 +105,9 @@ internal sealed class Stage : ITypedGame, IDisposable
     private void Begin(string name, Func<IEngineContext, PlayTime, IScene> make)
     {
         Dispose();
-        (held, holding, going, listens, Paused) = (default, null, null, false, false);
-        (Name, Scene, Player, Play, Sight, Actions, Hands, Keys) = Make(name, make, Play.Waits);
+        Presses.Forget();
+        (held, holding, going, listens, opened, Paused) = (default, null, null, false, false, false);
+        (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Keys) = Make(name, make, Play.Waits);
     }
 
     /// <summary>Starts the scene now playing again.</summary>
@@ -120,18 +128,62 @@ internal sealed class Stage : ITypedGame, IDisposable
         Scene.Look(Player.Forward);
     }
 
-    /// <summary>The key for using things, given at every update. True while its list has the mouse's buttons.</summary>
-    internal bool Use(bool down, float seconds)
+    /// <summary>
+    /// A key or a button went down or came up, given in the order in which they did. It belongs to what the player has open, or
+    /// else to the game, and never to both. True when anybody takes it.
+    /// </summary>
+    internal bool Press(Control control, bool down)
+    {
+        bool open = Hands is { IsOpen: true };
+        if (Hands is not null && Hands.Press(control, down, out Refusal? refused))
+        {
+            Used(refused, open);
+            return true;
+        }
+        foreach (Key key in Keys)
+        {
+            if (key.Control != control || key.Stands is not PlayerKey stands) continue;
+            if (down) Presses.Down(stands);
+            else Presses.Up(stands);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>The key for using things may be held, which is given at every update. True while it is, or while something is open.</summary>
+    internal bool Use(float seconds)
     {
         if (Hands is null) return false;
-        bool open = Hands.Update(Player, down, seconds, out Refusal? refused);
+        bool open = Hands.IsOpen;
+        Used(Hands.Hold(seconds), open);
         // Why it couldn't be done is about what they pointed at, and goes when they turn away from that.
-        if (refused is not null) refusedAt = (refused, Hands.Pointing.At?.Id);
-        else if (refusedAt is var (why, at) && Refused == why && at != Hands.Pointing.At?.Id) (Refused, refusedAt) = (null, null);
-        // The words under the mark go by where they point, and what was refused before is no longer worth saying once a list opens.
-        if (refused is not null || Hands.Key.Showing is not null && !open) (outcome, asked, Refused) = (null, null, refused);
-        return open;
+        if (refusedAt is var (why, at) && Refused == why && at != Hands.Pointing.At?.Id) (Refused, refusedAt) = (null, null);
+        // What was held for the world outside isn't meant for what has opened, whichever way it did.
+        if (Hands.IsOpen && !opened)
+        {
+            Presses.Lose(Hands.Looking);
+            Presses.Regain();
+        }
+        opened = Hands.IsOpen;
+        return open || Hands.IsHeld;
     }
+
+    private void Used(Refusal? refused, bool wasOpen)
+    {
+        if (refused is not null) refusedAt = (refused, Hands!.Pointing.At?.Id);
+        // The words under the mark go by where they point, and what was refused before is no longer worth saying once a list opens.
+        if (refused is not null || Hands!.Key.Showing is not null && !wasOpen) (outcome, asked, Refused) = (null, null, refused);
+    }
+
+    /// <summary>The keys belong to something else from now on. What was held ends, and what was only pressed too early is forgotten.</summary>
+    /// <param name="to">What has them now, as it is said to the player.</param>
+    internal void LoseKeys(string to)
+    {
+        Hands?.LetGo();
+        Presses.Lose(to);
+    }
+
+    internal void RegainKeys() => Presses.Regain();
 
     /// <summary>What they point at and what they have open, as it is now. Given at every update after everything has moved, and before it is shown.</summary>
     internal void Look()
@@ -141,10 +193,19 @@ internal sealed class Stage : ITypedGame, IDisposable
         if (Hands.Search?.Update() is Refusal closed) (outcome, asked, Refused, refusedAt) = (null, null, closed, (closed, Hands.Pointing.At?.Id));
     }
 
+    /// <summary>An update in which the world makes no step. What is loading comes on all the same, and what waited for it can begin.</summary>
+    internal void Meanwhile()
+    {
+        Scene.Meanwhile();
+        Presses.Stepped(0);
+    }
+
     /// <summary>One step of the player's body and then the rest of the scene, if the world goes on. Returns whether it did.</summary>
     internal bool Step(float seconds)
     {
         Scene.Meanwhile();
+        // What waited for the world may be able to begin now, and has it go on.
+        if (!Play.Goes) Presses.Stepped(0);
         if (!Play.Goes) return false;
         if (StandsStill) CallOff();
         FpsInputFrame frame = StandsStill ? default : holding is { Way: Vector2 way } ? held with { Movement = way } : going is { UnderWay: true } ? held with { Movement = Steer(going, seconds) } : held;
@@ -163,6 +224,8 @@ internal sealed class Stage : ITypedGame, IDisposable
             if (holding is null && on.Way != Vector2.Zero && went < tuning.Speed * seconds / 2) outcome = "Something is in the way there.";
         }
         if (Typist is not null || listens || going is { UnderWay: true }) Sight.Look(Player.Gaze, Played);
+        // What they pressed a moment too early begins with the next step, so they aren't ready in between.
+        Presses.Stepped(seconds);
         Play.Passed(seconds);
         listens &= Play.ByHand;
         Typist?.Stepped(seconds);
@@ -269,7 +332,10 @@ internal sealed class Stage : ITypedGame, IDisposable
 
     private static Func<IEngineContext, PlayTime, IScene> MakerOf(string name) => Array.Find(SceneList.All, entry => entry.Name == name).Make ?? throw Unknown(name);
 
-    private (string, IScene, PlayerBody, PlayTime, Sight, Actions, Hands?, Key[]) Make(string name, Func<IEngineContext, PlayTime, IScene> make, bool waits)
+    /// <summary>How long a press that came too early is kept, in seconds of play. One that is later still in coming nobody means any more.</summary>
+    internal const double Early = .3;
+
+    private (string, IScene, PlayerBody, PlayTime, Sight, Actions, Presses, Hands?, Key[]) Make(string name, Func<IEngineContext, PlayTime, IScene> make, bool waits)
     {
         PlayTime play = new() { Waits = waits };
         IScene scene = make(engine, play);
@@ -300,6 +366,12 @@ internal sealed class Stage : ITypedGame, IDisposable
         Actions actions = new(sight, player.LookAt, () => { if (Typist is null) sight.Look(player.Gaze, Played); });
         scene.Offer(actions);
         foreach (PlayerAction action in Everywhere()) actions.Add(action);
+        Presses presses = new(Ask, actions.WouldRefuse)
+        {
+            KeepsFor = (_, why) => why.Kind == RefusalKind.NotReady ? Early : 0,
+            Told = (of, why) => (outcome, offered, asked, Refused) = (null, null, of.Do, why),
+        };
+        play.Takes(Presses.DrawingBack, () => presses.Drawing is not null, canAct: true);
         if (scene.Usable is not { } usable)
         {
             actions.Add(new("deal", "Shows everything you can do with someone or something.", asked =>
@@ -309,12 +381,12 @@ internal sealed class Stage : ITypedGame, IDisposable
                 offered = [.. can.Select(action => new Offer($"{action.Name} {asked.To}", action.Says) { Refused = actions.WouldRefuse(new(action.Name, asked.To))?.Why })];
                 outcome = can.Length == 0 ? "There is nothing you can do with it." : $"{asked.To}: {string.Join(", ", can.Select(action => action.Name))}.";
             }) { Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true });
-            return (name, scene, player, play, sight, actions, null, [.. Scenes.Keys.Everywhere, .. scene.Keys]);
+            return (name, scene, player, play, sight, actions, presses, null, [.. Scenes.Keys.Everywhere, .. scene.Keys]);
         }
         Hands hands = new(usable.Uses, usable.Player, scene, actions, sight, play, Ask);
         play.Takes(Verb.AtIt, () => usable.Uses.Busy(usable.Player));
         player.Helped = (by, seconds, walks) => hands.Turn(player, Help, by, seconds, walks);
-        return (name, scene, player, play, sight, actions, hands, [.. Scenes.Keys.Everywhere, .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? (Key[])[] : [Scenes.Keys.ForPack(hands)]]);
+        return (name, scene, player, play, sight, actions, presses, hands, [.. Scenes.Keys.Everywhere, .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? [] : Scenes.Keys.ForPack]);
     }
 
     /// <summary>What the player can do in every scene.</summary>

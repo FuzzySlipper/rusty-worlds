@@ -7,13 +7,14 @@ using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
+using RustyWorlds.Pressing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Village;
 
 /// <summary>
-/// The village to walk about in. The mouse strikes and shoots, E uses whoever or whatever the player points at (searches a
+/// The village to walk about in. The mouse strikes, hard when its button is held a moment, and shoots, E uses whoever or whatever the player points at (searches a
 /// body, helps someone up, makes peace, asks along, parts, hires a room at the inn's door for a coin, sets out for the town and
 /// back by the signpost in the gateway), and F rests: until morning at night, six hours by day, and the rest of it once
 /// something has broken it off. With a raid, raiders are at the gate from the start.
@@ -59,7 +60,7 @@ internal sealed class VillageScene : IScene
     public string? Held => Village.WhyNot;
     public (Uses, ActorId)? Usable => (Village.Uses, Village.Player);
 
-    public string? CameOf(string action) => action is "strike" or "shoot" && meant is { } one && Village.Met is ActorId met && met != one.Who ? $"You meant {one.Name}, but someone else was in the way." : null;
+    public string? CameOf(string action) => action is "strike" or "strike-hard" or "shoot" && meant is { } one && Village.Met is ActorId met && met != one.Who ? $"You meant {one.Name}, but someone else was in the way." : null;
 
     public string Notice
     {
@@ -70,7 +71,7 @@ internal sealed class VillageScene : IScene
             string state = string.Concat(hours.PoisonedUntil is null ? "" : ", poisoned", hours.Cold ? ", cold" : "", hours.Wet.At(hours.Now) > .3 ? ", wet" : "", hours.Hungry ? ", starving" : "");
             string rest = hours.Clock.Passage is { } waits ? $"go on with your {waits.Doing}{(waits.Left is double left ? $", {left / Hours.Hour:0.#} hours left" : "")}" : VillageMap.Night(hours.Now) ? "sleep until morning" : "rest six hours";
             if (hours.OnTheWay) state += $". {hours.Dealings.Road!.Value.At(hours.Now):0.#} of {2 * Dealings.ToTown} km";
-            return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\nLeft mouse strikes, right shoots. F: {rest}.";
+            return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\nLeft mouse strikes, and hard when you hold it and let go. Right shoots. F: {rest}.";
         }
     }
 
@@ -91,10 +92,12 @@ internal sealed class VillageScene : IScene
         pressed = false;
     }
 
+    private static readonly PlayerKey Attacks = PlayerKey.LetGo(new Asked("strike"), new Asked("strike-hard"), after: .35);
+
     public IReadOnlyList<Key> Keys =>
     [
-        Key.Of(PointerButton.Primary, new Asked("strike")),
-        Key.Of(KeyboardControl.KeyJ, new Asked("strike")),
+        Key.Of(PointerButton.Primary, Attacks),
+        Key.Of(KeyboardControl.KeyJ, Attacks),
         Key.Of(PointerButton.Secondary, new Asked("shoot")),
         Key.Of(KeyboardControl.KeyK, new Asked("shoot")),
         Key.Of(KeyboardControl.KeyF, new Asked("rest")),
@@ -104,6 +107,7 @@ internal sealed class VillageScene : IScene
     {
         Hours hours = Village.Hours;
         actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead. It meets whoever you name, if they are still within reach when it falls.", Village.Sword));
+        actions.Add(Attack("strike-hard", "Swings your sword back for a harder blow, which takes longer.", Village.HardSword));
         actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead. It meets whoever is first in its way.", Village.Bow));
         actions.Add(new("rest", "Rests so many hours. Without hours it goes back to a rest that was broken off, or else lasts six hours by day and until morning at night. When you are down, it lasts until you can get up.",
             asked => _ = asked.Much is double many ? hours.Rest(many) : hours.Rest())

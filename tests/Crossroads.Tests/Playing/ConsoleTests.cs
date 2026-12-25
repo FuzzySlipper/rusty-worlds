@@ -347,7 +347,7 @@ public sealed class ConsoleTests
     {
         product.Stage.Start("village");
         window.Update(30);
-        window.Send(new ProductInputEvent { Kind = InputEventKind.PointerButton, PointerButton = PointerButton.Primary, Edge = InputEdge.Pressed });
+        foreach (InputEdge edge in (InputEdge[])[InputEdge.Pressed, InputEdge.Released]) window.Send(new ProductInputEvent { Kind = InputEventKind.PointerButton, PointerButton = PointerButton.Primary, Edge = edge });
         window.Update(5);
         string? blow = product.Stage.Play.BusyWith;
         Assert.NotNull(blow);

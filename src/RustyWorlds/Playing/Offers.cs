@@ -30,6 +30,7 @@ internal static class Offers
             return [.. For(game, string.Join(' ', words[2..]) + (line.EndsWith(' ') && words.Length > 2 ? " " : "")).Select(one => one with { Line = before + one.Line })];
         }
         if (words.Length == 0) return [.. Here(game).Take(Most)];
+        if (game.Actions.Joined(words) is string joined) return For(game, string.Join(' ', [joined, .. words[2..]]) + (line.EndsWith(' ') ? " " : ""));
         string name = words[0].ToLowerInvariant();
         PlayerAction? action = game.Actions.Find(name);
         if (words.Length > 1 || line.EndsWith(' ')) return [.. (action is null ? Aside(game, name, words) : Whole(game, action, words)).Take(Most)];

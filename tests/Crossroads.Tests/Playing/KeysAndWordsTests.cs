@@ -88,18 +88,17 @@ public sealed class KeysAndWordsTests
             // The key as the scene now playing has it, since one of them began the scene again.
             Key key = Array.Find(stage.Keys, key => key.Name == name)!;
             if (key.Actions[0] == "start" && scene != "room") continue;
-            ProductInputEvent[] taps = [.. ((InputEdge[])[InputEdge.Pressed, InputEdge.Released]).Select(edge => key.Name.EndsWith(" button")
-                ? new ProductInputEvent { Kind = InputEventKind.PointerButton, PointerButton = Enum.Parse<PointerButton>(key.Name.Split(' ')[0]), Edge = edge }
-                : Edge(Enum.Parse<KeyboardControl>(key.Name), edge))];
-            Both(key.Name, taps, key.Asks());
+            // One that can also be held does nothing until it is let go.
+            Both(key.Name, [Edge(key.Control, InputEdge.Pressed), Edge(key.Control, InputEdge.Released)], key.Asks(), late: key.Actions.Count > 1 && key.Stands is not null);
         }
 
-        void Both(string what, ProductInputEvent[] taps, Asked? asked)
+        void Both(string what, ProductInputEvent[] taps, Asked? asked, bool late = false)
         {
             foreach (ProductInputEvent tap in taps) window.Send(tap);
             window.Update(90 - taps.Length);
+            if (late) Live(1);
             Update(asked);
-            Live(89);
+            Live(late ? 88 : 89);
             Assert.True(All(product.Stage) == All(stage), $"{what}: by key\n{All(product.Stage)}\nand by '{asked}'\n{All(stage)}");
         }
 
@@ -324,10 +323,22 @@ public sealed class KeysAndWordsTests
         {
             stage.Sight.Look(stage.Player.Gaze, 0);
             Assert.True(stage.Sight.Knows(name, out Sighting there), $"They never saw the {name}.");
-            Vector3 way = stage.Player.Feet - there.Thing.Feet with { Y = 0 };
-            stage.Player.Place(there.Thing.Feet with { Y = .05f } + Vector3.Normalize(way) * (there.Thing.Body.Radius + .8f), 0);
+            Beside(.05f);
             Assert.Null(stage.Ask(new("wait", Much: .5)));
             Settle();
+            // Whoever is in a fight has gone on meanwhile.
+            stage.Sight.Look(stage.Player.Gaze, stage.Played);
+            if (!stage.Sight.Knows(name, out there) || Vector3.Distance(stage.Player.Feet, there.Thing.Feet) < 1.3f) return;
+            Beside(0);
+            Assert.Null(stage.Ask(new("wait", "step")));
+            Settle();
+            stage.Sight.Look(stage.Player.Gaze, stage.Played);
+
+            void Beside(float high)
+            {
+                Vector3 way = stage.Player.Feet - there.Thing.Feet with { Y = 0 };
+                stage.Player.Place(there.Thing.Feet with { Y = high } + Vector3.Normalize(way) * (there.Thing.Body.Radius + .8f), 0, onFloor: high == 0);
+            }
         }
     });
 
@@ -523,7 +534,11 @@ public sealed class KeysAndWordsTests
         Assert.Equal(stood, All(stage));
     });
 
-    private static ProductInputEvent Edge(KeyboardControl key, InputEdge edge) => new() { Kind = InputEventKind.Key, Keyboard = key, Edge = edge };
+    private static ProductInputEvent Edge(Control control, InputEdge edge) => new()
+    {
+        Kind = control.Key != default ? InputEventKind.Key : control.Mouse != default ? InputEventKind.PointerButton : InputEventKind.ControllerButton,
+        Keyboard = control.Key, PointerButton = control.Mouse, ControllerButton = control.Pad, Edge = edge,
+    };
 
     /// <summary>
     /// Everything a key could change: the scene and the player in it, which scene it is, how its time goes, and the view. The view's

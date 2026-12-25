@@ -57,7 +57,7 @@ internal sealed class HomelyRules : IRuleset
         return numbers;
     }
 
-    public double? Hurts(string weapon, string kind, string by, int number) => weapon switch { "sword" => 26, "hammer" => 22, "bow" => 30, "teeth" => 14, _ => 8 };
+    public double? Hurts(string weapon, string kind, string by, int number) => weapon switch { "sword" => 26, "heavy sword" => 48, "hammer" => 22, "bow" => 30, "teeth" => 14, _ => 8 };
     public bool Protects(ActorOrigin origin) => origin.Place == VillageMap.Village && origin.Kind == OriginKind.Seeded;
 
     /// <summary>What a wolf brings down lies there and gets up again. People kill what they hunt.</summary>
@@ -91,7 +91,7 @@ internal sealed class MortalRules(int seed) : IRuleset
     {
         int armour = kind switch { "guard" => 9, "player" => 7, "raider" => 6, _ => 3 };
         if (Roll("hits", 20) + 6 < armour) return null;
-        (int count, int sides) = weapon switch { "sword" => (2, 6), "hammer" => (1, 8), "bow" => (1, 10), "teeth" => (1, 6), _ => (1, 2) };
+        (int count, int sides) = weapon switch { "sword" => (2, 6), "heavy sword" => (4, 6), "hammer" => (1, 8), "bow" => (1, 10), "teeth" => (1, 6), _ => (1, 2) };
         double sum = 0;
         for (int i = 1; i <= count; i++) sum += Roll($"harm {i}", sides);
         return sum;

@@ -59,6 +59,26 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     /// </summary>
     public void Also(Func<IEnumerable<PlayerAction>> source) => also.Add(source ?? throw new ArgumentNullException(nameof(source)));
 
+    /// <summary>
+    /// What a typed line asks for, as <see cref="Asked.Read"/> has it, or null for an empty one. A name that is made of two words can
+    /// be typed as two: "strike hard wolf" is "strike-hard wolf" in a game that has such an action, unless they know of something
+    /// called "hard".
+    /// </summary>
+    public Asked? Read(string line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        string[] words = Typist.Words(line);
+        return Asked.Read(Joined(words) is string name ? string.Join(' ', [name, .. words[2..]]) : line);
+    }
+
+    /// <summary>The action that the first two words of a line name together, or null when they don't.</summary>
+    internal string? Joined(string[] words)
+    {
+        if (words.Length < 2) return null;
+        string name = $"{words[0]}-{words[1]}".ToLowerInvariant();
+        return Find(name) is null || Sight.Meant(words[1], sight.Known.Select(one => one.Thing.Name)).Count > 0 ? null : name;
+    }
+
     public PlayerAction? Find(string name) => All.FirstOrDefault(action => action.Name == name);
 
     /// <summary>Whether there is an action of this name among those known already.</summary>

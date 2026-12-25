@@ -271,7 +271,7 @@ public sealed class Typist
             if (words[0].ToLowerInvariant() is "note" or "mark" or "expect" or "!") script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
             return;
         }
-        asked = Asked.Read(typed)!.Value;
+        asked = game.Actions.Read(typed)!.Value;
         if (game.Ask(asked) is Refusal refused)
         {
             if (refused.Kind == RefusalKind.NoSuchCommand && game.Actions.Find(asked.Do) is null)

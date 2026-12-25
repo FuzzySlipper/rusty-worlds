@@ -114,6 +114,21 @@ public sealed class ActionsTests
     public void A_line_says_what_to_do_to_whom_and_how_much(string line, string what, string? to, double? much) =>
         Assert.Equal(new Asked(what, to, much), Asked.Read(line));
 
+    /// <summary>A name of two words is typed as one would say it, unless the second is something they know of.</summary>
+    [Theory]
+    [InlineData("strike hard wolf-1", "strike-hard", "wolf-1", null)]
+    [InlineData("Strike Hard", "strike-hard", null, null)]
+    [InlineData("strike-hard wolf-1", "strike-hard", "wolf-1", null)]
+    [InlineData("strike wolf 1", "strike", "wolf", 1d)]
+    [InlineData("strike keeper", "strike", "keeper", null)]
+    [InlineData("rest 6", "rest", null, 6d)]
+    public void An_action_of_two_words_can_be_typed_as_two(string line, string what, string? to, double? much) => Play((actions, _) =>
+    {
+        foreach (string name in (string[])["strike-hard", "strike-keeper"]) actions.Add(new(name, "", _ => { }) { On = ActsOn.WhatIsSeen });
+        Assert.Equal(new Asked(what, to, much), actions.Read(line));
+        Assert.Null(actions.Read(" "));
+    });
+
     [Fact]
     public void An_empty_line_asks_for_nothing() => Assert.Null(Asked.Read("  "));
 
