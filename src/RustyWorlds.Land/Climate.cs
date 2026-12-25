@@ -35,6 +35,33 @@ public sealed record ClimateSettings
     /// <summary>How much damper the banks of a river are, and the discharge from which on they are so in full.</summary>
     public double DampBanks { get; init; } = 0.22;
     public double DampBankDischarge { get; init; } = 400;
+
+    /// <summary>Snow is all that falls where it is as cold as the first or colder, and nothing where it is as warm as the second.</summary>
+    public double AllSnow { get; init; } = 0.18;
+    public double NoSnow { get; init; } = 0.42;
+
+    /// <summary>
+    /// Weather in real metres. Without it all land has the same weather for its size: its highest peak is as cold and makes as much rain
+    /// whether it is a hill or a great mountain, and a tenth of the land is in the driest tenth.
+    /// </summary>
+    public RealWeather? Real { get; init; }
+}
+
+/// <summary>
+/// Weather that depends on how high land really is, and on nothing else of it. A place then has the same weather whatever the rest of
+/// the land is like, and a land may be dry or wet as a whole. The numbers suit land of some hundred kilometres with peaks of two or
+/// three thousand metres.
+/// </summary>
+public sealed record RealWeather
+{
+    /// <summary>How many metres air has to climb to lose <see cref="ClimateSettings.RainOnClimbing"/> of its damp.</summary>
+    public double ClimbMetres { get; init; } = 2260;
+    /// <summary>How many metres up it is colder by <see cref="ClimateSettings.PeakCooling"/>.</summary>
+    public double CoolingMetres { get; init; } = 1800;
+    /// <summary>How much of its damp air loses in a kilometre where the rain counts as 1.</summary>
+    public double RainOfOne { get; init; } = 0.00285;
+    /// <summary>The rain that makes land 0 damp, 0.1 damp and so on up to 1, in steps that are all the same.</summary>
+    public IReadOnlyList<double> RainForDamp { get; init; } = [0.15, 0.265, 0.38, 0.49, 0.615, 0.78, 0.985, 1.205, 1.485, 1.88, 2.5];
 }
 
 /// <summary>
@@ -61,39 +88,50 @@ public sealed class Climate
     public double ColdToward { get; }
 
     /// <summary>How much rain each node gets, about 1 on average over land. The heights can be in any unit.</summary>
-    public double[] Rainfall(LandGrid grid, double[] height, bool[] sea)
+    /// <param name="share">How much of its rain each node really gets, for country that is to be drier or wetter: 1 leaves it as it is.</param>
+    /// <param name="metres">
+    /// Whether the heights are in metres. <see cref="ClimateSettings.Real"/> counts only then, and the mean may be any other number.
+    /// </param>
+    public double[] Rainfall(LandGrid grid, double[] height, bool[] sea, double[]? share = null, bool metres = false)
     {
-        double[] rain = Blow(grid, height, sea);
+        RealWeather? real = metres ? s.Real : null;
+        double[] rain = Blow(grid, height, sea, real?.ClimbMetres ?? Math.Max(1e-9, height.Max()));
         Spread(grid, rain, Math.Max(1, (int)Math.Round(s.RainSpread / grid.Spacing)));
         double sum = 0;
         int land = 0;
         for (int i = 0; i < grid.Count; i++)
             if (!sea[i]) { sum += rain[i]; land++; }
-        double mean = land > 0 ? sum / land : 1;
+        double one = real?.RainOfOne ?? (land > 0 ? sum / land : 1);
         for (int i = 0; i < grid.Count; i++)
         {
             double varied = 1 + s.RainNoise * Vary(RainSalt, grid.X(i), grid.Z(i));
-            rain[i] = Math.Clamp(rain[i] / Math.Max(mean, 1e-9) * varied, s.LeastRain, s.MostRain);
+            rain[i] = Math.Clamp(rain[i] / Math.Max(one, 1e-9) * varied * (share?[i] ?? 1), s.LeastRain, s.MostRain);
         }
         return rain;
     }
 
     /// <summary>The temperature at a height, from 0 in the ice to 1 in the tropics.</summary>
     /// <param name="radius">From the middle of the land to its sides, in metres.</param>
-    /// <param name="peak">The height that loses <see cref="ClimateSettings.PeakCooling"/>, in the unit of <paramref name="height"/>.</param>
+    /// <param name="peak">The height that loses <see cref="ClimateSettings.PeakCooling"/>, in the unit of <paramref name="height"/>. Not used with <see cref="ClimateSettings.Real"/>.</param>
     public double Temperature(double x, double z, double radius, double height, double peak)
     {
         double t = Math.Clamp((x * Math.Cos(ColdToward) + z * Math.Sin(ColdToward)) / radius, -1, 1);
         double side = s.WarmSide + (s.ColdSide - s.WarmSide) * (t + 1) / 2;
-        return Math.Clamp(side + s.TemperatureNoise * Vary(TemperatureSalt, x, z) - s.PeakCooling * Math.Max(0, height) / peak, 0, 1);
+        return Math.Clamp(side + s.TemperatureNoise * Vary(TemperatureSalt, x, z) - s.PeakCooling * Math.Max(0, height) / (s.Real?.CoolingMetres ?? peak), 0, 1);
     }
+
+    /// <summary>How much of what falls at a temperature is snow, 0 to 1. It melts all at once, so such rivers cut harder.</summary>
+    public double SnowShare(double temperature) => LandNoise.Smooth(Math.Clamp((s.NoSnow - temperature) / (s.NoSnow - s.AllSnow), 0, 1));
 
     /// <summary>
     /// How damp each node is, 0 to 1. It is the node's place among all land from the driest to the wettest, so every land has dry and
-    /// wet country, however much it rains there. The sea is 1.
+    /// wet country, however much it rains there. With <see cref="ClimateSettings.Real"/> it follows from the node's own rain alone. The
+    /// sea is 1.
     /// </summary>
     public double[] Moisture(double[] rain, bool[] sea, double[] temperature)
     {
+        if (s.Real is { } real)
+            return [.. rain.Select((fell, i) => sea[i] ? 1 : Math.Clamp(Damp(fell, real.RainForDamp) - s.DryHeat * (temperature[i] - 0.5), 0, 1))];
         int[] land = [.. Enumerable.Range(0, rain.Length).Where(i => !sea[i]).OrderBy(i => rain[i]).ThenBy(i => i)];
         double[] moisture = new double[rain.Length];
         Array.Fill(moisture, 1);
@@ -113,10 +151,17 @@ public sealed class Climate
             if (!sea[i]) moisture[i] = Math.Min(1, moisture[i] + s.DampBanks * LandNoise.Smooth(Math.Clamp(discharge[i] / s.DampBankDischarge, 0, 1)));
     }
 
-    /// <summary>Sends air across the land on lines half a node apart and lets it rain.</summary>
-    private double[] Blow(LandGrid grid, double[] height, bool[] sea)
+    private static double Damp(double rain, IReadOnlyList<double> rainFor)
     {
-        double highest = Math.Max(1e-9, height.Max());
+        if (rain <= rainFor[0]) return 0;
+        for (int k = 1; k < rainFor.Count; k++)
+            if (rain <= rainFor[k]) return (k - 1 + (rain - rainFor[k - 1]) / (rainFor[k] - rainFor[k - 1])) / (rainFor.Count - 1);
+        return 1;
+    }
+
+    /// <summary>Sends air across the land on lines half a node apart and lets it rain.</summary>
+    private double[] Blow(LandGrid grid, double[] height, bool[] sea, double highest)
+    {
         double[] rain = new double[grid.Count];
         int[] visits = new int[grid.Count];
         double ux = Math.Cos(WindToward), uz = Math.Sin(WindToward);

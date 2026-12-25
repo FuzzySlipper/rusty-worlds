@@ -96,12 +96,14 @@ public sealed class LakeBeds
     }
 
     /// <summary>Sinks basins into dry country away from the sea and the rivers. Few of them fill, so most hold salt lakes.</summary>
+    /// <param name="notHere">Country where none is sunk, with one value for each node.</param>
     /// <returns>How many it found a place for.</returns>
-    public int SinkBasins(LakeSettings s)
+    public int SinkBasins(LakeSettings s, bool[]? notHere = null)
     {
         int[] fromSea = StepsFromSea(grid, sea);
         IEnumerable<int> dry = Enumerable.Range(0, grid.Count)
-            .Where(i => !sea[i] && rain[i] <= s.BasinRain && fromSea[i] * grid.Spacing >= s.FromSea && flow.Discharge[i] * grid.NodeArea <= s.BasinCatchment)
+            .Where(i => !sea[i] && rain[i] <= s.BasinRain && fromSea[i] * grid.Spacing >= s.FromSea && flow.Discharge[i] * grid.NodeArea <= s.BasinCatchment
+                && notHere?[i] != true)
             .OrderBy(i => rain[i]).ThenByDescending(i => fromSea[i]).ThenBy(i => i);
         int made = 0;
         foreach (int middle in dry)

@@ -66,21 +66,26 @@ public sealed class Relief(LandGrid grid)
     /// Eroded land on a finer grid, to be eroded a little more. Most of the work is done on a coarse grid because it is much quicker.
     /// The coast is where the coarse heights cross the sea.
     /// </summary>
-    public static Relief Refine(Relief coarse, LandGrid grid, ulong seed, ReliefSettings s)
+    /// <param name="sea">
+    /// The coast drawn anew for the finer grid, with bays the coarse one couldn't show. Land then ends only there, and no border of it
+    /// is a shore by itself.
+    /// </param>
+    public static Relief Refine(Relief coarse, LandGrid grid, ulong seed, ReliefSettings s, bool[]? sea = null)
     {
         Relief relief = new(grid);
-        coarse.SeaSides.CopyTo(relief.SeaSides, 0);
+        if (sea is null) coarse.SeaSides.CopyTo(relief.SeaSides, 0);
         for (int i = 0; i < grid.Count; i++)
         {
             double x = grid.X(i), z = grid.Z(i);
             double height = coarse.Grid.Between(coarse.Height, x, z);
             relief.Hardness[i] = coarse.Grid.Between(coarse.Hardness, x, z);
-            if (height < 0)
+            if (sea is null ? height < 0 : sea[i])
             {
                 relief.Sea[i] = relief.Outlet[i] = true;
-                relief.Height[i] = height;
+                relief.Height[i] = sea is null ? height : Math.Min(height, -s.SeaFloor);
                 continue;
             }
+            if (sea is not null) height = Math.Max(height, 0);
             relief.Uplift[i] = coarse.Grid.Between(coarse.Uplift, x, z);
             relief.Height[i] = height + s.FinerTexture * (1 + Texture(seed, x, z, s));
             relief.OpenBorder(i);

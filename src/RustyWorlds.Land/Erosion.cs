@@ -7,6 +7,13 @@ public sealed record ErosionSettings
     public double Cutting { get; init; } = 0.08;
     /// <summary>How much of that the hardest rock withstands, 0 to 1.</summary>
     public double HardRock { get; init; } = 0.8;
+    /// <summary>
+    /// How much of that is lost along great rivers, 0 to 1, so that they cut valleys through a hard range while its ridges stand. It
+    /// begins at the first catchment and is reached at the second, in square kilometres.
+    /// </summary>
+    public double RiversSoften { get; init; }
+    public double SoftensFrom { get; init; } = 30;
+    public double SoftensInFull { get; init; } = 3000;
     /// <summary>How fast soil creeps downhill and rounds the slopes off. It has to stay below 0.125.</summary>
     public double Creep { get; init; } = 0.04;
     /// <summary>How much a filled hollow falls from node to node, in the erosion's own units.</summary>
@@ -27,7 +34,8 @@ public static class Erosion
     /// How much rain each node gets for the heights it is given: mountains that grow change the weather. It is asked at the start and
     /// then every <paramref name="rainEvery"/> steps.
     /// </param>
-    public static void Evolve(Relief relief, Func<double[], double[]> rainfall, int steps, int rainEvery, ErosionSettings s)
+    /// <returns>Where the water runs in the end, and how much of it.</returns>
+    public static Flow Evolve(Relief relief, Func<double[], double[]> rainfall, int steps, int rainEvery, ErosionSettings s)
     {
         LandGrid grid = relief.Grid;
         double[] h = relief.Height, hardness = relief.Hardness, uplift = relief.Uplift;
@@ -42,7 +50,9 @@ public static class Erosion
             foreach (int i in flow.Order)
             {
                 if (outlet[i]) continue;
-                double cutting = s.Cutting * (1 - s.HardRock * hardness[i]);
+                double withstands = s.HardRock * hardness[i];
+                if (s.RiversSoften > 0) withstands *= 1 - s.RiversSoften * Softened(flow.Discharge[i] * grid.NodeArea, s);
+                double cutting = s.Cutting * (1 - withstands);
                 double f = cutting * Math.Sqrt(flow.Discharge[i]) / flow.Distance[i];
                 // Somewhere between the risen node and the one below it, and so never lower than that.
                 h[i] = (h[i] + uplift[i] + f * h[flow.Receiver[i]]) / (1 + f);
@@ -50,7 +60,11 @@ public static class Erosion
             Creep(grid, h, outlet, next, s.Creep);
             flow.Update(h, outlet, rain, s.FillStep, scratch);
         }
+        return flow;
     }
+
+    private static double Softened(double catchment, ErosionSettings s) =>
+        LandNoise.Smooth(Math.Clamp(Math.Log(catchment / s.SoftensFrom) / Math.Log(s.SoftensInFull / s.SoftensFrom), 0, 1));
 
     /// <summary>
     /// Lets slopes steeper than <paramref name="steepest"/> (rise over run) slide, so that ridges become scree a person can climb.

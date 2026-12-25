@@ -67,6 +67,22 @@ LandFields fields = LandFields.Finish(relief, height, rain, climate, Metres, Wat
 LandMap map = new(fields, seed, Metres, Water, new());
 ```
 
+## Deciding one thing within a step
+
+Some of the steps take one more thing from a recipe. Leave it out, and the step does it as above.
+
+| What | How |
+| --- | --- |
+| A coast with bays that the coarse grid can't show | Draw it again on the fine one: `Relief.Refine(…, sea)` |
+| Country that is drier or wetter than the wind makes it | A share for each point: `climate.Rainfall(…, share)` |
+| Weather that depends on real heights | `ClimateSettings.Real`. Otherwise a land's highest hill has mountain weather, and there is always a driest tenth |
+| Rivers that cut harder where snow melts | Multiply the rain that `Erosion.Evolve` asks for by more where `climate.SnowShare` is high |
+| Great valleys through hard ranges | `ErosionSettings.RiversSoften` |
+| Heights measured by the recipe, for example so that a range gets the height it was drawn with | `Heights.InMetres(…, scale)` |
+| Country without salt lakes | `lakes.SinkBasins(…, notHere)` |
+
+They were made for land of some hundred kilometres, and work on any.
+
 ## Asking about a place
 
 `map.At(x, z)` says how high the ground is, how warm, how damp and how rocky, and which river or lake is there. `Biomes.Of` turns that into a kind of country, and `Rock.Kind` names the rock. Several threads may ask at once.
@@ -116,7 +132,7 @@ So a game whose players share a world, or that keeps one for years, saves `LandF
 
 ## What it can't do yet
 
-- **A continent.** Wandering's has its own steps for a drawn coast on a fine grid, a climate in real heights, soft rock along great rivers, canyons, and rivers that sink into caves. They are to follow once that game has untangled its generator.
+- **Walking on a continent.** The steps make land of some hundred kilometres with a point for each kilometre, which is enough for a map. Finer land about a place, with rivers that agree from one piece to the next, is still to come.
 - **Deltas and fans.** Rivers only cut. What they carry off is gone.
 - **Rivers that split.** Each point drains to one neighbour, so there are no islands in a river and no two mouths.
 - **Lakes with Wandering's own numbers in a small world.** Those are a continent's: its lakes lie 15 to 30 km from the sea. The numbers in `LakeSettings` were made for 4 to 16 km here.

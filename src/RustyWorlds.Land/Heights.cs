@@ -25,19 +25,28 @@ public sealed record HeightSettings
 public static class Heights
 {
     /// <summary>Turns the heights of eroded land into metres.</summary>
-    public static double[] InMetres(Relief relief, HeightSettings s)
+    /// <param name="scale">
+    /// How many metres one unit of the erosion stands for, for a recipe that measures its land by itself. Otherwise it follows from
+    /// <see cref="HeightSettings.Peak"/> and <see cref="HeightSettings.PeakShare"/>.
+    /// </param>
+    public static double[] InMetres(Relief relief, HeightSettings s, double? scale = null)
     {
         double[] h = relief.Height;
         double shore = s.WaterLevel + s.Shore, peak = s.RealPeak, room = s.Ceiling - s.Headroom - peak;
-        double[] land = [.. h.Where((_, i) => !relief.Sea[i])];
-        double top = land.Length > 0 ? Math.Max(SeededLand.Quantile(land, s.PeakShare), 1e-6) : 1;
-        double scale = (peak - shore) / top;
+        double metresPerUnit = scale ?? (peak - shore) / Top(relief, s.PeakShare);
         double deepest = Math.Min(-1e-6, h.Where((_, i) => relief.Sea[i]).DefaultIfEmpty(-1).Min());
         return [.. h.Select((v, i) =>
         {
             if (relief.Sea[i]) return Math.Max(s.Lowest, s.WaterLevel - 1 - s.SeaDepth * v / deepest);
-            double metres = shore + Math.Max(0, v) * scale;
+            double metres = shore + Math.Max(0, v) * metresPerUnit;
             return metres <= peak ? metres : peak + room * Math.Tanh((metres - peak) / room);
         })];
+    }
+
+    /// <summary>The height, in the erosion's units, that this share of all land stays below.</summary>
+    private static double Top(Relief relief, double share)
+    {
+        double[] land = [.. relief.Height.Where((_, i) => !relief.Sea[i])];
+        return land.Length > 0 ? Math.Max(SeededLand.Quantile(land, share), 1e-6) : 1;
     }
 }
