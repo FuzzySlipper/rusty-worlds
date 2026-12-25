@@ -191,8 +191,10 @@ public abstract class Ledger
     /// <summary>The one place where what became of someone is written, and so where a herd counts who it has lost.</summary>
     internal void Become(Line line, Fate fate, double now)
     {
+        // Asked for first, so that nothing is written when the game hasn't named the herd yet.
+        Herd? herd = fate is Fate.Dead or Fate.Removed && line.Origin.Kind == OriginKind.Born ? HerdOf(line.Origin.Name) : null;
         line.Become(fate, now);
-        if (fate is Fate.Dead or Fate.Removed && line.Origin.Kind == OriginKind.Born) HerdOf(line.Origin.Name).Lose(line.Origin.Seed, now);
+        herd?.Lose(line.Origin.Seed, now);
         Roster?.Became(line);
     }
 
@@ -240,9 +242,16 @@ public sealed class Ledger<TKept, TNotes>(IActorMaker<TKept, TNotes> maker) : Le
     public LedgerState<TKept, TNotes> Read()
     {
         Roster?.KeepEveryone();
-        // Whoever keeps company with someone is only somewhere if that one is known.
-        HashSet<ActorId> leaders = [.. Lines.Where(line => Changed(line) && line.Where?.With is not null).Select(line => line.Where!.With!.Value)];
-        return new(made, [.. Lines.Where(line => Changed(line) || leaders.Contains(line.Id)).OrderBy(line => line.Id).Select(line => new LedgerEntry<TKept, TNotes>(line.Id, line.Origin)
+        // Whoever keeps company with someone is only somewhere if that one is known. And whoever holds something toward one of a
+        // herd stops when the herd is forgotten, which takes knowing whose number that was.
+        HashSet<ActorId> meant = [];
+        foreach (Line line in Lines.Where(Changed))
+        {
+            if (line.Where?.With is ActorId leader) meant.Add(leader);
+            foreach (Grudge grudge in line.Grudges)
+                if (Knows(grudge.Toward) && OriginOf(grudge.Toward).Kind == OriginKind.Born) meant.Add(grudge.Toward);
+        }
+        return new(made, [.. Lines.Where(line => Changed(line) || meant.Contains(line.Id)).OrderBy(line => line.Id).Select(line => new LedgerEntry<TKept, TNotes>(line.Id, line.Origin)
         {
             Fate = line.Fate,
             FateSince = line.FateSince,

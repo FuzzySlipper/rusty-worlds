@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine.Entities;
+using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 
 namespace RustyWorlds.Tests.Actors;
@@ -79,6 +80,85 @@ public sealed class ForgottenHerdTests
     }
 
     [Fact]
+    public void After_a_load_nobody_holds_anything_toward_one_that_nothing_had_happened_to()
+    {
+        Hamlet game = Underground();
+        ActorId guard = game.PutGuard(), bat = Come(game, Bats, 2)[0];
+        game.Ledger.Hold(guard, bat, Attitude.Hostile);
+        for (int load = 0; load < 2; load++) game = Underground(game.Ledger.Read());
+        Assert.Equal(Attitude.Hostile, game.Ledger.Holds(guard, bat));
+
+        game.Roster.ForgetHerd(Bats, "the cave was grown anew");
+        Assert.Equal(bat, Come(game, Bats, 2)[0]);
+        Assert.Null(game.Ledger.Holds(guard, bat));
+        LedgerState<Kept, string> saved = game.Ledger.Read();
+        Assert.Empty(saved.Entries);
+        Assert.Null(Underground(saved).Ledger.FateIfKnown(guard));
+    }
+
+    [Fact]
+    public void After_a_load_a_herd_the_game_has_not_named_yet_is_forgotten_with_its_wounded()
+    {
+        Hamlet game = Underground();
+        ActorId bat = Come(game, Bats, 2)[1];
+        game.Harm.Hurt(bat, new Blow(2, "arrow"));
+        Hamlet loaded = Underground(game.Ledger.Read());
+        Assert.True(loaded.Ledger.Knows(bat));
+        loaded.Roster.ForgetHerd(Bats, "the cave was grown anew");
+        Assert.False(loaded.Ledger.Knows(bat));
+        LedgerState<Kept, string> saved = loaded.Ledger.Read();
+        Assert.Equal((0, 0), (saved.Entries.Count, saved.Herds.Count));
+        Assert.Equal((5, 5d), (Come(loaded, Bats, 5).Length, loaded.LifeOf(bat)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_is_still_bound_to_one_who_left_is_told_while_it_can_be_read_and_is_not_bound_to_the_new_one(bool killed)
+    {
+        Hamlet game = Underground();
+        ActorId bat = Come(game, Bats, 2)[0];
+        Rope rope = new();
+        game.Roster.Ties.Bind(bat, rope);
+        game.Harm.Hurt(bat, killed ? Blow.Everything("arrow") : new Blow(2, "arrow"));
+        game.Roster.Leave(bat);
+        game.Roster.Step(1);
+        Assert.Equal([rope], game.Roster.Ties.Of(bat));
+
+        game.Roster.ForgetHerd(Bats, "the cave was grown anew");
+        Assert.Equal(bat, Come(game, Bats, 2)[0]);
+        Assert.Empty(game.Roster.Ties.Of(bat));
+        Assert.Equal(killed ? [Loosening.Died, Loosening.Left, Loosening.Cleared] : [Loosening.Left, Loosening.Removed], rope.Told);
+        Assert.Equal(killed ? 0 : 3, rope.Life);
+        Assert.Equal(5, game.LifeOf(bat));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Someone_away_who_is_removed_or_cleared_the_ordinary_way_has_their_ties_told_once_too(bool removed)
+    {
+        Hamlet game = Underground();
+        ActorId guard = game.PutGuard();
+        Rope rope = new();
+        game.Roster.Ties.Bind(guard, rope);
+        game.Harm.Hurt(guard, removed ? new Blow(4, "bite") : Blow.Everything("bite"));
+        game.Roster.Leave(guard);
+        game.Roster.Step(1);
+        rope.Told.Clear();
+        int caughtUp = 0;
+        game.OnCatchUp = (_, _) => caughtUp++;
+        if (removed) game.Roster.Remove(guard, "sailed");
+        else game.Roster.ClearBody(guard);
+        game.Roster.Step(2);
+        Assert.Equal([removed ? Loosening.Removed : Loosening.Cleared], rope.Told);
+        Assert.Equal(removed ? 6 : 0, rope.Life);
+        Assert.Empty(game.Roster.Ties.Of(guard));
+        // They are read as they left, and not worked out up to now: nothing may become of someone who is gone.
+        Assert.Equal(0, caughtUp);
+    }
+
+    [Fact]
     public void Other_herds_and_other_people_are_left_alone()
     {
         Hamlet game = Underground();
@@ -123,9 +203,11 @@ public sealed class ForgottenHerdTests
     private sealed class Rope : ITie
     {
         internal List<Loosening> Told { get; } = [];
+        internal double Life { get; private set; }
         public bool Ends(ActorId who, Actor actor, Loosening why)
         {
             Told.Add(why);
+            Life = actor.Get<StatsComponent>().GetTrack(Hamlet.Life).Current;
             return why == Loosening.Removed;
         }
     }

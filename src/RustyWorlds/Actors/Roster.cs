@@ -322,6 +322,8 @@ public sealed class Roster
         Line[] members = [.. ledger.Lines.Where(line => line.Origin.Kind == OriginKind.Born && line.Origin.Name == key)];
         foreach (Line line in members)
             if (StayOf(line.Id) is { Visits: > 0 } or { CatchingUp: not null }) throw new InvalidOperationException($"{line.Id} of the herd '{key}' is being looked at or caught up. Forget the herd after that.");
+        // After a load the ledger may know its members and not yet the herd they are lost to.
+        ledger.KnowHerd(key, 0);
         foreach (Line line in members)
         {
             // What the game does about one may have done for another.
@@ -646,6 +648,7 @@ public sealed class Roster
         Spot? last = Where(line.Id);
         Cancel(line.Id);
         line.Over = true;
+        TellAway(line, parting == Parting.Cleared ? Loosening.Cleared : Loosening.Removed);
         ledger.DropKept(line);
         line.Where = parting == Parting.Cleared ? Whereabouts.Cleared : null;
         (line.WorkedOut, line.HereUntil, line.StoodSince) = (null, null, null);
@@ -904,6 +907,36 @@ public sealed class Roster
     private Stay Open(Line line)
     {
         if (line.Fate == Fate.Removed) throw new InvalidOperationException($"{line.Id} is gone for good.");
+        return OpenAsKept(line);
+    }
+
+    /// <summary>
+    /// Has whatever is still bound to someone who is away told that they are gone for good. They are read as they left, and not
+    /// worked out up to now: nothing more becomes of them.
+    /// </summary>
+    private void TellAway(Line line, Loosening why)
+    {
+        if (here.ContainsKey(line.Id) || Ties.Of(line.Id).Count == 0) return;
+        bool lookedAt = visited.TryGetValue(line.Id, out Stay? stay);
+        stay ??= OpenAsKept(line);
+        stay.Visits++;
+        try
+        {
+            Ties.Tell(line.Id, stay.Actor, why);
+        }
+        finally
+        {
+            stay.Visits--;
+            if (!lookedAt)
+            {
+                visited.Remove(line.Id);
+                Drop(stay);
+            }
+        }
+    }
+
+    private Stay OpenAsKept(Line line)
+    {
         Stay stay = new(line, new Actor(store, store.Create()));
         try
         {
