@@ -55,6 +55,47 @@ public sealed class IslandSeaTests
     }
 
     /// <summary>The player can have the sea lie still, on a weak graphics card for one. It is drawn with the ground then, as the lakes are, and they can take that back.</summary>
+    /// <summary>
+    /// The ground's own water is clear and has no foam. Where it lies in place of the sea, one sees a patch like sand from the air. And a
+    /// bank that the sea takes for dry land lies across the mouth like a bar.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void At_a_rivers_mouth_the_sea_comes_up_to_the_rivers_bed(int seed)
+    {
+        const int About = 50;
+        IslandLand land = IslandLand.Make((ulong)seed);
+        IslandCoast coast = new(land);
+        int mouths = 0;
+        foreach (RiverPoint[] reach in land.Map.Rivers.Reaches)
+        {
+            if (Array.FindIndex(reach, point => land.WithoutRivers(point.X, point.Z) < IslandLand.Sea) is not (>= 0 and int first)) continue;
+            (double x, double z, int notTheSeas, bool comes) = (reach[first].X, reach[first].Z, 0, false);
+            for (int j = -About; j <= About; j++)
+                for (int i = -About; i <= About; i++)
+                {
+                    if (land.WithoutRivers(x + i, z + j) >= IslandLand.Sea) continue;
+                    float share = coast.ShareAt(x + i, z + j);
+                    comes |= share == 1;
+                    if (share < .5f) notTheSeas++;
+                }
+            // Some end in a lagoon that the sea doesn't get to.
+            if (!comes) continue;
+            mouths++;
+            // The bed is six metres wide and the grid's places are eight apart.
+            Assert.True(notTheSeas < 100, $"At {x:F0}, {z:F0} the sea lacks {notTheSeas} square metres.");
+            (int column, int row) = (Place(x), Place(z));
+            for (int j = row - 3; j <= row + 3; j++)
+                for (int i = column - 3; i <= column + 3; i++)
+                    if (land.WithoutRivers(i * IslandCoast.Spacing - land.Grid.Radius, j * IslandCoast.Spacing - land.Grid.Radius) < IslandLand.Sea)
+                        Assert.True(coast.Bed.Span[j * coast.Side + i] < 0, $"A bar lies across the mouth at {x:F0}, {z:F0}.");
+        }
+        Assert.True(mouths > 2, $"Only {mouths} rivers come to the sea.");
+
+        int Place(double at) => (int)Math.Round((at + land.Grid.Radius) / IslandCoast.Spacing);
+    }
+
     [Fact]
     public void Without_waves_the_sea_is_drawn_with_the_ground()
     {

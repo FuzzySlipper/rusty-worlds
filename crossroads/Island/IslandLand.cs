@@ -109,6 +109,9 @@ internal sealed class IslandLand
         };
     }
 
+    /// <summary>How high the ground would be, had no river cut its bed into it and heaped up its banks.</summary>
+    internal double WithoutRivers(double x, double z) => Raised(Map.WithoutRivers(x, z), x, z);
+
     /// <summary>
     /// The bumps are a game's own, and so is a deep sea. The land says how rough a place may be, and beside a river that is not at all.
     /// </summary>

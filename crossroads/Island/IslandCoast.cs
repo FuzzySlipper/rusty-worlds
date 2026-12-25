@@ -4,8 +4,8 @@ namespace Crossroads.Island;
 
 /// <summary>
 /// The island as the Engine's sea wants it: how high the ground is about every place, and how much of the water there is the sea's. That is
-/// all of it out at sea and on the beach, and none of it in a lake, in a river or in a hollow that the sea doesn't get to. At a river's mouth
-/// the one goes over into the other. It is worked out once, with the land, and never changes.
+/// all of it out at sea and on the beach, up to a river's bed, and none of it in a lake, in a river or in a hollow that the sea doesn't get
+/// to. At a river's mouth the one goes over into the other. It is worked out once, with the land, and never changes.
 /// </summary>
 internal sealed class IslandCoast
 {
@@ -16,11 +16,11 @@ internal sealed class IslandCoast
     private const float RunsUp = 3;
     private const int Beach = 3;
 
-    /// <summary>
-    /// A river becomes the sea while the ground beside it goes down from here to there, in metres under the sea. Its banks have run out by
-    /// then: a bank is narrower than two places are apart, and the sea would take it for dry land from shore to shore.
-    /// </summary>
-    private const double RiverTo = .1, SeaFrom = .9;
+    /// <summary>A river becomes the sea where the beach beside it goes under, and has become it where the beach lies so many metres deep.</summary>
+    private const double AllSea = .3;
+
+    /// <summary>A river that stands no higher than this many metres above the sea has come down to it. The sea may then lie beside its bed.</summary>
+    private const double Level = .1;
 
     private readonly float[] bed, share;
     private readonly double radius;
@@ -39,10 +39,14 @@ internal sealed class IslandCoast
             {
                 (double x, double z, int at) = (i * Spacing - radius, j * Spacing - radius, j * Side + i);
                 (double height, double level) = land.Stands(x, z);
-                bed[at] = (float)(height - IslandLand.Sea);
                 inland[at] = level > height && level > IslandLand.Sea;
-                mouth[at] = bed[at] > RunsUp || land.Map.Rivers.Nearest(x, z) is null ? 1
-                    : (float)LandNoise.Ease(RiverTo, SeaFrom, IslandLand.Sea - land.Map.WithoutRivers(x, z).Elevation);
+                NearRiver? river = height > IslandLand.Sea + RunsUp ? null : land.Map.RiverAt(x, z);
+                // A river's bed and its banks are narrower than two places are apart. The sea would take one bank for a bar from shore to
+                // shore, so it is told of the beach as it would be without the river. The banks stand out of the water all the same.
+                bed[at] = (float)((river is null ? height : land.WithoutRivers(x, z)) - IslandLand.Sea);
+                if (river is not NearRiver near) mouth[at] = 1;
+                else mouth[at] = (float)Math.Max(LandNoise.Ease(0, AllSea, -bed[at]),
+                    near.WaterSurface > IslandLand.Sea + Level ? 0 : LandNoise.Ease(near.HalfWidth, near.HalfWidth + Spacing, near.Distance));
             }
         });
         FindSea(inland);
@@ -52,7 +56,10 @@ internal sealed class IslandCoast
     /// <summary>How many places there are from side to side.</summary>
     internal int Side { get; }
 
-    /// <summary>How high the ground is above the sea, and how much of the water is the sea's, from 0 to 1, row by row from the north-west.</summary>
+    /// <summary>
+    /// How high the ground is above the sea, had no river cut into it, and how much of the water is the sea's, from 0 to 1. Both go row by row
+    /// from the north-west.
+    /// </summary>
     internal ReadOnlyMemory<float> Bed => bed;
     internal ReadOnlyMemory<float> Share => share;
 
