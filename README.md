@@ -98,9 +98,21 @@ settings that make a game's build use it.
 gh workflow run release.yml
 ```
 
-checks `main`, packs it and publishes the next `v0.1.N-dev`. Then copy the three
-lines from the release page into `crossroads/Directory.Build.props`, which is a
-commit of its own. A bad release is followed by a new one: its number is never
+checks `main`, packs it and publishes the next `v0.1.N-dev`. Its page says what a
+game has to change, what looks, behaves or costs differently, and what is new.
+That comes from `next-release/`: whoever lands something a game could notice
+adds a file there, named after the task, with points under those three headings.
+`scripts/release-notes.sh` shows the result.
+
+Then copy the three lines from the release page into
+`crossroads/Directory.Build.props` and delete the files the release had, in one
+commit:
+
+```bash
+git ls-tree -r --name-only v0.1.N-dev next-release/ | xargs git rm
+```
+
+A bad release is followed by a new one: its number is never
 used again, and neither it nor its tag is deleted.
 
 ## Use it in a game

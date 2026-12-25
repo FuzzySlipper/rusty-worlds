@@ -45,6 +45,14 @@ jobs:
         run: |
           last=$(git ls-remote --tags origin 'v0.1.*-dev' | sed -nE 's|.*refs/tags/v0\.1\.([0-9]+)-dev$|\1|p' | sort -n | tail -n 1)
           [ "$GITHUB_RUN_NUMBER" -gt "${last:-0}" ] || { echo "::error::v0.1.$last-dev exists already, so $VERSION can't be next."; exit 1; }
+          echo "LAST=v0.1.$last-dev" >> "$GITHUB_ENV"
+
+      - name: What it means for a game
+        run: |
+          scripts/release-notes.sh > for-a-game.md
+          git fetch -q --depth 1 origin "refs/tags/$LAST"
+          left=$(comm -12 <(git ls-tree -r FETCH_HEAD next-release/ | sort) <(git ls-tree -r HEAD next-release/ | sort) | cut -f2)
+          [ -z "$left" ] || { echo "::error::$LAST had these notes already, so delete them first:" $left; exit 1; }
 
       - name: Get rusty and the pinned Engine
         run: |
@@ -72,6 +80,8 @@ jobs:
           <WorldsVersion>$VERSION</WorldsVersion>
           <WorldsSha256>$SHA256</WorldsSha256>
           \`\`\`
+
           NOTES
+          cat for-a-game.md >> notes.md
           gh release create "v$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "RustyWorlds $VERSION" --notes-file notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"

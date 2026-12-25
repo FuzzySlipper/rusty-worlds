@@ -52,6 +52,8 @@ pack_changed_source() {
     sed -E 's/.*WorldsVersion=([^ ]+).*/\1/' "$work/settings" | tee "$work/version"
 }
 
+# Right after a release there are none.
+if [[ -d next-release ]]; then beside "Notes for the next release" scripts/release-notes.sh; fi
 beside "Worlds from source" dotnet test tests/RustyWorlds.Tests --nologo
 beside "Shared page controls" page_controls
 beside "A package of this source, its sample value and page text changed" pack_changed_source
