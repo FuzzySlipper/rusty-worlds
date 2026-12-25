@@ -81,7 +81,7 @@ Digging a bed doesn't promise a lake. `lakes.Check(fields, Water)` goes through 
 | --- | --- |
 | The hollow is not deep enough | Dig deeper, or lower `WaterSettings.LeastLakeDepth` |
 | It can't be dug deeper | The sea's level is just below. Choose a place where the whole rim stands higher |
-| A later lake cuts into it | That one drains it. Raise `LakeSettings.Apart`, or move one |
+| A later lake cuts into it, or covers the last of it | It would have filled without that one. Raise `LakeSettings.Apart`, or move one |
 | The bed lies below the sea's level | It counts as sea. Only happens when you pass `lowest` yourself |
 | It dries up | Too little water runs in. Choose a place where more rain or more land drains through |
 | Nothing was dug | The sea is there, the border is too near, the radius is smaller than the grid can show, or the valley is too steep for `ValleyRise` |

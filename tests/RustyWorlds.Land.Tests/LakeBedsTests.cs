@@ -55,6 +55,43 @@ public class LakeBedsTests
         Assert.NotNull(lakes[1].Lake);
     }
 
+    /// <summary>On so low a plain neither can be dug deep enough, whether the other is there or not. Moving them apart would mend nothing.</summary>
+    [Fact]
+    public void One_that_was_too_shallow_before_the_next_was_dug_does_not_blame_it()
+    {
+        IReadOnlyList<DugLake> lakes = DigAll(new Plain(Height: 6) { Rise = 0 }, beds =>
+        {
+            beds.SinkAt(400, 0, radius: 150, depth: 20);
+            beds.SinkAt(200, 0, radius: 150, depth: 20);
+        });
+        Assert.All(lakes, lake => Refuses(lake, "Its hollow is only", "LeastLakeDepth asks for 8.0 m", "the whole rim stands higher"));
+    }
+
+    /// <summary>The second cuts into the first as well, but it lies uphill and drains nothing. The third is the one to move.</summary>
+    [Fact]
+    public void Of_several_later_lakes_the_one_that_drains_it_is_named()
+    {
+        IReadOnlyList<DugLake> lakes = DigAll(new Plain(Height: 60) { Rise = 0.1 }, beds =>
+        {
+            beds.SinkAt(400, 0, radius: 150, depth: 20);
+            beds.SinkAt(640, 0, radius: 150, depth: 20);
+            beds.SinkAt(160, 0, radius: 200, depth: 30);
+        });
+        Refuses(lakes[0], "The lake dug later about 160, 0 ");
+    }
+
+    [Fact]
+    public void One_that_a_later_lake_covers_says_so()
+    {
+        IReadOnlyList<DugLake> lakes = DigAll(new Plain(Height: 40), beds =>
+        {
+            beds.SinkAt(200, 0, radius: 60, depth: 12);
+            beds.SinkAt(200, 0, radius: 300, depth: 30);
+        });
+        Refuses(lakes[0], "The lake dug later about 192, 0 covers the last of its bed");
+        Assert.NotNull(lakes[1].Lake);
+    }
+
     /// <summary>The sea begins at -800, so the rim of this one reaches land and its middle doesn't.</summary>
     [Fact]
     public void One_with_its_middle_in_the_sea_never_breaks_the_check()
