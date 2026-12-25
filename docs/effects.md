@@ -78,7 +78,7 @@ It says what it is, who carries it, who or what caused it, how strong it is, and
 - **Its end is a moment on the clock.** Whatever waited for it, such as healing, begins right then.
 - **It says why it ended:** it ran out, was cured, was washed off or was replaced, its cause is gone, or its carrier fell or changed.
 - **A save keeps the moment it ends.** Loading carries on from there and applies nothing a second time.
-- **When its carrier falls, dies, changes shape or is left behind,** the game says for each effect whether it stays, waits or ends.
+- **When its carrier falls, dies, changes shape or is left behind,** the game says for each effect whether it stays, waits or ends. No time passes for the dead: what stays on a body is as it was when they died, like the poison in a deer's meat.
 - **A thing can have such a time too.** When a creature in Wandering drinks your lantern dark, that sits on the lantern and not on you. It goes by the same clock, so the lantern is lit again after a sleep. Today its dark time stands still while you sleep.
 
 ### A second dose

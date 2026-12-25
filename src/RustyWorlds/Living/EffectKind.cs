@@ -101,7 +101,8 @@ public sealed class EffectKind(string name)
     /// <summary>
     /// How much health it takes at one of its times, or gives when it is less than nothing. Many times are worked out in one go
     /// and also ahead, to find out when someone falls. So it may go only by the effect and the number of the time, and changes
-    /// nothing. Dice go by <see cref="Effect.Number"/>.
+    /// nothing. Dice go by <see cref="Effect.Number"/>. Whether this harm may touch them (<see cref="Actors.IHarmRules.MayHurt"/>)
+    /// is asked for each amount and not each time, so there it may go only by the blow and by what holds for a while.
     /// </summary>
     public Func<Effect, long, double>? Takes { get; init; }
 
@@ -119,8 +120,15 @@ public sealed class EffectKind(string name)
 
     public Then WhenDown { get; init; } = Then.GoesOn;
 
-    /// <summary>When its carrier is dead there is nobody left to wait for, so waiting is the same as going on.</summary>
-    public Then WhenDead { get; init; } = Then.Ends;
+    /// <summary>
+    /// When its carrier is dead. No time passes for a body then, so it is over, or it waits and stays on the body as it was at
+    /// that moment, like the poison in a deer's meat.
+    /// </summary>
+    public Then WhenDead
+    {
+        get;
+        init => field = value != Then.GoesOn ? value : throw new ArgumentOutOfRangeException(nameof(value), "Nothing goes on in the dead. It ends with them, or waits.");
+    } = Then.Ends;
 
     /// <summary>When its carrier is left behind, or is nowhere near the player for another reason.</summary>
     public Then WhenAway { get; init; } = Then.GoesOn;

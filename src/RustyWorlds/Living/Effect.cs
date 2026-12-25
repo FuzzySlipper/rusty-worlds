@@ -85,7 +85,7 @@ public sealed class Effect
     internal long Ahead { get; set; }
     internal double NextAt { get; private set; }
     internal Phase NextIs { get; private set; }
-    internal bool? May { get; set; }
+    internal (double Harm, bool Is)? May { get; set; }
 
     internal enum Phase { Begins, Acts, Ends, GetsUp, Nothing }
 

@@ -123,7 +123,12 @@ public sealed class Harm(Ledger ledger, Roster roster, IHarmRules rules)
         return line.Protected ?? rules.Protects(who, line.Origin);
     }
 
-    public HarmDone Hurt(ActorId who, in Blow blow)
+    public HarmDone Hurt(ActorId who, in Blow blow) => Hurt(who, blow, may: false);
+
+    /// <param name="who">Who is hurt.</param>
+    /// <param name="blow">By what.</param>
+    /// <param name="may">Whether the game has already said that this harm may touch them.</param>
+    internal HarmDone Hurt(ActorId who, in Blow blow, bool may)
     {
         if (!(blow.Amount >= 0)) throw new ArgumentOutOfRangeException(nameof(blow), "Harm takes health. Use Heal to give it.");
         Fate was = ledger.FateOf(who);
@@ -131,7 +136,7 @@ public sealed class Harm(Ledger ledger, Roster roster, IHarmRules rules)
         using Visit visit = roster.Visit(who);
         // Asked again, because catching up with someone away may have changed it.
         was = ledger.FateOf(who);
-        if (HealthOf(visit.Actor) is not Track health || was == Fate.Dead || !rules.MayHurt(who, visit.Actor, blow)) return new HarmDone(0, was, was);
+        if (HealthOf(visit.Actor) is not Track health || was == Fate.Dead || !may && !rules.MayHurt(who, visit.Actor, blow)) return new HarmDone(0, was, was);
         double before = health.Current;
         health.SetCurrent(Math.Max(health.Minimum, before - blow.Amount));
         double lost = before - health.Current;
