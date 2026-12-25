@@ -177,6 +177,46 @@ public sealed class PressesTests
         }
     }
 
+    /// <summary>
+    /// They let go in the pause and press again, in the pause or right as it is over. What they had begun ends once all the same,
+    /// nobody shoots with the first draw, and only what was pressed after the pause begins anew.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Pressing_again_in_a_pause_brings_nothing_back(bool afterIt)
+    {
+        foreach ((PlayerKey key, string begins, string ends) in ((PlayerKey, string, string)[])[(Shield, "guard", "lower-guard"), (Bow, "draw", "lower-bow")])
+        {
+            Bout bout = new();
+            bout.Down(key);
+            bout.Updates(40);
+            bout.Paused = true;
+            bout.Up(key);
+            if (afterIt) bout.Paused = false;
+            bout.Down(key);
+            bout.Updates(3);
+            if (!afterIt)
+            {
+                Assert.Equal((new Asked(begins), "It is paused."), (bout.Keys.Last?.Asked, bout.Keys.Last?.Why.Why));
+                Assert.Equal([$"{begins} 0"], bout.Done);
+                bout.Paused = false;
+                bout.Updates(40);
+                // It is still down, and does nothing until it is pressed again.
+                bout.Up(key);
+                bout.Updates(40);
+                Assert.Equal([$"{begins} 0", $"{ends} 41"], bout.Done);
+                Assert.False(bout.Guards || bout.DrawnFor is not null);
+                continue;
+            }
+            bout.Up(key);
+            bout.Updates(40);
+            // A guard that was still up stays up. The bow was lowered, and is hardly drawn again.
+            if (key == Shield) Assert.Equal(["guard 0", "lower-guard 43"], bout.Done);
+            else Assert.Equal(["draw 0", "lower-bow 40", "draw 40"], bout.Done.Take(3));
+        }
+    }
+
     /// <summary>A blow they draw back for when the pause comes: let go in the pause it comes to nothing, and after it they strike.</summary>
     [Fact]
     public void A_blow_drawn_back_for_across_a_pause_is_struck_only_after_it()

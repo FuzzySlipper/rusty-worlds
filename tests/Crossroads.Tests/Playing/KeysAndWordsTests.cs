@@ -114,6 +114,88 @@ public sealed class KeysAndWordsTests
         Assert.Equal((null, null), (stage.Play.TakenBy, stage.Presses.Kept));
     });
 
+    /// <summary>
+    /// The same at each thing and person within reach that could be used just then: the key, the button, the list that the key shows
+    /// and every word for it. What is in their own pack can be used, which the tests of the pack and the bandage go through.
+    /// </summary>
+    [Theory]
+    [InlineData("village", 7, 0)]
+    [InlineData("raid", 6, 0)]
+    [InlineData("street", 10, 6)]
+    [InlineData("parish", 2, 0)]
+    public void In_a_pause_nothing_in_the_world_can_be_used(string scene, int things, int withAList) => InTheWindow(scene, (product, window) =>
+    {
+        const string Why = "The world is held by the pause key.";
+        Stage stage = product.Stage;
+        Hands hands = stage.Hands!;
+        (Uses uses, ActorId player) = (stage.Scene.Usable!.Value.Uses, stage.Scene.Usable.Value.Player);
+        List<Usable> all = [];
+        uses.Near(player, stage.Player.Feet, 1000, all);
+        List<string> tried = [];
+        int lists = 0;
+        foreach (Usable thing in all.ToArray())
+        {
+            if (!Reach(thing.Id) || hands.At(stage.Player.Gaze) is not string name) continue;
+            Use[] offered = [.. hands.Pointing.Offered];
+            Assert.Null(stage.Ask(new("pause")));
+            string stood = All(stage);
+            foreach (ProductInputEvent key in (ProductInputEvent[])[Edge(KeyboardControl.KeyE, default), Edge(ControllerButton.Button2, default)])
+            {
+                Again();
+                Press(key, 0);
+                Assert.Equal((thing.Id, Why), (thing.Id, stage.Refused?.Why));
+                // Holding it shows the list where there is one, and the next press does what is chosen there.
+                Again();
+                Press(key, 60);
+                if (hands.Key.Showing is null) continue;
+                lists++;
+                Again();
+                Press(key, 0);
+                Assert.Equal((thing.Id, Why), (thing.Id, stage.Refused?.Why));
+                hands.Key.Close();
+            }
+            foreach (string verb in offered.Where(use => use.WhyNot is null).Select(use => use.Verb.Name).Append("use"))
+                Assert.Equal((thing.Id, verb, Why), (thing.Id, verb, stage.Ask(new(verb, name))?.Why));
+            Assert.Equal((thing.Id, stood), (thing.Id, All(stage)));
+            Assert.Null(stage.Ask(new("pause")));
+            window.Update(2);
+            Assert.Equal((thing.Id, null, null), (thing.Id, stage.Play.TakenBy, stage.Presses.Kept));
+            tried.Add(thing.Id);
+        }
+        Assert.True(tried.Count >= things && lists >= withAList, $"{tried.Count} of {all.Count}, {lists} lists: {string.Join(", ", tried)}, of {string.Join(", ", all.Select(one => one.Id))}");
+
+        bool Reach(string id)
+        {
+            for (int i = 0; i < 24; i++)
+            {
+                if (!uses.TryGet(id, out Usable thing)) return false;
+                Vector3 middle = thing.Placed.Bounds.Middle;
+                (float sin, float cos) = MathF.SinCos(i % 8 * MathF.PI / 4);
+                float off = .9f + i / 8 * .4f;
+                Vector3 beside = new(middle.X + sin * off, .02f, middle.Z + cos * off);
+                if (!stage.Scene.Ground.Fits(stage.Player.Upright, beside)) continue;
+                stage.Player.Place(beside, 0);
+                stage.Player.LookAt(middle);
+                // One step, and then everybody knows where they stand.
+                Assert.Null(stage.Ask(new("wait", "step")));
+                window.Update(2);
+                stage.Player.LookAt(middle);
+                window.Send();
+                if (hands.Pointing.At?.Id == id && hands.Pointing.Offered.Count > 0 && hands.Words.WouldRefuse(id) is null) return true;
+            }
+            return false;
+        }
+
+        void Again() => Assert.Null(stage.Ask(new("turn", "left", 0)));
+
+        void Press(ProductInputEvent key, int updates)
+        {
+            window.Send(key with { Edge = InputEdge.Pressed });
+            window.Update(updates);
+            window.Send(key with { Edge = InputEdge.Released });
+        }
+    });
+
     /// <summary>The hotbar says so as well at each place but the bandage's, and what is chosen there isn't done by button either.</summary>
     [Fact]
     public void In_a_pause_the_hotbar_says_so_too() => InTheWindow("village", (product, window) =>

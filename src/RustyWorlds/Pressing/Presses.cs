@@ -107,10 +107,25 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
         if (at >= 0)
         {
             Finger there = down[at];
-            // What it began hasn't ended yet, and now it needn't.
-            if (there.Stands == Stands.Ending) down[at] = there with { Stands = Stands.Begun, Buttons = [button] };
-            else if (button is null || !there.Buttons.Contains(button)) down[at] = there with { Buttons = [.. there.Buttons, button] };
-            return;
+            if (there.Stands != Stands.Ending)
+            {
+                if (button is null || !there.Buttons.Contains(button)) down[at] = there with { Buttons = [.. there.Buttons, button] };
+                return;
+            }
+            // What it began has yet to end, for they let go of it. While the world is held that stays so, and nothing new begins.
+            if (wouldRefuse(First(key.Goes)) is Refusal held && IsHeld(held))
+            {
+                Nothing(First(key.Goes), held);
+                return;
+            }
+            // A guard that hasn't come down yet needn't. A bow comes down first, and is drawn anew.
+            if (key.Lasts)
+            {
+                down[at] = there with { Stands = Stands.Begun, Buttons = [button] };
+                return;
+            }
+            down.RemoveAt(at);
+            End(key, key.Lost!.Value);
         }
         if (key.Goes.Count == 0)
         {
