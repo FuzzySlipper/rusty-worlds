@@ -80,11 +80,14 @@ public sealed class OwnDayTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_loss_heard_of_after_a_birth_does_not_count_the_time_before_the_birth_again(bool saved)
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public void A_loss_heard_of_after_a_birth_does_not_count_the_time_before_the_birth_again(bool saved, bool whole)
     {
         (Hamlet game, ActorId[] herd) = Moorland();
+        if (!whole) game.Harm.Hurt(herd[2], Blow.Everything("arrow"));
         game.Harm.Hurt(herd[0], Blow.Everything("arrow"));
         game.Ledger.KnowHerd(Key, 5).Bear(4 * Day);
         game.Roster.Step(10 * Day);
@@ -94,7 +97,7 @@ public sealed class OwnDayTests
         game.Roster.Visit(herd[1]).Dispose();
 
         Herd deer = game.Ledger.KnowHerd(Key, 5);
-        Assert.Equal((1, 4 * Day), (deer.Lost, deer.Since));
+        Assert.Equal((whole ? 1 : 2, 4 * Day), (deer.Lost, deer.Since));
     }
 
     [Fact]

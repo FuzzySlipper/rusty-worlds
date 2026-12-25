@@ -119,7 +119,7 @@ internal sealed class WanderingStandIn : IActorMaker<WanderingChanges, string>, 
     public Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) =>
         blow.By is ActorId by && actor.TryGet(out Coat? prey) && prey.Kind == "deer" && Ledger.OriginOf(by).Kind == OriginKind.Born ? Fate.Down : Fate.Dead;
 
-    public bool GetsUp(ActorId who, Actor actor, Track health) => Roster.Now - Ledger.FateSince(who) >= GetsUpAfter;
+    public bool GetsUp(ActorId who, Actor actor, Track health) => Roster.TimeOf(who) - Ledger.FateSince(who) >= GetsUpAfter;
     public void FateChanged(in FateChange change, Actor actor) => Changes.Add(change);
 
     /// <summary>Sets a herd down about its home, its leader first and each of the others in its own place beside the leader.</summary>
