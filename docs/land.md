@@ -189,7 +189,7 @@ finder.Choose(new()
 }, water.Confluences.Select(meet => new PlaceCandidate(meet.Node, Weight: 1, Within: 8)), found => new Town(NextName(), found.X, found.Z));
 ```
 
-**A candidate is somewhere to look,** such as a ford, a crossroads or a point on a ring about a town. The place stands on the nearest node that will do, no further away than `Within`. The best are taken first: how good the land is, times the candidate's `Weight`. One that has come too close to another by then is left out, so there can be fewer places than `Most`.
+**A candidate is somewhere to look,** such as a ford, a crossroads or a point on a ring about a town. The place stands on the nearest node that will do, no further away than `Within`. The best are taken first: how good the land is, times the candidate's `Weight`. One that has come too close to another by then is left out, so there can be fewer places than `Most`. Where several candidates lead to the same node, the strongest counts, or the first with `FirstCounts`, for a game that lists them in its own order of preference.
 
 **Choose the largest kind first.** Each kind keeps its distance from all that are there (`Apart`), and a small one can ask for a large one near it (`Near`, `NearLeast`, `NearMost`). Places that the game sets itself go into `finder.Places` before that.
 
@@ -235,7 +235,7 @@ engine.Ocean.SetCoast(new(ocean, corner, Spacing: 8, side, side, bed, default, s
 - **At a river's mouth** a grid of 8 m is too coarse for the river's bed and banks. The sea would take a bank for dry land from shore to shore. So give `bed` the ground without its rivers there (`map.WithoutRivers`), and let `share` go from 0 to 1 in two ways, whichever is more: from the edge of the river's bed to 8 m beside it, as far up as the river stands at the sea's level (`map.RiverAt` says both), and where the beach goes under the sea, down to .3 m. If the river keeps more than that, its clear water shows from the air as a patch of sand without foam. `LevelsOut` brings the river down to the sea's level by there, so that no edge is seen.
 - **The other water** stays with the ground, in the water channel of the Engine's heightfield. Leave that empty where `share` is 1.
 - **Whoever swims** goes by `engine.Ocean.Sample`, which has the waves that are drawn. Whether somebody wades or swims, and where creatures can't go, is better decided by the level without waves. Otherwise each wave changes the answer.
-- **A weak graphics card** needs a way to do without. Where the game makes no sea and fills the water channel everywhere, the sea is drawn like a lake. On the graphics part of a laptop's processor (Radeon 8060S, 1920 by 937) the waves took .2 to 1.4 ms of a frame, most where the beach fills the view.
+- **A weak graphics card** needs a way to do without. Some can't draw the sea at all: the Engine's settings readout then gives a reason in `OceanRefusal`, and the game can put plain water there. Where the game makes no sea and fills the water channel everywhere, the sea is drawn like a lake. On the graphics part of a laptop's processor (Radeon 8060S, 1920 by 937) the waves took .2 to 1.4 ms of a frame, most where the beach fills the view.
 
 Crossroads' island does all of this: [`IslandCoast`](../crossroads/Island/IslandCoast.cs) makes both numbers, [`IslandSea`](../crossroads/Island/IslandSea.cs) has the sea, and its option "Waves on the sea" turns it off.
 

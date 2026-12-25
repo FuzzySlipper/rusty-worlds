@@ -18,13 +18,14 @@
         "src/CraftSurvive.Game/Modules/WorldGen/Macro/Settlements.cs",
         "src/CraftSurvive.Game/Modules/WorldGen/Macro/SettledLand.cs"
       ],
-      "checked": "88c41d4a"
+      "checked": "e35d1cf3",
+      "usesWorlds": true
     }
   },
   "worlds": {
     "plan": "planned",
     "core": "How good a spot is to live on, and choosing places of several kinds, the biggest first, each with what it looks for and the distance it keeps.",
-    "reason": "Patch chose it on 2026-12-24, to follow the land, so that another project with made-up land gets places that make sense in it. The kinds of place, their numbers, the names and the town itself stay with each game. The choosing turned out to be no story of Wandering's own: its rules went into the general parts without changing a single place on the continent compared, and a second land of harbours and mines is settled with the same parts.",
+    "reason": "Patch chose it on 2026-12-24, to follow the land, so that another project with made-up land gets places that make sense in it. The kinds of place, their numbers, the names and the town itself stay with each game. The choosing turned out to be no story of Wandering's own: its rules went into the general parts, where two small settings keep all its places as they were, and a second land of harbours and mines is settled with the same parts.",
     "startFrom": "wandering",
     "needs": [
       "shape-of-the-world",
