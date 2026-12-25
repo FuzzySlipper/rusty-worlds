@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p /tmp/fresh && cd /tmp/fresh
-          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/README.md" |
+          curl -fsSL --retry 5 --retry-all-errors "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/README.md" |
             awk '/^```bash$/ && !seen { on = seen = 1; next } /^```$/ { on = 0 } on' > commands.sh
           touch log
           bash -ex commands.sh > log 2>&1 &
