@@ -72,6 +72,7 @@ internal sealed class IslandScene : IScene
     internal IslandDog? Dog => dog;
     internal bool IsDrawn => ground is { IsDrawn: true };
     internal uint? RingUnder(Vector3 eyes) => ground?.RingUnder(eyes);
+    internal IslandGround? Drawn => ground;
 
     public SpatialSession Session => world.Session;
     public WalkGround Ground { get; }

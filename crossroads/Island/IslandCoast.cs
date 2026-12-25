@@ -16,8 +16,11 @@ internal sealed class IslandCoast
     private const float RunsUp = 3;
     private const int Beach = 3;
 
-    /// <summary>A river becomes the sea where the ground beside it goes from so high above the sea to so far below it, in metres.</summary>
-    private const double RiverTo = .5, SeaFrom = -.2;
+    /// <summary>
+    /// A river becomes the sea while the ground beside it goes down from here to there, in metres under the sea. Its banks have run out by
+    /// then: a bank is narrower than two places are apart, and the sea would take it for dry land from shore to shore.
+    /// </summary>
+    private const double RiverTo = .1, SeaFrom = .9;
 
     private readonly float[] bed, share;
     private readonly double radius;
@@ -39,7 +42,7 @@ internal sealed class IslandCoast
                 bed[at] = (float)(height - IslandLand.Sea);
                 inland[at] = level > height && level > IslandLand.Sea;
                 mouth[at] = bed[at] > RunsUp || land.Map.Rivers.Nearest(x, z) is null ? 1
-                    : 1 - (float)LandNoise.Ease(SeaFrom, RiverTo, land.Map.WithoutRivers(x, z).Elevation - IslandLand.Sea);
+                    : (float)LandNoise.Ease(RiverTo, SeaFrom, IslandLand.Sea - land.Map.WithoutRivers(x, z).Elevation);
             }
         });
         FindSea(inland);

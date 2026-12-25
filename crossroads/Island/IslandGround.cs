@@ -45,9 +45,9 @@ internal sealed class IslandGround : IDisposable
         water = engine.Graphics.CreateMaterial(new MaterialRequest(new Color(1, 1, 1, .12f), default, .08f, white, Vector3.Zero, 0, true, MaterialAlphaMode.Blend, 0) with
         {
             NormalMap = new(ripples), NormalScale = .5f,
-            Water = new MaterialWater(ShallowColor: Color.FromSrgb(.40f, .60f, .55f), DeepColor: Color.FromSrgb(.07f, .23f, .28f), DepthScale: 3.5f, ShorelineWidth: .06f, FoamThreshold: .62f,
+            Water = new MaterialWater(ShallowColor: Color.FromSrgb(.40f, .60f, .55f), DeepColor: Color.FromSrgb(.07f, .23f, .28f), DepthScale: 7, ShorelineWidth: .06f, FoamThreshold: .62f,
                 FoamScroll: new(.02f, .015f), NormalScrollA: new(.035f, .02f), NormalScrollB: new(-.02f, .03f), WaveScale: 4, new(foam), new(ripples),
-                AbsorptionColor: new Color(.42f, .74f, .68f, 1), AbsorptionDistance: 2, Refraction: .35f),
+                AbsorptionColor: new Color(.42f, .74f, .68f, 1), AbsorptionDistance: 3, Refraction: .35f),
         });
         drawn = engine.Heightfield.Create(new HeightfieldCreateRequest(TileCells, Rings, new HeightfieldMaterial[] { new(0, earth) }, RenderLayer.Scene, Vector3.Zero, 1,
             HeightfieldFocus.At(land.Start.X, land.Start.Z)) { Water = water });
@@ -100,8 +100,9 @@ internal sealed class IslandGround : IDisposable
     /// <summary>Whether the ground about a point is solid as far as anybody there walks and sees.</summary>
     internal bool Carries(Vector3 feet) => engine.Spatial.ReadHeightfieldCollider(new(solid, feet.X, feet.Z, SolidFor)).Ready;
 
-    /// <summary>Whether all of the ground is drawn, as far as one sees.</summary>
-    internal bool IsDrawn => engine.Heightfield.Read(drawn) is { PendingTiles: 0, ResidentTiles: > 0 };
+    /// <summary>What of the ground is drawn, and whether that is all of it, as far as one sees.</summary>
+    internal HeightfieldReadout Drawn => engine.Heightfield.Read(drawn);
+    internal bool IsDrawn => Drawn is { PendingTiles: 0, ResidentTiles: > 0 };
 
     /// <summary>For a test: in which of its rings the ground is drawn under a point, 0 for the finest, or null where none is.</summary>
     internal uint? RingUnder(Vector3 eyes) => engine.Heightfield.Pick(new(drawn, eyes with { Y = 5000 }, -Vector3.UnitY, 0)) is { Hit: true, Ring: var ring } ? ring : null;
