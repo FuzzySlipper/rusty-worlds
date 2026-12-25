@@ -258,7 +258,7 @@ On a slope a dug basin gets a steep edge uphill, because all of it lies below th
 
 - **The drawing,** and every rule about it: which countries touch, where the passes are, what may not be under water.
 - **What people did to the land:** which kinds of places there are, their names, how they are built, their fields and their ruins. Where they stand and how trails run between them can be worked out here.
-- **Drawing it and walking on it.** `LandMap` gives numbers. Turning them into ground, water and grass is the game's, with the Engine. The scene `island` in Crossroads shows one way to do it: its own recipe, ground and water to walk on, and long walks over land wider than one grid.
+- **Drawing it and walking on it.** `LandMap` gives numbers. Turning them into ground, water and grass is the game's, with the Engine. The scene `island` in Crossroads shows one way to do it: its own recipe, ground and water to walk on, and long walks over land wider than one grid. Far off its ground is drawn in cells wider than any river, and there one picture over the whole island shows where they run ([`IslandRivers`](../crossroads/Island/IslandRivers.cs)).
 - **Small bumps.** Points are 32 m apart in a world of up to 16 km, and the ground between them is smooth. `Ground.Uneven` says how rough a place should be; the game adds the roughness.
 - **Saving.** Worlds writes no files. `LandFields` holds what to save.
 

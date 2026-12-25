@@ -36,7 +36,7 @@ internal sealed class IslandScene : IScene
     private readonly DeepWater deep = new();
     private readonly PlayerOptions options;
     // The next island while it is made, with how long that took, and the one there is.
-    private Task<(IslandLand Land, IslandCoast Coast, TimeSpan Took)>? making;
+    private Task<(IslandLand Land, IslandCoast Coast, byte[] Rivers, TimeSpan Took)>? making;
     private IslandGround? ground;
     private IslandTrunks? trunks;
     // Only what draws the island makes these.
@@ -104,7 +104,7 @@ internal sealed class IslandScene : IScene
         {
             Stopwatch watch = Stopwatch.StartNew();
             IslandLand land = IslandLand.Make(seed);
-            return (land, new IslandCoast(land), watch.Elapsed);
+            return (land, new IslandCoast(land), IslandRivers.Picture(land.Map), watch.Elapsed);
         });
     }
 
@@ -113,10 +113,10 @@ internal sealed class IslandScene : IScene
         if (making is not null)
         {
             if (!making.IsCompleted) return;
-            (IslandLand land, IslandCoast coast, MadeIn) = making.GetAwaiter().GetResult();
+            (IslandLand land, IslandCoast coast, byte[] rivers, MadeIn) = making.GetAwaiter().GetResult();
             making = null;
             Leave();
-            ground = new IslandGround(engine, Session, land, coast);
+            ground = new IslandGround(engine, Session, land, coast, rivers);
             routes = new IslandRoutes(engine, land);
             trunks = new IslandTrunks(engine, Session, land.Plants);
             feet = land.Start;

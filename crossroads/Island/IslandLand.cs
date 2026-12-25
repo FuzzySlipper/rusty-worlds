@@ -144,14 +144,15 @@ internal sealed class IslandLand
         public void Sample(HeightfieldTileRequest tile, HeightfieldTileSamples samples)
         {
             int cells = (int)tile.TileCells, side = cells + 3;
-            (bool heightsOnly, bool all) = (coast is null, withSea);
+            (bool heightsOnly, bool all, bool far) = (coast is null, withSea, tile.CellSize >= IslandGround.FarCell);
             float[] levels = heightsOnly ? [] : new float[side * side];
             bool[] sea = heightsOnly || all ? [] : new bool[side * side];
             for (int j = -1; j <= cells + 1; j++)
                 for (int i = -1; i <= cells + 1; i++)
                 {
                     double x = tile.OriginX + i * tile.CellSize, z = tile.OriginZ + j * tile.CellSize;
-                    Ground at = land.Map.At(x, z);
+                    // Cells that are wider than a river would show no more of it than some holes.
+                    Ground at = far ? land.Map.WithoutRivers(x, z) : land.Map.At(x, z);
                     float height = (float)land.Raised(at, x, z);
                     samples.SetHeight(i, j, height);
                     if (heightsOnly) continue;
@@ -160,7 +161,9 @@ internal sealed class IslandLand
                     float share = all ? 0 : coast!.ShareAt(x, z);
                     if (!all) sea[here] = share >= 1 && height < Sea;
                     levels[here] = level > height && share < 1 ? (float)level - Under * (float)LandNoise.Ease(AllSea, 1, share) : float.NaN;
-                    if (i >= 0 && j >= 0 && i <= cells && j <= cells) samples.SetColor(i, j, land.ColorAt(at, height, level, x, z));
+                    if (i < 0 || j < 0 || i > cells || j > cells) continue;
+                    samples.SetColor(i, j, land.ColorAt(at, height, level, x, z));
+                    if (far) samples.SetMaterial(i, j, 1);
                 }
             if (heightsOnly) return;
             // Each water's level goes on for one point over its bank, so that the ground and not the grid says where it ends. Out in the sea it

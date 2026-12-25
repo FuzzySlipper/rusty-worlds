@@ -19,27 +19,35 @@ internal sealed class IslandGround : IDisposable
     /// <summary>How wide the cells of the ground are about the player, how far off it is solid, and how far it has to be solid before the world goes on, in metres.</summary>
     internal const float Cell = 1, SolidTo = 96, SolidFor = 48;
 
-    /// <summary>The ground is drawn in cells of 1 m near the player, of 4 m further off, and of 32 m as far as one sees.</summary>
-    private static readonly HeightfieldRing[] Rings = [new(Cell, 64), new(4, 400), new(32, SeesTo)];
+    /// <summary>
+    /// The ground is drawn in cells of 1 m near the player, of 4 m further off, and of <see cref="FarCell"/> as far as one sees. Those are too
+    /// wide for a river's bed. There a picture shows where it runs (<see cref="IslandRivers"/>).
+    /// </summary>
+    private static readonly HeightfieldRing[] Rings = [new(Cell, 64), new(4, 400), new(FarCell, SeesTo)];
+    internal const float FarCell = 32;
     private const float SeesTo = 6000;
 
     private const int TilesAtOnce = 12;
 
     private readonly IEngineContext engine;
     private readonly IslandCoast coast;
-    private readonly RenderResource ripples, foam;
-    private readonly Material earth, water;
+    private readonly RenderResource ripples, foam, rivers;
+    private readonly Material earth, farEarth, water;
     private readonly Heightfield drawn;
     private readonly IslandLand.Tiles tiles;
     private readonly HeightfieldCollider solid;
     private readonly HeightfieldStreamer draws;
     private readonly HeightfieldColliderStreamer sets;
 
-    internal IslandGround(IEngineContext engine, SpatialSession session, IslandLand land, IslandCoast coast)
+    /// <param name="rivers">What <see cref="IslandRivers.Picture"/> has made of the land.</param>
+    internal IslandGround(IEngineContext engine, SpatialSession session, IslandLand land, IslandCoast coast, byte[] rivers)
     {
         (this.engine, this.coast, Land) = (engine, coast, land);
         Color white = new(1, 1, 1, 1);
-        earth = engine.Graphics.CreateMaterial(new MaterialRequest(white, default, 1, white, Vector3.Zero, 0, false));
+        MaterialRequest plain = new(white, default, 1, white, Vector3.Zero, 0, false);
+        earth = engine.Graphics.CreateMaterial(plain);
+        this.rivers = Picture("rivers.png", rivers, TextureWrap.Clamp, TextureColorSpace.Srgb);
+        farEarth = engine.Graphics.CreateMaterial(plain with { Texture = new(this.rivers), TextureScale = new((float)(1 / IslandRecipe.Size)), TextureOffset = new(.5f) });
         (ripples, foam) = (Picture("ripples.png"), Picture("foam.png"));
         // The bed shows through the shallows and is lost in deep water. Ripples from a picture blur with distance, as made ones don't.
         water = engine.Graphics.CreateMaterial(new MaterialRequest(new Color(1, 1, 1, .12f), default, .08f, white, Vector3.Zero, 0, true, MaterialAlphaMode.Blend, 0) with
@@ -49,7 +57,7 @@ internal sealed class IslandGround : IDisposable
                 FoamScroll: new(.02f, .015f), NormalScrollA: new(.035f, .02f), NormalScrollB: new(-.02f, .03f), WaveScale: 4, new(foam), new(ripples),
                 AbsorptionColor: new Color(.42f, .74f, .68f, 1), AbsorptionDistance: 3, Refraction: .35f),
         });
-        drawn = engine.Heightfield.Create(new HeightfieldCreateRequest(TileCells, Rings, new HeightfieldMaterial[] { new(0, earth) }, RenderLayer.Scene, Vector3.Zero, 1,
+        drawn = engine.Heightfield.Create(new HeightfieldCreateRequest(TileCells, Rings, new HeightfieldMaterial[] { new(0, earth), new(1, farEarth) }, RenderLayer.Scene, Vector3.Zero, 1,
             HeightfieldFocus.At(land.Start.X, land.Start.Z)) { Water = water });
         solid = engine.Spatial.CreateHeightfieldCollider(new(session, TileCells, Cell, SolidTo, default));
         tiles = land.Drawn(coast);
@@ -63,8 +71,13 @@ internal sealed class IslandGround : IDisposable
         using Stream from = typeof(IslandGround).Assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException($"There is no picture {name}.");
         byte[] bytes = new byte[from.Length];
         from.ReadExactly(bytes);
+        return Picture(name, bytes, TextureWrap.Repeat, TextureColorSpace.Linear);
+    }
+
+    private RenderResource Picture(string name, byte[] bytes, TextureWrap wrap, TextureColorSpace space)
+    {
         using ContentReference picture = engine.Content.AdmitReference(new(name, bytes, ReadOnlyMemory<ContentSourceFile>.Empty));
-        return engine.Graphics.OpenResourceFromContent(new(picture, TextureFilter.Linear, TextureWrap.Repeat, TextureColorSpace.Linear)).Handle;
+        return engine.Graphics.OpenResourceFromContent(new(picture, TextureFilter.Linear, wrap, space)).Handle;
     }
 
     internal IslandLand Land { get; }
@@ -116,8 +129,10 @@ internal sealed class IslandGround : IDisposable
         solid.Dispose();
         water.Dispose();
         earth.Dispose();
+        farEarth.Dispose();
         ripples.Dispose();
         foam.Dispose();
+        rivers.Dispose();
     }
 }
 
