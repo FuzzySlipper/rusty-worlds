@@ -77,14 +77,18 @@ public sealed class Roster
     /// with is, where whatever directs them has them, or what the ledger has. Null when they are at home and not here, which
     /// the game works out, or nowhere at all.
     /// </summary>
-    public Spot? Where(ActorId who)
+    public Spot? Where(ActorId who) => WhereAt(who, TimeOf(who));
+
+    /// <param name="who">Where they are, or whomever they keep company with.</param>
+    /// <param name="moment">What time it is for whoever was asked about, who may still be being caught up.</param>
+    private Spot? WhereAt(ActorId who, double moment)
     {
         if (here.TryGetValue(who, out Stay? stay)) return SpotOf(stay);
         Whereabouts? written = ledger.Line(who).Where;
         return written?.Kind switch
         {
-            WhereKind.Company => Where(written.With!.Value),
-            WhereKind.Directed => rules.Directed(who, written.Why!),
+            WhereKind.Company => WhereAt(written.With!.Value, moment),
+            WhereKind.Directed => rules.Directed(who, written.Why!, moment),
             WhereKind.At => written.Spot,
             _ => null,
         };

@@ -147,6 +147,29 @@ public sealed class OwnDayTests
         Assert.Equal(3 * Day, game.Ledger.KnowHerd(Key, 5).Since);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    public void Whoever_dies_on_the_way_lies_where_the_wagon_was_then_and_not_where_it_is_by_now(int pieces)
+    {
+        // A kilometre an hour. The guard walks beside it, with a poison that kills him on the second day, and the driver lives.
+        Hamlet game = new() { Kinds = { ["driver"] = (10, new Body(Hamlet.Person)) }, Directs = (_, moment) => new Spot(Moor, new((float)moment * 1000, 0, 0)) };
+        ActorId driver = game.Ledger.Know(ActorOrigin.Named("driver")), guard = game.Ledger.Know(ActorOrigin.Seeded(Hamlet.Gate, "guard"));
+        game.Roster.Send(driver, Whereabouts.DirectedBy("the wagon"));
+        game.Roster.Send(guard, Whereabouts.InCompanyOf(driver));
+        game.Roster.Visit(guard).Dispose();
+        game.OnCatchUp = (who, lapse) =>
+        {
+            if (lapse.Now >= 2 * Day) Die(game, new() { [guard] = 2 * Day }, who);
+        };
+        for (int piece = 1; piece <= pieces; piece++)
+        {
+            game.Roster.Step(10 * Day * piece / pieces);
+            game.Roster.Visit(guard).Dispose();
+        }
+        Assert.Equal((Fate.Dead, 48_000f, 240_000f), (game.Ledger.FateOf(guard), game.Roster.Where(guard)!.Value.Feet.X, game.Roster.Where(driver)!.Value.Feet.X));
+    }
+
     [Fact]
     public void A_game_that_says_no_moment_has_it_happen_when_that_stretch_ends()
     {

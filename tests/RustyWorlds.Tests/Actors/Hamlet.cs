@@ -142,6 +142,11 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     public bool Together(string place, string other) => Atlas?.Together(place, other) ?? (place == other || Alone != place && Alone != other);
     public Spot Innermost(in Spot at) => Atlas?.Innermost(at) ?? at;
     public bool Within(string place, string around) => Atlas?.Within(place, around) ?? place == around;
+
+    /// <summary>Where a wagon, a trail or the like has someone at a moment.</summary>
+    internal Func<ActorId, double, Spot?> Directs { get; set; } = (_, _) => null;
+    public Spot? Directed(ActorId who, string director, double moment) => Directs(who, moment);
+
     public Spot? Room(ActorId who, in Spot near, BodySize body) => FindsRoom is not null ? FindsRoom(who, near, body) : HasRoom(near) ? near : null;
 
     public void CatchUp(ActorId who, Actor actor, in Lapse lapse)

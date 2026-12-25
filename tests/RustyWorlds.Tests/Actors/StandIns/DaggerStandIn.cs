@@ -107,7 +107,7 @@ internal sealed class DaggerStandIn : IActorMaker<DaggerChanges, DaggerNotes>, I
     public Spot? Room(ActorId who, in Spot near, BodySize body) => near;
 
     /// <summary>The road's own band of travellers says where those in it are.</summary>
-    public Spot? Directed(ActorId who, string director) => director == "band 7" ? new Spot("the road", new(100, 0, 0)) : null;
+    public Spot? Directed(ActorId who, string director, double moment) => director == "band 7" ? new Spot("the road", new(100, 0, 0)) : null;
 
     /// <summary>Poison runs on for as long as they were here, and waits while they are left behind.</summary>
     public void CatchUp(ActorId who, Actor actor, in Lapse lapse)

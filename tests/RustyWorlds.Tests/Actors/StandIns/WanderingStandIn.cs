@@ -102,7 +102,7 @@ internal sealed class WanderingStandIn : IActorMaker<WanderingChanges, string>, 
 
     public Ground GroundAt(in Spot spot) => spot.Place != Cave == (Space == Overworld) && (spot.Place != Overworld || Vector3.Distance(spot.Feet, Player) < Notices) ? Ground.Ready : Ground.Elsewhere;
     public Spot? Room(ActorId who, in Spot near, BodySize body) => near;
-    public Spot? Directed(ActorId who, string director) => director == "the trail" ? TinkerAt(Roster.Now) : null;
+    public Spot? Directed(ActorId who, string director, double moment) => director == "the trail" ? TinkerAt(moment) : null;
 
     /// <summary>A quarter of anyone's health comes back in a day, in whole points.</summary>
     public void CatchUp(ActorId who, Actor actor, in Lapse lapse)

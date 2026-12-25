@@ -88,8 +88,14 @@ public interface IRosterRules
     /// <summary>What to add to a place's own coordinates to get the scene's. It changes when the scene's origin moves.</summary>
     Vector3 SceneOffset(string place) => Vector3.Zero;
 
-    /// <summary>Where whatever directs someone has them now, if anywhere.</summary>
-    Spot? Directed(ActorId who, string director) => null;
+    /// <summary>Where whatever directs someone has them at a moment, if anywhere.</summary>
+    /// <param name="who">Whom it directs. Whoever keeps them company is asked about in the same way.</param>
+    /// <param name="director">The game's word for it (<see cref="Whereabouts.DirectedBy"/>).</param>
+    /// <param name="moment">
+    /// Usually now. It is earlier for someone who is being caught up (<see cref="Roster.Reach"/>), so that a guard who dies on
+    /// the second day lies where the wagon was then, though you come back on the tenth.
+    /// </param>
+    Spot? Directed(ActorId who, string director, double moment) => null;
 
     /// <summary>
     /// The roster has set someone down here without their walking there: as they came, went through a door, were sent, changed
