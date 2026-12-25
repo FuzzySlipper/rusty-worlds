@@ -46,6 +46,17 @@ public sealed class ScriptTests
     [Fact]
     public void A_gun_that_nobody_sees_is_heard() => Play(["start causeway", "go yard", "wait 30", "wait news", "expect told You hear a gun fire", "expect not told flashes"], marks: false);
 
+    /// <summary>
+    /// From the hill the wagon is seen on its way, as it arrives and afterwards, also from a save. Whoever comes to it sees one wagon:
+    /// two of that name would stop the game.
+    /// </summary>
+    [Fact]
+    public void A_wagon_far_away_stays_in_sight_when_it_arrives() => Play(
+    [
+        "start causeway", "go hill", "rest 330", "expect not told is at the store", "expect wagon", "wait 25", "expect told The wagon is at the store", "expect wagon",
+        "reload", "expect wagon", "rest 60", "expect wagon", "go yard", "expect wagon", "go store", "expect wagon", "go wagon", "search wagon", "expect came nothing",
+    ], marks: false);
+
     /// <summary>Another key by typing, where nothing is drawn.</summary>
     [Fact]
     public void Keys_change_as_their_script_expects() => Play(Script("keys"), marks: false);

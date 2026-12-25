@@ -144,7 +144,7 @@ public sealed class SmallFightTests
         Assert.Equal((0ul, 0ul, 14ul, 0ul, 2), play.Account);
         Assert.Equal((At(9, 28, 20), 0ul), (Math.Round(play.When("arrived"), 3), play.Game.Fight!.Now.OnTheBoard));
         Assert.Equal((1, 1), (play.Game.Happenings.Count(one => one.What == "counts"), play.Game.Happenings.Count(one => one.What == "on the board")));
-    }, cuts: 1);
+    });
 
     [Fact]
     public void Case_5_there_is_no_gun() => WagonPlay.OnTheCauseway(play =>
@@ -170,7 +170,7 @@ public sealed class SmallFightTests
         play.PlayTo(At(9, 24, .01));
         Assert.Equal(At(9, 23, 30), play.When("arrived"), 3);
         Assert.Equal((0ul, 0ul, 11ul, 3ul, 2), play.Account);
-    }, cuts: 1);
+    });
 
     [Fact]
     public void Case_7_twelve_are_carried_out_of_the_fire() => WagonPlay.OnTheCauseway(play =>

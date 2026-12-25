@@ -309,8 +309,9 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     /// <summary>What went wrong with a thing or a part, for whoever works on the road. The player isn't told.</summary>
     internal List<string> Warned { get; } = [];
 
-    /// <summary>Where the wagon is while it is only on its road, for whoever looks from afar.</summary>
-    internal Spot? WagonFarAway => Way is { InPlay: false } one ? Behind(one, one.At(Clock.Now), Trace) : null;
+    /// <summary>Where the wagon is while it isn't here, for whoever looks from afar: on its road, or where it stands since it got there.</summary>
+    internal Spot? WagonFarAway => Things.TryGet(WagonMap.Wagon, out Usable _) ? null
+        : Way is not Journey one ? Things.WhereIs(WagonMap.Wagon) : one.InPlay ? null : Behind(one, one.At(Clock.Now), Trace);
 
     /// <summary>The wagon's journey, or null once it is over.</summary>
     internal Journey? Way => Journeys.TryGet(WagonMap.Wagon, out Journey? one) ? one : null;
