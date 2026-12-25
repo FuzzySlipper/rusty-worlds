@@ -209,14 +209,15 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         get
         {
-            (ulong, bool, string) now = (engine.PlayerOptions.Read().Revision, Controls.OnController, Name);
+            // The names are as of when the game last had the keys. So they are looked up again once it has them back.
+            (ulong, bool, string, string?) now = (engine.PlayerOptions.Read().Revision, Controls.OnController, Name, keysOf);
             if (helpFor == now) return help;
             helpFor = now;
             return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name));
         }
     }
 
-    private (ulong, bool, string) helpFor;
+    private (ulong, bool, string, string?) helpFor;
     private (string, string, string[]) help;
 
     /// <summary>

@@ -126,6 +126,31 @@ public sealed class OtherKeysTests
         }
     });
 
+    /// <summary>What has changed while the line was open is named as soon as it is shut, without the player taking up the other device first.</summary>
+    [Fact]
+    public void The_help_knows_what_was_changed_by_typing() => InTheWindow("village", (product, window) =>
+    {
+        window.Update(30);
+        Assert.Contains("R starts this one again", product.Stage.KeysHelp.Scenes);
+        Assert.Contains("P pauses", product.Stage.KeysHelp.Keys);
+        product.Console.Open();
+        product.Console.AtTheLine = true;
+        window.Update(5);
+        product.Console.Type("keys restart f7");
+        product.Console.Type("keys restart not r");
+        product.Console.Type("keys pause f3");
+        for (int i = 0; i < 5; i++)
+        {
+            window.Update(1);
+            _ = product.Stage.KeysHelp;
+        }
+        product.Console.AtTheLine = false;
+        product.Console.Close();
+        window.Update(2);
+        Assert.Contains("F7 starts this one again", product.Stage.KeysHelp.Scenes);
+        Assert.Contains("F3 pauses", product.Stage.KeysHelp.Keys);
+    });
+
     /// <summary>What goes on with a held key ends when that key is given to something else. Nobody walks on, and no blow falls.</summary>
     [Fact]
     public void Changing_a_key_that_is_held_leaves_nothing_going() => InTheWindow("village", (product, window) =>
