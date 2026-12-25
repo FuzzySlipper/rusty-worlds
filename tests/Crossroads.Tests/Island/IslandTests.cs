@@ -28,7 +28,7 @@ public sealed class IslandTests
         static double[] Heights(IslandLand land) => [.. Around(new(0, 0), 3000, 97).Select(at => land.Height(at.X, at.Y))];
     }
 
-    /// <summary>All that is added to the package's land is small bumps, and in a river's bed and by the sea there are none.</summary>
+    /// <summary>All that is added to the package's land is small bumps, and in a river's bed and by the sea there are none. Out in the sea it is deeper.</summary>
     [Fact]
     public void The_ground_and_the_water_are_the_packages()
     {
@@ -37,7 +37,9 @@ public sealed class IslandTests
         foreach (Vector2 at in Around(new(0, 0), 3900, 61))
         {
             Ground made = map.At(at.X, at.Y);
-            Assert.InRange(Math.Abs(land.Height(at.X, at.Y) - made.Elevation), 0, 1.6 * made.Uneven + 1e-9);
+            double added = land.Height(at.X, at.Y) - made.Elevation;
+            if (made.Elevation < IslandLand.Sea - 1 && !made.InLake) Assert.InRange(added, -IslandLand.SeaDepth, 0);
+            else Assert.InRange(Math.Abs(added), 0, 1.6 * made.Uneven + 1e-9);
         }
         foreach (RiverPoint point in map.Rivers.Reaches.SelectMany(reach => reach))
         {

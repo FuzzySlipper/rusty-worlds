@@ -16,6 +16,12 @@ internal sealed class IslandLand
     /// <summary>How high the sea stands, and how deep a person can wade, in metres.</summary>
     internal const float Sea = 2, Wades = 1.2f;
 
+    /// <summary>How deep the sea is at its deepest. In shallow water waves are low.</summary>
+    internal const float SeaDepth = 40;
+
+    /// <summary>The package's sea is so deep at most, in metres. From this depth on, where nobody stands, the island's falls away faster than that.</summary>
+    private const double MapSeaDepth = 4, FallsFrom = 1;
+
     /// <summary>The sand reaches this far up from the sea, and thins out over so much more.</summary>
     private const double SandTo = 3.4, SandThins = 1.6;
 
@@ -68,6 +74,13 @@ internal sealed class IslandLand
         return LevelOf(land) - Raised(land, x, z);
     }
 
+    /// <summary>How high the ground is there, and how high the water stands, which may be less.</summary>
+    internal (double Height, double Level) Stands(double x, double z)
+    {
+        Ground land = Map.At(x, z);
+        return (Raised(land, x, z), LevelOf(land));
+    }
+
     /// <summary>How high the water stands there: a river's or a lake's, where the point is in one's bed, and otherwise the sea's.</summary>
     internal double Level(double x, double z) => LevelOf(Map.At(x, z));
 
@@ -93,9 +106,13 @@ internal sealed class IslandLand
         };
     }
 
-    /// <summary>The bumps are a game's own. The land says how rough a place may be, and beside a river that is not at all.</summary>
+    /// <summary>
+    /// The bumps are a game's own, and so is a deep sea. The land says how rough a place may be, and beside a river that is not at all.
+    /// </summary>
     private double Raised(in Ground land, double x, double z)
     {
+        double under = Sea - land.Elevation;
+        if (under > FallsFrom && !land.InLake) return land.Elevation - (SeaDepth - MapSeaDepth) * Math.Pow((under - FallsFrom) / (MapSeaDepth - FallsFrom), 5);
         double rough = land.Uneven * LandNoise.Ease(Sea, Sea + 5, land.Elevation);
         return rough <= 0 ? land.Elevation : land.Elevation + rough
             * (HummockHeight * LandNoise.Gradient(Seed ^ HummockSalt, x / Hummock, z / Hummock) + LumpHeight * LandNoise.Gradient(Seed ^ LumpSalt, x / Lump, z / Lump));
@@ -103,16 +120,30 @@ internal sealed class IslandLand
 
     private static double LevelOf(in Ground land) => Math.Max(Sea, Math.Max(land.RiverSurface, land.LakeSurface));
 
-    /// <summary>What the Engine asks of a tile of ground. Heights alone are enough for the ground one stands on.</summary>
-    internal IHeightfieldSampler Drawn => new Tiles(this, heightsOnly: false);
-    internal IHeightfieldSampler Solid => new Tiles(this, heightsOnly: true);
+    /// <summary>What the Engine asks of a tile of ground: for the ground that is drawn, and for the ground one stands on, of which the heights are enough.</summary>
+    internal Tiles Drawn(IslandCoast coast) => new(this, coast);
+    internal Tiles Solid => new(this, null);
 
-    private sealed class Tiles(IslandLand land, bool heightsOnly) : IHeightfieldSampler
+    /// <summary>The ground by tiles, with the water that is drawn with it: that of rivers and lakes, and the sea's while nobody else draws it.</summary>
+    internal sealed class Tiles(IslandLand land, IslandCoast? coast) : IHeightfieldSampler
     {
+        /// <summary>So far under the sea, in metres, the water of a river's mouth has gone where all of it is the sea's.</summary>
+        private const float Under = 3;
+
+        /// <summary>From this share on nothing is seen of a river any more.</summary>
+        private const float AllSea = .9f;
+
+        private volatile bool withSea = true;
+
+        /// <summary>Whether the sea is drawn with the ground too. Whoever changes it has the tiles asked for again.</summary>
+        internal bool WithSea { get => withSea; set => withSea = value; }
+
         public void Sample(HeightfieldTileRequest tile, HeightfieldTileSamples samples)
         {
             int cells = (int)tile.TileCells, side = cells + 3;
+            (bool heightsOnly, bool all) = (coast is null, withSea);
             float[] levels = heightsOnly ? [] : new float[side * side];
+            bool[] sea = heightsOnly || all ? [] : new bool[side * side];
             for (int j = -1; j <= cells + 1; j++)
                 for (int i = -1; i <= cells + 1; i++)
                 {
@@ -122,11 +153,15 @@ internal sealed class IslandLand
                     samples.SetHeight(i, j, height);
                     if (heightsOnly) continue;
                     double level = LevelOf(at);
-                    levels[(j + 1) * side + i + 1] = level > height ? (float)level : float.NaN;
+                    int here = (j + 1) * side + i + 1;
+                    float share = all ? 0 : coast!.ShareAt(x, z);
+                    if (!all) sea[here] = share >= 1 && height < Sea;
+                    levels[here] = level > height && share < 1 ? (float)level - Under * (float)LandNoise.Ease(AllSea, 1, share) : float.NaN;
                     if (i >= 0 && j >= 0 && i <= cells && j <= cells) samples.SetColor(i, j, land.ColorAt(at, height, level, x, z));
                 }
             if (heightsOnly) return;
-            // Each water's level goes on for one point over its bank, so that the ground and not the grid says where it ends.
+            // Each water's level goes on for one point over its bank, so that the ground and not the grid says where it ends. Out in the sea it
+            // ends under that.
             for (int j = -1; j <= cells + 1; j++)
                 for (int i = -1; i <= cells + 1; i++)
                 {
@@ -135,7 +170,7 @@ internal sealed class IslandLand
                         for (int b = Math.Max(-1, j - 1); b <= Math.Min(cells + 1, j + 1); b++)
                             for (int a = Math.Max(-1, i - 1); a <= Math.Min(cells + 1, i + 1); a++)
                                 if (levels[(b + 1) * side + a + 1] is var beside && (float.IsNaN(level) || beside > level)) level = beside;
-                    if (!float.IsNaN(level)) samples.SetWaterHeight(i, j, level);
+                    if (!float.IsNaN(level)) samples.SetWaterHeight(i, j, !all && sea[(j + 1) * side + i + 1] ? Math.Min(level, Sea - Under) : level);
                 }
         }
     }
@@ -144,9 +179,10 @@ internal sealed class IslandLand
     {
         (double r, double g, double b) color = (Map.Between(red, x, z), Map.Between(green, x, z), Map.Between(blue, x, z));
         color = Mix(color, Bare, land.Rock);
-        if (level <= Sea) color = Mix(color, Sand, 1 - LandNoise.Ease(SandTo, SandTo + SandThins, height));
-        // A river's bed and a lake's are pebbles and mud, up to a little above the water.
-        else color = Mix(color, Bed, 1 - LandNoise.Ease(level, level + .5, height));
+        // A river's bed and a lake's are pebbles and mud, up to a little above the water, and that ends in the sand where a river comes to the sea.
+        double inland = LandNoise.Ease(Sea, Sea + .3, level);
+        color = Mix(color, Sand, (1 - inland) * (1 - LandNoise.Ease(SandTo, SandTo + SandThins, height)));
+        color = Mix(color, Bed, inland * (1 - LandNoise.Ease(level, level + .5, height)));
         // Whatever is or was just under water is dark.
         double wet = 1 - LandNoise.Ease(level + .05, level + .35, height);
         double shade = (1 - .35 * wet) * (1 + .4 * LandNoise.Gradient(Seed ^ ShadeSalt, x / 41, z / 41) + .28 * LandNoise.Gradient(Seed ^ ShadeSalt, x / 3.7, z / 3.7));

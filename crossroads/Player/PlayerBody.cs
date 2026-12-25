@@ -96,8 +96,8 @@ internal sealed class PlayerBody : IDisposable
     /// <summary>Whether something was asked of the body that begins at its next step: a jump, a crouch or standing up.</summary>
     internal bool AboutTo => jumpPending || bends;
 
-    /// <summary>Whether the body has yet to come to rest across the floor.</summary>
-    internal bool Moving => Across(motion.ControlledVelocity) || Across(motion.ExternalVelocity);
+    /// <summary>Whether the body has yet to come to rest across the floor. A swimmer whom only the waves move is at rest.</summary>
+    internal bool Moving => Across(motion.ControlledVelocity) || !Swims && Across(motion.ExternalVelocity);
 
     /// <summary>Everything there is to the body and the view, to the last digit.</summary>
     internal string Everything => $"{Position} {motion.ControlledVelocity} {motion.ExternalVelocity} {motion.Grounded} {motion.Stance} {crouches} {jumpPending} {look.YawRadians:R} {look.PitchRadians:R}";
@@ -138,14 +138,17 @@ internal sealed class PlayerBody : IDisposable
         return frame;
     }
 
-    /// <summary>One admitted step of the body, in the water that it swims in, if any.</summary>
-    internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default, CharacterMovementRequest water = default)
+    /// <summary>One admitted step of the body, in the water that it swims in and that takes it along, if any.</summary>
+    internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default, (CharacterMovementRequest Swims, Vector3 Carries) water = default)
     {
-        Swims = water.Mode == CharacterMovementMode.Swimming;
+        bool swam = Swims;
+        Swims = water.Swims.Mode == CharacterMovementMode.Swimming;
+        // What the last wave gave is theirs, and they lose it as they come to stand.
+        if (swam && !Swims) motion = motion with { ControlledVelocity = motion.ControlledVelocity + motion.ExternalVelocity, ExternalVelocity = Vector3.Zero };
         CharacterStepReceipt moved = engine.Spatial.ProposeCharacterStep(new CharacterStepRequest(session, Position, motion, default,
             obstacles, ReadOnlyMemory<CharacterMeshInstance>.Empty, walking,
-            new CharacterControllerCommand(water, frame.Movement, look.YawRadians, jumpPending, frame.JumpHeld, crouches,
-                Vector3.Zero, Vector3.Zero, seconds, ++commandSequence)));
+            new CharacterControllerCommand(water.Swims, frame.Movement, look.YawRadians, jumpPending, frame.JumpHeld, crouches,
+                water.Carries, Vector3.Zero, seconds, ++commandSequence)));
         jumpPending = bends = false;
         Position = moved.Transform.Translation;
         motion = moved.Motion;

@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
+using Rusty.Engine.Options;
 using RustyWorlds.Between;
 using RustyWorlds.Flying;
 using RustyWorlds.Playing;
@@ -33,8 +34,9 @@ internal sealed class IslandScene : IScene
     private readonly PlayTime play;
     private readonly BoxWorld world;
     private readonly DeepWater deep = new();
+    private readonly PlayerOptions options;
     // The next island while it is made, with how long that took, and the one there is.
-    private Task<(IslandLand Land, TimeSpan Took)>? making;
+    private Task<(IslandLand Land, IslandCoast Coast, TimeSpan Took)>? making;
     private IslandGround? ground;
     private IslandRoutes? routes;
     private WalkGrid? grid;
@@ -55,6 +57,7 @@ internal sealed class IslandScene : IScene
     {
         (this.engine, this.play) = (engine, play);
         world = new BoxWorld(engine, [], sky: new DaySky(engine));
+        options = new PlayerOptions(engine, IslandSea.Waves);
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         play.Holds("the ground that is loading", () => Loads);
         Make(seed);
@@ -91,7 +94,8 @@ internal sealed class IslandScene : IScene
         making = Task.Run(() =>
         {
             Stopwatch watch = Stopwatch.StartNew();
-            return (IslandLand.Make(seed), watch.Elapsed);
+            IslandLand land = IslandLand.Make(seed);
+            return (land, new IslandCoast(land), watch.Elapsed);
         });
     }
 
@@ -100,16 +104,17 @@ internal sealed class IslandScene : IScene
         if (making is not null)
         {
             if (!making.IsCompleted) return;
-            (IslandLand land, MadeIn) = making.GetAwaiter().GetResult();
+            (IslandLand land, IslandCoast coast, MadeIn) = making.GetAwaiter().GetResult();
             making = null;
             Leave();
-            ground = new IslandGround(engine, Session, land);
+            ground = new IslandGround(engine, Session, land, coast);
             routes = new IslandRoutes(engine, land);
             feet = land.Start;
             brought = null;
         }
+        ground!.HaveWaves(options.Get(IslandSea.Waves));
         // Whoever comes to an island sees it from where they will stand, and is there as soon as that is loaded.
-        ground!.Follow(feet, arriving ? feet : seenFrom ?? feet);
+        ground.Follow(feet, arriving ? feet : seenFrom ?? feet);
         // Whoever comes here sees the whole of it at once. As they walk on, it is enough that the ground carries.
         Loads = !ground.Carries(feet) || arriving && !ground.IsDrawn;
         if (Loads) return;
@@ -175,27 +180,34 @@ internal sealed class IslandScene : IScene
     {
         step++;
         feet = playerFeet;
+        ground!.Sea?.Passed(seconds);
         // Whoever plays in words gets the same game each time, and so never a grid that is a little late.
         if (grid!.Left(Reach, feet)) grid.Derive(Reach, feet, deferred: !play.Waits);
         grid.Update();
         dog!.Step(seconds, feet, yaw, swims, step);
-        LookRound(ground!.Land);
+        LookRound(ground.Land);
     }
 
     public void Look(Vector3 forward) => yaw = Facing.Yaw(forward, yaw);
 
     /// <summary>
     /// One wades as deep as to the chest and swims from there on, with the head above the water. The Engine floats the body in a box
-    /// of water, and one that has sunk no deeper than that stands on the bottom again.
+    /// of water, and one that has sunk no deeper than that stands on the bottom again. Whether one swims goes by how deep the water is when
+    /// it lies still, so that no wave takes one off one's feet. Whoever swims in the sea goes up and down with the waves that are drawn.
     /// </summary>
-    public CharacterMovementRequest Water(Vector3 feet)
+    public (CharacterMovementRequest Swims, Vector3 Carries) Water(Vector3 feet)
     {
-        const float speed = 2.6f, pickUp = 9, drag = 2.5f, sinksTo = .8f, wide = 2;
+        const float speed = 2.6f, pickUp = 9, drag = 2.5f, sinksTo = .8f, wide = 2, highestWave = 4, chest = 1.2f;
+        swims = false;
         if (Land is not IslandLand land) return default;
-        double level = land.Level(feet.X, feet.Z);
-        swims = level - land.Height(feet.X, feet.Z) > IslandLand.Wades && feet.Y < level;
-        return !swims ? default : new CharacterMovementRequest(CharacterMovementMode.Swimming, 0, speed, pickUp, drag,
-            new(feet.X - wide, feet.Y - 50, feet.Z - wide), new(feet.X + wide, (float)level, feet.Z + wide), GravityScale: 1, Buoyancy: 1 / sinksTo, ClimbReach: 0);
+        (double height, double level) = land.Stands(feet.X, feet.Z);
+        if (level - height <= IslandLand.Wades || feet.Y >= level + highestWave) return default;
+        (float surface, Vector3 carries) = ((float)level, Vector3.Zero);
+        if (ground!.Sea?.At(feet + chest * Vector3.UnitY) is { Wet: true } wave)
+            (surface, carries) = (float.Lerp(surface, wave.Surface, wave.Share), wave.Velocity * wave.Share);
+        swims = feet.Y < Math.Max(surface, (float)level);
+        return !swims ? default : (new CharacterMovementRequest(CharacterMovementMode.Swimming, 0, speed, pickUp, drag,
+            new(feet.X - wide, feet.Y - 50, feet.Z - wide), new(feet.X + wide, surface, feet.Z + wide), GravityScale: 1, Buoyancy: 1 / sinksTo, ClimbReach: 0), carries);
     }
 
     /// <summary>Which river, lake and coast are the nearest from here.</summary>
@@ -289,6 +301,7 @@ internal sealed class IslandScene : IScene
     {
         ground?.Dispose();
         routes?.Dispose();
+        options.Dispose();
         world.Dispose();
     }
 }

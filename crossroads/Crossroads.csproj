@@ -28,6 +28,8 @@
     <InternalsVisibleTo Include="Crossroads.Words" />
     <!-- For the first line of every script. -->
     <AssemblyMetadata Include="Engine" Value="$(RustyEnginePackageVersion)" />
+    <!-- In the program itself, so that they are there in a test and when it is played in words. water-pictures.py makes them. -->
+    <EmbeddedResource Include="Island/*.png" LogicalName="%(Filename)%(Extension)" />
     <RustyEngineProductUiInput Include="$(TypeScriptRoot)/package-lock.json" />
   </ItemGroup>
 

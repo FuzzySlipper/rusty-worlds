@@ -8,7 +8,8 @@ namespace Crossroads.Island;
 
 /// <summary>
 /// An island in the scene: the ground and the water that the Engine draws, and the ground it makes solid, all from one
-/// <see cref="IslandLand"/>. Both follow the player and load on the Engine's workers. Near the player they have the same cells, so
+/// <see cref="IslandLand"/>. Rivers and lakes are drawn with the ground, and so is the sea when it has no waves (<see cref="IslandSea"/>).
+/// The ground that is drawn and the solid one follow the player and load on the Engine's workers. Near the player they have the same cells, so
 /// that one stands on what one sees.
 /// </summary>
 internal sealed class IslandGround : IDisposable
@@ -19,36 +20,68 @@ internal sealed class IslandGround : IDisposable
     internal const float Cell = 1, SolidTo = 96, SolidFor = 48;
 
     /// <summary>The ground is drawn in cells of 1 m near the player, of 4 m further off, and of 32 m as far as one sees.</summary>
-    private static readonly HeightfieldRing[] Rings = [new(Cell, 64), new(4, 400), new(32, 6000)];
+    private static readonly HeightfieldRing[] Rings = [new(Cell, 64), new(4, 400), new(32, SeesTo)];
+    private const float SeesTo = 6000;
 
     private const int TilesAtOnce = 12;
 
     private readonly IEngineContext engine;
+    private readonly IslandCoast coast;
+    private readonly RenderResource ripples, foam;
     private readonly Material earth, water;
     private readonly Heightfield drawn;
+    private readonly IslandLand.Tiles tiles;
     private readonly HeightfieldCollider solid;
     private readonly HeightfieldStreamer draws;
     private readonly HeightfieldColliderStreamer sets;
 
-    internal IslandGround(IEngineContext engine, SpatialSession session, IslandLand land)
+    internal IslandGround(IEngineContext engine, SpatialSession session, IslandLand land, IslandCoast coast)
     {
-        this.engine = engine;
-        Land = land;
+        (this.engine, this.coast, Land) = (engine, coast, land);
         Color white = new(1, 1, 1, 1);
         earth = engine.Graphics.CreateMaterial(new MaterialRequest(white, default, 1, white, Vector3.Zero, 0, false));
-        water = engine.Graphics.CreateMaterial(new MaterialRequest(new Color(1, 1, 1, .4f), default, .08f, white, Vector3.Zero, 0, true, MaterialAlphaMode.Blend, 0) with
+        (ripples, foam) = (Picture("ripples.png"), Picture("foam.png"));
+        // The bed shows through the shallows and is lost in deep water. Ripples from a picture blur with distance, as made ones don't.
+        water = engine.Graphics.CreateMaterial(new MaterialRequest(new Color(1, 1, 1, .12f), default, .08f, white, Vector3.Zero, 0, true, MaterialAlphaMode.Blend, 0) with
         {
-            Water = new MaterialWater(ShallowColor: Color.FromSrgb(.42f, .68f, .66f), DeepColor: Color.FromSrgb(.07f, .25f, .38f), DepthScale: 2.2f, ShorelineWidth: .15f, FoamThreshold: .6f,
-                FoamScroll: new(.03f, .02f), NormalScrollA: new(.04f, .03f), NormalScrollB: new(-.02f, .035f), WaveScale: 3, default, default),
+            NormalMap = new(ripples), NormalScale = .5f,
+            Water = new MaterialWater(ShallowColor: Color.FromSrgb(.40f, .60f, .55f), DeepColor: Color.FromSrgb(.07f, .23f, .28f), DepthScale: 3.5f, ShorelineWidth: .06f, FoamThreshold: .62f,
+                FoamScroll: new(.02f, .015f), NormalScrollA: new(.035f, .02f), NormalScrollB: new(-.02f, .03f), WaveScale: 4, new(foam), new(ripples),
+                AbsorptionColor: new Color(.42f, .74f, .68f, 1), AbsorptionDistance: 2, Refraction: .35f),
         });
         drawn = engine.Heightfield.Create(new HeightfieldCreateRequest(TileCells, Rings, new HeightfieldMaterial[] { new(0, earth) }, RenderLayer.Scene, Vector3.Zero, 1,
             HeightfieldFocus.At(land.Start.X, land.Start.Z)) { Water = water });
         solid = engine.Spatial.CreateHeightfieldCollider(new(session, TileCells, Cell, SolidTo, default));
-        draws = new HeightfieldStreamer(engine.Heightfield, drawn, land.Drawn, TilesAtOnce);
+        tiles = land.Drawn(coast);
+        draws = new HeightfieldStreamer(engine.Heightfield, drawn, tiles, TilesAtOnce);
         sets = new HeightfieldColliderStreamer(engine.Spatial, solid, land.Solid, TilesAtOnce);
     }
 
+    /// <summary>One of the pictures that <c>water-pictures.py</c> makes, which are in the program itself.</summary>
+    private RenderResource Picture(string name)
+    {
+        using Stream from = typeof(IslandGround).Assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException($"There is no picture {name}.");
+        byte[] bytes = new byte[from.Length];
+        from.ReadExactly(bytes);
+        using ContentReference picture = engine.Content.AdmitReference(new(name, bytes, ReadOnlyMemory<ContentSourceFile>.Empty));
+        return engine.Graphics.OpenResourceFromContent(new(picture, TextureFilter.Linear, TextureWrap.Repeat, TextureColorSpace.Linear)).Handle;
+    }
+
     internal IslandLand Land { get; }
+
+    /// <summary>The sea with its waves, or null while it lies still.</summary>
+    internal IslandSea? Sea { get; private set; }
+
+    /// <summary>Has the sea move, or lie still and be drawn with the ground.</summary>
+    internal void HaveWaves(bool waves)
+    {
+        if (waves == Sea is not null) return;
+        Sea?.Dispose();
+        Sea = waves ? new IslandSea(engine, Land, coast) : null;
+        tiles.WithSea = !waves;
+        double all = Land.Grid.Radius + 2 * SeesTo;
+        engine.Heightfield.Invalidate(new(drawn, -all, -all, all, all));
+    }
 
     /// <summary>
     /// Has the ground load that the player will come to, and draws the ground about whoever looks. What is asked for here is there in one
@@ -75,12 +108,15 @@ internal sealed class IslandGround : IDisposable
 
     public void Dispose()
     {
+        Sea?.Dispose();
         draws.Dispose();
         sets.Dispose();
         drawn.Dispose();
         solid.Dispose();
         water.Dispose();
         earth.Dispose();
+        ripples.Dispose();
+        foam.Dispose();
     }
 }
 

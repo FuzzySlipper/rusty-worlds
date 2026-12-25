@@ -34,9 +34,10 @@ internal interface IScene : ISightRules, IDisposable
     ReadOnlyMemory<CharacterObstacle> Obstacles => default;
 
     /// <summary>
-    /// The water the player swims in with their feet here, or none where they stand, wade or are out of it. It is asked before each step.
+    /// The water the player swims in with their feet here, and how fast it takes them along, or none where they stand, wade or are out of it.
+    /// It is asked before each step.
     /// </summary>
-    CharacterMovementRequest Water(Vector3 feet) => default;
+    (CharacterMovementRequest Swims, Vector3 Carries) Water(Vector3 feet) => default;
 
     /// <summary>How far off anything is drawn, in metres. A scene with hills in it says more.</summary>
     float DrawnTo => 120;
