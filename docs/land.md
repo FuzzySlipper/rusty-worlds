@@ -1,0 +1,129 @@
+# Land
+
+`RustyWorlds.Land` makes land from a seed: a coast, mountains worn down by rivers, lakes, rock, warmth and rain. It is a package of its own, and [the README](../README.md#make-land) says how a project gets it. It needs neither the Engine nor the rest of Worlds.
+
+**The idea:** the land is made in steps, and each step is an ordinary method with plain numbers and arrays going in and coming out. A **recipe** is C# that calls them in order. There is nothing to register and nothing to inherit from. A game that wants one thing done differently writes its own recipe and does something else at that point.
+
+The steps come from Rusty Wandering's generator, and make its small worlds again bit for bit.
+
+## Two recipes to start from
+
+- **`SmallWorld`** makes the whole land from the seed, for worlds of about 4 to 16 km. All its numbers are in `SmallWorldSettings`. If they are all you want to change, use it as it is:
+
+  ```csharp
+  SmallWorldSettings low = new() { Heights = new() { Peak = 150 } };
+  LandFields fields = SmallWorld.Make(seed: 7, size: 8192, low);
+  LandMap map = SmallWorld.Map(fields, seed: 7, low);
+  ```
+
+  Both need the same seed and settings.
+- **[`CrescentIsland`](../tests/RustyWorlds.Land.Tests/CrescentIsland.cs)** draws its own coast and mountains, and puts one lake where it wants it. It is the one to copy for land with a shape of your own.
+
+## The steps, on the island
+
+**1. A grid and a climate.** Everything is worked out on a square grid with the world's middle at 0, 0. X is metres east and Z metres south.
+
+```csharp
+LandGrid grid = LandGrid.For(size: 8192, spacing: 48);
+Climate climate = new(seed, new() { WarmSide = 0.85, ColdSide = 0.5 });
+```
+
+**2. The drawing.** Two arrays with one value for each point: where there is land, from -1 in the deep sea to 1 inland, and how fast it rises. This is where a game's own idea of its world goes in. `SeededLand.Shape` makes both from the seed instead.
+
+```csharp
+land[i] = Math.Clamp(Math.Min(3300 - fromMiddle, fromBay - 1300) / 500, -1, 1);
+uplift[i] = 0.4 + 1.2 * Math.Exp(-Math.Pow((fromBay - 2500) / 600, 2));
+```
+
+**3. Wear.** The land rises and rivers cut it, over and over, with the rain that such land would get. Hard rock stays behind as ridges.
+
+```csharp
+Relief relief = Relief.Start(grid, seed, new(land, uplift, SeaSides: [true, true, true, true]), Rock.Hardness(grid, seed, new()), new());
+Erosion.Evolve(relief, h => climate.Rainfall(grid, h, relief.Sea), steps: 90, rainEvery: 30, new());
+```
+
+A large grid takes long. `SmallWorld` does most of the wearing on a coarse one and the rest after `Relief.Refine`.
+
+**4. Metres.** Until here heights have no unit. Now nearly all land comes to lie below `HeightSettings.Peak`, the few summits above it are pressed together below `Ceiling`, and slopes that are too steep to hold slide down.
+
+```csharp
+double[] height = Heights.InMetres(relief, Metres);
+Erosion.Slide(grid, height, relief.Sea, steepest: 0.84, passes: 40);
+double[] rain = climate.Rainfall(grid, height, relief.Sea);
+```
+
+**5. Lakes.** Rivers leave no hollows, so lakes are dug.
+
+```csharp
+LakeBeds lakes = new(relief, height, rain, Metres, seed);
+lakes.SinkAt(LakeX, LakeZ, radius: 260, depth: 20);
+lakes.DrownValleys(new() { Valleys = 3, ValleyCatchment = 0.7, Apart = 1200 });
+```
+
+**6. The end.** One step fills the hollows that hold no lake, leads the water off, and works out how warm and damp it is.
+
+```csharp
+LandFields fields = LandFields.Finish(relief, height, rain, climate, Metres, Water);
+LandMap map = new(fields, seed, Metres, Water, new());
+```
+
+## Asking about a place
+
+`map.At(x, z)` says how high the ground is, how warm, how damp and how rocky, and which river or lake is there. `Biomes.Of` turns that into a kind of country, and `Rock.Kind` names the rock. Several threads may ask at once.
+
+A game may have a value of its own for each point of the grid, such as dampness round a town or ground nobody may build on. `map.Between(yours, x, z)` gives it for any place, as smooth as the land itself.
+
+## A lake that isn't there
+
+Digging a bed doesn't promise a lake. `lakes.Check(fields, Water)` goes through every bed and gives the lake in it, or says why there is none. `SmallWorld.Make` hands the same to its `tell`.
+
+| It says | What to do |
+| --- | --- |
+| The hollow is not deep enough | Dig deeper, or lower `WaterSettings.LeastLakeDepth` |
+| It can't be dug deeper | The sea's level is just below. Choose a place where the whole rim stands higher |
+| A later lake cuts into it | That one drains it. Raise `LakeSettings.Apart`, or move one |
+| The bed lies below the sea's level | It counts as sea. Only happens when you pass `lowest` yourself |
+| It dries up | Too little water runs in. Choose a place where more rain or more land drains through |
+| Nothing was dug | The sea is there, the border is too near, the radius is smaller than the grid can show, or the valley is too steep for `ValleyRise` |
+
+On a slope a dug basin gets a steep edge uphill, because all of it lies below the lowest point of its rim.
+
+## What stays with a game
+
+- **The drawing,** and every rule about it: which countries touch, where the passes are, what may not be under water.
+- **Names, towns, roads, ruins,** and whatever people did to the land.
+- **Drawing it and walking on it.** `LandMap` gives numbers. Turning them into ground, water and grass is the game's, with the Engine.
+- **Small bumps.** Points are 32 m apart in a world of up to 16 km, and the ground between them is smooth. `Ground.Uneven` says how rough a place should be; the game adds the roughness.
+- **Saving.** Worlds writes no files. `LandFields` holds what to save.
+
+## The same seed, the same world
+
+**On one version,** the same recipe, seed and numbers always make the same world. 31 recorded worlds are compared bit for bit, nine of them in every check.
+
+**On another version,** a changed step changes every world made with it. The release that brings the change says so under "What looks, behaves or costs differently", in a point that begins "The same seed makes another world", and names the steps.
+
+**On another machine,** it is nearly always the same, and nobody promises it. The 31 worlds were tried on Linux, Windows and macOS, on x64 and on ARM:
+
+| Machines | What came out |
+| --- | --- |
+| Linux x64 and ARM, Windows ARM, macOS ARM | Everything the same, bit for bit |
+| Windows x64 | The saved land and its lakes the same, bit for bit. One river point in a thousand is off, by less than a billionth of a millimetre |
+| macOS on Intel | As on Windows x64, and in two worlds a saved dampness is off in its last digit as well: by 0.0000000000001 in the one measured |
+
+On the last two, the steps before metres already differ in their last digits, and saving in single precision hides nearly all of it. It can't always: where two ways down are equally steep, a last digit could send a river the other way. None of the worlds tried did that.
+
+So a game whose players share a world, or that keeps one for years, saves `LandFields` or sends them along, and not only the seed. Rivers and lakes are worked out from the fields each time a `LandMap` is made. A change to those steps therefore still reaches a saved world, and on another machine a river may be off by the hair above. Don't compare two machines' rivers for being exactly equal.
+
+## What it can't do yet
+
+- **A continent.** Wandering's has its own steps for a drawn coast on a fine grid, a climate in real heights, soft rock along great rivers, canyons, and rivers that sink into caves. They are to follow once that game has untangled its generator.
+- **Deltas and fans.** Rivers only cut. What they carry off is gone.
+- **Rivers that split.** Each point drains to one neighbour, so there are no islands in a river and no two mouths.
+- **Lakes with Wandering's own numbers in a small world.** Those are a continent's: its lakes lie 15 to 30 km from the sea. The numbers in `LakeSettings` were made for 4 to 16 km here.
+
+## Changing a step
+
+- `dotnet test tests/RustyWorlds.Land.Tests` compares nine recorded worlds. All 31 take a minute or two: `LAND_WORLDS=all dotnet test tests/RustyWorlds.Land.Tests`.
+- **A cleaner step has to give the same bits.** The order in which numbers are added and multiplied is part of that. When a world differs, the test names the first steps that do.
+- **A change that is meant to make other land** records the worlds anew, and its note in `next-release/` begins as said above.
+- **What is only different by choice belongs in the settings,** with today's value as the default.

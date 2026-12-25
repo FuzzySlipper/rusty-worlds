@@ -22,6 +22,7 @@ seen, played and tested without loading any of them.
 - [docs/playing-in-words.md](docs/playing-in-words.md): playing Crossroads by typing, with nothing drawn, for scripts and small models. `scripts/play.sh` runs it.
 - [docs/actions.md](docs/actions.md): keys, controllers, the hotbar and using what is in your pack, all from one list of actions. Being built for a trial in Crossroads.
 - [docs/screens.md](docs/screens.md): what every screen does the same way, from moving round it to maps and books, under each game's own look. A proposal.
+- [docs/land.md](docs/land.md): making land with rivers and lakes from a seed, a package of its own.
 - [planning/](planning/README.md): every feature of both games, and which are meant
   to move here.
 - [AGENTS.md](AGENTS.md): how to work in this repository.
@@ -155,5 +156,5 @@ Ground here = map.At(120, -340);
 
 `LandFields` is what a game saves. `LandMap` answers for any point: how high it
 is, its climate and rock, and the river or lake there. Neither reads or writes a
-file. [CrescentIsland](tests/RustyWorlds.Land.Tests/CrescentIsland.cs) is a recipe
-of its own, with a coast it draws itself.
+file. [docs/land.md](docs/land.md) goes through the steps and shows how to write a
+recipe with a coast of your own.

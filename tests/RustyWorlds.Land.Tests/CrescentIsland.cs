@@ -12,7 +12,8 @@ public static class CrescentIsland
     private static readonly HeightSettings Metres = new() { Peak = 210 };
     private static readonly WaterSettings Water = new() { RiverFrom = 0.7, LeastLakeDepth = 5 };
 
-    public static LandMap Make(ulong seed)
+    /// <param name="tell">Is told what became of each lake: the one that was drawn, then those in valleys.</param>
+    public static LandMap Make(ulong seed, Action<DugLake>? tell = null)
     {
         LandGrid grid = LandGrid.For(size: 8192, spacing: 48);
         Climate climate = new(seed, new() { WarmSide = 0.85, ColdSide = 0.5 });
@@ -32,10 +33,13 @@ public static class CrescentIsland
         Erosion.Slide(grid, height, relief.Sea, steepest: 0.84, passes: 40);
 
         double[] rain = climate.Rainfall(grid, height, relief.Sea);
-        Flow flow = Flow.Route(grid, (double[])height.Clone(), Flow.Outlets(grid, height, Metres.WaterLevel), rain);
-        int lake = grid.Nearest(LakeX, LakeZ);
-        Lakes.SinkBasin(grid, height, relief.Sea, lake, radius: 260, depth: 20, lowest: Metres.WaterLevel, seed);
-        Lakes.DrownValleys(grid, height, relief.Sea, relief.Hardness, flow, new() { Valleys = 3, ValleyCatchment = 0.7 }, lowest: Metres.WaterLevel, taken: [lake]);
-        return new(LandFields.Finish(relief, height, rain, climate, Metres, Water), seed, Metres, Water, new());
+        LakeBeds lakes = new(relief, height, rain, Metres, seed);
+        lakes.SinkAt(LakeX, LakeZ, radius: 260, depth: 20);
+        lakes.DrownValleys(new() { Valleys = 3, ValleyCatchment = 0.7, Apart = 1200 });
+
+        LandFields fields = LandFields.Finish(relief, height, rain, climate, Metres, Water);
+        if (tell is not null)
+            foreach (DugLake lake in lakes.Check(fields, Water)) tell(lake);
+        return new(fields, seed, Metres, Water, new());
     }
 }

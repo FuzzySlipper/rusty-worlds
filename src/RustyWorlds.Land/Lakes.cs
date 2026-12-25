@@ -45,110 +45,13 @@ public sealed record Lake(int Id, LakeKind Kind, int[] Nodes, int[] Basin, doubl
     double Inflow, double DryingUp, (double Level, double Area)[] AreaAtLevel);
 
 /// <summary>
-/// Lakes. Erosion leaves none, because it fills every hollow, so they are dug afterwards and only the hollow is saved, in the
-/// heights. Which lakes there are and how high they stand follows from the saved fields (<see cref="Find"/>).
+/// Lakes. Erosion leaves none, because it fills every hollow, so they are dug afterwards (<see cref="LakeBeds"/>) and only the
+/// hollow is saved, in the heights. Which lakes there are and how high they stand follows from the saved fields (<see cref="Find"/>).
 /// </summary>
 public static class Lakes
 {
-    // A basin is stretched one way by up to this much, and its shore waved by three and by five lobes, so that it is no crater.
-    private const double MostStretch = 1.8, ThreeLobes = 0.22, FiveLobes = 0.12;
-    // Its rim is looked for between these shares of its radius.
-    private const double RimFrom = 0.9, RimTo = 1.15;
-    private const ulong ShapeSalt = 0x9E3779B97F4A7C15UL;
     // From this many times longer than wide, a lake lies in a valley.
     private const double Long = 2;
-
-    /// <summary>
-    /// Drowns valleys: where a river crosses hard rock, the valley above is dug out below the river's height there, which becomes the
-    /// sill the lake spills over.
-    /// </summary>
-    /// <param name="flow">Where the water went before anything was dug.</param>
-    /// <param name="lowest">
-    /// No ground is dug lower than this. Ground below the sea's level counts as sea and holds no lake, so near a coast this is best
-    /// that level.
-    /// </param>
-    /// <param name="taken">The nodes where lakes are already, which these keep away from. The new ones are added.</param>
-    public static void DrownValleys(LandGrid grid, double[] height, bool[] sea, double[] hardness, Flow flow, LakeSettings s, double lowest, List<int> taken)
-    {
-        double area = grid.NodeArea;
-        int[] fromSea = StepsFromSea(grid, sea);
-        List<int>?[] above = new List<int>[grid.Count];
-        for (int i = 0; i < grid.Count; i++)
-            if (flow.Receiver[i] >= 0) (above[flow.Receiver[i]] ??= []).Add(i);
-        IEnumerable<int> sills = Enumerable.Range(0, grid.Count)
-            .Where(i => !sea[i] && flow.Discharge[i] * area >= s.ValleyCatchment && height[i] >= s.ValleyLowest
-                && hardness[i] >= s.ValleyHardness && fromSea[i] * grid.Spacing >= s.FromSea / 2)
-            .OrderByDescending(i => hardness[i] * Math.Log10(flow.Discharge[i] * area)).ThenBy(i => i);
-        int made = 0;
-        foreach (int sill in sills)
-        {
-            if (made >= s.Valleys) break;
-            if (!Apart(grid, taken, sill, s.Apart)) continue;
-            // Up the river, always the way most water comes from.
-            List<int> valley = [];
-            for (int n = sill; valley.Count * grid.Spacing < s.ValleyLength && above[n] is { } up;)
-            {
-                n = up.MaxBy(i => flow.Discharge[i]);
-                valley.Add(n);
-            }
-            if (valley.Count < 2) continue;
-            Drown(grid, height, sea, height[sill], valley, s, lowest);
-            taken.Add(sill);
-            made++;
-        }
-    }
-
-    /// <summary>Sinks basins into dry country away from the sea and the rivers. Few of them fill, so most hold salt lakes.</summary>
-    /// <inheritdoc cref="DrownValleys"/>
-    public static void SinkBasins(LandGrid grid, double[] height, bool[] sea, double[] rain, Flow flow, LakeSettings s, double lowest, ulong seed, List<int> taken)
-    {
-        int[] fromSea = StepsFromSea(grid, sea);
-        IEnumerable<int> dry = Enumerable.Range(0, grid.Count)
-            .Where(i => !sea[i] && rain[i] <= s.BasinRain && fromSea[i] * grid.Spacing >= s.FromSea && flow.Discharge[i] * grid.NodeArea <= s.BasinCatchment)
-            .OrderBy(i => rain[i]).ThenByDescending(i => fromSea[i]).ThenBy(i => i);
-        int made = 0;
-        foreach (int middle in dry)
-        {
-            if (made >= s.Basins) break;
-            if (!Apart(grid, taken, middle, s.Apart)) continue;
-            SinkBasin(grid, height, sea, middle, s.BasinRadius, s.BasinDepth, lowest, seed);
-            taken.Add(middle);
-            made++;
-        }
-    }
-
-    /// <summary>
-    /// Sinks one basin that holds water on any slope: all within its outline is dug below the lowest point of its rim, deepest in the
-    /// middle. The outline is an ellipse with a waved shore, turned and shaped by the seed.
-    /// </summary>
-    public static void SinkBasin(LandGrid grid, double[] height, bool[] sea, int middle, double radius, double depth, double lowest, ulong seed)
-    {
-        ulong shape = seed ^ ShapeSalt;
-        double stretch = 1 + ((MostStretch - 1) * LandNoise.Unit(shape, middle, 0));
-        double turn = Math.PI * LandNoise.Unit(shape, middle, 1);
-        double three = 2 * Math.PI * LandNoise.Unit(shape, middle, 2), five = 2 * Math.PI * LandNoise.Unit(shape, middle, 3);
-        // How far out a point is: 0 in the middle, 1 on the shore.
-        double Out(double x, double z)
-        {
-            double u = (x * Math.Cos(turn)) + (z * Math.Sin(turn)), v = (-x * Math.Sin(turn)) + (z * Math.Cos(turn));
-            double r = Math.Sqrt((u * u / (stretch * stretch)) + (v * v)) / radius;
-            double angle = Math.Atan2(v, u);
-            return r / (1 + (ThreeLobes * Math.Sin((3 * angle) + three)) + (FiveLobes * Math.Sin((5 * angle) + five)));
-        }
-
-        int reach = Math.Max(1, (int)Math.Ceiling(radius * stretch * RimTo * (1 + ThreeLobes + FiveLobes) / grid.Spacing));
-        double rim = double.MaxValue;
-        List<(int Node, double Out)> inside = [];
-        foreach ((int i, int dx, int dz) in Around(grid, middle, reach))
-        {
-            double r = Out(dx * grid.Spacing, dz * grid.Spacing);
-            if (sea[i]) continue;
-            if (r is >= RimFrom and <= RimTo) rim = Math.Min(rim, height[i]);
-            if (r < 1) inside.Add((i, r));
-        }
-        if (rim == double.MaxValue) return;
-        foreach ((int i, double r) in inside) height[i] = Math.Max(lowest, Math.Min(height[i], rim - 1 - (depth * (1 - (r * r)))));
-    }
 
     /// <summary>Gives filled land back the hollows that are deep enough for a lake. The shallow ones that erosion left stay filled.</summary>
     /// <param name="dug">The heights before they were filled.</param>
@@ -234,36 +137,8 @@ public static class Lakes
 
     internal static float[] Rounded(double[] values) => [.. values.Select(v => (float)v)];
 
-    /// <summary>Digs out a stretch of valley, deepest in the middle of its length and of its width.</summary>
-    private static void Drown(LandGrid grid, double[] height, bool[] sea, double sill, List<int> valley, LakeSettings s, double lowest)
-    {
-        int reach = Math.Max(1, (int)Math.Ceiling(s.ValleyHalfWidth / grid.Spacing));
-        for (int k = 0; k < valley.Count; k++)
-        {
-            double along = Math.Sqrt(Math.Sin(Math.PI * (k + 1) / (valley.Count + 1)));
-            foreach ((int i, int dx, int dz) in Around(grid, valley[k], reach))
-            {
-                double across = Math.Sqrt((dx * dx) + (dz * dz)) * grid.Spacing / s.ValleyHalfWidth;
-                if (sea[i] || across >= 1 || height[i] > sill + s.ValleyRise) continue;
-                height[i] = Math.Max(lowest, Math.Min(height[i], sill - 1 - (s.ValleyDepth * along * (1 - (across * across)))));
-            }
-        }
-    }
-
-    /// <summary>The nodes up to so many steps from one along both axes, without the border.</summary>
-    private static IEnumerable<(int Node, int X, int Z)> Around(LandGrid grid, int middle, int reach)
-    {
-        int cx = middle % grid.Side, cz = middle / grid.Side;
-        for (int dz = -reach; dz <= reach; dz++)
-            for (int dx = -reach; dx <= reach; dx++)
-            {
-                int x = cx + dx, z = cz + dz;
-                if (x > 0 && z > 0 && x < grid.Segments && z < grid.Segments) yield return (z * grid.Side + x, dx, dz);
-            }
-    }
-
     /// <summary>The hollows a fill has filled that are deep enough for a lake, each with its nodes in order.</summary>
-    private static List<int[]> Hollows(LandGrid grid, double[] ground, double[] filled, WaterSettings water)
+    internal static List<int[]> Hollows(LandGrid grid, double[] ground, double[] filled, WaterSettings water)
     {
         List<int[]> hollows = [];
         bool[] seen = new bool[grid.Count];
@@ -318,25 +193,4 @@ public static class Lakes
         double mean = (xx + zz) / 2, spread = Math.Sqrt((((xx - zz) / 2) * ((xx - zz) / 2)) + (xz * xz));
         return Math.Sqrt((mean + spread) / Math.Max(mean - spread, 1e-9));
     }
-
-    /// <summary>How many steps north, south, east or west each node is from the sea.</summary>
-    private static int[] StepsFromSea(LandGrid grid, bool[] sea)
-    {
-        int[] steps = [.. Enumerable.Repeat(int.MaxValue, grid.Count)];
-        Queue<int> open = new();
-        for (int i = 0; i < grid.Count; i++)
-            if (sea[i]) { steps[i] = 0; open.Enqueue(i); }
-        while (open.TryDequeue(out int c))
-            for (int k = 0; k < 4; k++)
-            {
-                int n = grid.Neighbour(c, k);
-                if (n < 0 || steps[n] != int.MaxValue) continue;
-                steps[n] = steps[c] + 1;
-                open.Enqueue(n);
-            }
-        return steps;
-    }
-
-    private static bool Apart(LandGrid grid, List<int> taken, int node, double metres) =>
-        taken.TrueForAll(t => Math.Sqrt(Math.Pow(grid.X(t) - grid.X(node), 2) + Math.Pow(grid.Z(t) - grid.Z(node), 2)) >= metres);
 }

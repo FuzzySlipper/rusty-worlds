@@ -31,7 +31,8 @@ public sealed record SmallWorldSettings
 public static class SmallWorld
 {
     /// <param name="size">Metres from side to side.</param>
-    public static LandFields Make(ulong seed, double size, SmallWorldSettings? settings = null)
+    /// <param name="tell">Is told what became of each lake that was dug.</param>
+    public static LandFields Make(ulong seed, double size, SmallWorldSettings? settings = null, Action<DugLake>? tell = null)
     {
         SmallWorldSettings s = settings ?? new();
         LandGrid grid = LandGrid.For(size, s.Spacing), coarse = grid.Coarser();
@@ -51,14 +52,17 @@ public static class SmallWorld
         Erosion.Slide(grid, height, sea, s.Steepest, s.SlidePasses);
         double[] rain = climate.Rainfall(grid, height, sea);
 
+        LakeBeds? beds = null;
         if (s.Lakes is { } lakes)
         {
-            Flow before = Flow.Route(grid, (double[])height.Clone(), Flow.Outlets(grid, height, s.Heights.WaterLevel), rain);
-            List<int> taken = [];
-            Lakes.DrownValleys(grid, height, sea, relief.Hardness, before, lakes, s.Heights.Lowest, taken);
-            Lakes.SinkBasins(grid, height, sea, rain, before, lakes, s.Heights.Lowest, seed, taken);
+            beds = new(relief, height, rain, s.Heights, seed, s.Heights.Lowest);
+            beds.DrownValleys(lakes);
+            beds.SinkBasins(lakes);
         }
-        return LandFields.Finish(relief, height, rain, climate, s.Heights, s.Water, lakes: s.Lakes is not null);
+        LandFields fields = LandFields.Finish(relief, height, rain, climate, s.Heights, s.Water, lakes: beds is not null);
+        if (tell is not null && beds is not null)
+            foreach (DugLake lake in beds.Check(fields, s.Water)) tell(lake);
+        return fields;
     }
 
     /// <summary>The same land, to be asked about any point. Fields that were saved give the same map as fresh ones.</summary>
