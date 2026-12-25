@@ -340,10 +340,11 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     }
 
     /// <summary>
-    /// Every place that something is kept of while it isn't here, each of them once: what changed there, and what lies there. A game
-    /// that forgets places after a time needs to know when somebody was last there only for these.
+    /// Every place that isn't as it was at first, each of them once: something in it has changed, or was put down there. Those that
+    /// are here now count as well, as in a save. A game that forgets places after a time needs to know when somebody was last there
+    /// only for these.
     /// </summary>
-    public IEnumerable<string> Remembered => kept.Values.Select(state => state.At?.Place ?? state.BeganIn).OfType<string>().Distinct();
+    public IEnumerable<string> Remembered => here.Values.Select(StateOf).OfType<ThingState>().Concat(kept.Values).Select(state => state.At?.Place ?? state.BeganIn).OfType<string>().Distinct();
 
     /// <summary>What was kept of a part can't be read, so it is as it was when its place began.</summary>
     internal void Unread(string id, string part, string why) => warn($"The {part} of '{id}' is as it was at first: {why}.");

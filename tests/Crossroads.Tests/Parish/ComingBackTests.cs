@@ -1,6 +1,7 @@
 using System.Numerics;
 using Crossroads.Parish;
 using Crossroads.Scenes;
+using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
@@ -55,6 +56,30 @@ public sealed class ComingBackTests
         Pass(stage, 2);
         // It is that one they have now, and the first lies where they put it down.
         Assert.Equal((1, ParishMap.Ruin, null), (Carried(scene()), Lies(scene(), "hammer#1").Place, scene().Things.WhereIs("hammer")));
+    });
+
+    /// <summary>
+    /// They only open the closet, and save as soon as they are out, while the ruin and all in it is still there behind the door. The
+    /// month is counted from when they left all the same, and not from when they next come.
+    /// </summary>
+    [Fact]
+    public void A_save_made_on_the_doorstep_says_when_you_left() => TripsTests.Play((stage, scene) =>
+    {
+        Pass(stage, 5);
+        Arrive(stage, "visit ruin");
+        Before(stage, scene(), ParishMap.ClosetAt, new(-1.2f, 0, 0));
+        Do(stage, "open closet-door");
+        Pass(stage, 90);
+        Before(stage, scene(), ParishMap.WayOut.At with { Feet = ParishMap.WayOut.At.Feet + Vector3.UnitY }, new(1, 0, 0));
+        Arrive(stage, "go-out way-out");
+        Assert.True(scene().Things.TryGet(ParishMap.ClosetDoor, out Actor? _));
+        stage.Reload();
+        TripsTests.Wait(stage);
+        Do(stage, "rest month");
+        Pass(stage, 2);
+        Arrive(stage, "visit ruin");
+        Before(stage, scene(), ParishMap.ClosetAt, new(-1.2f, 0, 0));
+        Assert.True(Shut(stage));
     });
 
     /// <summary>
