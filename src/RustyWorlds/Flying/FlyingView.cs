@@ -90,7 +90,10 @@ public sealed class FlyingView(IFlownOver over, FlyingTuning? tuning = null)
     /// <summary>Where the camera is.</summary>
     public CameraPose Pose => new(Eyes, float.RadiansToDegrees(Look.PitchRadians), float.RadiansToDegrees(Look.YawRadians));
 
-    /// <summary>Leaves the player from where their eyes are. One that is up stays where it is.</summary>
+    /// <summary>
+    /// Leaves the player from where their eyes are. One that is up stays where it is. When the game takes the player to another place
+    /// meanwhile, have it <see cref="Return"/> and lift again there.
+    /// </summary>
     public void Lift()
     {
         if (IsUp) return;
@@ -121,8 +124,8 @@ public sealed class FlyingView(IFlownOver over, FlyingTuning? tuning = null)
 
     /// <summary>
     /// Turns and flies as the player asks: ahead and back the way it looks or on the <see cref="Level"/>, aside, and straight up and down
-    /// with the keys for jumping and crouching. Call it at every update with what <see cref="FpsInput.Consume"/> gave, and give the player's body none
-    /// of it.
+    /// with the keys for jumping and crouching. Call it at every update with what <see cref="FpsInput.Consume"/> gave, and give the
+    /// player's body none of it.
     /// </summary>
     /// <param name="input">Whose look speeds it turns by.</param>
     /// <param name="frame">What the player did.</param>

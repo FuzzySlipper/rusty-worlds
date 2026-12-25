@@ -257,6 +257,72 @@ public sealed class FlyingTests
         });
     }
 
+    /// <summary>Whoever is on their way to an island isn't there yet, and what flies meanwhile begins again from their eyes once they are.</summary>
+    [Fact]
+    public void A_view_that_flies_off_while_an_island_loads_begins_from_where_the_player_comes_to_stand()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        (CrossroadsProduct product, Window window) = host.Call(engine =>
+        {
+            CrossroadsProduct product = new(engine);
+            Window window = new(engine, product, atOnce: 1);
+            product.Start();
+            product.Stage.Start("island");
+            window.Send();
+            FliesOff(product.Stage, window);
+            return (product, window);
+        });
+        Stage stage = product.Stage;
+        IslandScene scene = (IslandScene)stage.Scene;
+        Arrives(1);
+        // On the way from one to the next the old one is still under them.
+        host.Call(_ =>
+        {
+            window.GoOn();
+            window.Tap(Keys.Fly.Key.Keyboard);
+            window.Tap(Keys.AnotherIsland.Key.Keyboard);
+            FliesOff(stage, window);
+        });
+        Arrives(2);
+        // And they can be taken there while it flies.
+        host.Call(_ =>
+        {
+            window.GoOn();
+            Assert.Null(stage.Ask(new("island", Much: 3)));
+            Assert.True(scene.Loads);
+        });
+        Arrives(3);
+        host.Call(_ => product.Dispose());
+
+        void Arrives(ulong island)
+        {
+            Loaded.Wait(host, () => stage);
+            host.Call(_ =>
+            {
+                window.GoOn();
+                window.Update(1);
+                Assert.Equal(island, scene.Seed);
+                Assert.True(stage.View.IsUp);
+                // Their body settles on the ground by a hair after that.
+                Assert.InRange(Vector3.Distance(stage.Player.Eyes, stage.View.Eyes), 0, .01f);
+                Assert.InRange(Across(((IslandLand)scene.Land!).Start, stage.View.Eyes), 0, .5f);
+                Assert.StartsWith("You fly at 60 m a second, 2 m above the ground.", stage.Notice);
+                // It flies on from there.
+                window.Send(Down(KeyboardControl.KeyW));
+                window.Update(30);
+                window.Send(Up(KeyboardControl.KeyW));
+                Assert.InRange(Vector3.Distance(stage.Player.Eyes, stage.View.Eyes), 25, 35);
+            });
+        }
+
+        static void FliesOff(Stage stage, Window window)
+        {
+            window.Tap(Keys.Fly.Key.Keyboard);
+            Assert.Equal((true, true), (stage.View.IsUp, stage.Scene.Loads));
+            Assert.DoesNotContain("You fly", stage.Notice);
+        }
+    }
+
     /// <summary>A tool can have the view look down on a spot, for a picture of it.</summary>
     [Fact]
     public void A_tool_flies_it_over_a_spot_and_reads_where_it_is() => Loaded.InTheWindow("village", (product, window) =>

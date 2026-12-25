@@ -244,7 +244,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     internal string Says(InputAction action, string does) => KeyHelp.Name(Controls, action) is { Length: > 0 } key ? key + does : "";
 
     /// <summary>What the scene has to say, and why what was asked for last wasn't done. That they are still busy the player can see, and hears often enough.</summary>
-    internal string Notice => View.IsUp ? Flight : Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{Scene.Notice(Says)}\n{why}" : Scene.Notice(Says);
+    internal string Notice => View.IsUp && (comesDown is not null || !Scene.Loads) ? Flight : Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{Scene.Notice(Says)}\n{why}" : Scene.Notice(Says);
 
     /// <summary>What the window says of the keys, how to begin another scene, and which keys open the line in which one types, as a browser names them.</summary>
     internal (string Keys, string Scenes, string[] Typing) KeysHelp
@@ -594,7 +594,14 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         if (Player.AboutTo) outcome = "You were taken somewhere else before that was done.";
         Player.Place(feet, yaw * 180 / MathF.PI, onFloor: true);
         Typist?.SetDown();
-        if (comesDown is not LookState look) return;
+        if (comesDown is not LookState look)
+        {
+            // They are at another place now, and a view that flew over the old one begins again from their eyes here.
+            if (!View.IsUp) return;
+            View.Return();
+            View.Lift();
+            return;
+        }
         // They stand under the view now, and go on looking the way it did.
         Player.LookBy(0, look.PitchRadians * 180 / MathF.PI);
         View.Return();
