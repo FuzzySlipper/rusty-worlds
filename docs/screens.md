@@ -1,6 +1,6 @@
 # Screens
 
-This is a proposal. Nothing on this page is built until Patch agrees to it, except where it says that Crossroads has it already. What he has to decide is five short [questions](#questions-for-patch) near the end. Everything from [fixes that must not be lost](#fixes-that-must-not-be-lost) up to them is for whoever builds it. It follows the page about [actions](actions.md).
+This is a proposal. Nothing on this page is built until Patch agrees to it, except where it says that Crossroads has it already. What he has to decide is six short [questions](#questions-for-patch) near the end. Everything from [fixes that must not be lost](#fixes-that-must-not-be-lost) up to them is for whoever builds it. It follows the page about [actions](actions.md).
 
 **The idea:** a screen is a view of what the game says, and whatever you can press on it asks for something on the list of [actions](actions.md). How a screen looks is each game's own. How you move round it, pick something up, divide a pile, turn a page and close it again is the same everywhere, and is written once.
 
@@ -189,7 +189,7 @@ Character, spells, talking, shops, crafting, the journal's contents, the title, 
 
 - **Dagger is the starting point** for dragging, the pack, loading, maps, and books and notes. Its place that names sixteen screens becomes one line beside each screen. One of the sixteen, the game menu, stands for about ten pages, among them the pack, character, journal, travel, rest, wagon and saving. It is taken apart first. Chests, shops and storage can be dragged to and from. The compass gets quest goals and places, if Patch wants them there.
 - **In Dagger the Engine's options menu takes the place of its own,** which has pages for game, input and video. What only Dagger has, such as its covered figures, stays as a line that it adds. Its other pages then use the Engine's part for moving round. Wandering has done both.
-- **In Dagger, Escape goes back one step,** as B does already. Today it closes the whole menu at once, so whoever is used to that presses it more than once.
+- **In Dagger, Escape would go back one step,** as B does already, if Patch wants that. It is [question 6](#questions-for-patch).
 - **Wandering is the starting point** for the compass, half a pile, and the ring, where a controller can also hold, point and let go. It gains sorting, typing by controller, moving about a map by controller, and books. The three checks for pause, talking and the map go away. Its store at an outpost and its caches can use the two-sided view from the first day.
 
 When Wandering's keys moved to the shared list, some things were left for its switch to these screens:
@@ -307,6 +307,7 @@ A screen that is closed does no work. One that is open is drawn again only when 
 3. **What goes into the journal by itself?** Suggested: every letter, notice and book you have read, in both games, so that a clue can't be lost because you put the letter down. Who has the book itself doesn't change.
 4. **Which help for seeing and reading comes first?** Suggested: larger text, less movement, and never colour alone. Stronger contrast comes after that, because each game's look has to be made for it.
 5. **Should you be able to put lines of your own on the command ring?** With a controller you go along the hotbar one place at a time, and the ring gets you anywhere in one move. Suggested: yes, but on a ring of their own that opens from the first one, with up to eight lines and filled like the hotbar. The first ring stays as the game made it, so that your hand always finds the same thing in the same direction.
+6. **Should Escape in Dagger's menu go back one step?** Today it closes the whole menu at once, and B on the controller goes back one step. In Wandering both go back one step. Suggested: one step for both in Dagger too, so that Escape means the same everywhere. Whoever is used to leaving with one press then sometimes needs two.
 
 ## Where it is in the code
 
