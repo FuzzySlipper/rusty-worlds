@@ -137,23 +137,57 @@ public sealed class JourneyTests
         Assert.Equal(64.99, double.Parse(game.Told[^1].Split(':')[0]), .02);
     }
 
-    /// <summary>Pushed off its leg, and round the first bend. It is saved halfway back.</summary>
+    /// <summary>
+    /// Pushed off its leg, and round the first bend, by somebody who stays, by nobody anyone sees, and by somebody who is gone in the
+    /// same step. It is saved halfway back.
+    /// </summary>
     [Theory]
     [InlineData(50, 38, -22, 94)]
     [InlineData(30, 26, 0, 88)]
     public void Pushed_off_its_road_it_goes_back_to_it_first_and_never_round_the_gate(double had, float x, float z, double metres)
     {
-        foreach (bool watched in (bool[])[false, true])
+        foreach ((bool watched, bool leaves) in ((bool, bool)[])[(false, false), (true, false), (true, true)])
         {
             Carters game = new Carters { Watches = (_, _) => watched }.SetOut();
             game.Play(had / Carters.Speed);
+            Assert.Equal(watched, game.One!.InPlay);
             game.Journeys.Pushed(game.One!, new Vector3(x, 0, z));
+            if (leaves)
+            {
+                game.Watches = (_, _) => false;
+                game.Journeys.Step(0);
+                Assert.False(game.One.InPlay);
+            }
             Assert.Equal(new Vector3(x, 0, z), game.One!.SpotAt(game.One.At(game.Clock.Now)).Feet);
             game.Play(had / Carters.Speed + 3.5);
             game = game.SaveAndLoad();
             game.Play(100);
             Assert.Equal([$"{Math.Round((metres - 28) / Carters.Speed, 3)}: passes the gate", $"{Math.Round(metres / Carters.Speed, 3)}: arrives with driver, guard-1, guard-2"], game.Told);
         }
+    }
+
+    /// <summary>
+    /// The game rolls its body along straight lines only: up to a bend, and on from there. So what lies beyond a bend stops it however
+    /// long a step is and wherever it ends. The way back to the road has bends too, one of them where it meets the road.
+    /// </summary>
+    [Fact]
+    public void Round_a_bend_it_rolls_in_two_pieces()
+    {
+        Carters game = new Carters { Watches = (_, _) => true, Back = () => [new Vector3(20, 0, 3)] }.SetOut(guards: 0);
+        List<(double From, double To)> rolls = [];
+        game.Step(10 / Carters.Speed);
+        game.Rolling = (from, to) => rolls.Add((Math.Round(from, 6), Math.Round(to, 6)));
+        game.Step(20 / Carters.Speed);
+        Assert.Equal([(10, 28), (28, 30)], rolls);
+        rolls.Clear();
+        // Eight metres west of its road, and it has to go four south first, round something. It is back on it at 29.
+        game.Journeys.Pushed(game.One!, new Vector3(20, 0, -1));
+        const double joins = 29;
+        double off = 4 + Math.Sqrt(64 + 16), begins = joins - off;
+        game.Step((off + 1) / Carters.Speed);
+        Assert.Equal([(begins, begins + 4), (begins + 4, joins), (joins, joins + 1)], rolls, Same);
+
+        static bool Same((double From, double To) one, (double From, double To) other) => Math.Abs(one.From - other.From) < 1e-4 && Math.Abs(one.To - other.To) < 1e-4;
     }
 
     [Fact]
@@ -198,6 +232,21 @@ public sealed class JourneyTests
         Assert.Equal(Presence.Awake, game.Roster.PresenceOf(guard));
         game.Play(70);
         Assert.Equal("60: arrives with driver, guard-1, guard-2", game.Told[^1]);
+    }
+
+    /// <summary>Guards walk beside a wagon. While there is no room for its driver there is none, and so nobody walks there either.</summary>
+    [Fact]
+    public void Its_guards_do_not_come_without_it()
+    {
+        Carters game = new Carters { Watches = (_, _) => true }.SetOut();
+        ActorId driver = game.Know(Carters.Driver);
+        game.Game.FindsRoom = (who, near, _) => who == driver && near.Feet.X < 10 ? null : near;
+        game.Play(5);
+        Assert.Equal((false, 0), (game.One!.InPlay, game.Roster.Here.Count));
+        game.Play(12);
+        Assert.Equal((true, 3), (game.One.InPlay, game.Roster.Here.Count));
+        game.Play(70);
+        Assert.Equal(["40: passes the gate", "60: arrives with driver, guard-1, guard-2"], game.Told);
     }
 
     /// <summary>The driver dies of a wound after twenty seconds, and nobody may have seen it. Then a guard dies too.</summary>

@@ -266,17 +266,23 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules)
         }
         double to = Target(one, now, until);
         if (to <= one.Body) return;
-        Rolled got = rules.Roll(one, one.Body, to);
-        bool there = got.By is null || got.Metres >= to;
-        one.Body = there ? to : Math.Max(got.Metres, one.Body);
+        // Up to each bend first. Otherwise it would depend on where a step happens to end whether something beyond a bend is in its way.
+        string? stops = null;
+        while (stops is null && one.Body < to)
+        {
+            double next = Math.Min(to, one.StraightTo(one.Body));
+            Rolled got = rules.Roll(one, one.Body, next);
+            if (got.By is null || got.Metres >= next) one.Body = next;
+            else (one.Body, stops) = (Math.Max(got.Metres, one.Body), got.By);
+        }
         // At a gate, or where there is no way back, the journey is where it is, though its body may still lack the last of it.
         if (one.Held is { Kind: not Halt.InTheWay }) return;
-        if (there)
+        if (stops is null)
         {
             // It has rolled from where it stood since this step began.
             if (one.Held is not null) one.Stand(one.At(now), now, null);
         }
-        else if (one.Held?.By != got.By || one.At(now) != one.Body) one.Stand(one.Body, until, new Held(Halt.InTheWay, got.By!));
+        else if (one.Held?.By != stops || one.At(now) != one.Body) one.Stand(one.Body, until, new Held(Halt.InTheWay, stops));
     }
 
     /// <summary>How far its body is to be when the step is over. Where it waits for a gate or a way back it stays.</summary>

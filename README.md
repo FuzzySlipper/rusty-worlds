@@ -23,7 +23,7 @@ seen, played and tested without loading any of them.
 - [docs/actions.md](docs/actions.md): keys, controllers, the hotbar and using what is in your pack, all from one list of actions. Being built for a trial in Crossroads.
 - [docs/screens.md](docs/screens.md): what every screen does the same way, from moving round it to maps and books, under each game's own look. A proposal.
 - [docs/land.md](docs/land.md): making land with rivers and lakes from a seed, a package of its own.
-- [docs/journeys.md](docs/journeys.md): a wagon that travels on whether or not anybody watches, to be tried in Crossroads.
+- [docs/journeys.md](docs/journeys.md): a wagon that travels on whether or not anybody watches, on trial in Crossroads.
 - [planning/](planning/README.md): every feature of both games, and which are meant
   to move here.
 - [AGENTS.md](AGENTS.md): how to work in this repository.

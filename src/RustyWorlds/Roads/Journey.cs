@@ -127,6 +127,17 @@ public sealed class Journey
         return back is not null ? back.At(along - rejoins + back.Length) : Road.At(rejoins) with { Feet = beside };
     }
 
+    /// <summary>How far it can go from here before its way bends.</summary>
+    internal double StraightTo(double along)
+    {
+        if (back is not null && along < rejoins)
+        {
+            double off = rejoins - back.Length, end = back.LegEnds(along - off) + off;
+            if (end > along) return end;
+        }
+        return Road.LegEnds(along);
+    }
+
     /// <summary>How far it would be at a moment if it went on from where it is, but not past its next stop.</summary>
     internal double Along(double moment, double from) => Math.Min(metres + Speed * Math.Max(0, moment - from), Math.Max(metres, NextStop));
 

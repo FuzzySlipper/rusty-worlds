@@ -1,6 +1,6 @@
 # Journeys
 
-Patch wants this built in Worlds and tried in Crossroads (#12684). The planner drew it up as one wagon on a bent road, and [the end](#what-differs-from-the-draft) says where this page differs from that draft. Nothing is built yet.
+Patch wants this built in Worlds and tried in Crossroads (#12684). The planner drew it up as one wagon on a bent road, and [the end](#what-differs-from-the-draft) says where this page differs from that draft. The code is in `RustyWorlds.Roads`, and the scene is `wagon`.
 
 **The idea:** a wagon that has set out travels on, whether or not anybody watches. The journey says how far it has come, near you and far away. Near you it is also a body on real ground, and that body goes where the journey has it. It is one wagon with the same grain all the time, and it arrives at the same moment whoever looks.
 
@@ -54,13 +54,15 @@ A wagon in view can stand a little short of the gate when its moment comes. **Ho
 3. **It got there:** the journey isn't touched. Every moment it has named stays the same to the last digit.
 4. **It was stopped:** the journey has come no further than that, and names a later moment for its next stop. The clock hasn't reached the old one yet, so nothing can be settled too early.
 
+The game is only ever asked about a straight stretch, up to a bend and then on from it. Otherwise it would depend on where a step happens to end whether a log just beyond a bend is in the way.
+
 Nothing else compares the body with the journey. The body can be behind only when a gate is passed or opened in the middle of a step, and then the next step makes up for it. So what you see is never early at a stop, and late by one step at most.
 
 | The wagon is in view and a little short of the gate, and its moment comes | What happens |
 | --- | --- |
 | The stretch is clear, and only the picture is late | It passes at its moment |
 | Something solid stands on the stretch | It doesn't pass, even if all it lacks is a centimetre and less than a step. It passes when that is gone and it has rolled the rest |
-| It has passed, and the gate shuts right after | The gate is shut for everyone else from then on. It closes behind this wagon and not on it, as [doors](things.md#doors) do with anyone who stands in them. So the wagon you can touch is never left on the wrong side |
+| It has passed, and the gate shuts right after | The gate is shut for everyone else from then on. It closes behind this wagon and not on it, as [doors](things.md#doors) do with anyone who stands in them. So the wagon you can touch is never left on the wrong side, after a load either. If nobody was near, the gate has closed. Whoever comes just then sees the wagon once it is through |
 
 If you step in front of it in the gateway, it stops there, and the gate stays open until it is through. If you leave, it goes on from beyond the gate, and the gate closes.
 
@@ -78,7 +80,7 @@ If you step in front of it in the gateway, it stops there, and the gate stays op
 
 - **A gate.** The game is asked whether the wagon may pass. If not, it waits there, and whoever opens the gate says so.
 - **The end of the road.** The game is told, and unloads as much as there is room for. Then the journey is over. What didn't fit stays on the wagon, and nobody waits for room.
-- **Nobody holds the reins.** The game names who takes over and how long that takes. The others keep the new driver company from then on. If there is nobody, the journey is over. The wagon is then a thing that stands in that place with its grain, to be searched.
+- **Nobody holds the reins.** The game names who takes over and how long that takes. The others keep the new driver company from then on. If there is nobody, the journey is over. The wagon is then a thing that stands in that place with its grain, to be searched. Only the dead, the removed and those whom the game sends somewhere else are lost to a journey. Someone who is merely down still holds the reins.
 - **Somebody died on the way, and nobody has noticed.** What a wound does to someone who is away is only worked out when somebody looks at them. So before anything happens to a journey, it looks at all its people. The dead lie where the wagon was when they died. If it was the driver, the wagon stopped there and then, and the next one took over from that moment. So it can't happen that the grain has arrived and the driver turns out to have died two days before.
 
 **All journeys together are one line on the clock's list,** which names the earliest moment of any of them. The gates have a line before it. So a gate that shuts at the very moment the wagon gets there is shut. Journeys that are due at one moment are all dealt with in one go, always in the same order.
@@ -97,24 +99,54 @@ If you step in front of it in the gateway, it stops there, and the gate stays op
 ## What Worlds gets
 
 - **`Road`,** with its two answers.
-- **`Journey`,** plain values that can be saved: its road, how far it had come and since when, its speed, the last gate passed, until when or by what it is held up, where it stands if that is beside the road, and its people in the order in which they would take over. Where those people are, what is on the wagon and whether it is in play aren't among them. The ledger and the containers know that, and are saved in the same part.
+- **`Journey`,** one of them under way: how far it is at any moment, where that is, what holds it up, and whether it is in play.
+- **`JourneyState`,** what a save has of it, all plain values: its road, how far it had come and since when, its speed, how many gates it has passed, what holds it up, its way back if it stands beside the road, and its people in the order in which they would take over. Where those people are, what is on the wagon and whether it is in play aren't among them. The ledger and the containers know that, and are saved in the same part.
 - **`Journeys`,** all of them, with the line for the clock.
 
-| What a game can ask or say | What it is asked or told |
+| What a game says or asks | |
 | --- | --- |
-| Set out | May it pass this gate? |
-| Where is it now? | Roll it to here. Did it get there, or what stopped it? |
-| This gate is open now | Does that stay in the way when nobody is near? |
-| It was pushed, and stands here now | Is there a way back to the road from here? |
-| Its speed is different from now on | Who takes over, and how long does that take? |
-| Everyone back to the road, for hours are about to pass | It has arrived |
-| Read and restore | It is over, and stands here |
+| `SetOut` | These people set out on this road, at this speed |
+| `Step` | Roll everyone in play, and have those come and go whose ground does. In every step, before the clock |
+| `Where` | Where is its driver at this moment? The roster asks for that |
+| `TryAgain` | This gate is open now, or this tree is gone |
+| `Pushed` | It was pushed, and stands here now |
+| `SetSpeed` | Its speed is different from now on |
+| `BackToTheRoad` | Everyone back to the road, for hours are about to pass |
+| `Read`, `Restore` | For a save |
+
+| What it is asked or told (`IJourneyRules`) | |
+| --- | --- |
+| `MayPass` | May it pass this gate? |
+| `Roll` | Roll it from here to there, straight ahead. Did it get there, or what stopped it? |
+| `StaysInTheWay` | Does that stay in the way when nobody is near? |
+| `WayBack` | Is there a way back to the road from here? |
+| `TakesOver` | Who takes over, and how long does that take? |
+| `Came`, `Went` | It has a body now, or none any more |
+| `Arrived`, `Ended` | It is at the end of its road, or stands here with nobody to lead it |
+
+A game puts it together like this:
+
+```csharp
+// On the clock's list. The gates come before the journeys, and whoever is near is there again after a jump in time.
+new Steady("people", stretch => { if (stretch.Doing is null) roster.Lived(stretch.To); else roster.Pass(stretch.To); }),
+new Due("the gate is shut", () => gate.Shuts, _ => gate.Shut()),
+new Due("journeys", () => journeys.NextAt, journeys.SettleAt),
+new AtAStop("everyone", _ => { roster.Place(); journeys.Step(0); }),
+
+// In every step of play.
+journeys.Step(seconds, clock.Pace);
+clock.Step(seconds);
+roster.Step(clock.Now);
+
+// Before hours pass at once.
+journeys.BackToTheRoad();
+```
 
 **One thing changes in the roster.** `IRosterRules.Directed` is also given the moment it is asked about, by the time of whoever was asked for first. Otherwise a guard who died on the second day would lie where the wagon is on the tenth. Neither game answers that question today, so neither has to change anything yet.
 
 ## What Crossroads has to show
 
-**The scene:** a road that goes 28 metres east, 28 north and 28 east. A gate stands at the second bend, 56 metres along, and a store at the end. There is a wagon with fourteen grain, a driver and two guards, and you with a pack, a sword and a bow. What is further from you than about 20 metres counts as far away, so the wagon can come into play and leave it twice on one short road. The page beside the view says how far it has come, and whether it is in play.
+**The scene:** a road that goes 28 metres east, 28 north and 28 east. A gate stands at the second bend, 56 metres along, and a store at the end. There is a wagon with fourteen grain, a driver who walks in front of it and two guards who walk behind, and you with a pack, a sword and a bow. What is further from you than about 20 metres counts as far away, so the wagon can come into play and leave it twice on one short road. The page beside the view says how far it has come, and whether it is in play.
 
 | | What happens | What comes out |
 | --- | --- | --- |
@@ -125,7 +157,7 @@ If you step in front of it in the gateway, it stops there, and the gate stays op
 | 5 | The gate shuts at 40, and opens at 100 | The gate wins. It waits, and arrives at 120 |
 | 6 | The gate shuts at 40.001 | The wagon wins. It arrives at 60, and the gate closes behind it |
 | 7 | Something solid stands a centimetre short of the gate from before 40 until 45 | It passes just after 45, and arrives just after 65 |
-| 8 | It is pushed 10 metres east when it has come 50 | The last leg is only 6 metres away then, but that is behind the gate. It goes the 10 metres back to its own leg, and arrives at 67.14 |
+| 8 | It is pushed 10 metres east when it has come 50 | The last leg is only 6 metres away then, but that is behind the gate. It goes the 10 metres back to its own leg, and arrives at 67.14. So it does if you are gone in the very step in which you pushed it |
 | 9 | It is pushed back round the first bend, from 30 metres along to 26 | It arrives at 62.86 |
 | 10 | One guard finds no room | They come later, and are only ever in one place. It arrives at 60 |
 | 11 | You lie down beside the wagon | It arrives at 60, while you sleep |
@@ -137,7 +169,7 @@ If you step in front of it in the gateway, it stops there, and the gate stays op
 
 You can play the scene in the window and in words. All of it runs in the normal check.
 
-**What it should cost.** A step in which no journey is due looks at one number, however many there are. That will be measured with a thousand of them.
+**What it costs.** The clock looks at one number, however many journeys there are. Each step also asks for each wagon that has no body whether there is ground by it now. For a thousand of them that took 0.08 milliseconds on a very busy machine, and 0.09 with fifty of them in play. It takes no new memory.
 
 ## Fixes that must not be lost
 
@@ -184,7 +216,7 @@ The village's way to the town would be a first use. It is 16 kilometres each way
 ## Left out
 
 - The gun, the battle, the gate of voxels, and powers that compete with each other. Those are later steps of the draft.
-- A driver who goes down and gets up again on the way. The ledger only keeps what became of someone last. In this scene people die or stay on their feet.
+- A driver who goes down and gets up again on the way. The ledger only keeps what became of someone last, so the wagon goes on as if nothing had happened. In this scene people die or stay on their feet.
 - Raiders. Nobody but you takes grain here.
 - A wagon that is unloaded later, when the store has room again.
 - How fast time runs in a game. That is Patch's to decide for his new one.

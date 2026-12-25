@@ -91,6 +91,9 @@ internal sealed class Carters : IJourneyRules, ITimeRules
 
     /// <summary>How often a body was asked to roll.</summary>
     internal int Rolls { get; private set; }
+
+    /// <summary>Hears how far a body was asked to roll, from where and up to where.</summary>
+    internal Action<double, double>? Rolling { get; set; }
     internal Journey? One => Journeys.TryGet(Wagon, out Journey? one) ? one : null;
 
     /// <summary>The wagon sets out with its driver, and with guards or none.</summary>
@@ -156,6 +159,7 @@ internal sealed class Carters : IJourneyRules, ITimeRules
     Rolled IJourneyRules.Roll(Journey journey, double from, double to)
     {
         Rolls++;
+        Rolling?.Invoke(from, to);
         double at = InTheWay is ({ } what, double stops) && to > stops ? Math.Max(from, stops) : to;
         Spot stands = journey.SpotAt(at);
         if (at > from) Roster.Walk(journey.People[0], Roster.InScene(stands.Place, stands.Feet with { Y = Floor(stands.Feet) }), stands.Yaw);

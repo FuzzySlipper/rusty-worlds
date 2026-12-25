@@ -34,7 +34,10 @@ public interface IJourneyRules
     /// </summary>
     /// <param name="journey">Whose body. Where that is at so many metres is <see cref="Journey.SpotAt"/>.</param>
     /// <param name="from">How far along its way its body is.</param>
-    /// <param name="to">How far it is to go. That is rarely further than one step of play takes it, and never past a stop.</param>
+    /// <param name="to">
+    /// How far it is to go. That is rarely further than one step of play takes it, never past a stop, and never round a bend: the way
+    /// there is straight, and at a bend it is asked about each side of it in turn.
+    /// </param>
     Rolled Roll(Journey journey, double from, double to);
 
     /// <summary>It is here now, at <see cref="Journey.Body"/>, and is about to roll on from there. Whoever holds the reins stands there.</summary>

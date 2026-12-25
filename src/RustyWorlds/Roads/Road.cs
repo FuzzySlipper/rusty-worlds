@@ -107,6 +107,16 @@ public sealed class Road
         return Math.Sqrt(x * x + z * z);
     }
 
+    /// <summary>How far along the leg ends on which somebody goes on who has come this far.</summary>
+    internal double LegEnds(double along)
+    {
+        // How far somebody has come beside the road is worked out from two lengths, and a bend mustn't be met twice for the last digit.
+        const double same = 1e-6;
+        int leg = LegTo(along);
+        while (leg + 1 < turns.Length && metres[leg + 1] <= along + same) leg++;
+        return metres[leg + 1];
+    }
+
     /// <summary>The leg that leads up to a point this far along, or the first.</summary>
     private int LegTo(double along)
     {
