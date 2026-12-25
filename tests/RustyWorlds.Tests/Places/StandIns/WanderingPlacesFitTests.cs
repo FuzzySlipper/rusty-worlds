@@ -146,7 +146,7 @@ public sealed class WanderingPlacesFitTests
     });
 
     /// <summary>
-    /// Beaten in the vault you wake in town, and nothing happens until you do. A journey is played on through while the far town is made
+    /// Beaten in the vault you wake where your story began, and nothing happens until you do. A journey is played on through while the far town is made
     /// ready. Either is saved on the way there, as no more than the game's own word that it is still to come, and comes when that
     /// save is loaded: the one at once, and the other from where the player was.
     /// </summary>

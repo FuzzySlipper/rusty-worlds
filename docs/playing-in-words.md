@@ -26,7 +26,7 @@ scripts/play.sh open village --at ADDRESS    types in that window, and says its 
 
 The address is the one `rusty dev --live-debug` prints. Without `--live-debug` a window takes nothing from outside.
 
-Games opened from any checkout are numbered together, and a game takes lines only from the checkout that opened it. `scripts/play.sh` alone lists the rest. Each scene has a script of its own in `words/scripts`, and the check plays them all.
+Games opened from any checkout are numbered together, and a game takes lines only from the checkout that opened it. `scripts/play.sh` alone lists the rest. Each scene has a script of its own in `words/scripts`, some have more, and the check plays them all.
 
 ## Why
 

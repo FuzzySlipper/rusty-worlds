@@ -1,0 +1,52 @@
+# The closet in the ruin: a week later it is as you left it, also from a saved game, and a month later it is as it was at first.
+start parish
+visit ruin
+go closet-door
+hold back 0.6
+mark the closet is shut
+go closet-door
+open closet-door
+wait 1
+hold back 0.5
+expect hammer
+mark it is open, with the hammer in it
+go hammer
+take hammer
+go closet-door
+go way-out
+go-out
+expect place heath
+rest week
+reload
+go-in
+go closet-door
+hold back 0.6
+expect not hammer
+mark a week and a reload later it is still open, and empty
+turn 120
+put-down
+wait 1
+hold back 0.4
+turn down 35
+expect hammer-1
+mark the hammer lies in the hall
+go way-out
+go-out
+rest week
+reload
+go-in
+go hammer-1
+hold back 0.5
+mark another week and a reload later it still lies there
+go way-out
+go-out
+rest month
+reload
+go-in
+go closet-door
+hold back 0.8
+mark a month later the closet is shut again
+turn 120
+turn down 35
+expect not hammer-1
+mark and no hammer lies in the hall

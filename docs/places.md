@@ -1,6 +1,6 @@
 # Places
 
-A proposal from the Worlds lead, 2026-12-24. Both game leads have looked for holes in it, and what they found is worked in. Patch has approved a trial in Crossroads, and neither game changes until he agrees. What he has decided so far is at [the end](#what-patch-has-decided).
+Patch agreed on 2026-12-24 to try this in Crossroads. Both game leads looked for holes in it first. The trial is built (#12506), and this page now says what it taught. Neither game changes until Patch agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided).
 
 **The idea:** everywhere you can be is a place: the open land, a town, a house, a cave, a ship. A place has a name, lies inside another place, says what it is like, and remembers what has changed in it. There is one way to get from one to another.
 
@@ -8,11 +8,11 @@ As with [actors](actors.md), nothing depends on what kind of place it is. A cell
 
 ## Why
 
-- **Dagger has the better crossing.** If going through a door fails, you are put back where you were. But undoing it is a dozen steps that can fail too, and whoever sends you somewhere has to remember the rest: forget the way back, leave the ship, close the map. Loading a save and coming ashore go other ways.
-- **Dagger has several answers to "where am I".** Out in the wilds, one of them is the last town you were in, and that decides whose region it is.
+- **Dagger has the better crossing.** If going through a door fails, you are put back where you were. But undoing it is some fifteen steps that can fail too, and whoever sends you somewhere has to remember the rest: forget the way back, leave the ship, close the map. Loading a save goes another way, and coming ashore moves you once more afterwards.
+- **Dagger has several answers to "where am I".** Out in the wilds, one of them is the last town you were in. That decides whose region it is, and what you drop on a hillside is written down under that town.
 - **Wandering has half a dozen partial answers and no word for a place.** You are in the open world or in "a separate space", and its code asks which about sixty times. Caves, towers, towns and ruins are each found in their own way.
 - **Arriving isn't equally safe.** In Wandering a journey waits for the ground, but waking after a defeat doesn't, and leaving a separate ruin doesn't check that there is room for you.
-- **Both ask what kind of place it is when they want to know what it is like.** Dagger does so about 160 times: "not outdoors" stands for "has a roof", "is dark" and "no horses".
+- **Both ask what kind of place it is when they want to know what it is like.** Dagger does so about 160 times, not counting where places are made: "not outdoors" stands for "has a roof", "is dark" and "no horses".
 
 ## Two ways to lie inside another place
 
@@ -21,7 +21,7 @@ As with [actors](actors.md), nothing depends on what kind of place it is. A cell
 | **Joined** | It is part of the same ground. You walk in, and nothing loads | Wandering's towns, caves, towers and most of its ruins |
 | **Apart** | It has a space of its own, behind a door. It may be bigger than it looks from outside | Dagger's houses and dungeons; Wandering's older ruins |
 
-Dagger's towns are in between. They lie in the land and you walk in, but at the edge everything changes hands as it does at a door, and whoever was chasing you is left behind. They should become joined.
+Dagger's towns are in between. They lie in the land and you walk in, but on the way in everything changes hands as it does at a door, and whoever was chasing you is left behind. On the way out nothing changes, and you are still in that town until you walk into another. They should become joined.
 
 Both are places, and both answer every question in the same way. A game can change one into the other without the rest noticing.
 
@@ -81,6 +81,10 @@ Walking into a joined place needs none of this. Only the answer to "where am I" 
 
 ## What the trial taught
 
+The design held: both games' places fit, and no trip that fails has anything to put back. These are the things we didn't know before.
+
+### Getting there
+
 - **Whoever remembers a point has to move it with the scene's origin.** That includes the part that keeps bodies apart: it remembered where each one stood, and after every move of the origin a crowd at rest began to push again. Someone who stands still keeps their spot exactly as it was given, so going far away and back rounds nothing off.
 - **People far away can't stop the origin from moving.** The Engine keeps bodies within 16 km of it and refuses a move for anyone further off. So it isn't asked about them, and the ledger stands them where they belong again.
 - **A trip that replaces another clears only its own note.** If you faint on a journey, the faint is written down first. The journey then ends, and must not wipe the note of the faint, or a save made at that moment forgets it.
@@ -89,6 +93,30 @@ Walking into a joined place needs none of this. Only the answer to "where am I" 
 - **A map in typed play belongs to one ground.** On other ground it begins anew.
 - **A game with one scene for everything** gives each place apart coordinates that overlap nothing else that can be loaded with it.
 - **Someone stuck deep inside something is freed before the next step.** The Engine refuses to move a body that begins there.
+
+### Doors, and who follows
+
+- **No way back has to be remembered,** not even in a save. A door knows both of its sides, so you come out with your back to it.
+- **The two sides of a door have one lock.** It can be asked and turned while the other side isn't loaded, so a door bolted from within says so in the street.
+- **The ways through a place have to follow its doors.** In Crossroads they didn't at first. A closet was shut, and whoever was sent into it walked up against the door and stood there.
+- **The ways are made for one size of body.** Somebody taller needs ways of their own, or the game checks each step for them. That is how a guard finds that a cellar is too low.
+- **Whoever doesn't fit tries again** every second, until there is room or the game says they have waited long enough.
+- **People on ground that stays loaded behind you aren't seen.** They go on with what they do, and in the scene they may even stand where you do.
+- **An arrow ends with the ground it flies over.** Where that ground stays loaded, it flies on and hits when it would have.
+
+### What a place remembers
+
+- **A thing belongs to the innermost place it is in,** however it got there: put down, dropped, or pushed over a threshold by a door. A hammer left in the village would otherwise be forgotten with the heath.
+- **Forgetting takes that one place and no other.** What you put down there is gone. What you carried away from it stays yours, and the place has another like it: two hammers.
+- **A place isn't forgotten while its ground is loaded.** The game looks when the ground is loaded again. What the player remembers of the place goes at the same moment.
+- **A save must know what was not time away.** Two things went wrong here, and any game that forgets places after a time can get them wrong too:
+  - It has to say when you were last in each place, also for one that is still loaded behind the door you have just come out of. Without that, a save made on the doorstep began the month anew.
+  - The ground you were on when you saved was never away, however long you had been there. Loading mustn't judge it. Without that, whoever spent a month in a ruin and loaded a save there found it as new around them.
+
+### What it can't do yet
+
+- **Doors and other things you use work in one physics scene at a time.** A game that gives a place apart a scene of its own can't use doors in there yet. Wandering's older ruins are like that.
+- **Something changed from afar that has never been loaded isn't forgotten** until it has been loaded once.
 
 ## How it plays out
 
@@ -100,14 +128,33 @@ Walking into a joined place needs none of this. Only the answer to "where am I" 
 
 ## What each game would change
 
-- **Dagger's crossing is the starting point.** The ship, the court, the return spell and loading go through it as well. The largest change is that walking into a town stops being a crossing, and that the wilds become a place of their own, with their own memory. Its questions about the kind of place become questions about what it is like, a few at a time.
-- **Wandering gets a name for each place.** Its separate spaces become places apart. Every arrival waits for its ground and checks for room. What it already keeps, such as every hole you dig, stays as it is, and doors, loot and cleared rooms can join it, which it already wants (#9265).
-- **The games keep** how land, towns, caves and dungeons are made, which places are joined and which apart, what each is like, who may enter, how much is loaded, and the loading screen.
-- **Actors change nothing.** They already name the place someone is in, and move someone whole when it is ready.
+This is checked against both games' code as of 2026-12-24. The places in the code are on #12553.
+
+**Dagger's crossing is the starting point.** The largest change is that walking into a town stops being a crossing, and that the wilds become a place of their own, with their own memory.
+
+- **Loading a save and the second half of coming ashore** go through the one crossing. So do a dungeon's teleporters and falling through the ground, which this page didn't name. The other ways, such as the court, the return spell and waking as a vampire, use it already.
+- **Whoever asks waits for the answer.** Today the court closes your case before it moves you, and doesn't look whether that worked.
+- **Every arrival checks for room.** Today it only looks for a floor. This page used to ask that of Wandering alone.
+- **Houses and dungeons get room of their own in the scene.** They all lie at its middle today, and the land goes before they come. Two places can't be ready at once like that.
+- **Doors know both their sides.** Today you come out where you went in, whichever door you use.
+- **The questions about the kind of place** become questions about what it is like, a few at a time.
+
+**Wandering gets a name for each place.** Its separate spaces become places apart. That is the older ruins, and also the rooms its developers test in.
+
+- **"Ready" has to mean more.** Today a far journey waits until the game knows what the land there looks like. It doesn't wait for ground to stand on, because the land is loaded around one point only. Having the far part ready beside the near one is the largest piece of work here.
+- **Every arrival waits and checks for room.** Waking after a defeat doesn't wait, and leaving a ruin doesn't check. The check knows about blocks only, not houses, trees or what you have built, and always asks for somebody standing.
+- **A defeat calls off a trip.** Choose a far site on the map and be beaten while it is made ready: today you wake at home, and are then taken to the site all the same.
+- **A ruin apart begins to remember.** Today it is thrown away as you leave. Doors, loot and cleared rooms there are wanted already (#9265).
+- **What it keeps, such as every hole you dig, stays as it is.** None of it is kept by squares of land, so forgetting a square needs that first.
+- **About half its sixty questions aren't about what a place is like.** They ask where something lies in the scene, whether the land is drawn, or how far a crossing has got. The first two are for whoever knows where loaded places lie, and the last for the crossing itself.
+
+**The games keep** how land, towns, caves and dungeons are made, which places are joined and which apart, what each is like, who may enter, how much is loaded, and the loading screen.
+
+**Actors change nothing.** They already name the place someone is in, and move someone whole when it is ready.
 
 ## Fixes that must not be lost
 
-Each becomes a test in Worlds before any game switches.
+Each is a test in Worlds now.
 
 | What was fixed | Where |
 | --- | --- |
@@ -130,9 +177,11 @@ Each becomes a test in Worlds before any game switches.
 | The land you left is hidden and not unloaded while you are in a ruin | Wandering #10130 |
 | One cave's water and furnishings don't replace another's | Wandering #11361 |
 | A place's lights go with it | Wandering ea676d59 |
-| A fire waits while you are away, and what it had already burnt stays burnt | Wandering #10384 |
+| A fire waits while you are in a ruin apart, and what it had already burnt stays burnt | Wandering #10384 |
 
 ## What Crossroads has to show
+
+Each of these is a test in the default check now. The scene is called the parish. `scripts/play.sh here parish` lets you walk through it by typing, and `scripts/play.sh watch` plays its scripts in an open window: `parish-doors`, `parish-remembers` and `parish-far` in `words/scripts`.
 
 A village with a house that is joined to it, a cellar behind a door, a cave you walk into that runs under the village, and a ruin apart.
 

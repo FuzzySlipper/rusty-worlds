@@ -1,0 +1,41 @@
+# Every other way to get somewhere: by the ring, a developer's word, a journey, a faint and a saved game. A bolted door says no.
+start parish
+visit ruin
+go way-out
+bolt way-out
+recall
+wait 1
+expect place hamlet
+go ruin-door
+mark before the ruin, which is bolted from within
+visit passage
+wait 0.5
+expect place ruin
+mark in the ruin, at the nearer end of a passage too low to stand in
+visit hamlet
+journey chapel
+wait 0.5
+expect place chapel
+expect law the abbot
+expect dog
+mark in the chapel, three kilometres off
+visit cave
+wait 0.5
+expect place cave
+faint
+wait 1
+expect place chapel
+mark woken in the chapel
+reload
+expect place chapel
+recall
+wait 1
+expect place hamlet
+go butt
+turn right 180
+turn up 40
+within 0.6 shoot
+mark an arrow is in the air
+visit chapel
+expect place chapel
+mark gone while it flies

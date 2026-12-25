@@ -30,6 +30,13 @@ public sealed class ScriptTests
         Assert.Equal(written, Play(written, marks: true));
     }
 
+    /// <summary>The crossings of the parish, to watch in a window with <c>scripts/play.sh watch</c>: its doors, what its ruin remembers, and every other way to get somewhere.</summary>
+    [Theory]
+    [InlineData("parish-doors")]
+    [InlineData("parish-remembers")]
+    [InlineData("parish-far")]
+    public void The_parishs_crossings_go_as_their_scripts_expect(string script) => Play(Script(script), marks: false);
+
     /// <summary>One game is left in the middle, and another goes on from the script it left behind. Half way through the raid is a fight.</summary>
     [Theory]
     [MemberData(nameof(Names))]

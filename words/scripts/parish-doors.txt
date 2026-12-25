@@ -1,0 +1,45 @@
+# The two doors that lead somewhere, and who comes after you: down to the cellar with the guard behind, and into the ruin with the wolf.
+start parish
+go doorway
+go cellar-door
+go cellar-door
+expect place cottage
+mark in the cottage, which is joined to the hamlet
+go-down
+wait 0.2
+expect place cellar
+expect law the reeve
+expect camp false
+expect dark 0.9
+expect dog
+turn 180
+mark in the cellar, with the ladder behind you
+turn 180
+hold forward 1.2
+turn 180
+wait 2.5
+expect guard
+mark the guard has come after you, to the foot of the ladder where there is room for him
+go ladder
+go-up
+wait 0.2
+expect place cottage
+expect dog
+mark back in the cottage, with your back to the door
+start parish
+go cave-mouth
+mark at the mouth of the cave
+go wolf
+wait 0.3
+go ruin-door
+go-in
+expect place ruin
+expect not wolf
+hold forward 1
+turn 180
+turn down 10
+mark in the ruin, and no wolf yet
+wait 1.6
+expect told The wolf comes in after you
+expect wolf
+mark the wolf has come in after you

@@ -8,22 +8,22 @@
     "dagger": {
       "state": "partly",
       "how": "Going through a door is one careful step, and if it fails you are put back where you were.",
-      "gaps": "There are several answers to where you are, and in the wilds one of them is the last town you were in. Loading a save and coming ashore go other ways than a door does.",
+      "gaps": "There are several answers to where you are, and in the wilds one of them is the last town you were in. What you drop there is written down under that town. Loading a save goes another way than a door does, and coming ashore moves you once more afterwards.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallSiteCrossing.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallInteriors.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "cf460a9e"
     },
     "wandering": {
       "state": "partly",
       "how": "Separate ruins have a space of their own, and a journey waits for the ground before you arrive.",
-      "gaps": "There is no word for a place. Caves, towers, towns and ruins are each found in their own way. Waking after a defeat doesn't wait for the ground.",
+      "gaps": "There is no word for a place. Caves, towers, towns and ruins are each found in their own way. Waking after a defeat doesn't wait for the ground, and a separate ruin remembers nothing.",
       "code": [
         "src/CraftSurvive.Game/Modules/Dungeons/DungeonSpace.cs",
         "src/CraftSurvive.Game/Modules/Dungeons/DungeonModule.cs"
       ],
-      "checked": "c425a015"
+      "checked": "b2a51e82"
     }
   },
   "compare": "Dagger has the better crossing. Wandering has the better ground: its towns and caves are part of the land and nothing loads.",
@@ -35,6 +35,6 @@
     ],
     "reason": "It is one of the four pieces proposed to be designed afresh, because Dagger starts from one active site and Wandering adds separate spaces to an open world. The design is written and both leads have looked for holes in it. How land, towns and caves are made, and what each is like, would stay with each game.",
     "startFrom": "neither",
-    "notes": "Patch has settled two questions in the design and approved a trial in Crossroads."
+    "notes": "Patch has settled two questions in the design and approved a trial in Crossroads. The trial is built, and the page says what it taught."
   }
 }

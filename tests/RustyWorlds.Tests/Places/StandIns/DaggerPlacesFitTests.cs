@@ -14,7 +14,7 @@ namespace RustyWorlds.Tests.Places.StandIns;
 /// </summary>
 public sealed class DaggerPlacesFitTests
 {
-    private const string Land = "the Bay", Town = "Daggerfall", Tavern = "Daggerfall/The Rusty Ogre", Dungeon = "Daggerfall/Castle Necromoghan", Ship = "the ship", Gaol = "Daggerfall/the gaol";
+    private const string Land = "the Bay", Town = "Daggerfall", Tavern = "Daggerfall/The Rusty Ogre", Dungeon = "Daggerfall/Castle Necromoghan", Ship = "the ship", Crypt = "Daggerfall/a crypt";
     private const double Cell = 819.2, Block = Cell / 8;
 
     /// <summary>The first cell to the east that belongs to the next region.</summary>
@@ -34,7 +34,7 @@ public sealed class DaggerPlacesFitTests
         town = streets.Lies;
         atlas.Apart(Tavern, streets, new(300, 0, 200)).Says(Roof, true).Says(Horses, false);
         atlas.Apart(Dungeon, atlas.At(new(Land, town + new Vector3(2000, 0, 100))), new(5, 0, 5)).Says(Roof, true).Says(Horses, false).Says(Dark, 1).Says(Law, "nobody");
-        atlas.Apart(Gaol, streets, new(340, 0, 210)).Says(Roof, true).Says(Horses, false);
+        atlas.Apart(Crypt, atlas.At(new(Land, town + new Vector3(0, 0, 3000))), default).Says(Roof, true).Says(Horses, false).Says(Dark, 1);
         atlas.Apart(Ship, land, new(100, 0, 100)).Says(Law, "the captain").Says(Horses, false);
     }
 
@@ -148,16 +148,17 @@ public sealed class DaggerPlacesFitTests
     });
 
     /// <summary>
-    /// Beaten in the dungeon you wake at a temple, and with your days served you stand before the gaol. A trip isn't saved, but the
-    /// game's own word that it is still to come is, and so it does come when that save is loaded. A spell that was under way
-    /// when you were beaten comes to nothing.
+    /// Arrested in the tavern you stand before the court in the street, and with your days served you are let go at the town's edge.
+    /// Whoever dies of a vampire's bite rises in a crypt. These are the ways in which Dagger takes a player somewhere unasked: after a
+    /// defeat it offers a saved game. A trip isn't saved, but the game's own word that it is still to come is, and so it does come
+    /// when that save is loaded. A spell that was under way comes to nothing.
     /// </summary>
     [Theory]
-    [InlineData("beaten", Dungeon, "Wayrest")]
-    [InlineData("released", Gaol, Town)]
-    public void Whoever_is_beaten_or_released_gets_there_from_a_save_made_on_the_way(string why, string from, string to)
+    [InlineData("before the court", Tavern, Town)]
+    [InlineData("released", Town, Town)]
+    [InlineData("risen", Town, Crypt)]
+    public void Whoever_is_arrested_released_or_risen_gets_there_from_a_save_made_on_the_way(string why, string from, string to)
     {
-        TownAt(atlas[Land], "Wayrest", 998, 498, blocks: 8);
         Spot there = new(from, new(2.2f, 0, 3.1f)), door = new(to, new(341.3f, .4f, 207.7f), .8f);
         (LedgerState<Kept, string> Ledger, double Now, Owed? Owed) saved = default;
         Bed.Run([], bed =>
@@ -189,7 +190,9 @@ public sealed class DaggerPlacesFitTests
             errand.Update(30);
             Assert.Equal((null, false, Presence.Awake), (errand.Owed, game.Crossings.HoldsWorld, game.Roster.PresenceOf(game.Player)));
             Assert.Single(game.Makings);
-            Assert.Equal(["the origin moves", $"{game.Player} enters {Land}", $"{game.Player} enters {to}", "the old ground goes", $"{why}: Arrived"], game.Told.Where(line => !line.Contains(',')));
+            List<string> into = [];
+            for (Place? place = atlas[to]; place is not null; place = place.Around) into.Insert(0, $"{game.Player} enters {place.Name}");
+            Assert.Equal(["the origin moves", .. into, "the old ground goes", $"{why}: Arrived"], game.Told);
         });
     }
 
@@ -287,11 +290,11 @@ public sealed class DaggerPlacesFitTests
 
     /// <summary>
     /// A dungeon has its chests by the block they are in. You open one, empty another and leave a sack, and it is so when you come
-    /// back, also from a saved game, until the game fills the dungeon again. The town and the open land beside it are left alone by
-    /// that, and the land has a memory of its own, which it hasn't today.
+    /// back, also from a saved game. Today it stays so for good. Should the game ever want to fill a dungeon again, it can, and the
+    /// open land beside it is left alone by that. The land has a memory of its own, where today the last town keeps it.
     /// </summary>
     [Fact]
-    public void A_dungeon_remembers_until_it_is_filled_again_and_the_open_land_has_a_memory_of_its_own()
+    public void A_dungeon_remembers_until_the_game_fills_it_again_and_the_open_land_has_a_memory_of_its_own()
     {
         Spot wilds = new(Land, town + new Vector3(2000, 0, 60));
         Dictionary<string, Spot> has = new() { ["N0000004/17"] = new(Dungeon, new(12, 0, 7)), ["N0000004/18"] = new(Dungeon, new(14, 0, 7)), ["B0000002/3"] = new(Dungeon, new(60, -8, 7)), ["a wayside shrine"] = wilds };
