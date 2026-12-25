@@ -27,21 +27,23 @@ public sealed class KeysAndWordsTests
     [MemberData(nameof(Names))]
     public void Every_key_has_its_action_and_every_action_its_key(string scene) => Play(scene, stage =>
     {
-        string[] asked = [.. stage.Keys.SelectMany(key => key.Actions), .. Keys.Held.Select(held => held.Asked.Do)];
+        // The keyboard with the mouse and the controller each for itself, so that neither hides what the other lacks.
+        string[] byKey = [.. stage.Keys.Where(key => key.Control.Pad == default).SelectMany(key => key.Actions), .. Keys.Held.Where(held => !held.Name.EndsWith("stick")).Select(held => held.Asked.Do)];
+        string[] byButton = [.. stage.Keys.Where(key => key.Control.Pad != default).SelectMany(key => key.Actions), .. Keys.Held.Where(held => held.Name.EndsWith("stick")).Select(held => held.Asked.Do)];
+        string[] asked = [.. byKey, .. byButton];
         string[] listed = [.. stage.Actions.All.Select(action => action.Name), .. Typist.Asides.Select(aside => aside.Form.Split(' ')[0])], left = [.. Keys.LeftOut.Select(one => one.Name)];
         Assert.Empty(asked.Except(listed));
-        Assert.Empty(listed.Except(asked).Except(left));
+        Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
         // One that is said to do nothing by itself does nothing in this scene either.
         Assert.Empty(left.Intersect(stage.Keys.Select(key => key.Name)));
         Assert.All(Keys.LeftOut, one => Assert.True(listed.Contains(one.Name) || one.Name == "the wheel" || Enum.TryParse(one.Name, out KeyboardControl _) || Enum.TryParse(one.Name, out ControllerButton _), one.Name));
         Assert.Distinct(stage.Keys.Select(key => key.Name).Concat(Keys.Held.Select(held => held.Name)));
         // A controller has fewer buttons, and reaches the rest by the hotbar, or by the list that the one for using things shows.
-        string[] byButton = [.. stage.Keys.Where(key => key.Control.Pad != default).SelectMany(key => key.Actions), .. Keys.Held.Where(held => held.Name.EndsWith("stick")).Select(held => held.Asked.Do)];
         string[] without = [.. Keys.NoButton.Select(one => one.Name)];
-        Assert.Empty(asked.Except(byButton).Except(without));
+        Assert.Empty(byKey.Except(byButton).Except(without));
         Assert.Empty(without.Intersect(byButton));
-        Assert.Empty(without.Except(asked));
+        Assert.Empty(without.Except(byKey));
     });
 
     /// <summary>Presses every key there is but those on the list. One that did anything would be a way to play that has no words.</summary>
