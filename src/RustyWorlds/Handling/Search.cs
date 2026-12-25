@@ -25,8 +25,8 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
 {
     private readonly List<SearchLine> inside = [], own = [];
     private readonly List<Use> offered = [], asked = [];
-    // For each of what is offered, what it would be asked for with.
-    private readonly List<Asked> asks = [];
+    // For each of what is offered, what it would be asked for with, and what they were told it is.
+    private readonly List<(Asked Asked, Named Told)> asks = [];
     private EntityId made;
     private bool wantsOwn;
     private int chosen, way;
@@ -69,7 +69,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     public int Doing => Math.Clamp(way, 0, Math.Max(0, offered.Count - 1));
 
     /// <summary>Whether the key does it with everything on that side, and not with so many (<see cref="Many"/>) of the chosen line.</summary>
-    public bool MeansAll => Doing < asks.Count && asks[Doing].To == All && asks[Doing].Much is null;
+    public bool MeansAll => Doing < asks.Count && asks[Doing].Asked is { To: All, Much: null };
 
     /// <summary>
     /// Whoever uses something is told of it, and this has to hear of what the player does (<see cref="IUseRules.Told"/>). What
@@ -189,6 +189,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>
     /// Does what is chosen, or another of the things that are offered. When that can't be done, everything stays as they had
     /// chosen it. When somebody else has taken what they meant, nothing happens, and they aren't given the next line for it.
+    /// Nothing happens either when it would be something else now than they were told, or when somebody has come to mind it.
     /// </summary>
     public Refusal? Do(int? use = null)
     {
@@ -200,9 +201,10 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         int at = use ?? Doing;
         if (at < 0 || at >= asks.Count) return new(RefusalKind.NoSuchCommand, "There is nothing there to choose.");
         // They get what they were shown. If there is less of it now, they are told.
-        Asked shown = asks[at];
+        (Asked shown, Named told) = asks[at];
         Read(byThem: false);
         if (lost) return Do();
+        if (uses.Changed(who, told) is Refusal changed) return changed;
         ownFirst = OnOwn;
         try
         {
@@ -216,6 +218,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
 
     /// <summary>The word for everything there is.</summary>
     internal const string All = "all";
+    internal static bool IsAll(string name) => name.Equals(All, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The names for which something can be done with what is before them, as whoever types says them.</summary>
     internal IEnumerable<string> Names(Verb verb)
@@ -235,7 +238,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     internal Named? Find(Verb verb, string name, double? much)
     {
         // The same name may be on both sides, and what they say they would do with it tells which one they mean.
-        return (ownFirst ? OfOwn() ?? OfInside() : OfInside() ?? OfOwn()) ?? (name.Equals(All, StringComparison.OrdinalIgnoreCase) ? Offers(Showing, Portion.Everything) : null);
+        return (ownFirst ? OfOwn() ?? OfInside() : OfInside() ?? OfOwn()) ?? (much is null && IsAll(name) ? Offers(Showing, Portion.Everything) : null);
 
         Named? OfInside()
         {
@@ -363,7 +366,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         {
             if (only is not null && use.Verb.Name != only.Name) continue;
             offered.Add(use);
-            asks.Add(by with { Do = use.Verb.Name });
+            asks.Add((by with { Do = use.Verb.Name }, new Named(about, usable.Actor.Entity, use.Verb, use.Words, use.Minded) { What = some }));
         }
     }
 }

@@ -196,6 +196,88 @@ public sealed class LyingTests
         Assert.Equal(.8f, Where(bag).Y, .001f);
     }
 
+    /// <summary>
+    /// What it lay on has gone for good while nobody was there, or lies elsewhere now. Then it does fall, and with it what lay
+    /// on that, also when the game was saved in between.
+    /// </summary>
+    [Theory]
+    [InlineData("table", false, false)]
+    [InlineData("table", true, false)]
+    [InlineData("table", true, true)]
+    [InlineData("bag#1", false, false)]
+    [InlineData("bag#1", false, true)]
+    [InlineData("bag#1", true, false)]
+    public void What_lay_on_a_thing_that_has_gone_in_the_meantime_falls_when_it_is_there_again(string gone, bool moved, bool saved)
+    {
+        game.Add("table", new(0, 0, -1));
+        string[] bags = [.. Enumerable.Range(1, 3).Select(high =>
+        {
+            string bag = game.Things.Put("bag", Cottage.Spot(new(0, .3f + high * .55f, -1), 0));
+            game.Step(20);
+            return bag;
+        })];
+        Assert.Equal([.8f, 1.1f, 1.4f], bags.Select(bag => MathF.Round(Where(bag).Y, 1)));
+        Assert.Equal(["table", bags[0], bags[1]], game.Changed.Select(one => one.On));
+        game.Things.Leave("table");
+        game.Village.Grounds[Hamlet.Gate] = Ground.Elsewhere;
+        game.Step(5);
+        if (moved) Assert.True(game.Things.Move(gone, Cottage.Spot(new(9, 0, 9), 0)));
+        else game.Things.Remove(gone);
+
+        Cottage later = game;
+        if (saved)
+        {
+            later = new();
+            later.Village.Walls.AddRange(game.Village.Walls);
+            later.Things.Restore(JsonSerializer.Deserialize<ThingsState>(JsonSerializer.Serialize(game.Things.Read(), Points), Points)!);
+        }
+        later.Village.Grounds.Clear();
+        later.Add("table", new(0, 0, -1));
+        later.Step(40);
+        float floor = gone == "table" ? 0 : .8f;
+        string[] left = [.. bags.Where(bag => bag != gone)];
+        Assert.Equal(left.Select((_, high) => MathF.Round(floor + high * .3f, 1)), left.Select(bag => MathF.Round(Where(later, bag).Y, 1)));
+        Assert.All(left, bag => Assert.Equal(-1, Where(later, bag).Z));
+        Assert.Empty(later.Warned);
+    }
+
+    /// <summary>A bag lay on another over the edge of a place, and that place begins anew without the other.</summary>
+    [Fact]
+    public void What_lay_on_a_thing_that_is_forgotten_falls_when_it_is_there_again()
+    {
+        string low = game.Things.Put("bag", Cottage.Spot(new(0, .5f, -1), 0));
+        game.Step(20);
+        string high = game.Things.Put("bag", new Spot(Hamlet.Mill, new(0, .8f, -1)));
+        game.Step(20);
+        Assert.Equal((0, .3f), (Where(low).Y, MathF.Round(Where(high).Y, 1)));
+        game.Village.Grounds[Hamlet.Gate] = game.Village.Grounds[Hamlet.Mill] = Ground.Elsewhere;
+        game.Step(5);
+        game.Things.Forget(Hamlet.Gate);
+        Assert.Equal([high], game.Things.Lying);
+        game.Village.Grounds.Clear();
+        game.Step(20);
+        Assert.Equal(0, Where(high).Y);
+    }
+
+    /// <summary>A place has a crate a hand above its floor, and it settles there each time. What lies on it stays on it.</summary>
+    [Fact]
+    public void What_lay_on_a_thing_that_settles_again_lies_on_it_again()
+    {
+        void Crate() => game.Add("crate", new(0, .1f, -1), Cottage.Box, 0, new Loose());
+        Crate();
+        game.Step(20);
+        string bag = game.Things.Put("bag", Cottage.Spot(new(0, 1, -1), 0));
+        game.Step(20);
+        Assert.Equal(.8f, Where(bag).Y, .001f);
+        game.Things.Leave("crate");
+        game.Village.Grounds[Hamlet.Gate] = Ground.Elsewhere;
+        game.Step(5);
+        game.Village.Grounds.Clear();
+        Crate();
+        game.Step(40);
+        Assert.Equal((0, .8f), (Where("crate").Y, Where(bag).Y));
+    }
+
     /// <summary>A thing of one place may have been taken to another. It is there, and not where its place has it.</summary>
     [Fact]
     public void A_thing_that_was_moved_to_another_place_is_there_and_not_at_home()

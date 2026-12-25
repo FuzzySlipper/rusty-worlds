@@ -167,6 +167,30 @@ public sealed class OpenThingsTests
         Assert.Equal(["take hammer 1", "put apple 1", "drop coin 2", "put all", "take all"], game.Asks.Skip(1).Select(asked => $"{asked}"));
     }
 
+    /// <summary>The key does what they were shown. When that has another name now, or somebody has come to mind it, they are told, and it shows how it is now.</summary>
+    [Theory]
+    [InlineData("take", "Steal", false, "It isn't as it was. It would be \"Steal\" now.")]
+    [InlineData("take", null, true, "It isn't as it was. Somebody would mind that now.")]
+    [InlineData("put", "Give up", false, "It isn't as it was. It would be \"Give up\" now.")]
+    public void The_key_does_nothing_that_has_changed_since_it_was_shown(string verb, string? words, bool minded, string why)
+    {
+        game.Add("chest", Before, larder.Chest((Larder.Apple, 3)));
+        Assert.Null(Type("search chest"));
+        if (verb == "put") Search.Turn();
+        game.Arranged = (_, uses) =>
+        {
+            for (int i = 0; i < uses.Count; i++) if (uses[i].Verb.Name == verb) uses[i] = uses[i] with { Words = words ?? uses[i].Words, Minded = minded };
+        };
+        int asked = game.Asks.Count;
+        Refusal? refused = Search.Do();
+        Assert.Equal((RefusalKind.Changed, why), (refused!.Kind, refused.Why));
+        Assert.Equal(("apple 3", "coin 2", asked), (Inside, Own, game.Asks.Count));
+        // Now they are shown what it is, and may still mean it.
+        Assert.Equal((words ?? "Take", minded), (Search.Offered[0].Words, Search.Offered[0].Minded));
+        Assert.Null(Search.Do());
+        Assert.Equal(verb == "take" ? ("", "apple 3, coin 2") : ("apple 3, coin 2", ""), (Inside, Own));
+    }
+
     /// <summary>The words said apples, and somebody was quicker. They don't get the hammer for it.</summary>
     [Fact]
     public void When_somebody_else_takes_the_chosen_line_the_key_does_not_take_the_next()
@@ -248,6 +272,10 @@ public sealed class OpenThingsTests
         Assert.Equal("Say a whole number of them.", Type("take apple 1.5")!.Why);
         Assert.Null(Type("put apple 1"));
         Assert.Null(Type("put coin"));
+        Assert.Equal(("apple 3, coin 2", "apple 3"), (Inside, Own));
+        // Whoever says how many of everything means something, but not everything.
+        Assert.Equal("Say how many of one thing, or \"take all\" without a number.", Type("take all 1")!.Why);
+        Assert.Equal("Say how many of one thing, or \"put all\" without a number.", Type("put all 1")!.Why);
         Assert.Equal(("apple 3, coin 2", "apple 3"), (Inside, Own));
         Assert.Null(Type("take all"));
         Assert.Equal(("", "apple 6, coin 2"), (Inside, Own));

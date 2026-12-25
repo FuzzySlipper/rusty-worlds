@@ -382,13 +382,13 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         return null;
     }
 
-    /// <summary>Puts something down before whoever asks, by itself or with what lies there already.</summary>
+    /// <summary>Puts something down before whoever asks, by itself or with what lies there already and their hand gets to.</summary>
     internal string? PutDown(in Asking asking, HoldsThings pack, in Portion what)
     {
         string kind = rules.KindOf(what.Of!.Value)!;
-        Spot at = Before(asking.Who);
-        bool joins = Near(kind, at) is not null;
-        string id = Near(kind, at) ?? things.Put(kind, at);
+        Spot at = Before(asking.Who, out Vector3 hands);
+        string? lies = Near(kind, at, hands);
+        string id = lies ?? things.Put(kind, at);
         if (!TryGet(id, out HoldsThings? its))
         {
             things.Remove(id);
@@ -396,25 +396,27 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         }
         string? why = Move(asking, pack, its, what);
         if (why is null) asking.Hands?.PutDown = id;
-        else if (!joins) things.Remove(id);
+        else if (lies is null) things.Remove(id);
         return why;
     }
 
-    private string? Near(string kind, in Spot at)
+    private string? Near(string kind, in Spot at, Vector3 hands)
     {
         if (JoinsWithin <= 0) return null;
         foreach (HoldsThings its in here)
             if (its.Thing is string id && things.KindOf(id) == kind && things.WhereIs(id) is Spot there && there.Place == at.Place
-                && Vector2.DistanceSquared(new(there.Feet.X, there.Feet.Z), new(at.Feet.X, at.Feet.Z)) <= JoinsWithin * JoinsWithin && MathF.Abs(there.Feet.Y - at.Feet.Y) < 1.5f) return id;
+                && Vector2.DistanceSquared(new(there.Feet.X, there.Feet.Z), new(at.Feet.X, at.Feet.Z)) <= JoinsWithin * JoinsWithin && MathF.Abs(there.Feet.Y - at.Feet.Y) < 1.5f
+                && things.TryGet(id, out Usable bag) && (things.Floor is not WalkGround floor || bag.Placed.OpenTo(floor.Barriers, Reaching.Hand, hands))) return id;
         return null;
     }
 
     /// <summary>A little before somebody at the height of their hands, or at their feet when a wall is there.</summary>
-    private Spot Before(ActorId who)
+    private Spot Before(ActorId who, out Vector3 hands)
     {
         const float ahead = .6f;
         Standing own = roster.StandingOf(who);
-        Vector3 hands = own.Feet + Vector3.UnitY * (own.Body.Height * .5f), before = hands + Facing.Forward(own.Yaw) * (own.Body.Radius + ahead);
+        hands = own.Feet + Vector3.UnitY * (own.Body.Height * .5f);
+        Vector3 before = hands + Facing.Forward(own.Yaw) * (own.Body.Radius + ahead);
         return things.InPlace(own.Place, things.Floor?.Barriers.Stops(Reaching.Hand, hands, before) == true ? hands : before, own.Yaw);
     }
 

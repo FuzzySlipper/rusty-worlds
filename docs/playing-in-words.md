@@ -48,6 +48,7 @@ Every command has the same plain form: what to do, to whom or what, and how much
 | `strike`, `shoot wolf-1` | Turns to them and attacks. A blow is meant for whoever you name, and with the key for whoever you look at. An arrow meets whoever comes first in its way. Whether it lands is up to the rules |
 | `open chest`, `invite keeper`, `draw well` | What can be done with a thing or a person. Each word is known from the moment you have seen something that has it |
 | `use chest`, `deal with chest` | What the use key does: the first thing there is to do, as a tap does, or the list of everything, as holding it does |
+| `search chest`, `take apple 3`, `put all`, `drop coin 2`, `pack` | Shows what is in something, moves some or all of it, puts it down, or shows what you carry. Without a number it means all there is of it, for eating too |
 | `rest 6`, `door` | The scene's own actions |
 | `wait 0.5`, `wait ready`, `wait news` | Lets time pass: so long, until you can act again, or until you notice something happen |
 | `hold forward 0.5`, `turn 30` | The plain controls, for testing the controls themselves |
@@ -57,7 +58,7 @@ Every command has the same plain form: what to do, to whom or what, and how much
 - **Doors, stairs, exits and openings you have seen are places to go,** like people and things. In Tales, models that could only say "north 10" kept catching on corners and lost track of where they had been.
 - **You can go only to what you have seen.** Asking for someone you don't know about is refused. If you don't see them now, you go to where you last saw them, and are told if they have gone.
 - **`go` only steers.** It holds the stick straight toward where you want to go, or along a route from Worlds when something is in between. If you get less than 20 cm further in a second, it stops and says you are stuck, and that is worth reporting. Where Worlds knows no way, such as over a cliff or under water, it says so and you steer by hand. `go north` ends where you can't see further, or where the floor ends.
-- **Names are given on first sight, and stay.** The first wolf you see is `wolf-1` all game, also after a save, whoever else comes into view. So a number never tells you how many there are that you haven't seen. The keeper and the inn's door have names of their own.
+- **Names are given on first sight, and stay.** The first wolf you see is `wolf-1` all game, also after a save, whoever else comes into view. So a number never tells you how many there are that you haven't seen. The keeper and the inn's door have names of their own. Only a thing that goes before your eyes, such as a bag you pick up, is forgotten, and the next bag may get its number.
 - **A refusal costs nothing, and says why and of which kind.** The kinds are: no such command, nothing here by that name, which one do you mean, too far away, against the rules, not ready yet, and a question is waiting. The first three are faults of the words, and the rest belong to the game.
 - **Some actions are left out on purpose,** such as the volume. They are on a written list, so nothing is missing by accident.
 - **Some things are aimed at a spot without a name,** such as digging, placing a wall or finding a hold to climb. Words are clumsy for those. Crossroads has none yet, so this page doesn't settle it.

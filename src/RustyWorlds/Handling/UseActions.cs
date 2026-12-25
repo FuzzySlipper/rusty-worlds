@@ -144,7 +144,9 @@ public sealed class UseActions
         if (asked.To is not string name)
             return search.Names(verb).ToArray() is { Length: > 0 } these ? new(RefusalKind.WhichOne, $"Say what to {verb.Name}.") { Meant = these } : new(RefusalKind.TooFar, $"There is nothing here to {verb.Name}.");
         return Held?.Invoke() is string held ? new(RefusalKind.QuestionWaiting, held)
-            : search.Find(verb, name, asked.Much) is Named named ? uses.WouldRefuse(who, named) : new(RefusalKind.Changed, "It isn't there any more.");
+            : search.Find(verb, name, asked.Much) is Named named ? uses.WouldRefuse(who, named)
+            : asked.Much is not null && Search.IsAll(name) ? new(RefusalKind.NoSuchCommand, $"Say how many of one thing, or \"{verb.Name} {Search.All}\" without a number.")
+            : new(RefusalKind.Changed, "It isn't there any more.");
     }
 
     private void Begin(in Asked asked, Verb verb, Search search)

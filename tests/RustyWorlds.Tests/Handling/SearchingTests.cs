@@ -414,6 +414,28 @@ public sealed class SearchingTests
         Assert.Null(Do("take", Hands.PutDown!));
     }
 
+    /// <summary>Nor does it go to what lies behind the wall already, however near that is.</summary>
+    [Fact]
+    public void Nothing_joins_what_lies_behind_a_wall()
+    {
+        larder.Put(pack, Larder.Apple, 3);
+        game.Village.Walls.Add((new(-3, 0, -.3f), new(3, 3, -.25f)));
+        string behind = game.Things.Put("bag", Cottage.Spot(new(0, 0, -.48f), 0));
+        Assert.True(game.Contents.Change(behind, (edit, its) => larder.Put(edit, its, Larder.Coin, 1)));
+        game.Step(5);
+        Assert.Null(Do("drop", "player", larder.Lot(pack, "apple"), 1));
+        string own = Hands.PutDown!;
+        Assert.Equal(("coin 1", "apple 1"), (larder.In(behind), larder.In(own)));
+        // What lies on this side is still joined.
+        Assert.Null(Do("drop", "player", larder.Lot(pack, "apple"), 1));
+        Assert.Equal((own, "apple 2"), (Hands.PutDown, larder.In(own)));
+        // And without the wall the nearer of them would do as well as the other.
+        game.Village.Walls.RemoveAt(game.Village.Walls.Count - 1);
+        Assert.Null(Do("take", own));
+        Assert.Null(Do("drop", "player", larder.Lot(pack, "apple")));
+        Assert.Equal((behind, "apple 3, coin 1"), (Hands.PutDown, larder.In(behind)));
+    }
+
     /// <summary>Dagger #10830.</summary>
     [Fact]
     public void What_a_quest_needs_leaves_the_pack_in_no_way()
