@@ -166,6 +166,34 @@ public sealed class BandageTests
         Assert.Equal(RefusalKind.NotReady, stage.Ask(new("shoot"))?.Kind);
     });
 
+    /// <summary>Whoever pauses in the middle of a blow and opens their pack is told why the key does nothing there. Once the blow is over, it offers the bandage again.</summary>
+    [Fact]
+    public void In_the_middle_of_a_blow_the_pack_says_why_not() => InTheWindow("village", (product, window) =>
+    {
+        const string Offers = "Left mouse: Put on\n", Refuses = "Left mouse: Put on: You are still at something else.\n";
+        Stage stage = product.Stage;
+        Crossroads.Village.Village village = Of(stage);
+        window.Update(60);
+        village.Harm.Hurt(village.Player, new(50, "a fall"));
+        Tap(window, KeyboardControl.KeyJ);
+        Tap(window, KeyboardControl.KeyP);
+        Tap(window, KeyboardControl.KeyI);
+        Assert.Contains(Refuses, stage.Hands!.Shown);
+        Tap(window, KeyboardControl.KeyE);
+        Assert.Equal((true, true, "3 bandage"), (stage.Paused, village.Attacking, $"{village.PackOf(village.Player)}"));
+        Tap(window, KeyboardControl.KeyQ);
+        Tap(window, KeyboardControl.KeyP);
+        window.Update(Blow);
+        Assert.False(village.Attacking);
+        Tap(window, KeyboardControl.KeyP);
+        Tap(window, KeyboardControl.KeyI);
+        Assert.Contains(Offers, stage.Hands!.Shown);
+        // What they have put on takes its time, which stands there already.
+        Tap(window, KeyboardControl.KeyE);
+        Assert.Equal("2 bandage", $"{village.PackOf(village.Player)}");
+        Assert.Contains(Offers + "What you have done takes 1.5 s.", stage.Hands!.Shown);
+    });
+
     [Fact]
     public void Until_it_is_on_they_do_nothing_else_and_a_blow_pressed_just_before_that_is_struck() => InTheWindow("village", (product, window) =>
     {
