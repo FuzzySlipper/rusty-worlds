@@ -16,19 +16,21 @@ public sealed class ScriptTests
     public static TheoryData<string> Names => new(SceneList.All.Select(scene => scene.Name));
 
     /// <summary>
-    /// It goes as the script expects, and the script that game writes of itself plays the same game again: after every command
-    /// everything in the world is the same to the last digit.
+    /// It goes as the script expects. The same game left in the middle has written the same up to there, and another goes on from that to
+    /// the same end: after every command everything in the world is the same to the last digit. Half way through the raid is a fight.
     /// </summary>
     [Theory]
     [MemberData(nameof(Names))]
-    public void Every_scene_goes_as_its_script_expects_and_twice_the_same(string scene)
+    public void Every_scene_goes_as_its_script_expects_and_the_same_again_from_the_script_of_a_game_left_in_the_middle(string scene)
     {
         string[] lines = Script(scene);
         Assert.Equal($"start {scene}", lines[0]);
         Assert.Contains(lines, line => line.StartsWith("expect "));
-        string[] written = Play(lines, marks: true);
-        Assert.True(written.Count(line => line.StartsWith("= ")) >= lines.Count(line => !line.StartsWith("expect ")), string.Join('\n', written));
-        Assert.Equal(written, Play(written, marks: true));
+        string[] whole = Play(lines, marks: true), half = Play(lines[..(lines.Length / 2)], marks: true);
+        Assert.True(whole.Count(line => line.StartsWith("= ")) >= lines.Count(line => !line.StartsWith("expect ")), string.Join('\n', whole));
+        Assert.Equal(whole[..half.Length], half);
+        // Up to the middle it is only played, and from there on it also has to come to each of the marks.
+        Assert.Equal(whole, Play([.. half.Where(line => !line.StartsWith("= ")), .. whole[half.Length..]], marks: true));
     }
 
     /// <summary>The crossings of the parish, to watch in a window with <c>scripts/play.sh watch</c>: its doors, what its ruin remembers, and every other way to get somewhere.</summary>
@@ -72,19 +74,6 @@ public sealed class ScriptTests
     /// <summary>Raw venison, a blow at the guard, and the month in the cell that it costs.</summary>
     [Fact]
     public void The_cell_goes_as_its_script_expects() => Play(Script("cell"), marks: false);
-
-    /// <summary>One game is left in the middle, and another goes on from the script it left behind. Half way through the raid is a fight.</summary>
-    [Theory]
-    [MemberData(nameof(Names))]
-    public void A_game_left_in_the_middle_goes_on_the_same_from_its_script(string scene)
-    {
-        string[] lines = Script(scene), whole = Play(lines, marks: true);
-        string[] half = Play(lines[..(lines.Length / 2)], marks: true);
-        Assert.Equal(whole[..half.Length], half);
-        using Game game = new(marks: true);
-        foreach (string line in half.Where(line => !line.StartsWith("= ")).Concat(lines[(lines.Length / 2)..])) Hold(game, line);
-        Assert.Equal(whole, Lines(game));
-    }
 
     /// <summary>What a save of the village has is the same after going on from it, in the middle of a fight too, and so is what follows from it, twice.</summary>
     /// <summary>Whoever types and watches sees whom they have gone to: from a step off, and in the face.</summary>
