@@ -385,7 +385,7 @@ public sealed partial class StreetTests
         street.Roster.Walk(street.Of("keeper"), new(3, 0, 5), 0);
         Assert.Null(street.Uses.Begin(street.Of("keeper"), "bell", "ring"));
         Assert.Equal("The keeper rings the bell.", street.Outcome);
-        Assert.Contains("You ring the bell.", stage.Scene.Notice);
+        Assert.Contains("You ring the bell.", stage.Notice);
         Assert.Equal(4, bell.Rang);
     });
 

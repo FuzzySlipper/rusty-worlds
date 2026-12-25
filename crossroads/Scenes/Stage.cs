@@ -20,6 +20,7 @@ internal sealed class Stage : ITypedGame, IDisposable
 {
     private readonly IEngineContext engine;
     private readonly PlayerTuning tuning;
+    private readonly FpsInput input;
     private FpsInputFrame held;
 
     // A way the player was asked to hold, and for how much longer.
@@ -32,11 +33,8 @@ internal sealed class Stage : ITypedGame, IDisposable
     // What the use key couldn't do last, and what they pointed at then.
     private (Refusal Why, string? At)? refusedAt;
 
-    // Whether a list or a chest was open at the last update, and whether the key is held with which the numbers start scenes.
-    private bool opened, starts;
-
-    /// <summary>Whether something is open that has all the keys now, such as the list of what can be done with a thing.</summary>
-    internal bool IsOpen => opened;
+    // Whether a list or a chest was open when the keys were last handed over.
+    private bool opened;
 
     // Who has the keys beside what the player has open, such as the console.
     private string? keysOf;
@@ -49,8 +47,15 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         this.engine = engine;
         this.tuning = tuning;
+        // They are the player's and not a scene's, so they stay as they are from one to the next.
+        input = new FpsInput(engine, PlayerBody.Reads(tuning, Scenes.Keys.Afoot), Scenes.Keys.All);
         (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Hotbar, Keys) = Make(first, MakerOf(first), waits: false);
+        Belong();
     }
+
+    /// <summary>The player's keys and buttons, and what they have done with them.</summary>
+    internal PlayerControls Controls => input.Controls;
+    internal IEnumerable<(InputAction Action, Asked Asked)> WalkingKeys => Scenes.Keys.Ways(input);
 
     internal string Name { get; private set; }
     internal IScene Scene { get; private set; }
@@ -114,10 +119,11 @@ internal sealed class Stage : ITypedGame, IDisposable
 
     private void Begin(string name, Func<IEngineContext, PlayTime, IScene> make)
     {
-        Dispose();
+        Leave();
         Presses.Forget();
-        (held, holding, going, listens, opened, starts, Paused) = (default, null, null, false, false, false, false);
+        (held, holding, going, listens, opened, Paused) = (default, null, null, false, false, false);
         (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Hotbar, Keys) = Make(name, make, Play.Waits);
+        Belong();
     }
 
     /// <summary>Starts the scene now playing again.</summary>
@@ -130,7 +136,22 @@ internal sealed class Stage : ITypedGame, IDisposable
         return Refused = Actions.Ask(asked);
     }
 
-    /// <summary>What the player holds down now, and where they look. Given at every update, whether or not the world goes on.</summary>
+    /// <summary>
+    /// Takes in what the player did, at every update and whether or not the world goes on. What goes down for one thing can open
+    /// another, which has keys of its own. So an update is given in pieces, each of which ends with a key, a button or the wheel, and
+    /// after each comes what they did with their actions (<see cref="PlayerControls.Happened"/>), through <see cref="Press"/>.
+    /// </summary>
+    /// <param name="seconds">How long the update is, given with its last piece.</param>
+    internal FpsInputFrame Read(ReadOnlySpan<ProductInputEvent> events, float seconds)
+    {
+        // Something may have opened since the last update, or in the piece before.
+        HandOver();
+        FpsInputFrame frame = Player.ReadInput(events, seconds);
+        Hold(frame);
+        return frame;
+    }
+
+    /// <summary>What the player holds down now, and where they look.</summary>
     internal void Hold(FpsInputFrame frame)
     {
         // Nobody walks with the keys of what they have open.
@@ -141,52 +162,61 @@ internal sealed class Stage : ITypedGame, IDisposable
     }
 
     /// <summary>
-    /// A key or a button went down or came up, given in the order in which they did. It belongs to what the player has open, or
-    /// else to the game, and never to both. True when anybody takes it.
+    /// One of the player's actions began or ended, given in the order in which they did. It belongs to what they have open, or else
+    /// to the game, and never to both. True when anybody takes it.
     /// </summary>
-    internal bool Press(Control control, bool down)
+    internal bool Press(ActionEvent one)
     {
-        // Something may have opened since the last press, or this one opens it. The next one isn't for the world then, though it
-        // came in the same update.
-        HandOver();
-        bool taken = Takes(control, down);
-        HandOver();
-        return taken;
-    }
-
-    private bool Takes(Control control, bool down)
-    {
-        bool open = Hands is { IsOpen: true };
-        if (Hands is not null && Hands.Press(control, down, out Refusal? refused))
+        bool open = Hands is { IsOpen: true }, down = one.Edge == ActionEdge.Pressed;
+        if (Hands is not null && Hands.Press(one, out Refusal? refused))
         {
             Used(refused, open);
             return true;
         }
-        if (control == Scenes.Keys.ForScenes) starts = down;
-        if (Scenes.Keys.Along(control) is not 0 and int by && Hotbar is not null)
+        if (one.Action == Scenes.Keys.PreviousPlace || one.Action == Scenes.Keys.NextPlace)
         {
-            if (down) GoAlong(by);
+            if (Hotbar is null) return false;
+            if (down) GoAlong(one.Action == Scenes.Keys.NextPlace ? 1 : -1);
             return true;
         }
-        foreach (Key key in Keys)
+        if (Array.Find(Keys, key => key.Action == one.Action) is not Key key) return false;
+        if (key.OnHotbar is { } does)
         {
-            if (key.Control != control || key.With is not null && !starts || key.With is null && starts && IsNumber(control)) continue;
-            if (key.OnHotbar is { } does)
-            {
-                if (!down) return true;
-                (outcome, offered, asked) = (null, null, null);
-                // What it asks for goes the way of every press, and only of an empty place there is something to say here.
-                if (does() is Refusal nothing) Refused = nothing;
-            }
-            else if (key.Stands is not PlayerKey stands) continue;
-            else if (down) Presses.Down(stands, control);
-            else Presses.Up(stands, control);
-            return true;
+            if (!down) return true;
+            (outcome, offered, asked) = (null, null, null);
+            // What it asks for goes the way of every press, and only of an empty place there is something to say here.
+            if (does() is Refusal nothing) Refused = nothing;
         }
-        return false;
+        else if (key.Now(Controls) is PlayerKey stands) Presses.Take(stands, one.Edge);
+        return true;
     }
 
-    private bool IsNumber(Control control) => Array.Exists(Keys, key => key.Control == control && key.With is not null);
+    /// <summary>A key or a button went down that means nothing here. While something is open they are told that it has the keys.</summary>
+    internal void Unheard()
+    {
+        if (Presses.Unheard() is Refusal why) (outcome, offered, asked, Refused) = (null, null, null, why);
+    }
+
+    /// <summary>What the player calls the key for something and then what it does, or nothing when they have taken every key from it.</summary>
+    internal string Says(InputAction action, string does) => Controls.Label(action) is { Length: > 0 } key ? key + does : "";
+
+    /// <summary>What the scene has to say, and why what was asked for last wasn't done. That they are still busy the player can see, and hears often enough.</summary>
+    internal string Notice => Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{Scene.Notice(Says)}\n{why}" : Scene.Notice(Says);
+
+    /// <summary>What the window says of the keys, how to begin another scene, and which keys open the line in which one types, as a browser names them.</summary>
+    internal (string Keys, string Scenes, string[] Typing) KeysHelp
+    {
+        get
+        {
+            (ulong, bool, string) now = (engine.PlayerOptions.Read().Revision, Controls.OnController, Name);
+            if (helpFor == now) return help;
+            helpFor = now;
+            return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name));
+        }
+    }
+
+    private (ulong, bool, string) helpFor;
+    private (string, string, string[]) help;
 
     /// <summary>
     /// The places of the hotbar as the page shows them: what each holds, and why that can't be done now. An empty one is there
@@ -201,7 +231,7 @@ internal sealed class Stage : ITypedGame, IDisposable
             HotbarPlace place = places[i - 1];
             if (place.Asks is null && !place.Chosen) continue;
             string text = place.Lot is Lot lot ? Scene.Say(lot) : place.Asks is { Do: PackPlaces.Name } asks ? $"place {asks.Much} of your pack" : place.Asks is Asked other ? InWords(other) : "";
-            yield return ($"{i} {text}", place.WhyNot?.Why ?? "", place.Chosen);
+            yield return (Says(Scenes.Keys.Numbers[i - 1], " ") + text, place.WhyNot?.Why ?? "", place.Chosen);
         }
     }
 
@@ -227,6 +257,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// <summary>The key for using things may be held, which is given at every update. True while it is, or while something is open.</summary>
     internal bool Use(float seconds)
     {
+        HandOver();
         if (Hands is null) return false;
         bool open = Hands.IsOpen;
         Used(Hands.Hold(seconds), open);
@@ -242,9 +273,13 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// </summary>
     private void HandOver()
     {
-        if (Hands is { IsOpen: true } == opened) return;
+        if (Hands is { IsOpen: true } == opened)
+        {
+            Controls.Live(Place);
+            return;
+        }
         opened = !opened;
-        Player.LetGoOfKeys();
+        Player.LetGoOfSticks();
         held = default;
         Belong();
     }
@@ -253,7 +288,11 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         if ((keysOf ?? (opened ? Hands.Looking : null)) is string to) Presses.Lose(to);
         else Presses.Regain();
+        Controls.Live(Place);
     }
+
+    /// <summary>Which of the player's actions mean something now (<see cref="Scenes.Keys"/>), or null when something else has the keys.</summary>
+    private string? Place => keysOf is not null ? null : Hands?.Place ?? (Controls.Held(Scenes.Keys.Scenes) ? Scenes.Keys.Choosing : Scene.Place);
 
     private void Used(Refusal? refused, bool wasOpen)
     {
@@ -267,7 +306,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     internal void LoseKeys(string to)
     {
         Hands?.LetGo();
-        (starts, keysOf) = (false, to);
+        keysOf = to;
         Belong();
     }
 
@@ -376,6 +415,9 @@ internal sealed class Stage : ITypedGame, IDisposable
     Typist? ITypedGame.Typist { get => Typist; set => Typist = value; }
     Sight ITypedGame.Sight => Sight;
     Actions ITypedGame.Actions => Actions;
+    PlayerControls ITypedGame.Controls => Controls;
+    IEnumerable<InputAction> ITypedGame.KeysFor(string action) =>
+        Keys.Where(key => key.Actions.Contains(action)).Select(key => key.Action).Concat(WalkingKeys.Where(way => way.Asked.Do == action).Select(way => way.Action));
     PlayTime ITypedGame.Time => Play;
     Going? ITypedGame.Going => going;
     WalkGrid? ITypedGame.Grid => Scene.Grid;
@@ -421,6 +463,12 @@ internal sealed class Stage : ITypedGame, IDisposable
 
     public void Dispose()
     {
+        Leave();
+        input.Dispose();
+    }
+
+    private void Leave()
+    {
         Player.Dispose();
         Scene.Dispose();
     }
@@ -434,7 +482,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         PlayTime play = new() { Waits = waits };
         IScene scene = make(engine, play);
-        PlayerBody player = new(engine, scene.Session, tuning);
+        PlayerBody player = new(engine, scene.Session, tuning, input);
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees, crouched: scene.PlayerCrouches);
         play.Holds(PauseKey, () => Paused, alsoByHand: false);
         play.Takes("walking", () => player.Moving || holding is not null || going is { UnderWay: true } || !StandsStill && held.Movement != Vector2.Zero, canAct: true);
@@ -479,15 +527,15 @@ internal sealed class Stage : ITypedGame, IDisposable
                 offered = [.. can.Select(action => new Offer($"{action.Name} {asked.To}", action.Says) { Refused = actions.WouldRefuse(new(action.Name, asked.To))?.Why })];
                 outcome = can.Length == 0 ? "There is nothing you can do with it." : $"{asked.To}: {string.Join(", ", can.Select(action => action.Name))}.";
             }) { Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true, WhileHeld = true });
-            return (name, scene, player, play, sight, actions, presses, null, null, [.. Scenes.Keys.Everywhere, .. scene.Keys]);
+            return (name, scene, player, play, sight, actions, presses, null, null, [.. Scenes.Keys.Everywhere(input), .. scene.Keys]);
         }
-        Hands hands = new(usable.Uses, usable.Player, scene, actions, sight, play, Ask);
+        Hands hands = new(usable.Uses, usable.Player, scene, actions, sight, play, Controls, Ask);
         play.Takes(Verb.AtIt, () => usable.Uses.Busy(usable.Player));
         player.Helped = (by, seconds, walks) => hands.Turn(player, Help, by, seconds, walks);
         Hotbar? hotbar = scene.Hotbar is HotbarState lies ? new(Scenes.Keys.Places, presses.Press, actions.WouldRefuse, lies) { Pack = hands.Places } : null;
         if (hotbar is not null) scene.Opens(hotbar);
         return (name, scene, player, play, sight, actions, presses, hands, hotbar,
-            [.. Scenes.Keys.Everywhere, .. scene.Keys, .. Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? [] : Scenes.Keys.ForPack, .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
+            [.. Scenes.Keys.Everywhere(input), .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? (Key[])[] : [Scenes.Keys.ForPack], .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
     }
 
     /// <summary>What the player can do in every scene.</summary>
@@ -512,15 +560,16 @@ internal sealed class Stage : ITypedGame, IDisposable
             Takes = "a jump or a fall",
             Refuses = _ => CantMove ?? (!Player.InTheAir ? null : new(RefusalKind.NotReady, "You are in the air.")),
         },
-        new("crouch", "Crouches, or stands up again.", _ =>
+        new("crouch", "Crouches, or stands up again. It can also be only the one or the other.", asked =>
         {
-            Player.Crouch(!Player.Crouched);
-            outcome = Player.Crouched ? "You stand up." : "You crouch.";
+            bool down = asked.To is string to ? to == "down" : !Player.Crouched;
+            outcome = down == Player.Crouched ? $"You {(down ? "are crouched" : "stand")} already." : down ? "You crouch." : "You stand up.";
+            Player.Crouch(down);
         })
         {
-            Plain = true,
+            Plain = true, On = ActsOn.AChoice, Choices = () => ["down", "up"],
             Takes = "crouching or standing up",
-            Refuses = _ => CantMove ?? (Player.Crouched && !Scene.Ground.Fits(Player.Upright, Player.Feet) ? new(RefusalKind.AgainstTheRules, "There is no room to stand up here.") : null),
+            Refuses = asked => CantMove ?? (asked.To != "down" && Player.Crouched && !Scene.Ground.Fits(Player.Upright, Player.Feet) ? new(RefusalKind.AgainstTheRules, "There is no room to stand up here.") : null),
         },
         new("turn", "Turns the view, to the right unless you say otherwise.", asked =>
         {

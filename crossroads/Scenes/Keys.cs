@@ -1,119 +1,185 @@
 using Crossroads.Player;
 using Rusty.Engine;
+using Rusty.Engine.Input;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
 
 namespace Crossroads.Scenes;
 
-/// <summary>A key or a button, and what it asks for.</summary>
-/// <param name="Control">Which it is.</param>
+/// <summary>What one of the player's actions asks for in the scene now playing.</summary>
+/// <param name="Action">The action as the Engine knows it. Which keys and buttons it has, the player chooses.</param>
 /// <param name="Stands">What pressing, holding and letting go of it ask for, or null when <see cref="Hands"/> or the hotbar work it.</param>
-/// <param name="Actions">Every action it may ask for: which one can depend on where the player stands, and on how long it is held.</param>
+/// <param name="Actions">Everything on the list it may ask for: which can depend on where the player stands, and on how long it is held.</param>
 /// <param name="Asks">What a tap of it asks for now, or null when that is nothing.</param>
-internal sealed record Key(Control Control, PlayerKey? Stands, IReadOnlyList<string> Actions, Func<Asked?> Asks)
+internal sealed record Key(InputAction Action, PlayerKey? Stands, IReadOnlyList<string> Actions, Func<Asked?> Asks)
 {
-    /// <summary>Another key that has to be down for it, or null. Without that one the same key may stand for something else.</summary>
-    internal KeyboardControl? With { get; init; }
+    /// <summary>What it stands for when the player would rather hold it than press it once for on and once for off.</summary>
+    internal PlayerKey? Holding { get; init; }
+
+    /// <summary>What it stands for as the player has it now.</summary>
+    internal PlayerKey? Now(PlayerControls controls) => Holding is not null && !controls.IsSwitched(Action) ? Holding : Stands;
 
     /// <summary>What it does on the hotbar, in place of asking by itself. Why nothing came of it, or null.</summary>
     internal Func<Refusal?>? OnHotbar { get; init; }
 
-    internal string Name => With is KeyboardControl other ? $"{other}+{Control}" : Control.ToString();
+    internal string Name => Action.Name;
 
-    internal static Key Of(Control control, Asked asked) => Of(control, PlayerKey.Once(asked));
-    internal static Key Of(Control control, PlayerKey stands) => new(control, stands, [.. stands.Asks.Select(one => one.Do).Distinct()], () => stands.Asks.First());
+    internal static Key Of(InputAction action, Asked asked) => Of(action, PlayerKey.Once(asked));
+    internal static Key Of(InputAction action, PlayerKey stands) => new(action, stands, [.. stands.Asks.Select(one => one.Do).Distinct()], () => stands.Asks.First());
 }
 
-/// <summary>What the controls ask for in every scene.</summary>
+/// <summary>
+/// Everything in Crossroads that has a key, with the keys and the button it begins with. The Engine keeps what the player gives it
+/// instead, and its options menu changes that. Walking, jumping and crouching are among the Engine's own (<see cref="FpsInput"/>).
+/// <para>Each belongs to the places where it means something, and two can have the same key where no place has both. A list or a
+/// chest that is open is such a place too.</para>
+/// </summary>
 internal static class Keys
 {
-    /// <summary>
-    /// With Y held down the number keys start the scenes in their order. Space jumps, C crouches, and R starts the scene now
-    /// playing again. T has the world wait or run, and P pauses it. The rest let time pass by hand: N one step, H half a second,
-    /// G until the player can act again, B until something happens.
-    /// </summary>
-    internal static readonly Key[] Everywhere =
-    [
-        .. SceneList.All.Select((scene, i) => Key.Of(KeyboardControl.Digit1 + (uint)i, new Asked("start", scene.Name)) with { With = ForScenes }),
-        Key.Of(KeyboardControl.Space, new Asked("jump")),
-        Key.Of(KeyboardControl.KeyC, new Asked("crouch")),
-        Key.Of(KeyboardControl.KeyR, new Asked("restart")),
-        Key.Of(KeyboardControl.KeyT, new Asked("world")),
-        Key.Of(KeyboardControl.KeyP, new Asked("pause")),
-        Key.Of(KeyboardControl.KeyN, new Asked("wait", "step")),
-        Key.Of(KeyboardControl.KeyH, new Asked("wait", Much: .5)),
-        Key.Of(KeyboardControl.KeyG, new Asked("wait", "ready")),
-        Key.Of(KeyboardControl.KeyB, new Asked("wait", "news")),
-        Key.Of(ControllerButton.Button0, new Asked("jump")),
-        Key.Of(ControllerButton.Button1, new Asked("crouch")),
-        Key.Of(ControllerButton.Button4, new Asked("wait", Much: .5)),
-        Key.Of(ControllerButton.Button9, new Asked("pause")),
-    ];
+    // The places. Each scene says which it is (IScene.Place), and the others are what the player has open or is about to choose.
+    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish";
+    internal const string List = "list", Open = "open", Choosing = "choosing";
 
-    /// <summary>What has to be held for the number keys to start scenes. By themselves they are the hotbar's.</summary>
-    internal const KeyboardControl ForScenes = KeyboardControl.KeyY;
+    /// <summary>Wherever the player walks about, and while they choose a scene: they needn't stop for that.</summary>
+    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Choosing];
+    private static readonly string[] scenes = [.. Afoot[..^1]], things = [Village, Street, Parish], shown = [List, Open];
 
-    /// <summary>How many places the hotbar has, one for each number key but the 0.</summary>
+    /// <summary>How many places the hotbar has.</summary>
     internal const int Places = 9;
 
-    /// <summary>
-    /// The number keys press the places of the hotbar. The wheel and the controller's cross go along it (<see cref="Along"/>), and
-    /// the wheel's own button, 0, or the controller's upper button asks for what is chosen.
-    /// </summary>
-    internal static IEnumerable<Key> ForHotbar(Hotbar hotbar) =>
+    internal static readonly InputAction
+        Use = new("use", "Use (hold for more)", KeyboardControl.KeyE, ControllerButton.Button2) { Group = "Things", Sets = [.. things, .. shown] },
+        Pack = new("pack", "Your pack", KeyboardControl.KeyI, ControllerButton.Button8) { Group = "Things", Sets = [.. things, Open] },
+
+        Strike = new("strike", "Strike (hold to strike hard)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Village] },
+        Shoot = new("shoot", "Shoot", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Village, Parish] },
+        Rest = new("rest", "Rest", KeyboardControl.KeyF, ControllerButton.Button5) { Group = "Fighting", Sets = [Village, Parish] },
+
+        UseChosen = new("use-chosen", "Do what is chosen", KeyboardControl.Digit0, ControllerButton.Button3) { SecondKey = PointerButton.Middle, Group = "Hotbar", Sets = things },
+        PreviousPlace = new("previous-place", "The place before", WheelDirection.Up, ControllerButton.Button14) { Group = "Hotbar", Sets = things },
+        NextPlace = new("next-place", "The next place", WheelDirection.Down, ControllerButton.Button15) { Group = "Hotbar", Sets = things },
+
+        World = new("world", "World waits or runs", KeyboardControl.KeyT, ControllerButton.Button13) { Group = "Time", Sets = scenes },
+        Pause = new("pause", "Pause", KeyboardControl.KeyP, ControllerButton.Button12) { Group = "Time", Sets = scenes },
+        OneStep = new("one-step", "One step", KeyboardControl.KeyN) { Group = "Time", Sets = scenes },
+        HalfSecond = new("half-second", "Half a second", KeyboardControl.KeyH, ControllerButton.Button4) { Group = "Time", Sets = scenes },
+        UntilReady = new("until-ready", "Until you can act again", KeyboardControl.KeyG) { Group = "Time", Sets = scenes },
+        UntilNews = new("until-news", "Until something happens", KeyboardControl.KeyB) { Group = "Time", Sets = scenes },
+
+        Choose = new("choose", "Do what is chosen", PointerButton.Primary) { Group = "With something open", Sets = shown },
+        LineUp = new("line-up", "The line above", KeyboardControl.ArrowUp, ControllerButton.Button12) { Group = "With something open", Sets = shown },
+        LineDown = new("line-down", "The line below", KeyboardControl.ArrowDown, ControllerButton.Button13) { SecondKey = PointerButton.Secondary, Group = "With something open", Sets = shown },
+        Fewer = new("fewer", "Fewer", KeyboardControl.ArrowLeft, ControllerButton.Button14) { Group = "With something open", Sets = [Open] },
+        More = new("more", "More", KeyboardControl.ArrowRight, ControllerButton.Button15) { Group = "With something open", Sets = [Open] },
+        AnotherUse = new("another-use", "Something else with it", KeyboardControl.KeyF, ControllerButton.Button3) { SecondKey = PointerButton.Middle, Group = "With something open", Sets = [Open] },
+        OtherSide = new("other-side", "The other side", KeyboardControl.KeyX, ControllerButton.Button5) { Group = "With something open", Sets = [Open] },
+        Close = new("close", "Close it", KeyboardControl.KeyQ, ControllerButton.Button1) { Group = "With something open", Sets = shown },
+
+        Take = new("take", "Take") { Follows = Use, Group = "Containers", Sets = [Containers] },
+        Stow = new("stow", "Put something in", KeyboardControl.KeyF, ControllerButton.Button3) { Group = "Containers", Sets = [Containers] },
+        Door = new("door", "Open or shut the door") { Follows = Use, Group = "Walking hall", Sets = [Walking] },
+        Flood = new("flood", "Flood or drain the corridor", KeyboardControl.KeyF, ControllerButton.Button3) { Group = "Walking hall", Sets = [Walking] },
+
+        Recall = new("recall", "Recall", KeyboardControl.KeyX) { Group = "Parish", Sets = [Parish] },
+        Anchor = new("anchor", "Set the anchor", KeyboardControl.KeyZ) { Group = "Parish", Sets = [Parish] },
+        Journey = new("journey", "Set out on a journey", KeyboardControl.KeyO) { Group = "Parish", Sets = [Parish] },
+        Visit = new("visit", "Visit the next place", KeyboardControl.KeyV) { Group = "Parish", Sets = [Parish] },
+        Unstick = new("unstick", "Get unstuck", KeyboardControl.KeyU) { Group = "Parish", Sets = [Parish] },
+        Faint = new("faint", "Faint", KeyboardControl.KeyL) { Group = "Parish", Sets = [Parish] },
+        PutDown = new("put-down", "Put something down", KeyboardControl.KeyM) { Group = "Parish", Sets = [Parish] },
+
+        Restart = new("restart", "Start again", KeyboardControl.KeyR) { Group = "Scenes", Sets = scenes },
+        Scenes = new("scenes", "Another scene (hold it)", KeyboardControl.KeyY) { Group = "Scenes", Sets = Afoot },
+        Type = new("type", "Play by typing", KeyboardControl.Backquote) { Group = "Scenes" };
+
+    /// <summary>The places of the hotbar, on the number keys.</summary>
+    internal static readonly InputAction[] Numbers =
+        [.. Enumerable.Range(1, Places).Select(place => new InputAction($"place-{place}", $"Place {place}", KeyboardControl.Digit1 + (uint)(place - 1)) { Group = "Hotbar", Sets = things })];
+
+    /// <summary>The scenes in their order, on the number keys while <see cref="Scenes"/> is held.</summary>
+    internal static readonly InputAction[] Starts =
+        [.. SceneList.All.Select((scene, i) => new InputAction($"start-{scene.Name}", $"Start {scene.Name}", KeyboardControl.Digit1 + (uint)i) { Group = "Scenes", Sets = [Choosing] })];
+
+    /// <summary>All of them, in the order in which the menu has them.</summary>
+    internal static readonly InputAction[] All =
     [
-        .. Enumerable.Range(1, hotbar.Count).Select(place => Of(KeyboardControl.Digit1 + (uint)(place - 1), () => hotbar[place], () => hotbar.Press(place))),
-        .. ((Control[])[KeyboardControl.Digit0, PointerButton.Middle, ControllerButton.Button3]).Select(control => new Key(control, null, [.. OnIt(hotbar)], () => hotbar.Chosen is int place ? hotbar[place] : null) { OnHotbar = hotbar.Use }),
+        Use, Pack, Strike, Shoot, Rest,
+        .. Numbers, PreviousPlace, NextPlace, UseChosen,
+        World, Pause, OneStep, HalfSecond, UntilReady, UntilNews,
+        Choose, LineUp, LineDown, Fewer, More, AnotherUse, OtherSide, Close,
+        Take, Stow, Door, Flood,
+        Recall, Anchor, Journey, Visit, Unstick, Faint, PutDown,
+        Restart, Scenes, .. Starts, Type,
     ];
 
-    private static Key Of(Control control, Func<Asked?> asks, Func<Refusal?> does) => new(control, null, asks() is Asked now ? [now.Do] : [], asks) { OnHotbar = does };
-    private static IEnumerable<string> OnIt(Hotbar hotbar) => Enumerable.Range(1, hotbar.Count).Select(place => hotbar[place]?.Do).OfType<string>().Distinct();
-
-    /// <summary>How many places further along the hotbar a button goes, or 0 for any other. It chooses, and asks for nothing.</summary>
-    internal static int Along(Control control) => control.Pad switch { ControllerButton.Button14 => -1, ControllerButton.Button15 => 1, _ => 0 };
-
-    /// <summary>The one key for things, and its button. <see cref="Hands"/> works them, because they can be held, and asks for what they do. A tap is in words "use".</summary>
-    internal static IEnumerable<Key> ForUse(Hands hands, PlayerBody player) =>
-        ((Control[])[KeyboardControl.KeyE, ControllerButton.Button2]).Select(control => new Key(control, null, hands.Words.Names, () => new Asked("use", hands.At(player.Gaze))));
-
-    /// <summary>The key and the button for what they carry. With anything open they are the hands', and close it.</summary>
-    internal static readonly Key[] ForPack = [Key.Of(KeyboardControl.KeyI, new Asked("pack")), Key.Of(ControllerButton.Button8, new Asked("pack"))];
-
-    /// <summary>What is held or moved for as long as it lasts, which the Engine reads, and the action that does the same in words.</summary>
-    internal static readonly (string Name, Asked Asked)[] Held =
+    /// <summary>What they ask for in every scene.</summary>
+    internal static IEnumerable<Key> Everywhere(FpsInput input) =>
     [
-        (nameof(KeyboardControl.KeyW), new("hold", "forward")),
-        (nameof(KeyboardControl.KeyS), new("hold", "back")),
-        (nameof(KeyboardControl.KeyA), new("hold", "left")),
-        (nameof(KeyboardControl.KeyD), new("hold", "right")),
+        .. SceneList.All.Select((scene, i) => Key.Of(Starts[i], new Asked("start", scene.Name))),
+        Key.Of(input.Jump!, new Asked("jump")),
+        Key.Of(input.Crouch!, new Asked("crouch")) with { Holding = PlayerKey.While(new Asked("crouch", "down"), new Asked("crouch", "up")) },
+        Key.Of(Restart, new Asked("restart")),
+        Key.Of(World, new Asked("world")),
+        Key.Of(Pause, new Asked("pause")),
+        Key.Of(OneStep, new Asked("wait", "step")),
+        Key.Of(HalfSecond, new Asked("wait", Much: .5)),
+        Key.Of(UntilReady, new Asked("wait", "ready")),
+        Key.Of(UntilNews, new Asked("wait", "news")),
+    ];
+
+    /// <summary>Each number asks for what lies on its place, and the one for what is chosen for that.</summary>
+    internal static IEnumerable<Key> ForHotbar(Hotbar hotbar) =>
+    [
+        .. Enumerable.Range(1, hotbar.Count).Select(place => new Key(Numbers[place - 1], null, hotbar[place] is Asked now ? [now.Do] : [], () => hotbar[place]) { OnHotbar = () => hotbar.Press(place) }),
+        new Key(UseChosen, null, [.. Enumerable.Range(1, hotbar.Count).Select(place => hotbar[place]?.Do).OfType<string>().Distinct()], () => hotbar.Chosen is int place ? hotbar[place] : null) { OnHotbar = hotbar.Use },
+    ];
+
+    /// <summary>The one for things. <see cref="Hands"/> work it, because it can be held, and ask for what it does. A tap is in words "use".</summary>
+    internal static Key ForUse(Hands hands, PlayerBody player) => new(Use, null, hands.Words.Names, () => new Asked("use", hands.At(player.Gaze)));
+
+    /// <summary>The one for what they carry. With anything open it closes that.</summary>
+    internal static readonly Key ForPack = Key.Of(Pack, new Asked("pack"));
+
+    /// <summary>The ways to walk, which the Engine reads for as long as they are held, and what does the same in words.</summary>
+    internal static IEnumerable<(InputAction Action, Asked Asked)> Ways(FpsInput input) =>
+        [(input.Forward!, new("hold", "forward")), (input.Back!, new("hold", "back")), (input.Left!, new("hold", "left")), (input.Right!, new("hold", "right"))];
+
+    /// <summary>What is moved and no key, and what does the same in words.</summary>
+    internal static readonly (string Name, Asked Asked)[] Moved =
+    [
         ("the mouse", new("turn")),
         ("the left stick", new("hold", "forward")),
         ("the right stick", new("turn")),
     ];
 
-    /// <summary>Every action that has a key and no button on a controller, and why. A test finds any that is missing here.</summary>
+    /// <summary>Everything on the list that has a key and no button on a controller, and why. A test finds any that is missing here.</summary>
     internal static readonly (string Name, string Why)[] NoButton =
     [
         ("start", "It is for trying things out, at a keyboard."),
         ("restart", "It is for trying things out, at a keyboard."),
-        ("world", "Whether the world waits is chosen once, and no button is left for it."),
     ];
 
-    /// <summary>Every key and every action that has no partner, and why. A test finds any that is missing here.</summary>
+    /// <summary>Every action with a key that asks for nothing on the list, and why. A test finds any that is missing here.</summary>
+    internal static readonly (string Name, string Why)[] NoWord =
+    [
+        (Scenes.Name, "It does nothing by itself. While it is held, the numbers start the scenes."),
+        (PreviousPlace.Name, "It chooses a place on the hotbar. In words you say what lies there."),
+        (NextPlace.Name, "It chooses a place on the hotbar. In words you say what lies there."),
+        .. ((InputAction[])[Choose, LineUp, LineDown, Fewer, More, AnotherUse, OtherSide, Close]).Select(one => (one.Name, "It is for what is open. In words you say what you want of it.")),
+        (Type.Name, "It opens the line in which everything is typed."),
+    ];
+
+    /// <summary>Everything that can be typed and has no key, and why. A test finds any that is missing here.</summary>
     internal static readonly (string Name, string Why)[] LeftOut =
     [
-        ("Escape", "It lets go of the mouse, which belongs to the window."),
-        ("KeyY", "It does nothing by itself. With it the number keys start the scenes."),
-        ("Button14", "It chooses a place on the hotbar. In words you say what lies there."),
-        ("Button15", "It chooses a place on the hotbar. In words you say what lies there."),
-        ("the wheel", "It chooses a place on the hotbar. In words you say what lies there."),
         ("go", "With keys you find the way yourself."),
         ("look", "In the window you see it."),
         ("map", "In the window you see it."),
-        ("deal", "With the key you hold E, and see the list."),
+        ("deal", "With the key for things held down, you see the list."),
         ("reload", "It is for trying out the save. The window has no menu to save in."),
         ("help", "The window shows its keys."),
+        ("keys", "The options menu has them."),
         ("note", "It is typed in the console."),
         ("mark", "It is typed in the console."),
         ("within", "With keys you stop when you like."),

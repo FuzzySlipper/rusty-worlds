@@ -274,19 +274,18 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         return ParishMap.Known[(Array.FindLastIndex(ParishMap.Known, one => one.Name == called || one.At.Place == called && one.Name != ParishMap.Ruin) + 1) % ParishMap.Known.Length].Name;
     }
 
-    public IReadOnlyList<Key> Keys =>
+    public string Place => Scenes.Keys.Parish;
+    public IReadOnlyList<Key> Keys { get; } =
     [
-        Key.Of(KeyboardControl.KeyX, new Asked(ParishTrips.Recall)),
-        Key.Of(KeyboardControl.KeyZ, new Asked("anchor")),
-        Key.Of(KeyboardControl.KeyO, new Asked(ParishTrips.Journey)),
-        Key.Of(KeyboardControl.KeyV, new Asked(ParishTrips.Visit)),
-        Key.Of(KeyboardControl.KeyU, new Asked(ParishTrips.Unstick)),
-        Key.Of(KeyboardControl.KeyL, new Asked(ParishTrips.Faint)),
-        Key.Of(KeyboardControl.KeyM, new Asked("put-down")),
-        Key.Of(KeyboardControl.KeyF, new Asked("rest", "week")),
-        Key.Of(PointerButton.Secondary, new Asked("shoot")),
-        Key.Of(KeyboardControl.KeyK, new Asked("shoot")),
-        Key.Of(ControllerButton.Button6, new Asked("shoot")),
+        Key.Of(Scenes.Keys.Recall, new Asked(ParishTrips.Recall)),
+        Key.Of(Scenes.Keys.Anchor, new Asked("anchor")),
+        Key.Of(Scenes.Keys.Journey, new Asked(ParishTrips.Journey)),
+        Key.Of(Scenes.Keys.Visit, new Asked(ParishTrips.Visit)),
+        Key.Of(Scenes.Keys.Unstick, new Asked(ParishTrips.Unstick)),
+        Key.Of(Scenes.Keys.Faint, new Asked(ParishTrips.Faint)),
+        Key.Of(Scenes.Keys.PutDown, new Asked("put-down")),
+        Key.Of(Scenes.Keys.Rest, new Asked("rest", "week")),
+        Key.Of(Scenes.Keys.Shoot, new Asked("shoot")),
     ];
 
     // Everything else that has a key, so that a controller reaches it.

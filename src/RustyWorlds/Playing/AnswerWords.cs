@@ -31,7 +31,7 @@ public static class AnswerWords
         for (int i = 0; i < answer.New.Count; i++) text.Append(i == 0 && answer.CutShort ? "Cut short: " : "New: ").AppendLine(answer.New[i].Said);
         if (answer.Took > 0) text.Append(Number($"({answer.Took:0.##} s went by.)")).AppendLine();
         if (answer.Commands is { } commands)
-            foreach (Command command in commands) text.Append("  ").Append(command.Form).Append(": ").AppendLine(command.Says);
+            foreach (Command command in commands) text.Append("  ").Append(command.Form).Append(": ").Append(command.Says).AppendLine(command.Keys is { Count: > 0 } keys ? $" ({string.Join(", ", keys)})" : "");
         if (answer.About is Shown about) text.AppendLine(Line(about));
         if (answer.Map is Map map) Draw(map, text);
         // What was only asked for needs no more said, and after a refusal nothing has changed.

@@ -280,13 +280,10 @@ public sealed class BandageTests
         return VillageWords.Say(all.Last(one => one.What == "bandage"));
     }
 
-    private static ProductInputEvent[] Taps(Control control) => [Edge(control, InputEdge.Pressed), Edge(control, InputEdge.Released)];
-    private static void Tap(Window window, Control control) => window.Send(Taps(control));
+    private static ProductInputEvent[] Taps(ActionControl control) => [Edge(control, InputEdge.Pressed), Edge(control, InputEdge.Released)];
+    private static void Tap(Window window, ActionControl control) => window.Send(Taps(control));
 
-    private static ProductInputEvent Edge(Control control, InputEdge edge) => new()
-    {
-        Kind = control.Key != default ? InputEventKind.Key : InputEventKind.ControllerButton, Keyboard = control.Key, ControllerButton = control.Pad, Edge = edge,
-    };
+    private static ProductInputEvent Edge(ActionControl control, InputEdge edge) => Window.Edge(control, edge);
 
     private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play)
     {

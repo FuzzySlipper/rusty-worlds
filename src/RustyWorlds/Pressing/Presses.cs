@@ -1,3 +1,4 @@
+using Rusty.Engine.Input;
 using RustyWorlds.Playing;
 
 namespace RustyWorlds.Pressing;
@@ -17,8 +18,8 @@ namespace RustyWorlds.Pressing;
 /// play.Takes(Presses.DrawingBack, () => presses.Drawing is not null, canAct: true);
 ///
 /// // Every update, whether or not the world goes on: what went down and came up, in its order.
-/// presses.Down(attack);
-/// presses.Up(attack);
+/// foreach (ActionEvent one in controls.Happened)
+///     if (keys.TryGetValue(one.Action, out PlayerKey? key)) presses.Take(key, one.Edge);
 /// // After every step, and with 0 in an update that had none.
 /// presses.Stepped(seconds);
 /// </code></example>
@@ -35,10 +36,9 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
     /// <summary>A key that is down, or one whose end is still to come.</summary>
     /// <param name="Key">The key.</param>
     /// <param name="Stands">How far it has come.</param>
-    /// <param name="Buttons">Which buttons hold it down.</param>
     /// <param name="Since">How long it has been so, in seconds of play.</param>
     /// <param name="Number">Which press it was, for which of two came later.</param>
-    private record struct Finger(PlayerKey Key, Stands Stands, object?[] Buttons, double Since, long Number);
+    private record struct Finger(PlayerKey Key, Stands Stands, double Since, long Number);
 
     /// <summary>A press that came too early.</summary>
     /// <param name="Asks">What it asks for.</param>
@@ -90,11 +90,22 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
         else Do(asked, null);
     }
 
-    /// <summary>A key went down, or another button for the same.</summary>
-    /// <param name="key">What the button stands for.</param>
-    /// <param name="button">Which button it was, as the game tells them apart. A key that has several needs it: one that was down when
-    /// they lost the keys would otherwise let go of what another has begun since.</param>
-    public void Down(PlayerKey key, object? button = null)
+    /// <summary>
+    /// A key went down that means nothing to whatever has the keys now. The Engine says nothing of those, since it knows only what
+    /// each key means here, and so the game does. They are told whose the keys are. Null while the game has them itself.
+    /// </summary>
+    public Refusal? Unheard() => owner is string to ? Belongs(to) : null;
+
+    /// <summary>What the Engine says became of the action that a key stands for, in the order in which it says so.</summary>
+    public void Take(PlayerKey key, ActionEdge edge)
+    {
+        if (edge == ActionEdge.Pressed) Down(key);
+        else if (edge == ActionEdge.Released) Up(key);
+        else Drop(key);
+    }
+
+    /// <summary>A key went down.</summary>
+    public void Down(PlayerKey key)
     {
         ArgumentNullException.ThrowIfNull(key);
         number++;
@@ -106,12 +117,7 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
         int at = Find(key);
         if (at >= 0)
         {
-            Finger there = down[at];
-            if (there.Stands != Stands.Ending)
-            {
-                if (button is null || !there.Buttons.Contains(button)) down[at] = there with { Buttons = [.. there.Buttons, button] };
-                return;
-            }
+            if (down[at].Stands != Stands.Ending) return;
             // What it began has yet to end, for they let go of it. While the world is held that stays so, and nothing new begins.
             if (wouldRefuse(First(key.Goes)) is Refusal held && IsHeld(held))
             {
@@ -121,7 +127,7 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
             // A guard that hasn't come down yet needn't. A bow comes down first, and is drawn anew.
             if (key.Lasts)
             {
-                down[at] = there with { Stands = Stands.Begun, Buttons = [button] };
+                down[at] = down[at] with { Stands = Stands.Begun };
                 return;
             }
             down.RemoveAt(at);
@@ -129,7 +135,7 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
         }
         if (key.Goes.Count == 0)
         {
-            down.Add(new(key, Stands.Drawing, [button], 0, number));
+            down.Add(new(key, Stands.Drawing, 0, number));
             return;
         }
         Asked asked = First(key.Goes);
@@ -139,31 +145,22 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
             return;
         }
         // Nobody has to press it again only because it came too early. As long as it is down they want it.
-        if (ask(asked) is not Refusal no) down.Add(new(key, Stands.Begun, [button], 0, number));
+        if (ask(asked) is not Refusal no) down.Add(new(key, Stands.Begun, 0, number));
         else if (KeepsFor(asked, no) > 0)
         {
             Replace(asked);
-            down.Add(new(key, Stands.Wanted, [button], 0, number));
+            down.Add(new(key, Stands.Wanted, 0, number));
         }
         else Last = (asked, no);
     }
 
     /// <summary>A key came up. Nothing comes of it when what it was pressed for belonged to somebody else, or is lost.</summary>
-    /// <param name="key">What the button stands for.</param>
-    /// <param name="button">Which button it was, if <see cref="Down"/> was told.</param>
-    public void Up(PlayerKey key, object? button = null)
+    public void Up(PlayerKey key)
     {
         ArgumentNullException.ThrowIfNull(key);
         int at = Find(key);
         if (at < 0 || down[at].Stands == Stands.Ending) return;
         Finger one = down[at];
-        int finger = Array.IndexOf(one.Buttons, button);
-        if (finger < 0) return;
-        if (one.Buttons.Length > 1)
-        {
-            down[at] = one with { Buttons = [.. one.Buttons[..finger], .. one.Buttons[(finger + 1)..]] };
-            return;
-        }
         down.RemoveAt(at);
         if (one.Stands == Stands.Drawing) Do(key.Long is { } hard && one.Since >= hard.After * .9999 ? hard.Asks : key.Comes!.Value, null);
         else if (one.Stands == Stands.Begun) LetGo(key);
@@ -171,6 +168,20 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
         else if (kept is { } later && later.Number > one.Number) Nothing(key.Goes[0], later.Why);
         else if (wouldRefuse(key.Goes[0]) is Refusal no) kept = new(key.Goes[0], key, null, one.Since, one.Number, no);
         else if (ask(key.Goes[0]) is null) LetGo(key);
+    }
+
+    /// <summary>
+    /// The key was taken from them while they held it, though they never let go: it was given to something else, or what they do now
+    /// has other keys. What it began ends, and what they were drawing back for comes to nothing.
+    /// </summary>
+    public void Drop(PlayerKey key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        int at = Find(key);
+        if (at < 0 || down[at].Stands == Stands.Ending) return;
+        Finger one = down[at];
+        down.RemoveAt(at);
+        IsLost(one, new(RefusalKind.Changed, "That came to nothing, because the key was taken from you."));
     }
 
     /// <summary>
@@ -240,12 +251,14 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
         }
         Finger[] were = [.. down];
         down.RemoveAll(one => one.Stands != Stands.Ending);
-        foreach (Finger one in were)
-        {
-            if (one.Stands == Stands.Drawing) Nothing(one.Key.Comes!.Value, lost);
-            else if (one.Stands == Stands.Wanted) Nothing(one.Key.Goes[0], lost);
-            else if (one.Stands == Stands.Begun) End(one.Key, one.Key.Lost!.Value);
-        }
+        foreach (Finger one in were) IsLost(one, lost);
+    }
+
+    private void IsLost(Finger one, Refusal lost)
+    {
+        if (one.Stands == Stands.Drawing) Nothing(one.Key.Comes!.Value, lost);
+        else if (one.Stands == Stands.Wanted) Nothing(one.Key.Goes[0], lost);
+        else if (one.Stands == Stands.Begun) End(one.Key, one.Key.Lost!.Value);
     }
 
     /// <summary>The game has the keys back. One that is still down does nothing until it is pressed again.</summary>
@@ -288,7 +301,7 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
     private void End(PlayerKey key, Asked ends)
     {
         if (ask(ends) is not Refusal no) return;
-        if (IsHeld(no) || key.Lasts && no.Kind == RefusalKind.NotReady) down.Add(new(key, Stands.Ending, [], 0, number));
+        if (IsHeld(no) || key.Lasts && no.Kind == RefusalKind.NotReady) down.Add(new(key, Stands.Ending, 0, number));
         else Last = (ends, no);
     }
 

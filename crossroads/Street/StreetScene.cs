@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
+using Rusty.Engine.Input;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
@@ -52,7 +53,8 @@ internal sealed class StreetScene : IScene
     public bool PackHasPlaces => true;
     private StreetSave Save() => Street.Save() with { Hotbar = Hotbar };
     public string Say(in Lot lot) => Street.Say(lot);
-    public string Notice => $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}. {Street.ForThePlayer}{Street.Waiting}\nE uses what you point at. Hold it to see everything you can do. I shows what you carry.";
+    public string Notice(Func<InputAction, string, string> key) => $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}. {Street.ForThePlayer}{Street.Waiting}\n{key(Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Keys.Pack, " shows what you carry.")}";
+    public string Place => Keys.Street;
 
     /// <summary>What the player's body meets beside the walls: every door that is shut.</summary>
     public ReadOnlyMemory<CharacterObstacle> Obstacles

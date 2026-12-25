@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
+using Rusty.Engine.Input;
 using RustyWorlds.Playing;
 using RustyWorlds.Between;
 using RustyWorlds.Walking;
@@ -10,8 +11,8 @@ using RustyWorlds.Walking;
 namespace Crossroads.Walking;
 
 /// <summary>
-/// A pack in its den that comes for the player as soon as it can get through. E opens and shuts the den's door, F floods
-/// the corridor and drains it. The same scene runs with the pack put where walking says and pushed there as bodies.
+/// A pack in its den that comes for the player as soon as it can get through. The den's door can be opened and shut, and the
+/// corridor flooded and drained. The same scene runs with the pack put where walking says and pushed there as bodies.
 /// </summary>
 internal sealed class WalkingScene : IScene
 {
@@ -75,7 +76,9 @@ internal sealed class WalkingScene : IScene
     public WalkGrid Grid => grid;
     public Vector3 PlayerFeet => new(0, 0, 9);
     public float PlayerYawDegrees => 0;
-    public string Notice => $"E: {(door.Shut ? "open" : "shut")} the door. F: {(flood.Risen ? "drain" : "flood")} the corridor. Struck {Strikes} times.";
+    public string Notice(Func<InputAction, string, string> key) =>
+        $"{key(Scenes.Keys.Door, $": {(door.Shut ? "open" : "shut")} the door. ")}{key(Scenes.Keys.Flood, $": {(flood.Risen ? "drain" : "flood")} the corridor. ")}Struck {Strikes} times.";
+    public string Place => Scenes.Keys.Walking;
 
     internal IReadOnlyList<Creature> Pack => pack;
     internal int Strikes { get; private set; }
@@ -121,7 +124,7 @@ internal sealed class WalkingScene : IScene
         }
     }
 
-    public IReadOnlyList<Key> Keys => [Key.Of(KeyboardControl.KeyE, new Asked("door")), Key.Of(KeyboardControl.KeyF, new Asked("flood")), Key.Of(ControllerButton.Button2, new Asked("door")), Key.Of(ControllerButton.Button3, new Asked("flood"))];
+    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Door, new Asked("door")), Key.Of(Scenes.Keys.Flood, new Asked("flood"))];
 
     public void Offer(Actions actions)
     {

@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Rusty.Engine;
+using Rusty.Engine.Input;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
@@ -40,9 +41,10 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>What came of an action the player just did here, when it isn't what they asked for.</summary>
     string? CameOf(string action) => null;
 
-    /// <summary>Adds what the player can do here and nowhere else, and says which keys ask for it.</summary>
+    /// <summary>Adds what the player can do here and nowhere else, and says which keys ask for it, and as what kind of place (<see cref="Scenes.Keys"/>).</summary>
     void Offer(Actions actions) { }
     IReadOnlyList<Key> Keys => [];
+    string Place { get; }
 
     /// <summary>What there is to use here and who the player is among those who use it, or null for a scene with nothing of the kind.</summary>
     (Uses Uses, ActorId Player)? Usable => null;
@@ -104,7 +106,8 @@ internal interface IScene : ISightRules, IDisposable
     long Happened => 0;
 
     /// <summary>Words the page shows for the scene, if it has any.</summary>
-    string Notice => "";
+    /// <param name="key">What the player calls the key for something and then what it does, or nothing when it has no key.</param>
+    string Notice(Func<InputAction, string, string> key) => "";
 
     /// <summary>What a tool reads of the scene, or null when there is nothing to say.</summary>
     JsonObject? Observe();

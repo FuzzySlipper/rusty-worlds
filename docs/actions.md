@@ -74,16 +74,17 @@ The Engine hears the key. The player's own choice of keys says which action that
 
 ## Changing keys and buttons
 
-The Engine is building this, as part of [an options menu](screens.md#the-options-menu) for every game. Worlds builds none of it, and relies on these rules. They are agreed in the Engine's task (rusty-engine #12620).
+The Engine does this, as part of [an options menu](screens.md#the-options-menu) for every game (rusty-engine #12620). Worlds builds none of it, and relies on these rules. Crossroads is the first to use it.
 
-- **Every key can be changed but the menu's.** An action has up to two keys, mouse buttons or turns of the wheel, and one controller button. Escape and the controller's menu button always open the menu, so nobody can lock themselves out. Walking with a controller stays on a stick.
+- **Every key can be changed but the menu's.** An action has up to two keys, mouse buttons or turns of the wheel, and one controller button. Escape and the controller's menu button always open the menu, so nobody can lock themselves out. Walking with a controller stays on a stick. In Crossroads the pause had that button until now, and is on the cross instead.
 - **A key that is taken is named,** and you swap the two, take it or leave it. If an action is left with no key, you read that as well.
 - **The same key can mean different things where you are doing different things:** on foot, swimming, levitating, climbing, riding, in a boat, while building. Each has a set of its own, only one of them holds at a time, and keys clash only within it. A set can also last just as long as you hold a key: while you carry something in Dagger, the attack key throws it. Without that a controller has too few buttons.
 - **Crouching on foot and diving are two actions,** each with its own line in the menu. Diving follows the key for crouching until you give it one of its own.
 - **A new version keeps your choices.** An action that is new gets the key it begins with if that is still free. If it isn't, it has none, and the menu says so. A line that can't be read costs you only that line, and putting the keys back leaves sound, picture and everything else.
 - **Words on the screen always name your key,** for the device you touched last: in prompts, in the help and in the list of keys.
 - **How fast the mouse and the stick turn the view** is set there too, each for itself, and which way is up for each.
-- **All of it works with nothing drawn.** Whoever plays by typing can read and change every line by name. What somebody has chosen on a machine never reaches a test there.
+- **All of it works with nothing drawn.** Whoever plays by typing can [read and change every key by name](playing-in-words.md#keys-in-words). What somebody has chosen on a machine never reaches a test there.
+- **A key you are holding while it changes is let go.** You stand still, and a blow you were drawing back for isn't struck.
 
 ## Playing with a controller
 
@@ -122,7 +123,7 @@ A thing in your pack is a [thing you can use](things.md), like a door. It says w
 
 ## Who owns what
 
-- **The Engine:** hearing keys, buttons and sticks, the round centre and the curve of a stick, and the beginnings of the help with pointing. All of this exists. It is building what lies between a key and the name of an action: the player's choices with their rules and their page, holding or switching, and the player's own key for words on the screen. A game or Worlds then hears by name what was pressed, held and let go, in the order in which it came.
+- **The Engine:** hearing keys, buttons and sticks, the round centre and the curve of a stick, and the beginnings of the help with pointing. What lies between a key and the name of an action is the Engine's too: the player's choices with their rules and their page, holding or switching, and the player's own key for words on the screen. All of this exists. A game or Worlds hears by name what was pressed, held and let go, in the order in which it came.
 - **Worlds:** the list, with its checks and reasons, telling a tap from a hold, keeping a press for the right moment, the hotbar, and using things from the pack.
 - **Each game:** which actions there are, their words, which keys and buttons they begin with, what the player is doing now and so which set holds, how long a press is kept, how long each action takes, which reasons are shown, and how all of it looks.
 
@@ -206,7 +207,7 @@ These are wrong today. They were read in the code, and nobody has tried them. A 
 - **No press is lost or doubled,** at ten frames a second, at three hundred, and at an uneven pace.
 - **Nothing sticks.** The window loses the keyboard, a screen opens, a key is changed and a script begins, each while keys and sticks are held. Afterwards nobody walks and nothing is asked for.
 - **Too early, and much too early.** A press just before the end of a swing is done, and one long before it isn't.
-- **Changing keys in the Engine's menu reaches the list.** A changed key asks for the same action, on foot and in a boat, the prompt names it, and it is the same when nothing is drawn. The rules themselves are tested in the Engine.
+- **Changing keys in the Engine's menu reaches the list.** Every action is given another key, one after the other, and still does the same. The help, the prompts, the hotbar and the typed list name the new one, and it is the same when nothing is drawn. The rules themselves are tested in the Engine.
 - **A hotbar with a thing, a place in the pack, an action and an empty place** is the same after a load, and says why when the thing runs out.
 - **A fight with nothing but a controller,** from the start of the raid to its end. A script plays it in the real game by pressing the buttons and pushing the sticks, so that the check can repeat it. Whether it feels right, a person has to say.
 - **A tap and a hold on the same key,** also when the world waits and when the keys are lost halfway. The same two blows by name, from the hotbar and in words.
@@ -242,7 +243,7 @@ Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/` and Wandering's at `
 | A tap, a hold and letting go | `Combat/DaggerfallPlayerAttackClock.cs`, `Combat/DaggerfallContactGuard.cs` | None | `src/RustyWorlds/Pressing/PlayerKey.cs`, `Presses.cs`; for using things `src/RustyWorlds/Handling/UseKey.cs` |
 | The list of actions | `UiProjection/DaggerfallUiDispatch.cs`, `Character/DaggerfallPlayerActs.cs` | `Actions/PlayerActionModule.cs` | `src/RustyWorlds/Playing/Actions.cs`, `PlayerAction.cs` |
 | From a key to an action | `src/WorldRpg.Kit/Controls/PlayerInputSystem.cs`, `Character/DaggerfallInput.cs` | `Player/PlayerInputState.cs` | `src/RustyWorlds/Pressing/Presses.cs`, `crossroads/Scenes/Keys.cs` |
-| Changing keys | `Character/DaggerfallControlSettings.cs`, `src/ui/controls.ts` | None. The list is in `src/ui/options.ts` | Engine: `ReplacePhysicalMappings` today, `PlayerControls` to come |
+| Changing keys | `Character/DaggerfallControlSettings.cs`, `src/ui/controls.ts` | None. The list is in `src/ui/options.ts` | Engine: `PlayerControls`, `docs/player-options.md`; `crossroads/Scenes/Keys.cs`; in words `src/RustyWorlds/Playing/KeyWords.cs` |
 | Sticks and help with pointing | `src/WorldRpg.Kit/Controls/PlayerInputSystem.cs` | `Player/PlayerInputState.cs` | Engine: `RadialDeadzone`, `AimAssist`, `docs/controller-interaction.md` |
 | Reasons | `Character/DaggerfallInputRefusals.cs` | `Actions/PlayerActionModule.cs` | `src/RustyWorlds/Playing/` |
 | The world that waits | `Time/DaggerfallPlayerTime.cs` | None | `src/RustyWorlds/Time/PlayTime.cs` |

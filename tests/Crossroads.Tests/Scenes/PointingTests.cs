@@ -28,13 +28,13 @@ public sealed class PointingTests
         Off(14);
         window.Send(Mouse(1));
         Assert.Null(stage.Hands!.Pointing.At);
-        window.Send(Stick(.3f));
+        window.Send(Stick(.35f));
         window.Send(Stick(0));
         window.Send();
-        Assert.Equal((true, "lever"), (stage.Player.OnStick, stage.Hands.Pointing.At?.Id));
+        Assert.Equal((true, "lever"), (stage.Controls.OnController, stage.Hands.Pointing.At?.Id));
         window.Send(Mouse(1));
         window.Send();
-        Assert.False(stage.Player.OnStick);
+        Assert.False(stage.Controls.OnController);
 
         // The same push of the stick, slight or hard, turns the view less with the lever ahead. With much help it goes right there.
         foreach (float push in (float[])[.35f, .7f])
@@ -90,7 +90,7 @@ public sealed class PointingTests
         Stage stage = product.Stage;
         Crossroads.Village.Village village = ((VillageScene)stage.Scene).Village;
         ActorId raider = village.Roster.Here.First(village.IsEnemy);
-        window.Send(Stick(.3f));
+        window.Send(Stick(.35f));
         window.Send(Stick(0));
         if (!stick) window.Send(Mouse(1));
         // Out in the open, with the raider a little to the right.
@@ -103,7 +103,7 @@ public sealed class PointingTests
         // Nobody turns and nobody walks, and the view stays.
         window.Send();
         Assert.Equal((was, pitch), (stage.Player.YawDegrees, stage.Player.PitchDegrees));
-        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyW, Edge = InputEdge.Pressed });
+        window.Send(stick ? new ProductInputEvent { Kind = InputEventKind.ControllerAxis, ControllerAxis = ControllerAxis.Axis1, X = -1 } : Window.Edge(KeyboardControl.KeyW, InputEdge.Pressed));
         window.Update(2);
         Assert.Equal(stick, stage.Player.YawDegrees > was);
         if (!stick) Assert.Equal((was, pitch), (stage.Player.YawDegrees, stage.Player.PitchDegrees));

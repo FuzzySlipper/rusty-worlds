@@ -44,6 +44,7 @@ internal sealed class RoomScene : IScene
     public WalkGrid Grid => grid ??= world.Ways(new(-HalfSize, -1, -HalfSize), new(HalfSize, 3, HalfSize));
     public Vector3 PlayerFeet => SpawnFeet;
     public float PlayerYawDegrees => 0;
+    public string Place => Keys.Room;
     public void Step(float seconds, Vector3 playerFeet) { }
     public void Publish() => world.Publish();
     public JsonObject? Observe() => null;

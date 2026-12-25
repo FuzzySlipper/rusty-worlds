@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
+using Rusty.Engine.Input;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -49,6 +50,12 @@ public interface ITypedGame
 
     /// <summary>The lines that can be typed next, when what was asked for last was a list of what can be done with something, or null.</summary>
     IReadOnlyList<Offer>? Offered => null;
+
+    /// <summary>The player's keys, which can be read and changed by typing "keys", or null in a game that has none.</summary>
+    PlayerControls? Controls => null;
+
+    /// <summary>What of the player's keys asks for one of the <see cref="Actions"/>, by its name, so that "help" can say it.</summary>
+    IEnumerable<InputAction> KeysFor(string action) => [];
 
     /// <summary>
     /// Whoever reads what the player notices, or null. The game has <see cref="Sight"/> look after every step and then tells them of
@@ -142,7 +149,10 @@ public sealed class Typist
     /// <summary>The game as a script: each command so far, with notes, marks and expectations. Playing them again gives the same game.</summary>
     public IReadOnlyList<string> Script => script;
 
-    /// <summary>What can be typed besides the game's actions. None of it takes time or changes anything.</summary>
+    /// <summary>
+    /// What can be typed besides the game's actions. None of it takes time or changes anything. In a game with
+    /// <see cref="ITypedGame.Controls"/> there is "keys" as well.
+    /// </summary>
     public static IReadOnlyList<Command> Asides { get; } =
     [
         new("look [who or what]", "Tells you everything you see, or more about one thing."),
@@ -156,7 +166,9 @@ public sealed class Typist
 
     // The first words of them, which no action may have.
     private static readonly HashSet<string> asides = new(Asides.Select(aside => aside.Form.Split(' ')[0]), StringComparer.Ordinal);
-    internal static bool IsAside(string name) => asides.Contains(name);
+    internal static bool IsAside(string name) => name == KeyWords.Name || asides.Contains(name);
+
+    internal static IReadOnlyList<Command> AsidesOf(ITypedGame game) => game.Controls is null ? Asides : [.. Asides, KeyWords.Command];
 
     /// <summary>Does what a line asks, with as many steps as that takes.</summary>
     /// <param name="line">What was typed.</param>
@@ -267,6 +279,8 @@ public sealed class Typist
         if (Aside(answer, words) is Answer aside)
         {
             answer = aside;
+            // This one changes something, though not in the world, and a script may want to know that it did.
+            if (words[0].Equals(KeyWords.Name, StringComparison.OrdinalIgnoreCase)) came = aside.Came ?? aside.Refused?.Why ?? "";
             // To look changes nothing, and the world's marks are written afresh as this game goes.
             if (words[0].ToLowerInvariant() is "note" or "mark" or "expect" or "!") script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
             return;
@@ -275,7 +289,7 @@ public sealed class Typist
         if (game.Ask(asked) is Refusal refused)
         {
             if (refused.Kind == RefusalKind.NoSuchCommand && game.Actions.Find(asked.Do) is null)
-                refused = refused with { Meant = [.. refused.Meant, .. Asides.Select(one => one.Form.Split(' ')[0])] };
+                refused = refused with { Meant = [.. refused.Meant, .. AsidesOf(game).Select(one => one.Form.Split(' ')[0])] };
             answer = answer with { Refused = refused };
             // Kept only as a comment, since it changed nothing.
             script.Add($"# {line}: {refused.Why}");
@@ -544,13 +558,15 @@ public sealed class Typist
             case "map" when rest.Length == 0:
                 return answer with { Map = ground?.Draw(game.Feet) };
             case "help":
-                Command[] all = [.. game.Actions.All.Select(action => new Command(action.Form, action.Says)), .. Asides], meant = rest.Length == 0 ? all : Array.FindAll(all, one => one.Form.Split(' ')[0].Equals(words[1], StringComparison.OrdinalIgnoreCase));
+                Command[] all = [.. game.Actions.All.Select(Of), .. AsidesOf(game)], meant = rest.Length == 0 ? all : Array.FindAll(all, one => one.Form.Split(' ')[0].Equals(words[1], StringComparison.OrdinalIgnoreCase));
                 if (meant.Length > 0) return answer with { Commands = meant };
                 return answer with
                 {
                     Refused = Meant(string.Join('-', words.Skip(1)), out string there) is null ? new Refusal(RefusalKind.NoSuchCommand, $"{there} is something you know of, and not a command.") { Meant = [$"look {there}"] }
                         : new Refusal(RefusalKind.NoSuchCommand, $"There is no command '{rest}' here.") { Meant = [.. all.Select(one => one.Form.Split(' ')[0])] },
                 };
+            case KeyWords.Name when game.Controls is PlayerControls controls:
+                return KeyWords.Do(answer, controls, words);
             case "note" when rest.Length > 0:
                 return answer with { Came = "Written down." };
             case "mark":
@@ -569,6 +585,9 @@ public sealed class Typist
                 return null;
         }
     }
+
+    private Command Of(PlayerAction action) =>
+        new(action.Form, action.Says) { Keys = game.Controls is PlayerControls controls && KeyWords.Of(controls, game.KeysFor(action.Name)) is { Count: > 0 } keys ? keys : null };
 
     /// <summary>
     /// What a script has after "!" where someone played with the keys, before the seconds of it. If they left the world waiting or

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Crossroads.Scenes;
 using Crossroads.Village;
 using Rusty.Engine;
+using Rusty.Engine.Input;
 
 namespace Crossroads.Tests.Scenes;
 
@@ -33,16 +34,28 @@ internal sealed class Window(IEngineContext engine, CrossroadsProduct product, u
 
     internal void Tap(KeyboardControl key)
     {
-        Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = key, Edge = InputEdge.Pressed });
-        Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = key, Edge = InputEdge.Released });
+        Send(Edge(key, InputEdge.Pressed));
+        Send(Edge(key, InputEdge.Released));
     }
+
+    /// <summary>A key, a mouse button or a button of a controller that goes down or comes up. The wheel only turns, and that is down.</summary>
+    internal static ProductInputEvent Edge(ActionControl control, InputEdge edge) => new()
+    {
+        Kind = control.Keyboard != default ? InputEventKind.Key : control.PointerButton != default ? InputEventKind.PointerButton : control.Wheel != default ? InputEventKind.Wheel : InputEventKind.ControllerButton,
+        Keyboard = control.Keyboard, PointerButton = control.PointerButton, ControllerButton = control.ControllerButton, Edge = edge,
+        Y = edge != InputEdge.Pressed ? 0 : control.Wheel == WheelDirection.Up ? -100 : control.Wheel == WheelDirection.Down ? 100 : 0,
+    };
+
+    /// <summary>Every key and button that an action begins with.</summary>
+    internal static IEnumerable<ActionControl> Of(InputAction action) =>
+        action.Follows is InputAction other && action.Key == default && action.Button == default ? Of(other) : ((ActionControl[])[action.Key, action.SecondKey, action.Button]).Where(control => control != default);
 
     /// <summary>The key of a scene, with the other one held that it needs.</summary>
     internal void Start(KeyboardControl number)
     {
-        Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = Keys.ForScenes, Edge = InputEdge.Pressed });
+        Send(Edge(Keys.Scenes.Key, InputEdge.Pressed));
         Tap(number);
-        Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = Keys.ForScenes, Edge = InputEdge.Released });
+        Send(Edge(Keys.Scenes.Key, InputEdge.Released));
     }
 
     /// <summary>How many steps the village lives through in so many updates, and in those in which a key goes down and up.</summary>

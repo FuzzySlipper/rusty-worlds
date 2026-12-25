@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Text;
 using Crossroads.Player;
-using Rusty.Engine;
+using Rusty.Engine.Input;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
@@ -10,13 +10,12 @@ using RustyWorlds.Time;
 namespace Crossroads.Scenes;
 
 /// <summary>
-/// What the player uses things with, in a scene that has any: where they point, the one key, and the list it shows. While
-/// the list is open, the arrow keys go through it, E or a click does the line, a right click goes to the next one and Q closes
-/// it. On a controller the use button (Button2) does it, the cross goes through it and Button1 closes it.
-/// <para>With a chest open it is the same: E or a click does what is chosen, Up, Down or a right click goes to another line, Q
-/// closes it. What somebody would mind is done by holding E or the button, and not by a tap. Left and Right are for fewer and more, F or the middle button has the key do something else, such as take
-/// everything, and X goes over to their own pack. On a controller those are the cross, Button3 and Button5. I or Button8 opens
-/// their pack anywhere.</para>
+/// What the player uses things with, in a scene that has any: where they point, the one key (<see cref="Keys.Use"/>), and the list
+/// it shows. While that is open, the keys for what is open go through it (<see cref="Keys.LineDown"/>), do the chosen line and
+/// close it.
+/// <para>With a chest open it is the same. There are fewer and more besides, something else to do with it, such as taking
+/// everything, and the other side, which is their own pack. What somebody would mind is done by holding the key, and not by a
+/// tap.</para>
 /// </summary>
 internal sealed class Hands
 {
@@ -26,12 +25,13 @@ internal sealed class Hands
     private readonly IScene scene;
     private readonly PlayTime play;
     private readonly ViewHelp view;
-    // Whether the use key and its button on a controller are down, and the mouse's button if it went down for the list or the chest.
-    private bool key, button, clicked;
+    private readonly PlayerControls controls;
+    // Whether the key for things is held, and the one that does what is chosen.
+    private bool held, chooses;
 
-    internal Hands(Uses uses, ActorId who, IScene scene, Actions actions, Sight sight, PlayTime play, Func<Asked, Refusal?> ask)
+    internal Hands(Uses uses, ActorId who, IScene scene, Actions actions, Sight sight, PlayTime play, PlayerControls controls, Func<Asked, Refusal?> ask)
     {
-        (this.uses, this.who, this.sight, this.scene, this.play) = (uses, who, sight, scene, play);
+        (this.uses, this.who, this.sight, this.scene, this.play, this.controls) = (uses, who, sight, scene, play, controls);
         if (scene.Contents is Contents contents) scene.Opens(Search = new Search(uses, contents, who, ask));
         Pointing = new Pointing(uses, who);
         view = new ViewHelp(Pointing) { Foes = scene.Foes };
@@ -63,8 +63,11 @@ internal sealed class Hands
     /// <summary>The places of the player's pack, in a scene where it has some.</summary>
     internal PackPlaces? Places { get; }
 
-    /// <summary>Whether a list or a chest is open, which has the mouse's buttons and some of the keys for as long.</summary>
+    /// <summary>Whether a list or a chest is open, which has keys of its own for as long.</summary>
     internal bool IsOpen => Key.Showing is not null || Search is { IsOpen: true };
+
+    /// <summary>What they have open, of the places that have keys of their own, or null when nothing is.</summary>
+    internal string? Place => Key.Showing is not null ? Keys.List : Search is { IsOpen: true } ? Keys.Open : null;
 
     /// <summary>
     /// How far the view turns when the player turned it so far, with as much help as their device gets, or as they asked for. Only
@@ -72,7 +75,7 @@ internal sealed class Hands
     /// </summary>
     internal Vector2 Turn(PlayerBody player, PointingTuning? asked, Vector2 by, float seconds, bool walks)
     {
-        Pointing.Tuning = asked ?? (player.OnStick ? PointingFor.Stick : PointingFor.Mouse);
+        Pointing.Tuning = asked ?? (controls.OnController ? PointingFor.Stick : PointingFor.Mouse);
         return view.Turn(player.Gaze, by, seconds, (walks || by != Vector2.Zero) && play.HeldBy is null && Key.Showing is null && Search is not { IsOpen: true });
     }
 
@@ -85,55 +88,63 @@ internal sealed class Hands
     }
 
     /// <summary>
-    /// A key or a button went down or came up. True when it is for what they have open or for using things, and then for nothing
+    /// One of the player's actions began or ended. True when it is for what they have open or for using things, and then for nothing
     /// else. Why nothing came of it, if anything speaks against it, is in <paramref name="refused"/>.
     /// </summary>
-    internal bool Press(Control control, bool down, out Refusal? refused)
+    internal bool Press(ActionEvent one, out Refusal? refused)
     {
         refused = null;
-        if (control == PointerButton.Primary && (down ? IsOpen : clicked)) clicked = down;
-        else if (control == KeyboardControl.KeyE) key = down;
-        else if (control == ControllerButton.Button2) button = down;
-        else return down && IsOpen && (Moves(control) || control.Mouse != default);
-        refused = Key.Update(key || button || clicked, 0);
+        bool down = one.Edge == ActionEdge.Pressed;
+        if (one.Action == Keys.Use) held = down;
+        else if (one.Action == Keys.Choose) chooses = down;
+        else return down && IsOpen && Moves(one.Action);
+        // One that is taken from them does nothing, as a click does nothing more in the list that it closes.
+        if (one.Edge == ActionEdge.Dropped && !held && !chooses) Key.LetGo();
+        else refused = Key.Update(held || chooses, 0);
         return true;
     }
 
     /// <summary>Whether they hold the key for using things.</summary>
-    internal bool IsHeld => key || button;
+    internal bool IsHeld => held;
 
     /// <summary>Told at every update, since a key that is held shows the list after a while.</summary>
-    internal Refusal? Hold(float seconds) => Key.Update(key || button || clicked, seconds);
+    internal Refusal? Hold(float seconds) => Key.Update(held || chooses, seconds);
 
     /// <summary>Forgets what is held, because the keys belong to something else.</summary>
     internal void LetGo()
     {
-        (key, button, clicked) = (false, false, false);
+        (held, chooses) = (false, false);
         Key.LetGo();
     }
 
     /// <summary>What the other keys do with what is open. False for one that means nothing there.</summary>
-    private bool Moves(Control control)
+    private bool Moves(InputAction action)
     {
         if (Key.Showing is not null)
         {
-            if (control == KeyboardControl.ArrowUp || control == ControllerButton.Button12) Key.Move(-1);
-            else if (control == KeyboardControl.ArrowDown || control == ControllerButton.Button13 || control == PointerButton.Secondary) Key.Move(1);
-            else if (control == KeyboardControl.KeyQ || control == ControllerButton.Button1) Key.Close();
+            if (action == Keys.LineUp) Key.Move(-1);
+            else if (action == Keys.LineDown) Key.Move(1);
+            else if (action == Keys.Close) Key.Close();
             else return false;
             return true;
         }
         Search search = Search!;
-        if (control == KeyboardControl.ArrowUp || control == ControllerButton.Button12) search.Move(-1);
-        else if (control == KeyboardControl.ArrowDown || control == ControllerButton.Button13 || control == PointerButton.Secondary) search.Move(1);
-        else if (control == KeyboardControl.ArrowLeft || control == ControllerButton.Button14) search.More(-1);
-        else if (control == KeyboardControl.ArrowRight || control == ControllerButton.Button15) search.More(1);
-        else if (control == KeyboardControl.KeyF || control == ControllerButton.Button3 || control == PointerButton.Middle) search.Another();
-        else if (control == KeyboardControl.KeyX || control == ControllerButton.Button5) search.Turn();
-        else if (control == KeyboardControl.KeyQ || control == ControllerButton.Button1 || control == KeyboardControl.KeyI || control == ControllerButton.Button8) search.Close();
+        if (action == Keys.LineUp) search.Move(-1);
+        else if (action == Keys.LineDown) search.Move(1);
+        else if (action == Keys.Fewer) search.More(-1);
+        else if (action == Keys.More) search.More(1);
+        else if (action == Keys.AnotherUse) search.Another();
+        else if (action == Keys.OtherSide) search.Turn();
+        else if (action == Keys.Close || action == Keys.Pack) search.Close();
         else return false;
         return true;
     }
+
+    /// <summary>What the player calls the key for it, on what they have in their hands.</summary>
+    private string Name(InputAction action) => controls.Label(action) is { Length: > 0 } key ? key : "no key";
+
+    /// <summary>The key for things does what is chosen, and so does a click for whoever has a mouse.</summary>
+    private string DoesIt => controls.OnController || controls.Label(Keys.Choose, false) is not { Length: > 0 } click ? Name(Keys.Use) : $"{Name(Keys.Use)} or {click}";
 
     /// <summary>What they have open, line by line, and what the key would do with the chosen one.</summary>
     private string Lists(Search search)
@@ -146,15 +157,16 @@ internal sealed class Hands
             Use use = search.Offered[search.Doing];
             // How many goes before whose they are: "Take 6 (the neighbour's)".
             int whose = use.Whose.IsNobody ? -1 : use.Words.LastIndexOf(" (", StringComparison.Ordinal);
-            all.Append(use is { Minded: true, WhyNot: null } ? "Hold E or click: " : "E or click: ").Append(whose < 0 ? use.Words : use.Words[..whose]);
+            all.Append(use is { Minded: true, WhyNot: null } ? "Hold " : "").Append(DoesIt).Append(": ").Append(whose < 0 ? use.Words : use.Words[..whose]);
             if (search.Many > 1 && !search.MeansAll) all.Append(' ').Append(search.Many);
             if (whose >= 0) all.Append(use.Words[whose..]);
             if (use.WhyNot is string why) all.Append(": ").Append(why);
             all.Append('\n');
-            if (search.Offered.Count > 1) all.Append("F: ").Append(search.Offered[(search.Doing + 1) % search.Offered.Count].Words).Append(" instead. ");
+            if (search.Offered.Count > 1) all.Append(Name(Keys.AnotherUse)).Append(": ").Append(search.Offered[(search.Doing + 1) % search.Offered.Count].Words).Append(" instead. ");
         }
         if (IsKept) all.Append($"What you have done takes {uses.Owed(who):0.#} s.\n");
-        return all.Append("Arrows: another, fewer, more. ").Append(search.Showing is null ? "" : search.OnOwn ? $"X: the {search.Showing}. " : "X: your pack. ").Append("Q: close.").ToString();
+        return all.Append($"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Fewer)}, {Name(Keys.More)}: fewer, more. ")
+            .Append(search.Showing is null ? "" : $"{Name(Keys.OtherSide)}: {(search.OnOwn ? $"the {search.Showing}" : "your pack")}. ").Append($"{Name(Keys.Close)}: close.").ToString();
 
         void Side(string title, IReadOnlyList<SearchLine> lines, bool chosen)
         {
@@ -179,7 +191,7 @@ internal sealed class Hands
                     if (Words.WouldRefuse(thing, use.Verb.Name) is Refusal no) all.Append(": ").Append(no.Why);
                     all.Append('\n');
                 }
-                return all.Append("E or click: do it. Arrows or right click: another. Q: close.").ToString();
+                return all.Append($"{DoesIt}: do it. {Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Close)}: close.").ToString();
             }
             if (Search is { IsOpen: true } search) return Lists(search);
             if (uses.TryGetUnderway(who, out Underway at)) return $"{at.Named.Words}: {at.Into:0.0} of {at.Takes:0.#} s";
@@ -187,7 +199,7 @@ internal sealed class Hands
             if (Pointing.At is not Usable pointed || Pointing.Offered.Count == 0) return "";
             Use first = Pointing.Offered[0];
             if (Words.WouldRefuse(pointed.Id, first.Verb.Name) is Refusal why) return $"{first.Words}: {why.Why}";
-            return $"E: {first.Words}{(Pointing.Offered.Count > 1 || first.Minded ? " (hold for more)" : "")}";
+            return $"{Name(Keys.Use)}: {first.Words}{(Pointing.Offered.Count > 1 || first.Minded ? " (hold for more)" : "")}";
         }
     }
 }

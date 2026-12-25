@@ -18,7 +18,7 @@ Then every screen can be worked with the mouse alone, with the keys alone, with 
 
 ## The options menu
 
-The Engine is building one options menu for every game (rusty-engine #12620), with tabs for the game, the picture, the sound and the controls. Changing your keys is in it, by the rules on the page about [actions](actions.md#changing-keys-and-buttons). A game adds its own options, hides what it doesn't want and gives it its look. So Worlds builds no such menu, and both games' own pages for settings go once it is there.
+The Engine has one options menu for every game (rusty-engine #12620), with tabs for the game, the picture, the sound and the controls. Changing your keys is in it, by the rules on the page about [actions](actions.md#changing-keys-and-buttons). A game adds its own options, hides what it doesn't want and gives it its look. So Worlds builds no such menu, and both games' own pages for settings go once they use it. Crossroads has it: Escape opens it, or the menu button of a controller, and the world stands still meanwhile.
 
 What it has to do as a screen:
 
@@ -27,7 +27,7 @@ What it has to do as a screen:
 - **What helps you see and read is chosen there.** The size of the interface and the camera's movement are in it from the start. Larger text and stronger contrast follow once Patch has said [which comes first](#questions-for-patch). Every other screen goes by what is chosen there, also those from Worlds.
 - **Every line of it can be read and changed in words,** with the same limits and the same reasons.
 
-**Moving round a screen is written once, by the Engine.** Its menu needs that, and so does every screen here. It becomes a small part of its own that begins with what both games have learned. The Engine's menu, the screens from Worlds and each game's own all use it, so no arrow key is ever answered twice. The first six rules below are its part.
+**Moving round a screen is written once, by the Engine.** Its menu needs that, and so does every screen here. It is a small part of its own, which began with what both games have learned. The Engine's menu uses it. The screens from Worlds and each game's own are to use it as well, so that no arrow key is ever answered twice. The first six rules below are its part.
 
 ## What every screen does
 

@@ -129,7 +129,7 @@ A quick game stays open between commands and closes itself after a quarter of an
 
 ## The line in the window
 
-In Crossroads the key left of the 1 opens it, at the bottom left. You type the same commands there. The same key or Escape closes it. Crossroads has to run with `rusty dev --live-debug`, and without that the key does nothing. [A script or an agent](#playing) can use it from outside, and then you see it in the window too.
+In Crossroads the key left of the 1 opens it, at the bottom left, unless you have given it another. You type the same commands there. The same key or Escape closes it. Crossroads has to run with `rusty dev --live-debug`, and without that the key does nothing. [A script or an agent](#playing) can use it from outside, and then you see it in the window too.
 
 From top to bottom it shows what happened, the buttons for time, what you typed with its answers, and the line with what fits it. A developer command is blue where it happened, and is called one where it is offered.
 
@@ -141,7 +141,7 @@ It should be a better console than either game has today. Both open the Engine's
 - **What happened runs beside it,** in the same words a tester reads.
 - **Time is at hand:** run or wait, one step, half a second, until ready. Opening the line makes the world wait, unless you say otherwise. Closing it gives you back what you had before. Neither moves the world.
 - **Between two lines nothing moves at all,** not even an arrow in the air, as in the quick way. Otherwise the script would come out differently each time. So a swing of yours stands still when you open the line, and goes on with the next thing you type or when you close it.
-- **While you type, no key reaches the game.** A key you held when you opened it is let go, and one you hold when you close it does nothing until you press it again. You can also click into the game and leave the console open. Then the keys are the game's again, and the key left of the 1 brings you back to the line.
+- **While you type, no key reaches the game.** A key you held when you opened it is let go, and one you hold when you close it does nothing until you press it again. You can also click into the game and leave the console open. Then the keys are the game's again, and the key that opened the line brings you back to it.
 - **Typing something new ends what goes on,** as soon as you can do anything else, so never in the middle of a blow. `look`, `map` and `help` disturb nothing, and an empty line only stops.
 - **Whatever any game would want goes into the Engine's console.** Worlds adds the actions, the names and what happened. A game says which key opens it, what its lines about time are, and how it gives the keys back.
 
@@ -157,6 +157,21 @@ What happens to it when the game does something else:
 **Whoever types from outside gets no developer commands,** unless whoever opened the window for them asked for it with `--developer`. In a script that is played they are only told, never given.
 
 Developer commands stay out of a blind game, above all the ones that put you somewhere. They can make trouble that play never could.
+
+## Keys in words
+
+`help` says after each action which keys and buttons it has. `keys` lists them all and changes them, by the same rules as the [options menu](screens.md#the-options-menu). It takes no time and leaves the world as it is.
+
+| You type | What it does |
+| --- | --- |
+| `keys`, `keys strike` | Says which keys and buttons everything has, or this one |
+| `keys strike m`, `keys strike mouse-back`, `keys strike button-3` | Gives it that key, mouse button or controller button in place of the one it had |
+| `keys strike also m`, `keys strike not m` | Gives it a second key, or takes one away |
+| `keys strike t take`, `keys strike t swap` | Takes a key that something else has, or swaps the two. Without that word nothing changes, and you read who has it |
+| `keys crouch hold`, `keys crouch switch` | Whether you hold the key, or press it once and once again |
+| `keys strike reset`, `keys reset` | Puts back what the game began with |
+
+What you change in the window stays on your machine, as it does from the menu. A quick game and a script begin with the game's own keys.
 
 ## What words can't tell you
 

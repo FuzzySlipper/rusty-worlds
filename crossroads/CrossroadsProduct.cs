@@ -70,6 +70,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     {
         running = false;
         stage.Player.ReleaseInput();
+        // The Engine's options menu pauses the game as well.
         stage.LoseKeys("the pause");
     }
 
@@ -98,7 +99,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
 
     public void RegisterDebugCommands(IDebugCommandModuleRegistrar registrar)
     {
-        registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "crouch", "reset", "take", "stow", "strike", "strike-hard", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news", "place-1", "place-2", "place-3", "place-4", "use-chosen", "use", "uses", "next-use", "pack", "fewer", "more", "another-use", "other-side", "close"], LookBy));
+        registrar.Register(new PlaytestDebugModule(Observe, Action, [.. tried.Keys, "jump", "crouch", .. Scenes.Keys.All.Select(action => action.Name)], LookBy));
         registrar.Register(new SceneDebugModule(() => stage, Observe));
         registrar.Register(new TimeDebugModule(() => stage, Observe));
         registrar.Register(new PointingDebugModule(() => stage));
@@ -106,54 +107,66 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     }
 
     /// <summary>
-    /// Turns the view, holds what is held and passes on every key that went down or came up, in the order in which they did. True
-    /// when that began another scene. While the keys belong to the console the game reads none, and no key that was held then
-    /// stays down for either.
-    /// <para>The Engine is getting a part that says by name what was pressed, held and let go, with the player's own keys
-    /// (rusty-engine #12620). It takes the place of the loop here and of the controls in <see cref="Scenes.Keys"/>.</para>
+    /// Turns the view, holds what is held and passes on everything the player did, in the order in which they did it. True when that
+    /// began another scene. While the keys belong to the console the game reads none, and no key that was held then stays down for
+    /// either.
     /// </summary>
     private bool Keys(ReadOnlySpan<ProductInputEvent> input, float hostSeconds)
+    {
+        if (Types()) return false;
+        (float yaw, float pitch) = (stage.Player.YawDegrees, stage.Player.PitchDegrees);
+        IScene before = stage.Scene;
+        for (int from = 0, to = 0; from <= input.Length; from = to)
+        {
+            // Up to the next key, button or notch of the wheel, for that can give the player other keys. What is left when there is none
+            // more has the update's time.
+            while (to < input.Length && !IsPress(input[to].Kind)) to++;
+            bool isLast = to == input.Length;
+            if (!isLast) to++;
+            FpsInputFrame frame = stage.Read(input[from..to], isLast ? hostSeconds : 0);
+            if (frame.Movement != Vector2.Zero || yaw != stage.Player.YawDegrees || pitch != stage.Player.PitchDegrees) console.Touched();
+            if (!isLast && input[to - 1] is { Kind: InputEventKind.Clear } lost)
+            {
+                stage.LoseKeys(lost.ClearReason == InputClearReason.FocusLoss ? "another window" : "the window");
+                stage.RegainKeys();
+            }
+            bool heard = isLast || input[to - 1] is not { Kind: not InputEventKind.Wheel, Edge: InputEdge.Pressed };
+            foreach (ActionEvent one in stage.Controls.Happened)
+            {
+                heard |= one.Edge == ActionEdge.Pressed;
+                if (one is { Edge: ActionEdge.Pressed } && one.Action == Scenes.Keys.Type)
+                {
+                    // The page takes the keys that open the line and closes it with them. This is for a button, and for whoever has no page.
+                    console.Open();
+                    console.AtTheLine = true;
+                }
+                if (!stage.Press(one)) continue;
+                console.Touched();
+                if (stage.Scene != before) return true;
+            }
+            if (!heard) stage.Unheard();
+            if (isLast) break;
+            if (Types()) return false;
+        }
+        if (stage.Use(hostSeconds)) console.Touched();
+        return false;
+    }
+
+    /// <summary>Gives the keys to the console or back to the game when that has changed. True while the console has them.</summary>
+    private bool Types()
     {
         if (console.TakesKeys != typing)
         {
             typing = !typing;
-            stage.Player.LetGoOfKeys();
+            stage.Player.LetGoOfSticks();
             if (typing) stage.LoseKeys("the console");
             else stage.RegainKeys();
         }
-        if (typing)
-        {
-            stage.Hold(default);
-            return false;
-        }
-        (float yaw, float pitch) = (stage.Player.YawDegrees, stage.Player.PitchDegrees);
-        FpsInputFrame frame = stage.Player.ReadInput(input, hostSeconds);
-        stage.Hold(frame);
-        if (frame.Movement != Vector2.Zero || yaw != stage.Player.YawDegrees || pitch != stage.Player.PitchDegrees) console.Touched();
-        IScene before = stage.Scene;
-        int since = 0;
-        for (int i = 0; i < input.Length; i++)
-        {
-            ref readonly ProductInputEvent one = ref input[i];
-            if (one.Kind == InputEventKind.Clear)
-            {
-                stage.LoseKeys(one.ClearReason == InputClearReason.FocusLoss ? "another window" : "the window");
-                stage.RegainKeys();
-            }
-            // The Engine will count a touchpad's many small scrolls as a wheel's few (rusty-engine #12620). Until then each is a place.
-            if (one.Kind == InputEventKind.Wheel && one.Y != 0) stage.GoAlong(MathF.Sign(one.Y));
-            if (Control.Of(one) is not Control control) continue;
-            bool open = stage.IsOpen, taken = stage.Press(control, one.Edge == InputEdge.Pressed);
-            if (stage.IsOpen != open) since = i + 1;
-            if (!taken) continue;
-            console.Touched();
-            if (stage.Scene != before) return true;
-        }
-        // What was held when something opened or closed has ended with that. What went down after it is held for whoever has the keys now.
-        if (since > 0) stage.Hold(stage.Player.HeldAfter(input[since..]));
-        if (stage.Use(hostSeconds)) console.Touched();
-        return false;
+        if (typing) stage.Hold(default);
+        return typing;
     }
+
+    private static bool IsPress(InputEventKind kind) => kind is InputEventKind.Key or InputEventKind.PointerButton or InputEventKind.ControllerButton or InputEventKind.Wheel or InputEventKind.Clear;
 
     private void Publish(double worldSeconds)
     {
@@ -166,15 +179,14 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("worlds", SampleNotice.Write(values)),
             ("scene", values.String(stage.Name)),
             ("time", values.String(stage.TimeInWords)),
-            // That they are still busy the player can see, and hears often enough.
-            ("notice", values.String(stage.Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{stage.Scene.Notice}\n{why}" : stage.Scene.Notice)),
+            ("notice", values.String(stage.Notice)),
             ("use", values.String(stage.Hands?.Shown ?? "")),
             ("hotbar", values.Array(console.IsOpen ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
-            // The help names what they have in their hands.
-            ("controller", values.Boolean(stage.Player.OnStick)),
+            ("help", values.String(stage.KeysHelp.Keys)),
+            ("scenesHelp", values.String(stage.KeysHelp.Scenes)),
+            ("typingKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Typing, values.String))),
             // Somebody may have opened the console from outside, and the page shows it then.
-            ("typing", values.Boolean(console.IsOpen)),
-            ("scenes", values.Array(Array.ConvertAll(SceneList.All, scene => values.String(scene.Name))))));
+            ("typing", values.Boolean(console.IsOpen))));
     }
 
     private DebugCommandResult Observe()
@@ -194,42 +206,19 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         }.ToJsonString());
     }
 
-    private static PlaytestAction Action(string id) => id switch
+    /// <summary>What a tool can do as the player would, by the action it presses and for how long. The others are pressed for a moment.</summary>
+    private static readonly Dictionary<string, (string Presses, double Milliseconds)> tried = new()
     {
-        "forward" => new(id, "KeyW", 500, true),
-        "back" => new(id, "KeyS", 500, true),
-        "left" => new(id, "KeyA", 500, true),
-        "right" => new(id, "KeyD", 500, true),
-        "jump" => new(id, "Space", 100, false),
-        "crouch" => new(id, "KeyC", 100, false),
-        "reset" => new(id, "KeyR", 100, false),
-        "take" => new(id, "KeyE", 100, false),
-        "stow" => new(id, "KeyF", 100, false),
-        "strike" => new(id, "KeyJ", 100, false),
-        "strike-hard" => new(id, "KeyJ", 600, false),
-        "shoot" => new(id, "KeyK", 100, false),
-        "wait" => new(id, "KeyT", 100, false),
-        "pause" => new(id, "KeyP", 100, false),
-        "one-step" => new(id, "KeyN", 100, false),
-        "half-second" => new(id, "KeyH", 100, false),
-        "until-ready" => new(id, "KeyG", 100, false),
-        "until-news" => new(id, "KeyB", 100, false),
-        "place-1" => new(id, "Digit1", 100, false),
-        "place-2" => new(id, "Digit2", 100, false),
-        "place-3" => new(id, "Digit3", 100, false),
-        "place-4" => new(id, "Digit4", 100, false),
-        "use-chosen" => new(id, "Digit0", 100, false),
-        "use" => new(id, "KeyE", 100, false),
-        "uses" => new(id, "KeyE", 600, false),
-        "next-use" => new(id, "ArrowDown", 100, false),
-        "pack" => new(id, "KeyI", 100, false),
-        "fewer" => new(id, "ArrowLeft", 100, false),
-        "more" => new(id, "ArrowRight", 100, false),
-        "another-use" => new(id, "KeyF", 100, false),
-        "other-side" => new(id, "KeyX", 100, false),
-        "close" => new(id, "KeyQ", 100, false),
-        _ => new(id, "", 0, false, false, "Unknown action"),
+        ["forward"] = ("forward", 500), ["back"] = ("back", 500), ["left"] = ("left", 500), ["right"] = ("right", 500),
+        ["reset"] = ("restart", 100), ["wait"] = ("world", 100), ["strike-hard"] = ("strike", 600), ["uses"] = ("use", 600), ["next-use"] = ("line-down", 100),
     };
+
+    /// <summary>The key it has now, in the words in which a browser names keys. A tool presses that one.</summary>
+    private PlaytestAction Action(string id)
+    {
+        (string presses, double milliseconds) = tried.GetValueOrDefault(id, (id, 100));
+        return KeyHelp.Codes(stage.Controls, presses) is [string key, ..] ? new(id, key, milliseconds, milliseconds == 500) : new(id, "", 0, false, false, "There is no key for it.");
+    }
 
     private DebugCommandResult LookBy(double yawDegrees, double pitchDegrees)
     {

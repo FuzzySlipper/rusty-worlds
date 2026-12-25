@@ -85,7 +85,8 @@ public sealed class PlayerTests
         host.Call(engine =>
         {
             using RoomScene room = new(engine);
-            using PlayerBody player = new(engine, room.Session, Tuning);
+            using FpsInput input = new(engine, PlayerBody.Reads(Tuning, []));
+            using PlayerBody player = new(engine, room.Session, Tuning, input);
             player.Place(RoomScene.SpawnFeet, 0);
             test(player);
         });
@@ -96,6 +97,4 @@ public sealed class PlayerTests
         FpsInputFrame frame = new(new Vector2(0, forward), false, false, false, false, false, false, Vector2.Zero, Vector2.Zero);
         for (int i = 0; i < (int)MathF.Round(seconds / Step); i++) player.Step(frame, Step);
     }
-
-    private static ProductInputEvent Key(KeyboardControl key) => new() { Kind = InputEventKind.Key, Keyboard = key, Edge = InputEdge.Pressed };
 }

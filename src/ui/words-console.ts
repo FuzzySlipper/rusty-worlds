@@ -16,8 +16,13 @@ export interface WordsConsoleOptions {
   readonly mountPanel: MountPanel;
   /** `createLiveDebugHttpTransport()` of the same. */
   readonly link: CommandLink;
-  /** Gives the keys back to the game: `context.ui.focusGameplay()`. */
+  /** Gives the keys back to the game: `context.ui.setInteractionMode('gameplay')`, then `context.ui.focusGameplay()`. */
   readonly focusGame: () => void;
+  /**
+   * Takes the keys from the game while the cursor is in the line: `context.ui.setInteractionMode('interface')`. A game with the
+   * Engine's options menu needs it. That menu opens when the game loses the pointer, unless the page has the keys.
+   */
+  readonly leaveGame?: () => void;
   /** The game's own lines about time, for the buttons. */
   readonly time: {
     readonly runs: string;
@@ -72,6 +77,8 @@ export function mountWordsConsole(root: HTMLElement, options: WordsConsoleOption
   const history: { entries: readonly string[] } = { entries: [] };
   // Whether the page shows it, which is what the player wants, and whether the game has it open, as far as the page has told it.
   let shown = false, opened = false;
+  // Whether the game was told that the page has the keys now.
+  let tookKeys = false;
   let settling: Promise<void> | null = null;
   let disposed = false, here = true, followed = false;
   let waits = true, doing: string | undefined;
@@ -103,11 +110,19 @@ export function mountWordsConsole(root: HTMLElement, options: WordsConsoleOption
   section.append(happened, bar, below);
   root.append(style, section);
 
-  section.addEventListener('focusin', () => atTheLine(true));
+  section.addEventListener('focusin', () => {
+    takeKeys();
+    atTheLine(true);
+  });
   // Another window in front isn't the player going back into the game. Where the cursor went is known only afterwards.
   section.addEventListener('focusout', () => setTimeout(() => {
-    if (shown && document.hasFocus() && !section.contains(document.activeElement)) atTheLine(false);
+    if (!shown || !document.hasFocus() || section.contains(document.activeElement)) return;
+    atTheLine(false);
+    if (!isOnScreen(document.activeElement)) giveBackKeys();
   }));
+  // While the page has the keys the game doesn't take a click. It gets them before it hears of the click, and takes the pointer
+  // with it.
+  document.addEventListener('pointerdown', onPointerDown, true);
   section.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -115,6 +130,33 @@ export function mountWordsConsole(root: HTMLElement, options: WordsConsoleOption
       void close();
     } else if (event.target === section && event.key.length === 1 && !event.ctrlKey && !event.metaKey) panel?.focus();
   });
+
+  function onPointerDown(event: Event): void {
+    if (!isOnScreen(event.target as Element | null)) giveBackKeys();
+  }
+
+  function takeKeys(): void {
+    if (tookKeys || options.leaveGame === undefined) return;
+    tookKeys = true;
+    options.leaveGame();
+  }
+
+  function giveBackKeys(): void {
+    if (!tookKeys) return;
+    tookKeys = false;
+    options.focusGame();
+  }
+
+  /** Whether that is part of this or of another screen over the game, such as the options menu, and not the game itself. */
+  function isOnScreen(what: Element | null): boolean {
+    return what?.closest('[data-rusty-ui-interactive]') != null;
+  }
+
+  /** Puts the cursor in the line. The game lets go of the pointer as that happens, so the keys are taken first. */
+  function toTheLine(): void {
+    takeKeys();
+    panel?.focus();
+  }
 
   function atTheLine(so: boolean): void {
     if (so === here) return;
@@ -169,7 +211,7 @@ export function mountWordsConsole(root: HTMLElement, options: WordsConsoleOption
     });
     if (disposed) panel.dispose();
     if (!shown) return;
-    panel.focus();
+    toTheLine();
     void look();
   }
 
@@ -180,7 +222,8 @@ export function mountWordsConsole(root: HTMLElement, options: WordsConsoleOption
   }
 
   function hide(): void {
-    const keys = section.contains(document.activeElement);
+    const keys = tookKeys || section.contains(document.activeElement);
+    tookKeys = false;
     shown = false;
     section.hidden = true;
     clearTimeout(timer);
@@ -263,7 +306,7 @@ export function mountWordsConsole(root: HTMLElement, options: WordsConsoleOption
     async toggle() {
       if (!shown) await open();
       else if (here) await close();
-      else panel?.focus();
+      else toTheLine();
     },
     follow(now) {
       if (now === followed) return;
@@ -277,6 +320,7 @@ export function mountWordsConsole(root: HTMLElement, options: WordsConsoleOption
     },
     dispose() {
       disposed = true;
+      document.removeEventListener('pointerdown', onPointerDown, true);
       hide();
       panel?.dispose();
       style.remove();

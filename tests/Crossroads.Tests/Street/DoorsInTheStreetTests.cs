@@ -338,7 +338,7 @@ public sealed partial class StreetTests
         stage.Player.Place(new(-5.65f, .02f, 6.65f), 0);
         Wait(stage, 2);
         Assert.Equal((Opened.Shutting, true), (street.Opening("inn-door").State, street.Opening("inn-door").Waits));
-        Assert.Contains("The inn-door waits: somebody is in the way.", stage.Scene.Notice);
+        Assert.Contains("The inn-door waits: somebody is in the way.", stage.Notice);
         List<RustyWorlds.Playing.Fact> facts = [];
         stage.Scene.Describe("inn-door", facts);
         Assert.Contains(facts, fact => fact.Words == "shutting, with somebody in the way");
@@ -347,7 +347,7 @@ public sealed partial class StreetTests
         Stand(stage, "inn-door");
         Wait(stage, 1);
         Assert.True(street.Opening("inn-door").Shut);
-        Assert.DoesNotContain("waits", stage.Scene.Notice);
+        Assert.DoesNotContain("waits", stage.Notice);
     });
 
     /// <summary>People look after their own doors: whoever left them open in the evening, at night they are shut, locked and barred.</summary>

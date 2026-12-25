@@ -7,6 +7,7 @@ using Crossroads.Tests.Village;
 using Crossroads.Street;
 using Crossroads.Village;
 using Rusty.Engine;
+using Rusty.Engine.Input;
 using Rusty.Engine.Testing;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
@@ -28,17 +29,17 @@ public sealed class KeysAndWordsTests
     public void Every_key_has_its_action_and_every_action_its_key(string scene) => Play(scene, stage =>
     {
         // The keyboard with the mouse and the controller each for itself, so that neither hides what the other lacks.
-        string[] byKey = [.. stage.Keys.Where(key => key.Control.Pad == default).SelectMany(key => key.Actions), .. Keys.Held.Where(held => !held.Name.EndsWith("stick")).Select(held => held.Asked.Do)];
-        string[] byButton = [.. stage.Keys.Where(key => key.Control.Pad != default).SelectMany(key => key.Actions), .. Keys.Held.Where(held => held.Name.EndsWith("stick")).Select(held => held.Asked.Do)];
+        string[] byKey = [.. stage.Keys.Where(key => stage.Controls.Label(key.Action, false).Length > 0).SelectMany(key => key.Actions), .. stage.WalkingKeys.Select(way => way.Asked.Do), .. Keys.Moved.Where(moved => !moved.Name.EndsWith("stick")).Select(moved => moved.Asked.Do)];
+        string[] byButton = [.. stage.Keys.Where(key => stage.Controls.Label(key.Action, true).Length > 0).SelectMany(key => key.Actions), .. Keys.Moved.Where(moved => moved.Name.EndsWith("stick")).Select(moved => moved.Asked.Do)];
         string[] asked = [.. byKey, .. byButton];
-        string[] listed = [.. stage.Actions.All.Select(action => action.Name), .. Typist.Asides.Select(aside => aside.Form.Split(' ')[0])], left = [.. Keys.LeftOut.Select(one => one.Name)];
+        string[] listed = [.. stage.Actions.All.Select(action => action.Name), "keys", .. Typist.Asides.Select(aside => aside.Form.Split(' ')[0])], left = [.. Keys.LeftOut.Select(one => one.Name)];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
-        // One that is said to do nothing by itself does nothing in this scene either.
-        Assert.Empty(left.Intersect(stage.Keys.Select(key => key.Name)));
-        Assert.All(Keys.LeftOut, one => Assert.True(listed.Contains(one.Name) || one.Name == "the wheel" || Enum.TryParse(one.Name, out KeyboardControl _) || Enum.TryParse(one.Name, out ControllerButton _), one.Name));
-        Assert.Distinct(stage.Keys.Select(key => key.Name).Concat(Keys.Held.Select(held => held.Name)));
+        Assert.All(left, one => Assert.Contains(one, listed));
+        Assert.Distinct(stage.Keys.Select(key => key.Name));
+        // Each of them means something here, and so has its key here.
+        Assert.All(stage.Keys, key => Assert.True(key.Action.Sets.Contains(stage.Scene.Place) || Keys.Starts.Contains(key.Action), key.Name));
         // A controller has fewer buttons, and reaches the rest by the hotbar, or by the list that the one for using things shows.
         string[] without = [.. Keys.NoButton.Select(one => one.Name)];
         Assert.Empty(byKey.Except(byButton).Except(without));
@@ -46,24 +47,45 @@ public sealed class KeysAndWordsTests
         Assert.Empty(without.Except(byKey));
     });
 
+    /// <summary>
+    /// Whatever the options menu shows either asks for something on the list in some scene, or is said to ask for nothing. The
+    /// Engine has given each the keys it begins with, so no two that mean something in one place begin with the same.
+    /// </summary>
+    [Fact]
+    public void Everything_in_the_menu_does_something()
+    {
+        HashSet<string> does = [];
+        foreach (string scene in SceneList.All.Select(scene => scene.Name))
+            Play(scene, stage =>
+            {
+                does.UnionWith([.. stage.Keys.Select(key => key.Name), .. stage.WalkingKeys.Select(way => way.Action.Name)]);
+                InputAction[] all = [.. Keys.All, .. stage.WalkingKeys.Select(way => way.Action), .. stage.Keys.Select(key => key.Action).Where(action => action.Name is "jump" or "crouch")];
+                Assert.Equal(all.Select(action => action.Name).Order(), stage.Controls.All.ToArray().Select(one => one.Name).Order());
+                foreach (InputAction action in all) Assert.Equal((action.Name, Window.Of(action).Count()), (action.Name, One(stage, action.Name).Controls.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length));
+            });
+        string[] nothing = [.. Keys.NoWord.Select(one => one.Name)];
+        Assert.Empty(does.Intersect(nothing));
+        Assert.Equal(Keys.All.Select(action => action.Name).Order(), does.Except(["jump", "crouch", "forward", "back", "left", "right"]).Concat(nothing).Order());
+    }
+
     /// <summary>Presses every key there is but those on the list. One that did anything would be a way to play that has no words.</summary>
     [Theory]
     [MemberData(nameof(Names))]
     public void No_key_does_anything_that_the_list_does_not_have(string scene) => InTheWindow(scene, (product, window) =>
     {
-        string[] listed = [.. product.Stage.Keys.Select(key => key.Name), .. Keys.Held.Select(held => held.Name)];
+        HashSet<ActionControl> listed = [.. product.Stage.Keys.Select(key => key.Action).Concat(product.Stage.WalkingKeys.Select(way => way.Action)).Append(Keys.Type).Where(action => !Keys.Starts.Contains(action)).SelectMany(Window.Of)];
         window.Update(600);
         string stood = All(product.Stage);
         foreach (KeyboardControl key in Enum.GetValues<KeyboardControl>())
         {
-            if (listed.Contains(key.ToString())) continue;
+            if (listed.Contains(key)) continue;
             window.Tap(key);
             window.Update(2);
             Assert.True(All(product.Stage) == stood, $"{key} does something, and no action does.");
         }
         foreach (PointerButton button in Enum.GetValues<PointerButton>())
         {
-            if (listed.Contains($"{button} button")) continue;
+            if (listed.Contains(button)) continue;
             window.Send(new ProductInputEvent { Kind = InputEventKind.PointerButton, PointerButton = button, Edge = InputEdge.Pressed });
             window.Send(new ProductInputEvent { Kind = InputEventKind.PointerButton, PointerButton = button, Edge = InputEdge.Released });
             window.Update(2);
@@ -71,7 +93,7 @@ public sealed class KeysAndWordsTests
         }
         foreach (ControllerButton button in Enum.GetValues<ControllerButton>())
         {
-            if (listed.Contains(button.ToString())) continue;
+            if (listed.Contains(button)) continue;
             window.Send(Edge(button, InputEdge.Pressed), Edge(button, InputEdge.Released));
             window.Update(2);
             Assert.True(All(product.Stage) == stood, $"{button} does something, and no action does.");
@@ -101,12 +123,15 @@ public sealed class KeysAndWordsTests
         }
         foreach (Key key in stage.Keys)
         {
-            if (key.With is not null || key.Asks() is null || key.Actions.Any(goOn.Contains)) continue;
-            Assert.Null(stage.Ask(new("turn", "left", 0)));
-            window.Send(Edge(key.Control, InputEdge.Pressed));
-            window.Update(2);
-            window.Send(Edge(key.Control, InputEdge.Released));
-            Assert.Equal((key.Name, Why), (key.Name, stage.Refused?.Why));
+            if (key.Asks() is null || key.Actions.Any(goOn.Contains)) continue;
+            foreach (ActionControl control in Window.Of(key.Action))
+            {
+                Assert.Null(stage.Ask(new("turn", "left", 0)));
+                window.Send(Edge(control, InputEdge.Pressed));
+                window.Update(2);
+                window.Send(Edge(control, InputEdge.Released));
+                Assert.Equal((key.Name, control, Why), (key.Name, control, stage.Refused?.Why));
+            }
         }
         Assert.Equal(stood, All(stage));
         Assert.Null(stage.Ask(new("pause")));
@@ -255,36 +280,40 @@ public sealed class KeysAndWordsTests
 
     /// <summary>
     /// Each key in turn in the window, and what it stands for in words beside it, in a world that waits. The keys that start
-    /// scenes are the same everywhere, so one scene tries them for all.
+    /// scenes are the same everywhere, so one scene tries them for all. The same once the player has given everything another key.
     /// </summary>
     [Theory]
-    [MemberData(nameof(Names))]
-    public void The_same_by_key_and_in_words_ends_the_same(string scene) => InTheWindow(scene, (product, window) => Play(scene, stage =>
+    [MemberData(nameof(NamesTwice))]
+    public void The_same_by_key_and_in_words_ends_the_same(string scene, bool changed) => InTheWindow(scene, (product, window) => Play(scene, stage =>
     {
         const int While = 45;
         stage.Play.Waits = true;
+        Dictionary<string, ActionControl> given = changed ? GiveOthers(product.Stage) : [];
         Both("they land", [], null);
-        foreach ((string name, Asked held) in Keys.Held)
+        foreach ((InputAction way, Asked held) in stage.WalkingKeys)
         {
-            if (!Enum.TryParse(name, out KeyboardControl key)) continue;
-            bool walks = held.Do == "hold";
+            ActionControl key = Of(way).First();
             window.Send(Edge(key, InputEdge.Pressed));
-            window.Update(walks ? While : 1);
+            window.Update(While);
             window.Send(Edge(key, InputEdge.Released));
-            Update(walks ? held with { Much = While * Step } : held);
-            Live(walks ? While + 1 : 2);
-            Both(name, [], null);
+            Update(held with { Much = While * Step });
+            Live(While + 1);
+            Both(way.Name, [], null);
         }
-        foreach (string name in stage.Keys.OrderBy(key => key.Actions is ["start"]).Select(key => key.Name).ToArray())
+        foreach ((string name, ActionControl control) in stage.Keys.OrderBy(key => key.Actions is ["start"]).SelectMany(key => Of(key.Action).Select(control => (key.Name, control))).ToArray())
         {
             // The key as the scene now playing has it, since one of them began the scene again.
             Key key = Array.Find(stage.Keys, key => key.Name == name)!;
-            if (key.Actions is ["start"] && scene != "room") continue;
+            bool starts = key.Actions is ["start"];
+            if (starts && scene != "room") continue;
             // One that can also be held does nothing until it is let go.
-            ProductInputEvent[] tap = [Edge(key.Control, InputEdge.Pressed), Edge(key.Control, InputEdge.Released)];
-            if (key.With is KeyboardControl other) tap = [Edge(other, InputEdge.Pressed), .. tap, Edge(other, InputEdge.Released)];
-            Both(key.Name, tap, key.Asks(), late: key.Actions.Count > 1 && key.Stands is not null, ahead: key.With is null ? 0 : 1);
+            ProductInputEvent[] tap = [Edge(control, InputEdge.Pressed), Edge(control, InputEdge.Released)];
+            if (starts) tap = [Edge(Of(Keys.Scenes).First(), InputEdge.Pressed), .. tap, Edge(Of(Keys.Scenes).First(), InputEdge.Released)];
+            Both(key.Name, tap, key.Asks(), late: key.Actions.Count > 1 && key.Stands is not null, ahead: starts ? 1 : 0);
         }
+
+        // What they have given it, and then its other keys as they were.
+        IEnumerable<ActionControl> Of(InputAction action) => given.TryGetValue(action.Name, out ActionControl other) ? [other] : Window.Of(action);
 
         void Both(string what, ProductInputEvent[] taps, Asked? asked, bool late = false, int ahead = 0)
         {
@@ -569,7 +598,7 @@ public sealed class KeysAndWordsTests
                 stage.Sight.Look(stage.Player.Gaze, 0);
                 string name = stage.Sight.Known.Single(one => one.Thing.Id == meant).Thing.Name;
                 if (view is { } seen) stage.Player.LookBy(seen.Yaw - stage.Player.YawDegrees, seen.Pitch - stage.Player.PitchDegrees);
-                Assert.Null(stage.Ask(view is null ? new("strike", name) : Assert.Single(stage.Keys, key => key.Name == nameof(KeyboardControl.KeyJ)).Asks()!.Value));
+                Assert.Null(stage.Ask(view is null ? new("strike", name) : Assert.Single(stage.Keys, key => key.Action == Keys.Strike).Asks()!.Value));
                 for (int i = 0; i < 40 && village.HealthOf(village.Of("wolf-1")) + village.HealthOf(village.Of("wolf-2")) == 2; i++) stage.Step(default, Step);
                 Assert.True(village.HealthOf(village.Of(meant)) < 1, $"{meant} is not hurt.");
                 Assert.Equal(1, village.HealthOf(village.Of(meant == "wolf-1" ? "wolf-2" : "wolf-1")));
@@ -621,7 +650,7 @@ public sealed class KeysAndWordsTests
     {
         Crossroads.Village.Village village = ((VillageScene)stage.Scene).Village;
         stage.Play.Waits = true;
-        Key e = Assert.Single(stage.Keys, key => key.Name == nameof(KeyboardControl.KeyE));
+        Key e = Assert.Single(stage.Keys, key => key.Action == Keys.Use);
         StandAt(new(6, 0, 11.2f));
         Assert.InRange(Vector3.Distance(stage.Player.Feet, village.Roster.StandingOf(village.Keeper).Feet), 1, 2.1f);
         foreach (Asked asked in (Asked[])[e.Asks()!.Value, new("use"), new("use", "keeper"), new("invite", "keeper"), new("deal", "keeper")])
@@ -735,11 +764,42 @@ public sealed class KeysAndWordsTests
 
     private static ProductInputEvent Stick(ControllerAxis axis, float by) => new() { Kind = InputEventKind.ControllerAxis, ControllerAxis = axis, X = by };
 
-    private static ProductInputEvent Edge(Control control, InputEdge edge) => new()
+    public static TheoryData<string, bool> NamesTwice
     {
-        Kind = control.Key != default ? InputEventKind.Key : control.Mouse != default ? InputEventKind.PointerButton : InputEventKind.ControllerButton,
-        Keyboard = control.Key, PointerButton = control.Mouse, ControllerButton = control.Pad, Edge = edge,
-    };
+        get
+        {
+            TheoryData<string, bool> both = [];
+            foreach ((string Name, string, Func<IEngineContext, RustyWorlds.Time.PlayTime, IScene>) scene in SceneList.All)
+            {
+                both.Add(scene.Name, false);
+                both.Add(scene.Name, true);
+            }
+            return both;
+        }
+    }
+
+    /// <summary>Gives every single action another key than it has, as the options menu would, and says which.</summary>
+    private static Dictionary<string, ActionControl> GiveOthers(Stage stage)
+    {
+        Dictionary<string, ActionControl> given = [];
+        KeyboardControl[] keys = [.. Enum.GetValues<KeyboardControl>().Where(key => key is not (KeyboardControl.None or KeyboardControl.Escape))];
+        foreach (PlayerActionEntry one in stage.Controls.All.ToArray())
+        {
+            string[] had = one.Controls.Split('\n');
+            KeyboardControl other = Array.Find(keys, key => !had.Contains(NameOf(key)) && stage.Controls.TryBind(one.Name, NameOf(key), PlayerBindingClash.Refuse, out _));
+            Assert.True(other != default, $"No other key can be given to {one.Name}.");
+            Assert.Equal([NameOf(other), .. had[1..]], One(stage, one.Name).Controls.Split('\n'));
+            given.Add(one.Name, other);
+        }
+        return given;
+    }
+
+    private static PlayerActionEntry One(Stage stage, string action) => Assert.Single(stage.Controls.All.ToArray(), one => one.Name == action);
+
+    /// <summary>What the Engine calls a key: "key-w", "digit-1", "arrow-up".</summary>
+    private static string NameOf(KeyboardControl key) => string.Concat($"{key}".Select((letter, i) => (i > 0 && (char.IsUpper(letter) || char.IsDigit(letter) && !char.IsDigit($"{key}"[i - 1])) ? "-" : "") + char.ToLowerInvariant(letter)));
+
+    private static ProductInputEvent Edge(ActionControl control, InputEdge edge) => Window.Edge(control, edge);
 
     /// <summary>
     /// Everything a key could change: the scene and the player in it, which scene it is, how its time goes, and the view.

@@ -1,0 +1,68 @@
+using Rusty.Engine;
+using Rusty.Engine.Input;
+
+namespace Crossroads.Scenes;
+
+/// <summary>
+/// What the window says of the keys, for what the player has in their hands: the keyboard and the mouse, or a controller. It names
+/// the keys as the player has them now, and leaves out what has none.
+/// </summary>
+internal static class KeyHelp
+{
+    internal static string Of(FpsInput input, bool sticksSwapped)
+    {
+        PlayerControls controls = input.Controls;
+        bool pad = controls.OnController;
+        if (pad)
+            return Say(
+                [$"The {(sticksSwapped ? "right" : "left")} stick walks and the other one looks"],
+                [Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), Does(Keys.Use, "uses"), Does(Keys.Pack, "opens your pack"), Does(Keys.Strike, "strikes"), Does(Keys.Shoot, "shoots"), Does(Keys.Rest, "rests")],
+                [Does(Keys.PreviousPlace, "and", Keys.NextPlace, "choose on the hotbar"), Does(Keys.UseChosen, "does what is chosen")],
+                [Does(Keys.HalfSecond, "lets half a second pass"), Does(Keys.Pause, "pauses"), Does(Keys.World, "has the world wait for you or run")],
+                ["Menu opens the options, where you can change every button"]);
+        return Say(
+            ["Click to look around"],
+            [Walks(), Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), "Esc opens the options, where you can change every key"],
+            [Does(Keys.World, "has the world wait for you or run"), Does(Keys.Pause, "pauses")],
+            [Does(Keys.PreviousPlace, "and", Keys.NextPlace, "choose on the hotbar, where there is one"), Does(Keys.UseChosen, "does what is chosen")],
+            [Does(Keys.OneStep, "lets one step pass"), Does(Keys.HalfSecond, "half a second"), Does(Keys.UntilReady, "until you can act again"), Does(Keys.UntilNews, "until something happens")],
+            [controls.Label(Keys.Type, false) switch { "" => null, "`" => "The key left of the 1: play by typing", string key => $"{key}: play by typing" }],
+            ["With a controller, look around with its right stick, and its buttons are explained here"]);
+
+        string? Does(InputAction action, string what, InputAction? other = null, string and = "")
+        {
+            string key = controls.Label(action, pad), second = other is null ? "" : controls.Label(other, pad);
+            return key.Length == 0 || other is not null && second.Length == 0 ? null : other is null ? $"{key} {what}" : $"{key} {what} {second} {and}";
+        }
+
+        string? Walks()
+        {
+            string[] keys = [.. ((InputAction[])[input.Forward!, input.Left!, input.Back!, input.Right!]).Select(way => controls.Label(way, pad)).Where(key => key.Length > 0)];
+            return keys.Length == 0 ? null : $"{string.Join(Array.TrueForAll(keys, key => key.Length == 1) ? "" : ", ", keys)} walks";
+        }
+    }
+
+    /// <summary>How to begin another scene.</summary>
+    internal static string OfScenes(PlayerControls controls, string now)
+    {
+        string scenes = string.Join(", ", SceneList.All.Select((scene, i) => $"{controls.Label(Keys.Starts[i], false)} {scene.Name}{(scene.Name == now ? " (now)" : "")}".Trim()));
+        string hold = controls.Label(Keys.Scenes, false), again = controls.Label(Keys.Restart, false);
+        string? starts = again.Length == 0 ? null : $"{again} starts this one again";
+        if (hold.Length == 0) return Say([$"Scenes: {scenes}"], [starts]);
+        // A controller has an X and a Y too.
+        return controls.OnController ? Say([$"Scenes: {scenes}"], [$"On the keyboard, hold {hold} and press the number", starts]) : Say([$"Scenes: {scenes}"], [$"Hold {hold} and press the number"], [starts]);
+    }
+
+    /// <summary>The keys an action has now in the words in which a browser names them, without the mouse and the controller.</summary>
+    internal static string[] Codes(PlayerControls controls, string action)
+    {
+        foreach (PlayerActionEntry one in controls.All.Span)
+            if (one.Name == action)
+                return [.. one.Controls.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(key => !key.StartsWith("mouse-") && !key.StartsWith("wheel-") && !key.StartsWith("button-"))
+                    .Select(key => string.Concat(key.Split('-').Select(part => char.ToUpperInvariant(part[0]) + part[1..])))];
+        return [];
+    }
+
+    private static string Say(params string?[][] sentences) =>
+        string.Join(" ", sentences.Select(parts => string.Join(", ", parts.OfType<string>())).Where(sentence => sentence.Length > 0).Select(sentence => $"{sentence}."));
+}

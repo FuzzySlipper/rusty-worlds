@@ -166,4 +166,8 @@ public sealed record Shown(string Name, ThingKind Kind, Bearing At, IReadOnlyLis
 /// <summary>One thing that can be typed.</summary>
 /// <param name="Form">How it is asked for: "strike [who or what]".</param>
 /// <param name="Says">What it does.</param>
-public sealed record Command(string Form, string Says);
+public sealed record Command(string Form, string Says)
+{
+    /// <summary>The player's keys that do it, as "keys" has them, or null when it has none.</summary>
+    public IReadOnlyList<string>? Keys { get; init; }
+}

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
+using Rusty.Engine.Input;
 using RustyWorlds.Between;
 using RustyWorlds.Containers;
 using RustyWorlds.Playing;
@@ -37,6 +38,7 @@ internal sealed class ContainersScene : IScene
     private readonly List<Box> shown = [];
     private readonly Happenings happenings = new(kept: 40);
     private Container? near;
+    private string lies = "";
     private Vector3 player;
     private WalkGrid? grid;
     private ulong drawnRevision;
@@ -57,7 +59,13 @@ internal sealed class ContainersScene : IScene
     public WalkGrid Grid => grid ??= world.Ways(new(-HalfSize, -1, -HalfSize), new(HalfSize, 3, HalfSize));
     public Vector3 PlayerFeet => new(0, 0, 3);
     public float PlayerYawDegrees => 0;
-    public string Notice { get; private set; } = "";
+    public string Place => Scenes.Keys.Containers;
+    public string Notice(Func<InputAction, string, string> key)
+    {
+        string keys = near == holdings.Chest ? $"{key(Scenes.Keys.Take, " takes the next stack for a coin each. ")}{key(Scenes.Keys.Stow, " puts in two apples. ")}"
+            : near == holdings.Corpse ? $"{key(Scenes.Keys.Take, " takes what the pack can hold. ")}{key(Scenes.Keys.Stow, " puts in two apples. ")}" : "Walk up to the chest or the corpse. ";
+        return $"{lies}\n{keys}{holdings.Outcome}";
+    }
 
     public void Step(float seconds, Vector3 playerFeet)
     {
@@ -68,7 +76,7 @@ internal sealed class ContainersScene : IScene
         if (near != before) Show();
     }
 
-    public IReadOnlyList<Key> Keys => [Key.Of(KeyboardControl.KeyE, new Asked("take")), Key.Of(KeyboardControl.KeyF, new Asked("stow")), Key.Of(ControllerButton.Button2, new Asked("take")), Key.Of(ControllerButton.Button3, new Asked("stow"))];
+    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Take, new Asked("take")), Key.Of(Scenes.Keys.Stow, new Asked("stow"))];
 
     /// <summary>Both are done to whatever is at hand, or to one of the two by name, if it is at hand.</summary>
     public void Offer(Actions actions)
@@ -159,9 +167,7 @@ internal sealed class ContainersScene : IScene
     private void Show()
     {
         Saved held = holdings.Save();
-        string keys = near == holdings.Chest ? "E takes the next stack for a coin each, F puts in two apples."
-            : near == holdings.Corpse ? "E takes what the pack can hold, F puts in two apples." : "Walk up to the chest or the corpse.";
-        Notice = $"Pack: {Describe(held.Pack)}\nChest: {Describe(held.Chest)}\nCorpse: {Describe(held.Corpse)}\n{keys} {holdings.Outcome}";
+        lies = $"Pack: {Describe(held.Pack)}\nChest: {Describe(held.Chest)}\nCorpse: {Describe(held.Corpse)}";
         if (drawnRevision == holdings.Revision) return;
         drawnRevision = holdings.Revision;
         shown.Clear();

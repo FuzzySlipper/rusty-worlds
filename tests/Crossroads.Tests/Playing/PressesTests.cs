@@ -34,7 +34,7 @@ public sealed class PressesTests
             string end = "";
             InTheWindow("village", atOnce, (product, window) =>
             {
-                Queue<(int At, Control Control, InputEdge[] Edges)> keys = new([
+                Queue<(int At, ActionControl Control, InputEdge[] Edges)> keys = new([
                     (60, PointerButton.Primary, [InputEdge.Pressed, InputEdge.Released]),
                     (90, KeyboardControl.KeyJ, [InputEdge.Pressed, InputEdge.Released]),
                     (150, PointerButton.Primary, [InputEdge.Pressed]),
@@ -294,7 +294,7 @@ public sealed class PressesTests
         ProductInputEvent[] shut = [Edge(KeyboardControl.KeyQ, InputEdge.Pressed), Edge(KeyboardControl.KeyQ, InputEdge.Released)];
         window.Send(after ? [.. shut, back] : [back, .. shut]);
         window.Update(60);
-        Assert.False(stage.IsOpen);
+        Assert.False(stage.Hands!.IsOpen);
         Assert.Equal(walks, Vector3.Distance(stood, stage.Player.Feet) > 1);
         Assert.Equal(yaw, stage.Player.YawDegrees);
     });
@@ -310,7 +310,7 @@ public sealed class PressesTests
         Vector3 stood = stage.Player.Feet;
         window.Send([.. Enumerable.Range(0, taps * 2).Select(i => Edge(KeyboardControl.KeyI, i % 2 == 0 ? InputEdge.Pressed : InputEdge.Released)), Edge(KeyboardControl.KeyS, InputEdge.Pressed)]);
         window.Update(60);
-        Assert.Equal(!walks, stage.IsOpen);
+        Assert.Equal(!walks, stage.Hands!.IsOpen);
         Assert.Equal(walks, Vector3.Distance(stood, stage.Player.Feet) > 1);
     });
 
@@ -343,7 +343,7 @@ public sealed class PressesTests
     {
         product.Stage.Player.Place(StreetMap.PlayerStart with { Y = .05f }, 0);
         window.Update(10);
-        Asked use = Assert.Single(product.Stage.Keys, key => key.Name == nameof(KeyboardControl.KeyE)).Asks()!.Value;
+        Asked use = Assert.Single(product.Stage.Keys, key => key.Action == Keys.Use).Asks()!.Value;
         long before = product.Stage.Scene.Happened;
         Refusal? said = product.Stage.Actions.WouldRefuse(use);
         window.Send(Edge(KeyboardControl.KeyE, InputEdge.Pressed), Edge(KeyboardControl.KeyE, InputEdge.Released));
@@ -362,11 +362,7 @@ public sealed class PressesTests
 
     private static ProductInputEvent Stick(float back) => new() { Kind = InputEventKind.ControllerAxis, ControllerAxis = ControllerAxis.Axis1, X = back };
 
-    private static ProductInputEvent Edge(Control control, InputEdge edge) => new()
-    {
-        Kind = control.Key != default ? InputEventKind.Key : control.Mouse != default ? InputEventKind.PointerButton : InputEventKind.ControllerButton,
-        Keyboard = control.Key, PointerButton = control.Mouse, ControllerButton = control.Pad, Edge = edge,
-    };
+    private static ProductInputEvent Edge(ActionControl control, InputEdge edge) => Window.Edge(control, edge);
 
     private static void InTheWindow(string scene, uint atOnce, Action<CrossroadsProduct, Window> play)
     {

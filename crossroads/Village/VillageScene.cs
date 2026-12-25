@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
+using Rusty.Engine.Input;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
@@ -63,17 +64,14 @@ internal sealed class VillageScene : IScene
 
     public string? CameOf(string action) => action is "strike" or "strike-hard" or "shoot" && meant is { } one && Village.Met is ActorId met && met != one.Who ? $"You meant {one.Name}, but someone else was in the way." : null;
 
-    public string Notice
+    public string Notice(Func<InputAction, string, string> key)
     {
-        get
-        {
-            string player = Village.Ledger.FateOf(Village.Player) switch { Fate.Alive => $"{Village.HealthOf(Village.Player):0%}", Fate.Down => "down", _ => "dead: R starts again" };
-            Hours hours = Village.Hours;
-            string state = string.Concat(hours.PoisonedUntil is null ? "" : ", poisoned", hours.Cold ? ", cold" : "", hours.Wet.At(hours.Now) > .3 ? ", wet" : "", hours.Hungry ? ", starving" : "");
-            string rest = hours.Clock.Passage is { } waits ? $"go on with your {waits.Doing}{(waits.Left is double left ? $", {left / Hours.Hour:0.#} hours left" : "")}" : VillageMap.Night(hours.Now) ? "sleep until morning" : "rest six hours";
-            if (hours.OnTheWay) state += $". {hours.Dealings.Road!.Value.At(hours.Now):0.#} of {2 * Dealings.ToTown} km";
-            return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\nLeft mouse strikes, and hard when you hold it and let go. Right shoots. F: {rest}.";
-        }
+        string player = Village.Ledger.FateOf(Village.Player) switch { Fate.Alive => $"{Village.HealthOf(Village.Player):0%}", Fate.Down => "down", _ => $"dead. {key(Scenes.Keys.Restart, " starts again")}".TrimEnd('.', ' ') };
+        Hours hours = Village.Hours;
+        string state = string.Concat(hours.PoisonedUntil is null ? "" : ", poisoned", hours.Cold ? ", cold" : "", hours.Wet.At(hours.Now) > .3 ? ", wet" : "", hours.Hungry ? ", starving" : "");
+        string rest = hours.Clock.Passage is { } waits ? $"go on with your {waits.Doing}{(waits.Left is double left ? $", {left / Hours.Hour:0.#} hours left" : "")}" : VillageMap.Night(hours.Now) ? "sleep until morning" : "rest six hours";
+        if (hours.OnTheWay) state += $". {hours.Dealings.Road!.Value.At(hours.Now):0.#} of {2 * Dealings.ToTown} km";
+        return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\n{key(Scenes.Keys.Strike, " strikes, and hard when you hold it and let go. ")}{key(Scenes.Keys.Shoot, " shoots. ")}{key(Scenes.Keys.Rest, $": {rest}.")}";
     }
 
     public void Look(Vector3 forward)
@@ -105,17 +103,8 @@ internal sealed class VillageScene : IScene
 
     private static readonly PlayerKey Attacks = PlayerKey.LetGo(new Asked("strike"), new Asked("strike-hard"), after: .35);
 
-    public IReadOnlyList<Key> Keys =>
-    [
-        Key.Of(PointerButton.Primary, Attacks),
-        Key.Of(KeyboardControl.KeyJ, Attacks),
-        Key.Of(ControllerButton.Button7, Attacks),
-        Key.Of(PointerButton.Secondary, new Asked("shoot")),
-        Key.Of(KeyboardControl.KeyK, new Asked("shoot")),
-        Key.Of(ControllerButton.Button6, new Asked("shoot")),
-        Key.Of(KeyboardControl.KeyF, new Asked("rest")),
-        Key.Of(ControllerButton.Button5, new Asked("rest")),
-    ];
+    public string Place => Scenes.Keys.Village;
+    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Strike, Attacks), Key.Of(Scenes.Keys.Shoot, new Asked("shoot")), Key.Of(Scenes.Keys.Rest, new Asked("rest"))];
 
     public void Offer(Actions actions)
     {

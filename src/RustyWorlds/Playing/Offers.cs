@@ -35,7 +35,7 @@ internal static class Offers
         PlayerAction? action = game.Actions.Find(name);
         if (words.Length > 1 || line.EndsWith(' ')) return [.. (action is null ? Aside(game, name, words) : Whole(game, action, words)).Take(Most)];
         PlayerAction[] begin = [.. game.Actions.All.Where(one => one.Name.StartsWith(name, StringComparison.Ordinal))];
-        Command[] asides = [.. Typist.Asides.Where(one => First(one).StartsWith(name, StringComparison.Ordinal))];
+        Command[] asides = [.. Typist.AsidesOf(game).Where(one => First(one).StartsWith(name, StringComparison.Ordinal))];
         // Whole lines that can be done now come first. There is always room left for the commands themselves.
         IEnumerable<Offer> offers = [.. Here(game).Where(one => one.Line.StartsWith(name, StringComparison.Ordinal)).Take(Math.Max(Most / 2, Most - begin.Length - asides.Length)),
             .. begin.Select(one => Alone(game, one)), .. asides.Select(one => new Offer(one.Form.Contains(' ') ? $"{First(one)} " : First(one), Short(one.Says)))];
@@ -97,12 +97,13 @@ internal static class Offers
     /// <summary>What is typed besides the actions, with whatever it can be about.</summary>
     private static IEnumerable<Offer> Aside(ITypedGame game, string name, string[] words)
     {
-        if (Typist.Asides.FirstOrDefault(one => First(one) == name) is not Command aside) return [];
+        if (Typist.AsidesOf(game).FirstOrDefault(one => First(one) == name) is not Command aside) return [];
         string rest = string.Join('-', Asked.Named(words));
         return name switch
         {
             "look" => Known(game, rest).Select(one => new Offer($"look {one.Thing.Name}", Where(game, one.Thing))),
-            "help" => [.. game.Actions.All.Where(one => Fits(one.Name, rest)).Select(one => new Offer($"help {one.Name}", Short(one.Says))), .. Typist.Asides.Where(one => Fits(First(one), rest)).Select(one => new Offer($"help {First(one)}", Short(one.Says)))],
+            "help" => [.. game.Actions.All.Where(one => Fits(one.Name, rest)).Select(one => new Offer($"help {one.Name}", Short(one.Says))), .. Typist.AsidesOf(game).Where(one => Fits(First(one), rest)).Select(one => new Offer($"help {First(one)}", Short(one.Says)))],
+            KeyWords.Name => KeyWords.For(game.Controls!, words),
             _ => [new Offer(string.Join(' ', words) + (words.Length == 1 ? " " : ""), $"{aside.Form}: {aside.Says}")],
         };
     }

@@ -38,6 +38,10 @@ public sealed class ScriptTests
     [InlineData("parish-far")]
     public void The_parishs_crossings_go_as_their_scripts_expect(string script) => Play(Script(script), marks: false);
 
+    /// <summary>Another key by typing, where nothing is drawn.</summary>
+    [Fact]
+    public void Keys_change_as_their_script_expects() => Play(Script("keys"), marks: false);
+
     /// <summary>One game is left in the middle, and another goes on from the script it left behind. Half way through the raid is a fight.</summary>
     [Theory]
     [MemberData(nameof(Names))]

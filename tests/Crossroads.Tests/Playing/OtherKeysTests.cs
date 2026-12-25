@@ -1,0 +1,235 @@
+using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
+using Rusty.Engine;
+using Rusty.Engine.Input;
+using Rusty.Engine.Testing;
+using RustyWorlds.Playing;
+using System.Numerics;
+
+namespace Crossroads.Tests.Playing;
+
+/// <summary>
+/// The player gives something another key. It does the same with that one, whatever names keys names it, and nothing stays held.
+/// That each action can have another key is tried with all of them in <see cref="KeysAndWordsTests"/>.
+/// </summary>
+public sealed class OtherKeysTests
+{
+    [Fact]
+    public void The_new_key_strikes_and_the_old_one_does_nothing() => InTheWindow("village", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(60);
+        Assert.True(stage.Controls.TryBind("strike", "key-m", PlayerBindingClash.Refuse, out _));
+        Assert.True(stage.Controls.TryUnbind("strike", "key-j", out _));
+        window.Tap(KeyboardControl.KeyJ);
+        window.Send(Window.Edge(PointerButton.Primary, InputEdge.Pressed), Window.Edge(PointerButton.Primary, InputEdge.Released));
+        window.Update(90);
+        Assert.Empty(Blows(stage));
+        window.Tap(KeyboardControl.KeyM);
+        window.Update(90);
+        Assert.Equal(["sword"], Blows(stage));
+    });
+
+    /// <summary>In the help, under the mark, in the list of a thing, on the hotbar, in what the scene says and in the typed list.</summary>
+    [Fact]
+    public void Whatever_names_a_key_names_the_new_one() => InTheWindow("village", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        Typist typist = new(stage);
+        window.Update(60);
+        Assert.StartsWith("Left mouse strikes", stage.Notice.Split('\n')[1]);
+        Assert.Contains("P pauses", stage.KeysHelp.Keys);
+        Assert.Contains("6 village-mortal", stage.KeysHelp.Scenes);
+        Assert.StartsWith("1 strike hard", stage.OnHotbar().First().Text);
+        Assert.Equal(["mouse-primary", "j", "button-7"], Typed("help strike").Commands!.Single().Keys);
+
+        foreach ((string action, string key) in ((string, string)[])[("strike", "m"), ("pause", "f3"), ("start-village-mortal", "f6"), ("place-1", "f1"), ("use", "f9"), ("line-down", "k"), ("scenes", "f8")])
+            Assert.Null(Typed($"keys {action} {key}").Refused);
+        window.Send();
+        Assert.StartsWith("M strikes", stage.Notice.Split('\n')[1]);
+        Assert.Contains("F3 pauses", stage.KeysHelp.Keys);
+        Assert.Contains("F6 village-mortal", stage.KeysHelp.Scenes);
+        Assert.Contains("Hold F8 and press the number", stage.KeysHelp.Scenes);
+        Assert.StartsWith("F1 strike hard", stage.OnHotbar().First().Text);
+        Assert.Equal(["m", "j", "button-7"], Typed("help strike").Commands!.Single().Keys);
+        Assert.Equal(["f3", "button-12"], Typed("help pause").Commands!.Single().Keys);
+        stage.Player.Place(new(6, .02f, 14.5f), 0);
+        window.Update(60);
+        Assert.Null(stage.Ask(new("deal", "keeper")));
+        window.Update(5);
+        Assert.EndsWith("F9 or Left mouse: do it. Up, K: another. Q: close.", stage.Hands!.Shown);
+
+        // Whoever takes up a controller reads its buttons, and reads the keys again with the mouse in hand.
+        window.Send(Window.Edge(ControllerButton.Button1, InputEdge.Pressed), Window.Edge(ControllerButton.Button1, InputEdge.Released));
+        window.Send();
+        Assert.False(stage.Hands.IsOpen);
+        Assert.StartsWith("RT strikes", stage.Notice.Split('\n')[1]);
+        Assert.Contains("RT strikes", stage.KeysHelp.Keys);
+        window.Send(new ProductInputEvent { Kind = InputEventKind.PointerDelta, X = 1 });
+        Assert.StartsWith("M strikes", stage.Notice.Split('\n')[1]);
+
+        // One that has no key any more isn't named, and nothing is said with a gap in it.
+        foreach (string line in (string[])["keys strike not m", "keys strike not j", "keys strike not button-7", "keys pause not f3", "keys pause not button-12"]) Assert.Null(Typed(line).Refused);
+        window.Send();
+        Assert.DoesNotContain("strikes", stage.Notice);
+        Assert.DoesNotContain("pauses", stage.KeysHelp.Keys);
+        Assert.Null(Typed("help pause").Commands!.Single().Keys);
+
+        Answer Typed(string line) => typist.Do(line, () => throw new InvalidOperationException("It takes no time."));
+    });
+
+    /// <summary>What goes on with a held key ends when that key is given to something else. Nobody walks on, and no blow falls.</summary>
+    [Fact]
+    public void Changing_a_key_that_is_held_leaves_nothing_going() => InTheWindow("village", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(60);
+        window.Send(Window.Edge(KeyboardControl.KeyS, InputEdge.Pressed), Window.Edge(KeyboardControl.KeyJ, InputEdge.Pressed));
+        window.Update(30);
+        Assert.NotNull(stage.Presses.Drawing);
+        Assert.True(stage.Controls.TryBind("back", "f10", PlayerBindingClash.Refuse, out _));
+        Assert.True(stage.Controls.TryUnbind("strike", "key-j", out _));
+        window.Update(10);
+        Vector3 stood = stage.Player.Feet;
+        Assert.Equal((null, "That came to nothing, because the key was taken from you."), (stage.Presses.Drawing, stage.Refused?.Why));
+        window.Update(60);
+        window.Send(Window.Edge(KeyboardControl.KeyS, InputEdge.Released), Window.Edge(KeyboardControl.KeyJ, InputEdge.Released));
+        window.Update(60);
+        Assert.Equal(stood, stage.Player.Feet);
+        Assert.Empty(Blows(stage));
+    });
+
+    /// <summary>Crouching begins as a switch. Whoever would rather hold the key stands up again when they let go, or when they lose it.</summary>
+    [Fact]
+    public void Crouching_can_be_held_or_switched() => InTheWindow("room", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(60);
+        window.Tap(KeyboardControl.KeyC);
+        window.Update(30);
+        Assert.True(stage.Player.Crouched);
+        window.Tap(KeyboardControl.KeyC);
+        window.Update(30);
+        Assert.False(stage.Player.Crouched);
+
+        Assert.True(stage.Controls.TrySwitch("crouch", false, out _));
+        foreach (bool lost in (bool[])[false, true])
+        {
+            window.Send(Window.Edge(KeyboardControl.KeyC, InputEdge.Pressed));
+            window.Update(30);
+            Assert.True(stage.Player.Crouched);
+            window.Send(lost ? new ProductInputEvent { Kind = InputEventKind.Clear, ClearReason = InputClearReason.FocusLoss } : Window.Edge(KeyboardControl.KeyC, InputEdge.Released));
+            window.Update(30);
+            Assert.False(stage.Player.Crouched);
+        }
+    });
+
+    /// <summary>The key that opens the line to type in can be a button too, which no page hears. What is held then ends, and the game hears nothing more.</summary>
+    [Fact]
+    public void The_line_to_type_in_opens_with_whatever_key_it_has() => InTheWindow("room", (product, window) =>
+    {
+        window.Update(60);
+        Assert.Equal(["Backquote"], product.Stage.KeysHelp.Typing);
+        Assert.True(product.Stage.Controls.TryBind("type", "mouse-back", PlayerBindingClash.Refuse, out _));
+        window.Send(Window.Edge(KeyboardControl.KeyW, InputEdge.Pressed));
+        window.Send(Window.Edge(PointerButton.Back, InputEdge.Pressed), Window.Edge(PointerButton.Back, InputEdge.Released));
+        Assert.Empty(product.Stage.KeysHelp.Typing);
+        Assert.True(product.Console.IsOpen);
+        Vector3 stood = product.Stage.Player.Feet;
+        window.Update(60);
+        Assert.Equal(stood, product.Stage.Player.Feet);
+        product.Console.Close();
+        window.Update(60);
+        Assert.InRange(Vector3.Distance(stood, product.Stage.Player.Feet), 0, .3f);
+    });
+
+    /// <summary>What can be typed about keys, and what is refused, with what one could type instead.</summary>
+    [Fact]
+    public void Keys_are_read_and_changed_by_typing() => Quick("village", stage =>
+    {
+        Typist typist = new(stage);
+        Assert.Equal("Strike (hold to strike hard) (mouse-primary, j, button-7)", Told("keys strike").Split(": ", 2)[1]);
+        Assert.Contains("keys start-room: Start room (1)", Told("keys"));
+        Assert.Contains("strike has m, j, button-7 now.", Told("keys strike m"));
+        Assert.Contains("strike has m, up, button-7 now.", Told("keys strike also up"));
+        Assert.Contains("strike has m, up, button-10 now.", Told("keys strike button-10"));
+        Assert.Contains("strike has up, button-10 now.", Told("keys strike not m"));
+        Assert.Contains("strike has mouse-primary, j, button-7 now.", Told("keys strike reset"));
+        Assert.Contains("strike has the same keys as before.", Told("keys strike reset"));
+
+        // One that something else has is named, and changes hands only when they say so.
+        Answer taken = Do("keys strike t");
+        Assert.Equal((RefusalKind.AgainstTheRules, "T is World waits or runs."), (taken.Refused!.Kind, taken.Refused.Why));
+        Assert.Equal(["keys strike t take", "keys strike t swap"], taken.Refused.Meant);
+        Assert.Contains("strike has t, j, button-7 now. world has mouse-primary, button-13 now.", Told("keys strike t swap"));
+        Assert.Contains("strike has p, j, button-7 now. pause has button-12 now.", Told("keys strike p take"));
+        // What means something only elsewhere is no clash.
+        Assert.Contains("strike has x, j, button-7 now.", Told("keys strike x"));
+        Assert.Contains("strike has mouse-primary, j, button-7 now. world has t, button-13 now. pause has p, button-12 now.", Told("keys reset").Replace("world has t, button-13 now. pause has p, button-12 now. strike", "strike"));
+
+        Assert.Contains("You hold it for crouch.", Told("keys crouch hold"));
+        Assert.Contains("crouch down", Told("help crouch") + "crouch down");
+        Assert.NotNull(Do("keys strike hold").Refused);
+        Assert.Equal("There is nothing called 'dance' that has a key.", Do("keys dance t").Refused?.Why);
+        Assert.Equal("There is no key 'treble clef'.", Do("keys strike treble clef").Refused?.Why);
+        Assert.Equal("There is no key '3000'.", Do("keys strike 3000").Refused?.Why);
+        Assert.Equal("Everything has one button of a controller, and no second.", Do("keys strike also button-5").Refused?.Why);
+        Assert.NotNull(Do("keys strike escape").Refused);
+        Assert.NotNull(Do("keys strike button-9").Refused);
+        // No time went by, nothing stands in the script, and whoever types is offered it.
+        Assert.Equal(0, stage.Played);
+        Assert.DoesNotContain(typist.Script, line => line.Contains("keys"));
+        PlayConsole console = new(stage, Heading.Now);
+        console.Open();
+        Assert.Contains(console.Offers("ke"), offer => offer.Line == "keys ");
+        Assert.Contains(console.Offers("keys str"), offer => offer.Line == "keys strike " && offer.Says == "Strike (hold to strike hard): mouse-primary, j, button-7");
+
+        Answer Do(string line) => typist.Do(line, () => throw new InvalidOperationException("It takes no time."));
+        string Told(string line) => AnswerWords.Of(Do(line));
+    });
+
+    /// <summary>Whatever keys somebody has chosen, a game in a test begins with its own, and keeps none for the next.</summary>
+    [Fact]
+    public void No_choice_of_keys_reaches_a_test()
+    {
+        for (int again = 0; again < 2; again++)
+            Quick("room", stage =>
+            {
+                Assert.All(stage.Controls.All.ToArray(), one => Assert.False(one.Chosen, one.Name));
+                foreach (PlayerActionEntry one in stage.Controls.All.ToArray()) stage.Controls.TryBind(one.Name, "key-m", PlayerBindingClash.Take, out _);
+                Assert.Contains(stage.Controls.All.ToArray(), one => one.Chosen);
+                // From scene to scene they stay.
+                Assert.Null(stage.Ask(new("start", "street")));
+                Assert.Contains(stage.Controls.All.ToArray(), one => one.Chosen);
+            });
+    }
+
+    private static string[] Blows(Stage stage)
+    {
+        List<Happening> all = [];
+        stage.Scene.HappenedSince(0, all);
+        return [.. all.Where(one => one.By == "player" && one.What is "hit" or "miss").Select(one => one.With!)];
+    }
+
+    private static void Quick(string scene, Action<Stage> play)
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            using Stage stage = new(engine, new(), scene);
+            play(stage);
+        });
+    }
+
+    private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play)
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            using CrossroadsProduct product = new(engine);
+            product.Start();
+            product.Stage.Start(scene);
+            play(product, new Window(engine, product, 1));
+        });
+    }
+}

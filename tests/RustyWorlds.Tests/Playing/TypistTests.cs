@@ -203,6 +203,18 @@ public sealed class TypistTests
         }
     });
 
+    /// <summary>What can be typed about keys is tried in Crossroads, which has some.</summary>
+    [Fact]
+    public void A_game_that_shows_no_keys_has_no_command_for_them() => YardGame.Play(South, game =>
+    {
+        Refusal refused = game.Type("keys strike t").Refused!;
+        Assert.Equal(RefusalKind.NoSuchCommand, refused.Kind);
+        Assert.Contains("help", refused.Meant);
+        Assert.DoesNotContain("keys", refused.Meant);
+        Answer help = game.Type("help");
+        Assert.DoesNotContain(help.Commands!, one => one.Form.StartsWith("keys", StringComparison.Ordinal) || one.Keys is not null);
+    });
+
     /// <summary>Whoever is taken elsewhere in the middle of a walk has not walked there, and nobody there has come up to them.</summary>
     [Fact]
     public void A_walk_ends_when_they_are_carried_off() => YardGame.Play(South, game =>

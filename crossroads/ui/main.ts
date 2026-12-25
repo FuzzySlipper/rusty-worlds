@@ -1,4 +1,5 @@
 import { createLiveDebugHttpTransport, mountLiveDebugPanel } from '@rusty-engine/live-debug';
+import { addOptionsMenu } from '@rusty-engine/options-menu';
 import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
 import { mountWordsConsole } from './worlds/words-console.js';
 import { worldsNotice, type WorldsNoticeFacts } from './worlds/worlds-notice.js';
@@ -21,21 +22,22 @@ const STYLE = `
   .crossroads .aim { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #f2eee4; }
 `;
 
-/** Opens and closes the line in which one plays by typing: the key left of the 1, whatever is printed on it. */
-const TYPING_KEY = 'Backquote';
+/** The key left of the 1. What is printed on it nobody types in the line, so that it closes it as well. */
+const LEFT_OF_ONE = 'Backquote';
 
 /** What `CrossroadsProduct` publishes. */
 interface CrossroadsFacts {
   readonly worlds: WorldsNoticeFacts;
-  readonly scene: string;
   readonly time: string;
   readonly notice: string;
   readonly use: string;
   /** What lies on the number keys, and why it can't be used now, or ''. */
   readonly hotbar: readonly { readonly text: string; readonly whyNot: string; readonly chosen: boolean }[];
-  /** Whether they look around with a controller. */
-  readonly controller: boolean;
-  readonly scenes: readonly string[];
+  /** What the keys do, by the names they have now, for what the player has in their hands. */
+  readonly help: string;
+  readonly scenesHelp: string;
+  /** The keys that open the line in which one plays by typing. */
+  readonly typingKeys: readonly string[];
   readonly typing: boolean;
 }
 
@@ -51,14 +53,6 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const use = document.createElement('p');
   use.className = 'use';
   const keys = document.createElement('p');
-  const byKey =
-    'Click to look around. WASD walks, Space jumps, C crouches, Esc releases the mouse. T: the world waits for you or runs. P pauses. ' +
-    'Where there is a hotbar, a number does what lies there. The wheel chooses, and its button or 0 does what is chosen. ' +
-    'By hand: N one step, H half a second, G until you can act again, B until something happens. The key left of the 1: play by typing. ' +
-    'With a controller, look around with its right stick, and its buttons are explained here.';
-  const byButton =
-    'The left stick walks and the right one looks. A jumps, B crouches, X uses, View opens your pack, the triggers shoot and strike, RB rests. ' +
-    'The cross chooses on the hotbar and Y does it. LB lets half a second pass, and Menu pauses.';
   const time = document.createElement('p');
   time.className = 'time';
   const scenes = document.createElement('p');
@@ -77,7 +71,12 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const typing = mountWordsConsole(root, {
     mountPanel: mountLiveDebugPanel,
     link: createLiveDebugHttpTransport(),
-    focusGame: () => context.ui.focusGameplay(),
+    focusGame: () => {
+      if (!context.ui.active()) return;
+      context.ui.setInteractionMode('gameplay');
+      context.ui.focusGameplay();
+    },
+    leaveGame: () => context.ui.setInteractionMode('interface'),
     time: {
       runs: 'world runs',
       waits: 'world waits',
@@ -89,9 +88,12 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       ],
     },
   });
-  // Before anything else gets the key, also while the cursor is in the line.
+  const menu = addOptionsMenu(root, { context });
+  let typingKeys: readonly string[] = [];
+  // Before anything else gets the key, also while the cursor is in the line. There one that types something does only that.
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.code !== TYPING_KEY || event.repeat) return;
+    if (!typingKeys.includes(event.code) || event.repeat || menu.isOpen()) return;
+    if (event.code !== LEFT_OF_ONE && event.key.length === 1 && event.target instanceof HTMLInputElement) return;
     event.preventDefault();
     event.stopPropagation();
     void typing.toggle();
@@ -118,18 +120,19 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
         }),
       );
     }
-    keys.textContent = facts.controller ? byButton : byKey;
+    keys.textContent = facts.help;
+    scenes.textContent = facts.scenesHelp;
+    typingKeys = facts.typingKeys;
     typing.follow(facts.typing);
     // Keys do nothing in the game now, and what they do would only show through from behind it.
     foot.hidden = use.hidden = facts.typing;
-    const names = facts.scenes.map((name, index) => `${index + 1} ${name}${name === facts.scene ? ' (now)' : ''}`);
-    scenes.textContent = `Scenes: ${names.join(', ')}. Hold Y and press the number. R starts this one again.`;
   });
   return {
     dispose() {
       unsubscribe?.();
       document.removeEventListener('keydown', onKeyDown, true);
       typing.dispose();
+      menu.dispose();
       panel.remove();
     },
   };

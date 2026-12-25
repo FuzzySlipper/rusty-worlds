@@ -1,3 +1,4 @@
+using Rusty.Engine.Input;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
 using static RustyWorlds.Tests.Pressing.Bout;
@@ -376,48 +377,30 @@ public sealed class PressesTests
     }
 
     /// <summary>
-    /// J was down when the console opened and still is. They draw back with the mouse, and lift J. That was no part of this
-    /// blow, which goes on until the mouse is let go.
+    /// The keys are taken from the player while they hold them, because each was given to something else. The guard ends, the bow
+    /// comes down, and the blow they were drawing back for comes to nothing. Letting go of them afterwards does nothing.
     /// </summary>
     [Fact]
-    public void A_button_that_lost_its_key_lets_go_of_nothing_that_another_began()
+    public void A_key_that_is_taken_from_them_ends_what_it_began_and_does_nothing_more()
     {
-        bout.Down(Attack, "J");
-        bout.Down(Shield, "Q");
+        bout.Keys.Take(Shield, ActionEdge.Pressed);
         bout.Updates(3);
-        bout.Keys.Lose("the console");
-        bout.Keys.Regain();
-        bout.Done.Clear();
-        bout.Down(Attack, "mouse");
-        bout.Down(Shield, "R");
-        bout.Updates(3);
-        bout.Up(Attack, "J");
-        bout.Up(Shield, "Q");
-        Assert.Equal((Attack, true), (bout.Keys.Drawing?.Key, bout.Guards));
-        bout.Updates(20);
-        bout.Up(Shield, "R");
-        bout.Updates(20);
-        Assert.False(bout.Guards);
-        bout.Up(Attack, "mouse");
-        bout.Updates(20);
-        Assert.Equal("strike-hard", bout.Done[^1].Split(' ')[0]);
-        Assert.DoesNotContain(bout.Done, done => done.StartsWith("strike "));
-    }
-
-    /// <summary>With two buttons down for one key the last to come up lets go, and one that is told of twice still is one.</summary>
-    [Fact]
-    public void Of_two_buttons_for_one_key_the_last_lets_go()
-    {
-        bout.Down(Shield, "Q");
-        bout.Down(Shield, "Q");
-        bout.Down(Shield, "R");
-        bout.Up(Shield, "Q");
-        bout.Up(Shield, "Q");
-        bout.Updates(40);
         Assert.True(bout.Guards);
-        bout.Up(Shield, "R");
+        bout.Keys.Take(Shield, ActionEdge.Dropped);
         bout.Updates(40);
         Assert.False(bout.Guards);
+        bout.Done.Clear();
+        bout.Keys.Take(Attack, ActionEdge.Pressed);
+        bout.Updates(30);
+        Assert.Equal(Attack, bout.Keys.Drawing?.Key);
+        bout.Keys.Take(Attack, ActionEdge.Dropped);
+        Assert.Equal((null, "That came to nothing, because the key was taken from you."), (bout.Keys.Drawing, bout.Keys.Last?.Why.Why));
+        foreach (PlayerKey key in (PlayerKey[])[Shield, Attack]) bout.Keys.Take(key, ActionEdge.Released);
+        bout.Updates(40);
+        Assert.Empty(bout.Done);
+        bout.Keys.Take(Attack, ActionEdge.Pressed);
+        bout.Keys.Take(Attack, ActionEdge.Released);
+        Assert.Single(bout.Done);
     }
 
     [Fact]
@@ -431,6 +414,10 @@ public sealed class PressesTests
         Assert.Empty(bout.Done);
         Assert.Equal(["strike", "strike", "kick"], bout.Told.Select(one => one.Split(':')[0]));
         Assert.All(bout.Told, one => Assert.EndsWith(": The keys belong to the pack now.", one));
+        // A key that means nothing to anybody has it too, as long as the screen is there.
+        Assert.Equal("The keys belong to the pack now.", bout.Keys.Unheard()?.Why);
+        bout.Keys.Regain();
+        Assert.Null(bout.Keys.Unheard());
     }
 
     [Fact]
@@ -443,21 +430,6 @@ public sealed class PressesTests
         bout.Keys.Lose("the console");
         Assert.Null(bout.DrawnFor);
         Assert.Equal(["draw 0", "lower-bow 3"], bout.Done);
-    }
-
-    [Fact]
-    public void Several_buttons_for_the_same_are_down_as_long_as_one_of_them_is()
-    {
-        bout.Down(Shield);
-        bout.Down(Shield);
-        bout.Updates(30);
-        bout.Up(Shield);
-        bout.Updates(30);
-        Assert.True(bout.Guards);
-        bout.Up(Shield);
-        bout.Updates(30);
-        Assert.False(bout.Guards);
-        Assert.Equal(["guard 0", "lower-guard 60"], bout.Done);
     }
 
     /// <summary>Wandering #9143: the reason is another one there, and the game gives it a time of its own.</summary>

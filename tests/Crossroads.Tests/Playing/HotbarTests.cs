@@ -207,7 +207,7 @@ public sealed class HotbarTests
     {
         Stage stage = product.Stage;
         window.Update(60);
-        window.Send(Edge(Keys.ForScenes, InputEdge.Pressed));
+        window.Send(Edge(Keys.Scenes.Key, InputEdge.Pressed));
         window.Send(new ProductInputEvent { Kind = InputEventKind.Clear, ClearReason = InputClearReason.FocusLoss });
         Tap(window, KeyboardControl.Digit5);
         window.Update(2);
@@ -227,11 +227,7 @@ public sealed class HotbarTests
 
     private static void Tap(Window window, KeyboardControl key) => window.Send(Edge(key, InputEdge.Pressed), Edge(key, InputEdge.Released));
 
-    private static ProductInputEvent Edge(Control control, InputEdge edge) => new()
-    {
-        Kind = control.Key != default ? InputEventKind.Key : control.Mouse != default ? InputEventKind.PointerButton : InputEventKind.ControllerButton,
-        Keyboard = control.Key, PointerButton = control.Mouse, ControllerButton = control.Pad, Edge = edge,
-    };
+    private static ProductInputEvent Edge(ActionControl control, InputEdge edge) => Window.Edge(control, edge);
 
     private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play)
     {

@@ -32,7 +32,7 @@ public sealed class ContainersSceneTests
             Assert.Null(stage.Ask(new("take")));
             stage.Scene.Publish();
             Assert.Equal(outcome, Fact(stage, "outcome"));
-            Assert.Contains(outcome, stage.Scene.Notice);
+            Assert.Contains(outcome, stage.Notice);
 
             stage.Reset();
             Assert.Equal("", Fact(stage, "outcome"));

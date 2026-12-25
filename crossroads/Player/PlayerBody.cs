@@ -27,11 +27,13 @@ internal sealed class PlayerBody : IDisposable
     private bool jumpPending, crouches, bends;
     private bool cut;
 
-    internal PlayerBody(IEngineContext engine, SpatialSession session, PlayerTuning tuning)
+    /// <param name="input">The player's keys, sticks and mouse, which stay the same from scene to scene (<see cref="Reads"/>).</param>
+    internal PlayerBody(IEngineContext engine, SpatialSession session, PlayerTuning tuning, FpsInput input)
     {
         this.engine = engine;
         this.session = session;
         this.tuning = tuning;
+        this.input = input;
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
         walking = standard with
         {
@@ -41,18 +43,30 @@ internal sealed class PlayerBody : IDisposable
             Vertical = standard.Vertical with { Gravity = tuning.Gravity, JumpSpeed = tuning.JumpSpeed },
         };
         engine.Spatial.ValidateCharacterControllerConfig(walking);
-        input = new FpsInput(FpsInputConfig.Standard with
-        {
-            PointerLookConfig = FpsInputConfig.Standard.PointerLookConfig with
-            {
-                HorizontalRadiansPerUnit = tuning.PointerRadiansPerUnit,
-                VerticalRadiansPerUnit = tuning.PointerRadiansPerUnit,
-            },
-        });
         Place(Vector3.Zero, 0);
         camera = engine.CameraView.CreateCamera(Descriptor());
         engine.CameraView.SetActiveCamera(camera);
     }
+
+    /// <summary>
+    /// How the Engine reads the player's controls here: walking, looking, jumping and crouching, each of which they can give another
+    /// key. For using things the keys are the game's own (<see cref="Scenes.Keys.Use"/>), and there is no running.
+    /// </summary>
+    internal static FpsInputConfig Reads(PlayerTuning tuning, IReadOnlyList<string> afoot) => FpsInputConfig.Standard with
+    {
+        Bindings = FpsInputBindings.Standard with
+        {
+            CrouchKey = KeyboardControl.KeyC, SprintKey = KeyboardControl.None, SprintButton = ControllerButton.None, UseKey = KeyboardControl.None, UseButton = ControllerButton.None,
+        },
+        PointerLookConfig = FpsInputConfig.Standard.PointerLookConfig with
+        {
+            HorizontalRadiansPerUnit = tuning.PointerRadiansPerUnit,
+            VerticalRadiansPerUnit = tuning.PointerRadiansPerUnit,
+        },
+        FieldOfViewDegrees = tuning.FieldOfViewDegrees,
+        CrouchSwitching = PlayerActionSwitching.Switch,
+        Sets = afoot,
+    };
 
     /// <summary>The middle of the capsule.</summary>
     internal Vector3 Position { get; private set; }
@@ -93,21 +107,19 @@ internal sealed class PlayerBody : IDisposable
         }
     }
 
-    /// <summary>Whether they last turned the view with a controller's stick, and not with the mouse.</summary>
-    internal bool OnStick { get; private set; }
-
     /// <summary>
     /// What helps them keep the view on something, or null: given how far they turned it, to the right and up in radians, how long
     /// the update is and whether they walk, it says how far the view turns.
     /// </summary>
     internal Func<Vector2, float, bool, Vector2>? Helped { get; set; }
 
-    /// <summary>Takes this update's input and turns the view. Call it every update, whether or not the world steps.</summary>
+    /// <summary>
+    /// Takes in what the player did and turns the view. Call it at every update, whether or not the world steps. An update can come in
+    /// several pieces, and then its time, for which a stick turns the view, belongs to the last.
+    /// </summary>
     internal FpsInputFrame ReadInput(ReadOnlySpan<ProductInputEvent> events, float hostSeconds)
     {
         FpsInputFrame frame = input.Consume(events, hostSeconds);
-        if (frame.ControllerLookRadians != Vector2.Zero) OnStick = true;
-        else if (frame.PointerDelta != Vector2.Zero) OnStick = false;
         // Turning by nothing would round the view, so that it isn't quite where it was.
         LookState turned = frame.ControllerLookRadians == Vector2.Zero && frame.PointerDelta == Vector2.Zero ? look : input.IntegrateLook(look, frame).After;
         Vector2 by = new(MathF.IEEERemainder(turned.YawRadians - look.YawRadians, MathF.Tau), turned.PitchRadians - look.PitchRadians);
@@ -115,9 +127,6 @@ internal sealed class PlayerBody : IDisposable
         else look = turned;
         return frame;
     }
-
-    /// <summary>What is held once these have gone down or come up too. The view has turned with them already, and stays as it is.</summary>
-    internal FpsInputFrame HeldAfter(ReadOnlySpan<ProductInputEvent> events) => input.Consume(events, 0) with { PointerDelta = Vector2.Zero };
 
     /// <summary>One admitted step of the body.</summary>
     internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default)
@@ -177,12 +186,16 @@ internal sealed class PlayerBody : IDisposable
     /// <summary>Forgets held keys, and what was asked of the body but hasn't begun, so nothing stays pressed across a pause or a restart.</summary>
     internal void ReleaseInput()
     {
-        input.Physical.Clear();
+        LetGoOfSticks();
+        input.Controls.DropAll();
         (jumpPending, bends, crouches) = (false, false, Crouched);
     }
 
-    /// <summary>Forgets held keys because they belong to something else for a while. A jump that was asked for still comes.</summary>
-    internal void LetGoOfKeys() => input.Physical.Clear();
+    /// <summary>
+    /// Forgets where the sticks are, because they belong to something else for a while: they walk on once they push one anew. A jump
+    /// that was asked for still comes. Of the keys the Engine says itself which are held no longer (<see cref="PlayerControls.Live"/>).
+    /// </summary>
+    internal void LetGoOfSticks() => input.Physical.Clear();
 
     internal void Publish(double worldSeconds)
     {
@@ -203,6 +216,6 @@ internal sealed class PlayerBody : IDisposable
     private CameraDescriptor Descriptor() => new(
         new CameraPose(Eyes, PitchDegrees, YawDegrees),
         CameraBasisMode.Derived, default,
-        new CameraProjection(CameraProjectionKind.Perspective, tuning.FieldOfViewDegrees, 0, .05, 120),
+        new CameraProjection(CameraProjectionKind.Perspective, input.FieldOfView(tuning.FieldOfViewDegrees), 0, .05, 120),
         new CameraViewport(0, 0, 1, 1));
 }

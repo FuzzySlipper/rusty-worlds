@@ -5,7 +5,8 @@ namespace RustyWorlds.Pressing;
 /// <summary>
 /// What a key, a mouse button or a controller's button asks for, in one of the ways there are to ask. It only chooses among
 /// actions that have names of their own, so whatever it does can be typed as well.
-/// <para>Several buttons for the same are one of these. It is down as long as one of them is.</para>
+/// <para>Which keys and buttons those are is the player's to choose, and the Engine's to keep
+/// (<see cref="Rusty.Engine.Input.PlayerControls"/>). It says when the first of them goes down and when the last comes up.</para>
 /// <para>A stick, or the mouse that turns the view, is none. Which way and how far is read at every step, and nothing waits for it.</para>
 /// </summary>
 /// <example><code>

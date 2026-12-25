@@ -17,10 +17,12 @@ class Part {
   contains(other) { for (let one = other; one; one = one.parent) if (one === this) return true; return false; }
   focus() {
     const before = this.ownerDocument.activeElement;
+    if (before === this) return;
     this.ownerDocument.activeElement = this;
     before?.send('focusout');
     this.send('focusin');
   }
+  closest() { for (let one = this; one; one = one.parent) if ('data-rusty-ui-interactive' in one.attributes) return one; return null; }
   send(name, more = {}) {
     const event = { target: this, preventDefault() {}, stopPropagation() {}, ...more };
     for (let one = this; one; one = one.parent) for (const act of one.listeners[name] ?? []) act(event);
@@ -28,10 +30,15 @@ class Part {
 }
 
 /** A page with a game under it that answers when it is let. */
-async function page(use) {
-  const document = { activeElement: null, hasFocus: () => true, createElement: () => new Part(document) };
-  const root = new Part(document), game = new Part(document), input = new Part(document);
-  root.append(game);
+async function page(use, { menu = false } = {}) {
+  const heard = {};
+  const document = {
+    activeElement: null, hasFocus: () => true, createElement: () => new Part(document),
+    addEventListener: (name, act) => { heard[name] = act; }, removeEventListener: (name) => { delete heard[name]; },
+  };
+  const root = new Part(document), game = new Part(document), input = new Part(document), other = new Part(document);
+  other.setAttribute('data-rusty-ui-interactive', '');
+  root.append(game, other);
   game.focus();
   let open = false, held = Promise.resolve(), fails = false;
   const asked = [], entries = [];
@@ -56,8 +63,14 @@ async function page(use) {
       return { succeeded: true, message: seen === null ? '' : JSON.stringify({ open, atTheLine: true, last: entries.length, waits: true, loads: false, played: 0, entries: entries.slice(seen) }) };
     },
   };
+  // With the Engine's options menu the game is told who has the keys, and that menu opens when the game loses them untold.
+  let mode = 'gameplay';
+  const menus = [];
+  game.addEventListener('focusout', () => { if (menu && mode === 'gameplay') menus.push('opened'); });
   const words = mountWordsConsole(root, {
-    link, focusGame: () => game.focus(),
+    link,
+    focusGame: () => { mode = 'gameplay'; game.focus(); },
+    ...(menu ? { leaveGame: () => { mode = 'interface'; } } : {}),
     mountPanel: async (host, options) => {
       console = options;
       host.append(input);
@@ -65,11 +78,13 @@ async function page(use) {
     },
     time: { runs: 'world runs', waits: 'world waits', pass: [{ label: 'One step', line: 'wait step' }] },
   });
-  const [, , section] = root.children;
+  const [, , , section] = root.children;
   const settle = () => new Promise((done) => setTimeout(done, 20));
   try {
     await use({
       words, game, input, section, asked, settle,
+      other, menus, mode: () => mode,
+      click: (what) => heard.pointerdown?.({ target: what }),
       hasKeys: (who) => document.activeElement === who,
       isOpen: () => open,
       fromOutside: (so) => { open = so; },
@@ -91,6 +106,27 @@ test('opening takes the keys, and closing gives them back to the game', () => pa
   await words.toggle();
   assert.ok(!isOpen() && section.hidden && hasKeys(game));
 }));
+
+test('the game is told first who has the keys, so that nothing opens because it lost them', () => page(async ({ words, game, input, other, menus, mode, click, hasKeys, settle }) => {
+  await words.toggle();
+  assert.deepEqual([mode(), hasKeys(input), menus], ['interface', true, []]);
+  // A click on another screen over the game leaves them where they are, and one into the game brings them back there.
+  click(other);
+  click(input);
+  assert.equal(mode(), 'interface');
+  click(game);
+  assert.ok(mode() === 'gameplay' && hasKeys(game));
+  await settle();
+  await words.toggle();
+  assert.deepEqual([mode(), hasKeys(input), menus], ['interface', true, []]);
+  // So does leaving the line without a click.
+  game.focus();
+  await settle();
+  assert.equal(mode(), 'gameplay');
+  await words.toggle();
+  await words.toggle();
+  assert.deepEqual([mode(), hasKeys(game), menus], ['gameplay', true, []]);
+}, { menu: true }));
 
 test('Escape closes it', () => page(async ({ words, game, input, section, hasKeys, isOpen, settle }) => {
   await words.toggle();
