@@ -50,7 +50,7 @@ public static class SmallWorld
         bool[] sea = relief.Sea;
         double[] height = Heights.InMetres(relief, s.Heights);
         Erosion.Slide(grid, height, sea, s.Steepest, s.SlidePasses);
-        double[] rain = climate.Rainfall(grid, height, sea);
+        double[] rain = climate.Rainfall(grid, height, sea, metres: true);
 
         LakeBeds? beds = null;
         if (s.Lakes is { } lakes)

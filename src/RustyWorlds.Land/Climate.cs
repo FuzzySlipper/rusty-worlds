@@ -58,7 +58,10 @@ public sealed record RealWeather
     public double ClimbMetres { get; init; } = 2260;
     /// <summary>How many metres up it is colder by <see cref="ClimateSettings.PeakCooling"/>.</summary>
     public double CoolingMetres { get; init; } = 1800;
-    /// <summary>How much of its damp air loses in a kilometre where the rain counts as 1.</summary>
+    /// <summary>
+    /// How much of its damp air loses in a kilometre where the rain counts as 1. It goes with <see cref="ClimateSettings.DampMetres"/>: this
+    /// is for about 40,000. In a small world with 1000, about 0.1 gives dry and wet country, and this would drown it all.
+    /// </summary>
     public double RainOfOne { get; init; } = 0.00285;
     /// <summary>The rain that makes land 0 damp, 0.1 damp and so on up to 1, in steps that are all the same.</summary>
     public IReadOnlyList<double> RainForDamp { get; init; } = [0.15, 0.265, 0.38, 0.49, 0.615, 0.78, 0.985, 1.205, 1.485, 1.88, 2.5];

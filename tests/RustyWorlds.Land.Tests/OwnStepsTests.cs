@@ -97,19 +97,35 @@ public class OwnStepsTests
     }
 
     [Fact]
-    public void No_basin_is_sunk_where_none_may_be()
+    public void A_small_world_can_have_real_weather()
     {
-        LakeSettings dry = new() { Basins = 4, BasinRain = 9, BasinCatchment = 99, FromSea = 300, Apart = 900 };
-        (LakeBeds Beds, Func<LandFields> End) Dig()
+        LandFields Make(double rainOfOne) => SmallWorld.Make(5, 4096, new() { Climate = new() { Real = new() { RainOfOne = rainOfOne } } });
+        LandFields dry = Make(.3), wet = Make(.1);
+        Assert.True(wet.Moisture.Average() > dry.Moisture.Average() + .1, $"{wet.Moisture.Average():F2} and {dry.Moisture.Average():F2}.");
+        Assert.True(wet.Discharge.Max() > dry.Discharge.Max() * 1.5);
+    }
+
+    [Fact]
+    public void A_recipe_can_say_where_no_basin_may_lie()
+    {
+        LakeSettings dry = new() { Basins = 4, BasinRain = 9, BasinCatchment = 99, BasinRadius = 420, FromSea = 300, Apart = 900 };
+        // The country in the south stays as it is.
+        bool[] kept = [.. Nodes(Grid).Select(i => Grid.Z(i) > 0)];
+        (int Made, double[] Before, double[] After) Dig(Func<int, IEnumerable<int>, bool>? may)
         {
             Relief relief = Block(_ => .5);
-            double[] height = Heights.InMetres(relief, new() { Peak = 100 }), rain = [.. height.Select(_ => 1.0)];
-            return (new(relief, height, rain, new(), Seed), () => LandFields.Finish(relief, height, rain, new(Seed, new()), new(), new()));
+            double[] height = Heights.InMetres(relief, new() { Peak = 100 }), before = [.. height];
+            return (new LakeBeds(relief, height, [.. height.Select(_ => 1.0)], new(), Seed).SinkBasins(dry, may), before, height);
         }
-        Assert.Equal(0, Dig().Beds.SinkBasins(dry, [.. Nodes(Grid).Select(_ => true)]));
-        (LakeBeds beds, Func<LandFields> end) = Dig();
-        Assert.Equal(4, beds.SinkBasins(dry, [.. Nodes(Grid).Select(i => Grid.Z(i) > 0)]));
-        Assert.All(beds.Check(end(), new()), lake => Assert.True(lake.Z <= 0, $"A basin at {lake.X}, {lake.Z}."));
+        int Changed((int, double[] Before, double[] After) dug) => Nodes(Grid).Count(i => kept[i] && dug.Before[i] != dug.After[i]);
+
+        Assert.Equal(0, Dig((_, _) => false).Made);
+        var whole = Dig((_, nodes) => !nodes.Any(i => kept[i]));
+        Assert.Equal((4, 0), (whole.Made, Changed(whole)));
+        // Asking for the middle alone lets one reach across.
+        int row = Grid.Nearest(0, -100) / Grid.Side;
+        var middle = Dig((i, _) => i / Grid.Side == row);
+        Assert.True(middle.Made > 0 && Changed(middle) > 0);
     }
 
     private static IEnumerable<int> Nodes(LandGrid grid) => Enumerable.Range(0, grid.Count);

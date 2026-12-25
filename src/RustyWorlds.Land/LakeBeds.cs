@@ -96,20 +96,23 @@ public sealed class LakeBeds
     }
 
     /// <summary>Sinks basins into dry country away from the sea and the rivers. Few of them fill, so most hold salt lakes.</summary>
-    /// <param name="notHere">Country where none is sunk, with one value for each node.</param>
+    /// <param name="may">
+    /// Whether one may lie at a place, for country that is to stay without. It gets the node of its middle and all nodes it would dig out,
+    /// which are worked out only if they are looked at.
+    /// </param>
     /// <returns>How many it found a place for.</returns>
-    public int SinkBasins(LakeSettings s, bool[]? notHere = null)
+    public int SinkBasins(LakeSettings s, Func<int, IEnumerable<int>, bool>? may = null)
     {
         int[] fromSea = StepsFromSea(grid, sea);
         IEnumerable<int> dry = Enumerable.Range(0, grid.Count)
-            .Where(i => !sea[i] && rain[i] <= s.BasinRain && fromSea[i] * grid.Spacing >= s.FromSea && flow.Discharge[i] * grid.NodeArea <= s.BasinCatchment
-                && notHere?[i] != true)
+            .Where(i => !sea[i] && rain[i] <= s.BasinRain && fromSea[i] * grid.Spacing >= s.FromSea && flow.Discharge[i] * grid.NodeArea <= s.BasinCatchment)
             .OrderBy(i => rain[i]).ThenByDescending(i => fromSea[i]).ThenBy(i => i);
         int made = 0;
         foreach (int middle in dry)
         {
             if (made >= s.Basins) break;
             if (!Apart(grid, taken, middle, s.Apart)) continue;
+            if (may?.Invoke(middle, Outline(middle, s.BasinRadius).Where(n => n.Out < 1).Select(n => n.Node)) == false) continue;
             Sink(middle, s.BasinRadius, s.BasinDepth);
             made++;
         }
@@ -199,13 +202,13 @@ public sealed class LakeBeds
         return [.. Lakes.Hollows(grid, ground, Filled(ground), water).SelectMany(hollow => hollow)];
     }
 
-    private void Sink(int middle, double radius, double depth)
+    /// <summary>The nodes on land about a round lake's middle, and how far out each is: 0 in the middle, 1 on the shore, and the rim beyond.</summary>
+    private IEnumerable<(int Node, double Out)> Outline(int middle, double radius)
     {
         ulong shape = seed ^ ShapeSalt;
         double stretch = 1 + ((MostStretch - 1) * LandNoise.Unit(shape, middle, 0));
         double turn = Math.PI * LandNoise.Unit(shape, middle, 1);
         double three = 2 * Math.PI * LandNoise.Unit(shape, middle, 2), five = 2 * Math.PI * LandNoise.Unit(shape, middle, 3);
-        // How far out a point is: 0 in the middle, 1 on the shore.
         double Out(double x, double z)
         {
             double u = (x * Math.Cos(turn)) + (z * Math.Sin(turn)), v = (-x * Math.Sin(turn)) + (z * Math.Cos(turn));
@@ -215,12 +218,15 @@ public sealed class LakeBeds
         }
 
         int reach = Math.Max(1, (int)Math.Ceiling(radius * stretch * RimTo * (1 + ThreeLobes + FiveLobes) / grid.Spacing));
+        return Around(grid, middle, reach).Where(n => !sea[n.Node]).Select(n => (n.Node, Out(n.X * grid.Spacing, n.Z * grid.Spacing)));
+    }
+
+    private void Sink(int middle, double radius, double depth)
+    {
         double rim = double.MaxValue;
         List<(int Node, double Out)> inside = [];
-        foreach ((int i, int dx, int dz) in Around(grid, middle, reach))
+        foreach ((int i, double r) in Outline(middle, radius))
         {
-            double r = Out(dx * grid.Spacing, dz * grid.Spacing);
-            if (sea[i]) continue;
             if (r is >= RimFrom and <= RimTo) rim = Math.Min(rim, height[i]);
             if (r < 1) inside.Add((i, r));
         }

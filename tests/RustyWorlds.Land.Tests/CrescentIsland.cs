@@ -32,7 +32,7 @@ public static class CrescentIsland
         double[] height = Heights.InMetres(relief, Metres);
         Erosion.Slide(grid, height, relief.Sea, steepest: 0.84, passes: 40);
 
-        double[] rain = climate.Rainfall(grid, height, relief.Sea);
+        double[] rain = climate.Rainfall(grid, height, relief.Sea, metres: true);
         LakeBeds lakes = new(relief, height, rain, Metres, seed);
         lakes.SinkAt(LakeX, LakeZ, radius: 260, depth: 20);
         lakes.DrownValleys(new() { Valleys = 3, ValleyCatchment = 0.7, Apart = 1200 });
