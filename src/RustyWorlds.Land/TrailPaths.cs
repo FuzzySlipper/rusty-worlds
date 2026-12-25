@@ -99,17 +99,25 @@ public sealed class TrailPaths
             int[] chain = nodesOf[on.Path];
             (double X, double Z)[] points = paths[on.Path].Points;
             bool forward = chain[on.Step] == nodes[i] && chain[on.Step + 1] == nodes[i + 1];
-            int turn = forward ? 1 : -1, first = forward ? on.Step : on.Step + 1, last = first + turn, from = i++;
+            int turn = forward ? 1 : -1, first = forward ? on.Step : on.Step + 1, last = first + turn;
+            i++;
             while (i + 1 < nodes.Count && last + turn >= 0 && last + turn < chain.Length && chain[last + turn] == nodes[i + 1]) (last, i) = (last + turn, i + 1);
 
-            // A part of a path begins and ends at the points that are nearest its nodes, for the smoothing moved them.
-            bool whole = Math.Abs(last - first) == chain.Length - 1;
-            int start = whole ? forward ? 0 : points.Length - 1 : Nearest(points, At(nodes[from]));
-            int end = whole ? forward ? points.Length - 1 : 0 : Nearest(points, At(nodes[i]));
+            int start = PointOf(first), end = PointOf(last);
             for (int p = start; ; p += start <= end ? 1 : -1)
             {
                 Append(points[p]);
                 if (p == end) break;
+            }
+
+            // Which point stands for a node of the path. Smoothing makes several of each but the two ends, and the nearest of its own is
+            // taken: a path that goes round has its first node twice, and one that turns back can come close to another of its nodes.
+            int PointOf(int step)
+            {
+                if (step == 0) return 0;
+                if (step == chain.Length - 1) return points.Length - 1;
+                int each = 1 << settings.Smoothings;
+                return Nearest(points, (step - 1) * each + 1, step * each, At(chain[step]));
             }
         }
         return [.. way];
@@ -120,11 +128,11 @@ public sealed class TrailPaths
         }
     }
 
-    private static int Nearest((double X, double Z)[] points, (double X, double Z) to)
+    private static int Nearest((double X, double Z)[] points, int from, int until, (double X, double Z) to)
     {
-        int nearest = 0;
+        int nearest = from;
         double least = double.PositiveInfinity;
-        for (int i = 0; i < points.Length; i++)
+        for (int i = from; i <= until; i++)
         {
             double squared = (points[i].X - to.X) * (points[i].X - to.X) + (points[i].Z - to.Z) * (points[i].Z - to.Z);
             if (squared < least) (nearest, least) = (i, squared);

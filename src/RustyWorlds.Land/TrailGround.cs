@@ -52,8 +52,8 @@ public sealed class TrailGround(LandGrid grid, float[] height)
                     _ => (TrailCrossing.Bridge, settings.Bridge),
                 };
                 if (kind == TrailCrossing.Bridge && !HasBridge(node)) ground.Closed[node] = true;
-                // Where two rivers share a node, the harder one counts.
-                else if (cost > ground.CrossingCost[node]) (ground.Crossing[node], ground.CrossingCost[node]) = (kind, (float)cost);
+                // Where two rivers share a node, the harder one counts. One that costs nothing is still crossed.
+                else if (ground.Crossing[node] == TrailCrossing.None || cost > ground.CrossingCost[node]) (ground.Crossing[node], ground.CrossingCost[node]) = (kind, (float)cost);
             }
         }
         return ground;

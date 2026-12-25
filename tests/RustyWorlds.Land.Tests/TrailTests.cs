@@ -198,6 +198,39 @@ public class TrailTests
     }
 
     [Fact]
+    public void Somebody_on_a_round_trail_never_takes_the_long_way_to_the_next_corner()
+    {
+        LandGrid grid = new(20, 250, 2500);
+        int[] round = [12 * 21 + 12, 12 * 21 + 16, 16 * 21 + 16, 16 * 21 + 12];
+        TrailNetwork trails = new(grid);
+        trails.Add(new("round", "round", [.. round, round[0]], 4000, 0, 0, 0, 0));
+        for (int smoothings = 0; smoothings < 4; smoothings++)
+        {
+            TrailPaths paths = new(trails, seed: 1, new() { Smoothings = smoothings, Strays = 0 });
+            for (int a = 0; a < 4; a++)
+            {
+                int[] side = [round[a], round[(a + 1) % 4]], two = [.. side, round[(a + 2) % 4]];
+                // The other way round is three times as long. The path may begin or end on the far side of a corner that was cut.
+                Assert.InRange(Length(paths.Along(side)), 500, 1400);
+                Assert.Equal(paths.Along(side).Reverse(), paths.Along([.. side.Reverse()]));
+                Assert.InRange(Length(paths.Along(two)), 1300, 2400);
+                if (smoothings == 0) Assert.Equal(side.Select(node => (grid.X(node), grid.Z(node))), paths.Along(side));
+            }
+        }
+    }
+
+    [Fact]
+    public void A_river_that_costs_nothing_to_cross_is_still_a_river()
+    {
+        TrailSettings free = Rules with { Stream = 0, Ford = 0, Wade = 0, Bridge = 0 };
+        TrailRouter router = Laid(free);
+        Assert.Equal(Router.Ground.Crossing.Select(crossing => crossing == TrailCrossing.None), router.Ground.Crossing.Select(crossing => crossing == TrailCrossing.None));
+        Assert.Contains(TrailCrossing.Bridge, router.Ground.Crossing);
+        Assert.All(router.Network.Places.Values, node => Assert.Equal(TrailCrossing.None, router.Ground.Crossing[node]));
+        Assert.True(router.Network.Routes.Sum(route => route.Streams) > 0 && router.Network.Routes.Sum(route => route.Bridges) > 0);
+    }
+
+    [Fact]
     public void Places_are_joined_by_the_shortest_links_and_to_their_nearest()
     {
         TrailPlace A = new("a", 0, 0), B = new("b", 10, 0), C = new("c", 21, 0), D = new("d", 0, 100), E = new("e", 12, 100);
