@@ -126,10 +126,9 @@ Patch decided on 2026-12-24 that Worlds runs ahead of the games.
 
 - **Worlds and Crossroads go first,** with newer Engine versions as well as with
   features. They never wait for a game. Crossroads is where something is proven.
-- **Both games stay on one Engine version and catch up together** at set points:
-  before a big switch, or when they need something newer. In between they keep
-  their pins. A game in the middle of a switch may take a newer Worlds release
-  by itself, as long as its Engine stays the same.
+- **Each game catches up at its own pace:** before a big switch, or when it needs
+  something newer. In between it keeps its pins. Going at the same time as the
+  other game is cheaper, but neither waits for the other.
 - **Every release says what a game has to change,** and what will look, behave
   or cost differently, so that catching up is a list to work through.
 - **What the games need is tested here.** Their awkward cases are stand-in tests
@@ -142,9 +141,10 @@ Patch decided on 2026-12-24 that Worlds runs ahead of the games.
   the one it is on, for the Engine it has. It holds the mend with its test and
   nothing else. The mend goes on `main` too. How such a release is numbered is
   settled when the first one is needed.
-- **When the games need a mend in the Engine,** both agree on the Engine version,
-  and the Worlds they are on is released again for exactly that version, with
-  nothing else in it. So they never have to take new features to get a mend.
+- **When a game needs a mend in the Engine,** the Worlds it is on is released again
+  for exactly that Engine version, with nothing else in it. So a game never has to
+  take new features to get a mend. While both games are on the same versions, they
+  choose the new one together.
 - **A game compares its recorded runs on one Worlds version** from the first run
   to the last.
 - **What a game is pinned to stays available,** and so does what its tags are
@@ -154,6 +154,9 @@ Patch decided on 2026-12-24 that Worlds runs ahead of the games.
 Running ahead has a price: until a real game uses a piece, its shape is partly a
 guess. So at least one game is always switching to something while Worlds builds
 the next.
+
+**Crossroads stays thin.** Each feature gets the smallest scene that proves it.
+Longer play, and trying out how things feel together, belong in a game.
 
 Engine versions are chosen, not followed: many are published each day. Worlds
 takes one when it brings something that Worlds or a game needs.

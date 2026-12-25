@@ -71,9 +71,9 @@ here. Asset Studio shows it on this project's Features page;
 - Before touching a game's files, check what is in flight there and agree it
   with that game's lead seat.
 - Worlds and Crossroads take newer Engine versions first and never wait for a
-  game. Both games stay on one Engine version and catch up together, at a time
-  agreed with both lead seats. `docs/design.md` has the rules under "Moving
-  versions".
+  game. Each game catches up at its own pace, at a time agreed with its lead
+  seat. `docs/design.md` has the rules under "Moving versions".
+- Keep Crossroads thin: the smallest scene that proves a feature.
 - Write what a game has to change into the release's notes while you make the
   change: a file in `next-release/`, as the README says under "Release".
 
