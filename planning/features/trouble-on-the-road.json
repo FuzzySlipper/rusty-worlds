@@ -22,14 +22,14 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "About once in every twelve hours of travel the map stops with a choice, and never twice within four hours. It may be creatures, which you fight or spend two hours avoiding. It may be a find, a rockfall or bad ground, which costs three hours to go round, or some food or health to push through. High water can hold you up for eight hours, and wind can keep a boat ashore. The danger grows the further you are from home, up to twice as much. Tiredness and rough country make it worse.",
-      "gaps": "Creatures you choose to fight on the way don't come: the time an ambush has to find its places is over before it first looks.",
+      "how": "About once in every twelve hours of travel the map stops with a choice, and never twice within four hours. It may be a hostile creature, which you fight where the party stands or spend two hours avoiding. A fight, or a question not answered yet, is still there after the game was closed, and no creature stops you by a town. It may be a find, a rockfall or bad ground, which costs three hours to go round, or some food or health to push through. High water can hold you up for eight hours, and wind can keep a boat ashore. The danger grows the further you are from home, up to twice as much. Tiredness and rough country make it worse.",
+      "gaps": "A fight on the way is always with a single axe-beak, whatever the country. You can leave it by opening the map and setting out again, which costs nothing, though slipping away costs two hours. After the game was closed on a journey, its route has to be set again.",
       "code": [
         "src/CraftSurvive.Game/Modules/Travel/TravelEvents.cs",
         "src/CraftSurvive.Game/MapEvents.cs",
         "src/CraftSurvive.Game/Modules/Travel/Windbound.cs"
       ],
-      "checked": "c425a015"
+      "checked": "400ff57f"
     }
   },
   "compare": "In Dagger you see trouble coming and can avoid it by skill. In Wandering it comes as a card and you choose from a list. Adding either to the other game would change how its journeys feel, so each has to be able to leave it off.",
