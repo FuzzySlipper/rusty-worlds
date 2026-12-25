@@ -272,6 +272,48 @@ public sealed class PressesTests
         Assert.NotEqual(stood, stage.Player.Feet);
     });
 
+    /// <summary>
+    /// They shut the list and walk away at once, all in one update. What went down after the list shut has them walk, with a key or
+    /// with the stick, and what was down before it doesn't.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, true)]
+    public void Whoever_shuts_a_list_and_walks_away_at_once_walks(bool after, bool stick, bool walks) => InTheWindow("village", 1, (product, window) =>
+    {
+        Stage stage = product.Stage;
+        stage.Player.Place(new(6, .02f, 14.5f), 0);
+        window.Update(60);
+        Assert.Null(stage.Ask(new("deal", "keeper")));
+        window.Update(5);
+        Vector3 stood = stage.Player.Feet;
+        float yaw = stage.Player.YawDegrees;
+        ProductInputEvent back = stick ? Stick(1) : Edge(KeyboardControl.KeyS, InputEdge.Pressed);
+        ProductInputEvent[] shut = [Edge(KeyboardControl.KeyQ, InputEdge.Pressed), Edge(KeyboardControl.KeyQ, InputEdge.Released)];
+        window.Send(after ? [.. shut, back] : [back, .. shut]);
+        window.Update(60);
+        Assert.False(stage.IsOpen);
+        Assert.Equal(walks, Vector3.Distance(stood, stage.Player.Feet) > 1);
+        Assert.Equal(yaw, stage.Player.YawDegrees);
+    });
+
+    /// <summary>All in one update they open their pack and set off, or open it, shut it and set off. Only an open pack keeps them where they are.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void Whoever_sets_off_in_the_update_that_opens_the_pack_stays(int taps, bool walks) => InTheWindow("village", 1, (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(60);
+        Vector3 stood = stage.Player.Feet;
+        window.Send([.. Enumerable.Range(0, taps * 2).Select(i => Edge(KeyboardControl.KeyI, i % 2 == 0 ? InputEdge.Pressed : InputEdge.Released)), Edge(KeyboardControl.KeyS, InputEdge.Pressed)]);
+        window.Update(60);
+        Assert.Equal(!walks, stage.IsOpen);
+        Assert.Equal(walks, Vector3.Distance(stood, stage.Player.Feet) > 1);
+    });
+
     /// <summary>J is still down from before the console opened. Letting go of it leaves alone the blow that they draw back for with the mouse.</summary>
     [Fact]
     public void A_key_from_before_the_console_lets_go_of_no_blow_since() => InTheWindow("village", 1, (product, window) =>

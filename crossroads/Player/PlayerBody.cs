@@ -116,6 +116,9 @@ internal sealed class PlayerBody : IDisposable
         return frame;
     }
 
+    /// <summary>What is held once these have gone down or come up too. The view has turned with them already, and stays as it is.</summary>
+    internal FpsInputFrame HeldAfter(ReadOnlySpan<ProductInputEvent> events) => input.Consume(events, 0) with { PointerDelta = Vector2.Zero };
+
     /// <summary>One admitted step of the body.</summary>
     internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default)
     {

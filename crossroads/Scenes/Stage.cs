@@ -35,6 +35,9 @@ internal sealed class Stage : ITypedGame, IDisposable
     // Whether a list or a chest was open at the last update, and whether the key is held with which the numbers start scenes.
     private bool opened, starts;
 
+    /// <summary>Whether something is open that has all the keys now, such as the list of what can be done with a thing.</summary>
+    internal bool IsOpen => opened;
+
     // Who has the keys beside what the player has open, such as the console.
     private string? keysOf;
 

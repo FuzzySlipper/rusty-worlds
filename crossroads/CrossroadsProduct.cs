@@ -131,8 +131,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         stage.Hold(frame);
         if (frame.Movement != Vector2.Zero || yaw != stage.Player.YawDegrees || pitch != stage.Player.PitchDegrees) console.Touched();
         IScene before = stage.Scene;
-        foreach (ref readonly ProductInputEvent one in input)
+        int since = 0;
+        for (int i = 0; i < input.Length; i++)
         {
+            ref readonly ProductInputEvent one = ref input[i];
             if (one.Kind == InputEventKind.Clear)
             {
                 stage.LoseKeys(one.ClearReason == InputClearReason.FocusLoss ? "another window" : "the window");
@@ -140,10 +142,15 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             }
             // The Engine will count a touchpad's many small scrolls as a wheel's few (rusty-engine #12620). Until then each is a place.
             if (one.Kind == InputEventKind.Wheel && one.Y != 0) stage.GoAlong(MathF.Sign(one.Y));
-            if (Control.Of(one) is not Control control || !stage.Press(control, one.Edge == InputEdge.Pressed)) continue;
+            if (Control.Of(one) is not Control control) continue;
+            bool open = stage.IsOpen, taken = stage.Press(control, one.Edge == InputEdge.Pressed);
+            if (stage.IsOpen != open) since = i + 1;
+            if (!taken) continue;
             console.Touched();
             if (stage.Scene != before) return true;
         }
+        // What was held when something opened or closed has ended with that. What went down after it is held for whoever has the keys now.
+        if (since > 0) stage.Hold(stage.Player.HeldAfter(input[since..]));
         if (stage.Use(hostSeconds)) console.Touched();
         return false;
     }
