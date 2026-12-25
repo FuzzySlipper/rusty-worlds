@@ -68,6 +68,24 @@ test('a refused line is answered as one, and a line without words is done', asyn
   assert.deepEqual(await note, { succeeded: true, message: 'Done.' });
 });
 
+test('a line that was stopped before it began is answered, and the one under way still waits for its own', async () => {
+  const { link, add } = game();
+  const line = new WordsLine(link, () => undefined);
+  await line.open();
+  const answers = [];
+  const typed = ['strike guard', 'go keeper'].map((one) => line.type(one).then((result) => answers.push([one, result])));
+  await line.look();
+  const no = 'Not done, and no time has passed: It was stopped before it began.';
+  add('answer', no, { to: 2, wrong: true });
+  await line.look();
+  await typed[1];
+  assert.deepEqual(answers, [['go keeper', { succeeded: false, message: no }]]);
+  add('answer', 'You hit the guard.', { to: 1 });
+  await line.look();
+  await typed[0];
+  assert.deepEqual(answers[1], ['strike guard', { succeeded: true, message: 'You hit the guard.' }]);
+});
+
 test('an answer that is there before the number has come back is not lost', async () => {
   const { link, add } = game();
   const slow = {

@@ -124,6 +124,36 @@ public sealed class PlayConsoleTests
         });
     }
 
+    /// <summary>Whoever typed them waits for an answer to each: to those that hadn't begun at once, and to the blow when it is over.</summary>
+    [Theory, InlineData("stop"), InlineData("an empty line"), InlineData("close")]
+    public void Stopping_answers_what_had_not_begun_and_lets_a_blow_have_its_own_answer(string how) => Play((game, console) =>
+    {
+        Vector3 stood = game.Feet;
+        console.Type("wait 0.1");
+        Go(game, console);
+        long blow = console.Type("strike folk-1");
+        console.Go(3, game.Step);
+        Assert.NotNull(console.Since(0).Busy);
+        long[] after = [console.Type("go north 3"), console.Type("wait 0.5")];
+        Assert.Empty(Answers());
+        if (how == "stop") console.Stop();
+        else if (how == "close") console.Close();
+        else console.Type("");
+        Assert.Equal(after.Select(number => (long?)number), Answers().Where(answer => answer.To != blow).Select(answer => answer.To));
+        Assert.All(Answers().Where(answer => answer.To != blow), answer => Assert.Equal(("Not done, and no time has passed: It was stopped before it began.", true), (answer.Says, answer.Wrong)));
+        if (how != "close")
+        {
+            Assert.DoesNotContain(Answers(), answer => answer.To == blow);
+            Go(game, console);
+        }
+        Assert.Single(Answers(), answer => answer.To == blow);
+        Assert.Equal(3, Answers().Length);
+        Assert.Equal(stood, game.Feet);
+        Assert.DoesNotContain(console.Script, line => line is "go north 3" or "wait 0.5");
+
+        ConsoleEntry[] Answers() => [.. console.Since(blow).Entries.Where(entry => entry.Kind == EntryKind.Answer)];
+    }, new(0, 0, 4.8f));
+
     [Fact]
     public void What_happens_is_told_when_it_does_and_not_only_at_the_end() => Play((game, console) =>
     {

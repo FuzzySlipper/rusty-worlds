@@ -193,12 +193,15 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
     /// <summary>Has a script that rests go on, with the next update.</summary>
     public void GoOn() => rests = null;
 
-    /// <summary>Ends what goes on: a script, whatever was typed and hasn't begun, and what is under way as soon as it can be.</summary>
+    /// <summary>
+    /// Ends what goes on: a script, whatever was typed and hasn't begun, and what is under way as soon as it can be. Each typed line
+    /// has its answer then, because whoever typed it waits for one.
+    /// </summary>
     public void Stop()
     {
         if (!IsOpen) return;
         LeaveScript($"The script ends at line {run?.Number}, because you stopped it.");
-        waiting.Clear();
+        while (waiting.TryDequeue(out (long Number, string Line) typed)) Add(EntryKind.Answer, "Not done, and no time has passed: It was stopped before it began.", true, typed.Number);
         Inside(typist!.Cut);
         Settle();
         Remember();
