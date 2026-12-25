@@ -1,6 +1,6 @@
 # Actions
 
-This is a proposal. Nothing on this page is built until Patch agrees to it, except where it says that Crossroads has it already. What he has to decide is at [the end](#questions-for-patch).
+Patch agreed on 2026-12-24 to build this in Worlds and to try it in Crossroads (#12623). Both game leads looked for holes in it first, and what they found is worked in. Neither game changes until Patch agrees to that too. What he has decided is at [the end](#what-patch-has-decided).
 
 **The idea:** everything the player can do has a name, and there is one list of those names. A key, a mouse button, a controller button, a place on the hotbar, a line of the command ring, a button on a screen and a typed word all ask for something on that list. Whoever asks, the same is checked and the same happens.
 
@@ -69,7 +69,7 @@ The Engine hears the key. The player's own choice of keys says which action that
 - **Looking, choosing on the hotbar and opening a screen take no time.** They work while the world stands still. Whether a screen holds the world is that screen's line in time's list, and nothing that a key knows about.
 - **The keys for time are actions like any other:** run or wait, pause, one step, half a second, until you can act again, until something happens. So they can be changed, put on a controller and typed. Crossroads has them.
 - **A press that came too early is kept for play time,** and not for yours. While the world stands still it doesn't run out.
-- **What you do on a screen that holds the world is done at once, and its time is owed.** You drink a potion with the pack open. The potion is gone and you feel better, and when you close the pack, the time it takes to drink passes before you can do anything else. How long that is, the game says, and it can be nothing. In Dagger it is a single step today, whatever you did, and in Wandering nothing. This is a [question](#questions-for-patch) for each of them.
+- **What you do on a screen that holds the world is done at once, and its time is owed.** You drink a potion with the pack open. The potion is gone and you feel better, and when you close the pack, the time it takes to drink passes before you can do anything else. How long that is, the game says for each thing. In Dagger it is a single step today, whatever you did, and in Wandering nothing. In both it will [take time](#what-patch-has-decided).
 
 ## Changing keys and buttons
 
@@ -88,7 +88,7 @@ The Engine is building this, as part of [an options menu](screens.md#the-options
 
 - **The centre in which a stick does nothing is round,** as in Wandering. Dagger judges each direction alone, so a slanted push feels uneven.
 - **A small push turns the view slowly, and more than in proportion.** Both games follow the stick in a straight line today, which makes small corrections hard. The Engine has such a curve.
-- **The game can help you aim a little.** The view slows down as it crosses somebody hostile, and follows them gently. The Engine has that too, and neither game uses it. This is a [question](#questions-for-patch).
+- **The game can help you point,** at somebody in a fight and at things in the world. The view slows down as it crosses them, and follows them gently. How much, the game sets for each device, the mouse too, and for people and things apart, down to nothing. It only slows and guides the view, and never bends a blow or an arrow. An agent that tests the game can have more of it than a player. The Engine has the beginnings of that, and neither game uses it.
 - **Sixteen buttons aren't enough for everything,** and needn't be. What has no button is reached through the command ring, through the list that the use key shows, or on a screen.
 - **A test goes through the whole list,** in each game. Each action has a key, a button and a word. In place of a button it can have a line in the ring or on a screen that a controller can reach. What lacks one of the three stands on a short written list with the reason. Choosing a place on the hotbar is one: it needs no word, because you can type what lies there. In Crossroads that test exists for keys and words. This adds the controller.
 
@@ -99,7 +99,7 @@ The Engine is building this, as part of [an options menu](screens.md#the-options
 - **It can also hold a place in your pack.** Then the request is "use what lies in place 3". That is Wandering's hotbar as it is: nine places that belong to the pack. In a pack without places, such as Dagger's, the request names the thing. So Dagger can show a hotbar later without changing its pack.
 - **What is used up goes one at a time,** unless you say how many. That holds on the hotbar, by key and typed: "eat bread" eats one. Taking, putting and dropping still mean all there is, as [playing in words](playing-in-words.md#doing) says.
 - **A place that can't be used now is dim and says why,** as in the command ring. If you have run out of something, the place stays and says so, and it works again when you find more.
-- **You choose with a number, the wheel, or two buttons of a controller.** A touchpad's many small scrolls count as a mouse wheel's few large ones. Whether the number does it at once is a [question](#questions-for-patch).
+- **You choose with a number, the wheel, or two buttons of a controller.** A touchpad's many small scrolls count as a mouse wheel's few large ones. Whether choosing also does it is a setting of each game, for all places alike or by the kind of thing that lies there. It begins by kind: what is used up or done happens at once, such as a bandage or resting, and what you hold goes into your hand, such as a torch or a pickaxe. With the wheel you choose first.
 - **The command ring is another view of the same requests.** How you fill the hotbar and how the ring works belong to [screens](screens.md).
 
 ## Using what is in your pack
@@ -121,7 +121,7 @@ A thing in your pack is a [thing you can use](things.md), like a door. It says w
 
 ## Who owns what
 
-- **The Engine:** hearing keys, buttons and sticks, the round centre and the curve of a stick, and the help with aiming. All of this exists. It is building what lies between a key and the name of an action: the player's choices with their rules and their page, holding or switching, and the player's own key for words on the screen. A game or Worlds then hears by name what was pressed, held and let go, in the order in which it came.
+- **The Engine:** hearing keys, buttons and sticks, the round centre and the curve of a stick, and the beginnings of the help with pointing. All of this exists. It is building what lies between a key and the name of an action: the player's choices with their rules and their page, holding or switching, and the player's own key for words on the screen. A game or Worlds then hears by name what was pressed, held and let go, in the order in which it came.
 - **Worlds:** the list, with its checks and reasons, telling a tap from a hold, keeping a press for the right moment, the hotbar, and using things from the pack.
 - **Each game:** which actions there are, their words, which keys and buttons they begin with, what the player is doing now and so which set holds, how long a press is kept, how long each action takes, which reasons are shown, and how all of it looks.
 
@@ -130,6 +130,7 @@ A thing in your pack is a [thing you can use](things.md), like a door. It says w
 - **Dagger's list of 29 actions is the starting point.** Its page for changing keys gives way to the Engine's, whose rules began with Dagger's. Its settings that get lost, and the mouse buttons that don't work, are mended by that. Running, jumping and crouching get buttons; seven of the sixteen are free. Its enemies' blows and yours keep their order, and its presses that come too early wait as they do now. The reasons it notes for developers can be shown to the player as well.
 - **In Dagger two presses at the same moment would both count.** Today they are done in a fixed order, and the use key or a shortcut drops a blow or a kick that was pressed with it. Then the first is done first, and the other waits for it. You would notice that a blow no longer vanishes because you reached for a door in the same moment.
 - **Wandering's keys come together in one list,** where they are read in several places today. That is best done together with its use key (#11308), which moves three keys anyway. The Engine's menu then changes them all, and the speed of the mouse too, with nothing more to write in the game. Its controller gets buttons for striking, drawing and aiming, and X no longer means two things. Its stick and its hotbar are the starting point for both games.
+- **Using something from the pack takes time in both games.** You would notice that most in Dagger, where you can stop a fight today and drink one potion after the other. How long each thing takes is for each game to find out.
 - **Dagger doesn't get a hotbar now.** It keeps its command ring, whose lines become requests from the list, and can show a hotbar whenever Patch wants one. Quick saving and loading lie on 9 and 0 there, so a hotbar on the numbers would need other keys for those.
 
 ## Fixes that must not be lost
@@ -222,14 +223,14 @@ A step in which nothing is pressed does no work beyond asking what is held, and 
 - **What is done to a spot without a name,** such as digging or placing a wall. By key and button it is an action like any other, done to where you look. The words for it are still open, and Wandering's switch has to settle them.
 - **What townspeople and animals do.** They press no keys. What they do goes through the same checks, as [things](things.md#eight-rules) and [actors](actors.md) say.
 
-## Questions for Patch
+## What Patch has decided
 
-1. **Should a strike that comes too early still count in Wandering's fights?** Today one pressed before the last swing is over is lost there. Dagger keeps it until you can act again. Suggested: the same in Wandering, and only the last press. It makes a fight feel less stubborn. At worst you press once too often and get a swing that you no longer wanted, perhaps just when you meant to step back. Each game can set this to nothing.
-2. **Does a number on the hotbar act at once, or only choose?** In Wandering it chooses, and another key uses it. Suggested: at once for what is used up or done, such as a bandage or resting. A thing you hold, such as a torch or a pickaxe, goes into your hand. With the wheel or a controller you still choose first.
-3. **Should what you use from the pack in the middle of a fight take time?** This is a question for each game.
-   - **Wandering:** nothing today. Suggested: yes, the time passes when you close the pack. Otherwise the pack is the best place to be in a fight.
-   - **Dagger:** a single step today, whatever you did. Suggested: leave it, since its fights are to stay as they are.
-4. **Should the game help with aiming on a controller?** Suggested: yes, gently, in both games, with a setting that turns it off. It only slows and guides the view. It never bends a blow or an arrow, and it never helps the mouse.
+On 2026-12-24:
+
+1. **A strike that comes too early counts in Wandering's fights too,** as it does in Dagger. Only the last press is kept, and each game can set this to nothing.
+2. **Each game sets whether a place on the hotbar acts at once or only chooses,** for all places alike or by the kind of thing that lies there. It begins by kind: what is used up or done happens at once, and what you hold goes into your hand.
+3. **Using something from the pack takes time in both games.** That improves Dagger as well: no fight should be balanced around stopping it to drink a row of health potions.
+4. **Each game sets how much it helps you point,** down to nothing. It helps with things in the world as well as in a fight, and agents that test a game need that most.
 
 ## Where it is in the code
 
@@ -241,7 +242,7 @@ Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/` and Wandering's at `
 | The list of actions | `UiProjection/DaggerfallUiDispatch.cs`, `Character/DaggerfallPlayerActs.cs` | `Actions/PlayerActionModule.cs` | `src/RustyWorlds/Playing/Actions.cs`, `PlayerAction.cs` |
 | From a key to an action | `src/WorldRpg.Kit/Controls/PlayerInputSystem.cs`, `Character/DaggerfallInput.cs` | `Player/PlayerInputState.cs` | `crossroads/Scenes/Keys.cs` |
 | Changing keys | `Character/DaggerfallControlSettings.cs`, `src/ui/controls.ts` | None. The list is in `src/ui/options.ts` | Engine: `ReplacePhysicalMappings` today, `PlayerControls` to come |
-| Sticks and help with aiming | `src/WorldRpg.Kit/Controls/PlayerInputSystem.cs` | `Player/PlayerInputState.cs` | Engine: `RadialDeadzone`, `AimAssist`, `docs/controller-interaction.md` |
+| Sticks and help with pointing | `src/WorldRpg.Kit/Controls/PlayerInputSystem.cs` | `Player/PlayerInputState.cs` | Engine: `RadialDeadzone`, `AimAssist`, `docs/controller-interaction.md` |
 | Reasons | `Character/DaggerfallInputRefusals.cs` | `Actions/PlayerActionModule.cs` | `src/RustyWorlds/Playing/` |
 | The world that waits | `Time/DaggerfallPlayerTime.cs` | None | `src/RustyWorlds/Time/PlayTime.cs` |
 | Hotbar | None | `Inventory/InventorySlots.cs`, `Actions/PlayerActionModule.cs`, `src/ui/hotbar.ts` | None |
