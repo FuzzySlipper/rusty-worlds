@@ -47,8 +47,8 @@ Every command has the same plain form: what to do, to whom or what, and how much
 | `go keeper`, `go inn-door`, `go north 10` | Walks your real body there, finding the way round walls |
 | `strike`, `shoot wolf-1` | Turns to them and attacks. A blow is meant for whoever you name, and with the key for whoever you look at. An arrow meets whoever comes first in its way. Whether it lands is up to the rules |
 | `open chest`, `invite keeper`, `draw well` | What can be done with a thing or a person. Each word is known from the moment you have seen something that has it |
-| `use chest`, `deal with chest` | What the use key does: the first thing there is to do, as a tap does, or the list of everything, as holding it does |
-| `search chest`, `take apple 3`, `put all`, `drop coin 2`, `pack` | Shows what is in something, moves some or all of it, puts it down, or shows what you carry. Without a number it means all there is of it, for eating too |
+| `use chest`, `deal with chest` | What the use key does: the first thing there is to do, as a tap does, or the list of everything, as holding it does. What somebody would mind isn't done by `use`: it shows the list, and you say the word itself |
+| `search chest`, `take apple 3`, `put all`, `drop coin 2`, `pack` | Shows what is in something, moves some or all of it, puts it down, or shows what you carry. Without a number it means all there is of it, for eating too. Behind what isn't yours it says whose it is |
 | `rest 6`, `door` | The scene's own actions |
 | `wait 0.5`, `wait ready`, `wait news` | Lets time pass: so long, until you can act again, or until you notice something happen |
 | `hold forward 0.5`, `turn 30` | The plain controls, for testing the controls themselves |
