@@ -41,6 +41,19 @@ public sealed class ScriptFileTests : IDisposable
         }
     }
 
+    /// <summary>A socket itself waits for 35 minutes at most. A game told to wait for longer broke before its first line.</summary>
+    [Theory, InlineData(0.5), InlineData(60), InlineData(60 * 24 * 7)]
+    public void A_game_can_wait_for_the_next_line_for_as_long_as_it_is_told(double minutes)
+    {
+        string path = Path.Combine(folder, "game.sock");
+        using Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified), caller = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(path));
+        listener.Listen();
+        Assert.False(Open.Called(listener, TimeSpan.Zero));
+        caller.Connect(new UnixDomainSocketEndPoint(path));
+        Assert.True(Open.Called(listener, TimeSpan.FromMinutes(minutes)));
+    }
+
     /// <summary>A script with one command changed, gone on from by the real program: whoever reads words and whoever reads data are told the same.</summary>
     [Fact]
     public async Task Going_on_from_a_script_says_where_it_goes_another_way_in_words_and_as_data()

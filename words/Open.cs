@@ -91,6 +91,14 @@ internal static class Open
     /// <summary>Why a game that was open isn't any more, as it wrote down itself.</summary>
     private static string Ended(string name) => File.ReadLines(ScriptOf(name)).LastOrDefault() is string last && last.StartsWith("# Closed", StringComparison.Ordinal) ? $"{last[2..]} " : "";
 
+    /// <summary>Waits until somebody calls, and says whether anybody did. A socket can wait for 35 minutes at most, so a longer time is waited in pieces.</summary>
+    internal static bool Called(Socket listener, TimeSpan alone)
+    {
+        TimeSpan piece = TimeSpan.FromMinutes(30);
+        for (; alone > piece; alone -= piece) if (listener.Poll(piece, SelectMode.SelectRead)) return true;
+        return listener.Poll(alone, SelectMode.SelectRead);
+    }
+
     /// <summary>The background program: one game, and one line at a time.</summary>
     internal static void Serve(string name, string scene, string? from, bool marks, string? log, double alone)
     {
@@ -107,7 +115,7 @@ internal static class Open
         string? why = null;
         try
         {
-            while (listener.Poll(TimeSpan.FromMinutes(alone), SelectMode.SelectRead))
+            while (Called(listener, TimeSpan.FromMinutes(alone)))
             {
                 using Socket caller = listener.Accept();
                 using NetworkStream stream = new(caller);
