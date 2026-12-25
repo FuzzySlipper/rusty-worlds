@@ -1,7 +1,8 @@
 # The order to move things in
 
-A proposal from the Worlds lead, 2026-12-24. Patch hasn't agreed to it yet, and
-nothing in it is a go-ahead to build.
+Proposed by the Worlds lead, and agreed by Patch on 2026-12-24. The order is
+settled. Building still waits for his yes on each piece: a short page first,
+then a trial in Crossroads, then the games.
 
 ## Seven pieces to design afresh
 
