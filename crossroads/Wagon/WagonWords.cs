@@ -1,0 +1,71 @@
+using System.Globalization;
+using RustyWorlds.Playing;
+using RustyWorlds.Roads;
+
+namespace Crossroads.Wagon;
+
+/// <summary>What the road says of itself to whoever can't see it.</summary>
+internal static class WagonWords
+{
+    private const string Player = "player";
+
+    /// <summary>Where one gets to on the road, each where one stands before it.</summary>
+    internal static readonly Thing[] Places =
+    [
+        new("bend", ThingKind.Place, new(28, 0, 0), new(.6f, 2)),
+        new("yard", ThingKind.Place, new(33, 0, -28), new(.6f, 2)),
+    ];
+
+    /// <summary>How far the wagon has come, as the page has it. It says so whether or not the player could see it, because that is what is tried out here.</summary>
+    internal static string Of(WagonGame game)
+    {
+        string holds = $"It has {game.OnTheWagon} grain, and the store {game.InTheStore}.";
+        if (game.Way is not Journey one) return $"The wagon stands. {holds}";
+        double now = game.Clock.Now;
+        string keeps = one.Held switch
+        {
+            // At a gate that has just been opened it goes through in the next step.
+            null => one.Next <= now || one.At(now) < one.At(now + .01 * game.Pace) ? "rolls" : "waits for whoever takes the reins",
+            { Kind: Halt.Gate } => "waits at the gate",
+            { Kind: Halt.InTheWay, By: Player } => "waits, because you are in its way",
+            { Kind: Halt.InTheWay, By: string by } => $"waits, because {The(by)} is in its way",
+            _ => "waits, because it finds no way back to the road",
+        };
+        return string.Create(CultureInfo.InvariantCulture, $"The wagon is {Math.Max(0, one.At(now)):0} of {one.Road.Length:0} m along, {(one.InPlay ? "in view" : "out of view")}, and {keeps}. {holds}");
+    }
+
+    private static string The(string who) => $"the {who.Split('#')[0]}";
+
+    internal static string Say(Happening one)
+    {
+        (string by, string s, string es) = one.By switch { Player => ("You", "", ""), null or Sight.Someone => ("Someone", "s", "es"), string name => ($"The {name}", "s", "es") };
+        string whom = one.Who switch { Player => "you", null or Sight.Someone => "someone", string name => The(name) }, who = char.ToUpperInvariant(whom[0]) + whom[1..];
+        return one.What switch
+        {
+            "stops" => $"The wagon stops: {(one.By == Player ? "you are in its way" : one.By == WagonMap.Gate ? "the gate is shut" : one.By is null or Sight.Someone ? "something is in its way" : $"{The(one.By)} is in its way")}.",
+            "goes on" => "The wagon goes on.",
+            "arrived" => one.Much < one.Of ? $"The wagon is at the store. {one.Much} of its {one.Of} grain fit in, and the rest stays on it." : $"The wagon is at the store, and its {one.Of} grain is in there.",
+            "ended" => "Nobody leads the wagon any more. It stays where it is.",
+            "reins" => $"{who} takes over the reins.",
+            "shuts" => "The gate shuts.",
+            "opens" => "The gate opens.",
+            "hit" => $"{by} hit{s} {whom} with {(one.With == WagonGame.Bow.Name ? "an arrow. They won't live long with that" : $"a {one.With}")}.",
+            "miss" => $"{by} hit{s} nobody.",
+            "death" => one.By is null ? $"{who} dies of {one.With}." : $"{by} kill{s} {whom}.",
+            "failed" => $"Nothing comes of it: {one.Why}",
+            _ => $"{by} {Does()}.",
+        };
+
+        string Does() => one.With switch
+        {
+            "take" => $"take{s} {one.Why} from {whom}",
+            "put" => $"put{s} {one.Why} into {whom}",
+            "drop" => $"put{s} down {one.Why}",
+            "search" => $"look{s} into {whom}",
+            "shove" => $"shove{s} the wagon off its road",
+            "shut" => $"shut{s} the gate",
+            "open" => $"open{s} the gate",
+            _ => $"{one.With}{es} {whom}",
+        };
+    }
+}

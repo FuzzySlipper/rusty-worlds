@@ -6,11 +6,13 @@ using Crossroads.Tests.Scenes;
 using Crossroads.Tests.Village;
 using Crossroads.Street;
 using Crossroads.Village;
+using Crossroads.Wagon;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Testing;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Containers;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
@@ -115,7 +117,9 @@ public sealed class KeysAndWordsTests
         string stood = All(stage);
         string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
         Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "deal", "use-place"]).Except(stage.Hands?.Words.Names ?? []));
-        foreach (PlayerAction action in stage.Actions.All)
+        // The list grows as they come to know of things.
+        HashSet<string> done = [];
+        while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
         {
             if (action.WhileHeld) continue;
             Asked asked = new(action.Name, action.NeedsOne ? action.Choices!().First() : null, action.NeedsMuch ? action.Much!.Least : null);
@@ -148,6 +152,7 @@ public sealed class KeysAndWordsTests
     [InlineData("raid", 6, 0)]
     [InlineData("street", 10, 6)]
     [InlineData("parish", 2, 0)]
+    [InlineData("wagon", 5, 1)]
     public void In_a_pause_nothing_in_the_world_can_be_used(string scene, int things, int withAList) => InTheWindow(scene, (product, window) =>
     {
         const string Why = "The world is held by the pause key.";
@@ -412,13 +417,14 @@ public sealed class KeysAndWordsTests
                 // Whether the world waits is what the rest is measured by, and another scene begins in the air.
                 "world" or "pause" or "start" or "restart" or "reload" or "island" => default,
                 "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
+                "drop" or "put" when scene == "wagon" => new(action.Name, "beans"),
                 PackPlaces.Name => new(action.Name, Much: 1),
                 "apply" => new(action.Name, "bandage"),
                 _ => new(action.Name),
             };
             // Under the rules in which anyone can die nobody lies there beaten.
             if (asked == default || scene == "village-mortal" && action.Name == "aid") continue;
-            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : action.Name switch { "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" => "guard", "search" => Hunted(), _ => null };
+            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene == "wagon" ? OnTheRoad(action.Name) : action.Name switch { "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -427,7 +433,7 @@ public sealed class KeysAndWordsTests
                 // The ring has just brought them to the spot it knows.
                 case "anchor": Assert.Null(stage.Ask(new("go", "south", 1))); Settle(); break;
                 case "put":
-                    Assert.Null(stage.Ask(new("search", "barrel")));
+                    Assert.Null(stage.Ask(new("search", by)));
                     Settle();
                     break;
                 // A room costs a coin.
@@ -516,6 +522,33 @@ public sealed class KeysAndWordsTests
                 }));
                 stage.Player.Place(new(x, .05f, -1.35f), x < 5.6f ? 90 : -90);
             }
+        }
+
+        // Beside each thing of the road by which it can be done.
+        string? OnTheRoad(string verb)
+        {
+            // By then the wagon would have arrived, and nobody shoves it any more.
+            if (verb == "shove") Assert.Null(stage.Ask(new("restart")));
+            WagonGame game = ((WagonScene)stage.Scene).Game;
+            game.SetGate(shut: verb == "open");
+            // They may have put theirs down before.
+            if (verb is "put" or "drop")
+            {
+                ulong more = 0;
+                Assert.True(game.Contents.Change(game.Player, (edit, pack) => more = edit.Add(pack, WagonGoods.Beans.Id, 1, WhenFull.RefuseAll).Added));
+                Assert.Equal(1ul, more);
+            }
+            (string? by, Vector3 near) = verb switch
+            {
+                "use" => ("log-1", WagonMap.PlayerStart),
+                "take" => ("log-2", WagonMap.PlayerStart),
+                "search" or "put" or "deal" => ("store", new(57, 0, -26)),
+                "shut" or "open" => ("lever", new(28, 0, -26)),
+                "shove" => ("wagon", WagonMap.PlayerStart),
+                _ => ((string?)null, default),
+            };
+            if (by is not null) stage.Player.Place(near with { Y = .05f }, 0);
+            return by;
         }
 
         // Before the door at which it can be done, on whichever ground that is. It is found by itself, being the nearest.

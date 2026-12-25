@@ -38,12 +38,12 @@ internal sealed record Key(InputAction Action, PlayerKey? Stands, IReadOnlyList<
 internal static class Keys
 {
     // The places. Each scene says which it is (IScene.Place), and the others are what the player has open or is about to choose.
-    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island";
+    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island", Wagon = "wagon";
     internal const string List = "list", Open = "open", Choosing = "choosing", InFlight = "in flight";
 
     /// <summary>Wherever the player walks about, and while they choose a scene: they needn't stop for that. A view that flies about goes by the same keys.</summary>
-    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, InFlight, Choosing];
-    private static readonly string[] scenes = [.. Afoot[..^1]], things = [Village, Street, Parish], shown = [List, Open];
+    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, InFlight, Choosing];
+    private static readonly string[] scenes = [.. Afoot[..^1]], things = [Village, Street, Parish, Wagon], shown = [List, Open];
 
     /// <summary>How many places the hotbar has.</summary>
     internal const int Places = 9;
@@ -52,9 +52,9 @@ internal static class Keys
         Use = new("use", "Use (hold for more)", KeyboardControl.KeyE, ControllerButton.Button2) { Group = "Things", Sets = [.. things, .. shown] },
         Pack = new("pack", "Your pack", KeyboardControl.KeyI, ControllerButton.Button8) { Group = "Things", Sets = [.. things, Open] },
 
-        Strike = new("strike", "Strike (hold to strike hard)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Village] },
-        Shoot = new("shoot", "Shoot", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Village, Parish] },
-        Rest = new("rest", "Rest", KeyboardControl.KeyF, ControllerButton.Button5) { Group = "Fighting", Sets = [Village, Parish] },
+        Strike = new("strike", "Strike (hold to strike hard)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Village, Wagon] },
+        Shoot = new("shoot", "Shoot", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Village, Parish, Wagon] },
+        Rest = new("rest", "Rest", KeyboardControl.KeyF, ControllerButton.Button5) { Group = "Fighting", Sets = [Village, Parish, Wagon] },
 
         UseChosen = new("use-chosen", "Do what is chosen", KeyboardControl.Digit0, ControllerButton.Button3) { SecondKey = PointerButton.Middle, Group = "Hotbar", Sets = things },
         PreviousPlace = new("previous-place", "The place before", WheelDirection.Up, ControllerButton.Button14) { Group = "Hotbar", Sets = things },
@@ -105,9 +105,9 @@ internal static class Keys
     internal static readonly InputAction[] Numbers =
         [.. Enumerable.Range(1, Places).Select(place => new InputAction($"place-{place}", $"Place {place}", KeyboardControl.Digit1 + (uint)(place - 1)) { Group = "Hotbar", Sets = things })];
 
-    /// <summary>The scenes in their order, on the number keys while <see cref="Scenes"/> is held. The 0 comes after the 9, for the tenth.</summary>
+    /// <summary>The scenes in their order, on the number keys while <see cref="Scenes"/> is held. The 0 comes after the 9, for the tenth, and the minus after that.</summary>
     internal static readonly InputAction[] Starts =
-        [.. SceneList.All.Select((scene, i) => new InputAction($"start-{scene.Name}", $"Start {scene.Name}", KeyboardControl.Digit0 + (uint)((i + 1) % 10)) { Group = "Scenes", Sets = [Choosing] })];
+        [.. SceneList.All.Select((scene, i) => new InputAction($"start-{scene.Name}", $"Start {scene.Name}", i == 10 ? KeyboardControl.Minus : KeyboardControl.Digit0 + (uint)((i + 1) % 10)) { Group = "Scenes", Sets = [Choosing] })];
 
     /// <summary>All of them, in the order in which the menu has them.</summary>
     internal static readonly InputAction[] All =
@@ -173,7 +173,7 @@ internal static class Keys
     /// <summary>Every action with a key that asks for nothing on the list, and why. A test finds any that is missing here.</summary>
     internal static readonly (string Name, string Why)[] NoWord =
     [
-        (Scenes.Name, "It does nothing by itself. While it is held, the numbers start the scenes."),
+        (Scenes.Name, "It does nothing by itself. While it is held, the numbers and the minus start the scenes."),
         (PreviousPlace.Name, "It chooses a place on the hotbar. In words you say what lies there."),
         (NextPlace.Name, "It chooses a place on the hotbar. In words you say what lies there."),
         .. ((InputAction[])[Choose, LineUp, LineDown, Fewer, More, AnotherUse, OtherSide, Close]).Select(one => (one.Name, "It is for what is open. In words you say what you want of it.")),

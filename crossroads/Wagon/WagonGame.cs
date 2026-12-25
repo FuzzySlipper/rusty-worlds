@@ -1,0 +1,838 @@
+using System.Numerics;
+using Crossroads.Player;
+using Crossroads.Scenes;
+using Rusty.Engine;
+using Rusty.Engine.Entities;
+using Rusty.Engine.Mechanics;
+using RustyWorlds.Actors;
+using RustyWorlds.Between;
+using RustyWorlds.Containers;
+using RustyWorlds.Handling;
+using RustyWorlds.Hotbars;
+using RustyWorlds.Playing;
+using RustyWorlds.Roads;
+using RustyWorlds.Time;
+using RustyWorlds.Walking;
+
+namespace Crossroads.Wagon;
+
+/// <summary>What the road keeps of someone.</summary>
+/// <param name="Pack">What is in their pack, or null as long as it is as it was to begin with.</param>
+/// <param name="Health">How much they have left, or null when that is all of it.</param>
+/// <param name="Dies">When they die of the wound they have, if they have one.</param>
+internal sealed record Kept(string? Pack = null, double? Health = null, double? Dies = null);
+
+/// <summary>How the gate stands, and when it will be shut or opened by itself, if ever.</summary>
+internal readonly record struct GateTimes(bool Shut = false, double? Shuts = null, double? Opens = null);
+
+/// <summary>
+/// Everything a save has of the road. All of it is one part: the wagon goes by the clock, by who is alive and by the gate, and what
+/// it carries is in the store as soon as it has arrived.
+/// </summary>
+/// <param name="People">Who is alive, and where.</param>
+/// <param name="Things">What lies where, and what is in it.</param>
+/// <param name="Clock">What time it is.</param>
+/// <param name="Journeys">How far the wagon has come.</param>
+/// <param name="Gate">How the gate stands.</param>
+/// <param name="Centre">The middle of the ground that is there.</param>
+/// <param name="Happened">How many things have happened.</param>
+/// <param name="Happenings">The last of them.</param>
+/// <param name="Owed">How long what the player has just done still keeps them.</param>
+internal sealed record WagonSave(LedgerState<Kept, string> People, ThingsState Things, ClockState Clock, IReadOnlyList<JourneyState> Journeys, GateTimes Gate, Vector3 Centre, long Happened, IReadOnlyList<Happening> Happenings, float Owed)
+{
+    /// <summary>What lies on the hotbar, and which place is chosen.</summary>
+    public HotbarState? Hotbar { get; init; }
+}
+
+/// <summary>
+/// A wagon with fourteen sacks of grain, a driver and two guards on a bent road of 84 metres, with a gate at 56 and the store at its
+/// end. Left alone it is there after a minute, whether or not anybody watches.
+/// <para>Ground is there only within <see cref="Sight"/> of the player. Where it isn't, the wagon is a line in the journeys, and where
+/// it is, a driver walks in front of a wagon that can be stopped, robbed and shoved.</para>
+/// </summary>
+internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJourneyRules, ITimeRules, IHarmRules, IStrikeRules, IUseRules
+{
+    internal const string Sleep = "lying down";
+
+    /// <summary>How fast the wagon goes, in metres for each second of play.</summary>
+    internal const double Speed = 1.4;
+
+    /// <summary>How far about the player there is ground, and how far they go before it follows them, in metres.</summary>
+    internal const float Sight = 21, Hop = 3;
+
+    /// <summary>How far behind the driver the middle of the wagon is, and the first guard, and how far after that the second.</summary>
+    internal const float Trace = 1.9f, FirstGuard = 3.6f, NextGuard = 1.2f;
+
+    /// <summary>How long a guard needs to take the reins, and how long somebody lives who has an arrow in them, in seconds of play.</summary>
+    internal const double HandsOver = 10, Bleeds = 20;
+    internal const string AWound = "a wound";
+
+    // What has to be clear about the driver: ahead of them, back to their heels, and as wide as the wagon that comes after them.
+    private const float Ahead = .7f, Heels = .3f;
+
+    /// <summary>How near the wagon goes past the player without having to stop, in metres.</summary>
+    private const float Brushes = .02f;
+
+    /// <summary>How near what stops it is found, in metres.</summary>
+    private const double Hair = .001;
+
+    private const ulong GridId = 1;
+    private const float Runs = 3;
+    private static readonly ulong[] Grids = [GridId];
+    private static readonly BodySize Person = new(.3f, 1.75f);
+    internal static readonly BodySize Lying = new(.3f, .3f);
+    private static readonly StatId Full = StatId.Parse("health-at-best");
+    private static readonly ActorOrigin PlayerOrigin = ActorOrigin.Named("player");
+    internal static readonly ActorOrigin Driver = ActorOrigin.Named("driver"), First = ActorOrigin.Named("guard-1"), Second = ActorOrigin.Named("guard-2");
+
+    private static readonly Verb Takes = new("take", "Takes it along."), Looks = new("search", "Looks what is in it."), Shoves = new("shove", "Shoves it two metres aside, away from you.") { Takes = Verb.AtIt },
+        Opens = new("open", "Opens it."), Shuts = new("shut", "Shuts it.");
+    private static readonly Use LookInside = new(Looks, "Look inside"), Empty = new(Looks, "Look inside (empty)");
+
+    // The mark is at the player's eyes, so an arrow starts there.
+    private static readonly PlayerTuning Eyes = new();
+    internal static readonly Attack Sword = new("sword", 1.6f, .25f, .35f) { HalfArc = .8f }, Bow = new("bow", 40, .4f, .6f) { Speed = 26, Starts = Eyes.EyeHeight / Eyes.Height };
+
+    private readonly ClosedWays closed = new();
+    private readonly StandingWagon standing = new();
+    private readonly WalkGrid grid;
+    private readonly Wayfinder ways;
+    private readonly Nearby about = new();
+    private readonly Happenings happenings = new(kept: 60);
+    private readonly WagonGoods goods;
+    private readonly int guards;
+    private GateTimes gate;
+    private Vector3 centre;
+    private ulong step;
+
+    // What the player asked for since the last step. Which way they look by then is the way it goes.
+    private (string Deed, ActorId? At)? asked;
+    private ActorId? met;
+
+    // How much grain the wagon had when it was last here. While it isn't, nobody takes any.
+    private ulong carried;
+
+    // What the player was told of the wagon last: what keeps it, if anything did.
+    private string? told;
+
+    /// <param name="engine">The Engine.</param>
+    /// <param name="session">What everybody walks on.</param>
+    /// <param name="play">Whether the world goes on.</param>
+    /// <param name="saved">What a save has of it, or null to begin.</param>
+    /// <param name="pace">How many seconds of the road's time pass in one of the player's. The wagon looks as fast at any.</param>
+    /// <param name="guards">How many guards go with it.</param>
+    /// <param name="gate">When the gate is shut and opened by itself.</param>
+    internal WagonGame(IEngineContext engine, SpatialSession session, PlayTime play, WagonSave? saved = null, double pace = 1, int guards = 2, GateTimes gate = default)
+    {
+        (Play, Pace, this.guards, this.gate) = (play, pace, guards, saved?.Gate ?? gate);
+        Shut = new ShutDoors(closed);
+        CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
+        grid = new WalkGrid(engine.Spatial, session, engine.Spatial.DefaultCollisionNavigationConfig() with
+        {
+            GridId = GridId,
+            CellSize = .5,
+            Character = standard with { Shape = standard.Shape with { StandingHeight = Person.Height, Radius = Person.Radius } },
+        }, Shut, new ShutDoors(standing));
+        grid.Derive(WagonMap.Min - Vector3.UnitY, WagonMap.Max + Vector3.UnitY * 3);
+        Walkable = new WalkGround(new Barriers(engine.Spatial, session, Shut));
+        ways = new Wayfinder(Walkable, new WalkRules { KeepApart = new BodiesApart(about, new()), Footing = new Footing(Walkable, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
+
+        Store.Register(EngineComponentTypes.Transform);
+        Things = new Things(Store, this, Warned.Add) { Floor = Walkable, Makes = MakeLying };
+        Ledger = new Ledger<Kept, string>(this);
+        if (saved is not null)
+        {
+            Ledger.Restore(saved.People);
+            Things.Restore(saved.Things);
+            happenings.Restore(saved.Happened, saved.Happenings);
+        }
+        goods = new WagonGoods(Warned.Add);
+        Roster = new Roster(Store, Ledger, this, saved?.Clock.Now ?? 0);
+        Contents = new Contents(Things, Ledger, Roster, goods.Containers, goods);
+        Harm = new Harm(Ledger, Roster, this);
+        Strikes = new Strikes(Ledger, Roster, Harm, Walkable.Barriers, this);
+        People people = new(Roster, Lying, NameOf);
+        Uses = new Uses(Ledger, Roster, Walkable.Barriers, this, Things, people) { Play = play };
+        Doorways = new Doorways(closed, Things, people, Walkable.Barriers, WagonMap.Place);
+        Journeys = new Journeys(Ledger, Roster, this);
+        // Whoever comes to the gate at the very moment it is shut finds it shut, and at the moment it is opened they find it open.
+        Clock = new Clock(this,
+        [
+            new Steady("people", stretch =>
+            {
+                if (stretch.Doing is null) Roster.Lived(stretch.To);
+                else Roster.Pass(stretch.To);
+            }),
+            new Due("wounds", () => Roster.Here.Min(DiesAt), at => Die(Roster.Here.First(who => DiesAt(who) == at), at)),
+            new Due("the gate is shut", () => this.gate.Shuts, _ =>
+            {
+                this.gate = this.gate with { Shuts = null };
+                SetGate(shut: true);
+            }),
+            new Due("the gate is opened", () => this.gate.Opens, _ =>
+            {
+                this.gate = this.gate with { Opens = null };
+                SetGate(shut: false);
+            }),
+            new Due("journeys", () => Journeys.NextAt, Journeys.SettleAt),
+            // The player is about to see all of it again.
+            new AtAStop("everyone", _ =>
+            {
+                Roster.Place();
+                Journeys.Step(0);
+                WorkTheGate();
+                Doorways.Step(1);
+            }),
+        ], saved?.Clock ?? new ClockState(0)) { Pace = pace };
+        if (saved is not null) Journeys.Restore(saved.Journeys, _ => WagonMap.Road);
+
+        Player = Ledger.Know(PlayerOrigin);
+        Spot start = Ledger.WhereaboutsOf(Player)?.Spot ?? new Spot(WagonMap.Place, WagonMap.PlayerStart);
+        centre = saved?.Centre ?? start.Feet;
+        Roster.Send(Player, Whereabouts.At(start));
+        Roster.Step(Roster.Now);
+        Furnish();
+        if (saved is null) Begin();
+        else
+        {
+            Uses.Owe(Player, saved.Owed);
+            Contents.Change(WagonMap.Wagon, (_, its) => carried = goods.Count(its, WagonGoods.Grain));
+        }
+        Journeys.Step(0);
+        See();
+        Roster.Step(Roster.Now);
+        WorkTheGate();
+        Doorways.Step(1);
+        Things.ComeAll();
+        told = Way?.Held?.By;
+    }
+
+    /// <summary>What there is to use on the road and never goes anywhere.</summary>
+    private void Furnish()
+    {
+        // The leaf begins open whatever the gate is, so that a save has it when it isn't: it can stand open for a wagon while the gate is shut.
+        Things.Add(WagonMap.Gate, new Spot(WagonMap.Place, WagonMap.Leaf.Centre), WagonMap.Leaf.Shape(), leaf => leaf
+            .Give(new Openable(Doorways, new(Opens, "Open")) { Takes = .5f, Begins = true, NoHand = "Only the lever beside it moves it.", WhenOpen = WagonMap.LeafOpen })
+            .Give(new ClosesWay(Doorways)).Give(new Called(Kind: ThingKind.Place)));
+        Things.Add(WagonMap.Lever, new Spot(WagonMap.Place, WagonMap.LeverBox.Centre), WagonMap.LeverBox.Shape(), lever => lever.Give(new GateLever(() => gate.Shut, shut => SetGate(shut, byHand: true), new(Shuts, "Shut the gate"), new(Opens, "Open the gate"))));
+        Things.Add(WagonMap.Store, new Spot(WagonMap.Place, WagonMap.Bin.Centre), WagonMap.Bin.Shape(), store => store.Give(new HoldsThings(Contents) { Look = LookInside, LookEmpty = Empty }));
+    }
+
+    /// <summary>The wagon sets out, and nothing has happened yet.</summary>
+    private void Begin()
+    {
+        AddWagon();
+        Contents.Change(WagonMap.Wagon, (edit, its) => carried = edit.Add(its, WagonGoods.Grain.Id, WagonGoods.Room, WhenFull.RefuseAll).Added);
+        foreach (Vector3 at in WagonMap.Logs) PutDown(WagonMap.Log, new Spot(WagonMap.Place, at));
+        Journeys.SetOut(WagonMap.Wagon, WagonMap.Road, Speed / Pace, [.. new[] { Driver, First, Second }.Take(1 + guards).Select(Ledger.Know)]);
+    }
+
+    /// <summary>Something lies here from now on that nobody has put down. Its name, by which it can be taken away.</summary>
+    internal string PutDown(string kind, in Spot at)
+    {
+        string id = Things.Put(kind, at);
+        Contents.Change(id, (edit, its) => edit.Add(its, kind == WagonMap.Log ? WagonGoods.Log.Id : WagonGoods.Beans.Id, 1, WhenFull.RefuseAll));
+        return id;
+    }
+
+    private static readonly Spot WagonBegins = new(WagonMap.Place, new(-Trace, 0, 0), MathF.PI / 2);
+
+    private void AddWagon() => Things.Add(WagonMap.Wagon, WagonBegins, WagonMap.Cart, wagon => wagon
+        .Give(new HoldsThings(Contents) { Look = LookInside, LookEmpty = Empty })
+        .Give(new OneUse(new(Shoves, "Shove it") { Takes = .5f }, by => Shove(by.From)) { WhyNot = () => Way is { InPlay: true } ? null : "It is too heavy, with nobody to lead it." }));
+
+    /// <summary>What somebody has put down: a log across the road, or a sack of whatever it was.</summary>
+    private Shape MakeLying(string kind, Actor thing)
+    {
+        bool log = kind == WagonMap.Log;
+        thing.Give(new Loose()).Give(new Called(Sort: kind)).Give(new HoldsThings(Contents)
+        {
+            Whole = new(Takes, log ? "Take the log" : "Take the sack"), Look = log ? null : LookInside, GoesWhenEmpty = true, TakesIn = false,
+        });
+        return log ? WagonMap.LogShape : WagonMap.SackShape;
+    }
+
+    internal EntityStore Store { get; } = new();
+    internal Ledger<Kept, string> Ledger { get; }
+    internal Roster Roster { get; }
+    internal Harm Harm { get; }
+    internal Strikes Strikes { get; }
+    internal Things Things { get; }
+    internal Contents Contents { get; }
+    internal Uses Uses { get; }
+    internal Doorways Doorways { get; }
+    internal Journeys Journeys { get; }
+    internal Clock Clock { get; }
+    internal PlayTime Play { get; }
+    internal double Pace { get; }
+    internal ShutDoors Shut { get; }
+    internal WalkGround Walkable { get; }
+    internal WalkGrid Grid => grid;
+    internal ActorId Player { get; }
+
+    /// <summary>What the player has open, which hears of everything they use.</summary>
+    internal Search? Search { get; set; }
+
+    /// <summary>What went wrong with a thing or a part, for whoever works on the road. The player isn't told.</summary>
+    internal List<string> Warned { get; } = [];
+
+    /// <summary>The wagon's journey, or null once it is over.</summary>
+    internal Journey? Way => Journeys.TryGet(WagonMap.Wagon, out Journey? one) ? one : null;
+    internal bool GateShut => gate.Shut;
+    internal float GateFar => Leaf.Far;
+    private Openable Leaf => Things.TryGet(WagonMap.Gate, out Actor? leaf) ? leaf.Get<Openable>() : throw new InvalidOperationException("There is no gate.");
+
+    /// <summary>How much grain there is on the wagon, wherever that is, and in the store.</summary>
+    internal ulong OnTheWagon => Contents.TryGet(WagonMap.Wagon, out HoldsThings? its) ? Of(its, WagonGoods.Grain) : carried;
+    internal ulong InTheStore => Contents.TryGet(WagonMap.Store, out HoldsThings? its) ? Of(its, WagonGoods.Grain) : 0;
+
+    private static ulong Of(HoldsThings its, ItemDefinition item)
+    {
+        ulong many = 0;
+        foreach (Lot lot in its.Lots) if (lot.Item == item.Id) many += lot.Count;
+        return many;
+    }
+
+    internal long Happened => happenings.Count;
+    internal void HappenedSince(long number, List<Happening> into) => happenings.Since(number, into);
+    internal IReadOnlyList<Happening> Happenings => happenings.Last;
+
+    internal ActorId Of(ActorOrigin who) => Ledger.Know(who);
+    internal string NameOf(ActorId who) => Ledger.OriginOf(who).Name;
+    internal ActorId? Called(string name)
+    {
+        foreach (ActorId who in Roster.Here) if (NameOf(who) == name) return who;
+        return null;
+    }
+
+    /// <summary>What the player carries, in words.</summary>
+    internal string Carries => Roster.TryGet(Player, out Actor? you) && Contents.PackOf(you) is HoldsThings pack ? WagonGoods.Say(pack.Lots.Select(lot => (lot.Item, lot.Count))) : "nothing";
+
+    internal WagonSave Save() => new(Ledger.Read(), Things.Read(), Clock.Read(), Journeys.Read(), gate, centre, happenings.Count, [.. happenings.Last], Uses.Owed(Player));
+
+    /// <summary>What there is of the moment and is in no save: where everyone stands, and what they are at.</summary>
+    internal IEnumerable<string> Now()
+    {
+        foreach (ActorId who in Roster.Here)
+        {
+            Standing one = Roster.StandingOf(who);
+            Roster.TryGet(who, out Actor? actor);
+            Doing doing = actor!.Get<Doing>();
+            yield return $"{NameOf(who)} {one.Feet} {one.Yaw:R} {one.Fate} {doing.Attack?.Name} {doing.Into:R} {(Uses.TryGetUnderway(who, out Underway at) ? $"{at.Named.Thing} {at.Named.Verb.Name} {at.Into:R}" : "")}";
+        }
+        foreach (Shot shot in Strikes.Shots.ToArray()) yield return shot.ToString();
+    }
+
+    /// <summary>The player crouches or stands up. Upright they are as tall as anyone here.</summary>
+    internal void Reshape(BodySize player) => Roster.Reshape(Player, new Body(player.Height < Person.Height ? player : Person));
+
+    /// <summary>One step of play. The player's own body has been moved already, and stands here.</summary>
+    internal void Step(float seconds, Vector3 playerFeet, Vector3 looking)
+    {
+        if (Play.HeldBy is not null) return;
+        step++;
+        Roster.Walk(Player, playerFeet, Facing.Yaw(looking));
+        Follow(playerFeet);
+        // The wagon rolls first, so that whoever is in its way is known before it is due anywhere.
+        Vector3? stood = Things.WhereIs(WagonMap.Wagon)?.Feet;
+        Journeys.Step(seconds, Pace);
+        Clock.Step(seconds);
+        Roster.Step(Clock.Now);
+        // Its own cells are closed only while it stands. Whoever goes with it keeps clear of it as it rolls.
+        standing.Set(Things.TryGet(WagonMap.Wagon, out Usable wagon) && wagon.Placed.At == stood ? wagon : null);
+        WorkTheGate();
+        Doorways.Step(seconds);
+        Things.Step(seconds);
+        grid.Update();
+        if (Way is { InPlay: true } one)
+        {
+            March(one, seconds);
+            // What lay in its way while nobody was near has been taken away.
+            if (one.Held is { Kind: Halt.InTheWay, Stays: true } held && !StaysInTheWay(one, held.By)) Journeys.TryAgain(held.By);
+        }
+        Fight(seconds, looking);
+        Uses.Step(seconds);
+        Contents.Step();
+        carried = OnTheWagon;
+        TellWhatKeepsIt();
+    }
+
+    /// <summary>Lies down for so many seconds of play, which pass at once.</summary>
+    internal void Rest(double seconds)
+    {
+        Journeys.BackToTheRoad();
+        Clock.Begin(Sleep, seconds * Pace);
+        if (Clock.Pass() != Passing.Over) Clock.Passage?.GiveUp();
+        Roster.Step(Clock.Now);
+        carried = OnTheWagon;
+        TellWhatKeepsIt();
+    }
+
+    // Ground that comes and goes.
+
+    /// <summary>The ground about the player goes with them. Whoever stands where there is none any more has gone, and whoever stands where it has come is there.</summary>
+    private void Follow(Vector3 feet)
+    {
+        if (Flat(feet - centre).LengthSquared() < Hop * Hop) return;
+        centre = feet;
+        ActorId? driver = Way?.People[0];
+        foreach (ActorId who in Roster.Here.ToArray())
+            // The driver goes with the journey.
+            if (who != Player && who != driver && GroundAt(Roster.Where(who)!.Value) != Ground.Ready) Roster.Leave(who);
+        See();
+    }
+
+    /// <summary>Has everyone come who is only standing or lying somewhere, and the wagon, where there is ground now.</summary>
+    private void See()
+    {
+        Roster.Belong(WagonMap.Place, []);
+        SeeToTheWagon(Way?.InPlay != false);
+    }
+
+    public Ground GroundAt(in Spot spot) => Flat(spot.Feet - centre).LengthSquared() < Sight * Sight ? Ground.Ready : Ground.Elsewhere;
+    public Spot? Directed(ActorId who, string director, double moment) => Journeys.Where(who, moment);
+
+    public Spot? Room(ActorId who, in Spot near, BodySize body)
+    {
+        // Whoever is here is where they are.
+        if (who == Player || Roster.PresenceOf(who) != Presence.Away) return near;
+        if (Way is Journey one && Place(one, who) is >= 0 and int place)
+        {
+            double along = one.At(Roster.Now);
+            // The driver leads the wagon, and there has to be room for both, just where they are.
+            if (place == 0) return InTheWay(one, along) is null && !IsInTheShutGate(one, along) && GroundAt(Behind(one, along, Trace)) == Ground.Ready ? near with { Feet = OnTheFloor(near.Feet) } : null;
+            Spot march = Behind(one, along, FirstGuard + (place - 1) * NextGuard);
+            return RoomAbout(who, march, body, rings: 1, wide: .5f);
+        }
+        return RoomAbout(who, near, body, rings: 4, wide: .7f);
+    }
+
+    /// <summary>Whether the gate has closed before somebody noticed that the last of them isn't through yet. They are seen once they are.</summary>
+    private bool IsInTheShutGate(Journey one, double along) => one.Passed > 0 && Leaf.State is not (Opened.Open or Opened.Opening)
+        && Behind(one, along, one.People.Count > 1 ? FirstGuard + (one.People.Count - 2) * NextGuard : Trace + WagonMap.CartSize.Z / 2).Feet.X < WagonMap.GateX + .5f;
+
+    private static int Place(Journey one, ActorId who)
+    {
+        for (int i = 0; i < one.People.Count; i++) if (one.People[i] == who) return i;
+        return -1;
+    }
+
+    private Spot? RoomAbout(ActorId who, in Spot near, BodySize body, int rings, float wide)
+    {
+        for (int ring = 0; ring <= rings; ring++)
+            for (int turn = 0; turn < Math.Max(1, ring * 6); turn++)
+            {
+                Spot at = near with { Feet = OnTheFloor(near.Feet + Facing.Forward(turn * MathF.Tau / Math.Max(1, ring * 6)) * (ring * wide)) };
+                if (GroundAt(at) == Ground.Ready && Walkable.Fits(body, at.Feet) && !(Things.TryGet(WagonMap.Wagon, out Usable wagon) && Slab.Of(wagon.Placed).Meets(Slab.Of(at.Feet, body.Radius, 0))) && !IsTaken(who, at.Feet, body.Radius)) return at;
+            }
+        return null;
+    }
+
+    /// <summary>Whether somebody else stands so near a point that nobody has room there.</summary>
+    private bool IsTaken(ActorId who, Vector3 at, float radius)
+    {
+        Roster.Near(WagonMap.Place, at, 2, about);
+        foreach (ref readonly Standing one in about.All)
+            if (one.Who != who && one.Fate == Fate.Alive && Flat(one.Feet - at).Length() < radius + one.Body.Radius) return true;
+        return false;
+    }
+
+    private static Vector3 Flat(Vector3 way) => way with { Y = 0 };
+
+    /// <summary>The same point on the floor that is really there, to the millimetre, so that it is the same again after a load.</summary>
+    private Vector3 OnTheFloor(Vector3 feet) => feet with { Y = MathF.Round(Walkable.FloorUnder(feet with { Y = 0 }, .5f, 1) ?? 0, 3) };
+
+    /// <summary>Whoever died on the way without anybody near lies where the road's line had them, and that is under the floor.</summary>
+    void IRosterRules.Came(ActorId who, Actor actor)
+    {
+        if (Ledger.FateOf(who) == Fate.Dead && Roster.StandingOf(who) is var lies) Roster.Walk(who, OnTheFloor(lies.Feet), lies.Yaw);
+    }
+
+    // The wagon.
+
+    /// <summary>Where something is that is drawn along so far behind the driver, when they have come this far.</summary>
+    private static Spot Behind(Journey one, double along, float far)
+    {
+        Spot driver = one.SpotAt(along);
+        Vector3 way = Flat(driver.Feet - one.SpotAt(along - far).Feet);
+        way = way.LengthSquared() < .0001f ? Facing.Forward(driver.Yaw) : Vector3.Normalize(way);
+        return new Spot(driver.Place, driver.Feet - way * far, Facing.Yaw(way));
+    }
+
+    /// <summary>Puts the driver and the wagon where they are when they have come this far.</summary>
+    private void Put(Journey one, double along)
+    {
+        Spot driver = one.SpotAt(along);
+        Roster.Walk(one.People[0], OnTheFloor(driver.Feet), driver.Yaw);
+        PutWagon(one, along, stands: true);
+    }
+
+    /// <summary>The journey is over with the wagon here. If nobody has seen that, it stands there from now on with everyone who goes along, for whoever is near or comes later.</summary>
+    private void Stands(Journey one, double along)
+    {
+        if (one.InPlay) return;
+        PutWagon(one, along, stands: true);
+        See();
+    }
+
+    private void PutWagon(Journey one, double along, bool stands)
+    {
+        Spot at = Behind(one, along, Trace);
+        Things.Move(WagonMap.Wagon, at with { Feet = OnTheFloor(at.Feet) });
+        SeeToTheWagon(stands);
+    }
+
+    /// <summary>Has the wagon there where its ground is, unless it is only on its road.</summary>
+    private void SeeToTheWagon(bool stands)
+    {
+        bool here = Things.TryGet(WagonMap.Wagon, out Usable _), ready = stands && GroundAt(Things.WhereIs(WagonMap.Wagon) ?? WagonBegins) == Ground.Ready;
+        if (ready && !here) AddWagon();
+        else if (here && !ready) Things.Leave(WagonMap.Wagon);
+    }
+
+    void IJourneyRules.Came(Journey journey) => PutWagon(journey, journey.Body, stands: true);
+    void IJourneyRules.Went(Journey journey) => SeeToTheWagon(stands: false);
+
+    public Rolled Roll(Journey journey, double from, double to)
+    {
+        if (InTheWay(journey, to) is not string stops)
+        {
+            Put(journey, to);
+            return Rolled.There;
+        }
+        if (InTheWay(journey, from) is string already) return Rolled.StoppedBy(already, from);
+        // It rolls up to it, and no further.
+        (double clear, double met) = (from, to);
+        while (met - clear > Hair)
+        {
+            double half = (clear + met) / 2;
+            if (InTheWay(journey, half) is string its) (met, stops) = (half, its);
+            else clear = half;
+        }
+        Put(journey, clear);
+        return Rolled.StoppedBy(stops, clear);
+    }
+
+    /// <summary>What there is where the driver would walk, or the player where the wagon would roll, if they had come this far. Never the wagon's own people, and never the dead.</summary>
+    private string? InTheWay(Journey one, double along)
+    {
+        Spot now = one.SpotAt(along);
+        return Before(one, now.Feet, now.Yaw) ?? Beneath(Behind(one, along, Trace));
+    }
+
+    private string? Before(Journey one, Vector3 feet, float yaw)
+    {
+        Slab way = new(feet + Facing.Forward(yaw) * ((Ahead - Heels) / 2), yaw, WagonMap.CartSize.X / 2, (Ahead + Heels) / 2);
+        Roster.Near(WagonMap.Place, feet, 3, about);
+        foreach (ref readonly Standing other in about.All)
+            if (other.Fate == Fate.Alive && Place(one, other.Who) < 0 && way.Meets(Slab.Of(other.Feet, other.Body.Radius, 0))) return NameOf(other.Who);
+        foreach (string lies in Things.Lying)
+            if (Things.TryGet(lies, out Usable thing) && way.Meets(Slab.Of(thing.Placed))) return lies;
+        return null;
+    }
+
+    private string? Beneath(in Spot wagon)
+    {
+        Standing player = Roster.StandingOf(Player);
+        return new Slab(wagon.Feet, wagon.Yaw, WagonMap.CartSize.X / 2 - Brushes, WagonMap.CartSize.Z / 2 - Brushes).Meets(Slab.Of(player.Feet, player.Body.Radius, 0)) ? NameOf(Player) : null;
+    }
+
+    public bool MayPass(Journey journey, Gate gate, double moment) => !this.gate.Shut;
+
+    /// <summary>A log does, until somebody takes it away. Whoever stood there doesn't.</summary>
+    public bool StaysInTheWay(Journey journey, string what) => Things.Lying.Contains(what);
+
+    /// <summary>Straight back, or not at all.</summary>
+    public IReadOnlyList<Vector3>? WayBack(Journey journey, Vector3 from, Vector3 to) => Walkable.Barriers.Stops(Reaching.Body, Waist(from), Waist(to)) ? null : [];
+    private static Vector3 Waist(Vector3 feet) => feet with { Y = .8f };
+
+    public Takeover? TakesOver(Journey journey, double moment)
+    {
+        Tell("reins", NameOf(journey.People[0]), at: moment);
+        return new Takeover(journey.People[0], HandsOver * Pace);
+    }
+
+    /// <summary>Whatever grain fits goes into the store, and the rest stays on the wagon.</summary>
+    public void Arrived(Journey journey, double moment)
+    {
+        Stands(journey, journey.Road.Length);
+        ulong has = 0, went = 0;
+        Contents.Change(WagonMap.Wagon, (_, its) => has = goods.Count(its, WagonGoods.Grain));
+        if (has > 0) Contents.Change(WagonMap.Store, (edit, its) => went = edit.Add(its, WagonGoods.Grain.Id, has, WhenFull.MoveWhatFits).Added);
+        if (went > 0) Contents.Change(WagonMap.Wagon, (edit, its) => edit.Use(its, WagonGoods.Grain.Id, went));
+        carried = has - went;
+        Tell("arrived", WagonMap.Wagon, much: went, of: has, at: moment);
+    }
+
+    public void Ended(Journey journey, in Spot stands, double moment)
+    {
+        Stands(journey, journey.At(moment));
+        Tell("ended", WagonMap.Wagon, at: moment);
+    }
+
+    /// <summary>Whoever goes along keeps their place behind the wagon, and whoever takes the reins walks up to where those are.</summary>
+    private void March(Journey one, float seconds)
+    {
+        for (int i = 0; i < one.People.Count; i++)
+        {
+            ActorId who = one.People[i];
+            if (Roster.PresenceOf(who) != Presence.Awake) continue;
+            Spot to = i == 0 ? one.SpotAt(one.Body) : Behind(one, one.Body, FirstGuard + (i - 1) * NextGuard);
+            Walker walker = Roster.WalkerOf(who);
+            Vector3 off = Flat(to.Feet - walker.Feet);
+            float far = off.Length(), stride = Runs * seconds;
+            if (far < .001f) continue;
+            if (far < .3f)
+            {
+                Vector3 next = walker.Feet + off * MathF.Min(1, stride / far);
+                if (!IsTaken(who, next, Person.Radius)) Roster.Walk(who, OnTheFloor(next), to.Yaw);
+                continue;
+            }
+            Roster.Near(WagonMap.Place, walker.Feet, 3, about);
+            WalkStep takes = ways.Step(walker, new WalkRequest(OnTheFloor(to.Feet), stride, seconds, Grids, 8192, step));
+            if (takes.Kind is not (WalkKind.Straight or WalkKind.Stay)) Roster.Walk(who, takes.Feet, takes.Yaw);
+        }
+    }
+
+    /// <summary>Off the way it goes, to the side on which whoever shoves it doesn't stand. Nobody helps it along.</summary>
+    private string? Shove(Vector3 from)
+    {
+        if (Way is not { InPlay: true } one) return "Nobody leads it.";
+        Spot wagon = Behind(one, one.Body, Trace);
+        Vector3 aside = Facing.Forward(wagon.Yaw + MathF.PI / 2);
+        return Push(aside * (Vector3.Dot(wagon.Feet - from, aside) < 0 ? -2 : 2)) ? null : "It won't budge.";
+    }
+
+    /// <summary>
+    /// Pushes the wagon this far with whoever leads it, or as far as there is room, and they have to come back to the road by
+    /// themselves. False when there is no room at all.
+    /// </summary>
+    internal bool Push(Vector3 by)
+    {
+        if (Way is not { InPlay: true } one) return false;
+        Vector3 from = one.SpotAt(one.Body).Feet, way = Vector3.Normalize(Flat(by));
+        float room = Walkable.Barriers.Clear(Reaching.Body, Waist(from), Waist(from + way * (by.Length() + Person.Radius))) - Person.Radius;
+        for (float far = MathF.Min(by.Length(), room); far >= .5f; far -= .25f)
+        {
+            Vector3 to = from + way * far;
+            // It is turned to where it goes from there, and has to stand clear behind the driver.
+            double least = one.Passed == 0 ? 0 : one.Road.Gates[one.Passed - 1].Metres, most = one.Passed == one.Road.Gates.Count ? one.Road.Length : one.Road.Gates[one.Passed].Metres;
+            Spot back = one.Road.At(one.Road.Nearest(to, one.At(Roster.Now), least, most));
+            Vector3 goes = Flat(back.Feet - to), wagon = to - (goes.LengthSquared() < .0001f ? Facing.Forward(back.Yaw) : Vector3.Normalize(goes)) * Trace;
+            if (!Walkable.Fits(new BodySize(WagonMap.CartSize.X / 2, WagonMap.CartSize.Y), OnTheFloor(wagon)) || Walkable.Barriers.Stops(Reaching.Body, Waist(to), Waist(wagon))) continue;
+            Journeys.Pushed(one, to);
+            Put(one, one.Body);
+            return true;
+        }
+        return false;
+    }
+
+    private void TellWhatKeepsIt()
+    {
+        string? keeps = Way?.Held?.By;
+        if (keeps == told) return;
+        told = keeps;
+        if (keeps is not null) Tell("stops", WagonMap.Wagon, keeps);
+        else if (Way is not null) Tell("goes on", WagonMap.Wagon);
+    }
+
+    // The gate.
+
+    internal void SetGate(bool shut, bool byHand = false)
+    {
+        if (gate.Shut == shut) return;
+        gate = gate with { Shut = shut };
+        if (!byHand) Tell(shut ? "shuts" : "opens", WagonMap.Gate);
+        if (!shut) Journeys.TryAgain(WagonMap.Gate);
+    }
+
+    /// <summary>
+    /// Moves the leaf to where the gate is. Whoever has passed gets through before it shuts behind them, and so does the wagon with
+    /// everyone who goes along.
+    /// </summary>
+    private void WorkTheGate()
+    {
+        Openable leaf = Leaf;
+        if (!gate.Shut)
+        {
+            if (leaf.State is Opened.Shut or Opened.Shutting) leaf.Open();
+        }
+        else if (leaf.State is Opened.Open or Opened.Opening && !StillPasses()) leaf.Close();
+
+        bool StillPasses()
+        {
+            if (Way is not { InPlay: true, Passed: > 0 } one) return false;
+            if (Behind(one, one.Body, Trace).Feet.X < WagonMap.GateX + WagonMap.CartSize.Z / 2 + .1f) return true;
+            foreach (ActorId who in one.People)
+                if (Roster.PresenceOf(who) == Presence.Awake && Roster.StandingOf(who).Feet.X < WagonMap.GateX + .5f) return true;
+            return false;
+        }
+    }
+
+    // People.
+
+    /// <summary>The part that says when somebody dies of what they have.</summary>
+    private sealed class Wound
+    {
+        internal double? Kills { get; set; }
+    }
+
+    public void Make(ActorId who, Actor actor, ActorOrigin origin, Kept? kept, string? notes)
+    {
+        actor.Add(new Body(Person));
+        actor.Add(new Side(origin == PlayerOrigin ? "you" : "the road"));
+        actor.Add(new Doing());
+        actor.Add(new Wound { Kills = kept?.Dies });
+        StatsComponent numbers = new();
+        Stat full = new(2);
+        numbers.AddStat(Full, full);
+        numbers.AddTrack(Health, new Track(full));
+        if (kept?.Health is double health) numbers.GetTrack(Health).SetCurrent(health);
+        actor.Add(numbers);
+        if (origin == PlayerOrigin) actor.Give(new HoldsThings(Contents, goods.Pack(actor.Entity, kept?.Pack ?? InPack), who));
+    }
+
+    public Kept? Read(ActorId who, Actor actor, ActorOrigin origin)
+    {
+        Track health = actor.Get<StatsComponent>().GetTrack(Health);
+        string? pack = Contents.PackOf(actor) is HoldsThings its ? goods.Write(its.Container) : null;
+        Kept now = new(pack == InPack ? null : pack, health.Current < health.MaximumValue ? health.Current : null, actor.Get<Wound>().Kills);
+        return now == new Kept() ? null : now;
+    }
+
+    public void Unmake(ActorId who, Actor actor)
+    {
+        if (Contents.PackOf(actor) is HoldsThings pack) goods.Containers.Retire(pack.Container);
+    }
+
+    /// <summary>The player has something with them that takes up room in the store.</summary>
+    private const string InPack = "a,beans,11";
+
+    // Harm.
+
+    private double? DiesAt(ActorId who) => Ledger.FateOf(who) == Fate.Alive && Roster.TryGet(who, out Actor? actor) ? actor.Get<Wound>().Kills : null;
+
+    /// <summary>Somebody has a wound now that kills them at that moment, wherever they are by then.</summary>
+    internal void Wounds(ActorId who, double at)
+    {
+        using Visit visit = Roster.Visit(who);
+        Wound wound = visit.Actor.Get<Wound>();
+        if (!(wound.Kills <= at)) wound.Kills = at;
+    }
+
+    private void Die(ActorId who, double at)
+    {
+        // It was then, though it is looked at only now.
+        if (Roster.PresenceOf(who) == Presence.Away) Roster.Reach(who, at);
+        Harm.Hurt(who, Blow.Everything(AWound));
+    }
+
+    public void CatchUp(ActorId who, Actor actor, in Lapse lapse)
+    {
+        if (Ledger.FateOf(who) == Fate.Alive && actor.Get<Wound>().Kills is double at && at <= lapse.Now) Die(who, at);
+    }
+
+    public TrackId Health { get; } = TrackId.Parse("health");
+    public bool Protects(ActorId who, ActorOrigin origin) => origin == PlayerOrigin;
+    public Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => Fate.Dead;
+    public void Hurt(ActorId who, Actor actor, in Blow blow, double lost)
+    {
+        if (blow.By is ActorId by) Tell("hit", NameOf(who), NameOf(by), blow.Cause);
+    }
+
+    public void FateChanged(in FateChange change, Actor actor) => Tell("death", NameOf(change.Who), change.By is ActorId by ? NameOf(by) : null, change.Cause, at: Ledger.FateSince(change.Who));
+
+    // Fighting, which only the player does.
+
+    /// <summary>Whether the player has asked for an attack or is at one, and whether an arrow of theirs is in the air.</summary>
+    internal bool Attacking => asked is not null || Roster.TryGet(Player, out Actor? you) && you.Get<Doing>().Attack is not null;
+    internal bool ArrowFlies => Strikes.Shots.Length > 0;
+
+    internal void Attack(string deed, ActorId? at) => asked = (deed, at);
+
+    private void Fight(float seconds, Vector3 looking)
+    {
+        if (asked is { } one)
+        {
+            Strikes.Begin(Player, one.Deed, one.At is ActorId ? null : looking, one.At);
+            asked = null;
+        }
+        Strikes.Step(seconds);
+        // The step in which a stroke is over that has met nobody.
+        if (Roster.TryGet(Player, out Actor? you) && you.Get<Doing>() is { Attack: { Speed: <= 0 } swing, Into: float into } && into >= swing.WindUp + swing.Lasts && into - seconds < swing.WindUp + swing.Lasts && met is null)
+            Tell("miss", by: NameOf(Player), with: swing.Name);
+    }
+
+    public Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal)
+    {
+        refusal = null;
+        return who != Player ? null : deed switch { "strike" => Sword, "shoot" => Bow, _ => null };
+    }
+
+    public void Began(ActorId who, Actor actor, Attack attack) => met = null;
+
+    /// <summary>Two strokes kill. An arrow stays in, and kills later.</summary>
+    public Blow? BlowOf(ActorId who, Attack attack, ActorId met)
+    {
+        this.met = met;
+        if (attack != Bow) return new Blow(1, attack.Name, who);
+        Wounds(met, Roster.Now + Bleeds * Pace);
+        return new Blow(.5, attack.Name, who);
+    }
+
+    public bool Spares(ActorId who, ActorId met) => false;
+
+    // Using things.
+
+    public bool IsBusy(ActorId who) => who == Player && Attacking;
+    public float Order(in Usable thing) => thing.Person is null ? 0 : 1;
+    public string? WhyNothing(in Asking asking) => asking.Of.Person is null ? null : "They have nothing to say to you.";
+    public void Warn(string what) => Warned.Add(what);
+
+    public void Told(in Used used)
+    {
+        Search?.Told(used);
+        if (used.How == UsedHow.Began) return;
+        happenings.Add(new Happening(0, Clock.Now, used.How == UsedHow.Done ? "done" : "failed")
+        {
+            Who = used.Thing, By = NameOf(used.Who), With = used.Verb.Name, Why = used.Why ?? (used.Hands is Handover hands ? WagonGoods.Say(hands.Went.Select(one => (one.Item, one.Count))) : null),
+        });
+    }
+
+    string? ITimeRules.HeldBy => Play.HeldBy;
+
+    private void Tell(string what, string? who = null, string? by = null, string? with = null, double? much = null, double? of = null, double? at = null) =>
+        happenings.Add(new Happening(0, at ?? Roster.Now, what) { Who = who, By = by, With = with, Much = much, Of = of });
+
+    /// <summary>The wagon as something that closes the way of whoever walks, while it stands.</summary>
+    private sealed class StandingWagon : IDoors
+    {
+        private readonly List<Door> all = [];
+        private Placed? stands;
+
+        public ulong Revision { get; private set; } = 1;
+        public IReadOnlyList<Door> All => all;
+
+        internal void Set(Usable? wagon)
+        {
+            if (stands?.At == wagon?.Placed.At) return;
+            stands = wagon?.Placed;
+            all.Clear();
+            if (wagon is { } its) all.Add(its.Placed.AsDoor(its.Actor.Entity.Value));
+            Revision++;
+        }
+    }
+}
+
+/// <summary>The lever that shuts the gate and opens it. How the gate stands is the gate's to know.</summary>
+internal sealed class GateLever(Func<bool> isShut, Action<bool> set, Use shut, Use open) : IOffersUses
+{
+    public IReadOnlyList<Verb> Verbs { get; } = [shut.Verb, open.Verb];
+    public void Offer(in Asking asking, List<Use> uses) => uses.Add(isShut() ? open : shut);
+
+    public string? Do(in Asking asking, Verb verb)
+    {
+        set(verb.Name == shut.Verb.Name);
+        return null;
+    }
+}

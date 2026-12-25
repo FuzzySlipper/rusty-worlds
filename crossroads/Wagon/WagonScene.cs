@@ -1,0 +1,224 @@
+using System.Numerics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Crossroads.Scenes;
+using Rusty.Engine;
+using Rusty.Engine.Entities;
+using Rusty.Engine.Input;
+using Rusty.Engine.Interaction;
+using RustyWorlds.Actors;
+using RustyWorlds.Handling;
+using RustyWorlds.Hotbars;
+using RustyWorlds.Playing;
+using RustyWorlds.Pressing;
+using RustyWorlds.Roads;
+using RustyWorlds.Time;
+using RustyWorlds.Walking;
+
+namespace Crossroads.Wagon;
+
+/// <summary>
+/// The road to walk about on while a wagon goes along it. Take from it, stand in its way, put a log there, shove it, shut the gate
+/// before it, shoot its driver, or walk off and lie down for a while: what it has when it arrives is what was left.
+/// </summary>
+internal sealed class WagonScene : IScene
+{
+    private const double LiesDownFor = 30;
+    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
+    private static readonly Color Skin = new(.80f, .62f, .48f, 1), Drives = new(.62f, .45f, .20f, 1), Guards = new(.25f, .32f, .62f, 1), Dead = new(.22f, .20f, .20f, 1), Arrow = new(.85f, .80f, .65f, 1);
+
+    private readonly BoxWorld world;
+    private readonly RosterThings everyone;
+    private readonly double pace;
+    private readonly int guards;
+    private CharacterObstacle[] solid = [];
+    private (ulong Doors, Placed? Wagon) solidAt;
+    private Vector3 looking = -Vector3.UnitZ;
+    private Hotbar? hotbar;
+
+    internal WagonScene(IEngineContext engine, PlayTime play, WagonSave? saved = null, double pace = 1, int guards = 2, GateTimes gate = default)
+    {
+        (this.pace, this.guards) = (pace, guards);
+        world = new BoxWorld(engine, WagonMap.Boxes);
+        Game = new WagonGame(engine, Session, play, saved, pace, guards, gate);
+        everyone = new RosterThings(Game.Ledger, Game.Roster, Game.Player, WagonGame.Lying, (who, _) => new Thing(Game.NameOf(who), ThingKind.Someone, default, default));
+        Hotbar = saved?.Hotbar ?? new([new("rest", Much: LiesDownFor), new("shoot")]);
+        play.Takes("your attack", () => Game.Attacking);
+        play.Takes("your arrow", () => Game.ArrowFlies, canAct: true);
+        Spot start = Game.Roster.Where(Game.Player)!.Value;
+        (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
+    }
+
+    internal WagonGame Game { get; }
+
+    public SpatialSession Session => world.Session;
+    public WalkGround Ground => Game.Walkable;
+    public WalkGrid Grid => Game.Grid;
+    public Vector3 PlayerFeet { get; }
+    public float PlayerYawDegrees { get; }
+    public (Uses, ActorId)? Usable => (Game.Uses, Game.Player);
+    public Contents? Contents => Game.Contents;
+    public void Opens(Search search) => Game.Search = search;
+    public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
+    public void Opens(Hotbar hotbar) => this.hotbar = hotbar;
+    private WagonSave Save() => Game.Save() with { Hotbar = Hotbar };
+
+    /// <summary>What the player's body meets beside the walls: the gate while it is shut, and the wagon.</summary>
+    public ReadOnlyMemory<CharacterObstacle> Obstacles
+    {
+        get
+        {
+            Placed? wagon = Game.Things.TryGet(WagonMap.Wagon, out Usable its) ? its.Placed : null;
+            if (solidAt == (Game.Shut.Revision, wagon)) return solid;
+            solidAt = (Game.Shut.Revision, wagon);
+            List<CharacterObstacle> all = [];
+            foreach (SpatialEntityCollider door in Game.Shut.Colliders.Span) Add(door.Entity, door.Min, door.Max);
+            if (wagon is { } stands)
+                foreach ((Vector3 min, Vector3 max) in stands.AsDoor(its.Actor.Entity.Value).Upright()) Add(its.Actor.Entity.Value, min, max);
+            return solid = [.. all];
+
+            void Add(ulong key, Vector3 min, Vector3 max) => all.Add(new CharacterObstacle(key, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One), min, max, true, Vector3.Zero, Vector3.Zero));
+        }
+    }
+
+    public string Notice(Func<InputAction, string, string> key) =>
+        $"{WagonWords.Of(Game)} The gate is {(Game.GateShut ? "shut" : "open")}. You carry {Game.Carries}. {(Game.Happenings is [.., Happening last] ? Say(last) : "")}\n"
+        + $"{key(Scenes.Keys.Use, " uses what you point at: the wagon, a log, the lever by the gate, the store. ")}{key(Scenes.Keys.Pack, " shows what you carry. ")}{key(Scenes.Keys.Rest, " lies down for half a minute. ")}{key(Scenes.Keys.Strike, " strikes. ")}{key(Scenes.Keys.Shoot, " shoots.")} The guards don't mind anything you do.";
+
+    public void Look(Vector3 forward) => looking = forward;
+    public void Reshape(BodySize player) => Game.Reshape(player);
+    public void Step(float seconds, Vector3 playerFeet) => Game.Step(seconds, playerFeet, looking);
+
+    public string Place => Scenes.Keys.Wagon;
+    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Strike, new Asked("strike")), Key.Of(Scenes.Keys.Shoot, new Asked("shoot")), Key.Of(Scenes.Keys.Rest, new Asked("rest"))];
+
+    public void Offer(Actions actions)
+    {
+        actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead. Two strokes kill.", WagonGame.Sword));
+        actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead. Whoever it hits dies of it a while later.", WagonGame.Bow));
+        actions.Add(new("rest", "Lies down for so many seconds, which pass at once. Without a number it is half a minute.", asked => Game.Rest(asked.Much ?? LiesDownFor))
+        {
+            Much = new("seconds", 1, 600),
+            Refuses = _ => Game.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : StillAtIt,
+        });
+
+        PlayerAction Attack(string deed, string says, Attack with) => new(deed, says, asked => Game.Attack(deed, asked.Id is string id ? Game.Called(id) : null))
+        {
+            On = ActsOn.WhatIsSeen,
+            Fits = thing => Game.Called(thing.Id) is ActorId who && Game.Ledger.FateOf(who) != Fate.Dead,
+            Unfit = thing => thing.Kind == ThingKind.Someone ? $"{thing.Name} is dead already." : null,
+            Reach = with.Reach,
+            Takes = "your attack",
+            Refuses = _ => StillAtIt ?? (Game.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : null),
+        };
+    }
+
+    private Refusal? StillAtIt => Game.Uses.Busy(Game.Player) ? new(RefusalKind.NotReady, "You are still at something else.") : null;
+
+    public void About(List<Thing> things)
+    {
+        things.AddRange(WagonWords.Places);
+        Game.Things.About(things);
+        everyone.About(things);
+    }
+
+    public void Describe(string id, List<Fact> facts) => Game.Things.Describe(id, facts);
+
+    public void Here(List<Fact> facts)
+    {
+        facts.Add(new Fact("carries", Game.Carries, $"you carry {Game.Carries}"));
+        facts.Add(new Fact("wagon", (int)(Game.Way?.At(Game.Clock.Now) ?? -1), WagonWords.Of(Game).TrimEnd('.')));
+    }
+
+    public void HappenedSince(long number, List<Happening> happenings) => Game.HappenedSince(number, happenings);
+    public string Say(Happening known) => WagonWords.Say(known);
+    public long Happened => Game.Happened;
+
+    public void Publish()
+    {
+        ulong id = 1;
+        (Box leaf, float swung) = WagonMap.LeafAt(Game.GateFar);
+        world.Draw(id++, leaf, swung);
+        world.Draw(id++, WagonMap.Bracket);
+        world.Draw(id++, WagonMap.HandleAt(Game.GateShut));
+        Load(WagonMap.Bin.Centre with { Y = WagonMap.Bin.Centre.Y + WagonMap.Bin.Size.Y / 2 }, 0, WagonMap.Bin.Size, Game.InTheStore);
+        if (Game.Things.TryGet(WagonMap.Wagon, out Usable wagon))
+        {
+            (Vector3 at, float yaw) = (wagon.Placed.At, wagon.Placed.Turn);
+            Vector3 ahead = Facing.Forward(yaw), aside = new(-ahead.Z, 0, ahead.X), size = WagonMap.CartSize;
+            Draw(new Vector3(0, .65f, 0), new(size.X, .5f, size.Z), WagonMap.Timber);
+            Draw(new Vector3(0, .55f, size.Z / 2 + .4f), new(.08f, .08f, .8f), WagonMap.Pale);
+            foreach (float side in (ReadOnlySpan<float>)[-1, 1])
+                foreach (float end in (ReadOnlySpan<float>)[-1, 1]) Draw(new Vector3(side * .55f, .3f, end * .55f), new(.1f, .6f, .6f), WagonMap.Iron);
+            Load(at + Vector3.UnitY * .9f, yaw, size, Game.OnTheWagon);
+
+            void Draw(Vector3 off, Vector3 box, Color color) => world.Draw(id++, new Box(at + aside * off.X + ahead * off.Z + Vector3.UnitY * off.Y, box, color), yaw);
+        }
+        foreach (string lying in Game.Things.Lying)
+            if (Game.Things.TryGet(lying, out Usable one))
+            {
+                bool log = one.Placed.Shape == WagonMap.LogShape;
+                Vector3 size = log ? WagonMap.LogSize : WagonMap.SackSize;
+                world.Draw(id++, new Box(one.Placed.At + Vector3.UnitY * (size.Y / 2), size, log ? WagonMap.Pale : WagonMap.Cloth), one.Placed.Turn);
+            }
+        foreach (ActorId who in Game.Roster.Here)
+        {
+            if (who == Game.Player) continue;
+            Standing one = Game.Roster.StandingOf(who);
+            Color color = Game.NameOf(who) == WagonGame.Driver.Name ? Drives : Guards;
+            (float wide, float tall) = (one.Body.Radius * 1.5f, one.Body.Height);
+            if (one.Fate != Fate.Alive)
+            {
+                world.Draw(id++, new Box(one.Feet + Vector3.UnitY * .15f, new(wide, .3f, tall), Dead), one.Yaw);
+                continue;
+            }
+            world.Draw(id++, new Box(one.Middle, new(wide, tall, wide), color), one.Yaw);
+            // A face, so that it can be seen which way they look.
+            world.Draw(id++, new Box(one.Feet + Facing.Forward(one.Yaw) * wide * .5f + Vector3.UnitY * (tall - .15f), new(wide * .6f, .18f, .12f), Skin), one.Yaw);
+        }
+        foreach (Shot shot in Game.Strikes.Shots) world.Draw(id++, new Box(shot.At, new(.05f, .05f, .7f), Arrow), Facing.Yaw(shot.Way));
+        world.Publish();
+
+        // A sack for each, in rows of four with room for the next.
+        void Load(Vector3 top, float yaw, Vector3 on, ulong many)
+        {
+            Vector3 ahead = Facing.Forward(yaw), aside = new(-ahead.Z, 0, ahead.X);
+            float step = MathF.Min(on.X, on.Z) / 3;
+            for (ulong i = 0; i < many; i++)
+                world.Draw(id++, new Box(top + aside * ((i % 3 - 1f) * step) + ahead * ((i / 3 % 4 - 1.5f) * step) + Vector3.UnitY * (.1f + i / 12 * .22f), new(step * .8f, .2f, step * .8f), WagonMap.Grain), yaw);
+        }
+    }
+
+    public JsonObject Observe()
+    {
+        Journey? way = Game.Way;
+        return new()
+        {
+            ["now"] = Math.Round(Game.Clock.Now, 3),
+            ["wagon"] = way is null ? null : new JsonObject
+            {
+                ["metres"] = Math.Round(way.At(Game.Clock.Now), 3), ["inPlay"] = way.InPlay, ["held"] = way.Held is { } held ? $"{held.Kind} {held.By}" : null, ["next"] = way.Next,
+                ["people"] = new JsonArray([.. way.People.Select(who => (JsonNode)Game.NameOf(who))]),
+            },
+            ["onTheWagon"] = Game.OnTheWagon,
+            ["inTheStore"] = Game.InTheStore,
+            ["gate"] = Game.GateShut ? "shut" : "open",
+            ["things"] = JsonSerializer.SerializeToNode(Game.Things.Read()),
+            ["people"] = new JsonArray([.. Game.Now().Select(one => (JsonNode)one)]),
+            ["happened"] = Game.Happened,
+            ["outcome"] = Game.Happenings is [.., Happening last] ? Say(last) : "",
+            ["warned"] = new JsonArray([.. Game.Warned.Select(one => (JsonNode)one)]),
+        };
+    }
+
+    public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), Plain)}";
+
+    /// <summary>The road from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
+    public Func<IEngineContext, PlayTime, IScene> Kept()
+    {
+        string text = JsonSerializer.Serialize(Save(), Plain);
+        return (engine, play) => new WagonScene(engine, play, JsonSerializer.Deserialize<WagonSave>(text, Plain), pace, guards);
+    }
+
+    public void Dispose() => world.Dispose();
+}

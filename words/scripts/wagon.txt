@@ -1,0 +1,52 @@
+# A wagon that travels on whether or not anybody watches. Grain is taken out of it and a log is put in its way, the gate is
+# shut before it, and in the end its driver is shot. It is there late by what really held it up, and with what was left on it.
+start wagon
+expect wagon
+expect carries 11 beans
+go log-1
+take log-1
+expect carries 11 beans, 1 log
+go wagon
+go wagon
+search wagon
+take grain 6
+expect told You take 6 grain from the wagon
+expect carries 11 beans, 6 grain, 1 log
+go bend
+drop log
+wait 1
+go north 3
+wait 20
+expect told The wagon stops: the log-3 is in its way
+reload
+expect wagon
+go log-3
+take log-3
+expect carries 11 beans, 6 grain, 1 log
+wait 2
+expect told The wagon goes on
+# On ahead, where it isn't to be seen, and the gate shut before it.
+go lever
+shut lever
+expect told You shut the gate
+rest
+expect not wagon
+expect told The wagon stops: the gate is shut
+open lever
+go yard
+wait 3
+expect wagon
+expect driver
+shoot driver
+expect told an arrow
+wait 20
+expect told The driver dies
+expect told takes over the reins
+rest
+expect told The wagon is at the store, and its 8 grain is in there
+go store
+search store
+expect came grain 8
+expect wagon
+reload
+expect wagon
