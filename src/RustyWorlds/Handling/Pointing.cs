@@ -8,15 +8,40 @@ using RustyWorlds.Playing;
 
 namespace RustyWorlds.Handling;
 
-/// <summary>How exactly someone has to point, in metres and radians.</summary>
+/// <summary>How much someone is helped to mean one kind of thing, in radians, down to nothing (<see cref="None"/>).</summary>
+public sealed record PointingHelp
+{
+    /// <summary>No help: only what the view's line goes through counts, and the view goes where they turn it.</summary>
+    public static PointingHelp None { get; } = new() { Beside = 0, Slip = 0 };
+
+    /// <summary>How far beside a thing they may point to begin with, and how far the view may slip before they lose it.</summary>
+    public float Beside { get; init; } = MathF.PI / 30;
+    public float Slip { get; init; } = MathF.PI / 18;
+
+    /// <summary>
+    /// How the view is held on to it (<see cref="ViewHelp"/>), or null when the view is left alone. Of the Engine's numbers those
+    /// for shots do nothing here: no blow and no arrow is ever bent.
+    /// </summary>
+    public AimAssistConfig? View { get; init; }
+}
+
+/// <summary>
+/// How exactly someone has to point, in metres and radians, and how much they are helped with people, with things and with those
+/// they fight. A game has one for each device, or one for everybody, and can change it at any time (<see cref="Pointing.Tuning"/>).
+/// </summary>
 public sealed record PointingTuning
 {
     /// <summary>How far off a thing is pointed at. Further than a hand reaches, so that the words can say it is too far.</summary>
     public float Far { get; init; } = 3.5f;
 
-    /// <summary>How far beside a thing they may point to begin with, and how far the view may slip before they lose it.</summary>
-    public float Beside { get; init; } = MathF.PI / 30;
-    public float Slip { get; init; } = MathF.PI / 18;
+    /// <summary>The help with things, and with people they could talk to or search.</summary>
+    public PointingHelp Things { get; init; } = new();
+    public PointingHelp People { get; init; } = new();
+
+    /// <summary>The help with whoever they fight, at any distance they could strike or shoot at. It helps only the view, for the use key means none of them.</summary>
+    public PointingHelp Foes { get; init; } = PointingHelp.None;
+
+    internal PointingHelp For(in Usable thing) => thing.Person is null ? Things : People;
 
     /// <summary>Two things whose distance from the view's line differs by less than this are about equally in sight.</summary>
     public float Equal { get; init; } = MathF.PI / 180;
@@ -26,6 +51,7 @@ public sealed record PointingTuning
 /// What someone points at, and what they can do with it. What the view's line goes through comes first, and the nearest of
 /// several in one line. Only when it goes through nothing does the nearest thing beside it count, and then a tremble doesn't
 /// lose it again. Walls and shut doors hide what is behind them, and so does somebody who stands before it.
+/// <para>How far beside the line still counts is said for people and for things apart, down to nothing.</para>
 /// <para>The Engine's own picking (<see cref="InteractionFocus"/>) chooses among what is beside the line and holds on to it.</para>
 /// </summary>
 /// <param name="uses">Where usable things are found.</param>
@@ -38,8 +64,22 @@ public sealed class Pointing(Uses uses, ActorId who, PointingTuning? tuning = nu
     private readonly List<Use> offered = [], asked = [];
     private readonly List<InteractionCandidate> candidates = [];
     private readonly List<int> which = [];
+    private readonly List<InteractionObservation> seen = [];
 
-    public PointingTuning Tuning { get; } = tuning ?? new();
+    /// <summary>How exactly they have to point from the next look on. A game sets it when they take up another device, or change it in its settings.</summary>
+    public PointingTuning Tuning
+    {
+        get;
+        set => field = Checked(value);
+    } = Checked(tuning ?? new());
+
+    private static PointingTuning Checked(PointingTuning tuning)
+    {
+        ArgumentNullException.ThrowIfNull(tuning);
+        foreach (PointingHelp help in (ReadOnlySpan<PointingHelp>)[tuning.Things, tuning.People, tuning.Foes])
+            if (!(help.Beside >= 0 && help.Slip >= help.Beside)) throw new ArgumentException("The view may slip at least as far beside a thing as they may point beside it to begin with.", nameof(tuning));
+        return tuning;
+    }
 
     /// <summary>What they point at, as of the last look, or null. It may be someone or something there is nothing to do with.</summary>
     public Usable? At { get; private set; }
@@ -82,7 +122,8 @@ public sealed class Pointing(Uses uses, ActorId who, PointingTuning? tuning = nu
                 point = placed.NearestTo(eyes, way, Tuning.Far);
                 float beside = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(point - eyes), way), -1, 1));
                 // What is beside the line counts only within reach, or it would come before something nearer that they mean.
-                if (beside > Tuning.Slip || !uses.IsNear(who, near[i]) || !placed.OpenAt(uses.Barriers, Reaching.Look, eyes, point)) continue;
+                PointingHelp help = Tuning.For(near[i]);
+                if (beside > (focus.Selected?.Id == near[i].Actor.Entity.Value ? help.Slip : help.Beside) || !uses.IsNear(who, near[i]) || !placed.OpenAt(uses.Barriers, Reaching.Look, eyes, point)) continue;
                 // Only what there is something to do with is worth holding on to.
                 uses.Of(who, near[i], asked);
                 if (asked.Count == 0) continue;
@@ -131,8 +172,8 @@ public sealed class Pointing(Uses uses, ActorId who, PointingTuning? tuning = nu
                 float beside = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(all[i].Point - eyes), way), -1, 1));
                 all[i] = all[i] with { Priority = beside <= best + Tuning.Equal ? uses.Rules.Order(near[which[i]]) : float.NegativeInfinity };
             }
-        // Of two things as far beside the line the nearer one comes first.
-        focus.Update(all, new InteractionQuery(eyes, way, Tuning.Beside, Tuning.Slip, Tuning.Far + 1, Tuning.Far + 1, AngularWeight: 1, DistanceWeight: .001f));
+        // How far beside the line each may be was asked before. Of two things as far beside it the nearer one comes first.
+        focus.Update(all, new InteractionQuery(eyes, way, MathF.PI, MathF.PI, Tuning.Far + 1, Tuning.Far + 1, AngularWeight: 1, DistanceWeight: .001f), seen);
         for (int i = 0; i < all.Length; i++) if (all[i].Target == focus.Selected) return i;
         return null;
     }

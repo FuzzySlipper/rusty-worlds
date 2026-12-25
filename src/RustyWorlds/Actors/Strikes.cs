@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
+using Rusty.Engine.Interaction;
 using RustyWorlds.Between;
 
 namespace RustyWorlds.Actors;
@@ -194,6 +195,37 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, Barriers ba
             (ahead, least, nearest) = (met.Who, off, far);
         }
         return ahead;
+    }
+
+    /// <summary>
+    /// Adds everyone on their feet whom an attack could meet from where someone is now, no further beside the way they look than so
+    /// many radians. Whoever is out of its reach, behind something that stops it or out of sight isn't among them. It is for what
+    /// helps a player keep their view on somebody (<see cref="Handling.ViewHelp"/>), and changes no attack.
+    /// </summary>
+    /// <param name="who">Who would strike.</param>
+    /// <param name="attack">With what, for how far it reaches and what stops it.</param>
+    /// <param name="eyes">Where they look from.</param>
+    /// <param name="way">Which way they look.</param>
+    /// <param name="beside">How far beside that somebody's middle may be, in radians.</param>
+    /// <param name="foe">Whom they mean at all. The rest are left out.</param>
+    /// <param name="into">What they are added to.</param>
+    public void InReach(ActorId who, Attack attack, Vector3 eyes, Vector3 way, float beside, Func<ActorId, bool> foe, List<InteractionCandidate> into)
+    {
+        ArgumentNullException.ThrowIfNull(attack);
+        ArgumentNullException.ThrowIfNull(foe);
+        ArgumentNullException.ThrowIfNull(into);
+        if (way.LengthSquared() < .000001f || roster.PresenceOf(who) == Presence.Away) return;
+        way = Vector3.Normalize(way);
+        Standing own = StandingOf(who);
+        Vector3 from = StartOf(attack, own);
+        float least = MathF.Cos(MathF.Min(beside, MathF.PI));
+        roster.Near(own.Place, from, attack.Reach, near);
+        foreach (ref readonly Standing met in near.All)
+        {
+            Vector3 there = met.Middle - eyes;
+            if (met.Who == who || met.Fate != Fate.Alive || Vector3.Dot(there, way) < least * there.Length() || !foe(met.Who) || barriers.Stops(attack.As, from, met.Middle)) continue;
+            into.Add(new(new(met.Who.Value, 0), "", met.Middle, float.MaxValue, InteractionVisibility.Visible, InteractionAvailability.Available));
+        }
     }
 
     /// <summary>Turns an attack that hasn't fallen yet, as someone at the controls looks elsewhere.</summary>

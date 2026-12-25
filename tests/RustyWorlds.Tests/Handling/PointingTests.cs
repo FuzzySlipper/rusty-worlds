@@ -1,5 +1,4 @@
 using System.Numerics;
-using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Handling;
@@ -113,9 +112,36 @@ public sealed class PointingTests
     }
 
     /// <summary>
-    /// On the real Engine, with a thousand things about. Nothing is allocated but by the Engine's picking, which makes a list
-    /// each time it is asked, and it is asked only when they point beside things and not at one.
+    /// How far beside the line still counts is set for people and for things apart, down to nothing, and from one look to the
+    /// next, as when somebody puts the mouse down and takes up a controller. However much it is, a wall hides what is behind it,
+    /// and what is out of reach isn't meant.
     /// </summary>
+    [Fact]
+    public void How_far_beside_will_do_is_set_for_people_and_for_things_apart()
+    {
+        game.Add("ring", new(0, 1.6f, -1.5f), Knob, 0, new Lid());
+        game.Of(game.Put("keeper", new(0, 0, 1.5f))).Give(new Tells(Tells.One("talk")));
+        // Twenty degrees beside each of them, and then right at them.
+        Vector3 byTheRing = new(-.6f, 1.6f, -1.5f), byTheKeeper = new(-1, 1.6f, 1.5f), atTheRing = new(0, 1.6f, -1.5f), atTheKeeper = new(0, 1.6f, 1.5f);
+        PointingHelp much = new() { Beside = MathF.PI / 6, Slip = MathF.PI / 4 }, none = PointingHelp.None;
+        foreach ((PointingHelp things, PointingHelp people) in ((PointingHelp, PointingHelp)[])[(none, none), (much, none), (none, much), (much, much), (none, none)])
+        {
+            game.Pointing.Tuning = new() { Things = things, People = people };
+            Assert.Equal((things == much ? "ring" : null, people == much ? "keeper" : null), (game.At(byTheRing), game.At(byTheKeeper)));
+            Assert.Equal(("ring", "keeper"), (game.At(atTheRing), game.At(atTheKeeper)));
+        }
+        game.Pointing.Tuning = new() { Things = much, People = much };
+        game.Village.Walls.Add((new(-3, 0, -1.1f), new(3, 3, -1)));
+        Assert.Null(game.At(byTheRing));
+        game.Village.Walls.Clear();
+        Assert.Equal("ring", game.At(byTheRing));
+        game.Walk(game.Player, new(0, 0, 1));
+        Assert.Null(game.At(byTheRing));
+        Assert.Throws<ArgumentException>(() => game.Pointing.Tuning = new() { Things = new() { Beside = 1, Slip = .5f } });
+        Assert.Throws<ArgumentException>(() => new Pointing(game.Uses, game.Player, new() { People = new() { Beside = -1 } }));
+    }
+
+    /// <summary>On the real Engine, with a thousand things about, wherever they point: at something, beside it, or at nothing.</summary>
     [Fact]
     public void An_ordinary_step_while_pointing_allocates_nothing() => Bed.Run([new(new(-6, 0, -5), new(6, 3, -4.8f))], bed =>
     {
@@ -129,11 +155,7 @@ public sealed class PointingTests
         Assert.Equal(0, Each(new(0, .5f, -1), "chest"));
         Assert.Equal(0, Each(new(1, 1.2f, -1), "keeper"));
         Assert.Equal(0, Each(new(0, 1.6f, 9), null));
-        InteractionFocus theirs = new();
-        InteractionCandidate one = new(new(1, 0), "", new(-.1f, 1.6f, -1.5f), 9, InteractionVisibility.Visible, InteractionAvailability.Available);
-        InteractionQuery query = new(game.Eyes, -Vector3.UnitZ, .1f, .2f, 9, 9);
-        long engines = Bytes(() => theirs.Update([one, one with { Target = new(2, 0) }], query));
-        Assert.InRange(Each(new(-.03f, 1.6f, -1.5f), "ring"), 1, engines);
+        Assert.Equal(0, Each(new(-.03f, 1.6f, -1.5f), "ring"));
 
         long Each(Vector3 at, string? thing)
         {
