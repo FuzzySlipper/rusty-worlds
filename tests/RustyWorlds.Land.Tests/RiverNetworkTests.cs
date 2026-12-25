@@ -113,6 +113,25 @@ public class RiverNetworkTests
     }
 
     [Fact]
+    public void A_dwindling_river_has_water_in_the_middle_of_its_bed_and_none_on_its_sides()
+    {
+        Ground high = new(150, 0.5, 0.5, 0.8, 1);
+        NearRiver At(double distance, double full) => new(3, distance, Surface: 100, HalfWidth: 10, Depth: 4, Bank: 5, DownX: 1, DownZ: 0, full);
+
+        // A quarter full, its water stands 3 m below the brim and 5 m to either side.
+        Ground side = Map.Cut(high, At(8, 0.25)), middle = Map.Cut(high, At(2, 0.25));
+        Assert.Equal((false, -1, 0.0, 0.0), (side.InRiver, side.Reach, side.FlowX, side.FlowZ));
+        Assert.Equal((98.56, 0.0, 0.0), (side.Elevation, side.Rock, side.Uneven));
+        Assert.Equal((97.0, 3), (middle.RiverSurface, middle.Reach));
+        Assert.True(middle.Elevation < middle.RiverSurface && middle.FlowX > 0);
+        Assert.Equal((false, true), (Map.Cut(high, At(5.01, 0.25)).InRiver, Map.Cut(high, At(4.99, 0.25)).InRiver));
+
+        // The bed is the same however much water there is.
+        Assert.Equal(side.Elevation, Map.Cut(high, At(8, 1)).Elevation);
+        Assert.Equal((true, false), (Map.Cut(high, At(9.99, 1)).InRiver, Map.Cut(high, At(0, 0)).InRiver));
+    }
+
+    [Fact]
     public void A_recipe_can_lay_a_canal_and_keep_rivers_shallow()
     {
         LandMap map = HighRange.Make(2, size: 64_000);

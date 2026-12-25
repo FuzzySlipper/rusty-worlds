@@ -22,7 +22,7 @@ public sealed record GroundSettings
 /// <param name="Elevation">The ground's height in metres, under water too.</param>
 /// <param name="Rock">How much of it is bare rock, 0 to 1.</param>
 /// <param name="Uneven">How much small unevenness of its own a game may give the ground here, 0 to 1.</param>
-/// <param name="RiverSurface">The river's surface where the point lies in its channel, or else negative infinity.</param>
+/// <param name="RiverSurface">The river's surface where the point lies in its water, or else negative infinity.</param>
 /// <param name="LakeSurface">The level of the lake whose basin the point lies in, or negative infinity. The ground may stand above it.</param>
 /// <param name="FlowX">With <paramref name="FlowZ"/>, the way the river runs here, for a mean speed of 1: faster in the middle, still at the banks.</param>
 public readonly record struct Ground(double Elevation, double Temperature, double Moisture, double Rock, double Uneven,
@@ -193,12 +193,10 @@ public sealed class LandMap
             double across = river.Distance / river.HalfWidth;
             double bed = Math.Max(Heights.Lowest, river.Surface - river.Depth * (1 - across * across));
             double current = MiddleCurrent * (1 - across * across);
-            if (river.Full <= 0) return land with { Elevation = Math.Min(land.Elevation, bed), Rock = 0, Uneven = 0 };
-            return land with
-            {
-                Elevation = Math.Min(land.Elevation, bed), Rock = 0, Uneven = 0, RiverSurface = river.WaterSurface, Reach = river.Reach,
-                FlowX = river.DownX * current, FlowZ = river.DownZ * current,
-            };
+            land = land with { Elevation = Math.Min(land.Elevation, bed), Rock = 0, Uneven = 0 };
+            // A river that dwindles leaves the sides of its bed dry, and in the end all of it.
+            if (river.Full <= 0 || (river.Full < 1 && river.WaterSurface <= land.Elevation)) return land;
+            return land with { RiverSurface = river.WaterSurface, Reach = river.Reach, FlowX = river.DownX * current, FlowZ = river.DownZ * current };
         }
         double bank = LandNoise.Ease(river.HalfWidth, river.HalfWidth + river.Bank, river.Distance);
         double quiet = LandNoise.Ease(river.HalfWidth + river.Bank, Water.Quiet(river.HalfWidth), river.Distance);

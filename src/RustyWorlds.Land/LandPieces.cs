@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 
 namespace RustyWorlds.Land;
@@ -27,11 +26,19 @@ public sealed class LandPieces
     private readonly Func<double, double, bool>? stays;
     private readonly Action<LandPiece, TimeSpan>? made;
     private readonly int keep;
-    private readonly ConcurrentDictionary<(int X, int Z), Lazy<LandPiece>> pieces = new();
-    private readonly ConcurrentDictionary<(int X, int Z), Task> underway = new();
-    // The pieces asked for, the latest first.
-    private readonly List<(int X, int Z)> recent = [];
+    // Whoever reads or changes these two holds the lock. Nobody holds it while a piece is made.
     private readonly Lock asking = new();
+    private readonly Dictionary<(int X, int Z), Place> places = [];
+    // The same pieces, the one asked for last first.
+    private readonly List<(int X, int Z)> recent = [];
+
+    /// <summary>A piece that is kept, or will be when somebody has made it.</summary>
+    private sealed class Place(Func<LandPiece> make)
+    {
+        public Lazy<LandPiece> Piece { get; } = new(make);
+        /// <summary>Makes it ahead, if anybody wanted that.</summary>
+        public Task? Ahead { get; set; }
+    }
 
     /// <param name="keep">
     /// How many pieces are kept, the ones asked for last. With the settings as they are, one takes about 20 MB, and a walker at a corner needs four.
@@ -113,39 +120,71 @@ public sealed class LandPieces
     /// <summary>Whether a rectangle can be asked about without waiting.</summary>
     public bool Ready(double west, double north, double east, double south) => Covering(west, north, east, south).All(piece => IsMade(piece.X, piece.Z));
 
-    public bool IsMade(int x, int z) => pieces.TryGetValue((x, z), out Lazy<LandPiece>? piece) && piece.IsValueCreated;
+    public bool IsMade(int x, int z)
+    {
+        lock (asking) return places.TryGetValue((x, z), out Place? place) && place.Piece.IsValueCreated;
+    }
 
     /// <summary>
     /// Makes the pieces for a rectangle on other threads, for example where a walker will be in a minute. It costs next to nothing if they
-    /// are there or on their way.
+    /// are there or on their way. Of a rectangle with more pieces than are kept, only so many are made.
     /// </summary>
-    /// <returns>Ends when all are there.</returns>
-    public Task Prepare(double west, double north, double east, double south) => Task.WhenAll(Covering(west, north, east, south).Select(piece =>
-        IsMade(piece.X, piece.Z) ? Task.CompletedTask : underway.GetOrAdd(piece, key => Task.Run(() =>
+    /// <returns>Ends when all are there. Asking for many others meanwhile can push some of them out again.</returns>
+    public Task Prepare(double west, double north, double east, double south)
+    {
+        List<Task> ahead = [];
+        lock (asking)
         {
-            try { Piece(key.X, key.Z); }
-            finally { underway.TryRemove(key, out _); }
-        }))));
+            (int X, int Z)[] wanted = [.. Covering(west, north, east, south)];
+            // All are asked for before any other goes, so that none of them has to go for another of them.
+            foreach ((int X, int Z) piece in wanted) Ask(piece);
+            LetGo();
+            foreach ((int X, int Z) piece in wanted)
+                if (places.TryGetValue(piece, out Place? place) && !place.Piece.IsValueCreated) ahead.Add(place.Ahead ??= Task.Run(() => MakeIfKept(piece, place)));
+        }
+        return Task.WhenAll(ahead);
+    }
 
     /// <summary>One piece, made by this thread if it isn't there and nobody is making it.</summary>
     public LandPiece Piece(int x, int z)
     {
-        if (!pieces.TryGetValue((x, z), out Lazy<LandPiece>? piece)) piece = pieces.GetOrAdd((x, z), key => new(() => Make(key.X, key.Z)));
+        Place place;
         lock (asking)
         {
-            int at = recent.IndexOf((x, z));
-            if (at != 0)
-            {
-                if (at > 0) recent.RemoveAt(at);
-                recent.Insert(0, (x, z));
-                if (recent.Count > keep)
-                {
-                    pieces.TryRemove(recent[^1], out _);
-                    recent.RemoveAt(recent.Count - 1);
-                }
-            }
+            place = Ask((x, z));
+            LetGo();
         }
-        return piece.Value;
+        return place.Piece.Value;
+    }
+
+    /// <summary>Puts a piece first among those that are kept.</summary>
+    private Place Ask((int X, int Z) piece)
+    {
+        if (!places.TryGetValue(piece, out Place? place)) place = Add(piece);
+        int at = recent.IndexOf(piece);
+        if (at > 0) recent.RemoveAt(at);
+        if (at != 0) recent.Insert(0, piece);
+        return place;
+    }
+
+    // Apart from Ask, which every question goes through: what this one makes costs memory.
+    private Place Add((int X, int Z) piece) => places[piece] = new(() => Make(piece.X, piece.Z));
+
+    /// <summary>Lets go of the pieces beyond as many as are kept, the ones that nobody has asked for longest.</summary>
+    private void LetGo()
+    {
+        for (int last = recent.Count - 1; last >= keep; last--)
+        {
+            places.Remove(recent[last]);
+            recent.RemoveAt(last);
+        }
+    }
+
+    private void MakeIfKept((int X, int Z) piece, Place place)
+    {
+        lock (asking)
+            if (!places.TryGetValue(piece, out Place? now) || now != place) return;
+        _ = place.Piece.Value;
     }
 
     /// <summary>The pieces a point has land of, and how much of each.</summary>

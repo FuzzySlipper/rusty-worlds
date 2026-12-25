@@ -130,6 +130,54 @@ public class LandPiecesTests
     }
 
     [Fact]
+    public async Task What_is_made_ahead_takes_no_place_from_the_rest_of_it()
+    {
+        List<(int, int)> made = [];
+        using ManualResetEventSlim goOn = new(true);
+        LandPieces land = new(Network, keep: 2, made: (piece, _) =>
+        {
+            goOn.Wait();
+            lock (made) made.Add((piece.X, piece.Z));
+        });
+        double border = (West + 0.5) * Size;
+        // The one in the west was asked for longest ago, and is wanted again together with its neighbour.
+        land.Piece(West, 0);
+        land.Piece(West - 1, 0);
+        await land.Prepare(border, 0, border, 0);
+        Assert.True(land.Ready(border, 0, border, 0));
+        Assert.Equal([(West, 0), (West - 1, 0), (West + 1, 0)], made);
+
+        // Also where the new one comes first, and where the other is still being made.
+        await land.Prepare(border - Size, 0, border - Size, 0);
+        Assert.Equal((West - 1, 0), made[^1]);
+        goOn.Reset();
+        Task first = land.Prepare(border - 2 * Size, 0, border - 2 * Size, 0), next = land.Prepare(border - 3 * Size, 0, border - 3 * Size, 0);
+        goOn.Set();
+        await Task.WhenAll(first, next);
+        Assert.True(land.Ready(border - 3 * Size, 0, border - 3 * Size, 0));
+        Assert.Equal(6, made.Count);
+    }
+
+    [Fact]
+    public async Task A_piece_that_was_let_go_while_it_was_made_is_there_when_it_is_wanted_again()
+    {
+        using ManualResetEventSlim goOn = new(false), begun = new(false);
+        LandPieces land = new(Network, keep: 1, made: (_, _) =>
+        {
+            begun.Set();
+            goOn.Wait();
+        });
+        double x = West * Size;
+        Task first = land.Prepare(x, 0, x, 0);
+        begun.Wait();
+        Task other = land.Prepare(x + Size, 0, x + Size, 0), again = land.Prepare(x, 0, x, 0);
+        goOn.Set();
+        await again;
+        Assert.True(land.Ready(x, 0, x, 0));
+        await Task.WhenAll(first, other);
+    }
+
+    [Fact]
     public void A_gorge_has_no_valley_and_ground_can_be_kept()
     {
         LandPieces gorge = new(Network, gorge: (_, _, _) => true), kept = new(Network, stays: (x, _) => x < West * Size);
