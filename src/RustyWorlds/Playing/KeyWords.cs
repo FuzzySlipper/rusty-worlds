@@ -13,14 +13,14 @@ namespace RustyWorlds.Playing;
 internal static class KeyWords
 {
     internal const string Name = "keys";
-    private const string Reset = "reset", Also = "also", Not = "not", Take = "take", Swap = "swap", Hold = "hold", Switch = "switch";
+    private const string Reset = "reset", Others = "others", Also = "also", Not = "not", Take = "take", Swap = "swap", Hold = "hold", Switch = "switch";
 
     /// <summary>What the Engine puts before the name of a key, which nobody would type.</summary>
     private static readonly string[] left = ["key-", "digit-", "arrow-"];
 
     internal static readonly Command Command = new($"{Name} [action] [key]",
         "Tells which keys and buttons do what, or gives something another key: 'keys jump t'. 'keys jump also t' gives it a second one, 'keys jump not t' takes it away, "
-        + "and 'keys jump reset' brings back what the game began with, as 'keys reset' does for everything. When something else has that key, say 'take' or 'swap' after it. "
+        + "and 'keys jump reset' brings back what the game began with, as 'keys reset' does for everything. When something else has that key, say 'take' or 'swap' after it, or 'others' after 'reset'. "
         + "Some things can be held or switched on and off, as you like: 'keys crouch hold', 'keys crouch switch'. The buttons of a controller are button-0 to button-15.");
 
     /// <summary>The keys of these actions, as they are typed.</summary>
@@ -45,7 +45,12 @@ internal static class KeyWords
         string action = before[at].Name, refusal = "";
         string[] rest = words[2..];
         if (rest.Length == 0) return answer with { Commands = [Line(before[at])] };
-        if (rest.Length == 1 && Is(rest[0], Reset)) controls.ResetKeys(new InputAction(action, before[at].Label));
+        bool others = rest.Length == 2 && Is(rest[0], Reset) && Is(rest[1], Others);
+        if (others || rest.Length == 1 && Is(rest[0], Reset))
+        {
+            // Something else may have one of them by now, which then has to go back as well.
+            if (!controls.TryResetKeys(action, out refusal, others)) return Refuse(refusal, others ? [] : [$"{Name} {action} {Reset} {Others}"]);
+        }
         else if (rest.Length == 1 && (Is(rest[0], Hold) || Is(rest[0], Switch)))
         {
             if (!controls.TrySwitch(action, Is(rest[0], Switch), out refusal)) return Refuse(refusal, []);

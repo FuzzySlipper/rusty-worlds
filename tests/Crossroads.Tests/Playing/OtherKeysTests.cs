@@ -236,8 +236,15 @@ public sealed class OtherKeysTests
 
         // One that something else has is named, and changes hands only when they say so.
         Answer taken = Do("keys strike t");
-        Assert.Equal((RefusalKind.AgainstTheRules, "T is World waits or runs."), (taken.Refused!.Kind, taken.Refused.Why));
+        Assert.Equal((RefusalKind.AgainstTheRules, "T is already used for World waits or runs."), (taken.Refused!.Kind, taken.Refused.Why));
         Assert.Equal(["keys strike t take", "keys strike t swap"], taken.Refused.Meant);
+        Assert.Contains("strike has t, j, button-7 now. world has mouse-primary, button-13 now.", Told("keys strike t swap"));
+        // Nor does one go back alone whose key something else has by now.
+        Answer alone = Do("keys strike reset");
+        Assert.Equal((RefusalKind.AgainstTheRules, "Left mouse is already used for World waits or runs."), (alone.Refused!.Kind, alone.Refused.Why));
+        Assert.Equal(["keys strike reset others"], alone.Refused.Meant);
+        Assert.EndsWith("(t, j, button-7)", Told("keys strike"));
+        Assert.Contains("strike has mouse-primary, j, button-7 now. world has t, button-13 now.", Told(alone.Refused.Meant[0]));
         Assert.Contains("strike has t, j, button-7 now. world has mouse-primary, button-13 now.", Told("keys strike t swap"));
         Assert.Contains("strike has p, j, button-7 now. pause has button-12 now.", Told("keys strike p take"));
         // What means something only elsewhere is no clash.
