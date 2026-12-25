@@ -17,8 +17,8 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "Each kind of creature is worth from 15 to 700 experience. Level 2 takes 100 in all, level 3 takes 300, level 4 takes 600, up to level 30. The level and experience are saved and shown on the character page.",
-      "gaps": "Experience can't be earned in normal play at the moment. Kills with a weapon never give it, and experience for finding places is worked out but never handed over. Even when a developer raises the level, nothing changes, because health is fixed at 30 when the game starts. The design has winter as the time for levelling and breakthroughs, and how that fits with growth through use is still open.",
+      "how": "Each kind of creature is worth from 15 to 700 experience, which a kill with any weapon gives. Level 2 takes 100 in all, level 3 takes 300, level 4 takes 600, up to level 30. The level and experience are saved and shown on the character page.",
+      "gaps": "Experience for finding places is worked out but never handed over. A higher level changes nothing, because health is fixed at 30 when the game starts. The design has winter as the time for levelling and breakthroughs, and how that fits with growth through use is still open.",
       "code": [
         "src/CraftSurvive.Game/Modules/Player/PlayerProgress.cs",
         "src/CraftSurvive.Game/Modules/Rpg/CharacterRules.cs",
