@@ -30,7 +30,11 @@
   "compare": "Dagger's network covers its whole map at a coarse step and was only ever judged from above. Roads on the ground would have to meet town gates, rivers and steep banks, and Dagger has no bridges. A road under foot also raises the question of whether carts, travel speed and wandering people should follow it.",
   "worlds": {
     "plan": "planned",
-    "reason": "Both games already choose routes over the land and smooth them, and Dagger is missing exactly the half that Wandering has: turning a route into worn ground under your feet. That half needs only a list of points and how busy the path is, so it does not depend on how the land was made. Which places are joined, and what the surface looks like, would stay with each game.",
-    "startFrom": "wandering"
+    "reason": "Patch chose it on 2026-12-24, to follow the land. Both games already choose routes over the land and smooth them, and Dagger is missing exactly the half that Wandering has: turning a route into worn ground under your feet. That half needs only a list of points and how busy the path is, so it does not depend on how the land was made. Which places are joined, and what the surface looks like, stay with each game.",
+    "startFrom": "wandering",
+    "core": "Routes over easy ground between any list of places, how many of them share a stretch, what each meets at the water, and the smoothed path with its width.",
+    "tasks": [
+      12670
+    ]
   }
 }

@@ -36,7 +36,9 @@
     "reason": "Patch wants more projects to be able to make land, first of all a small procedural one on Worlds. A trial made Wandering's small worlds again from separate steps, exactly alike. The maps themselves stay with the games: Dagger's is imported, and Wandering's continent is drawn by hand. The continent's own steps can follow once Wandering has untangled its generator.",
     "startFrom": "wandering",
     "tasks": [
-      12632
+      12632,
+      12641,
+      12669
     ]
   }
 }

@@ -1,0 +1,37 @@
+{
+  "id": "where-people-settle",
+  "title": "Where towns and villages stand",
+  "area": "worldgen",
+  "summary": "Choosing the spots in made-up land where people would live, from the port down to the farm.",
+  "about": "A town makes sense where it stands: at a river's mouth, where two rivers meet, where boats have to turn back. Villages gather round the towns, farms round the villages, and the wild country stays empty. The plan of a town and its buildings are separate matters.",
+  "games": {
+    "dagger": {
+      "state": "no",
+      "how": "Every place comes from the classic game's own data and stands where it always stood, so nothing has to be chosen."
+    },
+    "wandering": {
+      "state": "yes",
+      "how": "On the continent, the land is judged by how good it is to live on: dry, low, flat, moist, warm and near a river that boats can use. Ports, towns, villages, hamlets, farms and trading posts are then chosen from the biggest kind to the smallest. Each keeps its distance from its own kind and from the bigger ones, and trading posts stand at the edge of the wild.",
+      "gaps": "How many there are and how far apart is part of the drawn continent, so other land would have to bring numbers of its own.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/WorldGen/Macro/SettlementField.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Macro/Settlements.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Macro/SettledLand.cs"
+      ],
+      "checked": "88c41d4a"
+    }
+  },
+  "worlds": {
+    "plan": "planned",
+    "core": "How good a spot is to live on, and choosing places of several kinds, the biggest first, each with what it looks for and the distance it keeps.",
+    "reason": "Patch chose it on 2026-12-24, to follow the land, so that another project with made-up land gets places that make sense in it. The kinds of place, their numbers, the names and the town itself stay with each game. If the choosing turns out to be too much Wandering's own story, the trails move without it.",
+    "startFrom": "wandering",
+    "needs": [
+      "shape-of-the-world",
+      "rivers-and-valleys"
+    ],
+    "tasks": [
+      12670
+    ]
+  }
+}
