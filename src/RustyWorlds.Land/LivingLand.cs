@@ -5,6 +5,11 @@ public sealed record LivingLandSettings
 {
     /// <summary>It lies at least so many metres above the sea.</summary>
     public double AboveSea { get; init; } = 1;
+    /// <summary>
+    /// Whether people may live where a lake is, as if it weren't there. Leave it off for new land. It is for a world whose places were
+    /// chosen without a thought for lakes, and which have to stay where they are.
+    /// </summary>
+    public bool InLakes { get; init; }
     /// <summary>Nobody lives higher than this. Over the share of it below, there are fewer and fewer.</summary>
     public double Highest { get; init; } = 1400;
     public double HighEases { get; init; } = 0.25;
@@ -57,9 +62,9 @@ public sealed class LivingLand
         }
     }
 
-    /// <summary>Whether a node is land and stays dry when the rivers are high.</summary>
+    /// <summary>Whether a node is land and stays dry when the rivers are high. With <see cref="LivingLandSettings.InLakes"/>, a lake's bed counts as dry.</summary>
     public bool IsDry(int node) => height[node] >= seaLevel + s.AboveSea && !water.OnFloodPlain(node)
-        && !(water.Rivers.Map.LakeAt(grid.X(node), grid.Z(node)) is Lake lake && height[node] < lake.Level);
+        && (s.InLakes || !(water.Rivers.Map.LakeAt(grid.X(node), grid.Z(node)) is Lake lake && height[node] < lake.Level));
 
     /// <summary>How good a node is to live on.</summary>
     public double At(int node)

@@ -133,6 +133,21 @@ public class PlaceTests
     }
 
     [Fact]
+    public void A_world_whose_places_never_minded_lakes_can_keep_them()
+    {
+        LivingLand careless = new(Water, Wants with { InLakes = true });
+        int inLake = 0, lived = 0;
+        for (int node = 0; node < Grid.Count; node++)
+        {
+            double height = Water.Rivers.Elevation[node];
+            Assert.Equal(height >= Map.Heights.WaterLevel + Wants.AboveSea && !Water.OnFloodPlain(node), careless.IsDry(node));
+            if (Land.IsDry(node)) Assert.Equal(Land.At(node), careless.At(node));
+            else if (careless.IsDry(node)) { inLake++; if (careless.At(node) > 0) lived++; }
+        }
+        Assert.True(inLake > 0 && lived > 0, $"{inLake} nodes in lakes, {lived} good to live on.");
+    }
+
+    [Fact]
     public void Land_is_worth_less_far_from_a_river_and_a_game_can_bring_its_own_weather()
     {
         int[] nodes = [.. Enumerable.Range(0, Grid.Count).Where(node => node % 101 == 0 && Land.At(node) > 0)];
