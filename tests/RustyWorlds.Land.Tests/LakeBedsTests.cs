@@ -20,6 +20,27 @@ public class LakeBedsTests
     public void One_on_low_ground_asks_for_a_higher_place() =>
         Refuses(Dig(new Plain(Height: 6), beds => beds.SinkAt(200, 0, radius: 200, depth: 20)), "LeastLakeDepth asks for 8.0 m", "the whole rim stands higher");
 
+    /// <summary>2.1 is a little less in single precision and 2.2 a little more. Either is as deep as one can dig.</summary>
+    [Theory]
+    [InlineData(2.1)]
+    [InlineData(2.2)]
+    public void One_that_is_as_deep_as_it_may_be_is_not_told_to_dig_deeper(double lowest) =>
+        Refuses(Dig(new Plain(Height: 6) { Lowest = lowest }, beds => beds.SinkAt(200, 0, radius: 200, depth: 20)), "the whole rim stands higher");
+
+    /// <summary>The finished ground is rounded, so a hollow that is just deep enough can turn out to be just too shallow.</summary>
+    [Fact]
+    public void One_that_lacks_a_hair_is_too_shallow_and_nothing_else()
+    {
+        Plain plain = new(Height: 40.1);
+        static void Sink(LakeBeds beds) => beds.SinkAt(200, 0, radius: 200, depth: 20.3);
+        double depth = Assert.IsType<Lake>(Dig(plain, Sink).Lake).Depth;
+        for (int hair = -20; hair <= 20; hair++)
+        {
+            DugLake dug = Dig(plain with { LeastDepth = depth + (hair * 2e-7) }, Sink);
+            if (dug.Lake is null) Refuses(dug, "Dig it deeper");
+        }
+    }
+
     [Fact]
     public void One_dug_below_the_sea_counts_as_sea() =>
         Refuses(Dig(new Plain(Height: 6) { Lowest = -2 }, beds => beds.SinkAt(200, 0, radius: 200, depth: 20)), "4.0 m below the sea's level");
@@ -92,6 +113,20 @@ public class LakeBedsTests
         Assert.NotNull(lakes[1].Lake);
     }
 
+    /// <summary>The first goes down to the sea's level all over, which is as deep as digging goes. The second finds nothing to dig.</summary>
+    [Fact]
+    public void One_inside_a_lake_that_is_as_deep_shares_it()
+    {
+        IReadOnlyList<DugLake> lakes = DigAll(new Plain(Height: 14) { Rise = 0 }, beds =>
+        {
+            beds.SinkAt(200, 0, radius: 300, depth: 30);
+            beds.SinkAt(200, 0, radius: 60, depth: 12);
+        });
+        Assert.NotNull(lakes[0].Lake);
+        Assert.Same(lakes[0].Lake, lakes[1].Lake);
+        Assert.All(lakes, lake => Assert.Empty(lake.Why));
+    }
+
     /// <summary>The sea begins at -800, so the rim of this one reaches land and its middle doesn't.</summary>
     [Fact]
     public void One_with_its_middle_in_the_sea_never_breaks_the_check()
@@ -149,6 +184,7 @@ public class LakeBedsTests
         public double? Lowest { get; init; }
         public double Sea { get; init; } = 2;
         public bool Lakes { get; init; } = true;
+        public double LeastDepth { get; init; } = new WaterSettings().LeastLakeDepth;
     }
 
     private static DugLake Dig(Plain plain, Action<LakeBeds> dig) => Assert.Single(DigAll(plain, dig));
@@ -165,7 +201,7 @@ public class LakeBedsTests
             rain[i] = plain.Rain;
         }
         HeightSettings heights = new() { WaterLevel = plain.Sea };
-        WaterSettings water = new();
+        WaterSettings water = new() { LeastLakeDepth = plain.LeastDepth };
         LakeBeds beds = new(relief, height, rain, heights, seed: 1, plain.Lowest);
         dig(beds);
         return beds.Check(LandFields.Finish(relief, height, rain, new Climate(1, new()), heights, water, plain.Lakes), water);

@@ -2,7 +2,7 @@ namespace RustyWorlds.Land;
 
 /// <summary>A lake that was dug, and what became of it.</summary>
 /// <param name="X">About its middle.</param>
-/// <param name="Lake">Null if no water stands there.</param>
+/// <param name="Lake">Null if no water stands there. Beds that run together have the same one.</param>
 /// <param name="Why">Why not, in a sentence. Empty if there is water.</param>
 public sealed record DugLake(double X, double Z, Lake? Lake, string Why);
 
@@ -23,7 +23,9 @@ public sealed class LakeBeds
     private readonly record struct Bed(int Middle, int[] Nodes, string? NotDug = null);
 
     private readonly LandGrid grid;
-    private readonly double[] height, rain, hardness;
+    // The heights that are dug into, and as they were before.
+    private readonly double[] height, undug;
+    private readonly double[] rain, hardness;
     private readonly bool[] sea;
     private readonly HeightSettings heights;
     private readonly ulong seed;
@@ -31,9 +33,9 @@ public sealed class LakeBeds
     // Where the water went before anything was dug.
     private readonly Flow flow;
     private readonly List<Bed> beds = [];
-    // The nodes that further lakes keep away from, how high each node was that has been dug since, and all the digging in its order.
+    // The nodes that further lakes keep away from, those that lie in any bed, and all the digging in its order.
     private readonly List<int> taken = [];
-    private readonly Dictionary<int, double> undug = [];
+    private readonly HashSet<int> inBeds = [];
     private readonly List<(int Node, double To, int Bed)> digs = [];
 
     /// <param name="height">Metres. Digging changes this.</param>
@@ -45,6 +47,7 @@ public sealed class LakeBeds
     {
         (grid, sea, hardness) = (relief.Grid, relief.Sea, relief.Hardness);
         (this.height, this.rain, this.heights, this.seed, this.lowest) = (height, rain, heights, seed, lowest ?? SeaLevel(heights.WaterLevel));
+        undug = (double[])height.Clone();
         flow = Flow.Route(grid, (double[])height.Clone(), Flow.Outlets(grid, height, heights.WaterLevel), rain);
     }
 
@@ -116,56 +119,68 @@ public sealed class LakeBeds
     public IReadOnlyList<DugLake> Check(LandFields fields, WaterSettings water)
     {
         IReadOnlyList<Lake> lakes = Lakes.Find(grid, fields.Elevation, fields.Discharge, fields.Temperature, fields.Sinks, heights.WaterLevel, water);
-        double[] ground = [.. fields.Elevation.Select(v => (double)v)];
-        HashSet<int> hollows = DeepEnough(ground, Filled(ground), water);
+        HashSet<int> hollows = DeepEnough(fields.Elevation, water);
         int[] last = new int[grid.Count];
         foreach ((int node, _, int bed) in digs) last[node] = bed;
         return [.. beds.Select((bed, number) =>
         {
-            // Where a later bed cut into this one, the water there is the later one's.
-            HashSet<int> own = [.. bed.Nodes.Where(i => last[i] == number)];
+            // Where a later bed cut deeper, the water is that one's. Where an earlier one was as deep already, it is this one's too.
+            HashSet<int> own = [.. bed.Nodes.Where(i => last[i] <= number)];
             Lake? lake = lakes.FirstOrDefault(l => l.Nodes.Any(own.Contains));
-            string why = lake is not null ? "" : bed.NotDug ?? (own.Overlaps(hollows) ? "So little water runs in that it dries up." : WhyNoHollow(bed, number, ground, water));
+            string why = lake is not null ? "" : bed.NotDug ?? (own.Overlaps(hollows) ? "So little water runs in that it dries up." : WhyNoHollow(bed, number, water));
             return new DugLake(grid.X(bed.Middle), grid.Z(bed.Middle), lake, why);
         })];
     }
 
     /// <summary>
-    /// Goes through the digging again, from this bed on. If it was no good by itself, no other is to blame. Otherwise it is the one
-    /// after which its hollow is gone.
+    /// Goes through the digging again. If this bed held no lake when it was dug, no later one is to blame. Otherwise it is the one after
+    /// which its hollow is gone.
     /// </summary>
-    private string WhyNoHollow(Bed bed, int number, double[] ground, WaterSettings water)
+    private string WhyNoHollow(Bed bed, int number, WaterSettings water)
     {
-        double[] then = (double[])ground.Clone();
-        foreach ((int node, double height) in undug) then[node] = height;
-        HashSet<int> own = [.. bed.Nodes];
+        double[] then = (double[])undug.Clone();
+        // The last bed that changed each node.
+        Dictionary<int, int> of = [];
         int next = 0;
         void DigUpTo(int until)
         {
             for (; next < digs.Count && digs[next].Bed <= until; next++)
             {
-                then[digs[next].Node] = (float)digs[next].To;
-                if (digs[next].Bed > number) own.Remove(digs[next].Node);
+                then[digs[next].Node] = digs[next].To;
+                of[digs[next].Node] = digs[next].Bed;
             }
         }
 
         DigUpTo(number);
-        double below = heights.WaterLevel - own.Min(i => then[i]);
-        if (below > 0) return FormattableString.Invariant($"Its bed lies {below:F1} m below the sea's level, so it counts as sea. Leave out `lowest`, or choose higher ground.");
-        double[] filled = Filled(then);
-        if (!own.Overlaps(DeepEnough(then, filled, water)))
+        HashSet<int> own = [.. bed.Nodes];
+        if (!own.Overlaps(DeepEnough(Finished(then, water), water)))
         {
+            double below = heights.WaterLevel - own.Min(i => (float)then[i]);
+            if (below > 0) return FormattableString.Invariant($"Its bed lies {below:F1} m below the sea's level, so it counts as sea. Leave out `lowest`, or choose higher ground.");
+            double[] filled = Filled(then);
+            // One that lacks a hair would otherwise be told that 8.0 m is less than 8.0 m.
+            double deep = Math.Min(own.Max(i => filled[i] - then[i]), water.LeastLakeDepth - .1);
             string mend = own.Any(i => then[i] <= lowest) ? "It can't be dug deeper, so choose a place where the whole rim stands higher." : "Dig it deeper.";
-            return FormattableString.Invariant($"Its hollow is only {own.Max(i => filled[i] - then[i]):F1} m deep up to where it would spill. LeastLakeDepth asks for {water.LeastLakeDepth:F1} m, so it was filled with ground. {mend}");
+            return FormattableString.Invariant($"Its hollow is only {deep:F1} m deep up to where it would spill. LeastLakeDepth asks for {water.LeastLakeDepth:F1} m, so it was filled with ground. {mend}");
         }
         for (int later = number + 1; later < beds.Count; later++)
         {
             DigUpTo(later);
-            if (own.Overlaps(DeepEnough(then, Filled(then), water))) continue;
+            own.RemoveWhere(i => of[i] > number);
+            if (own.Overlaps(DeepEnough(Finished(then, water), water))) continue;
             string does = own.Count == 0 ? "covers the last of its bed" : "cuts into it, so its water runs out there";
             return FormattableString.Invariant($"The lake dug later about {grid.X(beds[later].Middle):F0}, {grid.Z(beds[later].Middle):F0} {does}. Keep the two further apart.");
         }
-        return "LandFields.Finish was told to leave no lakes, so its hollow was filled with ground.";
+        // The digging leaves a lake here, so something else took it away.
+        return "LandFields.Finish was told to leave no lakes, or the heights were changed after the digging.";
+    }
+
+    /// <summary>The ground that <see cref="LandFields.Finish"/> makes of these heights when it leaves lakes, to the last digit.</summary>
+    private float[] Finished(double[] dug, WaterSettings water)
+    {
+        double[] filled = Filled(dug);
+        Lakes.KeepHollows(grid, dug, filled, water);
+        return Lakes.Rounded(filled);
     }
 
     private double[] Filled(double[] ground)
@@ -175,9 +190,12 @@ public sealed class LakeBeds
         return filled;
     }
 
-    /// <summary>The nodes of all hollows that are deep enough for a lake.</summary>
-    private HashSet<int> DeepEnough(double[] ground, double[] filled, WaterSettings water) =>
-        [.. Lakes.Hollows(grid, ground, filled, water).SelectMany(hollow => hollow)];
+    /// <summary>The nodes of all hollows in finished ground that are deep enough for a lake.</summary>
+    private HashSet<int> DeepEnough(float[] elevation, WaterSettings water)
+    {
+        double[] ground = [.. elevation.Select(v => (double)v)];
+        return [.. Lakes.Hollows(grid, ground, Filled(ground), water).SelectMany(hollow => hollow)];
+    }
 
     private void Sink(int middle, double radius, double depth)
     {
@@ -242,7 +260,7 @@ public sealed class LakeBeds
     private void Dig(int node, double to)
     {
         to = Math.Max(lowest, Math.Min(height[node], to));
-        if (undug.TryAdd(node, height[node]) || to != height[node]) digs.Add((node, to, beds.Count));
+        if (inBeds.Add(node) || to != height[node]) digs.Add((node, to, beds.Count));
         height[node] = to;
     }
 
