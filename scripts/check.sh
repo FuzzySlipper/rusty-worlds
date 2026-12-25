@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # The default check, the same here and on GitHub: Worlds' own tests, then a project that makes land, and Crossroads built,
 # staged and tested, both from freshly packed packages rather than from the source. It needs no game data, GPU or window.
+#   check.sh [worlds|crossroads]
+# With a word it runs one of its two halves, which need nothing of each other: what is tried from the source, and what is
+# tried from the packages. GitHub runs them on two machines at once.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+half=${1:-both}
+[[ $half =~ ^(both|worlds|crossroads)$ ]] || { echo "There is no half named $half, only worlds and crossroads." >&2; exit 1; }
 # A check never uses local source.
 unset WorldsSource
 
@@ -52,16 +57,21 @@ pack_changed_source() {
     sed -E 's/.*WorldsVersion=([^ ]+).*/\1/' "$work/settings" | tee "$work/version"
 }
 
-# Right after a release there are none.
-if [[ -d next-release ]]; then beside "Notes for the next release" scripts/release-notes.sh; fi
-beside "Worlds from source" dotnet test tests/RustyWorlds.Tests --nologo
-beside "Land from source" dotnet test tests/RustyWorlds.Land.Tests --nologo
-beside "Shared page controls" page_controls
-beside "A package of this source, its sample value and page text changed" pack_changed_source
-# Downloads the pinned release if this machine lacks it, checks its hash and Engine version, and refuses a committed
-# local path. It also leaves the previous release in NuGet's cache, where a build that wrongly used it would find it.
-beside "Crossroads' pinned release" env CI=true dotnet restore crossroads/Crossroads.csproj
+if [[ $half != crossroads ]]; then
+    # Right after a release there are none.
+    if [[ -d next-release ]]; then beside "Notes for the next release" scripts/release-notes.sh; fi
+    beside "Worlds from source" dotnet test tests/RustyWorlds.Tests --nologo
+    beside "Land from source" dotnet test tests/RustyWorlds.Land.Tests --nologo
+    beside "Shared page controls" page_controls
+fi
+if [[ $half != worlds ]]; then
+    beside "A package of this source, its sample value and page text changed" pack_changed_source
+    # Downloads the pinned release if this machine lacks it, checks its hash and Engine version, and refuses a committed
+    # local path. It also leaves the previous release in NuGet's cache, where a build that wrongly used it would find it.
+    beside "Crossroads' pinned release" env CI=true dotnet restore crossroads/Crossroads.csproj
+fi
 together
+if [[ $half == worlds ]]; then exit; fi
 
 printf '\n== What each wrong setting says\n'
 tests/delivery.sh

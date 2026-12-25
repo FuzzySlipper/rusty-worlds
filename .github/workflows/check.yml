@@ -20,7 +20,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  half:
+    name: ${{ matrix.half }}
+    strategy:
+      # When one half fails it is still worth knowing whether the other passes.
+      fail-fast: false
+      matrix:
+        half: [worlds, crossroads]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -57,4 +63,14 @@ jobs:
 
       - name: Check
         if: "!steps.before.outputs.passed"
-        run: scripts/check.sh
+        run: scripts/check.sh ${{ matrix.half }}
+
+  # Reviews wait for the check of this name.
+  check:
+    needs: half
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both halves passed
+        run: '[ "${{ needs.half.result }}" = success ]'

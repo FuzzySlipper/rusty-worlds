@@ -92,7 +92,9 @@ is the full path of a checkout. It is never committed, and a check refuses it.
 scripts/check.sh
 ```
 
-runs everything GitHub runs on a push. For one case at a time:
+runs everything GitHub runs on a push. There its two halves,
+`scripts/check.sh worlds` and `scripts/check.sh crossroads`, run on two machines
+at once. For one case at a time:
 
 ```bash
 dotnet test tests/RustyWorlds.Tests --filter <name>
