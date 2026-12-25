@@ -324,12 +324,59 @@ public sealed class WanderingPlacesFitTests
     }
 
     /// <summary>
+    /// #10384: down in a ruin the land is still loaded, and yet its fire waits. It asks whether you are on its ground, and not whether
+    /// its ground is there. What the worker had finished as you went in isn't lost, and once you are out the fire burns on from there.
+    /// </summary>
+    [Fact]
+    public void A_fire_waits_while_you_are_in_a_ruin_though_its_land_is_still_loaded() => Bed.Run([], bed =>
+    {
+        using SpatialSession below = bed.Engine.Spatial.CreateSession(new SpatialSessionConfig(1, 16, VoxelSurfaceMode.GreedyCubes));
+        Grounds grounds = new(atlas, bed.Engine.WorldOrigin);
+        ParishGame game = new(atlas, grounds);
+        using Stretch land = grounds.Load(atlas[Land], bed.Session), ruin = grounds.Load(atlas[Ruin], below);
+        Spot door = atlas.In(atlas.At(new(Land, Far + new Vector3(500, 0, 0))).Name, new(Land, Far + new Vector3(500, 0, 0)));
+        land.Around(door, 400);
+        land.Ready = ruin.Ready = true;
+        new SceneOrigin(grounds, bed.Session, game.Roster).Follow(door, 1000);
+        ActorId player = game.Put("captain", door);
+        Dictionary<string, HashSet<Vector3>> burnt = [];
+        Fire fire = land.Belongings.Keep(new Fire(grounds, i => door with { Feet = door.Feet + new Vector3(i, 0, 6) }, burnt, atlas));
+        Update(15);
+        // The last run isn't handed over yet.
+        Assert.Equal(14, All());
+
+        game.Roster.Send(player, Whereabouts.At(new Spot(Ruin, new(1, 0, 1))));
+        for (int i = 0; i < 600; i++)
+        {
+            Update(1);
+            Assert.Equal((Ruin, Ground.Ready, 14), (game.PlaceOf(player), grounds.GroundAt(door), All()));
+        }
+
+        game.Roster.Send(player, Whereabouts.At(door));
+        Update(1);
+        Assert.Equal(15, All());
+        Update(4);
+        Assert.Equal(19, All());
+
+        void Update(int times)
+        {
+            for (int i = 0; i < times; i++)
+            {
+                game.Step();
+                fire.Update(game.PlaceOf(player));
+            }
+        }
+
+        int All() => burnt.Values.Sum(cells => cells.Count);
+    });
+
+    /// <summary>
     /// #10384: grass burns on a worker that hands its cells over a step later. The land goes while it is still at it. It waits for
     /// that, and nothing that was burnt is green again. A week later the fire burns on from where it was. It has crossed from one
     /// square to the next by then, and when the first one is forgotten, only that one is green.
     /// </summary>
     [Fact]
-    public void A_fire_waits_while_you_are_away_and_what_it_had_burnt_stays_burnt()
+    public void A_fire_waits_while_its_land_is_gone_and_what_it_had_burnt_stays_burnt()
     {
         using Furnished game = new(atlas, new Dictionary<string, Spot>());
         Dictionary<string, HashSet<Vector3>> burnt = [];
@@ -372,6 +419,12 @@ public sealed class WanderingPlacesFitTests
     private sealed class Fire(Grounds grounds, Func<int, Spot> cell, Dictionary<string, HashSet<Vector3>> burnt, Atlas atlas) : IDisposable
     {
         private Task<int>? run;
+
+        /// <summary>An update of the game with the player in this place. On any other ground than the fire's nothing burns, and what is finished is kept.</summary>
+        internal void Update(string player)
+        {
+            if (atlas.Together(Land, player)) Step();
+        }
 
         internal void Step()
         {
