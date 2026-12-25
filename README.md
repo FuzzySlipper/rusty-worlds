@@ -21,7 +21,7 @@ seen, played and tested without loading any of them.
 - [docs/things.md](docs/things.md): things you can use, doors, searching, and whose a thing is, to be tried in Crossroads.
 - [docs/playing-in-words.md](docs/playing-in-words.md): playing Crossroads by typing, with nothing drawn, for scripts and small models. `scripts/play.sh` runs it.
 - [docs/actions.md](docs/actions.md): keys, controllers, the hotbar and using what is in your pack, all from one list of actions. Being built for a trial in Crossroads.
-- [docs/screens.md](docs/screens.md): what every screen does the same way, from moving round it to maps and books, under each game's own look. A proposal.
+- [docs/screens.md](docs/screens.md): what every screen does the same way, from moving round it to maps and books, and which keys work it, under each game's own look. A proposal.
 - [docs/land.md](docs/land.md): making land with rivers and lakes from a seed, a package of its own.
 - [docs/journeys.md](docs/journeys.md): a wagon that travels on whether or not anybody watches, on trial in Crossroads.
 - [docs/far-fights.md](docs/far-fights.md): a small fight that goes on without you, on trial in Crossroads, and what that shows for a game with distant battles.

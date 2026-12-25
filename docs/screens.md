@@ -9,8 +9,9 @@ Then every screen can be worked with the mouse alone, with the keys alone, with 
 ## Why
 
 - **Both games have nearly the same thing, written twice.** Wandering made its moving round, dragging, two-sided view, compass, ring and interface size after Dagger's, by hand. Since then each has learned things that the other hasn't. In Dagger a controller can type a name letter by letter. In Wandering you can drag half a pile, and the ring opens further rings.
-- **What stops the world is decided in different ways.** In Dagger every screen does, and one place knows sixteen of them by name. In Wandering the pause menu, a conversation and the map each do it by a check of their own, and the pack, crafting and journal let the world run on.
-- **In Wandering it isn't sure that a controller reaches everything.** Two readings of the code disagree on whether it can choose an answer in a conversation. The buttons on the world map are in doubt for the same reason. Nobody has tried either.
+- **What stops the world is decided in different ways.** In Dagger every screen does, and one place knows sixteen of them by name. In Wandering the pause, a conversation and the map each do it by a check of their own. The pack, crafting and journal let the world run on, unless you open them from the pause.
+- **Nothing shows yet that Wandering's screens can be played with a controller alone.** Fighting, climbing and using things can, and a test says so. For the pack, conversations and the map there is only the code. It says yes since they use the Engine's part for moving round.
+- **Little of the hotbar and nothing of the ring is yours to arrange.** In Wandering "Assign" puts a thing on the first free place, and an action can't be moved to another. In both games what is on the ring is fixed.
 - **Some reasons only show to a mouse.** In both games the keys and the controller step over whatever can't be pressed. So where the reason is a note on the button itself, as for Wandering's sled, they never get to read it.
 - **Dragging works in the pack only.** In Dagger, chests, shops and storage have buttons instead.
 - **Little helps those who see or move less well.** The whole interface can be made larger, but not the text alone. Neither game has anything for contrast, and only Dagger can calm the camera.
@@ -18,16 +19,14 @@ Then every screen can be worked with the mouse alone, with the keys alone, with 
 
 ## The options menu
 
-The Engine has one options menu for every game (rusty-engine #12620), with tabs for the game, the picture, the sound and the controls. Changing your keys is in it, by the rules on the page about [actions](actions.md#changing-keys-and-buttons). A game adds its own options, hides what it doesn't want and gives it its look. So Worlds builds no such menu, and both games' own pages for settings go once they use it. Crossroads has it: Escape opens it, or the menu button of a controller, and the world stands still meanwhile.
+The Engine has one options menu for every game (rusty-engine #12620), with tabs for the game, the picture, the sound and the controls. Changing your keys is in it, by the rules on the page about [actions](actions.md#changing-keys-and-buttons). A game adds its own options, hides what it doesn't want and gives it its look. So Worlds builds no such menu, and a game's own pages for settings go once it uses it. Crossroads and Wandering have it. In Crossroads Escape opens it, or the menu button of a controller, and the world stands still meanwhile.
 
 What it has to do as a screen:
 
 - **It is a screen like any other.** Everything under [what every screen does](#what-every-screen-does) holds for it too, and it doesn't stop the world itself. The game says that, as for the others.
 - **You reach it from the title, from the pause and from a map,** and Back returns you to where you were.
-- **What helps you see and read is chosen there.** The size of the interface and the camera's movement are in it from the start. Larger text and stronger contrast follow once Patch has said [which comes first](#questions-for-patch). Every other screen goes by what is chosen there, also those from Worlds.
+- **What helps you see and read is chosen there.** The size of the interface and the camera's movement are in it from the start. Larger text and stronger contrast aren't, and neither game has them. They follow once Patch has said [which comes first](#questions-for-patch). Every other screen goes by what is chosen there, also those from Worlds.
 - **Every line of it can be read and changed in words,** with the same limits and the same reasons.
-
-**Moving round a screen is written once, by the Engine.** Its menu needs that, and so does every screen here. It is a small part of its own, which began with what both games have learned. The Engine's menu uses it. The screens from Worlds and each game's own are to use it as well, so that no arrow key is ever answered twice. The first six rules below are its part.
 
 ## What every screen does
 
@@ -42,6 +41,24 @@ What it has to do as a screen:
 9. **What you press is what you saw.** A press names the thing, and not only its place on the screen. If it has changed in the meantime, nothing happens and you are told, as with [things](things.md#eight-rules).
 10. **What can't be taken back asks first,** and the answer you stand on is no. Closing the screen that asked is a no as well.
 11. **A screen shows only what has happened.** You put the bread into the chest, and it lies there once the game has moved it.
+
+## Which keys work a screen
+
+There are two kinds of screen. What tells them apart is who knows which line you are on.
+
+| | Screens about things in the world | Pages |
+| --- | --- | --- |
+| Which | The pack and what lies beside it, the list that the use key shows, the hotbar, the ring, maps | The options menu, the title, the pause, questions, typing a name, and the screens that stay with a game: character, spells, crafting, conversation, journal |
+| Who knows the line you are on | The game | The page |
+| Keys | Yours. You change them in the options menu, like all others | Fixed: the arrows, Enter and Escape, or the cross, the left stick, A and B |
+| Who does the moving round | Worlds | The Engine, with a part that its options menu uses too |
+
+- **Why the first kind has your keys:** what you do there is part of playing. Because the game knows the line, words can say it, a script can play it with nothing drawn, and a click asks for the same as the key. In Crossroads the pack and the list for the use key work like this already.
+- **Why the second kind has fixed ones:** somebody who has given every key away by mistake can still get to the options and put that right.
+- **The rules above hold for both,** and the arrows, the cross and the stick begin the same in both. So you notice no difference until you change a key.
+- **For a pack with places the game also says how many stand in a row,** so that down leads to the one beneath.
+- **One of the two has the keys at any time, and never both.** Where they share a window, as Wandering's pack does with its other tabs, the tab you are on decides. The keys that go to the next tab are the same everywhere.
+- **A stick does what the cross does:** one line for each push, and on and on while you hold it. It counts as pushed at six tenths of the way and has come back at about a third, as in the Engine's part. Today Crossroads does that by hand, and without the going on. It moves to Worlds, so that no game writes it.
 
 ## A screen and the world
 
@@ -79,7 +96,7 @@ Words can't tell whether a screen looks right or whether a button is in the righ
 - **With keys or a controller you pick it up, move and put it down.** Every place lights up or is marked as one that won't take it, and says why.
 - **You can take half,** or say how many.
 - **Going back, leaving the window or losing the thing ends it,** and everything lies where it was.
-- **It works between any two sides:** pack, what you wear, hotbar, chest, sled, shop. The game says what each place takes, and dropping something at a shop asks the price first.
+- **It works between any two sides:** pack, what you wear, [hotbar](#the-hotbar), chest, sled, shop. The game says what each place takes, and dropping something at a shop asks the price first.
 
 ## The pack, and what lies beside it
 
@@ -90,13 +107,22 @@ Words can't tell whether a screen looks right or whether a button is in the righ
 - **A chest, a body, a sled, a shop and a companion all use the same view with two sides.** Each side says how full it is. With a pile you choose how many, and a price is the game's for that many. What can't go across stays where it is and says why. Who minds is said beforehand, as in [things](things.md#whose-it-is).
 - **The figure in its clothes, the tabs and what a click does first** stay each game's.
 
+## The hotbar
+
+What a place on it can hold is on the page about [actions](actions.md#the-hotbar). This is how you fill it.
+
+- **You put something there from wherever you see it:** a thing in your pack, a formula, a technique, a line of the ring. With the mouse you drag it. With keys or a controller you press "Put on the hotbar", go to a place and press again.
+- **You choose the place.** What lies there now is named before you let go, and nothing is lost by it: an action only leaves the hotbar, and a thing stays in your pack.
+- **Two places can change with each other, and any can be emptied.** That is the same for a thing and for an action.
+- **In words** you say which place and what: "hotbar 3 eat bread". That is new too.
+
 ## The command ring
 
 - **You point in a direction,** with the mouse or a stick, and needn't hit anything small. Keys go round it.
 - **A tap opens it and it stays.** Or you hold the key, point, and let go. The press that opened it doesn't close it, and a mouse lying still doesn't overrule the stick.
 - **What can't be done now is dim, and the middle says why.**
 - **A line can open another ring,** and Back returns to the first.
-- **What is on it is the game's,** and every line is something from the list of actions.
+- **What is on it is the game's,** and every line is something from the list of actions. Whether you can add lines of your own is a [question](#questions-for-patch).
 
 ## Compass and maps
 
@@ -149,21 +175,33 @@ These are lines in [the options menu](#the-options-menu), and every screen follo
 
 ## Who owns what
 
-- **The Engine:** drawing a page over the game, passing pictures of the game's state to it and choices back, who has the pointer, and the size of a page. All of this exists. It is building [the options menu](#the-options-menu) and moving round a screen, by the first six rules under [what every screen does](#what-every-screen-does). The fifth is new to both games.
-- **Worlds:** what stands on that: the view with two sides, picking up and putting down, the pack, the ring, compass and maps, loading, books and notes, and every screen in words. It comes as small parts, and a game can use one without the others. Each part says what is what, and the game gives it its look.
+- **The Engine:** drawing a page over the game, passing pictures of the game's state to it and choices back, who has the pointer, and the size of a page. It also has [the options menu](#the-options-menu) and moving round a page, by the first six rules under [what every screen does](#what-every-screen-does). All of this exists. Larger text and stronger contrast would be new lines in its menu.
+- **Worlds:** what stands on that: [moving round](#which-keys-work-a-screen) the screens about things in the world, by the same six rules, the view with two sides, picking up and putting down, the pack, filling the hotbar, the ring, compass and maps, loading, books and notes, and every screen in words. It comes as small parts, and a game can use one without the others. Each part says what is what, and the game gives it its look.
 - **Each game:** its screens and what is on them, every word, every picture, which of them hold the world, and how it passes its state to them.
 
 Character, spells, talking, shops, crafting, the journal's contents, the title, pause, death and help stay with the games. They use the same parts.
 
 ## What each game would change
 
-- **Dagger is the starting point** for moving round, which the Engine takes on, and for dragging, the pack, loading, maps, and books and notes. Its place that names sixteen screens becomes sixteen lines, each beside its screen. Chests, shops and storage can be dragged to and from. The compass gets quest goals and places, if Patch wants them there.
-- **In both, the Engine's options menu takes the place of their own.** Dagger's has pages for game, input and video, and Wandering's for game, video, lighting and controls. What only one game has, such as Dagger's covered figures or Wandering's weather, stays as a line that the game adds.
+- **Dagger is the starting point** for dragging, the pack, loading, maps, and books and notes. Its place that names sixteen screens becomes sixteen lines, each beside its screen. Chests, shops and storage can be dragged to and from. The compass gets quest goals and places, if Patch wants them there.
+- **In Dagger the Engine's options menu takes the place of its own,** which has pages for game, input and video. What only Dagger has, such as its covered figures, stays as a line that it adds. Its other pages then use the Engine's part for moving round. Wandering has done both.
 - **Wandering is the starting point** for the compass, half a pile, and the ring, where a controller can also hold, point and let go. It gains sorting, typing by controller, moving about a map by controller, and books. The three checks for pause, talking and the map go away. Its store at an outpost and its caches can use the two-sided view from the first day.
+
+When Wandering's keys moved to the shared list, some things were left for its switch to these screens:
+
+| Left for this switch | What comes |
+| --- | --- |
+| The pack by controller | It uses Worlds' pack, with keys that you can change |
+| The world map by controller | You move about it, zoom and set marks with the same keys as on any [map](#compass-and-maps) |
+| Character, fieldcraft, journal and conversations by controller | They stay Wandering's own, on the Engine's part that they use already. Each is played through once with a controller alone, and what doesn't work is mended |
+| Dragging things to the hotbar and choosing the place | [The hotbar](#the-hotbar) |
+| Changing what is on the command ring | [Question 5](#questions-for-patch) |
+| Larger text and stronger contrast | [Question 4](#questions-for-patch) |
+| Whether opening the pack stops the world | [Question 1](#questions-for-patch) |
 
 ## Fixes that must not be lost
 
-Each becomes a test before any game switches. The last column says who has it. Where it says both, the Engine tests it for its menu and for moving round, and Worlds for the screens that stand on them. Those in [things](things.md#fixes-that-must-not-be-lost) and [actions](actions.md#fixes-that-must-not-be-lost) aren't repeated.
+Each becomes a test before any game switches. The last column says who has it. What the Engine tests for pages, Worlds tests again for the [screens about things in the world](#which-keys-work-a-screen). Where it says both, there is a part in each to test. Those in [things](things.md#fixes-that-must-not-be-lost) and [actions](actions.md#fixes-that-must-not-be-lost) aren't repeated.
 
 | What was fixed | Where | Tested by |
 | --- | --- | --- |
@@ -220,15 +258,16 @@ These are wrong today. They were read in the code, and nobody has tried them. A 
 
 - **Both games:** after a drag that you broke off, the next click may do nothing. A second question takes the place of the first, unanswered. A choice made from a list while the screen beneath it is redrawn is dropped without a word. Keys and controllers can't reach what is dimmed, so they don't get its reason.
 - **Dagger:** the keys for its panels still work while a question or a list is open over them. On its two large maps a drag can go on after you let go. A note you have changed goes back to its old text when you move to the button that saves it. A new note is lost if the game refuses it. Two explanations never show.
-- **Wandering, controller:** try whether you can answer in a conversation and press a button on the world map, and mend it if not. A stick held near its threshold can step several times.
-- **Wandering, map:** after you press a button on it, the wheel and the map's keys do nothing until you click the map. The casting ring opens on top of it.
+- **Wandering, controller:** what can't be pressed is stepped over on every screen, because its buttons are switched off and not only marked.
+- **Wandering, map:** after you press a button on it, the wheel and the map's keys do nothing until you click the map.
 - **Wandering, pack:** throwing away and moving name the place and not the thing, while the world goes on behind. So the wrong thing could go.
 
 ## What Crossroads has to show
 
-Its look stays plain on purpose. It has a pack, a chest and a shop already. It would gain a ring, a compass, a map of the parish and its cellar, a notice on a board, a book in the inn, notes, a loading screen between scenes, and the Engine's options menu with a line of its own.
+Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar and the Engine's options menu already. It would gain a ring, a compass, a map of the parish and its cellar, a notice on a board, a book in the inn, notes, and a loading screen between scenes.
 
 - **Each screen four times:** with the mouse alone, the keys alone, a controller alone, and in words. The same comes of it.
+- **With other keys.** Every key of a screen about things in the world is changed, and each still does the same. The fixed ones still work the options menu when all others are taken away.
 - **Nothing gets lost.** While you are on a line, the list is redrawn, the line disappears, another screen opens on top and closes again.
 - **The world and the screens.** Each one in a world that runs and in one that waits, held and not held, with a fight going on behind it. The time that passes is what time's list says, to the step.
 - **At half and at three times the size,** chosen in the options menu while another screen is open beneath it, and with large text in the smallest window, nothing is cut off and everything can be reached.
@@ -250,10 +289,11 @@ A screen that is closed does no work. One that is open is drawn again only when 
 
 ## Questions for Patch
 
-1. **Should the world go on behind Wandering's pack, crafting and journal?** Today it does there, and in Dagger nothing moves. Suggested: leave both as they are, since looking into a pack with a wolf about suits Wandering. Whoever wants peace can let the world wait, and then it stands still behind every screen.
+1. **Should the world go on behind Wandering's pack, crafting and journal?** Today it does when you open them while you play. Opened from the pause, they hold it. In Dagger nothing moves behind any screen. Suggested: leave both games as they are, since looking into a pack with a wolf about suits Wandering. Whoever wants peace can pause first, or let the world wait, and then it stands still behind every screen.
 2. **Should Wandering have a map of its caves that draws itself?** Its caves are far easier to get lost in than Dagger's halls, and getting lost may be the point. Suggested: yes, showing only what you have seen. The game can still ask for something in return, such as paper to draw on.
 3. **What goes into the journal by itself?** Suggested: every letter, notice and book you have read, in both games, so that a clue can't be lost because you put the letter down. Who has the book itself doesn't change.
 4. **Which help for seeing and reading comes first?** Suggested: larger text, less movement, and never colour alone. Stronger contrast comes after that, because each game's look has to be made for it.
+5. **Should you be able to put lines of your own on the command ring?** With a controller you go along the hotbar one place at a time, and the ring gets you anywhere in one move. Suggested: yes, but on a ring of their own that opens from the first one, with up to eight lines and filled like the hotbar. The first ring stays as the game made it, so that your hand always finds the same thing in the same direction.
 
 ## Where it is in the code
 
@@ -262,15 +302,16 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 | | Dagger | Wandering | Worlds and Crossroads |
 | --- | --- | --- | --- |
 | Who has the keys | `interaction.ts`, `input-claims.ts` | `interaction.ts`, `layers.ts` | `src/ui/words-console.ts` |
-| Moving round a screen | `navigation.ts`, `redraw.ts`, `select-list.ts`, `letter-picker.ts` | `navigation.ts`, `redraw.ts`, `select-list.ts` | None. Engine: `@rusty-engine/screen-navigation`, to come |
-| What holds the world | `src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallOpenInteractions.cs` | `src/CraftSurvive.Game/CraftSurviveProduct.cs`, `GameMenu.cs` | `src/RustyWorlds/Time/PlayTime.cs` |
-| Options | `settings.ts`, `controls.ts`, `video.ts` | `options.ts`; `src/CraftSurvive.Game/Modules/Options/GameOptions.cs` | None. Engine: `render/packages/video-options` |
+| Moving round a screen | `navigation.ts`, `redraw.ts`, `select-list.ts`, `letter-picker.ts` | `navigation.ts` on `@rusty-engine/screen-navigation`, `redraw.ts`, `select-list.ts` | `src/RustyWorlds/Handling/UseKey.cs`, `Search.cs`; the stick in `crossroads/Scenes/Hands.cs`. Engine: `render/packages/screen-navigation` |
+| What holds the world | `src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallOpenInteractions.cs` | `src/CraftSurvive.Game/CraftSurviveProduct.cs`, `src/CraftSurvive.Game/GameMenu.cs` | `src/RustyWorlds/Time/PlayTime.cs` |
+| Options | `settings.ts`, `controls.ts`, `video.ts` | The Engine's menu, in `main.ts`; `src/CraftSurvive.Game/Modules/Options/GameOptions.cs` | The Engine's menu, in `crossroads/ui/main.ts`. Engine: `render/packages/options-menu` |
 | Dragging | `drag.ts` | `drag.ts` | None |
 | The pack's places | `src/WorldRpg.Kit/Inventory/InventoryGridLayout.cs`, `inventory.ts` | `src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs`, `slots.ts` | `src/RustyWorlds/Containers/` |
 | Two sides | `transfer.ts`, `loot.ts` | `transfer.ts` | `src/RustyWorlds/Handling/Search.cs` |
+| Hotbar | None | `hotbar.ts`, `slots.ts` | `src/RustyWorlds/Hotbars/Hotbar.cs` |
 | Ring | `radial.ts` | `command-radial.ts` | None |
 | Compass | `hud.ts` | `compass.ts` | None |
 | Maps | `maps.ts`, `atlas.ts`, `world-map.ts`; `src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonDiscovery.cs` | `map.ts`, `world.ts` | `src/RustyWorlds/Playing/SeenGround.cs` |
 | Loading | `loading.ts`; `src/WorldRpg.Kit/Presentation/LoadingScreen.cs` | `loading.ts` | None |
 | Books and notes | `notebook.ts`, `journal.ts`; `src/WorldRpg.Rulesets.Daggerfall/Text/DaggerfallBookNotebook.cs` | None | None |
-| Size | `scale.ts` | `scale.ts` | None |
+| Size | `scale.ts` | The Engine's menu | None. Engine: `render/packages/options-menu` |
