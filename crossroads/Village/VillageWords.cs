@@ -1,6 +1,7 @@
 using System.Numerics;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Living;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
 
@@ -39,6 +40,7 @@ internal static class VillageWords
         facts.Add(new Fact("health", health, health < 1 && fate == Fate.Alive ? $"{health:0%} health" : ""));
         facts.Add(new Fact("hurt", health < 1, ""));
         if (village.PoisonedFor(who) is not null) facts.Add(new Fact("poisoned", true, "sick with venom"));
+        if (actor.Get<Condition>().Is(Needs.Winded)) facts.Add(new Fact("out of breath", true, "out of breath"));
         if (village.IsEnemy(who)) facts.Add(new Fact("feeling", "hostile", ""));
         else if (village.Ledger.WhereaboutsOf(who)?.With == village.Player) facts.Add(new Fact("feeling", "with you", "with you"));
         if (RosterThings.DrawsBack(actor) is float into) facts.Add(new Fact("drawing", Math.Round(into, 2), $"has been drawing back to strike for {into:0.0} s"));
@@ -66,6 +68,8 @@ internal static class VillageWords
         State("cold", village.Is(village.Player, Needs.Cold));
         State("wet", village.Is(village.Player, Needs.Soaked));
         State("starving", village.Is(village.Player, Needs.Starving));
+        State("tired", village.Is(village.Player, Needs.Weary), ", and get your breath back half as fast until you have rested");
+        State("out of breath", village.Is(village.Player, Needs.Winded), ", and can't strike or shoot until you have half of it back");
         string pack = village.PackOf(village.Player).ToString();
         facts.Add(new Fact("pack", pack, pack == "nothing" ? "you carry your sword and bow, and nothing else" : $"you carry your sword and bow, and {pack}"));
         if (hours.Dealings.RoomUntil is double room) facts.Add(new Fact("room", Math.Round((room - now) / Hours.Hour, 1), $"your room at the inn is paid until {VillageFacts.TimeOf(room)}"));
@@ -85,6 +89,8 @@ internal static class VillageWords
         ["weather"] = one => one.Why == "rain" ? "It begins to rain." : "The rain stops.",
         ["cold"] = one => one.Why == "cold" ? "You are wet and cold." : "You are warm again.",
         ["hunger"] = _ => "You are starving.",
+        ["tired"] = one => one.Why == "tired" ? "You are tired." : "You are rested again.",
+        ["winded"] = one => one.Why == "out" ? Does(one.Who, "are out of breath", "stops for breath") : Does(one.Who, "have your breath back", "has their breath back"),
         ["meal"] = one => $"You eat an {one.With}.",
         ["poison"] = one => $"The bite has stopped festering. It has cost you {one.Much:0%} of your health.",
         ["smear"] = one => one.Why == "dry" ? "The venom on your weapons has dried up." : "There is venom on your weapons, for the next wound you give.",

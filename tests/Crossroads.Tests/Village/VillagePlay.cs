@@ -22,10 +22,11 @@ internal sealed class VillagePlay : IDisposable
     private readonly IEngineContext engine;
     private readonly BoxWorld world;
     private readonly bool homely;
+    private readonly double toil;
 
-    private VillagePlay(IEngineContext engine, bool homely, double hour)
+    private VillagePlay(IEngineContext engine, bool homely, double hour, double toil)
     {
-        (this.engine, this.homely) = (engine, homely);
+        (this.engine, this.homely, this.toil) = (engine, homely, toil);
         world = new BoxWorld(engine, VillageMap.Boxes);
         Play.Holds("a menu", () => MenuOpen);
         Village = Start(null, hour);
@@ -40,12 +41,13 @@ internal sealed class VillagePlay : IDisposable
     /// <summary>Everyone's changes of fate, over every load.</summary>
     internal List<FateChange> Changes { get; } = [];
 
-    internal static void Run(bool homely, Action<VillagePlay> play, double hour = 9)
+    /// <param name="toil">How much everything costs a body, against what is usual.</param>
+    internal static void Run(bool homely, Action<VillagePlay> play, double hour = 9, double toil = 1)
     {
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
         {
-            using VillagePlay one = new(engine, homely, hour);
+            using VillagePlay one = new(engine, homely, hour, toil);
             play(one);
         });
     }
@@ -146,5 +148,5 @@ internal sealed class VillagePlay : IDisposable
         world.Dispose();
     }
 
-    private Crossroads.Village.Village Start(VillageSave? saved, double hour) => new(engine, world.Session, homely ? new HomelyRules() : new MortalRules(seed: 7), Play, saved, hour);
+    private Crossroads.Village.Village Start(VillageSave? saved, double hour) => new(engine, world.Session, homely ? new HomelyRules { Toil = toil } : new MortalRules(seed: 7), Play, saved, hour);
 }

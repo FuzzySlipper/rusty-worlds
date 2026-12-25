@@ -438,6 +438,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     public void Began(ActorId who, Actor actor, Attack attack)
     {
         if (who == Player) Met = null;
+        Bodies.Change(who, Needs.Stamina, -Needs.CostOf(attack) * ruleset.Toil);
     }
 
     // Using things and people, which for now only the player does here.
@@ -786,12 +787,21 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     public double Mends(ActorId who, Actor actor) =>
         actor.Get<Condition>().Has(Ailments.Venom.Same) ? 0 : ruleset.Mends(actor.Get<StatsComponent>().GetTrack(ruleset.Health), 1) * (who == Player ? Hours.Mending : 1);
 
-    public double Rate(ActorId who, Actor actor, GaugeKind gauge, double at) => who == Player ? Hours.RateOf(gauge, at) : 0;
-    public void Reached(ActorId who, Actor actor, GaugeKind gauge, GaugeMark mark) => Hours.Came(mark);
+    /// <summary>Everyone who has stamina gets their breath back alike, and the tired half as fast. The slow ones are the player's.</summary>
+    public double Rate(ActorId who, Actor actor, GaugeKind gauge, double at) =>
+        gauge == Needs.Stamina ? Needs.Breathes / (actor.Get<Condition>().Is(Needs.Weary) ? 2 : 1) : who == Player ? Hours.RateOf(gauge, at) : 0;
+
+    public void Reached(ActorId who, Actor actor, GaugeKind gauge, GaugeMark mark)
+    {
+        if (mark == Needs.Winded) Tell("winded", who, why: "out");
+        else Hours.Came(mark);
+    }
 
     public void Recovered(ActorId who, Actor actor, GaugeKind gauge, GaugeMark mark)
     {
         if (mark == Needs.Cold) Tell("cold", who, why: "warm");
+        if (mark == Needs.Weary) Tell("tired", who, why: "rested");
+        if (mark == Needs.Winded) Tell("winded", who, why: "back");
     }
 
     public double? UpWith(ActorId who, Actor actor, Track health) => ruleset.Lacks(health) is double lacks ? health.Current + lacks : null;
@@ -927,6 +937,8 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         refusal = null;
         string kind = actor.Get<Trade>().Kind;
         if (deed == "shoot" && kind is not ("player" or "guard")) refusal = "no bow";
+        if (deed is "strike" or "strike-hard" or "shoot" && actor.Get<Condition>().Is(Needs.Winded)) refusal = Needs.Winded.Name;
+        if (refusal is not null) return null;
         return (deed, kind) switch
         {
             ("shoot", "player" or "guard") => Bow,

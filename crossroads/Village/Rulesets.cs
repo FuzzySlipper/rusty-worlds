@@ -34,6 +34,9 @@ internal interface IRuleset
 
     /// <summary>How much health this long gives back, in seconds of the village's time.</summary>
     double Mends(Track health, double elapsed);
+
+    /// <summary>How much everything costs a body, against what is usual. With nothing nobody hungers, freezes, tires or loses their breath.</summary>
+    double Toil => 1;
 }
 
 /// <summary>
@@ -46,6 +49,7 @@ internal sealed class HomelyRules : IRuleset
     private const double WholeAgain = 2 * VillageMap.Day;
 
     public string Name => "homely";
+    public double Toil { get; init; } = 1;
     public TrackId Health { get; } = TrackId.Parse("vigour");
 
     public StatsComponent Numbers(string kind)

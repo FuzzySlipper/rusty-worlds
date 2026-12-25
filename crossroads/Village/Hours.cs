@@ -123,14 +123,15 @@ internal sealed class Hours : ITimeRules
     private double RoadRate(double at) => Clock.Doing != Journey ? 0 : (Sky.Raining(at) ? 3 : 4) / Hour;
 
     /// <summary>
-    /// How fast the player hungers, gets wet and is chilled from this moment on, by what they do and where they are. The same
-    /// holds whether they walk, sleep or are on the way to the town, so the same hours do the same.
+    /// How fast the player hungers, gets wet, is chilled and tires from this moment on, by what they do and where they are. The
+    /// same holds whether they walk, sleep or are on the way to the town, so the same hours do the same.
     /// </summary>
     internal double RateOf(GaugeKind gauge, double at) =>
-        gauge == Needs.Food ? -1 / ((Clock.Doing == Sleep ? 48 : 24) * Hour)
+        gauge == Needs.Food ? -village.Rules.Toil / ((Clock.Doing == Sleep ? 48 : 24) * Hour)
         : gauge == Needs.Wet ? (Roofed ? -.5 : Sky.Raining(at) ? .5 : -.25) / Hour
-        : gauge == Needs.Chill ? village.AmountOf(village.Player, Needs.Wet) is double wet and > 0 ? .36 * wet / Hour : -.3 / Hour
-        : 0;
+        : gauge == Needs.Chill ? village.AmountOf(village.Player, Needs.Wet) is double wet and > 0 && village.Rules.Toil > 0 ? .36 * wet * village.Rules.Toil / Hour : -.3 / Hour
+        : gauge != Needs.Tiredness ? 0
+        : Clock.Doing is Sleep or Rests or Lies ? -1 / (12 * Hour) : RoadRate(at) / Needs.Far * village.Rules.Toil;
 
     /// <summary>The player is told once that they starve or are cold, and either breaks a rest.</summary>
     internal void Came(GaugeMark mark)
@@ -145,6 +146,7 @@ internal sealed class Hours : ITimeRules
             village.Tell("hunger", village.Player);
             Clock.Interrupt("hunger", "Your stomach is empty.");
         }
+        else if (mark == Needs.Weary) village.Tell("tired", village.Player, why: "tired");
     }
 
     private void Eat()
@@ -285,6 +287,8 @@ internal sealed class Hours : ITimeRules
     internal void Went(Vector3 from, Vector3 to)
     {
         if (Clock.Passage is not null && Vector3.Distance(to, LaidAt) > Elsewhere) GiveUp();
+        // Who is set down somewhere else hasn't walked there.
+        if (Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) is > 0 and < 1 and float metres) village.Bodies.Change(village.Player, Needs.Tiredness, metres / 1000 / Needs.Far * village.Rules.Toil);
         if (VillageMap.AtTheStall(to) && !VillageMap.AtTheStall(from) || VillageMap.PlaceAt(to) != VillageMap.PlaceAt(from)) Clock.Look();
     }
 

@@ -68,7 +68,8 @@ internal sealed class VillageScene : IScene
     {
         string player = Village.Ledger.FateOf(Village.Player) switch { Fate.Alive => $"{Village.HealthOf(Village.Player):0%}", Fate.Down => "down", _ => $"dead. {key(Scenes.Keys.Restart, " starts again")}".TrimEnd('.', ' ') };
         Hours hours = Village.Hours;
-        string state = string.Concat(Village.PoisonedFor(Village.Player) is null ? "" : ", poisoned", Village.Is(Village.Player, Needs.Cold) ? ", cold" : "", Village.Is(Village.Player, Needs.Soaked) ? ", wet" : "", Village.Is(Village.Player, Needs.Starving) ? ", starving" : "");
+        string state = string.Concat(Village.PoisonedFor(Village.Player) is null ? "" : ", poisoned", Village.Is(Village.Player, Needs.Cold) ? ", cold" : "", Village.Is(Village.Player, Needs.Soaked) ? ", wet" : "", Village.Is(Village.Player, Needs.Starving) ? ", starving" : "", Village.Is(Village.Player, Needs.Weary) ? ", tired" : "",
+            Village.Is(Village.Player, Needs.Winded) ? ", out of breath" : Village.AmountOf(Village.Player, Needs.Stamina) is < 1 and double stamina ? $", {stamina:0%} stamina" : "");
         string rest = hours.Clock.Passage is { } waits ? $"go on with your {waits.Doing}{(waits.Left is double left ? $", {left / Hours.Hour:0.#} hours left" : "")}" : VillageMap.Night(hours.Now) ? "sleep until morning" : "rest six hours";
         if (hours.OnTheWay) state += $". {hours.Dealings.Road!.Value.At(hours.Now):0.#} of {2 * Dealings.ToTown} km";
         return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\n{key(Scenes.Keys.Strike, " strikes, and hard when you hold it and let go. ")}{key(Scenes.Keys.Shoot, " shoots. ")}{key(Scenes.Keys.Rest, $": {rest}.")}";
@@ -132,7 +133,7 @@ internal sealed class VillageScene : IScene
             Unfit = thing => thing.Kind == ThingKind.Someone ? $"{thing.Name} is dead already." : null,
             Reach = with.Reach,
             Takes = "your attack",
-            Refuses = _ => Cant ?? StillAtIt ?? (Village.Pressed || Village.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : null),
+            Refuses = _ => Cant ?? StillAtIt ?? (Village.Pressed || Village.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : Village.Is(Village.Player, Needs.Winded) ? new(RefusalKind.AgainstTheRules, "You are out of breath.") : null),
         };
     }
 
