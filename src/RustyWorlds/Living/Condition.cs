@@ -84,7 +84,8 @@ public sealed class Condition
             condition.effects.Add(effect);
             if (effect.Begun && actor.TryGet(out StatsComponent? numbers)) effect.PutOn(numbers);
         }
-        condition.gauges = [.. (has ?? []).Where(kind => TrackOf(actor, kind) is not null).Select(kind => Gauge.Restored(saved?.Gauges?.FirstOrDefault(each => each.Kind == kind.Name), kind))];
+        condition.Kinds = has ?? [];
+        condition.gauges = [.. condition.Kinds.Where(kind => TrackOf(actor, kind) is not null).Select(kind => Gauge.Restored(saved?.Gauges?.FirstOrDefault(each => each.Kind == kind.Name), kind))];
         foreach (Gauge gauge in condition.gauges)
         {
             Track track = TrackOf(actor, gauge.Kind)!;
@@ -95,6 +96,16 @@ public sealed class Condition
     }
 
     internal static Track? TrackOf(Actor actor, GaugeKind kind) => actor.TryGet(out StatsComponent? numbers) && numbers.TryGetTrack(kind.Track, out Track? track) ? track : null;
+
+    /// <summary>
+    /// They have other numbers now, and so they have the gauges whose tracks are among those. What was known of one that stays is
+    /// still true, unless all is to be fresh.
+    /// </summary>
+    internal void Fit(Actor actor, bool fresh) =>
+        gauges = [.. Kinds.Where(kind => TrackOf(actor, kind) is not null).Select(kind => !fresh && Of(kind) is Gauge had ? had : new Gauge(kind))];
+
+    /// <summary>Every kind of gauge that there is in the game.</summary>
+    internal IReadOnlyList<GaugeKind> Kinds { get; private set; } = [];
 
     internal List<Effect> List => effects;
     internal long Count { get; set; }

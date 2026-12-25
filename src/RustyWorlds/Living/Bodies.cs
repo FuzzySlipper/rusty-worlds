@@ -229,13 +229,17 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
         using Visit visit = roster.Visit(who);
         if (!visit.Actor.TryGet(out Condition? condition)) return;
         double now = roster.TimeOf(who);
+        bool dead = ledger.FateOf(who) == Fate.Dead;
         foreach (Effect effect in condition.List) if (effect.Begun) into.Add(new(effect.Kind.Name, effect.Strength, effect.Left(now), effect));
         foreach (Gauge gauge in condition.Gauges)
         {
             if (Condition.TrackOf(visit.Actor, gauge.Kind) is not Track track) continue;
-            double range = track.MaximumValue - track.Minimum, share = range > 0 ? (track.Current - track.Minimum) / range : 0, rate = gauge.RateAt(now);
+            double range = track.MaximumValue - track.Minimum, share = range > 0 ? (track.Current - track.Minimum) / range : 0;
+            // As the game has it now, and not as of the last step. One that goes by another amount keeps its rate until its next time.
+            double rate = dead ? 0 : gauge.Kind.Every is null || gauge.Asked is null ? RateOf(who, visit.Actor, gauge, now) : gauge.Rate;
+            double quiet = gauge.IsQuiet(now, rate) ? gauge.QuietUntil!.Value - now : 0;
             foreach (GaugeMark mark in gauge.Kind.Marks)
-                if (gauge.Is(mark)) into.Add(new(mark.Name, share, (mark.Until - share) * range / rate is double left and > 0 && double.IsFinite(left) ? left : null, Gauge: gauge));
+                if (gauge.Is(mark)) into.Add(new(mark.Name, share, (mark.Until - share) * range / rate is double left and > 0 && double.IsFinite(left) ? quiet + left : null, Gauge: gauge));
         }
     }
 
@@ -254,16 +258,21 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     /// <summary>
     /// Someone has been given new numbers. What stays on them changes the new ones, and what doesn't is over
     /// (<see cref="IHarmRules.Renewed"/>). They are as hungry, wet and tired as they were, as a share of all there can be, unless
-    /// their effects are to be fresh. Then all is well with them.
+    /// their effects are to be fresh. Then all is well with them. They have the gauges whose tracks are among the new numbers: a
+    /// ghost stops breathing, and begins with full lungs when it is a person again. A mark that goes with that is told as over,
+    /// so that the game can end what it brought about.
     /// </summary>
     public void Renewed(ActorId who, Actor actor, StatsComponent before, in Renewal how)
     {
         ArgumentNullException.ThrowIfNull(before);
         if (!actor.TryGet(out Condition? condition)) return;
         condition.Reckoned = null;
+        bool fresh = how.Effects == Carried.Fresh;
+        // Read first: an effect that is taken off the old numbers can change how much they could have.
+        (GaugeKind Kind, double? Share)[] had = [.. condition.Kinds.Select(kind => (kind, fresh ? null : ShareOf(before, kind)))];
         foreach (Effect effect in condition.List.ToArray())
         {
-            if (how.Effects == Carried.Fresh || effect.Kind.WhenRenewed == Then.Ends)
+            if (fresh || effect.Kind.WhenRenewed == Then.Ends)
             {
                 Remove(who, actor, condition, effect, Ending.CarrierChanged);
                 continue;
@@ -271,14 +280,19 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
             effect.TakeOff();
             if (effect.Begun && actor.TryGet(out StatsComponent? numbers)) effect.PutOn(numbers);
         }
-        foreach (Gauge gauge in condition.Gauges)
-        {
-            if (Condition.TrackOf(actor, gauge.Kind) is not Track track) continue;
-            double amount = how.Effects != Carried.Fresh && before.TryGetTrack(gauge.Kind.Track, out Track? old) && old.MaximumValue > old.Minimum
-                ? track.Minimum + (old.Current - old.Minimum) / (old.MaximumValue - old.Minimum) * (track.MaximumValue - track.Minimum) : gauge.Fresh(track);
-            track.SetCurrent(amount, clamp: true);
-        }
+        Gauge[] were = condition.Gauges.ToArray();
+        condition.Fit(actor, fresh);
+        foreach ((GaugeKind kind, double? share) in had)
+            if (condition.Of(kind) is Gauge gauge && Condition.TrackOf(actor, kind) is Track track)
+                track.SetCurrent(share is double part ? track.Minimum + part * (track.MaximumValue - track.Minimum) : gauge.Fresh(track), clamp: true);
+        foreach (Gauge gauge in were)
+            if (condition.Of(gauge.Kind) != gauge)
+                foreach (GaugeMark mark in gauge.Kind.Marks)
+                    if (gauge.Is(mark)) rules.Recovered(who, actor, gauge.Kind, mark);
     }
+
+    private static double? ShareOf(StatsComponent numbers, GaugeKind kind) =>
+        numbers.TryGetTrack(kind.Track, out Track? track) && track.MaximumValue > track.Minimum ? (track.Current - track.Minimum) / (track.MaximumValue - track.Minimum) : null;
 
     private double NextOf(ActorId who, Actor actor, Condition condition)
     {

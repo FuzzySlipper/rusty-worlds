@@ -37,8 +37,11 @@ public sealed class Gauge
         return false;
     }
 
+    /// <summary>Whether it is still too soon after a cost for anything to come back at this rate.</summary>
+    internal bool IsQuiet(double now, double rate) => now < QuietUntil && (Kind.Empty ? rate < 0 : rate > 0);
+
     /// <summary>How fast it really changes at this moment, with the quiet after a cost.</summary>
-    public double RateAt(double now) => now < QuietUntil && (Kind.Empty ? Rate < 0 : Rate > 0) ? 0 : Rate;
+    internal double RateAt(double now) => IsQuiet(now, Rate) ? 0 : Rate;
 
     internal double? Asked { get; set; }
 

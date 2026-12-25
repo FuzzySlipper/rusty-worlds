@@ -301,9 +301,63 @@ public sealed class GaugesTests
         Assert.Equal(10, ward.AmountOf("player", life), 1e-9);
         Assert.Equal(-6, ward.Bodies.Change(ward.Of("player"), life, -6), 1e-9);
         Assert.EndsWith("player is spent", ward.Told[^1]);
-        // Somebody who begins anew has all of it, and isn't spent.
-        ward.Harm.Renew(ward.Of("player"), Numbers(100, 10), Renewal.Fresh, "a new life");
-        Assert.Equal(0, ward.Bodies.Change(ward.Of("player"), life, -10));
+        // A longer bar that is half full is a shorter one that is half full, whatever made it longer.
+        ward.Bodies.Change(ward.Of("player"), life, 100);
+        ward.Give("player", potion, lasts: 100);
+        ward.Bodies.Change(ward.Of("player"), life, 5);
+        Assert.Equal(45, ward.AmountOf("player", life), 1e-9);
+        StatsComponent third = Numbers(100, 10);
+        third.AddTrack(life.Track, new Track(third.GetStat(MostLife)));
+        ward.Harm.Renew(ward.Of("player"), third, new Renewal(Carried.Scaled, Carried.Kept, Carried.Kept), "their own shape");
+        Assert.Equal(150 / 2, ward.AmountOf("player", life), 1e-9);
+    }
+
+    /// <summary>
+    /// Whoever becomes a ghost under water stops breathing and choking at once, and what the choking had brought about is over.
+    /// A person again, they begin with full lungs, and run out of air anew.
+    /// </summary>
+    [Fact]
+    public void Other_numbers_take_gauges_away_and_give_them()
+    {
+        Ward ward = new([Drowning])
+        {
+            Has = [Breath, Tired], RateBy = static (_, _, gauge, _) => gauge == Breath ? -20 : 0,
+            Marked = static (ward, who, mark, reached) =>
+            {
+                if (mark != Choking) return;
+                if (reached) ward.Bodies.Give(who, Drowning);
+                else ward.Bodies.EndAll(who, static _ => true, Ending.CauseGone);
+            },
+        };
+        ward.Admit("player");
+        ward.Bodies.Change(ward.Of("player"), Tired, 40);
+        ward.Play(6.5, .5);
+        Assert.Equal(80, ward.LifeOf("player"), .2);
+        StatsComponent ghostly = Numbers(100, 10);
+        ghostly.AddTrack(Tired.Track, new Track(50));
+        Renewal same = new(Carried.Kept, Carried.Kept, Carried.Kept);
+        ward.Harm.Renew(ward.Of("player"), ghostly, same, "death's door");
+        Assert.False(ward.Read("player", static actor => actor.Get<Condition>().Is(Choking)));
+        Assert.Null(ward.Read("player", static actor => actor.Get<Condition>().Of(Breath)));
+        Assert.Equal(["6.5 player is choking no longer", "6.5 player CauseGone drowning"], ward.Told[^2..]);
+        Assert.Equal(20, ward.AmountOf("player", Tired));
+        ward.Play(10, .5);
+        Assert.Equal("6.5 player CauseGone drowning", ward.Told[^1]);
+
+        StatsComponent alive = Numbers(100, 10);
+        foreach (GaugeKind kind in ward.Has) alive.AddTrack(kind.Track, new Track(100));
+        ward.Harm.Renew(ward.Of("player"), alive, same, "a second chance");
+        Assert.Equal((100.0, 40.0), (ward.AmountOf("player", Breath), ward.AmountOf("player", Tired)));
+        ward.Play(5.5, .5);
+        Assert.Equal(["21.5 player is choking", "21.5 player begins drowning"], ward.Told[^2..]);
+
+        // Whoever begins anew has reached no mark and waits for nothing, with the same gauges.
+        StatsComponent newborn = Numbers(100, 10);
+        foreach (GaugeKind kind in ward.Has) newborn.AddTrack(kind.Track, new Track(100));
+        ward.Harm.Renew(ward.Of("player"), newborn, Renewal.Fresh, "a new life");
+        Assert.False(ward.Read("player", static actor => actor.Get<Condition>().Is(Choking)));
+        Assert.Equal((100.0, 0.0), (ward.AmountOf("player", Breath), ward.AmountOf("player", Tired)));
+        Assert.Equal(100, ward.LifeOf("player"));
     }
 
     [Fact]
@@ -316,15 +370,60 @@ public sealed class GaugesTests
         ward.Bodies.Change(ward.Of("player"), Tired, 100);
         ward.Bodies.Change(ward.Of("player"), Food, -80);
         Assert.Equal([("venom", 3, 100.0), ("hungry", .2, null), ("worn out", 1, null)], Listed());
+        // What they do now counts at once, before any more time has passed.
         rests = true;
+        Assert.Equal(("worn out", 1, 200.0), Listed()[^1]);
+        Assert.Equal(("worn out", 1, 200.0), Loaded()[^1]);
         ward.Sleep(40);
         Assert.Equal([("venom", 3, 60.0), ("hungry", .2, null), ("worn out", .96, 160.0)], Listed());
+        rests = false;
+        Assert.Equal(("worn out", .96, null), Listed()[^1]);
+        // Looking at it has changed nothing of what is to come.
+        rests = true;
+        Listed();
+        ward.Sleep(200);
+        Assert.Equal("200 player is worn out no longer", ward.Told[^1]);
+
+        List<(string, double, double?)> Loaded()
+        {
+            Ward was = ward;
+            ward = ward.SaveAndLoad("player");
+            var listed = Listed();
+            ward = was;
+            return listed;
+        }
 
         List<(string, double, double?)> Listed()
         {
             List<Sign> all = [];
             ward.Bodies.List(ward.Of("player"), all);
             return [.. all.Select(static sign => (sign.Name, Math.Round(sign.Strength, 6), sign.Left is double left ? Math.Round(left, 6) : (double?)null))];
+        }
+    }
+
+    /// <summary>The time that is left has the quiet moment in it. One that goes by another amount keeps the rate it was last told.</summary>
+    [Fact]
+    public void The_time_left_counts_the_quiet_moment_and_the_rate_that_holds()
+    {
+        GaugeMark winded = new("winded", .1, .5);
+        GaugeKind stamina = new("stamina", TrackId.Parse("stamina")) { Quiet = 2, Marks = [winded] };
+        double warms = -1;
+        Ward ward = new([]) { Has = [stamina, Chill], RateBy = (_, _, gauge, _) => gauge == stamina ? 10 : warms };
+        ward.Admit("player");
+        ward.Bodies.Change(ward.Of("player"), Chill, 60);
+        ward.Bodies.Change(ward.Of("player"), stamina, -100);
+        Assert.Equal([("winded", 7), ("cold", 35)], Left());
+        ward.Play(1, .25);
+        warms = -5;
+        Assert.Equal([("winded", 6), ("cold", 34)], Left());
+        ward.Play(2, .25);
+        Assert.Equal([("winded", 4), ("cold", 32)], Left());
+
+        List<(string, double?)> Left()
+        {
+            List<Sign> all = [];
+            ward.Bodies.List(ward.Of("player"), all);
+            return [.. all.Select(static sign => (sign.Name, sign.Left is double left ? Math.Round(left, 6) : (double?)null))];
         }
     }
 
