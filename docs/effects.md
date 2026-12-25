@@ -1,6 +1,6 @@
 # Effects, and what hours do to a body
 
-Patch agreed on 2026-12-25 to try this in Crossroads (#12732). Neither game changes until he agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided).
+Patch agreed on 2026-12-25 to try this in Crossroads. The trial is built (#12732), and this page now says what it taught. Neither game changes until he agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided). The code is in `RustyWorlds.Living`.
 
 **The idea:** a body lives through time in one way. A step of play, a night's sleep, a march and ten days while you are elsewhere all go through the same rules. They are told how long it was and what held meanwhile. Whatever changes a body for a while is an effect, and anyone can carry one.
 
@@ -21,6 +21,8 @@ This stands on [the clock](time.md) and on [actors](actors.md). Resting, hunger,
 So nothing works out "a night's sleep". The rules of the body are told of a stretch of time: how long it was, what you were doing, and what the shelter, the weather and the water were. A step of play is one short stretch. A night is several, because the clock already stops wherever something changes: the rain begins, a poison ends, your stomach is empty.
 
 **Light is such a condition, like rain.** It holds for a stretch, not for its end. So the clock also stops at dawn, at dusk and when the moon turns full, for anyone whom that harms, heals or changes. Where they are counts as well: whoever sits in a cell is indoors.
+
+A harm that acts every minute doesn't need that stop. Each of its times knows its own hour, so a month at once counts the daylight of thirty days and none of the nights, also for someone who was away.
 
 Where the result still differs, this is why:
 
@@ -141,6 +143,17 @@ All numbers, names, pictures and words, and these, which each game builds on the
 | Paid lessons | Three hours that pass, some tiredness, and a skill that rises by one |
 | Wintering and breakthroughs | A long stretch with rates of its own, and something that happens when it is over. Their rules aren't settled |
 
+## What the trial taught
+
+- **Worlds looks ahead to the moment when something comes of it.** That is someone going down or getting up, a mark reached, an effect that ends, or a deed of the game's. The clock stops there and nowhere else.
+- **Whatever a look ahead went by can change before it comes true.** Armour is taken off, a ring makes the bar longer, a roof is gone. So the game is asked again before time goes on, and Worlds looks ahead anew when an answer has changed. All the faults that reviews found in this were of that kind.
+- **A stretch of time includes its last moment, for everyone.** Otherwise the last minute of a poison is worked out for whoever is looked at and not for whoever stands beside them.
+- **The Engine keeps the amounts.** Food, wetness and stamina are its tracks, and what an effect adds to a number is its modifier. Worlds adds how fast an amount changes, which marks somebody is told of, and how long nothing comes back after a cost.
+- **Worlds keeps its own list of effects.** The Engine's knows how they stack, but neither how long they last nor a strength that changes.
+- **Hunger that costs health has to stand still while someone lies there beaten.** Otherwise it takes more than they mend, and they never get up. The game says so with one word.
+- **Someone with other numbers has other gauges.** Whoever becomes a ghost under water stops choking at once, and what the choking brought about is over.
+- **A longer bar that is half full is half full when it is short again.** That holds when a potion makes it longer, and in another shape.
+
 ## How it plays out
 
 - **You march through cold rain.** You arrive wet and chilled, and hungrier for it, as if you had walked it yourself. If you make camp under a roof on the way, you begin to dry there.
@@ -200,7 +213,15 @@ All numbers, names, pictures and words, and these, which each game builds on the
 
 ## What Crossroads has to show
 
-It grows in the village. That already has hunger, wet and cold, a bite that festers, an inn and a way to the town, all written by hand and for the player alone.
+Each of these is a test in the default check now, some with people in Worlds who have nothing but a body, and the others in the village. Nobody climbs or dives in Crossroads, so the climb and holding one's breath are only shown in Worlds.
+
+`scripts/play.sh here village` lets you try the rest by typing, and `scripts/play.sh watch` plays its scripts in an open window: `venom`, `breath` and `cell` in `words/scripts`. The keys do the same:
+
+- **Venom:** the wolves on the moor bite whatever they fight. A dead one has venom on it, to smear on your weapons for the next wound you give.
+- **Stamina and tiredness:** hold the key for a strike and let go, three times in a row, and you are out of breath. The way to the town tires you.
+- **Daylight:** eat a dead deer's venison raw. From then on the sun takes your health, but not under the stall's awning, in a room at the inn, or at night.
+- **The cell:** strike somebody of the village, then hold the key for things at the guard and give yourself up. A month goes by in six seconds.
+- **The moment of safety:** after you get up, no blow does anything to you for five seconds.
 
 - **The same hours cut three ways,** in one go, by the hour and step by step, with everything on this page on one body. It ends the same.
 - **The same climb with a day twice as long.** A full bar carries you to the same height, and numbness written as ten seconds still lasts ten seconds of play.
@@ -211,8 +232,8 @@ It grows in the village. That already has hunger, wet and cold, a bite that fest
 - **An animal, a guard and the player** carry the same poison and lose the same.
 - **Someone poisoned and left behind,** once with the poison running on and once with it waiting. If it brings them down on the second day, they are up and mending when you return on the tenth. If it kills an animal, its herd has been recovering since that day.
 - **Three rests of two hours** take away as much tiredness as one of six.
-- **A guard with stamina,** who has to stop for breath in a fight, beside one without it.
-- **Every cost set to nothing.** Nobody tires, hungers or chokes, and nothing breaks.
+- **A guard with stamina,** who has to stop for breath in a fight, beside a raider without it.
+- **Every cost set to nothing.** Nobody tires, hungers or chokes, and nothing breaks. Only the tests can set that, because the scene has no switch for it.
 - **A game that adds a disease** without any change to Worlds.
 
 ## What it should cost

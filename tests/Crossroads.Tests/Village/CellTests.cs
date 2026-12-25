@@ -1,3 +1,5 @@
+using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
 using Crossroads.Village;
 using RustyWorlds.Actors;
 using RustyWorlds.Living;
@@ -79,6 +81,20 @@ public sealed class CellTests
             village.Uses.Of(village.Player, thing, all);
             return [.. all.Select(static use => use.Verb.Name)];
         }
+    });
+
+    /// <summary>The month goes by of itself, so there is nothing to go on with by key, and what you see doesn't offer it.</summary>
+    [Fact]
+    public void In_the_cell_the_key_for_resting_is_not_offered() => Loaded.InTheWindow("village", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        Hours hours = ((VillageScene)stage.Scene).Village.Hours;
+        window.Update(2);
+        Assert.EndsWith("F: rest six hours.", stage.Notice.Split('\n')[1]);
+        hours.LockUp();
+        window.Update(2);
+        Assert.Contains("Locked up for 30 more days", stage.Notice);
+        Assert.DoesNotContain("F:", stage.Notice);
     });
 
     /// <summary>Six hours of daylight take six times four from whoever is pale and lies in the open, and nothing under the awning.</summary>

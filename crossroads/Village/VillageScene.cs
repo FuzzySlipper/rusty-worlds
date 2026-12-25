@@ -74,7 +74,7 @@ internal sealed class VillageScene : IScene
         string rest = hours.Clock.Passage is { } waits ? $"go on with your {waits.Doing}{(waits.Left is double left ? $", {left / Hours.Hour:0.#} hours left" : "")}" : VillageMap.Night(hours.Now) ? "sleep until morning" : "rest six hours";
         if (hours.LockedUp) state += $". Locked up for {hours.Clock.Passage!.Left / VillageMap.Day:0} more days";
         if (hours.OnTheWay) state += $". {hours.Dealings.Road!.Value.At(hours.Now):0.#} of {2 * Dealings.ToTown} km";
-        return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\n{key(Scenes.Keys.Strike, " strikes, and hard when you hold it and let go. ")}{key(Scenes.Keys.Shoot, " shoots. ")}{key(Scenes.Keys.Rest, $": {rest}.")}";
+        return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\n{key(Scenes.Keys.Strike, " strikes, and hard when you hold it and let go. ")}{key(Scenes.Keys.Shoot, " shoots. ")}{(hours.LockedUp ? "" : key(Scenes.Keys.Rest, $": {rest}."))}";
     }
 
     public void Look(Vector3 forward)
