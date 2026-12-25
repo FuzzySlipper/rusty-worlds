@@ -117,8 +117,11 @@ expect came ring (not yours)
 wait 8
 expect told That ring is not yours
 reload
-go house-door
+# They leave the door open behind them.
+wait 2
+shut house-door
 wait 1
+expect house-door shut
 lock house-door
 deal house-door
 expect came unlock
@@ -155,6 +158,7 @@ expect not bag
 go lever
 wait 20
 go shutter
+expect came You are at shutter
 sell keeper
 expect told You sell 1 ring to the keeper
 buy keeper
