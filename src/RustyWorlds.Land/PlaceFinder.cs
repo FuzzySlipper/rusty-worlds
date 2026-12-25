@@ -36,6 +36,12 @@ public sealed record PlaceRules<T> where T : class
     public double NearLeast { get; init; }
     public double NearMost { get; init; } = double.PositiveInfinity;
 
+    /// <summary>
+    /// Whether the candidates come in the game's own order of preference. Where several of them lead to the same node, the first then
+    /// counts, and otherwise the one for which most speaks.
+    /// </summary>
+    public bool FirstCounts { get; init; }
+
     /// <summary>By what share, up or down, chance changes what speaks for a node, so that another seed prefers others.</summary>
     public double Chance { get; init; }
     /// <summary>What chance comes from besides the seed and the node. Kinds with the same number prefer the same nodes.</summary>
@@ -74,7 +80,7 @@ public sealed class PlaceFinder<T>(LandGrid grid, ulong seed, Func<T, (double X,
     {
         List<T> chosen = [];
         if (rules.Most <= 0) return chosen;
-        // What was found at each node. Where several candidates lead to the same one, the one for which most speaks counts.
+        // What was found at each node. Where several candidates lead to the same one, one of them counts.
         Dictionary<int, (int Node, double Good, double Score, PlaceCandidate Candidate)> found = [];
         foreach (PlaceCandidate candidate in candidates)
         {
@@ -84,6 +90,7 @@ public sealed class PlaceFinder<T>(LandGrid grid, ulong seed, Func<T, (double X,
                 && Nearest(rules.Near, grid.X(candidate.Node), grid.Z(candidate.Node)).Metres > rules.NearMost + candidate.Within * grid.Spacing * Math.Sqrt(2)) continue;
             if (grid.NearestWhere(candidate.Node, WillDo, candidate.Within) is not int node) continue;
             bool again = found.TryGetValue(node, out (int Node, double Good, double Score, PlaceCandidate Candidate) before);
+            if (again && rules.FirstCounts) continue;
             double good = again ? before.Good : rules.Good(node), score = candidate.Weight * good * (1 + rules.Chance * (2 * LandNoise.Unit(seed, rules.Draw, node) - 1));
             if (!again || score > before.Score) found[node] = (node, good, score, candidate);
         }

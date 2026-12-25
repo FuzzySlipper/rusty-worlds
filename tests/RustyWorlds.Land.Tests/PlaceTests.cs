@@ -84,6 +84,23 @@ public class PlaceTests
     }
 
     [Fact]
+    public void A_game_that_orders_its_candidates_can_let_the_first_count()
+    {
+        PlaceRules<Spot> rules = new() { Most = 1, Good = _ => 1, Fits = node => node == Node(5, 5) || node == Node(15, 5), FirstCounts = true };
+        PlaceCandidate weak = new(Node(4, 5), 1, 2, Reach: 1, Why: 1), strong = new(Node(6, 5), 10, 2, Reach: 2, Why: 2), other = new(Node(15, 5), 5, 2);
+        PlaceCandidate Taken(params PlaceCandidate[] order)
+        {
+            PlaceFound<Spot> found = default;
+            Finder().Choose(rules, order, one => Mill(found = one));
+            return found.Candidate;
+        }
+        // The node they share is the strong one's or the weak one's, and with the weak one it comes after the other node.
+        Assert.Equal(strong, Taken(strong, weak, other));
+        Assert.Equal(other, Taken(weak, strong, other));
+        Assert.Equal(weak, Taken(weak, strong));
+    }
+
+    [Fact]
     public void Chance_prefers_other_places_with_another_seed()
     {
         PlaceCandidate[] everywhere = [.. Enumerable.Range(0, Small.Count).Select(node => new PlaceCandidate(node, 1, 0))];
