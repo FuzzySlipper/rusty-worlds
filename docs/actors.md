@@ -37,7 +37,8 @@ A missing part is something that actor doesn't do. A ghost without health can't 
 
 | Part | Comes from |
 | --- | --- |
-| Health and other numbers, effects, pack, worn gear | The Engine, today |
+| Health and other numbers, pack, worn gear | The Engine, today |
+| Effects: what is on it for a while | Worlds has the list, because the Engine's knows neither time nor a strength that changes; the numbers they change are the Engine's |
 | Position, facing, movement | The Engine, today |
 | Body: its size, and whether it walks, flies, swims, crawls, hangs or is rooted | Worlds |
 | Side: whom it fights beside | Worlds; the sides themselves are the game's |

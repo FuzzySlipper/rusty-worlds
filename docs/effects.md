@@ -109,7 +109,7 @@ These rise and fall with the clock. Anyone can have them, and someone without on
 | | What Worlds counts | Dagger | Wandering |
 | --- | --- | --- | --- |
 | **Hunger** | A stomach that empties, and meals | You never starve. A tavern meal heals, once in four hours | A full stomach lasts a day and a half. Starving never takes your last point of health |
-| **Wet and cold** | How wet and how chilled you are, what shelters you, what clothes keep off | Nothing yet | Both make you hungrier, and nothing heals in weather that wounds |
+| **Wet and cold** | How wet and how chilled you are. What shelters you and what clothes keep off is each game's own for now | Nothing yet | Both make you hungrier, and nothing heals in weather that wounds |
 | **Breath** | Air that runs out and comes back | About eight seconds, then you drown | Twenty seconds, then it hurts until you come up |
 | **Stamina** | A short bar that deeds use up. It comes back after a quiet moment | Swings, kicks and guarding | Climbing, hanging on, and struggling free. Fighting is free. So is sprinting, which costs food instead: you hunger twice as fast. But you can't sprint while numb or exhausted |
 | **Tiredness** | A slow one that only rest takes away, or whatever else the game allows | Every minute costs some, by what you do. At the end you collapse | Marching and walking. At the end you are slower and meet more trouble |

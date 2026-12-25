@@ -276,9 +276,11 @@ with a controller.
 
 An effect has a source, a strength and time left, and undoes exactly what it did
 when it ends, is replaced or is cancelled. The game chooses whether time is
-counted in rounds or seconds and what a second dose does: replace, extend, or
-keep the longer. An effect restored from a save carries on; it isn't applied a
-second time.
+counted in rounds or seconds. It also says what a second dose does, once for the
+time and once for the strength: keep the longer or stronger, add, start again,
+replace, or do nothing. An effect restored from a save carries on; it isn't
+applied a second time. [effects.md](effects.md) has the design, on trial in
+Crossroads, and what hours that pass do to a body.
 
 ### Actors, on trial
 

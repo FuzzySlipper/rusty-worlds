@@ -32,7 +32,12 @@
     "plan": "planned",
     "piece": "body",
     "core": "Rising and sinking, the pull of a current, and a breath that runs out and comes back. The game says how long it lasts, and whether running out kills at once or hurts slowly.",
+    "design": "docs/effects.md",
+    "tasks": [
+      12732
+    ],
     "reason": "Air that runs down is the same count in both games, and Wandering's pull of a river is worth having wherever water flows. How long air lasts, who does without it and how harsh it is to run out stay with each game.",
-    "startFrom": "both"
+    "startFrom": "both",
+    "notes": "Task 12732 covers only the breath, first in 0.1.26-dev. Rising and sinking, and the pull of a current, need a task of their own."
   }
 }

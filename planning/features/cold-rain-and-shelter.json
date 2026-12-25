@@ -29,11 +29,16 @@
   "worlds": {
     "plan": "planned",
     "piece": "body",
-    "core": "How wet and how cold you are, what counts as shelter, and what clothes keep off. Each game says what that does to you.",
-    "reason": "Dagger's design wants warmth to matter, and Wandering already works out wet, cold and cover. How much it hurts and what each piece of clothing gives stay with each game.",
+    "core": "How wet and how cold you are, and being told when that reaches a mark such as soaked or freezing. What counts as shelter, what clothes keep off and what it all does to you are each game's own.",
+    "design": "docs/effects.md",
+    "tasks": [
+      12732
+    ],
+    "reason": "Dagger's design wants warmth to matter, and Wandering already works out wet, cold and cover. What counts as shelter, what clothes keep off and how much the cold hurts stay with each game for now.",
     "startFrom": "wandering",
     "needs": [
       "clock-calendar-and-passing-time"
-    ]
+    ],
+    "release": "0.1.26-dev"
   }
 }

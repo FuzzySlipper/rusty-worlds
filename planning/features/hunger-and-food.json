@@ -29,10 +29,15 @@
     "plan": "planned",
     "piece": "body",
     "core": "A stomach that follows the clock, and meals that feed you or make you stronger for a while. Whether you can starve is a switch, off in Dagger.",
+    "design": "docs/effects.md",
+    "tasks": [
+      12732
+    ],
     "reason": "Wandering has a working stomach, and Dagger's design wants good meals to strengthen a traveller. It is one idea with different costs. Dagger leaves starving out.",
     "startFrom": "wandering",
     "needs": [
       "clock-calendar-and-passing-time"
-    ]
+    ],
+    "release": "0.1.26-dev"
   }
 }

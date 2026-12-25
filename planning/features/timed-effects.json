@@ -14,6 +14,9 @@
         "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallActiveEffectSave.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallTempleBlessingEffects.cs"
       ],
+      "tasks": [
+        12775
+      ],
       "checked": "1cec4c878"
     },
     "wandering": {
@@ -31,16 +34,19 @@
       "checked": "c425a015"
     }
   },
-  "compare": "Dagger counts in rounds, Wandering in seconds, so the game has to choose. Wandering needs an effect to end at once when something happens, such as stepping into water, and to show how much is left as a share of the whole. Conditions without a timer stay outside.",
+  "compare": "Dagger counts in rounds, Wandering in seconds, so the game has to choose. Wandering needs an effect to end at once when something happens, such as stepping into water, and to show how much is left as a share of the whole. Conditions without a timer, such as hungry, wet or exhausted, go into the same list as the effects.",
   "worlds": {
     "plan": "planned",
+    "design": "docs/effects.md",
     "tasks": [
-      12370
+      12370,
+      12732
     ],
-    "reason": "Counting down, renewing and undoing is the same work in any game, and mistakes in it are nasty: a bonus that never leaves, or one applied twice after loading. Dagger's version names nothing from Daggerfall except the round.",
-    "startFrom": "dagger",
+    "reason": "Counting down, renewing and undoing is the same work in any game, and mistakes in it are nasty: a bonus that never leaves, or one applied twice after loading. Worlds makes it new, after Dagger's rules for a second dose and Wandering's two timers, because neither game works out all its effects through a month that passes at once.",
+    "startFrom": "neither",
     "needs": [
       "clock-calendar-and-passing-time"
-    ]
+    ],
+    "release": "0.1.24-dev"
   }
 }
