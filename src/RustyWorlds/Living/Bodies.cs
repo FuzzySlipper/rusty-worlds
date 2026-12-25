@@ -21,7 +21,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     public const string Time = "time";
 
     // After so many times of harm it is enough to know that nobody has fallen yet. The clock stops there and asks again.
-    private const int LooksAhead = 2048;
+    private const int LooksAhead = 2048, MostAnswers = 64;
     private const int MostAtOnce = 10_000;
 
     // How little health is none, as a share of all there can be. Fractions added up differently differ by less.
@@ -70,7 +70,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
                 if (roster.PresenceOf(who) == Presence.Awake && roster.TryGet(who, out Actor? actor) && actor.TryGet(out Condition? condition))
                 {
                     Work(who, actor, condition, moment, Deals.Now);
-                    condition.Reckoned = default;
+                    condition.Reckoned = null;
                 }
         }
     }
@@ -134,7 +134,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
         }
         Effect effect = new(kind, condition.Count++) { Strength = strength, First = strength, By = by, From = from, Begins = now + after, Lasts = lasts };
         condition.List.Add(effect);
-        condition.Reckoned = default;
+        condition.Reckoned = null;
         // It begins at once, unless something is happening to them right now. Then it is next.
         if (after == 0) Work(who, visit.Actor, condition, now, Deals.Now);
         return effect;
@@ -193,7 +193,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     public void FateChanged(in FateChange change, Actor actor)
     {
         if (!actor.TryGet(out Condition? condition)) return;
-        condition.Reckoned = default;
+        condition.Reckoned = null;
         if (change.Is is not (Fate.Down or Fate.Dead)) return;
         bool dead = change.Is == Fate.Dead;
         foreach (Effect effect in condition.List.ToArray())
@@ -208,7 +208,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     public void Renewed(ActorId who, Actor actor, in Renewal how)
     {
         if (!actor.TryGet(out Condition? condition)) return;
-        condition.Reckoned = default;
+        condition.Reckoned = null;
         foreach (Effect effect in condition.List.ToArray())
         {
             if (how.Effects == Carried.Fresh || effect.Kind.WhenRenewed == Then.Ends)
@@ -228,13 +228,30 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
         // They are among the living until the roster's next step.
         if (fate == Fate.Dead) return double.PositiveInfinity;
         Track? health = harm.HealthOf(actor);
-        double mends = Mends(who, actor, fate, health);
-        (bool, double, double, Fate) from = (true, mends, health?.Current ?? 0, fate);
-        if (condition.Reckoned == from) return condition.Next;
+        Standing stands = StandingOf(who, actor, fate, health);
+        if (StillHolds(who, actor, condition, stands)) return condition.Next;
         Settle(condition, fate, away: false);
-        condition.Next = Run(who, actor, condition, health, mends, fate, double.PositiveInfinity, ahead: true).At;
-        condition.Reckoned = from;
+        condition.Next = Run(who, actor, condition, health, stands, double.PositiveInfinity, ahead: true).At;
+        condition.Reckoned = stands;
         return condition.Next;
+    }
+
+    private Standing StandingOf(ActorId who, Actor actor, Fate fate, Track? health)
+    {
+        double mends = Mends(who, actor, fate, health);
+        return new Standing(fate, mends, health?.Current ?? 0, health?.MaximumValue ?? 0, fate == Fate.Down && mends > 0 ? rules.UpWith(who, actor, health!) : null);
+    }
+
+    /// <summary>
+    /// Whether what was found out about the time ahead of someone is still true. Nobody tells it that they took off their armour
+    /// or drank something against poison, so the game is asked again about each harm that is on its way.
+    /// </summary>
+    private bool StillHolds(ActorId who, Actor actor, Condition condition, in Standing stands)
+    {
+        if (condition.Reckoned != stands) return false;
+        foreach ((Effect effect, double takes, bool may) in condition.Answers)
+            if (harm.May(who, actor, new Blow(takes, effect.Kind.Name, effect.By)) != may) return false;
+        return true;
     }
 
     /// <summary>Works someone out up to a moment, in the order in which things happen to them.</summary>
@@ -257,20 +274,21 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
                 // No time passes for a body that is dead.
                 if (fate is Fate.Dead or Fate.Removed) return;
                 Track? health = harm.HealthOf(actor);
-                double mends = Mends(who, actor, fate, health), before = condition.Reached!.Value;
-                bool holds = condition.Reckoned == (true, mends, health?.Current ?? 0, fate);
+                Standing stands = StandingOf(who, actor, fate, health);
+                double before = condition.Reached!.Value;
+                bool holds = StillHolds(who, actor, condition, stands);
                 Settle(condition, fate, away);
-                (double at, Effect? effect, Effect.Phase what) = Run(who, actor, condition, health, mends, fate, to, ahead: false);
+                (double at, Effect? effect, Effect.Phase what) = Run(who, actor, condition, health, stands, to, ahead: false);
                 if (what == Effect.Phase.Nothing || deals == Deals.No)
                 {
                     // What was found out for the time ahead is still true: they only got as far as it said.
-                    if (holds) condition.Reckoned = (true, mends, health?.Current ?? 0, fate);
+                    condition.Reckoned = holds ? stands with { Health = health?.Current ?? 0 } : null;
                     return;
                 }
                 many = condition.Reached == before ? many + 1 : 0;
                 if (many > MostAtOnce) throw new InvalidOperationException($"{effect} on {who} goes on happening at {at}.");
                 if (deals == Deals.OnItsDay) roster.Reach(who, Math.Max(condition.Reached.Value, roster.CaughtUpFrom(who)));
-                condition.Reckoned = default;
+                condition.Reckoned = null;
                 Let(who, actor, condition, health, effect, what);
             }
         }
@@ -314,10 +332,11 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     /// Goes through the time ahead of someone until something comes of it, or up to a moment. Between two things that happen
     /// their wounds heal. Looking ahead writes nothing down.
     /// </summary>
-    private (double At, Effect? Effect, Effect.Phase What) Run(ActorId who, Actor actor, Condition condition, Track? health, double mends, Fate fate, double to, bool ahead)
+    private (double At, Effect? Effect, Effect.Phase What) Run(ActorId who, Actor actor, Condition condition, Track? health, in Standing stands, double to, bool ahead)
     {
-        double time = condition.Reached!.Value, least = health?.Minimum ?? 0, most = health?.MaximumValue ?? 0, now = health?.Current ?? 0;
-        double? up = fate == Fate.Down && mends > 0 ? rules.UpWith(who, actor, health!) : null;
+        (Fate fate, double mends, double now, double most, double? up) = stands;
+        double time = condition.Reached!.Value, least = health?.Minimum ?? 0;
+        if (ahead) condition.Answers.Clear();
         foreach (Effect each in condition.List)
         {
             (each.Ahead, each.May, each.Lost) = (each.Times, null, 0);
@@ -363,7 +382,13 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
                 double takes = health is null ? 0 : Takes(who, actor, health, acts, acts.Ahead, now);
                 // They fall by it, or it heals someone who is down, and the game is asked whether they get up.
                 turns = fate == Fate.Alive ? takes > 0 && now - takes <= least : takes < 0;
-                if (turns || ahead && ++acted > LooksAhead) break;
+                if (ahead)
+                {
+                    if (acts.May is { } said && !condition.Answers.Contains((acts, said.Harm, said.Is))) condition.Answers.Add((acts, said.Harm, said.Is));
+                    // Every step asks about these again, so only so many of them are worth knowing.
+                    acted = condition.Answers.Count > MostAnswers ? LooksAhead + 1 : acted + 1;
+                }
+                if (turns || acted > LooksAhead) break;
                 now = Math.Clamp(now - takes, least, most);
                 if (takes > 0) acts.Lost += takes;
                 acts.Look(++acts.Ahead);
@@ -453,7 +478,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
 
     private void SetStrength(ActorId who, Actor actor, Condition condition, Effect effect, double strength)
     {
-        condition.Reckoned = default;
+        condition.Reckoned = null;
         if (strength == effect.Strength) return;
         effect.Strength = strength;
         if (!effect.Begun || effect.Kind.Changes.Count == 0) return;
@@ -465,7 +490,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     private bool Remove(ActorId who, Actor actor, Condition condition, Effect effect, Ending why)
     {
         if (!condition.List.Remove(effect)) return false;
-        condition.Reckoned = default;
+        condition.Reckoned = null;
         effect.TakeOff();
         if (effect.Begun) rules.Ended(who, actor, effect, why);
         CheckHealth(who, actor, effect);

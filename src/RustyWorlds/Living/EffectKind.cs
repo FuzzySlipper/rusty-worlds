@@ -102,7 +102,8 @@ public sealed class EffectKind(string name)
     /// How much health it takes at one of its times, or gives when it is less than nothing. Many times are worked out in one go
     /// and also ahead, to find out when someone falls. So it may go only by the effect and the number of the time, and changes
     /// nothing. Dice go by <see cref="Effect.Number"/>. Whether this harm may touch them (<see cref="Actors.IHarmRules.MayHurt"/>)
-    /// is asked for each amount and not each time, so there it may go only by the blow and by what holds for a while.
+    /// is asked for each amount and not each time, and asked
+    /// again before the clock goes on. So there it may go only by the blow and by what holds for a while, such as armour.
     /// </summary>
     public Func<Effect, long, double>? Takes { get; init; }
 

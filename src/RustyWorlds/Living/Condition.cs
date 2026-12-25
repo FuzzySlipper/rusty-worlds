@@ -67,6 +67,17 @@ public sealed class Condition
 
     /// <summary>When the clock has to stop for them next, and what that was reckoned from.</summary>
     internal double Next { get; set; }
-    internal (bool Known, double Mends, double Health, Fate Fate) Reckoned { get; set; }
+    internal Standing? Reckoned { get; set; }
+
+    /// <summary>Whether each harm that was met on the way there may touch them, as the game said then.</summary>
+    internal List<(Effect Effect, double Harm, bool May)> Answers { get; } = [];
     internal bool Working { get; set; }
 }
+
+/// <summary>How someone stands at a moment, as far as it decides what becomes of them.</summary>
+/// <param name="Fate">Whether they are up or down.</param>
+/// <param name="Mends">How fast their wounds heal.</param>
+/// <param name="Health">What health they have.</param>
+/// <param name="Most">The most they can have.</param>
+/// <param name="Up">With how much they get up, when they are down and healing.</param>
+internal readonly record struct Standing(Fate Fate, double Mends, double Health, double Most, double? Up);

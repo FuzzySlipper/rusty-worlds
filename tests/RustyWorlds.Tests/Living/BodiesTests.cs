@@ -70,6 +70,8 @@ public sealed class BodiesTests
             double Length = 2 * Day + seed % 2 * .5;
             // And some harm of some sizes can't touch them.
             int spared = random.Next(3) == 0 ? random.Next(1, 6) : 0;
+            // Halfway the game changes its mind about that, and about when they get up.
+            int later = random.Next(2) == 0 ? spared : random.Next(1, 6), more = random.Next(-10, 10);
             List<EffectKind> kinds = [];
             for (int i = random.Next(1, 5); i > 0; i--)
             {
@@ -84,32 +86,37 @@ public sealed class BodiesTests
             }
             (double Lasts, double After)[] doses = [.. kinds.Select(_ => ((double)random.Next(1, 3000), (double)random.Next(3) * random.Next(200)))];
             double? enough = random.Next(2) == 0 ? 25 : null;
-            string expected = Run(ward => ward.Sleep(Length));
-            Assert.Equal(expected, Run(ward => ward.Sleep(Length, 97.7)));
-            Assert.Equal(expected, Run(ward => ward.Sleep(Length, 60)));
-            Assert.Equal(expected, Run(ward => ward.Play(Length, 3.1)));
-            Assert.Equal(expected, Run(ward =>
+            string expected = Run(static (ward, time) => ward.Sleep(time));
+            Assert.Equal(expected, Run(static (ward, time) => ward.Sleep(time, 97.7)));
+            Assert.Equal(expected, Run(static (ward, time) => ward.Sleep(time, 60)));
+            // Steps that add up to the very moment at which the others end.
+            Assert.Equal(expected, Run(static (ward, time) => ward.Play(time, 3.125)));
+            Assert.Equal(expected, Run(static (ward, time) =>
             {
                 ward.Leave("player");
-                ward.Play(Length, Length);
+                ward.Play(time, time);
             }));
-            Assert.Equal(expected, Run(ward =>
+            Assert.Equal(expected, Run(static (ward, time) =>
             {
                 ward.Roster.Sleep(ward.Of("player"));
                 ward.Roster.Step(ward.Roster.Now);
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < 2; i++)
                 {
-                    ward.Play(Length / 4, Length / 4);
+                    ward.Play(time / 2, time / 2);
                     ward.LifeOf("player");
                 }
             }));
 
-            string Run(Action<Ward> pass)
+            string Run(Action<Ward, double> pass)
             {
                 Ward ward = new(kinds) { Enough = _ => enough, Holds = blow => blow.Amount == spared };
                 ward.Admit("player");
                 for (int i = 0; i < kinds.Count; i++) ward.Give("player", kinds[i], lasts: doses[i].Lasts, after: doses[i].After);
-                pass(ward);
+                pass(ward, Length / 2);
+                // Whoever changes something about someone looks at them for it.
+                ward.LifeOf("player");
+                (ward.Holds, ward.Enough) = (blow => blow.Amount == later, _ => enough + more);
+                pass(ward, Length / 2);
                 double life = ward.LifeOf("player");
                 return $"seed {seed}\n{string.Join("\n", ward.Told)}\nlife {Math.Round(life, 4)} lost {string.Join(", ", ward.Lost.OrderBy(static each => each.Key).Select(static each => $"{each.Key} {Math.Round(each.Value, 4)}"))}";
             }
@@ -358,6 +365,93 @@ public sealed class BodiesTests
         using (Visit visit = ward.Roster.Visit(ward.Of("player"))) visit.Actor.Get<StatsComponent>().GetTrack(Life).SetCurrent(1);
         ward.Sleep(1, piece);
         Assert.Contains("5 player Down: growing", ward.Told);
+    }
+
+    /// <summary>
+    /// Nobody tells the bodies that someone took their armour off. They fall by what it held off all the same, at the right
+    /// moment, though the time ahead had been worked out with it.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Armour_taken_off_or_put_on_between_two_stretches_counts_from_then_on(bool plays, bool loads)
+    {
+        EffectKind bane = new("bane") { Every = 1, Takes = static (_, _) => 100 };
+        Ward ward = new([bane]) { MendsBy = static (_, _) => 0, Holds = static _ => true };
+        ward.Admit("guard");
+        ward.Give("guard", bane, lasts: 10);
+        ward.Sleep(1);
+        ward.Holds = static _ => false;
+        if (loads) ward = ward.SaveAndLoad("guard");
+        Pass(2);
+        Assert.Equal(["0 guard begins bane", "2 guard Down: bane"], ward.Told[..2]);
+
+        ward = new([bane]) { MendsBy = static (_, _) => 0 };
+        ward.Admit("guard");
+        ward.Give("guard", bane, lasts: 10);
+        ward.Sleep(.5);
+        ward.Holds = static _ => true;
+        if (loads) ward = ward.SaveAndLoad("guard");
+        Pass(20);
+        Assert.Equal(["0 guard begins bane", "10 guard RanOut bane"], ward.Told);
+        Assert.Equal(100, ward.LifeOf("guard"));
+
+        void Pass(double minutes)
+        {
+            if (plays) ward.Play(minutes, .25);
+            else ward.Sleep(minutes);
+        }
+    }
+
+    /// <summary>The same for how much someone needs to get up.</summary>
+    [Fact]
+    public void Whoever_lies_there_gets_up_by_the_rule_that_holds_when_it_is_time()
+    {
+        Ward ward = new([]) { MendsBy = static (_, _) => 1, Enough = static _ => 50 };
+        ward.Admit("guard");
+        ward.Harm.Hurt(ward.Of("guard"), Blow.Everything("a fall"));
+        ward.Sleep(10);
+        ward.Enough = static _ => 20;
+        ward.Sleep(30);
+        Assert.Equal(["0 guard Down: a fall", "20 guard Alive: time"], ward.Told);
+    }
+
+    /// <summary>And for the most someone can have: with less room to heal in, the next bite brings them down and not the one after.</summary>
+    [Fact]
+    public void Whoever_can_have_less_from_now_on_falls_the_sooner()
+    {
+        EffectKind bite = new("bite") { Every = 100, Takes = static (_, _) => 150 };
+        Ward ward = new([bite]) { MendsBy = static (_, _) => 1 };
+        ward.Admit("guard");
+        CanHave(300);
+        ward.Give("guard", bite);
+        ward.Sleep(10);
+        CanHave(120);
+        Assert.Equal(110, ward.LifeOf("guard"));
+        ward.Sleep(150);
+        Assert.Equal("100 guard Down: bite", ward.Told[1]);
+
+        void CanHave(double most) => ward.Read("guard", actor => actor.Get<StatsComponent>().GetStat(Ward.MostLife).BaseValue = most);
+    }
+
+    /// <summary>Harm of another size each time is worked out no further ahead than is worth asking about again, and still in one go.</summary>
+    [Fact]
+    public void Harm_that_is_never_the_same_twice_does_the_same_however_the_time_is_cut()
+    {
+        EffectKind wild = new("wild") { Every = 1, Takes = static (_, time) => .1 + time * 1e-4 };
+        Assert.Equal(Run(static ward => ward.Sleep(1000)), Run(static ward => ward.Play(1000, .7)));
+
+        string Run(Action<Ward> pass)
+        {
+            Ward ward = new([wild]) { MendsBy = static (_, _) => 0 };
+            ward.Admit("guard");
+            ward.Give("guard", wild);
+            pass(ward);
+            Assert.Contains("guard Down: wild", string.Join('\n', ward.Told));
+            return string.Join('\n', ward.Told);
+        }
     }
 
     /// <summary>Someone who doesn't mend by themselves is healed by something, and gets up at that moment, here or away.</summary>
