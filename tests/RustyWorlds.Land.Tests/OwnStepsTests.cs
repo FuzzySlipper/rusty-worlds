@@ -7,6 +7,21 @@ public class OwnStepsTests
     private static readonly LandGrid Grid = LandGrid.For(size: 6400, spacing: 100);
 
     [Fact]
+    public void A_recipe_can_ask_how_far_each_node_is_from_the_shore()
+    {
+        bool[] sea = new bool[Grid.Count];
+        for (int row = 0; row < Grid.Side; row++) sea[row * Grid.Side] = true;
+        sea[Grid.Nearest(1000, 0)] = true;
+        double[] metres = Grid.DistanceFrom(sea);
+        Assert.Equal(0, metres[Grid.Nearest(1000, 0)]);
+        Assert.Equal(300, metres[Grid.Nearest(1300, 0)]);
+        // From node to node, so it is a little longer than as the crow flies.
+        Assert.Equal(200 * Math.Sqrt(2) + 100, metres[Grid.Nearest(1300, 200)], 1e-9);
+        Assert.Equal(500, metres[Grid.Nearest(-2700, 2000)], 1e-9);
+        Assert.All(Grid.DistanceFrom(new bool[Grid.Count]), d => Assert.Equal(double.PositiveInfinity, d));
+    }
+
+    [Fact]
     public void The_finer_grid_can_have_a_coast_of_its_own()
     {
         LandGrid fine = LandGrid.For(size: 6400, spacing: 50);

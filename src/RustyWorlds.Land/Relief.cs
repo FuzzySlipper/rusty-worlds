@@ -56,7 +56,7 @@ public sealed class Relief(LandGrid grid)
             relief.Height[i] += relief.Uplift[i] * s.StartRelief + 1;
             relief.OpenBorder(i);
         }
-        double[] inland = FromOutlets(grid, relief.Outlet);
+        double[] inland = grid.DistanceFrom(relief.Outlet);
         for (int i = 0; i < grid.Count; i++)
             if (!relief.Sea[i]) relief.Height[i] += s.InlandRise * inland[i] / s.InlandMetres;
         return relief;
@@ -106,26 +106,4 @@ public sealed class Relief(LandGrid grid)
 
     private static double Texture(ulong seed, double x, double z, ReliefSettings s) =>
         LandNoise.Fbm(seed ^ TextureSalt, x / s.TextureWavelength, z / s.TextureWavelength, s.TextureOctaves, s.Persistence);
-
-    /// <summary>How many metres each node is from the nearest outlet, going from node to node.</summary>
-    private static double[] FromOutlets(LandGrid grid, bool[] outlet)
-    {
-        double[] distance = new double[grid.Count];
-        Array.Fill(distance, double.PositiveInfinity);
-        PriorityQueue<int, double> open = new();
-        for (int i = 0; i < grid.Count; i++)
-            if (outlet[i]) { distance[i] = 0; open.Enqueue(i, 0); }
-        while (open.TryDequeue(out int c, out double d))
-        {
-            if (d > distance[c]) continue;
-            for (int k = 0; k < 8; k++)
-            {
-                int n = grid.Neighbour(c, k);
-                if (n < 0) continue;
-                double next = d + grid.Spacing * LandGrid.StepLengths[k];
-                if (next < distance[n]) { distance[n] = next; open.Enqueue(n, next); }
-            }
-        }
-        return distance;
-    }
 }

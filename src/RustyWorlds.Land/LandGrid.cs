@@ -85,4 +85,29 @@ public readonly record struct LandGrid(int Segments, double Spacing, double Radi
         int ix = Math.Min((int)gx, Segments - 1), iz = Math.Min((int)gz, Segments - 1);
         return (iz * Side + ix, gx - ix, gz - iz);
     }
+
+    /// <summary>
+    /// How many metres each node is from the nearest of some others, going from node to node: from the sea, for land that rises from the
+    /// shore it has. It is infinite where there are none.
+    /// </summary>
+    public double[] DistanceFrom(bool[] nodes)
+    {
+        double[] distance = new double[Count];
+        Array.Fill(distance, double.PositiveInfinity);
+        PriorityQueue<int, double> open = new();
+        for (int i = 0; i < Count; i++)
+            if (nodes[i]) { distance[i] = 0; open.Enqueue(i, 0); }
+        while (open.TryDequeue(out int node, out double metres))
+        {
+            if (metres > distance[node]) continue;
+            for (int k = 0; k < 8; k++)
+            {
+                int beside = Neighbour(node, k);
+                if (beside < 0) continue;
+                double next = metres + Spacing * StepLengths[k];
+                if (next < distance[beside]) { distance[beside] = next; open.Enqueue(beside, next); }
+            }
+        }
+        return distance;
+    }
 }

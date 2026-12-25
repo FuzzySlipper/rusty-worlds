@@ -79,6 +79,7 @@ Some of the steps take one more thing from a recipe. Leave it out, and the step 
 | Weather that depends on real heights | `ClimateSettings.Real`. Otherwise a land's highest hill has mountain weather, and there is always a driest tenth |
 | Rivers that cut harder where snow melts | Multiply the rain that `Erosion.Evolve` asks for by more where `climate.SnowShare` is high |
 | Great valleys through hard ranges | `ErosionSettings.RiversSoften` |
+| Land that rises from the shore it has | Raise it with `grid.DistanceFrom(sea)` |
 | Heights measured by the recipe, for example so that a range gets the height it was drawn with | `Heights.InMetres(…, scale)` |
 | Country without salt lakes | Say for each basin whether it may lie there: `lakes.SinkBasins(…, (middle, nodes) => !nodes.Any(n => wet[n]))` |
 
