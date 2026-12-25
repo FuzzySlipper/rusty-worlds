@@ -203,6 +203,10 @@ public sealed class OtherKeysTests
     {
         window.Update(60);
         Assert.Equal(["Backquote"], product.Stage.KeysHelp.Typing);
+        // The page hears of a key itself, sometimes only after the game has. If both opened the line, the page would take it for one that is to be shut.
+        window.Tap(KeyboardControl.Backquote);
+        window.Update(2);
+        Assert.False(product.Console.IsOpen);
         Assert.True(product.Stage.Controls.TryBind("type", "mouse-back", PlayerBindingClash.Refuse, out _));
         window.Send(Window.Edge(KeyboardControl.KeyW, InputEdge.Pressed));
         window.Send(Window.Edge(PointerButton.Back, InputEdge.Pressed), Window.Edge(PointerButton.Back, InputEdge.Released));

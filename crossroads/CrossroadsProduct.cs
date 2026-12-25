@@ -134,9 +134,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             foreach (ActionEvent one in stage.Controls.Happened)
             {
                 heard |= one.Edge == ActionEdge.Pressed;
-                if (one is { Edge: ActionEdge.Pressed } && one.Action == Scenes.Keys.Type)
+                if (one is { Edge: ActionEdge.Pressed } && one.Action == Scenes.Keys.Type && !isLast && input[to - 1].Kind != InputEventKind.Key)
                 {
-                    // The page takes the keys that open the line and closes it with them. This is for a button, and for whoever has no page.
+                    // This is for a button. Of a key the page hears itself, and opens and shuts the line with it. In a window it can hear of
+                    // it later than the game does, and would shut again what the same press has opened here.
                     console.Open();
                     console.AtTheLine = true;
                 }
