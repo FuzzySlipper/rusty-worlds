@@ -38,6 +38,9 @@
     "plan": "planned",
     "reason": "Both games replaced fast travel with the same thing: a party that crosses the map while time runs, that you can hurry, halt and step out of anywhere. What they share is the journey itself: the way, the progress along it, the speeds, the stops, and handing over to the world. That can be written without knowing about gold, sleds or guilds. What the ground costs, how tiredness works and how the map looks stay with each game.",
     "startFrom": "both",
-    "notes": "Finding a way over the land is partly Engine work already. Check how each game asks for its route before starting."
+    "notes": "Finding a way over the land is partly Engine work already. Check how each game asks for its route before starting.",
+    "tasks": [
+      12684
+    ]
   }
 }

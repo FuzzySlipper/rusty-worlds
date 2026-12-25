@@ -91,10 +91,10 @@ places come with each effort.
 
 1. **Prove the whole path once, with containers.** Both games use them on their `worlds` branches, and their old copies are deleted. The switch took a bit over an hour in Wandering, for the pack and the sled, and about two and a half in Dagger, for everything that holds items. Dagger's code got about 1,500 lines shorter and Wandering's about 60. What paid off most was recording a long fixed run on the old code first, and comparing it afterwards. Dagger can take walking next. Wandering's waits for actors, or it would be connected to several classes and then done again.
 2. **Actors,** built and tried in Crossroads. Both games move to them before places, because actors only need a name for the place someone is in, and until places are built each game gives that itself. In Wandering they come straight after containers, and in Dagger after walking. The move goes one kind at a time, such as creatures, then townspeople.
-3. **Actions, Screens, and Time and effects.** The most other work stands on these, and they touch different files, so they can run side by side.
+3. **Actions, Screens, and Time and effects.** The most other work stands on these, and they touch different files, so they can run side by side. **One journey comes between them:** after the trial of the actions, and before the screens and the effects, a wagon goes on trial in Crossroads that travels on without you (#12684). Patch chose that on 2026-12-25, because the first new game on Worlds needs it.
 4. **Fighting, Noticing and minds, and People.** Fighting first: Wandering's was only ever test code, so it has nothing to lose by changing.
 5. **Things, Trade, and Quests.** Trade needs somebody to own the goods, and quests need people, time and a journal.
-6. **Being in a place, Surroundings, and Journeys and land.** These need little from the others, so any of them can come sooner if Patch wants it.
+6. **Being in a place, Surroundings, and Journeys and land.** These need little from the others, so any of them can come sooner if Patch wants it. The first piece of journeys does, as the third point says.
 
 A game should take one switch at a time. The building in Worlds can run in
 parallel; the switching can't, because it all lands in the same two games.

@@ -46,6 +46,9 @@
     "startFrom": "dagger",
     "needs": [
       "travelling-on-the-map"
+    ],
+    "tasks": [
+      12684
     ]
   }
 }
