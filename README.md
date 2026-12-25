@@ -24,6 +24,7 @@ seen, played and tested without loading any of them.
 - [docs/screens.md](docs/screens.md): what every screen does the same way, from moving round it to maps and books, under each game's own look. A proposal.
 - [docs/land.md](docs/land.md): making land with rivers and lakes from a seed, a package of its own.
 - [docs/journeys.md](docs/journeys.md): a wagon that travels on whether or not anybody watches, on trial in Crossroads.
+- [docs/far-fights.md](docs/far-fights.md): a small fight that goes on without you, to be tried in Crossroads.
 - [docs/effects.md](docs/effects.md): how effects wear off, and what hours that pass do to a body. Being built for a trial in Crossroads.
 - [planning/](planning/README.md): every feature of both games, and which are meant
   to move here.

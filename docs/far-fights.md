@@ -1,0 +1,147 @@
+# A fight that goes on without you
+
+Patch chose this trial on 2026-12-25 (#12740). It shows whether his new game, Chaos and Opportunity, can be built on the idea. The planner drew it up as the last part of the draft that the [wagon](journeys.md) came from, and [below](#what-differs-from-the-draft) is where this page differs from it. Nothing of it is built yet.
+
+**The idea:** a small fight has its own short list of what happens when. It goes through that list whether or not you are there. You can walk into it halfway, change something and leave, and it goes on from what you did.
+
+A wagon has a driver, and the ledger says whether that driver is here or far away. A gun has nobody like that, and neither has a shot in the air or a fire. This page says who decides about those.
+
+## What a player notices
+
+There is a hill with a gun, a road with a gatehouse on it, a wagon with fourteen grain, and a storehouse. It is 09:14 when you arrive.
+
+- **You watch from the ridge.** The gun flashes, and its shot is in the air for ten seconds, because it is thrown very high. It breaks a piece out of the gatehouse. Eight minutes later the second one sets the store on fire. You also see the wagon from there, though it is far away.
+- **You rob the wagon.** It stands at a checkpoint for five minutes. What you take is missing in the store.
+- **You put the gun out of action.** That takes two seconds, and the man who serves it hits you for it if you don't get away. A shot that has left still comes down. There is no second one.
+- **You shut the gate.** The wagon waits before it, and the fire finds an empty store.
+- **You are knocked down.** You lie there and can only look, until you let the days pass. Three days later you wake at the depot, where the road begins. You find what came of it: one hole in the gatehouse or none, a burnt store or a whole one, and on the board at the depot what the clerk counted.
+
+What happens is told to you as you see or hear it. What you missed you have to find.
+
+## Who decides
+
+**It is always the same one, near and far: the list on the clock.** Nobody takes the hill over when you come near, and nobody gives it back. What is before you never decides anything a second time. It only gives you hands.
+
+| What | What it needs | Who decides |
+| --- | --- | --- |
+| A gate, a gun, the grain | It does nothing by itself. There is one record of it: shut or open, whole or broken, how much is there | Whoever has their hands on it changes the record |
+| An order to fire, a shot in the air, a fire | It goes on by itself, and names the moment of what comes next | The clock, at that moment, by what the records say then |
+| Someone who has to be there for it | They are a body near you and a line in the ledger far away | The [roster](actors.md), as always. The clock asks it |
+
+**At 09:22:50 the gun is to fire.** At that moment three things are asked: is it whole, is there a shot in it, and is the man who serves it alive? If so, one shot is taken out of the gun, and it is in the air until it comes down at 09:23:00. If not, there is no shot, and nobody asks again. These are the same three questions whether you stand beside the gun or lie at the depot. The man never leaves his gun, and when it is time he fires, whatever else he is doing.
+
+**The gun you can touch has no state of its own.** It shows the record, as the lever by the gate does in the wagon's scene. So a hill that comes near twice brings the same gun with the same shot in it, and coming near starts nothing. The save doesn't say who decides either, because that is never open.
+
+**The shot in the air belongs to neither end.** It is a line with where it left, where it comes down and when. Where it is now follows from the time, and that is what you see. It asks about its target only when it comes down. The gun may be broken by then, or the store may be full or empty.
+
+**The fire takes one grain every twelve seconds, for a minute.** Each of those is a moment of its own. If you carry grain out in between, there is less to burn. If the wagon arrives in between, there is more.
+
+### Why nobody takes the hill over
+
+The draft lets the scene before you fire the gun while you are near, and the distant fight may only ask it to. Then there are two ways to fire one gun, and three things can go wrong:
+
+- **Both fire, or neither,** at the moment of the change. The change would need rules and a save of its own.
+- **The two ways come to different results.** Then it matters whether you looked. The wagon ran that risk in the draft, until the journey led near and far.
+- **A second answer to "is the hill here?"** The ground already answers that. Two answers can disagree.
+
+**What you do near the gun still counts at once.** What you have finished by the end of a step holds from then on. If you are one second too late at 09:22:51, the shot is in the air.
+
+**This works because nothing here has finer rules near you than far away.** The gun fires in the same way for everyone. In a fight between soldiers that isn't so: near you they swing and miss, and far away somebody counts. [Below](#what-it-should-tell-us-for-the-new-game) is what follows from that.
+
+### What happens at the same moment
+
+In this order: people live on, wounds kill, the gate and the checkpoint open or shut, the wagon and the clerk move on, the gun fires, shots come down, the fire takes its grain, the clerk counts. A gate that shuts at the moment the wagon comes is shut. Grain that arrives at the moment the fire takes some can burn.
+
+**Nothing is worked out ahead.** At 09:15 nobody knows whether there will be a fire. The save has the orders and the shot in the air, and no result that hasn't happened.
+
+**Before the days pass,** the wagon goes back to its road as ever, and an arrow of yours that is still flying comes down first. Nothing may be left that only a step of play can finish.
+
+**If the ground is slow,** only the ground beneath you holds the world, and you see that it loads. The gun on a hill that isn't ready fires on time all the same.
+
+## What is Worlds' and what stays in the scene
+
+**Worlds gets nothing new, as far as we can tell before building.** What it has already carries this:
+
+| Already there | What it does here |
+| --- | --- |
+| The clock's list | One line each for the orders, the shots, the fire and the count |
+| Journeys | The wagon. The checkpoint is a gate that opens at 09:19:30. The clerk's walk is a second journey, without a wagon |
+| The roster and the ledger | The gunner and the clerk, near and far |
+| What things hold | The shots in the gun and the grain in the store. Both can be changed while they are far away |
+| Hearing and seeing | What you are told of a flash or a bang, and what you missed |
+
+**The scene keeps the rest:** what the orders are and what the gun asks, the shot, the fire, the count, what the gunner puts up with, and what being knocked down costs. All of it is saved in one part with the clock.
+
+**One gap, which the scene doesn't need closed:** a game can change what a thing holds that is far away, but has no quick way to ask whether it is broken. The fight knows that about its gun itself. A game with many such things may want to ask Worlds.
+
+## What Crossroads has to show
+
+**The scene is `causeway`.** It is the wagon's road with the same wagon, people, gate and store, and with a hill, a ridge, a gatehouse over the gate and a checkpoint at 42 metres. The wagon's own scene stays as it is. The hill is more than 24 metres from the road, so it can be here while the wagon, the gate and the store are far away, and the other way round. One second of play is one second of the world.
+
+| Time | If nobody interferes |
+| --- | --- |
+| 09:14:00 | The wagon leaves the depot with fourteen grain. The gun has two shots |
+| 09:14:30 | It stands at the checkpoint |
+| 09:14:58 | The gun fires at the gatehouse |
+| 09:15:08 | The shot breaks a piece out of the parapet. The way beneath it stays free |
+| 09:19:30 | The checkpoint lets the wagon through |
+| 09:20:00 | Fourteen are in the store |
+| 09:22:50 | The gun fires at the store |
+| 09:23:00 | The store burns |
+| 09:24:00 | The fire has taken five and is out |
+| 09:25:00 | The clerk counts nine, writes it down and walks to the depot |
+| 09:26:00 | It is on the board there |
+
+**The accounts.** Each comes to fourteen.
+
+| | What you do | Wagon | You | Store | Burned | Shots |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | Watch from the ridge | 0 | 0 | 9 | 5 | 2 |
+| 2 | Take six at 09:17, leave and come back | 0 | 6 | 3 | 5 | 2 |
+| 3 | Put the gun out of action and are knocked down | 0 | 0 | 14 | 0 | 1 |
+| 4 | Shut the gate, and it stays shut | 14 | 0 | 0 | 0 | 2 |
+| 5 | There is no gun | 0 | 0 | 14 | 0 | 0 |
+| 6 | Shut the gate and open it at 09:23:10. The wagon arrives at 09:23:30, in the middle of the fire | 0 | 0 | 11 | 3 | 2 |
+| 7 | Carry twelve out of the burning store at 09:23:30 | 0 | 12 | 0 | 2 | 2 |
+| 8 | Take the second shot out of the gun | 0 | 0 | 14 | 0 | 1 |
+| 9 | Hit the gunner with an arrow at 09:22:20 and leave. He dies of it at 09:22:40, unseen | 0 | 0 | 14 | 0 | 1 |
+| 10 | Put the gun out of action at 09:22:49 | 0 | 0 | 14 | 0 | 1 |
+| 11 | Put it out of action at 09:22:51 | 0 | 0 | 9 | 5 | 2 |
+
+In 4 the clerk writes down that the store is empty, and waits inside the gate with his note. The depot hears of it when somebody opens it.
+
+**The decisive one is 3.** The gun is out of action at 09:15:02 and you are down at 09:15:04. It is saved with the first shot in the air, and three days pass. Then you walk back through the gate. There is one hole in the gatehouse. The gun still has its second shot. Fourteen are in the store, which hasn't burnt. The driver is one person, and there is one note on the board.
+
+**How each is tried:**
+
+- in one go, in pieces cut at random, and with a save in the middle, always with the same list of what happened when. A test names the first line that differs;
+- with nobody near, with you on the hill, at the gate and at the store when each shot leaves and comes down;
+- with the hill come near twice, and with ground that takes its time;
+- at every step, the grain comes to fourteen, and the shots that have left, those in the gun and those in your pack come to two.
+
+You can do all of it by key and in words, and a script plays the decisive one. Only what you see and hear is told in play. A page for whoever works on the scene shows the rest: the hour, what comes next, where the grain is, and which order each shot came from. All of it runs in the normal check.
+
+## What it should tell us for the new game
+
+This part is finished when the trial is. What we expect, so that it can turn out wrong:
+
+- **Holds:** one record for each thing, one moment for each consequence, near and far alike. Leaving, sleeping for days and saving need no rules of their own.
+- **Isn't shown here: a fight between people.** Near you a soldier has a body that swings, and far away only a rule. Those are two ways to the same result. The roster says for each person which of them counts, but nobody has tried what becomes of a fight that is half near and half far. That is the first thing the new game has to try.
+- **Isn't shown here: a fire that spreads by itself** through real wood near you. That would be finer near than far as well, and it has nobody whom the roster could be asked about. Then its ground has to say who decides, and what is left has to be written down when you go.
+- **Stays in the scene until something else needs it:** the shot in the air, which is a consequence on its way with a moment of its own. A telegram would be the same. The order that asks its questions when it is due. The list of what happened, for comparing two runs.
+
+## What differs from the draft
+
+1. **Nobody takes the hill over.** The reasons are [above](#why-nobody-takes-the-hill-over).
+2. **One person counts and carries the note,** where the draft has a clerk and a messenger. There are still two who know different things: the clerk, and whoever reads the board.
+3. **The gun has a man who serves it.** Somebody has to knock you down, and so the gun also depends on a person, near and far.
+4. **The fire takes its grain one by one** and not at the end, so that it matters when you come.
+5. **You let the days pass yourself** after you were knocked down. So you can watch the shot come down, and save while it is in the air.
+
+## Left out
+
+- The gate of voxels and its history, many fights at once, two wagons that want the same load, and guards who wet the store. None of them is needed so far.
+- Another way for the wagon when the gate is shut. It waits.
+- Whom a shot hurts where it comes down. The roster knows where everyone is, near and far, so it can be asked later.
+- Putting out the fire, mending the gun, and firing it yourself.
+- What being knocked down costs in a game. Three days at a depot are only this scene's answer.
