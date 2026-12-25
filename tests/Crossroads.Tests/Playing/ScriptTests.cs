@@ -42,6 +42,10 @@ public sealed class ScriptTests
     [Fact]
     public void Keys_change_as_their_script_expects() => Play(Script("keys"), marks: false);
 
+    /// <summary>Venom from a wolf, on an arrow and in a deer, which dies of it while the player is asleep.</summary>
+    [Fact]
+    public void Venom_goes_as_its_script_expects() => Play(Script("venom"), marks: false);
+
     /// <summary>One game is left in the middle, and another goes on from the script it left behind. Half way through the raid is a fight.</summary>
     [Theory]
     [MemberData(nameof(Names))]

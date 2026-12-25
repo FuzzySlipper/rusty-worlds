@@ -90,7 +90,7 @@ public sealed class NightTests
         }, hour: 22);
     }, hour: 22);
 
-    /// <summary>A bite festers for four hours, and from then on the wound heals, twice as fast for being asleep.</summary>
+    /// <summary>A bite festers for four hours and takes four points, and from then on the wound heals, twice as fast for being asleep.</summary>
     [Fact]
     public void A_poison_ends_in_the_night_and_healing_starts_from_that_moment() => VillagePlay.Run(homely: true, play =>
     {
@@ -98,8 +98,8 @@ public sealed class NightTests
         play.Village.Harm.Hurt(play.Village.Player, new Blow(60, "teeth", play.Village.Of("wolf-1")));
         double bitten = play.Village.Hours.Now;
         Assert.Equal(Passing.Over, play.Village.Hours.Rest(8));
-        Assert.Contains(play.Village.Happenings, one => one.What == "poison" && Math.Abs(one.At - bitten - 4 * Hour) < 1e-6);
-        Assert.Equal(.6 - 2 * 4 / 48.0, play.Missing(play.Village.Player), 9);
+        Assert.Contains(play.Village.Happenings, one => one.What == "poison" && Math.Abs(one.At - bitten - 4 * Hour) < 1e-6 && Math.Abs(one.Much!.Value - .04) < 1e-9);
+        Assert.Equal(.64 - 2 * 4 / 48.0, play.Missing(play.Village.Player), 9);
     }, hour: 22);
 
     [Fact]

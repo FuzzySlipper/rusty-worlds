@@ -133,7 +133,7 @@ public sealed class VillageTests
 
         play.Rest(4 / 60.0);
         play.Village.Ledger.Hold(wolf, play.Village.Guard, Attitude.Hostile);
-        Assert.Equal(Held.Nothing, play.Village.PackOf(wolf));
+        Assert.Equal("1 venom", play.Village.PackOf(wolf).ToString());
         play.SaveAndLoad();
         play.Rest(3 / 60.0);
         double back = play.Village.Roster.Now;

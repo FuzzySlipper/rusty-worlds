@@ -1,0 +1,54 @@
+# Wolf's venom. The wolves have bitten five deer and you, and nothing heals in any of you while it works. A dead wolf has a
+# gland full of it: smeared on your weapons, it goes with the next wound you give. A deer runs off with that, you go home to
+# bed, and it dies of it in the afternoon.
+start village
+expect hour 9
+expect not wolf-1
+go keeper
+use keeper
+expect keeper feeling with you
+go gateway
+expect came You are at gateway
+wait news
+expect came comes into view and is hostile
+wait news
+expect came comes into view and is hostile
+go north 15
+go north 15
+wait news
+expect told hits deer-2 with teeth
+strike
+expect told Your sword meets nobody
+wait 10
+wait 5
+shoot
+go wolf-1
+expect came wolf-1 begins an attack on you
+strike wolf-1
+expect came wolf-2 comes within reach of you
+strike wolf-1
+strike wolf-1
+expect told wolf-1 dies
+expect not wolf-1 hostile
+expect poisoned
+expect deer-4 poisoned
+strike wolf-2
+expect told wolf-2 dies
+go wolf-1
+search wolf-1
+expect pack 3 bandage, 1 venom
+smear venom
+expect told There is venom on your weapons
+expect pack 3 bandage
+wait 5
+go deer-5
+shoot deer-5
+shoot deer-5
+shoot deer-5
+expect told The venom is in deer-5 now
+expect deer-5 poisoned
+mark
+rest 5
+expect told deer-5 dies
+expect told The bite has stopped festering
+expect not poisoned

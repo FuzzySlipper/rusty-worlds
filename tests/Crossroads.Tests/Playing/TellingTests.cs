@@ -71,6 +71,7 @@ public sealed class TellingTests
     {
         ActorId keeper = play.Village.Keeper, folk = play.Village.Of("folk-1");
         play.Step(5);
+        play.Village.Smear(play.Village.Player);
         foreach (float high in (float[])[.4f, .8f, 3])
         {
             play.ShootAt(keeper, high);

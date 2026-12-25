@@ -38,6 +38,7 @@ internal static class VillageWords
         double health = Math.Round(village.HealthOf(who), 2);
         facts.Add(new Fact("health", health, health < 1 && fate == Fate.Alive ? $"{health:0%} health" : ""));
         facts.Add(new Fact("hurt", health < 1, ""));
+        if (village.PoisonedFor(who) is not null) facts.Add(new Fact("poisoned", true, "sick with venom"));
         if (village.IsEnemy(who)) facts.Add(new Fact("feeling", "hostile", ""));
         else if (village.Ledger.WhereaboutsOf(who)?.With == village.Player) facts.Add(new Fact("feeling", "with you", "with you"));
         if (RosterThings.DrawsBack(actor) is float into) facts.Add(new Fact("drawing", Math.Round(into, 2), $"has been drawing back to strike for {into:0.0} s"));
@@ -61,7 +62,7 @@ internal static class VillageWords
         double health = Math.Round(village.HealthOf(village.Player), 2);
         facts.Add(new Fact("fate", fate.ToString().ToLowerInvariant(), fate switch { Fate.Down => "you are down", Fate.Dead => "you are dead", _ => "" }));
         if (fate != Fate.Dead) facts.Add(new Fact("health", health, $"you have {health:0%} health"));
-        State("poisoned", hours.PoisonedUntil is not null, ", and your wounds don't heal until the bite stops festering");
+        State("poisoned", village.PoisonedFor(village.Player) is not null, ", and your wounds don't heal until the bite stops festering");
         State("cold", hours.Cold);
         State("wet", hours.Wet.At(now) > .3);
         State("starving", hours.Hungry);
@@ -85,7 +86,9 @@ internal static class VillageWords
         ["cold"] = one => one.Why == "cold" ? "You are wet and cold." : "You are warm again.",
         ["hunger"] = _ => "You are starving.",
         ["meal"] = one => $"You eat an {one.With}.",
-        ["poison"] = _ => "The bite has stopped festering.",
+        ["poison"] = one => $"The bite has stopped festering. It has cost you {one.Much:0%} of your health.",
+        ["smear"] = one => one.Why == "dry" ? "The venom on your weapons has dried up." : "There is venom on your weapons, for the next wound you give.",
+        ["venom"] = one => $"The venom is in {Object(one.Who)} now.",
         ["hit"] = one => one.By is string by ? $"{Subject(by)} {(by == Player ? "hit" : "hits")} {Object(one.Who)} with {one.With} for {one.Much:0%}." : $"{one.With} hurts {Object(one.Who)} for {one.Much:0%}.",
         ["miss"] = one => $"{Whose(one.By)} {one.With} " + (one.Who is string who ? $"goes wide of {Object(who)}." : one.Why switch
         {

@@ -41,7 +41,7 @@ internal static class VillageFacts
         {
             ["fate"] = own.Fate.ToString(),
             ["health"] = Round(village.HealthOf(village.Player)),
-            ["mending"] = hours.Mending > 0,
+            ["mending"] = village.PoisonedFor(village.Player) is null,
             ["place"] = own.Place,
             ["underRoof"] = hours.Roofed,
             ["wet"] = Round(hours.Wet.At(hours.Now)),
@@ -49,7 +49,7 @@ internal static class VillageFacts
             ["cold"] = hours.Cold,
             ["fed"] = Round(hours.Fed.At(hours.Now)),
             ["starving"] = hours.Hungry,
-            ["poisonedForHours"] = hours.PoisonedUntil is double until ? Round((until - hours.Now) / Hours.Hour) : null,
+            ["poisonedForHours"] = village.PoisonedFor(village.Player) is double left ? Round(left / Hours.Hour) : null,
             ["pack"] = village.PackOf(village.Player).ToString(),
         };
     }
@@ -97,6 +97,7 @@ internal static class VillageFacts
             ["name"] = village.NameOf(who),
             ["fate"] = standing.Fate.ToString(),
             ["health"] = Round(village.HealthOf(who)),
+            ["poisonedForHours"] = village.PoisonedFor(who) is double left ? Round(left / Hours.Hour) : null,
             ["upInHours"] = village.HoursDown(who) is double hours ? Math.Round(hours, 2) : null,
             ["feet"] = new JsonArray(standing.Feet.X, standing.Feet.Y, standing.Feet.Z),
         };

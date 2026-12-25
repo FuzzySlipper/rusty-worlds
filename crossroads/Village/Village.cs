@@ -8,6 +8,7 @@ using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Containers;
 using RustyWorlds.Handling;
+using RustyWorlds.Living;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
@@ -16,7 +17,7 @@ using RustyWorlds.Walking;
 namespace Crossroads.Village;
 
 /// <summary>What the village keeps of someone: only what isn't as it was to begin with.</summary>
-internal sealed record Changes(double? Health = null, Held? Pack = null, string? Side = null);
+internal sealed record Changes(double? Health = null, Held? Pack = null, string? Side = null, ConditionState? On = null);
 
 /// <summary>
 /// Everything a save has of the village, as plain values, in two parts that may be written down at different moments.
@@ -58,7 +59,7 @@ internal sealed class Stride
 /// and two wolves on the moor, and raiders. Whoever they are, they come through one roster, are hurt one way, want things
 /// through a mind and strike through one door.
 /// </summary>
-internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHarmRules, IMindRules, IStrikeRules, IPostRules, IUseRules
+internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHarmRules, IBodyRules, IMindRules, IStrikeRules, IPostRules, IUseRules
 {
     /// <summary>How many seconds of the village's time pass in one of the player's.</summary>
     internal const double Pace = 60;
@@ -100,10 +101,6 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     private readonly SortedDictionary<string, int> blows = new(StringComparer.Ordinal);
     private ulong step;
 
-    // Who gets up next of those lying here, worked out again when anything but time has changed that, and whether it is time
-    // that is mending someone now.
-    private (double At, ActorId Who)? nextUp;
-    private bool upChanged = true, mending;
     private bool review = true;
     private ActorId driven;
 
@@ -127,10 +124,11 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Ledger = new Ledger<Changes, string>(this);
         if (saved is not null) Ledger.Restore(saved.People.Ledger);
         Roster = new Roster(Store, Ledger, this, saved?.People.Hours.Clock.Now ?? hour * 3600);
-        Hours = new Hours(this, Roster.Now, saved?.People.Hours, saved?.Ground);
         if (saved is not null) happenings.Restore(saved.People.Happened, saved.People.Happenings);
         foreach ((string by, int many) in saved?.People.Blows ?? new Dictionary<string, int>()) blows[by] = many;
         Harm = new Harm(Ledger, Roster, this);
+        Bodies = new Bodies(Ledger, Roster, Harm, this);
+        Hours = new Hours(this, Roster.Now, saved?.People.Hours, saved?.Ground);
         Sides = new Sides(Ledger, Roster, Between);
         Minds = new Minds(Ledger, Roster, this);
         Strikes = new Strikes(Ledger, Roster, Harm, ground.Barriers, this);
@@ -164,6 +162,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     internal Ledger<Changes, string> Ledger { get; }
     internal Roster Roster { get; }
     internal Harm Harm { get; }
+    internal Bodies Bodies { get; }
     internal Sides Sides { get; }
     internal Minds Minds { get; }
     internal Strikes Strikes { get; }
@@ -342,7 +341,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             return;
         }
         foreach (ActorId who in Roster.Awake)
-            if (Roster.TryGet(who, out Actor? actor)) Mend(who, actor, stretch.Length);
+            if (Roster.TryGet(who, out Actor? actor)) Bodies.Live(who, actor, stretch.To);
         Roster.Lived(stretch.To);
     }
 
@@ -357,40 +356,18 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Roster.Step(Roster.Now);
     }
 
-    /// <summary>When someone who lies here can next get up, if nothing else happens to them.</summary>
-    internal double? NextUp
-    {
-        get
-        {
-            if (upChanged)
-            {
-                (upChanged, nextUp) = (false, null);
-                foreach (ActorId who in Roster.Here)
-                    if (who != Player && UpAt(who, 1) is double at && !(at >= nextUp?.At)) nextUp = (at, who);
-            }
-            // How fast the player mends changes with what they do, so that is asked each time.
-            double? own = Ledger.FateOf(Player) == Fate.Down ? UpAt(Player, Hours.Mending) : null;
-            return nextUp is (double first, _) && !(own <= first) ? first : own;
-        }
-    }
-
     /// <summary>In how many hours someone who lies here can get up, as things are now. Null when they aren't down, or never will.</summary>
-    internal double? HoursDown(ActorId who) => UpAt(who, who == Player ? Hours.Mending : 1) is double at ? Math.Max(0, at - Roster.Now) / 3600 : null;
-
-    private double? UpAt(ActorId who, double mending)
+    internal double? HoursDown(ActorId who)
     {
-        if (Ledger.FateOf(who) != Fate.Down || mending <= 0 || !Roster.TryGet(who, out Actor? actor)) return null;
-        Track health = actor.Get<StatsComponent>().GetTrack(ruleset.Health);
-        return ruleset.Lacks(health) is double lacks ? Roster.Now + lacks / ruleset.Mends(health, mending) : null;
+        if (Ledger.FateOf(who) != Fate.Down || !Roster.TryGet(who, out Actor? actor) || Mends(who, actor) is not (double mends and > 0)) return null;
+        return ruleset.Lacks(actor.Get<StatsComponent>().GetTrack(ruleset.Health)) / mends / Hours.Hour;
     }
 
-    /// <summary>Time has given someone enough to get up by themselves.</summary>
-    internal void GetUp(double at)
+    /// <summary>How long venom still works in someone, or null when there is none in them.</summary>
+    internal double? PoisonedFor(ActorId who)
     {
-        ActorId who = nextUp is (double first, ActorId other) && first <= at ? other : Player;
-        Roster.TryGet(who, out Actor? actor);
-        upChanged = true;
-        Harm.Heal(who, ruleset.Lacks(actor!.Get<StatsComponent>().GetTrack(ruleset.Health)) ?? 0, "time");
+        using Visit visit = Roster.Visit(who);
+        return visit.Actor.Get<Condition>().Find(Ailments.Venom.Same)?.Left(Roster.TimeOf(who));
     }
 
     /// <summary>Whether someone is the player's enemy or has something against them. A deer is only afraid.</summary>
@@ -551,6 +528,22 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Tell("bandage", who, with: many == 1 ? "a bandage" : $"{many} bandages", much: HealthOf(who));
     }
 
+    /// <summary>Someone has venom on their weapons, for the next wound they give or until it dries.</summary>
+    internal void Smear(ActorId who)
+    {
+        Bodies.Give(who, Ailments.Smeared, lasts: VillageMap.Day);
+        Tell("smear", who);
+    }
+
+    /// <summary>The venom on someone's weapon goes with a wound they give.</summary>
+    private void PassOn(ActorId giver, ActorId wounded)
+    {
+        if (!Roster.TryGet(giver, out Actor? actor) || actor.Get<Condition>().Find(Ailments.Smeared.Same) is not Effect smeared) return;
+        Bodies.End(giver, smeared, Ending.UsedUp);
+        Bodies.Give(wounded, Ailments.Venom, Ailments.GlandIsWorth, Ailments.GlandLasts, by: giver);
+        Tell("venom", wounded, NameOf(giver));
+    }
+
     internal void MakePeace(ActorId who) => Ledger.Hold(who, Player, null);
 
     /// <summary>The same person, with another side and another mind, and the ledger says that they are with the player.</summary>
@@ -635,6 +628,8 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         if (place == VillageMap.Moor)
         {
             Herd deer = Ledger.KnowHerd(Deer, HerdSize);
+            // One that was left with venom in it may have died of it since, and was missing from then on.
+            foreach (ActorOrigin member in deer.Members.ToArray()) Roster.Visit(Ledger.Know(member)).Dispose();
             // One is born for each that was lost, a few days apart.
             while (deer.Lost > 0 && deer.Since is double since && Roster.Now - since >= RecoversIn) deer.Bear(since + RecoversIn);
             Placing[] placed = [.. deer.Members.Select((member, i) => new Placing(member, VillageMap.SpotAt(VillageMap.Herd + new Vector3(i % 3 * 2, 0, i / 3 * 2))))];
@@ -651,17 +646,6 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     {
         review = false;
         Posts.Review();
-    }
-
-    /// <summary>Time mends someone. If they are here and it gives them enough to get up, that is a moment of its own.</summary>
-    private void Mend(ActorId who, Actor actor, double elapsed)
-    {
-        if (Ledger.FateOf(who) is Fate.Dead or Fate.Removed || !actor.TryGet(out StatsComponent? numbers)) return;
-        Track health = numbers.GetTrack(ruleset.Health);
-        if (health.Current >= health.MaximumValue || ruleset.Mends(health, elapsed * (who == Player ? Hours.Mending : 1)) is not (double given and > 0)) return;
-        mending = Roster.PresenceOf(who) != Presence.Away;
-        Harm.Heal(who, given, "time");
-        mending = false;
     }
 
     /// <summary>Raiders who have been round the village and found nobody left to fight go home, and that is no death.</summary>
@@ -708,6 +692,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         "guard" => new Held([new("coin", 3)], []),
         "raider" => new Held([new("coin", 2)], []),
         "deer" => new Held([new("venison", 2)], []),
+        "wolf" => new Held([new("venom", 1)], []),
         "player" => new Held([new("bandage", 3)], []),
         _ => Held.Nothing,
     };
@@ -721,6 +706,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         actor.Add(new Body(trade.Kind switch { "wolf" => Low, "deer" => Tall, _ => Person }));
         actor.Add(new Side(kept?.Side ?? SideOf(trade.Kind)));
         actor.Add(ruleset.Numbers(trade.Kind));
+        Condition.Give(actor, kept?.On, Ailments.Called);
         if (kept?.Health is double health) actor.Get<StatsComponent>().GetTrack(ruleset.Health).SetCurrent(health);
         Container pack = packs.Open(actor.Entity, kept?.Pack ?? StartingPack(origin));
         actor.Add(pack);
@@ -736,7 +722,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Track health = actor.Get<StatsComponent>().GetTrack(ruleset.Health);
         Held pack = packs.Read(actor.Get<Container>());
         string side = actor.Get<Side>().Name;
-        Changes changes = new(health.Current < health.MaximumValue ? health.Current : null, pack.Equals(StartingPack(origin)) ? null : pack, side == SideOf(KindOf(origin)) ? null : side);
+        Changes changes = new(health.Current < health.MaximumValue ? health.Current : null, pack.Equals(StartingPack(origin)) ? null : pack, side == SideOf(KindOf(origin)) ? null : side, actor.Get<Condition>().Read());
         return changes == new Changes() ? null : changes;
     }
 
@@ -768,9 +754,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         return null;
     }
 
-    public void CatchUp(ActorId who, Actor actor, in Lapse lapse) => Mend(who, actor, lapse.Elapsed);
-    public void Came(ActorId who, Actor actor) => upChanged = true;
-    public void Going(ActorId who, Actor actor, Parting parting) => upChanged = true;
+    public void CatchUp(ActorId who, Actor actor, in Lapse lapse) => Bodies.CatchUp(who, actor, lapse);
 
     // Harm.
 
@@ -778,25 +762,43 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     public bool Protects(ActorId who, ActorOrigin origin) => ruleset.Protects(origin);
     public Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => 
         ruleset.WithoutHealth(actor.Get<Trade>().Kind, blow.By is ActorId by && Ledger.Knows(by) ? KindOf(Ledger.OriginOf(by)) : null);
-    public bool GetsUp(ActorId who, Actor actor, Track health) => !mending && ruleset.Lacks(health) < 1e-6;
+    public bool GetsUp(ActorId who, Actor actor, Track health) => ruleset.Lacks(health) < 1e-6;
+
+    // Bodies.
+
+    /// <summary>Nothing heals while venom works. Otherwise everyone mends alike, but for the player, whose nights differ.</summary>
+    public double Mends(ActorId who, Actor actor) =>
+        actor.Get<Condition>().Has(Ailments.Venom.Same) ? 0 : ruleset.Mends(actor.Get<StatsComponent>().GetTrack(ruleset.Health), 1) * (who == Player ? Hours.Mending : 1);
+
+    public double? UpWith(ActorId who, Actor actor, Track health) => ruleset.Lacks(health) is double lacks ? health.Current + lacks : null;
+
+    /// <summary>The player notices when venom has worn off, and what it has cost them.</summary>
+    public void Ended(ActorId who, Actor actor, Effect effect, Ending why)
+    {
+        if (who == Player && effect.Kind == Ailments.Venom && why == Ending.RanOut) Tell("poison", who, much: Share(actor, effect.Taken));
+        else if (who == Player && effect.Kind == Ailments.Smeared && why == Ending.RanOut) Tell("smear", who, why: "dry");
+    }
+
+    private double Share(Actor actor, double health) => health / actor.Get<StatsComponent>().GetTrack(ruleset.Health).MaximumValue;
 
     /// <summary>People hold it against whoever hurt them. A deer only runs.</summary>
     public void Hurt(ActorId who, Actor actor, in Blow blow, double lost)
     {
         if (blow.By is ActorId by && by != who && IsPerson(who) && Ledger.WhereaboutsOf(who)?.With != by && Ledger.FateIfKnown(by) == Fate.Alive && Sides.Of(who, by) == Attitude.Neutral)
             Ledger.Hold(who, by, Attitude.Hostile);
-        upChanged = true;
-        if (who == Player && blow.Cause == Teeth.Name) Hours.Bitten();
+        if (blow.Cause == Teeth.Name) Bodies.Give(who, Ailments.Venom, lasts: Ailments.BiteLasts, by: blow.By);
+        // What it has taken is told when it wears off.
+        if (blow.Cause == Ailments.Venom.Name) return;
         string? striker = blow.By is ActorId one && Ledger.Knows(one) ? NameOf(one) : null;
-        double share = lost / actor.Get<StatsComponent>().GetTrack(ruleset.Health).MaximumValue;
-        Tell("hit", who, striker, blow.Cause, much: share, sound: striker is null ? null : "a blow", hurts: true);
+        Tell("hit", who, striker, blow.Cause, much: Share(actor, lost), sound: striker is null ? null : "a blow", hurts: true);
+        if (blow.By is ActorId giver && (blow.Cause == Sword.Name || blow.Cause == HardSword.Name || blow.Cause == Bow.Name)) PassOn(giver, who);
     }
 
     public void FateChanged(in FateChange change, Actor actor)
     {
         // A post is not filled again in the middle of things, but when the player comes back or time has passed.
         Changed.Add(change);
-        upChanged = true;
+        Bodies.FateChanged(change, actor);
         Tell(change.Is switch { Fate.Down => "down", Fate.Alive => "up", _ => "death" }, change.Who, change.By is ActorId by && Ledger.Knows(by) ? NameOf(by) : null, change.Cause, sound: change.Is == Fate.Alive ? null : "a cry", hurts: change.Is != Fate.Alive);
         if (change.Who == Player) Hours.Became(change.Is, change.Is == Fate.Down ? "You are down." : "You are dead.");
     }

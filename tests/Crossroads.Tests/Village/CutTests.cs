@@ -194,7 +194,7 @@ public sealed class CutTests
         return new Moment(hours.Now, "how things stand",
         [
             ("ground", hours.Ground.At(hours.Now)), ("wet", hours.Wet.At(hours.Now)), ("chill", hours.Chill), ("cold", hours.Cold ? 1 : 0), ("fed", hours.Fed.At(hours.Now)), ("starving", hours.Hungry ? 1 : 0),
-            ("poisoned until", hours.PoisonedUntil ?? 0), ("player's health", village.HealthOf(village.Player)),
+            ("poisoned for", village.PoisonedFor(village.Player) ?? 0), ("player's health", village.HealthOf(village.Player)),
             ("road", hours.Dealings.Road?.At(hours.Now) ?? 0), ("room", hours.Dealings.RoomUntil ?? 0), ("errand", hours.Dealings.ErrandUntil ?? 0),
             ("good nights", hours.Dealings.Nights), ("lessons", hours.Dealings.Lessons), ("journeys", hours.Dealings.Journeys),
             ("coins", Count(village.Player, "coin")), ("apples", Count(village.Player, "apple")), ("the stall's apples", Count(village.Keeper, "apple")),
