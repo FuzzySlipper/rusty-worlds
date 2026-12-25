@@ -192,6 +192,9 @@ public sealed class LandMap
     /// </summary>
     public Ground Cut(Ground land, NearRiver river)
     {
+        double still = Math.Max(Heights.WaterLevel, land.LakeSurface);
+        if (Water.LevelsOut > 0 && river.Surface > still && land.Elevation < still + Water.LevelsOut)
+            river = river with { Surface = still + (river.Surface - still) * LandNoise.Ease(0, Water.LevelsOut, land.Elevation - still) };
         if (river.InChannel)
         {
             double across = river.Distance / river.HalfWidth;
@@ -210,7 +213,7 @@ public sealed class LandMap
         if (height < river.Surface && land.Elevation >= Heights.WaterLevel && double.IsNegativeInfinity(land.LakeSurface))
             height += (river.Surface - height) * (1 - quiet);
         // Its banks run out where it has come into a lake or the sea. They don't go on through the water.
-        double under = Math.Max(Heights.WaterLevel, land.LakeSurface) - land.Elevation;
+        double under = still - land.Elevation;
         if (Water.BanksRunOut > 0 && under > 0 && height > land.Elevation) height -= (height - land.Elevation) * LandNoise.Ease(0, Water.BanksRunOut, under);
         return land with { Elevation = height, Rock = land.Rock * bank, Uneven = land.Uneven * quiet };
     }

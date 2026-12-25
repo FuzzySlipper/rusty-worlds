@@ -7,7 +7,8 @@ namespace RustyWorlds.Land.Tests;
 /// What the generator that this package came from made of some seeds, as short fingerprints: the start of the SHA-256 of the values'
 /// bytes. recorded.txt has one line for each case and part. The program that wrote it is kept with the evidence of Den task #12632.
 /// Where a river runs through a lake or into the sea, that generator goes on with its banks. This package doesn't, so for 12 worlds the
-/// ground was recorded again, with the biomes that go by it (#12642).
+/// ground was recorded again, with the biomes that go by it (#12642). A river also comes down to the level of the lake or the sea at its
+/// mouth, which changed the ground of four worlds once more (#12714). With both turned off in the settings all are as they were.
 /// </summary>
 internal static class Recorded
 {

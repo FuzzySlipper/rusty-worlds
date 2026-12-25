@@ -1,7 +1,9 @@
+using Xunit.Abstractions;
+
 namespace RustyWorlds.Land.Tests;
 
 /// <summary>A game can draw its own land with the same steps, and gets rivers and lakes that go with the drawing.</summary>
-public class OwnRecipeTests
+public class OwnRecipeTests(ITestOutputHelper output)
 {
     private static readonly LandMap Island = CrescentIsland.Make(5);
 
@@ -65,6 +67,44 @@ public class OwnRecipeTests
                 Assert.True(goesOn.Elevation > ends.Elevation && ends.Elevation >= bed.Elevation - 1e-9, $"{goesOn.Elevation} and {ends.Elevation} over a bed at {bed.Elevation}.");
             }
         Assert.True(walls > 50, $"Only {walls} places differ.");
+    }
+
+    /// <summary>
+    /// A river comes down to the sea and to a lake over the last of the shore. Where the land without it is under their water it stands as
+    /// high as they do, so that no edge is seen where the one becomes the other, and it still has water in its bed up to there.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_river_meets_a_lake_and_the_sea_at_their_level(ulong seed)
+    {
+        LandMap island = CrescentIsland.Make(seed), left = new(island.Fields, island.Seed, island.Heights, island.Water with { LevelsOut = 0 }, new());
+        (int mouths, double highest, double steepest) = (0, 0, 0);
+        foreach (RiverPoint[] reach in island.Rivers.Reaches)
+        {
+            (double before, bool wasOut) = (double.NaN, true);
+            for (int k = 1; k < reach.Length; k++)
+                for (double t = 0; t < 1; t += .02)
+                {
+                    (double x, double z) = (reach[k - 1].X + (reach[k].X - reach[k - 1].X) * t, reach[k - 1].Z + (reach[k].Z - reach[k - 1].Z) * t);
+                    (Ground bed, Ground here) = (island.WithoutRivers(x, z), island.At(x, z));
+                    double still = Math.Max(island.Heights.WaterLevel, bed.LakeSurface);
+                    bool isOut = bed.Elevation <= still;
+                    if (isOut) Assert.True(here.RiverSurface <= still + 1e-9, $"The river stands {here.RiverSurface - still:F2} m above the water it has come to at {x:F0}, {z:F0}.");
+                    if (isOut && !wasOut)
+                    {
+                        mouths++;
+                        highest = Math.Max(highest, left.At(x, z).RiverSurface - still);
+                    }
+                    Assert.True(Math.Max(still, here.RiverSurface) > here.Elevation + .2, $"The river runs dry at {x:F0}, {z:F0}.");
+                    double away = Math.Sqrt(Math.Pow(reach[k].X - reach[k - 1].X, 2) + Math.Pow(reach[k].Z - reach[k - 1].Z, 2)) * .02;
+                    if (away > .05 && !double.IsNaN(before)) steepest = Math.Max(steepest, (here.RiverSurface - before) / away);
+                    (before, wasOut) = (here.RiverSurface, isOut);
+                }
+        }
+        output.WriteLine($"{mouths} mouths, at the highest {highest:F2} m before, climbs {steepest:F4} at most");
+        Assert.True(mouths > 3 && highest > .2, $"{mouths} mouths, and none was more than {highest:F2} m too high before.");
+        Assert.InRange(steepest, 0, .02);
     }
 
     /// <summary>
