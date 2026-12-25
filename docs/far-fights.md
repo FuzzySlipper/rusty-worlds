@@ -1,6 +1,6 @@
 # A fight that goes on without you
 
-Patch chose this trial on 2026-12-25 (#12740). It shows whether his new game, Chaos and Opportunity, can be built on the idea. The planner drew it up as the last part of the draft that the [wagon](journeys.md) came from, and [below](#what-differs-from-the-draft) is where this page differs from it. Nothing of it is built yet.
+Patch chose this trial on 2026-12-25 (#12740). It shows whether his new game, Chaos and Opportunity, can be built on the idea. The planner drew it up as the last part of the draft that the [wagon](journeys.md) came from, and [below](#what-differs-from-the-draft) is where this page differs from it. Its rules are in Crossroads, with a test for every account [below](#what-crossroads-has-to-show). What there is to see, by key and in words, comes next.
 
 **The idea:** a small fight has its own short list of what happens when. It goes through that list whether or not you are there. You can walk into it halfway, change something and leave, and it goes on from what you did.
 
@@ -50,11 +50,11 @@ The draft lets the scene before you fire the gun while you are near, and the dis
 
 ### What happens at the same moment
 
-In this order: people live on, wounds kill, the gate and the checkpoint open or shut, the wagon and the clerk move on, the gun fires, shots come down, the fire takes its grain, the clerk counts. A gate that shuts at the moment the wagon comes is shut. Grain that arrives at the moment the fire takes some can burn.
+In this order: people live on, wounds kill, the gunner's blow falls, the gate and the checkpoint open or shut, the wagon and the clerk move on, the gun fires, shots come down, the fire takes its grain, the clerk counts. A gate that shuts at the moment the wagon comes is shut. Grain that arrives at the moment the fire takes some can burn.
 
 **Nothing is worked out ahead.** At 09:15 nobody knows whether there will be a fire. The save has the orders and the shot in the air, and no result that hasn't happened.
 
-**Before the days pass,** the wagon goes back to its road as ever, and an arrow of yours that is still flying comes down first. Nothing may be left that only a step of play can finish.
+**Before the days pass,** the wagon goes back to its road as ever, and an arrow of yours that is still flying comes down first. Nothing may be left that only a step of play can finish. That is why the gunner's blow is a moment on the list too: if you lie down while his rammer is in the air, it falls on you all the same.
 
 **If the ground is slow,** only the ground beneath you holds the world, and you see that it loads. The gun on a hill that isn't ready fires on time all the same.
 

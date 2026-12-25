@@ -7,10 +7,10 @@ using RustyWorlds.Handling;
 
 namespace Crossroads.Wagon;
 
-/// <summary>What there is to carry on the road: the wagon's grain, the player's beans, and logs. All of it is weighed.</summary>
+/// <summary>What there is to carry on the road: the wagon's grain, the player's beans, logs, and shots for a gun. All of it is weighed.</summary>
 internal sealed class WagonGoods(Action<string> warn) : IContentRules
 {
-    internal static readonly ItemDefinition Grain = Of("grain", 40, 1), Beans = Of("beans", 40, 1), Log = Of("log", 1, 6);
+    internal static readonly ItemDefinition Grain = Of("grain", 40, 1), Beans = Of("beans", 40, 1), Log = Of("log", 1, 6), Shot = Of("shot", 40, 4);
 
     /// <summary>How much the store has room for, which is just what the wagon brings. The player can put something else there first.</summary>
     internal const ulong Room = 14;
@@ -18,7 +18,7 @@ internal sealed class WagonGoods(Action<string> warn) : IContentRules
     /// <summary>What the player can carry: all of the grain, their beans and one log, and not another.</summary>
     private const ulong Carries = 34;
 
-    internal ItemContainers Containers { get; } = new(new InventoryStore(), id => id == Grain.Id ? Grain : id == Beans.Id ? Beans : id == Log.Id ? Log : throw new ArgumentException($"There is no '{id.Value}' on the road."));
+    internal ItemContainers Containers { get; } = new(new InventoryStore(), id => id == Grain.Id ? Grain : id == Beans.Id ? Beans : id == Log.Id ? Log : id == Shot.Id ? Shot : throw new ArgumentException($"There is no '{id.Value}' on the road."));
 
     internal Container Pack(EntityId owner, string written)
     {

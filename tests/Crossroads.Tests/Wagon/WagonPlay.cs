@@ -2,9 +2,12 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Crossroads.Causeway;
 using Crossroads.Scenes;
 using Crossroads.Wagon;
 using Rusty.Engine;
+using Rusty.Engine.Entities;
+using Rusty.Engine.Mechanics;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
@@ -28,18 +31,27 @@ internal sealed class WagonPlay : IDisposable
     private readonly PlayTime play = new();
     private readonly double pace;
     private readonly int guards;
+    private readonly CausewayStart? causeway;
 
     // Null when the time passes in even steps.
     private readonly Random? dice;
 
-    private WagonPlay(IEngineContext engine, double pace, int guards, GateTimes gate, Random? dice)
+    private WagonPlay(IEngineContext engine, double pace, int guards, GateTimes gate, Random? dice, CausewayStart? causeway = null)
     {
-        (this.engine, this.pace, this.guards, this.dice) = (engine, pace, guards, dice);
-        world = new BoxWorld(engine, WagonMap.Boxes);
-        Game = new WagonGame(engine, world.Session, play, null, pace, guards, gate);
+        (this.engine, this.pace, this.guards, this.dice, this.causeway) = (engine, pace, guards, dice, causeway);
+        world = new BoxWorld(engine, causeway is null ? WagonMap.Boxes : CausewayMap.Boxes);
+        Game = new WagonGame(engine, world.Session, play, null, pace, guards, gate, causeway);
     }
 
-    internal WagonGame Game { get; private set; }
+    internal WagonGame Game
+    {
+        get;
+        private set
+        {
+            field = value;
+            field.MovesPlayer = (feet, _) => (Goes, Feet) = (null, feet);
+        }
+    }
 
     /// <summary>Where the player is, or where they go by where the wagon is.</summary>
     internal Vector3 Feet { get; set; } = WagonMap.PlayerStart;
@@ -66,6 +78,37 @@ internal sealed class WagonPlay : IDisposable
         }
     }
 
+    /// <summary>
+    /// The same for the causeway: once with whatever passes far from the player in one go, and then cut at random. The same has to have
+    /// happened at the same moments in each, and the first line that differs is named.
+    /// </summary>
+    /// <param name="as">What has to have happened, if another play of it has said so already.</param>
+    /// <param name="cuts">In how many ways it is cut. One is enough where the player looks on for long, because each step is played there.</param>
+    /// <param name="compares">Not where a body that stops before another decides when something happens: that is seen from step to step.</param>
+    /// <returns>What happened when. The player begins far from everything.</returns>
+    internal static string[] OnTheCauseway(Action<WagonPlay> play, bool gun = true, string[]? @as = null, int cuts = 2, bool compares = true)
+    {
+        string[]? whole = @as;
+        foreach (int? seed in (int?[])[null, .. Enumerable.Range(1, cuts)])
+        {
+            using EngineTestHost host = EngineTestHost.Create();
+            host.Call(engine =>
+            {
+                using WagonPlay one = new(engine, 1, 2, default, seed is int cut ? new Random(cut) : null, new CausewayStart(gun)) { Feet = Far };
+                play(one);
+                string[] all = one.Trace();
+                whole ??= all;
+                for (int i = 0; compares && i < Math.Max(all.Length, whole.Length); i++)
+                    Assert.True(whole.ElementAtOrDefault(i) == all.ElementAtOrDefault(i), $"Cut by {seed}, line {i}: '{all.ElementAtOrDefault(i)}' and not '{whole.ElementAtOrDefault(i)}'.\n{string.Join('\n', all)}");
+            });
+        }
+        return whole!;
+    }
+
+    /// <summary>What happened when. What the player is told of the wagon standing isn't in it: that is said when they look.</summary>
+    internal string[] Trace() => [.. Game.Happenings.Where(one => one.What is not ("stops" or "goes on")).OrderBy(one => Math.Round(one.At, 2))
+        .Select(one => string.Create(CultureInfo.InvariantCulture, $"{TimeSpan.FromSeconds(Math.Round(one.At, 2))} {one.What} {one.Who} by {one.By} with {one.With} {one.Much} {one.Why}"))];
+
     /// <summary>Who watches: nobody, the player all the way, or the player on the middle leg alone. Whoever walks along keeps out of the way.</summary>
     internal static Func<WagonPlay, Vector3> Watching(string how) => how switch
     {
@@ -90,15 +133,33 @@ internal sealed class WagonPlay : IDisposable
         while (Now < moment - 1e-6)
         {
             double left = (moment - Now) / pace;
-            if (dice is null) Step(Math.Min(Seconds, left));
-            else if (dice.Next(120) == 0) SaveAndLoad(whole: false);
-            else if (dice.Next(20) == 0 && (Goes?.Invoke(this) ?? Feet) == Far)
+            if (dice is null && causeway is not null && !Busy && (Goes?.Invoke(this) ?? Feet) == Far)
             {
                 Step(Math.Min(.001, left));
-                if (Now < moment - 1e-6) RestTo(Math.Min(moment, Now + dice.NextDouble() * 8 * pace));
+                RestTo(moment);
+            }
+            else if (dice is null) Step(Math.Min(Seconds, left));
+            // What the player is in the middle of has no place in a save, and nor has their arrow.
+            else if (!Busy && dice.Next(120) == 0) SaveAndLoad(whole: false);
+            else if (!Busy && dice.Next(20) == 0 && (Goes?.Invoke(this) ?? Feet) == Far)
+            {
+                Step(Math.Min(.001, left));
+                if (Now < moment - 1e-6) RestTo(Math.Min(moment, Now + dice.NextDouble() * (causeway is null ? 8 : 40) * pace));
             }
             else Step(Math.Min(.001 + dice.NextDouble() * .05, left));
         }
+    }
+
+    private bool Busy => causeway is not null && (Game.Uses.Busy(Game.Player) || Game.Attacking || Game.ArrowFlies);
+
+    /// <summary>Uses something that takes them so long, and has done so at just this moment.</summary>
+    internal void Uses(string thing, string verb, double done, double takes)
+    {
+        PlayTo(done - takes);
+        Assert.Null(Game.Uses.Begin(Game.Player, thing, verb));
+        PlayTo(done);
+        if (Game.Uses.TryGetUnderway(Game.Player, out _)) Step(.001);
+        Assert.False(Game.Uses.TryGetUnderway(Game.Player, out _));
     }
 
     internal void Go(Vector3 feet)
@@ -125,6 +186,11 @@ internal sealed class WagonPlay : IDisposable
             foreach (ActorId who in Game.Roster.Here)
                 Assert.False(who != Game.Player && MathF.Abs(Game.Roster.StandingOf(who).Feet.X - WagonMap.GateX) < .3f && MathF.Abs(Game.Roster.StandingOf(who).Feet.Z + 28) < 1.3f, $"{Game.NameOf(who)} is in the shut gate at {Now}.");
         if (Game.Way is { InPlay: false }) Assert.False(Game.Things.TryGet(WagonMap.Wagon, out Usable _));
+        if (Game.Fight is not SmallFight fight) return;
+        // Every grain and every shot is somewhere.
+        Assert.Equal(WagonGoods.Room, Game.OnTheWagon + Game.InTheStore + Has(WagonGoods.Grain) + fight.Now.Burned);
+        Assert.Equal(fight.Now.HasGun ? SmallFight.Shots : 0, (ulong)fight.Now.Fired + fight.InTheGun + Has(WagonGoods.Shot));
+        Assert.Equal(fight.Now.Fired, fight.Now.InTheAir.Count + fight.Now.Hit.Count);
     }
 
     /// <summary>Saves as text, and goes on in a new game that has nothing else from the old one.</summary>
@@ -132,7 +198,7 @@ internal sealed class WagonPlay : IDisposable
     internal void SaveAndLoad(bool whole = true)
     {
         string text = JsonSerializer.Serialize(Game.Save(), Plain);
-        Game = new WagonGame(engine, world.Session, play, JsonSerializer.Deserialize<WagonSave>(text, Plain), pace, guards);
+        Game = new WagonGame(engine, world.Session, play, JsonSerializer.Deserialize<WagonSave>(text, Plain), pace, guards, causeway: causeway);
         Check();
         if (whole) Assert.Equal(Rounded(text), Rounded(JsonSerializer.Serialize(Game.Save(), Plain)));
 
@@ -147,6 +213,12 @@ internal sealed class WagonPlay : IDisposable
         Assert.True(Game.Contents.TryGet(WagonMap.Wagon, out HoldsThings? its));
         Assert.Null(Game.Uses.Begin(Game.Player, WagonMap.Wagon, "take", new Portion(its.Lots.First(lot => lot.Item == WagonGoods.Grain.Id), many)));
     }
+
+    /// <summary>How many of something the player carries.</summary>
+    internal ulong Has(ItemDefinition item) => Game.Roster.TryGet(Game.Player, out Actor? you) ? Contents.PackOf(you)!.Lots.Where(lot => lot.Item == item.Id).Aggregate(0ul, (sum, lot) => sum + lot.Count) : 0;
+
+    /// <summary>Where the grain is, and how many shots were fired: the columns of docs/far-fights.md.</summary>
+    internal (ulong Wagon, ulong You, ulong Store, ulong Burned, int Shots) Account => (Game.OnTheWagon, Has(WagonGoods.Grain), Game.InTheStore, Game.Fight!.Now.Burned, Game.Fight.Now.Fired);
 
     /// <summary>When something happened, by the road's time, as it was told once and no more often.</summary>
     internal double When(string what) => Assert.Single(Game.Happenings, one => one.What == what).At;

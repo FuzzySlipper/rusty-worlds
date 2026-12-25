@@ -7,6 +7,10 @@ using RustyWorlds.Walking;
 
 namespace Crossroads.Wagon;
 
+/// <summary>What a scene with this wagon in it is laid out by: its road, the corners of its ground, and where the player begins.</summary>
+/// <param name="Begins">What time it is then, in seconds.</param>
+internal sealed record RoadPlan(Road Road, Vector3 Min, Vector3 Max, Vector3 PlayerStart, double Begins = 0);
+
 /// <summary>
 /// A road that goes 28 metres east, 28 north and 28 east again. At its second bend it leads through a gate into a walled yard, and
 /// the store is at its end. The walls are low enough to look over. The gate is the only way in.
@@ -26,15 +30,17 @@ internal static class WagonMap
 
     /// <summary>Where the gate hangs, a little beyond the bend, so that the wagon isn't in it while it waits.</summary>
     internal const float GateX = 29.5f;
-    private const float GateZ = -28, HalfGate = 1.3f, WallHigh = 1.3f, Thick = .15f;
+    internal const float WallHigh = 1.3f;
+    private const float GateZ = -28, HalfGate = 1.3f, Thick = .15f;
 
     internal static readonly Vector3 PlayerStart = new(3, 0, 4.5f);
+    internal static readonly RoadPlan Plan = new(Road, Min, Max, PlayerStart);
 
     /// <summary>Two logs that lie beside the first leg. One of them across the road stops the wagon.</summary>
     internal static readonly Vector3[] Logs = [new(9, .3f, 2.5f), new(10, .3f, 3.2f)];
 
-    private static readonly Color Grass = new(.27f, .34f, .20f, 1), Track = new(.43f, .37f, .28f, 1), Stone = new(.52f, .51f, .48f, 1), Hedge = new(.20f, .28f, .15f, 1), Plaster = new(.62f, .56f, .45f, 1);
-    internal static readonly Color Timber = new(.42f, .30f, .19f, 1), Pale = new(.58f, .45f, .29f, 1), Iron = new(.22f, .23f, .26f, 1), Grain = new(.80f, .68f, .36f, 1), Cloth = new(.55f, .46f, .28f, 1);
+    private static readonly Color Grass = new(.27f, .34f, .20f, 1), Track = new(.43f, .37f, .28f, 1), Plaster = new(.62f, .56f, .45f, 1);
+    internal static readonly Color Stone = new(.52f, .51f, .48f, 1), Hedge = new(.20f, .28f, .15f, 1), Timber = new(.42f, .30f, .19f, 1), Pale = new(.58f, .45f, .29f, 1), Iron = new(.22f, .23f, .26f, 1), Grain = new(.80f, .68f, .36f, 1), Cloth = new(.55f, .46f, .28f, 1);
 
     /// <summary>The gate as it closes its gateway. It opens into the yard.</summary>
     internal static readonly Box Leaf = Solid(new(GateX - .06f, 0, GateZ - HalfGate), new(GateX + .06f, 1.2f, GateZ + HalfGate), Timber);
@@ -68,17 +74,21 @@ internal static class WagonMap
 
     internal static readonly Shape Cart = Standing(CartSize), LogShape = Standing(LogSize), SackShape = Standing(SackSize);
 
-    internal static readonly Box[] Boxes =
+    /// <summary>The ground between two corners, with hedges all about.</summary>
+    internal static Box[] Land(Vector3 min, Vector3 max) =>
     [
-        Solid(new(Min.X, -.5f, Min.Z), new(Max.X, 0, Max.Z), Grass),
+        Solid(new(min.X, -.5f, min.Z), new(max.X, 0, max.Z), Grass),
+        Solid(new(min.X - .5f, 0, min.Z), new(min.X, 2, max.Z), Hedge),
+        Solid(new(max.X, 0, min.Z), new(max.X + .5f, 2, max.Z), Hedge),
+        Solid(new(min.X, 0, min.Z - .5f), new(max.X, 2, min.Z), Hedge),
+        Solid(new(min.X, 0, max.Z), new(max.X, 2, max.Z + .5f), Hedge),
+    ];
+
+    internal static readonly Box[] AlongTheRoad =
+    [
         Solid(new(-10, -.3f, -1.1f), new(29.1f, .02f, 1.1f), Track),
         Solid(new(26.9f, -.3f, -29.1f), new(29.1f, .02f, -1.1f), Track),
         Solid(new(29.1f, -.3f, -29.1f), new(57.5f, .02f, -26.9f), Track),
-        // Hedges all about.
-        Solid(new(Min.X - .5f, 0, Min.Z), new(Min.X, 2, Max.Z), Hedge),
-        Solid(new(Max.X, 0, Min.Z), new(Max.X + .5f, 2, Max.Z), Hedge),
-        Solid(new(Min.X, 0, Min.Z - .5f), new(Max.X, 2, Min.Z), Hedge),
-        Solid(new(Min.X, 0, Max.Z), new(Max.X, 2, Max.Z + .5f), Hedge),
         // The yard, with its gateway to the west.
         Solid(new(GateX - Thick, 0, GateZ + HalfGate), new(GateX + Thick, WallHigh, -24), Stone),
         Solid(new(GateX - Thick, 0, -32), new(GateX + Thick, WallHigh, GateZ - HalfGate), Stone),
@@ -90,6 +100,8 @@ internal static class WagonMap
         Solid(new(23.8f, 0, -5.2f), new(24.2f, 3, -4.8f), Timber),
         Solid(new(22.8f, 3, -6.2f), new(25.2f, 5, -3.8f), Hedge),
     ];
+
+    internal static readonly Box[] Boxes = [.. Land(Min, Max), .. AlongTheRoad];
 
     private static Vector3 At(float x, float z) => new(x, -.15f, z);
     private static Shape Standing(Vector3 size) => new(new Extent(new(-size.X / 2, 0, -size.Z / 2), new(size.X / 2, size.Y, size.Z / 2)));
