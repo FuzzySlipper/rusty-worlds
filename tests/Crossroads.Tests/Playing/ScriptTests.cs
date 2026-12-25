@@ -46,6 +46,10 @@ public sealed class ScriptTests
     [Fact]
     public void Venom_goes_as_its_script_expects() => Play(Script("venom"), marks: false);
 
+    /// <summary>A guard and the player out of breath in turn, and a journey that tires.</summary>
+    [Fact]
+    public void Breath_goes_as_its_script_expects() => Play(Script("breath"), marks: false);
+
     /// <summary>One game is left in the middle, and another goes on from the script it left behind. Half way through the raid is a fight.</summary>
     [Theory]
     [MemberData(nameof(Names))]

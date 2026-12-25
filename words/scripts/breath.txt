@@ -1,0 +1,35 @@
+# Stamina and tiredness. The guard comes along to the wolves, and after five blows is out of breath and has to stop until
+# half of it is back. So are you, after three hard ones. Out of breath, nobody strikes or shoots. The way to the town and
+# home again tires you, and a night's rest takes that away.
+start village-mortal
+go guard
+use guard
+expect guard feeling with you
+go gateway
+wait news
+wait news
+go north 15
+go north 15
+wait 5
+wait 5
+wait 5
+expect told guard is out of breath
+expect guard winded
+wait 5
+expect told guard has their breath back
+expect not guard winded
+strike hard
+strike hard
+strike hard
+expect told You are out of breath
+expect winded
+wait 5
+expect told You have your breath back
+expect not winded
+go gateway
+travel gateway
+expect told You are tired
+expect tired
+rest 10
+expect told You are rested again
+expect not tired

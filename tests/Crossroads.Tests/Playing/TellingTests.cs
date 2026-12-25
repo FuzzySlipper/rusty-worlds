@@ -93,7 +93,7 @@ public sealed class TellingTests
         Tell(play);
     });
 
-    /// <summary>Blows that go wide, which they do only under the other rules, of the player's and of others.</summary>
+    /// <summary>Blows that go wide, which they do only under the other rules, of the player's and of others, until they are out of breath.</summary>
     private void Fight() => VillagePlay.Run(homely: false, play =>
     {
         play.Step();
@@ -104,6 +104,7 @@ public sealed class TellingTests
             play.Village.BlowOf(wolf, Crossroads.Village.Village.Teeth, player);
             play.Village.BlowOf(wolf, Crossroads.Village.Village.Teeth, guard);
         }
+        foreach (ActorId who in (ActorId[])[guard, player]) play.Village.Bodies.Change(who, Needs.Stamina, -1);
         Tell(play);
     });
 
