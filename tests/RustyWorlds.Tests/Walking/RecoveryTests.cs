@@ -183,8 +183,8 @@ public sealed class RecoveryTests
             Figure figure = new(1, new(0, 0, pushed ? 5 : 1), Bed.Person);
             WalkRequest Behind(ulong step) => To(new(0, 0, -5), step) with { NoRoute = choice };
             ulong step = 0;
-            // It has come as near as it can, and won't ask again for twenty seconds.
-            for (; step < 60; figure.Place(ways.Step(figure.Walker, Behind(++step)))) { }
+            // It has come as near as it can, round the flood if there is one, and won't ask again for twenty seconds.
+            for (; step < 150; figure.Place(ways.Step(figure.Walker, Behind(++step)))) { }
             Assert.Equal(WalkKind.Stay, ways.Step(figure.Walker, Behind(++step)).Kind);
             if (pushed) figure.Feet = new(0, 0, 2);
             flood.Closed = true;
