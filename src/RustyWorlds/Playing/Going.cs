@@ -57,6 +57,9 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     private const ulong LooksAfter = 30;
     private const float Apart = .25f;
 
+    /// <summary>So near the end of the straight way the body needs no room of its whole width.</summary>
+    private const float AtIt = 1;
+
     private readonly Wayfinder ways = new(sight.Ground, new WalkRules { Footing = new Footing(sight.Ground, [grid], new(6, 1), within: 0, againAfter: 60), Backoff = new(4, 30) });
     private readonly WalkRoute route = new(grid, drift: .5f);
     private readonly ulong[] grids = [grid.Id];
@@ -185,12 +188,17 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         return at;
     }
 
-    /// <summary>Whether nothing stands between two points of the floor, and the ground between them can be walked all the way.</summary>
+    /// <summary>
+    /// Whether nothing stands between two points of the floor, with room for a body as wide as theirs, and the ground between them can
+    /// be walked all the way.
+    /// </summary>
     private bool Open(Vector3 feet, Vector3 at)
     {
         Vector3 way = Across(at - feet);
         float far = way.Length(), height = feet.Y;
         if (far < Apart || sight.Ground.Walled(body, feet, at)) return false;
+        // What they go to stands at the end, and the body may touch it there.
+        if (far > AtIt && !sight.Ground.ClearWay(body, feet, feet + (at - feet) * (1 - AtIt / far))) return false;
         for (float gone = Apart; gone < far; gone += Apart)
         {
             Vector3 over = (feet + way * (gone / far)) with { Y = height };

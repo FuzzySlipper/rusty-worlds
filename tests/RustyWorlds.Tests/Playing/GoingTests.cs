@@ -41,6 +41,32 @@ public sealed class GoingTests
         Assert.Equal(Facing.Yaw(new(10, 0, 4)), game.Yaw, .05f);
     });
 
+    /// <summary>
+    /// The middle of the straight way passes a thin trunk, and a body as wide as theirs doesn't. They would come up against it, step
+    /// back, and come up against it again.
+    /// </summary>
+    [Theory]
+    [InlineData(2.4f, 2.4f, -.75f, 2.42f)]
+    [InlineData(2.1f, 2.1f, -.75f, 1.78f)]
+    [InlineData(2.1f, 4.1f, -1, 3.37f)]
+    [InlineData(2.25f, 4.25f, -1, 2.93f)]
+    public void A_thin_trunk_that_is_only_half_in_the_way_is_walked_round(float from, float to, float x, float z)
+    {
+        const float wide = .3f;
+        YardGame.Play([new(new(x, 0, z), new(x + wide, 3, z + wide))], new(-6, 0, from), game =>
+        {
+            game.Yard.Put("post", new(4, 0, to), Post, ThingKind.Something);
+            float nearest = float.PositiveInfinity;
+            game.Each = _ => nearest = MathF.Min(nearest, Vector2.Distance(Flat(game.Feet), Vector2.Clamp(Flat(game.Feet), new(x, z), new(x + wide, z + wide))));
+            game.Type("go post");
+            Assert.Equal(GoingState.There, game.Going.State);
+            Assert.InRange(nearest, .29f, 1.5f);
+            Assert.InRange(game.Going.Walked, 8.5f, 10.8f);
+        });
+
+        static Vector2 Flat(Vector3 at) => new(at.X, at.Z);
+    }
+
     [Fact]
     public void It_keeps_after_someone_for_as_long_as_they_are_seen() => YardGame.Play(new(0, 0, 6), game =>
     {
