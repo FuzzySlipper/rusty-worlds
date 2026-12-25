@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json;
 using Crossroads.Player;
 using Crossroads.Scenes;
@@ -51,6 +52,23 @@ public sealed class ScriptTests
     }
 
     /// <summary>What a save of the village has is the same after going on from it, in the middle of a fight too, and so is what follows from it, twice.</summary>
+    /// <summary>Whoever types and watches sees whom they have gone to: from a step off, and in the face.</summary>
+    [Fact]
+    public void Whoever_has_gone_to_somebody_stands_a_step_off_and_looks_them_in_the_face()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            using Stage stage = new(engine, new PlayerTuning(), "village");
+            stage.Play.Waits = true;
+            stage.Typist = new Typist(stage);
+            Assert.Null(stage.Typist.Do("go keeper", () => stage.Step(1f / 60)).Refused);
+            Assert.True(stage.Sight.Knows("keeper", out Sighting keeper));
+            Assert.InRange(Vector3.Distance(stage.Player.Feet, keeper.Thing.Feet), 1.2f, 1.6f);
+            Assert.InRange(stage.Player.PitchDegrees, -10, 10);
+        });
+    }
+
     [Fact]
     public void The_villages_own_save_can_be_gone_on_from_in_the_middle_of_a_fight()
     {

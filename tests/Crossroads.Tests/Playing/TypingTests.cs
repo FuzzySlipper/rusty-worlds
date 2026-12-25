@@ -153,7 +153,7 @@ public sealed class TypingTests
     [InlineData("village", "'deal' can't be done to stall.", "go keeper", "deal stall")]
     [InlineData("village", "Still under way: your arrow.", "go gateway", "shoot")]
     [InlineData("village", "You carry your sword and bow, and 3 bandage.", "look")]
-    [InlineData("village", " m from gateway.", "go keeper", "use keeper", "go gateway")]
+    [InlineData("raid", " m from gateway.", "go gateway")]
     [InlineData("village", "keeper: invite.", "deal with keeper")]
     [InlineData("village", "keeper: part.", "go keeper", "invite keeper", "deal with keeper")]
     public void What_confused_a_player_is_said_in_so_many_words(string scene, string words, params string[] lines)

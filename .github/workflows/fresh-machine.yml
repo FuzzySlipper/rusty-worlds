@@ -38,8 +38,6 @@ jobs:
           mkdir -p /tmp/fresh && cd /tmp/fresh
           curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/README.md" |
             awk '/^```bash$/ && !seen { on = seen = 1; next } /^```$/ { on = 0 } on' > commands.sh
-          # The same session, with the door open to ask it questions.
-          sed -i 's/^rusty dev$/rusty dev --live-debug/' commands.sh
           touch log
           bash -ex commands.sh > log 2>&1 &
           readme=$!

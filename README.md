@@ -52,11 +52,13 @@ export PATH="$HOME/.local/bin:$PATH"
 git clone https://github.com/FuzzySlipper/rusty-worlds
 cd rusty-worlds/crossroads
 rusty install
-rusty dev
+rusty dev --live-debug
 ```
 
-Open the address it prints. `rusty install` gets the Engine that Crossroads
-pins, and the first build downloads the Worlds release it pins.
+Open the address it prints. `--live-debug` is what lets you
+[play by typing](docs/playing-in-words.md), in the page or from a tool.
+`rusty install` gets the Engine that Crossroads pins, and the first build
+downloads the Worlds release it pins.
 
 Crossroads is a set of small named scenes. Hold Y and press a number to start
 one, and R starts the current one again. From a tool, `scene.list`,
@@ -72,7 +74,7 @@ change.
 `WorldsSource` points one build at a local checkout instead of the release:
 
 ```bash
-cd crossroads && WorldsSource="$(git rev-parse --show-toplevel)" rusty dev
+cd crossroads && WorldsSource="$(git rev-parse --show-toplevel)" rusty dev --live-debug
 ```
 
 Edits under `src/` then reach the running game as the game's own do. The value

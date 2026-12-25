@@ -33,8 +33,8 @@ public enum GoingState
 /// <param name="body">The room the player takes.</param>
 public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
 {
-    /// <summary>How near is there: beside someone, on a place, and at the end of a way.</summary>
-    private const float Near = .6f, OnIt = .35f, AtTheEnd = .2f;
+    /// <summary>How near is there: before someone, a step off so that one sees who it is, beside a thing, on a place, and at the end of a way.</summary>
+    private const float Before = .95f, Near = .6f, OnIt = .35f, AtTheEnd = .2f;
 
     /// <summary>Less than this much further in so many seconds is stuck.</summary>
     private const float Further = .2f, Within = 1;
@@ -132,7 +132,7 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         if (To is not null && sight.Knows(To, out Sighting there)) (thing, seen, goal) = (there.Thing, there.InView, there.Thing.Feet);
         Vector3 across = Across(goal - feet);
         Left = across.Length();
-        if (thing is Thing other && other.Kind != ThingKind.Place ? seen && Left <= other.Body.Radius + body.Radius + Near : Left <= (thing is null ? AtTheEnd : OnIt)) return End(GoingState.There);
+        if (thing is Thing other && other.Kind != ThingKind.Place ? seen && Left <= other.Body.Radius + body.Radius + (other.Kind == ThingKind.Someone ? Before : Near) : Left <= (thing is null ? AtTheEnd : OnIt)) return End(GoingState.There);
         if (!seen && thing?.Kind == ThingKind.Someone && Left < 1) return End(GoingState.Gone);
 
         if (aim is not { } kept || kept.Grid != grid.Revision || Vector3.Distance(kept.For, goal) > .25f) (aim, looked) = ((Beside(goal, feet), goal, grid.Revision), 0);

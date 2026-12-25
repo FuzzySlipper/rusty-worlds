@@ -316,7 +316,9 @@ internal sealed class Stage : ITypedGame, IDisposable
         Vector3 way = going.Step(Player.Feet, tuning.Speed, seconds);
         if (way == Vector3.Zero)
         {
-            if (going is { State: GoingState.There, To: string to } && Sight.Knows(to, out Sighting there) && there.Thing.Kind != ThingKind.Place) Player.LookAt(there.Thing.Middle);
+            // Of somebody one looks at the face, and of a thing at its middle.
+            if (going is { State: GoingState.There, To: string to } && Sight.Knows(to, out Sighting there) && there.Thing is { Kind: not ThingKind.Place } at)
+                Player.LookAt(at.Kind == ThingKind.Someone ? at.Feet + Vector3.UnitY * (at.Body.Height * .9f) : at.Middle);
             return Vector2.Zero;
         }
         const float degrees = 180 / MathF.PI;

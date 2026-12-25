@@ -47,7 +47,8 @@ public sealed class GoingTests
         game.Each = played => game.Yard.Put("deer", new(MathF.Min(5, -5 + 2 * (float)played), 0, 4));
         game.Type("go deer");
         Assert.Equal(GoingState.There, game.Going.State);
-        Assert.InRange(Vector3.Distance(game.Feet, game.Yard.Things[0].Feet), 0, 1.3f);
+        // A step off, so that they see who it is and not only the coat.
+        Assert.InRange(Vector3.Distance(game.Feet, game.Yard.Things[0].Feet), 1.2f, 1.6f);
     });
 
     /// <summary>The deer is seen through the doorway and has gone in somewhere by the time they get there.</summary>
