@@ -172,6 +172,33 @@ public sealed class ComingBackTests
         Assert.Single(Hammers(stage));
     });
 
+    /// <summary>Nobody looks for a way through the shut closet. The way is there while it stands open, and also on ground that has come again.</summary>
+    [Fact]
+    public void There_is_a_way_into_the_closet_only_while_it_stands_open() => TripsTests.Play((stage, scene) =>
+    {
+        Pass(stage, 5);
+        Arrive(stage, "visit ruin");
+        Pass(stage, 1);
+        Assert.False(Way());
+        // A step from the leaf they are there, and don't push on against it.
+        Do(stage, "go closet-door");
+        Pass(stage, 180);
+        Assert.Equal(GoingState.There, ((ITypedGame)stage).Going!.State);
+        Do(stage, "open closet-door");
+        Pass(stage, 90);
+        Assert.True(Way());
+        Arrive(stage, "visit hamlet");
+        Arrive(stage, "visit ruin");
+        Pass(stage, 1);
+        Assert.True(Way());
+        Before(stage, scene(), ParishMap.ClosetAt, new(-1.2f, 0, 0));
+        Do(stage, "shut closet-door");
+        Pass(stage, 90);
+        Assert.False(Way());
+
+        bool Way() => scene().Grid!.Joined(scene().Roster.InScene(ParishMap.Ruin, ParishMap.WayOut.At.Feet + Vector3.UnitX), scene().Roster.InScene(ParishMap.Ruin, ParishMap.HammerAt.Feet), 8192);
+    });
+
     private static void TakeTheHammer(Stage stage, ParishScene scene, bool inside = false)
     {
         Pass(stage, 5);

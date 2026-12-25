@@ -174,6 +174,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         step++;
         Roster.Walk(Player, playerFeet, yaw);
         Roster.Step(now += seconds);
+        ground.Step();
         folk.Step(seconds, playerFeet, step);
         doors.Step(seconds);
         bow.Step(seconds, looking);

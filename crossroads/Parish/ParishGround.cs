@@ -75,6 +75,12 @@ internal sealed class ParishGround(BoxWorld world, Grounds grounds, Atlas atlas,
         if (last is not null) LetGo(last, roster);
     }
 
+    /// <summary>Before anybody walks: a door that was opened or shut since the last step opens or shuts the way through it.</summary>
+    internal void Step()
+    {
+        foreach (Piece piece in pieces) if (piece.Stretch.Ready) piece.Grid.Update();
+    }
+
     /// <summary>The piece that a spot is on, if it is there.</summary>
     internal Piece? Under(in Spot spot)
     {
