@@ -191,6 +191,17 @@ internal sealed class AllWorldsAttribute : TheoryAttribute
 {
     public AllWorldsAttribute()
     {
-        if (Environment.GetEnvironmentVariable("LAND_WORLDS") != "all") Skip = "Runs with LAND_WORLDS=all.";
+        if (!Asked) Skip = "Runs with LAND_WORLDS=all.";
+    }
+
+    internal static bool Asked => Environment.GetEnvironmentVariable("LAND_WORLDS") == "all";
+}
+
+/// <inheritdoc cref="AllWorldsAttribute"/>
+internal sealed class AllWorldsFactAttribute : FactAttribute
+{
+    public AllWorldsFactAttribute()
+    {
+        if (!AllWorldsAttribute.Asked) Skip = "Runs with LAND_WORLDS=all.";
     }
 }

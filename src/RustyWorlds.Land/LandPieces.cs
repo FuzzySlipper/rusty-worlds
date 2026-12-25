@@ -1,0 +1,254 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+
+namespace RustyWorlds.Land;
+
+/// <summary>One piece of a large map's land, fine enough to walk on.</summary>
+/// <param name="X">With <paramref name="Z"/>, which piece it is. The one at 0, 0 has the map's middle in its own.</param>
+/// <param name="MiddleX">With <paramref name="MiddleZ"/>, its middle on the map, in metres.</param>
+/// <param name="Land">Its land about that middle, without lakes and rivers.</param>
+/// <param name="Rivers">The rivers that come near it, in metres on the map and with the network's numbers.</param>
+public sealed record LandPiece(int X, int Z, double MiddleX, double MiddleZ, LandMap Land, Rivers Rivers);
+
+/// <summary>
+/// The land of a large map as one walks on it, made piece by piece where somebody asks. Each piece is made by itself, with hills and
+/// valleys that lead down to the rivers of the <see cref="RiverNetwork"/>. Neighbours blend into each other, and a piece made again is the
+/// same, so nobody can tell where one ends or which was there first. Several threads may ask at once.
+/// </summary>
+public sealed class LandPieces
+{
+    // How far beyond a piece a river may run whose banks still reach into it.
+    private const double BanksReach = 128;
+
+    private readonly RiverNetwork network;
+    private readonly LandMap map;
+    private readonly FineLandSettings settings;
+    private readonly Func<double, double, NearRiver?, bool>? gorge;
+    private readonly Func<double, double, bool>? stays;
+    private readonly Action<LandPiece, TimeSpan>? made;
+    private readonly int keep;
+    private readonly ConcurrentDictionary<(int X, int Z), Lazy<LandPiece>> pieces = new();
+    private readonly ConcurrentDictionary<(int X, int Z), Task> underway = new();
+    // The pieces asked for, the latest first.
+    private readonly List<(int X, int Z)> recent = [];
+    private readonly Lock asking = new();
+
+    /// <param name="keep">
+    /// How many pieces are kept, the ones asked for last. With the settings as they are, one takes about 20 MB, and a walker at a corner needs four.
+    /// </param>
+    /// <param name="gorge">
+    /// Whether a river runs between walls at a place and opens no valley. It gets x, z and the river whose banks reach there, or null where
+    /// only the middle of a brook is near.
+    /// </param>
+    /// <param name="stays">Whether the land at x, z keeps its height even where a valley's side would lower it.</param>
+    /// <param name="made">Is told of each piece that was made and how long that took, by the thread that made it.</param>
+    public LandPieces(RiverNetwork network, int keep = 16, Func<double, double, NearRiver?, bool>? gorge = null, Func<double, double, bool>? stays = null,
+        Action<LandPiece, TimeSpan>? made = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(keep, 1);
+        (this.network, map, settings) = (network, network.Map, network.Settings);
+        (this.keep, this.gorge, this.stays, this.made) = (keep, gorge, stays, made);
+    }
+
+    /// <summary>The land at a point. If its piece isn't there yet, it is made first, which takes a moment: see <see cref="Prepare"/>.</summary>
+    public Ground At(double x, double z)
+    {
+        Ground land = WithoutRivers(x, z);
+        return RiverAt(x, z) is NearRiver river ? map.Cut(land, river) : land;
+    }
+
+    /// <summary>The river whose channel, banks or quiet ground a point is in, if any.</summary>
+    public NearRiver? RiverAt(double x, double z)
+    {
+        (int px, int pz) = Owner(x, z);
+        return Piece(px, pz).Rivers.Nearest(x, z);
+    }
+
+    /// <summary>The land at a point as it would be if no river had cut its channel. Its valley is there.</summary>
+    public Ground WithoutRivers(double x, double z)
+    {
+        Span<(int, int, double)> parts = stackalloc (int, int, double)[4];
+        double height = 0, temperature = 0, moisture = 0, rock = 0, uneven = 0;
+        foreach ((int px, int pz, double w) in parts[..Parts(x, z, parts)])
+        {
+            LandPiece piece = Piece(px, pz);
+            Ground land = piece.Land.Smooth(x - piece.MiddleX, z - piece.MiddleZ);
+            height += w * land.Elevation;
+            temperature += w * land.Temperature;
+            moisture += w * land.Moisture;
+            rock += w * land.Rock;
+            uneven += w * land.Uneven;
+        }
+        return new(height, temperature, moisture, rock, uneven, LakeSurface: map.LakeAt(x, z)?.Level ?? double.NegativeInfinity);
+    }
+
+    /// <summary>A game's own field, with one value for each node of a piece's grid, at a point: as smooth as the land itself.</summary>
+    public double Between(Func<LandPiece, double[]> field, double x, double z)
+    {
+        Span<(int, int, double)> parts = stackalloc (int, int, double)[4];
+        double sum = 0;
+        foreach ((int px, int pz, double w) in parts[..Parts(x, z, parts)])
+        {
+            LandPiece piece = Piece(px, pz);
+            sum += w * piece.Land.Between(field(piece), x - piece.MiddleX, z - piece.MiddleZ);
+        }
+        return sum;
+    }
+
+    /// <summary>The piece that a point belongs to.</summary>
+    public (int X, int Z) Owner(double x, double z)
+    {
+        if (!double.IsFinite(x) || !double.IsFinite(z)) throw new ArgumentOutOfRangeException(nameof(x), $"{x}, {z} is no place.");
+        return ((int)Math.Floor(x / settings.PieceSize + 0.5), (int)Math.Floor(z / settings.PieceSize + 0.5));
+    }
+
+    /// <summary>All pieces that have a share in a rectangle.</summary>
+    public IEnumerable<(int X, int Z)> Covering(double west, double north, double east, double south)
+    {
+        (int X, int Z) first = Owner(west - settings.PieceBlend, north - settings.PieceBlend), last = Owner(east + settings.PieceBlend, south + settings.PieceBlend);
+        for (int z = first.Z; z <= last.Z; z++)
+            for (int x = first.X; x <= last.X; x++) yield return (x, z);
+    }
+
+    /// <summary>Whether a rectangle can be asked about without waiting.</summary>
+    public bool Ready(double west, double north, double east, double south) => Covering(west, north, east, south).All(piece => IsMade(piece.X, piece.Z));
+
+    public bool IsMade(int x, int z) => pieces.TryGetValue((x, z), out Lazy<LandPiece>? piece) && piece.IsValueCreated;
+
+    /// <summary>
+    /// Makes the pieces for a rectangle on other threads, for example where a walker will be in a minute. It costs next to nothing if they
+    /// are there or on their way.
+    /// </summary>
+    /// <returns>Ends when all are there.</returns>
+    public Task Prepare(double west, double north, double east, double south) => Task.WhenAll(Covering(west, north, east, south).Select(piece =>
+        IsMade(piece.X, piece.Z) ? Task.CompletedTask : underway.GetOrAdd(piece, key => Task.Run(() =>
+        {
+            try { Piece(key.X, key.Z); }
+            finally { underway.TryRemove(key, out _); }
+        }))));
+
+    /// <summary>One piece, made by this thread if it isn't there and nobody is making it.</summary>
+    public LandPiece Piece(int x, int z)
+    {
+        if (!pieces.TryGetValue((x, z), out Lazy<LandPiece>? piece)) piece = pieces.GetOrAdd((x, z), key => new(() => Make(key.X, key.Z)));
+        lock (asking)
+        {
+            int at = recent.IndexOf((x, z));
+            if (at != 0)
+            {
+                if (at > 0) recent.RemoveAt(at);
+                recent.Insert(0, (x, z));
+                if (recent.Count > keep)
+                {
+                    pieces.TryRemove(recent[^1], out _);
+                    recent.RemoveAt(recent.Count - 1);
+                }
+            }
+        }
+        return piece.Value;
+    }
+
+    /// <summary>The pieces a point has land of, and how much of each.</summary>
+    private int Parts(double x, double z, Span<(int X, int Z, double Share)> parts)
+    {
+        (int px, int pz) = Owner(x, z);
+        (int besideX, double shareX) = Beside(x - px * settings.PieceSize);
+        (int besideZ, double shareZ) = Beside(z - pz * settings.PieceSize);
+        int count = 0;
+        parts[count++] = (px, pz, shareX * shareZ);
+        if (besideX != 0) parts[count++] = (px + besideX, pz, (1 - shareX) * shareZ);
+        if (besideZ != 0) parts[count++] = (px, pz + besideZ, shareX * (1 - shareZ));
+        if (besideX != 0 && besideZ != 0) parts[count++] = (px + besideX, pz + besideZ, (1 - shareX) * (1 - shareZ));
+        return count;
+    }
+
+    /// <summary>On which side the neighbour is that a place so far from a piece's middle blends with, 0 for none, and the piece's own share.</summary>
+    private (int Side, double Share) Beside(double offset)
+    {
+        double inside = settings.PieceSize / 2 - Math.Abs(offset);
+        return inside >= settings.PieceBlend ? (0, 1) : (Math.Sign(offset), LandNoise.Smooth(Math.Clamp((inside + settings.PieceBlend) / (2 * settings.PieceBlend), 0, 1)));
+    }
+
+    private LandPiece Make(int px, int pz)
+    {
+        long began = Stopwatch.GetTimestamp();
+        LandGrid grid = settings.PieceGrid;
+        (double middleX, double middleZ) = (px * settings.PieceSize, pz * settings.PieceSize);
+        (double lowest, double highest) = (map.Heights.Lowest, map.Heights.Ceiling - 1);
+        double reach = grid.Radius + BanksReach;
+        Rivers rivers = network.Within(middleX - reach, middleZ - reach, middleX + reach, middleZ + reach);
+
+        Relief relief = new(grid);
+        double[] height = relief.Height, land = new double[grid.Count], cut = new double[grid.Count], rain = new double[grid.Count];
+        float[] temperature = new float[grid.Count], moisture = new float[grid.Count];
+        bool[] outlet = relief.Outlet, kept = new bool[grid.Count];
+        // Where rivers open a valley, their surface; and beside them, the surface that no ground may lie below.
+        double[] opening = new double[grid.Count], guard = new double[grid.Count];
+        bool opens = settings.Valleys.Share > 0;
+        Parallel.For(0, grid.Count, i =>
+        {
+            (double x, double z) = (middleX + grid.X(i), middleZ + grid.Z(i));
+            (height[i], cut[i], Ground at) = FineLand.At(map, x, z, settings.Octaves, settings);
+            land[i] = at.Elevation;
+            relief.Sea[i] = at.Elevation < map.Heights.WaterLevel;
+            opening[i] = double.NaN;
+            guard[i] = double.NegativeInfinity;
+            // A lake's bed is the map's, and water leaves the land there as in the sea.
+            if (at.Elevation < map.LakeAt(x, z)?.Level) Hold(i, at.Elevation);
+            // Water runs down to the rivers' surface. Nearest doesn't see a brook as far off as it has to hold the land, and Closest does.
+            NearRiver? river = rivers.Nearest(x, z) is { } near && near.Distance < Math.Max(near.HalfWidth, settings.RiverHold) ? near : null;
+            if ((river?.Surface ?? rivers.Closest(x, z, settings.RiverHold)?.Surface) is double surface)
+            {
+                Hold(i, Math.Max(lowest, surface));
+                if (opens && gorge?.Invoke(x, z, river) != true) opening[i] = height[i];
+            }
+            // A brook on the side of a great river's valley keeps its lower bank.
+            else if (opens && rivers.Closest(x, z, settings.BankGuard) is { } beside) guard[i] = beside.Surface;
+            kept[i] = opens && stays?.Invoke(x, z) == true;
+            outlet[i] |= relief.Sea[i] || grid.IsEdge(i);
+            relief.Hardness[i] = Math.Clamp(map.Fields.Grid.Between(map.Fields.Hardness, x, z), 0, 1);
+            rain[i] = FineLand.Rain(at, settings);
+            temperature[i] = (float)Math.Clamp(at.Temperature, 0, 1);
+            moisture[i] = (float)Math.Clamp(at.Moisture, 0, 1);
+        });
+        if (opens)
+        {
+            double[] open = Valleys.Open(grid, opening, [.. cut.Select(rough => Valleys.Side(rough, settings.Valleys))]);
+            for (int i = 0; i < grid.Count; i++)
+            {
+                double most = Math.Max(open[i], guard[i]);
+                if (outlet[i] || kept[i]) continue;
+                height[i] = Math.Min(height[i], most);
+                land[i] = Math.Min(land[i], most);
+            }
+        }
+
+        Erosion.Evolve(relief, _ => rain, settings.PieceSteps, settings.PieceSteps, settings.PieceErosion);
+        for (int i = 0; i < grid.Count; i++)
+        {
+            if (outlet[i]) continue;
+            height[i] = Math.Max(FineLand.Within(height[i], land[i], cut[i]), guard[i]);
+            (double floor, double share) = network.Filled(middleX + grid.X(i), middleZ + grid.Z(i));
+            if (floor > height[i]) height[i] += share * (floor - height[i]);
+            height[i] = Math.Clamp(height[i], lowest, highest);
+        }
+        Erosion.Slide(grid, height, outlet, settings.Steepest, settings.SlidePasses);
+        for (int i = 0; i < grid.Count; i++)
+            if (!outlet[i]) height[i] = Math.Max(height[i], guard[i]);
+        Flow.Fill(grid, height, outlet);
+        for (int i = 0; i < grid.Count; i++) height[i] = (float)Math.Clamp(height[i], lowest, highest);
+        float[] elevation = Lakes.Rounded(height);
+        Flow flow = Flow.Route(grid, height, outlet, rain);
+
+        LandFields fields = new(grid, elevation, temperature, moisture, Lakes.Rounded(relief.Hardness), Lakes.Rounded(flow.Discharge), new bool[grid.Count]);
+        LandPiece piece = new(px, pz, middleX, middleZ, new(fields, map.Seed, map.Heights, map.Water, map.GroundNumbers, lakes: []), rivers);
+        made?.Invoke(piece, Stopwatch.GetElapsedTime(began));
+        return piece;
+
+        void Hold(int i, double at)
+        {
+            height[i] = at;
+            outlet[i] = true;
+        }
+    }
+}

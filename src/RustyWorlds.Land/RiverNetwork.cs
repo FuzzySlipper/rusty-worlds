@@ -9,6 +9,8 @@ public sealed class RiverNetwork
 {
     // Squares of this many metres that say which reaches come near them, and how far a winding river may stray from its path.
     private const double Square = 2048, Strays = 256;
+    // Finer land follows the filled floor from so many metres of filling on, and in full from the second.
+    private const double FollowsFrom = 0.5, Follows = 3;
     private const ulong BendSalt = 0x2545F4914F6CDD1DUL;
 
     private readonly LandMap map;
@@ -51,6 +53,8 @@ public sealed class RiverNetwork
         (Elevation, this.dry) = (elevation, dry);
     }
 
+    /// <summary>The map whose rivers these are.</summary>
+    public LandMap Map => map;
     public FineLandSettings Settings { get; }
     public LandGrid Grid { get; }
     /// <summary>The land at each node, all hollows filled. Where a river runs, that is its water's surface.</summary>
@@ -197,6 +201,26 @@ public sealed class RiverNetwork
     {
         IReadOnlyCollection<int> reaches = Near(west, north, east, south);
         return new(reaches.Select(Line), water, [.. reaches]);
+    }
+
+    /// <summary>
+    /// How high the network's land was filled up at a place, and how much of that finer land should follow, 0 to 1. Finer land that kept a
+    /// hollow would leave the river that crosses it on a dam. It rises to the filled floor, as if the river had laid down its mud there.
+    /// </summary>
+    internal (double Height, double Share) Filled(double x, double z)
+    {
+        double gx = Math.Clamp((x + Grid.Radius) / Grid.Spacing, 0, Grid.Segments), gz = Math.Clamp((z + Grid.Radius) / Grid.Spacing, 0, Grid.Segments);
+        int ix = Math.Min((int)gx, Grid.Segments - 1), iz = Math.Min((int)gz, Grid.Segments - 1), corner = iz * Grid.Side + ix;
+        double raised = Between(Raised);
+        return raised <= FollowsFrom ? (double.NegativeInfinity, 0) : (Between(Elevation), LandNoise.Ease(FollowsFrom, Follows, raised));
+
+        // The differences are in single precision, as the heights are.
+        double Between(float[] field)
+        {
+            double near = field[corner] + ((field[corner + 1] - field[corner]) * (gx - ix));
+            double far = field[corner + Grid.Side] + ((field[corner + Grid.Side + 1] - field[corner + Grid.Side]) * (gx - ix));
+            return near + ((far - near) * (gz - iz));
+        }
     }
 
     /// <summary>

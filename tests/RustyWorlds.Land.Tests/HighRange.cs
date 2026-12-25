@@ -7,6 +7,8 @@ namespace RustyWorlds.Land.Tests;
 public static class HighRange
 {
     public static readonly FineLandSettings Fine = new() { NetworkErosion = new() { RiversSoften = 0.5 } };
+    /// <summary>With pieces 4 km wide, a sixteenth of the usual size, so that a test can make a few.</summary>
+    public static readonly FineLandSettings FineInSmallPieces = Fine with { PieceSize = 4096, PieceBlend = 256, PieceMargin = 512 };
 
     private static readonly HeightSettings Metres = new() { Peak = 2600, Ceiling = 4000 };
     private static readonly WaterSettings Water = new() { RiverFrom = 100, LeastLakeDepth = 10 };
@@ -49,9 +51,9 @@ public static class HighRange
     }
 
     /// <summary>All its rivers. They cut harder where snow melts.</summary>
-    public static RiverNetwork Rivers(LandMap map)
+    public static RiverNetwork Rivers(LandMap map, FineLandSettings? fine = null)
     {
         Climate climate = Climate(map.Seed);
-        return RiverNetwork.Make(map, Fine, cutting: land => 1 + 0.6 * climate.SnowShare(land.Temperature)).Network;
+        return RiverNetwork.Make(map, fine ?? Fine, cutting: land => 1 + 0.6 * climate.SnowShare(land.Temperature)).Network;
     }
 }

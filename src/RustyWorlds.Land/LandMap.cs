@@ -49,8 +49,12 @@ public sealed class LandMap
 
     /// <param name="seed">The one the land was made from.</param>
     public LandMap(LandFields fields, ulong seed, HeightSettings heights, WaterSettings water, GroundSettings ground)
+        : this(fields, seed, heights, water, ground, Land.Lakes.Find(fields.Grid, fields.Elevation, fields.Discharge, fields.Temperature, fields.Sinks, heights.WaterLevel, water)) { }
+
+    /// <summary>Land whose lakes are known, or belong to a larger map.</summary>
+    internal LandMap(LandFields fields, ulong seed, HeightSettings heights, WaterSettings water, GroundSettings ground, IReadOnlyList<Lake> lakes)
     {
-        (Fields, Seed, Heights, Water) = (fields, seed, heights, water);
+        (Fields, Seed, Heights, Water, GroundNumbers, Lakes) = (fields, seed, heights, water, ground, lakes);
         LandGrid grid = fields.Grid;
         rock = new double[grid.Count];
         uneven = new double[grid.Count];
@@ -63,7 +67,6 @@ public sealed class LandMap
             uneven[i] = (ground.LeastUneven + (1 - ground.LeastUneven) * LandNoise.Ease(ground.UnevenFrom, ground.Uneven, slope)) * (1 - levelled);
         }
 
-        Lakes = Land.Lakes.Find(grid, fields.Elevation, fields.Discharge, fields.Temperature, fields.Sinks, heights.WaterLevel, water);
         foreach (Lake lake in Lakes)
             foreach (int i in lake.Basin)
                 if (!(lake.Level <= lakeAt.GetValueOrDefault(i)?.Level)) lakeAt[i] = lake;
@@ -84,6 +87,7 @@ public sealed class LandMap
     public ulong Seed { get; }
     public HeightSettings Heights { get; }
     public WaterSettings Water { get; }
+    internal GroundSettings GroundNumbers { get; }
     public IReadOnlyList<Lake> Lakes { get; }
     /// <summary>
     /// Its rivers, traced when they are first asked for, as <see cref="At"/> does. On a large map they are long and take much memory. One
@@ -178,8 +182,11 @@ public sealed class LandMap
         return highest;
     }
 
-    /// <summary>A river's channel, shaped like a parabola, with low banks and level ground beyond them.</summary>
-    private Ground Cut(Ground land, NearRiver river)
+    /// <summary>
+    /// The land at a point with a river cut into it: a channel shaped like a parabola, low banks, and level ground beyond them.
+    /// <see cref="At"/> does this by itself. It is for a game that has changed the land there first.
+    /// </summary>
+    public Ground Cut(Ground land, NearRiver river)
     {
         if (river.InChannel)
         {

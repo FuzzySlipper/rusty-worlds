@@ -30,6 +30,27 @@ public sealed record FineLandSettings
     public double RiverFrom { get; init; } = 1;
 
     public ValleySettings Valleys { get; init; } = new();
+
+    /// <summary>
+    /// Metres from one of the <see cref="LandPieces"/> to the next, how far either side of a border two of them blend, and how much further
+    /// than that each is worked out, so that its own edge changes nothing that is seen.
+    /// </summary>
+    public double PieceSize { get; init; } = 16_384;
+    public double PieceBlend { get; init; } = 512;
+    public double PieceMargin { get; init; } = 1024;
+    /// <summary>Metres between a piece's points, how long it is eroded, and how.</summary>
+    public double PieceSpacing { get; init; } = 32;
+    public int PieceSteps { get; init; } = 14;
+    public ErosionSettings PieceErosion { get; init; } = new();
+    /// <summary>The steepest slope that holds in a piece, rise over run, and how often slides are let go.</summary>
+    public double Steepest { get; init; } = 0.84;
+    public int SlidePasses { get; init; } = 12;
+    /// <summary>Points this near a river's middle lie at its surface, and no point this near lies below it.</summary>
+    public double RiverHold { get; init; } = 24;
+    public double BankGuard { get; init; } = 64;
+
+    /// <summary>The grid of one piece, about its own middle.</summary>
+    internal LandGrid PieceGrid => LandGrid.For(PieceSize + 2 * (PieceBlend + PieceMargin), PieceSpacing, most: int.MaxValue);
 }
 
 /// <summary>The hills and spurs that a large map's grid is too coarse for. They depend on the place alone, so any two grids agree on them.</summary>
