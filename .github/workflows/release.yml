@@ -1,7 +1,8 @@
 name: release
 
-# Publishes RustyWorlds 0.1.N-dev from main, where N is this workflow's own run number: GitHub counts it up and never
-# gives one out twice, so a failed or bad release uses its number up. Start it from the Actions page or with
+# Publishes RustyWorlds and RustyWorlds.Land 0.1.N-dev from main, where N is this workflow's own run number: GitHub
+# counts it up and never gives one out twice, so a failed or bad release uses its number up. Start it from the Actions
+# page or with
 #   gh workflow run release.yml
 # Renaming this file would start the count again at 1; the check against existing tags would then refuse to publish.
 
@@ -62,11 +63,16 @@ jobs:
 
       - name: Pack
         run: |
-          dotnet pack src/package/RustyWorlds.Package.csproj --nologo -c Release -p:Version="$VERSION" -p:WorldsRelease=true -o release
+          for project in src/package/RustyWorlds.Package.csproj src/RustyWorlds.Land/RustyWorlds.Land.csproj; do
+            dotnet pack "$project" --nologo -c Release -p:Version="$VERSION" -p:WorldsRelease=true -o release
+          done
           cd release
-          sha256sum "RustyWorlds.$VERSION.nupkg" | tee "RustyWorlds.$VERSION.nupkg.sha256"
+          for package in RustyWorlds RustyWorlds.Land; do
+            sha256sum "$package.$VERSION.nupkg" | tee "$package.$VERSION.nupkg.sha256"
+          done
           echo "$ENGINE" > engine-version.txt
           echo "SHA256=$(cut -d' ' -f1 "RustyWorlds.$VERSION.nupkg.sha256")" >> "$GITHUB_ENV"
+          echo "LAND_SHA256=$(cut -d' ' -f1 "RustyWorlds.Land.$VERSION.nupkg.sha256")" >> "$GITHUB_ENV"
 
       - name: Publish
         run: |
@@ -79,6 +85,12 @@ jobs:
           <RustyEnginePackageVersion>$ENGINE</RustyEnginePackageVersion>
           <WorldsVersion>$VERSION</WorldsVersion>
           <WorldsSha256>$SHA256</WorldsSha256>
+          \`\`\`
+
+          Only a project that makes land needs \`RustyWorlds.Land\`, which works without the Engine and without the rest. It pins \`WorldsVersion\` and this, as [the README](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/README.md#make-land) says:
+
+          \`\`\`xml
+          <WorldsLandSha256>$LAND_SHA256</WorldsLandSha256>
           \`\`\`
 
           Everything below counts from this version on, compared with ${LAST#v}. A game that comes from an older one also needs what the pages in between say.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Packs RustyWorlds under a version of its own, never a released number, and prints the settings that make a game
-# build use it instead of its pinned release:
+# Packs RustyWorlds and RustyWorlds.Land under one version of their own, never a released number, and prints the settings
+# that make a build use them instead of its pinned release:
 #
 #   scripts/pack.sh                 0.1.0-local.<time>, in local/packages/<version>/
 #   scripts/pack.sh <kind> <dir>    0.1.0-<kind>.<time>, in <dir>; kind is local or check
@@ -15,6 +15,8 @@ out=${2:-$root/local/packages/$version}
 
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
-dotnet pack "$root/src/package/RustyWorlds.Package.csproj" --nologo -v quiet -p:Version="$version" -o "$out" >&2
-package=$out/RustyWorlds.$version.nupkg
-echo "-p:WorldsVersion=$version -p:WorldsSha256=$(sha256sum "$package" | cut -d' ' -f1) -p:WorldsFeed=$out"
+for project in src/package/RustyWorlds.Package.csproj src/RustyWorlds.Land/RustyWorlds.Land.csproj; do
+    dotnet pack "$root/$project" --nologo -v quiet -p:Version="$version" -o "$out" >&2
+done
+hash() { sha256sum "$out/$1.$version.nupkg" | cut -d' ' -f1; }
+echo "-p:WorldsVersion=$version -p:WorldsSha256=$(hash RustyWorlds) -p:WorldsLandSha256=$(hash RustyWorlds.Land) -p:WorldsFeed=$out"

@@ -36,6 +36,8 @@ refuses path-that-is-not-worlds "is not a rusty-worlds checkout" \
     env CI= WorldsSource="$work" "${restore[@]}" & pids+=($!)
 refuses released-number-packed-by-hand "only the release workflow makes numbered versions" \
     dotnet pack src/package/RustyWorlds.Package.csproj --nologo -p:Version=0.1.1-dev -o "$work/out" & pids+=($!)
+refuses released-number-of-the-land "only the release workflow makes numbered versions" \
+    dotnet pack src/RustyWorlds.Land/RustyWorlds.Land.csproj --nologo -p:Version=0.1.1-dev -o "$work/out" & pids+=($!)
 
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done

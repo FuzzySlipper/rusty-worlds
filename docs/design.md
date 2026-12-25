@@ -70,12 +70,14 @@ its old copy is deleted, unless it deliberately keeps its own behaviour.
 | --- | --- |
 | `src/RustyWorlds` | The systems. May use the Engine's stats, inventory, entity and spatial services |
 | `src/RustyWorlds.Presentation` | Anything that draws. Systems never reference it |
+| `src/RustyWorlds.Land` | Steps that make land from a seed. Plain C# without the Engine, in a package of its own |
 | `src/ui` | Shared TypeScript controls |
 | `crossroads/` | The reference game and its content |
 | `tests/` | Quick tests over the real Engine, without a window |
 
-Both assemblies and the TypeScript ship in one package, so there is one version
-to move.
+The systems, what draws them and the TypeScript ship in one package, so there is
+one version to move. The land has its own package under the same number, because
+a tool or a game may want it without the rest, and most games don't want it.
 
 ## Crossroads
 
@@ -98,7 +100,7 @@ the game.
 
 ## The package and its versions
 
-- **One package, `RustyWorlds`,** built against one exact Engine version.
+- **One package for games, `RustyWorlds`,** built against one exact Engine version.
   Every Engine move needs a new Worlds release, even if nothing in Worlds
   changed. A library built against another version can start and then fail with
   a missing method, so NU1608 is an error in every consumer.
@@ -116,6 +118,9 @@ the game.
   the Worlds version and the Worlds hash. If the package isn't in the machine's
   cache, the game's own restore downloads and checks it. There is no separate
   install step.
+- **`RustyWorlds.Land` comes with every release,** with the same number and a hash
+  of its own. It uses no Engine. `RustyWorlds` doesn't depend on it, so a game that
+  makes no land has nothing to change for it.
 - **The TypeScript travels in the package.** A build target copies it into an
   ignored folder in the game's UI source, and the game compiles it with its own
   code. Every way of building or testing the UI goes through that copy.

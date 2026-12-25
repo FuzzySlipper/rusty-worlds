@@ -129,3 +129,29 @@ used again, and neither it nor its tag is deleted.
    with Worlds' TypeScript, which the game imports and compiles as its own.
    Before UI tests that run without a build, fill it with
    `dotnet msbuild <game project> -restore -t:CopyRustyWorldsUi`.
+
+## Make land
+
+`RustyWorlds.Land` is a package of its own: steps that make land with mountains,
+rivers, lakes and a climate from a seed, and a recipe for small worlds that calls
+them in order. It needs neither the Engine nor the rest of Worlds, and a game that
+doesn't make land never sees it. Every release has it, under the same number.
+
+1. Copy [src/RustyWorlds.Land/RustyWorlds.Land.props](src/RustyWorlds.Land/RustyWorlds.Land.props)
+   beside the project's `Directory.Build.props`. Put `WorldsVersion` and
+   `WorldsLandSha256` from a release page in that file, and import the copy below
+   them. If the project uses `RustyWorlds` too, `RustyWorlds.props` comes first,
+   and `WorldsVersion` is there already.
+2. Add the two reference lines at the top of `RustyWorlds.Land.props` to each
+   project that makes land.
+
+```csharp
+LandFields fields = SmallWorld.Make(seed: 7, size: 8192);
+LandMap map = SmallWorld.Map(fields, seed: 7);
+Ground here = map.At(120, -340);
+```
+
+`LandFields` is what a game saves. `LandMap` answers for any point: how high it
+is, its climate and rock, and the river or lake there. Neither reads or writes a
+file. [CrescentIsland](tests/RustyWorlds.Land.Tests/CrescentIsland.cs) is a recipe
+of its own, with a coast it draws itself.

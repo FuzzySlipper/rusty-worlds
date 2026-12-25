@@ -1,0 +1,4 @@
+<Project>
+  <!-- As any project that uses only the land has it. The two pins come from tests/land-alone.sh. -->
+  <Import Project="../../src/RustyWorlds.Land/RustyWorlds.Land.props" />
+</Project>

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The default check, the same here and on GitHub: Worlds' own tests, then Crossroads built, staged and tested from a
-# freshly packed package rather than from the source. It needs no game data, GPU or window.
+# The default check, the same here and on GitHub: Worlds' own tests, then a project that makes land, and Crossroads built,
+# staged and tested, both from freshly packed packages rather than from the source. It needs no game data, GPU or window.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # A check never uses local source.
@@ -8,8 +8,8 @@ unset WorldsSource
 
 work=$(mktemp -d)
 clean() {
-    # The package under test has a name of its own; nothing uses it again.
-    if [[ -s $work/version ]]; then rm -rf -- "${NUGET_PACKAGES:-$HOME/.nuget/packages}/rustyworlds/$(tr '[:upper:]' '[:lower:]' <"$work/version")"; fi
+    # The packages under test have a version of their own; nothing uses it again.
+    if [[ -s $work/version ]]; then rm -rf -- "${NUGET_PACKAGES:-$HOME/.nuget/packages}"/rustyworlds{,.land}/"$(tr '[:upper:]' '[:lower:]' <"$work/version")"; fi
     rm -rf -- "$work"
 }
 trap clean EXIT
@@ -39,8 +39,8 @@ page_controls() {
     npm test
 }
 
-# The package under test says something no release says, so finding that text in the staged game proves where the game
-# got its C# and its TypeScript.
+# The RustyWorlds package under test says something no release says, so finding that text in the staged game proves
+# where the game got its C# and its TypeScript.
 proof="Packed by check $(date -u +%H%M%S)-$RANDOM"
 pack_changed_source() {
     mkdir "$work/source"
@@ -66,8 +66,11 @@ together
 printf '\n== What each wrong setting says\n'
 tests/delivery.sh
 
-printf '\n== Crossroads from the package just packed\n'
+printf '\n== A project that uses the packed land and nothing else\n'
 read -ra settings <"$work/settings"
+tests/land-alone.sh "${settings[@]}"
+
+printf '\n== Crossroads from the package just packed\n'
 settings+=("-p:RustyEnginePackageVersion=$(sed -nE 's|.*<RustyEnginePackageVersion>(.*)</RustyEnginePackageVersion>.*|\1|p' Directory.Build.props)")
 dotnet test tests/Crossroads.Tests --nologo "${settings[@]}"
 dotnet build crossroads/Crossroads.csproj --nologo -t:StageRustyEngineCoreClrProduct "${settings[@]}"
