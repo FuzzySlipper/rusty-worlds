@@ -73,7 +73,8 @@ here. Asset Studio shows it on this project's Features page;
 - Worlds and Crossroads take newer Engine versions first and never wait for a
   game. Each game catches up at its own pace, at a time agreed with its lead
   seat. `docs/design.md` has the rules under "Moving versions".
-- Keep Crossroads thin: the smallest scene that proves a feature.
+- Crossroads grows with what Worlds has to prove, and not with one project's
+  oddities. `docs/design.md` says how to tell them apart.
 - Write what a game has to change into the release's notes while you make the
   change: a file in `next-release/`, as the README says under "Release".
 

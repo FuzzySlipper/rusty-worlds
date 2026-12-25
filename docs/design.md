@@ -155,8 +155,17 @@ Running ahead has a price: until a real game uses a piece, its shape is partly a
 guess. So at least one game is always switching to something while Worlds builds
 the next.
 
-**Crossroads stays thin.** Each feature gets the smallest scene that proves it.
-Longer play, and trying out how things feel together, belong in a game.
+**Crossroads grows with what Worlds has to prove, and stays as thin as that
+allows.** It goes first, so a feature gets the scene it needs, a new one if the
+others can't show it. What it shouldn't gather is upkeep for one project's
+oddities:
+
+- **Would the test still matter if the project that asked for it were gone?** If
+  so, it belongs here. If not, it stays in that project.
+- **A stand-in test says which game needs it,** and goes when none does.
+- **A scene that proves nothing the others don't** is merged or removed.
+
+Longer play, and how things feel together, belong in a game.
 
 Engine versions are chosen, not followed: many are published each day. Worlds
 takes one when it brings something that Worlds or a game needs.
