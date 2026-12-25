@@ -49,6 +49,24 @@ public class OwnRecipeTests
                 Assert.True(reach[k].Surface <= reach[k - 1].Surface + 1e-6, $"Climbs at {reach[k].X:F0}, {reach[k].Z:F0}: {reach[k - 1].Surface} to {reach[k].Surface}.");
     }
 
+    [Fact]
+    public void A_recipe_can_leave_the_banks_in_a_lake_as_they_were()
+    {
+        LandMap island = CrescentIsland.Make(2), left = new(island.Fields, island.Seed, island.Heights, island.Water with { BanksRunOut = 0 }, new());
+        int walls = 0;
+        for (double z = -3000; z <= 3000; z += 10)
+            for (double x = -3000; x <= 3000; x += 10)
+            {
+                (Ground ends, Ground goesOn) = (island.At(x, z), left.At(x, z));
+                if (ends == goesOn) continue;
+                walls++;
+                Ground bed = island.WithoutRivers(x, z);
+                Assert.True(bed.Elevation < Math.Max(island.Heights.WaterLevel, bed.LakeSurface), $"The dry land at {x}, {z} changed: {ends} and {goesOn}.");
+                Assert.True(goesOn.Elevation > ends.Elevation && ends.Elevation >= bed.Elevation - 1e-9, $"{goesOn.Elevation} and {ends.Elevation} over a bed at {bed.Elevation}.");
+            }
+        Assert.True(walls > 50, $"Only {walls} places differ.");
+    }
+
     /// <summary>
     /// The land between nodes never lies higher than the highest of the sixteen about it. So where those all lie deep under a lake
     /// there is water everywhere, also beside a river that runs through: its banks don't go on as walls from shore to shore.

@@ -18,6 +18,11 @@ public sealed record WaterSettings
     public double BankPerHalfWidth { get; init; } = 2;
     public double LeastBank { get; init; } = 5;
     public double BankHeight { get; init; } = 0.6;
+    /// <summary>
+    /// Banks run out where the bed of the lake or the sea that the river has come to lies this many metres under water. With 0 they go on
+    /// through the water as two walls. That is for a game whose land was made so and has to stay as it is.
+    /// </summary>
+    public double BanksRunOut { get; init; } = 1;
     /// <summary>For this many banks beyond the river, small unevenness keeps off its shore.</summary>
     public double QuietBanks { get; init; } = 2.5;
 

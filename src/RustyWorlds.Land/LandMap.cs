@@ -41,8 +41,6 @@ public sealed class LandMap
 {
     // Water in the middle of a channel shaped like a parabola runs this much faster than all of it on average.
     private const double MiddleCurrent = 1.5;
-    // A river's banks run out where the bed of the lake or the sea it has come to lies this many metres under water.
-    private const double BanksRunOut = 1;
 
     private readonly double[] rock, uneven;
     private readonly Lazy<Rivers> rivers;
@@ -213,7 +211,7 @@ public sealed class LandMap
             height += (river.Surface - height) * (1 - quiet);
         // Its banks run out where it has come into a lake or the sea. They don't go on through the water.
         double under = Math.Max(Heights.WaterLevel, land.LakeSurface) - land.Elevation;
-        if (under > 0 && height > land.Elevation) height -= (height - land.Elevation) * LandNoise.Ease(0, BanksRunOut, under);
+        if (Water.BanksRunOut > 0 && under > 0 && height > land.Elevation) height -= (height - land.Elevation) * LandNoise.Ease(0, Water.BanksRunOut, under);
         return land with { Elevation = height, Rock = land.Rock * bank, Uneven = land.Uneven * quiet };
     }
 

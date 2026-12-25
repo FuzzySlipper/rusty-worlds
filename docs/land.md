@@ -4,7 +4,7 @@
 
 **The idea:** the land is made in steps, and each step is an ordinary method with plain numbers and arrays going in and coming out. A **recipe** is C# that calls them in order. There is nothing to register and nothing to inherit from. A game that wants one thing done differently writes its own recipe and does something else at that point.
 
-The steps come from Rusty Wandering's generator, and make its small worlds again bit for bit. There is one exception: where a river runs through a lake or into the sea, its banks end here and go on there.
+The steps come from Rusty Wandering's generator, and make its small worlds again bit for bit. There is one exception: where a river runs through a lake or into the sea, its banks end here and go on there. With `BanksRunOut = 0` in the `WaterSettings` they go on here as well.
 
 ## Three recipes to start from
 
