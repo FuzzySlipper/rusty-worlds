@@ -1,6 +1,8 @@
 name: check
 
-# The default check, on every push to any branch. The release workflow runs it too, before it publishes.
+# The default check, on every push to any branch. The release workflow runs it too, before it publishes. A commit that
+# passed on its branch isn't tried again when main moves to it: main's run says where it passed and ends. A release
+# always runs everything.
 
 on:
   push:
@@ -9,6 +11,7 @@ on:
   workflow_call:
 
 permissions:
+  actions: read
   contents: read
 
 # A newer push to the same branch replaces a check still waiting or running for it. A release calls this file too, and has a group of its own.
@@ -21,21 +24,37 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Look whether this commit has passed already
+        id: before
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" \
+            --jq '.workflow_runs[0].html_url // empty') || { echo "::warning::GitHub didn't say, so everything runs."; passed=; }
+          [ -z "$passed" ] || echo "This commit has passed already: $passed" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
+        if: "!steps.before.outputs.passed"
       - uses: actions/setup-dotnet@v4
+        if: "!steps.before.outputs.passed"
         with:
           dotnet-version: 10.0.x
       - uses: actions/setup-node@v4
+        if: "!steps.before.outputs.passed"
         with:
           node-version: 24
 
       # Worlds' source and Crossroads each pin an Engine. They differ only while an Engine move is under way.
       - name: Get rusty and the pinned Engine
+        if: "!steps.before.outputs.passed"
         run: |
           pin() { sed -nE 's|.*<RustyEnginePackageVersion>(.*)</RustyEnginePackageVersion>.*|\1|p' "$1"; }
-          curl -fsSL https://raw.githubusercontent.com/FuzzySlipper/rusty-engine/main/scripts/install-rusty.sh |
+          curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/FuzzySlipper/rusty-engine/main/scripts/install-rusty.sh |
             bash -s -- --version "$(pin Directory.Build.props)"
           "$HOME/.local/bin/rusty" install --project crossroads
 
       - name: Check
+        if: "!steps.before.outputs.passed"
         run: scripts/check.sh

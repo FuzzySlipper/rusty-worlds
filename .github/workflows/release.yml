@@ -16,6 +16,9 @@ concurrency:
 
 jobs:
   check:
+    permissions:
+      actions: read
+      contents: read
     uses: ./.github/workflows/check.yml
 
   publish:
@@ -46,7 +49,7 @@ jobs:
       - name: Get rusty and the pinned Engine
         run: |
           engine=$(sed -nE 's|.*<RustyEnginePackageVersion>(.*)</RustyEnginePackageVersion>.*|\1|p' Directory.Build.props)
-          curl -fsSL https://raw.githubusercontent.com/FuzzySlipper/rusty-engine/main/scripts/install-rusty.sh | bash -s -- --version "$engine"
+          curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/FuzzySlipper/rusty-engine/main/scripts/install-rusty.sh | bash -s -- --version "$engine"
           echo "ENGINE=$engine" >> "$GITHUB_ENV"
 
       - name: Pack
