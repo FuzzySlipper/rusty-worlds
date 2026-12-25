@@ -176,9 +176,11 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// </summary>
     internal IEnumerable<(string Text, string WhyNot, bool Chosen)> OnHotbar()
     {
-        for (int i = 1; i <= (Hotbar?.Count ?? 0); i++)
+        if (Hotbar is null) yield break;
+        HotbarPlace[] places = Actions.AtOneLook(() => Enumerable.Range(1, Hotbar.Count).Select(Hotbar.Look).ToArray());
+        for (int i = 1; i <= places.Length; i++)
         {
-            HotbarPlace place = Hotbar!.Look(i);
+            HotbarPlace place = places[i - 1];
             if (place.Asks is null && !place.Chosen) continue;
             // That they are still busy the player can see.
             string why = place.WhyNot is { Kind: not RefusalKind.NotReady, Why: string no } ? no : "";
@@ -202,11 +204,14 @@ internal sealed class Stage : ITypedGame, IDisposable
         Used(Hands.Hold(seconds), open);
         // Why it couldn't be done is about what they pointed at, and goes when they turn away from that.
         if (refusedAt is var (why, at) && Refused == why && at != Hands.Pointing.At?.Id) (Refused, refusedAt) = (null, null);
-        // What was held for the world outside isn't meant for what has opened, whichever way it did.
+        // What was held for the world outside isn't meant for what has opened, whichever way it did. So they stop walking too, and
+        // walk on once they press the key anew.
         if (Hands.IsOpen && !opened)
         {
             Presses.Lose(Hands.Looking);
             Presses.Regain();
+            Player.LetGoOfKeys();
+            held = default;
         }
         opened = Hands.IsOpen;
         return open || Hands.IsHeld;
@@ -434,7 +439,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         Hotbar? hotbar = scene.Hotbar is HotbarState lies ? new(Scenes.Keys.Places, presses.Press, actions.WouldRefuse, lies) { Pack = hands.Places } : null;
         if (hotbar is not null) scene.Opens(hotbar);
         return (name, scene, player, play, sight, actions, presses, hands, hotbar,
-            [.. Scenes.Keys.Everywhere, .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? [] : Scenes.Keys.ForPack, .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
+            [.. Scenes.Keys.Everywhere, .. scene.Keys, .. Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? [] : Scenes.Keys.ForPack, .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
     }
 
     /// <summary>What the player can do in every scene.</summary>

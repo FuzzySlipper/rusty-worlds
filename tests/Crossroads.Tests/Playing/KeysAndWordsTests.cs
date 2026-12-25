@@ -36,6 +36,12 @@ public sealed class KeysAndWordsTests
         Assert.Empty(left.Intersect(stage.Keys.Select(key => key.Name)));
         Assert.All(Keys.LeftOut, one => Assert.True(listed.Contains(one.Name) || one.Name == "the wheel" || Enum.TryParse(one.Name, out KeyboardControl _) || Enum.TryParse(one.Name, out ControllerButton _), one.Name));
         Assert.Distinct(stage.Keys.Select(key => key.Name).Concat(Keys.Held.Select(held => held.Name)));
+        // A controller has fewer buttons, and reaches the rest by the hotbar, or by the list that the one for using things shows.
+        string[] byButton = [.. stage.Keys.Where(key => key.Control.Pad != default).SelectMany(key => key.Actions), .. Keys.Held.Where(held => held.Name.EndsWith("stick")).Select(held => held.Asked.Do)];
+        string[] without = [.. Keys.NoButton.Select(one => one.Name)];
+        Assert.Empty(asked.Except(byButton).Except(without));
+        Assert.Empty(without.Intersect(byButton));
+        Assert.Empty(without.Except(asked));
     });
 
     /// <summary>Presses every key there is but those on the list. One that did anything would be a way to play that has no words.</summary>
@@ -61,7 +67,55 @@ public sealed class KeysAndWordsTests
             window.Update(2);
             Assert.True(All(product.Stage) == stood, $"The {button} button does something, and no action does.");
         }
+        foreach (ControllerButton button in Enum.GetValues<ControllerButton>())
+        {
+            if (listed.Contains(button.ToString())) continue;
+            window.Send(Edge(button, InputEdge.Pressed), Edge(button, InputEdge.Released));
+            window.Update(2);
+            Assert.True(All(product.Stage) == stood, $"{button} does something, and no action does.");
+        }
     });
+
+    /// <summary>
+    /// A stick pushed all the way for a while is the same walk as typed, to the last digit, and the other turns the view as far as
+    /// typed. In a world that waits it goes on for as long as the stick is pushed.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_sticks_walk_and_turn_as_the_words_do(bool waits) => InTheWindow("room", (product, window) => Play("room", stage =>
+    {
+        product.Stage.Play.Waits = stage.Play.Waits = waits;
+        window.Update(60);
+        KeepUp();
+        Vector3 from = stage.Player.Feet;
+        window.Send(Stick(ControllerAxis.Axis1, -1));
+        window.Update(waits ? 45 : 44);
+        window.Send(Stick(ControllerAxis.Axis1, 0));
+        window.Update(60);
+        Assert.Null(stage.Ask(new("hold", "forward", .75)));
+        KeepUp();
+        Assert.True(Vector3.Distance(from, stage.Player.Feet) > 2, $"{from} {stage.Player.Feet}");
+        Assert.Equal(Window.All(stage), Window.All(product.Stage));
+
+        float yaw = product.Stage.Player.YawDegrees;
+        string stood = Window.All(product.Stage);
+        window.Send(Stick(ControllerAxis.Axis2, .5f));
+        window.Update(20);
+        window.Send(Stick(ControllerAxis.Axis2, 0));
+        float turned = product.Stage.Player.YawDegrees - yaw;
+        Assert.True(turned > 5, $"{turned}");
+        window.Update(20);
+        Assert.Equal(turned, product.Stage.Player.YawDegrees - yaw);
+        Assert.Equal(stood, Window.All(product.Stage));
+        Assert.Null(stage.Ask(new("turn", "right", turned)));
+        Assert.Equal(product.Stage.Player.YawDegrees, stage.Player.YawDegrees, .001);
+
+        void KeepUp()
+        {
+            while (stage.Played < product.Stage.Played - .001) Assert.True(stage.Step(default, Step));
+        }
+    }));
 
     /// <summary>
     /// Each key in turn in the window, and what it stands for in words beside it, in a world that waits. The keys that start
@@ -543,6 +597,8 @@ public sealed class KeysAndWordsTests
         Assert.Equal(stood, All(stage));
     });
 
+    private static ProductInputEvent Stick(ControllerAxis axis, float by) => new() { Kind = InputEventKind.ControllerAxis, ControllerAxis = axis, X = by };
+
     private static ProductInputEvent Edge(Control control, InputEdge edge) => new()
     {
         Kind = control.Key != default ? InputEventKind.Key : control.Mouse != default ? InputEventKind.PointerButton : InputEventKind.ControllerButton,
@@ -550,10 +606,9 @@ public sealed class KeysAndWordsTests
     };
 
     /// <summary>
-    /// Everything a key could change: the scene and the player in it, which scene it is, how its time goes, and the view. The view's
-    /// last digit is left out, since reading the mouse rounds it, even one that lies still.
+    /// Everything a key could change: the scene and the player in it, which scene it is, how its time goes, and the view.
     /// </summary>
-    private static string All(Stage stage) => $"{stage.Name}: {stage.TimeInWords} {stage.Play.Waits} {stage.Paused} {stage.Played:R} {stage.Player.YawDegrees:0.000} {stage.Player.PitchDegrees} {stage.Hands?.Key.Showing} {Window.All(stage)}";
+    private static string All(Stage stage) => $"{stage.Name}: {stage.TimeInWords} {stage.Play.Waits} {stage.Paused} {stage.Played:R} {stage.Player.YawDegrees:R} {stage.Player.PitchDegrees:R} {stage.Hands?.Key.Showing} {Window.All(stage)}";
 
     private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play)
     {

@@ -47,8 +47,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const keys = document.createElement('p');
   keys.textContent =
     'Click to look around. WASD walks, Space jumps, C crouches, Esc releases the mouse. T: the world waits for you or runs. P pauses. ' +
-    'Where there is a hotbar, the numbers and the wheel choose on it, and V does what is chosen. ' +
-    'By hand: N one step, H half a second, G until you can act again, B until something happens. The key left of the 1: play by typing.';
+    'Where there is a hotbar, a number does what lies there. The wheel chooses, and its button or 0 does what is chosen. ' +
+    'By hand: N one step, H half a second, G until you can act again, B until something happens. The key left of the 1: play by typing. ' +
+    'With a controller: A jumps, B crouches, X uses, View opens your pack, the triggers shoot and strike, RB rests. ' +
+    'The cross chooses on the hotbar and Y does it. LB lets half a second pass, and Menu pauses.';
   const time = document.createElement('p');
   time.className = 'time';
   const scenes = document.createElement('p');

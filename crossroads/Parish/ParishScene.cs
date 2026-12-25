@@ -8,6 +8,7 @@ using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Handling;
+using RustyWorlds.Hotbars;
 using RustyWorlds.Places;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
@@ -16,7 +17,11 @@ using RustyWorlds.Walking;
 namespace Crossroads.Parish;
 
 /// <summary>What a save has of the parish.</summary>
-internal sealed record ParishSave(LedgerState<object, object> People, double Played, bool Crouched, Spot Anchor, int Charges, Owed? Owed, ThingsState Things, int Hammers, IReadOnlyDictionary<string, double> Left, long Happened, IReadOnlyList<Happening> Happenings);
+internal sealed record ParishSave(LedgerState<object, object> People, double Played, bool Crouched, Spot Anchor, int Charges, Owed? Owed, ThingsState Things, int Hammers, IReadOnlyDictionary<string, double> Left, long Happened, IReadOnlyList<Happening> Happenings)
+{
+    /// <summary>What lies on the hotbar, and which place is chosen.</summary>
+    public HotbarState? Hotbar { get; init; }
+}
 
 /// <summary>
 /// Walk about, and the page says which place you are in and what it is like there. A dog keeps you company. It goes over every
@@ -70,6 +75,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         store.Register(EngineComponentTypes.Transform);
         ledger = new Ledger<object, object>(this);
         if (saved is not null) ledger.Restore(saved.People);
+        Hotbar = saved?.Hotbar ?? new([new(ParishTrips.Recall), new("anchor"), new(ParishTrips.Journey), new(ParishTrips.Visit), new(ParishTrips.Unstick), new(ParishTrips.Faint), new("put-down"), new("rest", "week")]);
         Roster = new Roster(store, ledger, this, now);
         Player = ledger.Know(ActorOrigin.Named("player"));
         Dog = ledger.Know(ActorOrigin.Named("dog"));
@@ -280,12 +286,18 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         Key.Of(KeyboardControl.KeyF, new Asked("rest", "week")),
         Key.Of(PointerButton.Secondary, new Asked("shoot")),
         Key.Of(KeyboardControl.KeyK, new Asked("shoot")),
+        Key.Of(ControllerButton.Button6, new Asked("shoot")),
     ];
+
+    // Everything else that has a key, so that a controller reaches it.
+    private Hotbar? hotbar;
+    public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
+    public void Opens(Hotbar hotbar) => this.hotbar = hotbar;
 
     /// <summary>The parish from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<IEngineContext, PlayTime, IScene> Kept()
     {
-        string text = JsonSerializer.Serialize(new ParishSave(ledger.Read(), now, PlayerCrouches, Trips.Anchor, Trips.Charges, Trips.Owed, doors.Things.Read(), doors.Hammers, doors.Memory.Read(), happenings.Count, [.. happenings.Last]), Plain);
+        string text = JsonSerializer.Serialize(new ParishSave(ledger.Read(), now, PlayerCrouches, Trips.Anchor, Trips.Charges, Trips.Owed, doors.Things.Read(), doors.Hammers, doors.Memory.Read(), happenings.Count, [.. happenings.Last]) { Hotbar = Hotbar }, Plain);
         return (engine, play) => new ParishScene(engine, play, JsonSerializer.Deserialize<ParishSave>(text, Plain));
     }
 

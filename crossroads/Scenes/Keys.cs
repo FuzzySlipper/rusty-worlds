@@ -45,6 +45,10 @@ internal static class Keys
         Key.Of(KeyboardControl.KeyH, new Asked("wait", Much: .5)),
         Key.Of(KeyboardControl.KeyG, new Asked("wait", "ready")),
         Key.Of(KeyboardControl.KeyB, new Asked("wait", "news")),
+        Key.Of(ControllerButton.Button0, new Asked("jump")),
+        Key.Of(ControllerButton.Button1, new Asked("crouch")),
+        Key.Of(ControllerButton.Button4, new Asked("wait", Much: .5)),
+        Key.Of(ControllerButton.Button9, new Asked("pause")),
     ];
 
     /// <summary>What has to be held for the number keys to start scenes. By themselves they are the hotbar's.</summary>
@@ -54,13 +58,13 @@ internal static class Keys
     internal const int Places = 9;
 
     /// <summary>
-    /// The number keys press the places of the hotbar, and V or the controller's upper button asks for what is chosen. The wheel
-    /// and the controller's cross go along it (<see cref="Along"/>).
+    /// The number keys press the places of the hotbar. The wheel and the controller's cross go along it (<see cref="Along"/>), and
+    /// the wheel's own button, 0, or the controller's upper button asks for what is chosen.
     /// </summary>
     internal static IEnumerable<Key> ForHotbar(Hotbar hotbar) =>
     [
         .. Enumerable.Range(1, hotbar.Count).Select(place => Of(KeyboardControl.Digit1 + (uint)(place - 1), () => hotbar[place], () => hotbar.Press(place))),
-        .. ((Control[])[KeyboardControl.KeyV, ControllerButton.Button3]).Select(control => new Key(control, null, [.. OnIt(hotbar)], () => hotbar.Chosen is int place ? hotbar[place] : null) { OnHotbar = hotbar.Use }),
+        .. ((Control[])[KeyboardControl.Digit0, PointerButton.Middle, ControllerButton.Button3]).Select(control => new Key(control, null, [.. OnIt(hotbar)], () => hotbar.Chosen is int place ? hotbar[place] : null) { OnHotbar = hotbar.Use }),
     ];
 
     private static Key Of(Control control, Func<Asked?> asks, Func<Refusal?> does) => new(control, null, asks() is Asked now ? [now.Do] : [], asks) { OnHotbar = does };
@@ -69,8 +73,9 @@ internal static class Keys
     /// <summary>How many places further along the hotbar a button goes, or 0 for any other. It chooses, and asks for nothing.</summary>
     internal static int Along(Control control) => control.Pad switch { ControllerButton.Button14 => -1, ControllerButton.Button15 => 1, _ => 0 };
 
-    /// <summary>The one key for things. <see cref="Hands"/> works it, because it can be held, and asks for what it does. A tap is in words "use".</summary>
-    internal static Key ForUse(Hands hands, PlayerBody player) => new(KeyboardControl.KeyE, null, hands.Words.Names, () => new Asked("use", hands.At(player.Gaze)));
+    /// <summary>The one key for things, and its button. <see cref="Hands"/> works them, because they can be held, and asks for what they do. A tap is in words "use".</summary>
+    internal static IEnumerable<Key> ForUse(Hands hands, PlayerBody player) =>
+        ((Control[])[KeyboardControl.KeyE, ControllerButton.Button2]).Select(control => new Key(control, null, hands.Words.Names, () => new Asked("use", hands.At(player.Gaze))));
 
     /// <summary>The key and the button for what they carry. With anything open they are the hands', and close it.</summary>
     internal static readonly Key[] ForPack = [Key.Of(KeyboardControl.KeyI, new Asked("pack")), Key.Of(ControllerButton.Button8, new Asked("pack"))];
@@ -83,6 +88,16 @@ internal static class Keys
         (nameof(KeyboardControl.KeyA), new("hold", "left")),
         (nameof(KeyboardControl.KeyD), new("hold", "right")),
         ("the mouse", new("turn")),
+        ("the left stick", new("hold", "forward")),
+        ("the right stick", new("turn")),
+    ];
+
+    /// <summary>Every action that has a key and no button on a controller, and why. A test finds any that is missing here.</summary>
+    internal static readonly (string Name, string Why)[] NoButton =
+    [
+        ("start", "It is for trying things out, at a keyboard."),
+        ("restart", "It is for trying things out, at a keyboard."),
+        ("world", "Whether the world waits is chosen once, and no button is left for it."),
     ];
 
     /// <summary>Every key and every action that has no partner, and why. A test finds any that is missing here.</summary>

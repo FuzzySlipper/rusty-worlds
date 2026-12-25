@@ -121,7 +121,7 @@ internal sealed class WalkingScene : IScene
         }
     }
 
-    public IReadOnlyList<Key> Keys => [Key.Of(KeyboardControl.KeyE, new Asked("door")), Key.Of(KeyboardControl.KeyF, new Asked("flood"))];
+    public IReadOnlyList<Key> Keys => [Key.Of(KeyboardControl.KeyE, new Asked("door")), Key.Of(KeyboardControl.KeyF, new Asked("flood")), Key.Of(ControllerButton.Button2, new Asked("door")), Key.Of(ControllerButton.Button3, new Asked("flood"))];
 
     public void Offer(Actions actions)
     {

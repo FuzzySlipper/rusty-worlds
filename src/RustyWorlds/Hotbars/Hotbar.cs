@@ -129,7 +129,8 @@ public sealed class Hotbar
 
     /// <summary>
     /// A place as it is now, and why what it asks for couldn't be done. That costs about as much as asking for it, so it is for
-    /// a hotbar that is on the screen. When something has run out its place stays, and says so.
+    /// a hotbar that is on the screen, and is best asked of all places together (<see cref="Actions.AtOneLook"/>). When something has
+    /// run out its place stays, and says so.
     /// </summary>
     public HotbarPlace Look(int place)
     {

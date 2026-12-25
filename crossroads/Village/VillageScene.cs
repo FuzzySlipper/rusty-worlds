@@ -103,9 +103,12 @@ internal sealed class VillageScene : IScene
     [
         Key.Of(PointerButton.Primary, Attacks),
         Key.Of(KeyboardControl.KeyJ, Attacks),
+        Key.Of(ControllerButton.Button7, Attacks),
         Key.Of(PointerButton.Secondary, new Asked("shoot")),
         Key.Of(KeyboardControl.KeyK, new Asked("shoot")),
+        Key.Of(ControllerButton.Button6, new Asked("shoot")),
         Key.Of(KeyboardControl.KeyF, new Asked("rest")),
+        Key.Of(ControllerButton.Button5, new Asked("rest")),
     ];
 
     public void Offer(Actions actions)

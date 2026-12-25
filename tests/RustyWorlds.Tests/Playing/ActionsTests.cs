@@ -98,6 +98,27 @@ public sealed class ActionsTests
     [InlineData("")]
     public void A_name_that_cannot_be_typed_is_refused(string name) => Play((actions, _) => Assert.Throws<ArgumentException>(() => actions.Add(new(name, "", _ => { }))));
 
+    /// <summary>Many questions about one moment take one look, and those that need none take none. Asked one by one each takes its own.</summary>
+    [Fact]
+    public void Many_questions_can_be_answered_at_one_look() => Play((_, sight) =>
+    {
+        int looks = 0;
+        Actions actions = new(sight, _ => { }, () => looks++);
+        actions.Add(new("strike", "", _ => { }) { On = ActsOn.WhatIsSeen });
+        actions.Add(new("pet", "", _ => { }) { On = ActsOn.WhatIsSeen, Nearest = true });
+        actions.Add(new("jump", "", _ => { }));
+        Refusal?[] All() => [actions.WouldRefuse(new("strike", "wolf-1")), actions.WouldRefuse(new("strike", "bear")), actions.WouldRefuse(new("pet")), actions.WouldRefuse(new("jump"))];
+        string?[] whys = [.. All().Select(why => why?.Why)];
+        Assert.Equal(3, looks);
+        Assert.Equal(whys, actions.AtOneLook(All).Select(why => why?.Why));
+        Assert.Equal(4, looks);
+        Assert.Null(actions.AtOneLook(() => actions.AtOneLook(() => actions.WouldRefuse(new("jump")))));
+        Assert.Equal(4, looks);
+        Assert.Throws<InvalidOperationException>(() => actions.AtOneLook<int>(() => throw new InvalidOperationException()));
+        All();
+        Assert.Equal(7, looks);
+    });
+
     [Fact]
     public void One_name_is_one_action() => Play((actions, _) =>
         Assert.Contains("rest", Assert.Throws<ArgumentException>(() => actions.Add(new("rest", "", _ => { }))).Message));

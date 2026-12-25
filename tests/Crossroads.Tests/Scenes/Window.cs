@@ -13,6 +13,9 @@ internal sealed class Window(IEngineContext engine, CrossroadsProduct product, u
     /// <summary>How many steps come with the next update, for a machine that is now quick and now slow.</summary>
     internal Func<uint>? Uneven { get; set; }
 
+    /// <summary>How long an update is, by which a stick turns the view. Left out, it is as long as its steps.</summary>
+    internal double? Seconds { get; init; }
+
     internal double Rate => engine.GameplayTime.Read().Rate;
 
     internal void Update(int times)
@@ -24,7 +27,7 @@ internal sealed class Window(IEngineContext engine, CrossroadsProduct product, u
     {
         double rate = Rate;
         uint admitted = rate > 0 ? Uneven?.Invoke() ?? atOnce : 0;
-        product.Update(new ProductUpdate(new ProductUpdateFacts(ProductLifecycleState.Running, 1, 1, 0, step, 60, admitted, 0, 1d / 60, true, rate, 0, atOnce / 60d), input));
+        product.Update(new ProductUpdate(new ProductUpdateFacts(ProductLifecycleState.Running, 1, 1, 0, step, 60, admitted, 0, 1d / 60, true, rate, 0, Seconds ?? atOnce / 60d), input));
         step += admitted;
     }
 

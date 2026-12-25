@@ -16,6 +16,7 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
 {
     private readonly List<PlayerAction> all = [];
     private readonly List<Func<IEnumerable<PlayerAction>>> also = [];
+    private bool once, looked;
 
     /// <summary>Every action, in the order in which they were added.</summary>
     public IReadOnlyList<PlayerAction> All
@@ -98,7 +99,7 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     public string? AtHand(PlayerAction action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        look?.Invoke();
+        Look();
         string? nearest = null, refused = null;
         float least = action.Reach ?? float.MaxValue, leastRefused = float.MaxValue;
         foreach (ref readonly Thing thing in sight.InView)
@@ -128,12 +129,33 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     /// <summary>Why something asked for wouldn't be done, or null. It asks for nothing.</summary>
     public Refusal? WouldRefuse(Asked asked) => Refuses(ref asked, out _, out _);
 
+    /// <summary>
+    /// Asks many things about one moment, such as why each place of a hotbar can't be used, and the player looks about once for all
+    /// of them, or not at all. Looking about is by far the dearest part of <see cref="WouldRefuse"/>. Nothing may change meanwhile.
+    /// </summary>
+    /// <example><code>HotbarPlace[] shown = actions.AtOneLook(() => Enumerable.Range(1, hotbar.Count).Select(hotbar.Look).ToArray());</code></example>
+    public T AtOneLook<T>(Func<T> ask)
+    {
+        ArgumentNullException.ThrowIfNull(ask);
+        if (once) return ask();
+        (once, looked) = (true, false);
+        try { return ask(); }
+        finally { once = false; }
+    }
+
+    private void Look()
+    {
+        if (once && looked) return;
+        look?.Invoke();
+        looked = true;
+    }
+
     private Refusal? Refuses(ref Asked asked, out PlayerAction? action, out Vector3? at)
     {
         at = null;
         string name = asked.Do;
         // What they see now may have an action that they didn't know of.
-        if (asked.To is not null || asked.Id is not null || !Has(name)) look?.Invoke();
+        if (asked.To is not null || asked.Id is not null || !Has(name)) Look();
         action = Find(name);
         if (action is null) return new(RefusalKind.NoSuchCommand, $"There is no command '{name}' here.") { Meant = [.. all.Select(one => one.Name)] };
         if (Misput(action, asked) is string form) return new(RefusalKind.NoSuchCommand, form) { Meant = [action.Form] };

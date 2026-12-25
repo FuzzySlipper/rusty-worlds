@@ -39,7 +39,7 @@ public sealed class PressesTests
                     (90, KeyboardControl.KeyJ, [InputEdge.Pressed, InputEdge.Released]),
                     (150, PointerButton.Primary, [InputEdge.Pressed]),
                     (180, PointerButton.Primary, [InputEdge.Released]),
-                    (192, KeyboardControl.KeyJ, [InputEdge.Pressed, InputEdge.Released])]);
+                    (192, ControllerButton.Button7, [InputEdge.Pressed, InputEdge.Released])]);
                 Random random = new(5);
                 int steps = 0;
                 // At no pace is a step made beyond a moment at which something is pressed.
@@ -117,7 +117,10 @@ public sealed class PressesTests
         Assert.Equal(arrowFirst ? "strike" : "shoot", product.Stage.Presses.Kept?.Do);
     });
 
-    /// <summary>Each way to lose the keys, with a blow drawn back, another kept and W held. Afterwards nobody walks and nothing is struck.</summary>
+    /// <summary>
+    /// Each way to lose the keys, with a blow drawn back, another kept, W held and the stick pushed. Afterwards nobody walks and
+    /// nothing is struck.
+    /// </summary>
     [Theory]
     [InlineData("the console opens")]
     [InlineData("a script begins")]
@@ -129,7 +132,7 @@ public sealed class PressesTests
         window.Update(60);
         Tap(window, KeyboardControl.KeyK);
         window.Update(20);
-        window.Send(Edge(KeyboardControl.KeyW, InputEdge.Pressed), Edge(PointerButton.Primary, InputEdge.Pressed), Edge(KeyboardControl.KeyJ, InputEdge.Pressed), Edge(KeyboardControl.KeyK, InputEdge.Pressed));
+        window.Send(Edge(KeyboardControl.KeyW, InputEdge.Pressed), Edge(PointerButton.Primary, InputEdge.Pressed), Edge(KeyboardControl.KeyJ, InputEdge.Pressed), Edge(KeyboardControl.KeyK, InputEdge.Pressed), Stick(-1));
         window.Update(5);
         Assert.NotNull(stage.Presses.Drawing);
         Assert.Equal("shoot", stage.Presses.Kept?.Do);
@@ -150,13 +153,48 @@ public sealed class PressesTests
         {
             if (i == 100) stood = stage.Player.Feet;
             // The fingers are still where they were, and are lifted now.
-            window.Send(i == 110 ? [Edge(KeyboardControl.KeyW, InputEdge.Released), Edge(PointerButton.Primary, InputEdge.Released), Edge(KeyboardControl.KeyJ, InputEdge.Released)] : []);
+            window.Send(i == 110 ? [Edge(KeyboardControl.KeyW, InputEdge.Released), Edge(PointerButton.Primary, InputEdge.Released), Edge(KeyboardControl.KeyJ, InputEdge.Released), Stick(0)] : []);
         }
         Assert.Equal(stood, stage.Player.Feet);
         Assert.DoesNotContain("sword", Blows(product));
         Tap(window, KeyboardControl.KeyJ);
         window.Update(Blow);
         Assert.Contains("sword", Blows(product));
+    });
+
+    /// <summary>They walk and open their pack, and stop. With the pack shut they stand there until they press the key or push the stick anew.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Whoever_walks_stops_when_they_open_their_pack(bool stick, bool waits) => InTheWindow("street", 1, (product, window) =>
+    {
+        Stage stage = product.Stage;
+        stage.Play.Waits = waits;
+        window.Update(60);
+        Assert.True(Goes(Push(true)));
+        Tap(window, KeyboardControl.KeyI);
+        window.Update(30);
+        Assert.True(stage.Hands!.IsOpen);
+        Assert.False(Goes());
+        Tap(window, KeyboardControl.KeyI);
+        window.Update(30);
+        Assert.False(stage.Hands.IsOpen);
+        Assert.False(Goes());
+        window.Send(Push(false));
+        Assert.False(Goes());
+        Assert.True(Goes(Push(true)));
+
+        ProductInputEvent Push(bool on) => stick ? Stick(on ? -1 : 0) : Edge(KeyboardControl.KeyW, on ? InputEdge.Pressed : InputEdge.Released);
+
+        bool Goes(params ProductInputEvent[] input)
+        {
+            Vector3 from = stage.Player.Feet;
+            window.Send(input);
+            window.Update(20);
+            return Vector3.Distance(from, stage.Player.Feet) > .3f;
+        }
     });
 
     /// <summary>A list that opens under their finger has the mouse, so the button that was drawn back with strikes nobody when it comes up.</summary>
@@ -201,6 +239,8 @@ public sealed class PressesTests
     }
 
     private static void Tap(Window window, KeyboardControl key) => window.Send(Edge(key, InputEdge.Pressed), Edge(key, InputEdge.Released));
+
+    private static ProductInputEvent Stick(float back) => new() { Kind = InputEventKind.ControllerAxis, ControllerAxis = ControllerAxis.Axis1, X = back };
 
     private static ProductInputEvent Edge(Control control, InputEdge edge) => new()
     {

@@ -68,7 +68,7 @@ internal sealed class ContainersScene : IScene
         if (near != before) Show();
     }
 
-    public IReadOnlyList<Key> Keys => [Key.Of(KeyboardControl.KeyE, new Asked("take")), Key.Of(KeyboardControl.KeyF, new Asked("stow"))];
+    public IReadOnlyList<Key> Keys => [Key.Of(KeyboardControl.KeyE, new Asked("take")), Key.Of(KeyboardControl.KeyF, new Asked("stow")), Key.Of(ControllerButton.Button2, new Asked("take")), Key.Of(ControllerButton.Button3, new Asked("stow"))];
 
     /// <summary>Both are done to whatever is at hand, or to one of the two by name, if it is at hand.</summary>
     public void Offer(Actions actions)

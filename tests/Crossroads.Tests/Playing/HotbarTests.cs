@@ -71,8 +71,10 @@ public sealed class HotbarTests
     [Theory]
     [InlineData("street")]
     [InlineData("village")]
+    [InlineData("parish")]
     public void After_a_load_it_is_the_same_and_a_new_game_begins_with_its_own(string scene) => Play(scene, stage =>
     {
+        while (stage.Scene.Loads) stage.Scene.Meanwhile();
         string first = Of(stage);
         Assert.Null(stage.Hotbar!.Put(5, new("wait", Much: 2)));
         Assert.Null(stage.Hotbar.Put(1, null));
@@ -81,9 +83,12 @@ public sealed class HotbarTests
         string changed = Of(stage);
         Assert.NotEqual(first, changed);
         stage.Reload();
+        // The parish's ground loads first, and the world is held for it.
+        while (stage.Scene.Loads) stage.Scene.Meanwhile();
         Assert.Equal(changed, Of(stage));
         Assert.Equal(new Asked("wait", Much: 2), stage.Hotbar!.Save().Places[4]);
         Assert.Null(stage.Ask(new("restart")));
+        while (stage.Scene.Loads) stage.Scene.Meanwhile();
         Assert.Equal(first, Of(stage));
 
         static string Of(Stage stage) => JsonSerializer.Serialize(new { Saved = stage.Hotbar!.Save(), Shown = stage.OnHotbar().Select(place => $"{place}") });

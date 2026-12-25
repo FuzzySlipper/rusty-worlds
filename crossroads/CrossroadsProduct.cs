@@ -209,7 +209,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         "place-2" => new(id, "Digit2", 100, false),
         "place-3" => new(id, "Digit3", 100, false),
         "place-4" => new(id, "Digit4", 100, false),
-        "use-chosen" => new(id, "KeyV", 100, false),
+        "use-chosen" => new(id, "Digit0", 100, false),
         "use" => new(id, "KeyE", 100, false),
         "uses" => new(id, "KeyE", 600, false),
         "next-use" => new(id, "ArrowDown", 100, false),

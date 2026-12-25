@@ -108,7 +108,8 @@ internal sealed class PlayerBody : IDisposable
         FpsInputFrame frame = input.Consume(events, hostSeconds);
         if (frame.ControllerLookRadians != Vector2.Zero) OnStick = true;
         else if (frame.PointerDelta != Vector2.Zero) OnStick = false;
-        LookState turned = input.IntegrateLook(look, frame).After;
+        // Turning by nothing would round the view, so that it isn't quite where it was.
+        LookState turned = frame.ControllerLookRadians == Vector2.Zero && frame.PointerDelta == Vector2.Zero ? look : input.IntegrateLook(look, frame).After;
         Vector2 by = new(MathF.IEEERemainder(turned.YawRadians - look.YawRadians, MathF.Tau), turned.PitchRadians - look.PitchRadians);
         if (Helped?.Invoke(by, hostSeconds, frame.Movement != Vector2.Zero) is Vector2 helped && helped != by) TurnBy(helped);
         else look = turned;
