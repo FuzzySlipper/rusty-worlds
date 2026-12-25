@@ -1,0 +1,47 @@
+# Raw venison, daylight and the cell. Whoever eats venison raw can't bear daylight for forty days, unless there is a roof over
+# them. Whoever has struck someone of the village can give themselves up to the guard: with the key for things held down, or
+# by 'surrender guard'. The month in the cell goes by while you watch, the bite you brought along heals in there, and out you
+# come, forgiven and still pale. How the two of you get to the venison is as in the script about venom.
+start village
+go keeper
+use keeper
+go gateway
+wait news
+wait news
+go north 15
+go north 15
+wait news
+strike
+wait 10
+wait 5
+shoot
+go wolf-1
+strike wolf-1
+strike wolf-1
+strike wolf-1
+expect told wolf-1 dies
+strike wolf-2
+expect told wolf-2 dies
+go deer-4
+strike deer-4
+expect told deer-4 dies
+search deer-4
+expect pack 3 bandage, 2 venison
+eat venison
+expect told You turn pale
+expect pale
+expect poisoned
+go gateway
+go guard
+strike guard
+expect guard hostile
+surrender guard
+expect told You are locked up for 30 days
+expect told You are let out after 30 days
+expect not guard hostile
+expect pale
+expect not poisoned
+expect health 1
+rest 3
+expect told You rested for 3 hours
+expect health 0.94

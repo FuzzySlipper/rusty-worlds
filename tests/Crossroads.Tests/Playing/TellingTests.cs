@@ -25,6 +25,7 @@ public sealed class TellingTests
         Morning();
         Dealings();
         Fight();
+        Imprisoned();
         Assert.Equal(VillageWords.Sentences.Keys.Order(), kinds.Order());
         Assert.True(naming > 30, $"Only {naming} sentences would have named anyone.");
     }
@@ -105,6 +106,18 @@ public sealed class TellingTests
             play.Village.BlowOf(wolf, Crossroads.Village.Village.Teeth, guard);
         }
         foreach (ActorId who in (ActorId[])[guard, player]) play.Village.Bodies.Change(who, Needs.Stamina, -1);
+        Tell(play);
+    });
+
+    /// <summary>A month in the cell after eating venison raw, and another two weeks until the pallor is over.</summary>
+    private void Imprisoned() => VillagePlay.Run(homely: true, play =>
+    {
+        play.Step();
+        play.Village.EatRaw(play.Village.Player);
+        Tell(play);
+        play.Village.Hours.LockUp(piece: double.PositiveInfinity);
+        play.Go(VillageMap.Inn);
+        play.Village.Hours.LockUp(15 * VillageMap.Day, double.PositiveInfinity);
         Tell(play);
     });
 

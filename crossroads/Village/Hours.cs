@@ -14,15 +14,19 @@ internal sealed record GroundSave(double At, Level Wet);
 /// <summary>
 /// The village's time: its one clock, everything that follows it (<see cref="List"/>), and what the hours do to the player.
 /// They get hungry, wet and cold (<see cref="Needs"/>), and at night on the moor a wolf may come. A room is paid for by the
-/// day, an errand has its deadline, and the way to the town takes a day there and back.
+/// day, an errand has its deadline, the way to the town takes a day there and back, and whoever gives themselves up to the
+/// guard spends a month in a cell.
 /// </summary>
 internal sealed class Hours : ITimeRules
 {
-    internal const string Sleep = "sleep", Rests = "rest", Lies = "lie", Story = "story", Journey = "journey", Lesson = "lesson";
+    internal const string Sleep = "sleep", Rests = "rest", Lies = "lie", Story = "story", Journey = "journey", Lesson = "lesson", Cell = "cell";
     internal const double Hour = 3600;
 
     /// <summary>How much of the village's time goes by in a second of watching the way on the map.</summary>
     internal const double MapPace = Hour / 2;
+
+    /// <summary>How long the player is locked up, and how much of it goes by in a second of watching.</summary>
+    internal const double Term = 30 * VillageMap.Day, CellPace = 5 * VillageMap.Day;
 
     /// <summary>How near an enemy keeps you from lying down, and how far from where you lay is somewhere else.</summary>
     private const float TooNear = 16, Elsewhere = 12;
@@ -57,6 +61,9 @@ internal sealed class Hours : ITimeRules
     /// <summary>Whether the player is on the way to the town or in it, and it goes on by itself while they watch.</summary>
     internal bool OnTheWay => Dealings.Road is not null && Clock.Passage is not null && Clock.StoppedBy is null;
 
+    /// <summary>Whether the player sits in the cell.</summary>
+    internal bool LockedUp => Clock.Passage?.Doing == Cell && Clock.StoppedBy is null;
+
     /// <summary>Where the player last lay down.</summary>
     internal Vector3 LaidAt { get; private set; }
 
@@ -68,8 +75,9 @@ internal sealed class Hours : ITimeRules
 
     string? ITimeRules.HeldBy => village.Play.HeldBy;
 
-    /// <summary>A rest may be broken by anything. Nothing but falling oneself ends a journey, a lesson, or lying there beaten.</summary>
-    bool ITimeRules.MayStop(in Interruption asks, Passage passage) => passage.Doing is Sleep or Rests or Story || asks.By == "you";
+    /// <summary>A rest may be broken by anything. Nothing but falling oneself ends a journey, a lesson, or lying there beaten, and only death gets anyone out of the cell.</summary>
+    bool ITimeRules.MayStop(in Interruption asks, Passage passage) =>
+        passage.Doing is Sleep or Rests or Story || asks.By == "you" && (passage.Doing != Cell || village.Ledger.FateOf(village.Player) == Fate.Dead);
 
     /// <summary>Everything that follows the clock, in the order in which it happens at one moment.</summary>
     private Timed[] List() =>
@@ -81,13 +89,14 @@ internal sealed class Hours : ITimeRules
         new Due("weather", () => Sky.NextChange(weatherTold), at =>
         {
             weatherTold = at;
-            village.Tell("weather", why: Sky.Raining(at) ? "rain" : "dry");
+            // In the cell nobody knows whether it rains.
+            if (Clock.Doing != Cell) village.Tell("weather", why: Sky.Raining(at) ? "rain" : "dry");
         }),
         // Venom wears off, a wound is healed enough to get up with, somebody falls, the player is cold or starving.
         new Due("bodies", () => village.Bodies.Next, village.Bodies.Happen),
         soaks,
         new Steady("road", stretch => { if (Dealings.Road is Level road && road.Pass(stretch, RoadRate(stretch.From)) is Level on && on != road) Dealings = Dealings with { Road = on }; }),
-        new Due("meal", () => !NoFood && Clock.Doing is not (Sleep or Lies) && village.Is(village.Player, Needs.Peckish) ? Now : null, _ => Eat()),
+        new Due("meal", () => !NoFood && Clock.Doing is not (Sleep or Lies or Cell) && village.Is(village.Player, Needs.Peckish) ? Now : null, _ => Eat()),
         new Due("rent", () => Dealings.RoomUntil, _ =>
         {
             bool slept = InTheRoom && Clock.Doing is Sleep or Story;
@@ -116,22 +125,23 @@ internal sealed class Hours : ITimeRules
     private Vector3 Feet => village.Roster.StandingOf(village.Player).Feet;
     private bool InTheRoom => Dealings.RoomUntil is not null && VillageMap.AtTheInn(Feet);
 
-    /// <summary>Whether the rain is kept off the player: in a room that is theirs, under the awning, or at a lesson.</summary>
-    internal bool Roofed => Clock.Doing == Lesson || Clock.Doing != Journey && (InTheRoom || VillageMap.Roofed(Feet));
+    /// <summary>Whether the rain is kept off the player: in a room that is theirs, under the awning, at a lesson, or in the cell.</summary>
+    internal bool Roofed => Clock.Doing is Lesson or Cell || Clock.Doing != Journey && (InTheRoom || VillageMap.Roofed(Feet));
 
     /// <summary>Kilometres in a second: four in an hour, three in the rain, and none while the player does something else.</summary>
     private double RoadRate(double at) => Clock.Doing != Journey ? 0 : (Sky.Raining(at) ? 3 : 4) / Hour;
 
     /// <summary>
     /// How fast the player hungers, gets wet, is chilled and tires from this moment on, by what they do and where they are. The
-    /// same holds whether they walk, sleep or are on the way to the town, so the same hours do the same.
+    /// same holds whether they walk, sleep or are on the way to the town, so the same hours do the same. In the cell there is
+    /// bread and water, and nothing to do but rest.
     /// </summary>
     internal double RateOf(GaugeKind gauge, double at) =>
-        gauge == Needs.Food ? -village.Rules.Toil / ((Clock.Doing == Sleep ? 48 : 24) * Hour)
+        gauge == Needs.Food ? Clock.Doing == Cell ? 1 / (24 * Hour) : -village.Rules.Toil / ((Clock.Doing == Sleep ? 48 : 24) * Hour)
         : gauge == Needs.Wet ? (Roofed ? -.5 : Sky.Raining(at) ? .5 : -.25) / Hour
         : gauge == Needs.Chill ? village.AmountOf(village.Player, Needs.Wet) is double wet and > 0 && village.Rules.Toil > 0 ? .36 * wet * village.Rules.Toil / Hour : -.3 / Hour
         : gauge != Needs.Tiredness ? 0
-        : Clock.Doing is Sleep or Rests or Lies ? -1 / (12 * Hour) : RoadRate(at) / Needs.Far * village.Rules.Toil;
+        : Clock.Doing is Sleep or Rests or Lies or Cell ? -1 / (12 * Hour) : RoadRate(at) / Needs.Far * village.Rules.Toil;
 
     /// <summary>The player is told once that they starve or are cold, and either breaks a rest.</summary>
     internal void Came(GaugeMark mark)
@@ -144,6 +154,7 @@ internal sealed class Hours : ITimeRules
         else if (mark == Needs.Starving)
         {
             village.Tell("hunger", village.Player);
+            village.Bodies.Give(village.Player, Ailments.Hunger, village.Hundredth(village.Player));
             Clock.Interrupt("hunger", "Your stomach is empty.");
         }
         else if (mark == Needs.Weary) village.Tell("tired", village.Player, why: "tired");
@@ -253,6 +264,19 @@ internal sealed class Hours : ITimeRules
     internal Passing Rest() => village.Ledger.FateOf(village.Player) == Fate.Down ? LieDown(Lies, null)
         : Clock.Passage is not null ? GoOn() : VillageMap.Night(Now) ? SleepUntilMorning() : Rest(6);
 
+    /// <summary>
+    /// The guard locks the player up for a month, or for as long as is said, and when it is over nobody holds anything against
+    /// them. It goes by while they watch, unless all of it is to pass at once.
+    /// </summary>
+    internal Passing LockUp(double lasts = Term, double piece = 0)
+    {
+        GiveUp();
+        LaidAt = Feet;
+        village.Tell("cell", village.Player, why: "begins", much: lasts);
+        Clock.Begin(Cell, lasts);
+        return Pass(piece);
+    }
+
     /// <summary>Goes back to what was broken off.</summary>
     internal Passing GoOn(double piece = double.PositiveInfinity)
     {
@@ -353,6 +377,11 @@ internal sealed class Hours : ITimeRules
                 break;
             case Story:
                 village.Tell("story", village.Player, why: "over");
+                break;
+            case Cell:
+                if (passage.GivenUp) break;
+                village.Forgive();
+                village.Tell("cell", village.Player, why: "over", much: passage.Passed);
                 break;
             default:
                 if (passage is { Doing: Sleep, GivenUp: false, Passed: >= 6 * Hour }) Dealings = Dealings with { Nights = Dealings.Nights + 1 };

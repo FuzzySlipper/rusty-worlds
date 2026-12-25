@@ -26,8 +26,9 @@ internal readonly record struct HeldTool(string Item, int Mark);
 /// </summary>
 internal sealed class Packs : IContentRules
 {
-    internal static readonly ItemDefinition Bandage = new(ItemDefinitionId.Parse("bandage"), ItemKind.Fungible, 20), Venom = new(ItemDefinitionId.Parse("venom"), ItemKind.Fungible, 20);
-    private static readonly ItemDefinition Hammer = new(ItemDefinitionId.Parse("hammer"), ItemKind.Unique, 1), Venison = new(ItemDefinitionId.Parse("venison"), ItemKind.Fungible, 100);
+    internal static readonly ItemDefinition Bandage = new(ItemDefinitionId.Parse("bandage"), ItemKind.Fungible, 20), Venom = new(ItemDefinitionId.Parse("venom"), ItemKind.Fungible, 20),
+        Venison = new(ItemDefinitionId.Parse("venison"), ItemKind.Fungible, 100);
+    private static readonly ItemDefinition Hammer = new(ItemDefinitionId.Parse("hammer"), ItemKind.Unique, 1);
 
     private readonly InventoryStore store = new();
     private readonly ItemContainers containers;

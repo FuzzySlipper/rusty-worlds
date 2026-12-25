@@ -80,7 +80,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     private static readonly Verb AskForARoom = new("room", "Hires a room at the inn for a day, for a coin."), SetOut = new("travel", "Sets out for the town and back. It takes about a day.") { Takes = OnTheRoad };
 
     /// <summary>What a journey takes time for, as the play time has it.</summary>
-    internal const string OnTheRoad = "the way to the town";
+    internal const string OnTheRoad = "the way to the town", Imprisoned = "your time in the cell";
 
     private readonly IEngineContext engine;
     private readonly SpatialSession session;
@@ -302,6 +302,11 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             Hours.Pass(seconds * Hours.MapPace);
             return;
         }
+        if (Hours.LockedUp)
+        {
+            Hours.Pass(seconds * Hours.CellPace);
+            return;
+        }
         // Time first, for everyone as they stood through it.
         if (!Hours.Clock.Step(seconds)) return;
         step++;
@@ -375,6 +380,13 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     {
         using Visit visit = Roster.Visit(who);
         return visit.Actor.Get<Condition>().Is(mark);
+    }
+
+    /// <summary>Whether something is on someone.</summary>
+    internal bool Has(ActorId who, EffectKind kind)
+    {
+        using Visit visit = Roster.Visit(who);
+        return visit.Actor.Get<Condition>().Has(kind.Same);
     }
 
     /// <summary>How long venom still works in someone, or null when there is none in them.</summary>
@@ -459,7 +471,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     }
 
     /// <summary>Why the player can do nothing now, or null when they can.</summary>
-    internal string? WhyNot => Hours.OnTheWay ? "You are on the way to the town." : Ledger.FateOf(Player) switch
+    internal string? WhyNot => Hours.OnTheWay ? "You are on the way to the town." : Hours.LockedUp ? "You are locked up." : Ledger.FateOf(Player) switch
     {
         Fate.Alive => Driven == Player ? null : "Someone else has the controls.",
         Fate.Down => "You are down. Rest until you can get up.",
@@ -559,7 +571,38 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Tell("venom", wounded, NameOf(giver));
     }
 
+    /// <summary>Someone eats a piece of venison as it is.</summary>
+    internal void EatRaw(ActorId who)
+    {
+        Tell("raw", who);
+        Bodies.Change(who, Needs.Food, .4);
+        Bodies.Give(who, Ailments.Pallor, Hundredth(who), Ailments.PallorLasts);
+    }
+
+    /// <summary>A hundredth of all the health someone can have, for what hurts everyone alike under any rules.</summary>
+    internal double Hundredth(ActorId who)
+    {
+        using Visit visit = Roster.Visit(who);
+        return visit.Actor.Get<StatsComponent>().GetTrack(ruleset.Health).MaximumValue / 100;
+    }
+
     internal void MakePeace(ActorId who) => Ledger.Hold(who, Player, null);
+
+    /// <summary>Whether anyone of the village has something against the player.</summary>
+    internal bool Wanted
+    {
+        get
+        {
+            foreach (string who in People) if (Ledger.Holds(Of(who), Player) == Attitude.Hostile) return true;
+            return false;
+        }
+    }
+
+    /// <summary>Nobody of the village has anything against the player any more.</summary>
+    internal void Forgive()
+    {
+        foreach (string who in People) if (Ledger.Holds(Of(who), Player) == Attitude.Hostile) MakePeace(Of(who));
+    }
 
     /// <summary>The same person, with another side and another mind, and the ledger says that they are with the player.</summary>
     internal void Join(ActorId who)
@@ -779,6 +822,13 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     public bool Protects(ActorId who, ActorOrigin origin) => ruleset.Protects(origin);
     public Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => 
         ruleset.WithoutHealth(actor.Get<Trade>().Kind, blow.By is ActorId by && Ledger.Knows(by) ? KindOf(Ledger.OriginOf(by)) : null);
+
+    /// <summary>
+    /// Daylight does nothing to anyone under a roof. Whoever has only just got up isn't struck, and what is in them already goes
+    /// on, so that the same march costs the same before and after a defeat.
+    /// </summary>
+    public bool MayHurt(ActorId who, Actor actor, in Blow blow) =>
+        blow.Cause == Ailments.Pallor.Name ? !(who == Player ? Hours.Roofed : actor.Has<OutOfSight>()) : Ailments.Is(blow.Cause) || !actor.Get<Condition>().Has(Ailments.Spared.Same);
     public bool GetsUp(ActorId who, Actor actor, Track health) => ruleset.Lacks(health) < 1e-6;
 
     // Bodies.
@@ -800,16 +850,23 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     public void Recovered(ActorId who, Actor actor, GaugeKind gauge, GaugeMark mark)
     {
         if (mark == Needs.Cold) Tell("cold", who, why: "warm");
+        if (mark == Needs.Starving) Bodies.EndAll(who, static effect => effect.Kind == Ailments.Hunger, Ending.CauseGone);
         if (mark == Needs.Weary) Tell("tired", who, why: "rested");
         if (mark == Needs.Winded) Tell("winded", who, why: "back");
     }
 
     public double? UpWith(ActorId who, Actor actor, Track health) => ruleset.Lacks(health) is double lacks ? health.Current + lacks : null;
 
-    /// <summary>The player notices when venom has worn off, and what it has cost them.</summary>
+    public void Began(ActorId who, Actor actor, Effect effect)
+    {
+        if (who == Player && effect.Kind == Ailments.Pallor) Tell("pallor", who, why: "begins");
+    }
+
+    /// <summary>The player notices when venom or the pallor has worn off, and what it has cost them.</summary>
     public void Ended(ActorId who, Actor actor, Effect effect, Ending why)
     {
         if (who == Player && effect.Kind == Ailments.Venom && why == Ending.RanOut) Tell("poison", who, much: Share(actor, effect.Taken));
+        else if (who == Player && effect.Kind == Ailments.Pallor && why == Ending.RanOut) Tell("pallor", who, why: "over", much: Share(actor, effect.Taken));
         else if (who == Player && effect.Kind == Ailments.Smeared && why == Ending.RanOut) Tell("smear", who, why: "dry");
     }
 
@@ -821,8 +878,8 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         if (blow.By is ActorId by && by != who && IsPerson(who) && Ledger.WhereaboutsOf(who)?.With != by && Ledger.FateIfKnown(by) == Fate.Alive && Sides.Of(who, by) == Attitude.Neutral)
             Ledger.Hold(who, by, Attitude.Hostile);
         if (blow.Cause == Teeth.Name) Bodies.Give(who, Ailments.Venom, lasts: Ailments.BiteLasts, by: blow.By);
-        // What it has taken is told when it wears off.
-        if (blow.Cause == Ailments.Venom.Name) return;
+        // What venom has taken is told when it wears off, and whoever is pale or starving knows it.
+        if (Ailments.Is(blow.Cause)) return;
         string? striker = blow.By is ActorId one && Ledger.Knows(one) ? NameOf(one) : null;
         Tell("hit", who, striker, blow.Cause, much: Share(actor, lost), sound: striker is null ? null : "a blow", hurts: true);
         if (blow.By is ActorId giver && (blow.Cause == Sword.Name || blow.Cause == HardSword.Name || blow.Cause == Bow.Name)) PassOn(giver, who);
@@ -834,6 +891,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Changed.Add(change);
         Bodies.FateChanged(change, actor);
         Tell(change.Is switch { Fate.Down => "down", Fate.Alive => "up", _ => "death" }, change.Who, change.By is ActorId by && Ledger.Knows(by) ? NameOf(by) : null, change.Cause, sound: change.Is == Fate.Alive ? null : "a cry", hurts: change.Is != Fate.Alive);
+        if (change is { Is: Fate.Alive, Was: Fate.Down } && change.Who == Player) Bodies.Give(change.Who, Ailments.Spared, lasts: Ailments.SparedFor);
         if (change.Who == Player) Hours.Became(change.Is, change.Is == Fate.Down ? "You are down." : "You are dead.");
     }
 

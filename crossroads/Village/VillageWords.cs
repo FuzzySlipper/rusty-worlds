@@ -67,7 +67,10 @@ internal static class VillageWords
         State("poisoned", village.PoisonedFor(village.Player) is not null, ", and your wounds don't heal until the bite stops festering");
         State("cold", village.Is(village.Player, Needs.Cold));
         State("wet", village.Is(village.Player, Needs.Soaked));
-        State("starving", village.Is(village.Player, Needs.Starving));
+        State("starving", village.Is(village.Player, Needs.Starving), ", and lose health every hour until you eat");
+        bool pale = village.Has(village.Player, Ailments.Pallor);
+        facts.Add(new Fact("pale", pale, pale ? $"you are pale, and daylight takes your health{(hours.Roofed ? ", but there is a roof over you" : "")}" : ""));
+        if (village.Has(village.Player, Ailments.Spared)) facts.Add(new Fact("spared", true, "you have only just got up, and no blow hurts you for a moment"));
         State("tired", village.Is(village.Player, Needs.Weary), ", and get your breath back half as fast until you have rested");
         bool winded = village.Is(village.Player, Needs.Winded);
         facts.Add(new Fact("winded", winded, winded ? "you are out of breath, and can't strike or shoot until you have half of it back" : ""));
@@ -90,6 +93,9 @@ internal static class VillageWords
         ["weather"] = one => one.Why == "rain" ? "It begins to rain." : "The rain stops.",
         ["cold"] = one => one.Why == "cold" ? "You are wet and cold." : "You are warm again.",
         ["hunger"] = _ => "You are starving.",
+        ["raw"] = _ => "You eat a piece of venison raw.",
+        ["pallor"] = one => one.Why == "begins" ? "You turn pale. From now on daylight takes your health, unless there is a roof over you." : $"You can bear daylight again. It has cost you {one.Much:0%} of your health.",
+        ["cell"] = one => one.Why == "begins" ? $"You are locked up for {one.Much / VillageMap.Day:0.#} days." : $"You are let out after {one.Much / VillageMap.Day:0.#} days. Nobody has anything against you now.",
         ["tired"] = one => one.Why == "tired" ? "You are tired." : "You are rested again.",
         ["winded"] = one => one.Why == "out" ? Does(one.Who, "are out of breath", "is out of breath") : Does(one.Who, "have your breath back", "has their breath back"),
         ["meal"] = one => $"You eat an {one.With}.",

@@ -421,11 +421,12 @@ public sealed class KeysAndWordsTests
                 PackPlaces.Name => new(action.Name, Much: 1),
                 "apply" => new(action.Name, "bandage"),
                 "smear" => new(action.Name, "venom"),
+                "eat" => new(action.Name, "venison"),
                 _ => new(action.Name),
             };
             // Under the rules in which anyone can die nobody lies there beaten.
             if (asked == default || scene == "village-mortal" && action.Name == "aid") continue;
-            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene == "wagon" ? OnTheRoad(action.Name) : action.Name switch { "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" => "guard", "search" => Hunted(), _ => null };
+            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene == "wagon" ? OnTheRoad(action.Name) : action.Name switch { "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -442,7 +443,8 @@ public sealed class KeysAndWordsTests
                 case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;
                 case "smear": Village().Take(Village().Of("wolf-1"), "venom", 1); break;
                 case "apply": Village().Harm.Hurt(Village().Player, new Blow(5, "a fall")); break;
-                case "peace": Village().Ledger.Hold(Village().Guard, Village().Player, Attitude.Hostile); break;
+                case "eat" when scene != "street": Village().Take(Village().Ledger.Know(Village().Ledger.KnowHerd(Crossroads.Village.Village.Deer, 0).Members.First()), "venison", 1); break;
+                case "peace" or "surrender": Village().Ledger.Hold(Village().Guard, Village().Player, Attitude.Hostile); break;
                 case "deal": asked = new("deal", stage.Sight.Known.ToArray().First(one => one.InView && stage.Actions.WouldRefuse(new("deal", one.Thing.Name)) is null).Thing.Name); break;
             }
             string before = All(stage);

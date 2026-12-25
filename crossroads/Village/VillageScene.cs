@@ -17,8 +17,8 @@ namespace Crossroads.Village;
 
 /// <summary>
 /// The village to walk about in. The mouse strikes, hard when its button is held a moment, and shoots, E uses whoever or whatever the player points at (searches a
-/// body, helps someone up, makes peace, asks along, parts, hires a room at the inn's door for a coin, sets out for the town and
-/// back by the signpost in the gateway), I shows what they carry, with bandages to put on, and F rests: until morning at night, six hours by day, and the rest of it once
+/// body, helps someone up, makes peace, asks along, parts, gives themselves up to the guard, hires a room at the inn's door for a coin, sets out for the town and
+/// back by the signpost in the gateway), I shows what they carry, with bandages to put on and venison to eat raw, and F rests: until morning at night, six hours by day, and the rest of it once
 /// something has broken it off. With a raid, raiders are at the gate from the start.
 /// </summary>
 internal sealed class VillageScene : IScene
@@ -45,6 +45,7 @@ internal sealed class VillageScene : IScene
         play.Takes("your attack", () => Village.Pressed || Village.Attacking);
         play.Takes("your arrow", () => Village.ArrowFlies, canAct: true);
         play.Takes(Village.OnTheRoad, () => Village.Hours.OnTheWay);
+        play.Takes(Village.Imprisoned, () => Village.Hours.LockedUp);
         Spot start = Village.Roster.Where(Village.Player)!.Value;
         (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
     }
@@ -68,9 +69,10 @@ internal sealed class VillageScene : IScene
     {
         string player = Village.Ledger.FateOf(Village.Player) switch { Fate.Alive => $"{Village.HealthOf(Village.Player):0%}", Fate.Down => "down", _ => $"dead. {key(Scenes.Keys.Restart, " starts again")}".TrimEnd('.', ' ') };
         Hours hours = Village.Hours;
-        string state = string.Concat(Village.PoisonedFor(Village.Player) is null ? "" : ", poisoned", Village.Is(Village.Player, Needs.Cold) ? ", cold" : "", Village.Is(Village.Player, Needs.Soaked) ? ", wet" : "", Village.Is(Village.Player, Needs.Starving) ? ", starving" : "", Village.Is(Village.Player, Needs.Weary) ? ", tired" : "",
+        string state = string.Concat(Village.PoisonedFor(Village.Player) is null ? "" : ", poisoned", Village.Is(Village.Player, Needs.Cold) ? ", cold" : "", Village.Is(Village.Player, Needs.Soaked) ? ", wet" : "", Village.Is(Village.Player, Needs.Starving) ? ", starving" : "", Village.Has(Village.Player, Ailments.Pallor) ? ", pale" : "", Village.Is(Village.Player, Needs.Weary) ? ", tired" : "",
             Village.Is(Village.Player, Needs.Winded) ? ", out of breath" : Village.AmountOf(Village.Player, Needs.Stamina) is < 1 and double stamina ? $", {stamina:0%} stamina" : "");
         string rest = hours.Clock.Passage is { } waits ? $"go on with your {waits.Doing}{(waits.Left is double left ? $", {left / Hours.Hour:0.#} hours left" : "")}" : VillageMap.Night(hours.Now) ? "sleep until morning" : "rest six hours";
+        if (hours.LockedUp) state += $". Locked up for {hours.Clock.Passage!.Left / VillageMap.Day:0} more days";
         if (hours.OnTheWay) state += $". {hours.Dealings.Road!.Value.At(hours.Now):0.#} of {2 * Dealings.ToTown} km";
         return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\n{key(Scenes.Keys.Strike, " strikes, and hard when you hold it and let go. ")}{key(Scenes.Keys.Shoot, " shoots. ")}{key(Scenes.Keys.Rest, $": {rest}.")}";
     }

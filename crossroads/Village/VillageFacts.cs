@@ -49,6 +49,7 @@ internal static class VillageFacts
             ["chill"] = Round(village.AmountOf(village.Player, Needs.Chill)),
             ["cold"] = village.Is(village.Player, Needs.Cold),
             ["fed"] = Round(village.AmountOf(village.Player, Needs.Food)),
+            ["pale"] = village.Has(village.Player, Ailments.Pallor),
             ["starving"] = village.Is(village.Player, Needs.Starving),
             ["stamina"] = Round(village.AmountOf(village.Player, Needs.Stamina)),
             ["outOfBreath"] = village.Is(village.Player, Needs.Winded),

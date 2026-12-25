@@ -50,6 +50,10 @@ public sealed class ScriptTests
     [Fact]
     public void Breath_goes_as_its_script_expects() => Play(Script("breath"), marks: false);
 
+    /// <summary>Raw venison, a blow at the guard, and the month in the cell that it costs.</summary>
+    [Fact]
+    public void The_cell_goes_as_its_script_expects() => Play(Script("cell"), marks: false);
+
     /// <summary>One game is left in the middle, and another goes on from the script it left behind. Half way through the raid is a fight.</summary>
     [Theory]
     [MemberData(nameof(Names))]
