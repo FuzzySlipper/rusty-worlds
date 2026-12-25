@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using RustyWorlds.Actors;
 
 namespace RustyWorlds.Tests.Actors;
@@ -8,6 +9,7 @@ public sealed class OwnDayTests
 {
     private const double Day = 24, LiesFor = 3;
     private const string Key = "deer/7", Moor = "moor";
+    private static readonly JsonSerializerOptions WithPositions = new() { IncludeFields = true };
 
     [Theory]
     [InlineData("away", 1)]
@@ -35,6 +37,37 @@ public sealed class OwnDayTests
         Assert.Equal((Fate.Alive, 2 * Day + LiesFor), (game.Ledger.FateOf(guard), game.Ledger.FateSince(guard)));
         Assert.Equal(6, game.LifeOf(guard));
         Assert.Equal([$"{guard} Down by nobody: poison", $"{guard} Alive by nobody: rest"], game.Told.Where(line => line.Contains(" by nobody")));
+    }
+
+    [Theory]
+    [InlineData("here", false)]
+    [InlineData("asleep", false)]
+    [InlineData("away", false)]
+    [InlineData("here", true)]
+    [InlineData("asleep", true)]
+    [InlineData("away", true)]
+    public void A_save_does_not_show_how_the_time_was_cut_whether_they_live_or_died_on_the_second_day(string how, bool dies)
+    {
+        string whole = SavedAfter(1), daily = SavedAfter(10);
+        Assert.Contains(dies ? "\"FateSince\":48" : "\"FateSince\":51", whole);
+        Assert.Equal(whole, daily);
+
+        string SavedAfter(int pieces)
+        {
+            Hamlet game = new();
+            if (!dies) game.Protected.Add(Hamlet.Gate);
+            ActorId guard = Bitten(game);
+            game.OnCatchUp = (who, lapse) => Sicken(game, who, lapse);
+            if (how == "away") game.Roster.Leave(guard);
+            if (how == "asleep") game.Roster.Sleep(guard);
+            game.Roster.Step(0);
+            for (int piece = 1; piece <= pieces; piece++)
+            {
+                game.Roster.Jump(10 * Day * piece / pieces);
+                if (how == "away") game.Roster.Visit(guard).Dispose();
+            }
+            return JsonSerializer.Serialize(game.Ledger.Read(), WithPositions);
+        }
     }
 
     [Theory]

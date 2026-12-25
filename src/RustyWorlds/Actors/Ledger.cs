@@ -53,7 +53,7 @@ public sealed record LedgerEntry<TKept, TNotes>(ActorId Id, ActorOrigin Origin) 
     /// <summary>Null when they are at home.</summary>
     public Whereabouts? Where { get; init; }
 
-    /// <summary>The time up to which everything about them is worked out, so that no stretch of it counts twice.</summary>
+    /// <summary>The time up to which everything about them is worked out, so that no stretch of it counts twice; none for the dead.</summary>
     public double? WorkedOut { get; init; }
 
     /// <summary>For someone who slept here before they left, until when they were here.</summary>
@@ -257,14 +257,17 @@ public sealed class Ledger<TKept, TNotes>(IActorMaker<TKept, TNotes> maker) : Le
             FateSince = line.FateSince,
             Protected = line.Protected,
             Where = line.Where,
-            WorkedOut = Changed(line) ? line.WorkedOut : null,
-            HereUntil = Changed(line) ? line.HereUntil : null,
-            StoodSince = Changed(line) ? line.StoodSince : null,
+            WorkedOut = GoesOn(line) ? line.WorkedOut : null,
+            HereUntil = GoesOn(line) ? line.HereUntil : null,
+            StoodSince = GoesOn(line) ? line.StoodSince : null,
             Grudges = [.. line.Grudges],
             Kept = ((Line<TKept, TNotes>)line).Kept,
             Notes = ((Line<TKept, TNotes>)line).Notes,
         })])
         { Herds = Herds };
+
+        // The dead are worked out no further. How far they had got would only say how the time was cut.
+        bool GoesOn(Line line) => Changed(line) && line.Fate is not (Fate.Dead or Fate.Removed);
     }
 
     /// <summary>
