@@ -10,7 +10,7 @@ A wagon has a driver, and the ledger says whether that driver is here or far awa
 
 There is a hill with a gun, a road with a gatehouse on it, a wagon with fourteen grain, and a storehouse. It is 09:14 when you arrive.
 
-- **You watch from the ridge.** The gun flashes, and its shot is in the air for ten seconds, because it is thrown very high. It breaks a piece out of the gatehouse. Eight minutes later the second one sets the store on fire. You also see the wagon from there, though it is far away.
+- **You watch from the ridge.** The gun flashes, and its shot is in the air for ten seconds, because it is thrown very high. It breaks a piece out of the gatehouse. Nearly eight minutes later the second one sets the store on fire. You also see the wagon from there, though it is far away.
 - **You rob the wagon.** It stands at a checkpoint for five minutes. What you take is missing in the store.
 - **You put the gun out of action.** That takes two seconds, and the man who serves it hits you for it if you don't get away. A shot that has left still comes down. There is no second one.
 - **You shut the gate.** The wagon waits before it, and the fire finds an empty store.
@@ -107,10 +107,15 @@ In this order: people live on, wounds kill, the gate and the checkpoint open or 
 | 9 | Hit the gunner with an arrow at 09:22:20 and leave. He dies of it at 09:22:40, unseen | 0 | 0 | 14 | 0 | 1 |
 | 10 | Put the gun out of action at 09:22:49 | 0 | 0 | 14 | 0 | 1 |
 | 11 | Put it out of action at 09:22:51 | 0 | 0 | 9 | 5 | 2 |
+| 12 | Stand by the gun as it fires the second time, leave, and come to the store while it burns | 0 | 0 | 9 | 5 | 2 |
 
 In 4 the clerk writes down that the store is empty, and waits inside the gate with his note. The depot hears of it when somebody opens it.
 
-**The decisive one is 3.** The gun is out of action at 09:15:02 and you are down at 09:15:04. It is saved with the first shot in the air, and three days pass. Then you walk back through the gate. There is one hole in the gatehouse. The gun still has its second shot. Fourteen are in the store, which hasn't burnt. The driver is one person, and there is one note on the board.
+**Two are decisive, 3 and 12.**
+
+**In 3 a shot must not be fired.** The gun is out of action at 09:15:02 and you are down at 09:15:04. It is saved with the first shot in the air, and three days pass. Then you walk back through the gate. There is one hole in the gatehouse. The gun still has its second shot. Fourteen are in the store, which hasn't burnt. The driver is one person, and there is one note on the board.
+
+**In 12 a shot leaves before your eyes and comes down far away.** That can't be seen in 3, where the first shot leaves before you are there and the second never does. At 09:22:50 only the hill is near you, and nothing of the store is. You leave, and it is saved with the shot in the air. The fire breaks out at 09:23:00, and you get there while it burns. By 09:24:00 it has taken exactly five, and at 09:25:00 the clerk counts nine, once. The gun has spent one shot on it. In 11 the gun is broken while its shot is in the air, and the shot goes on without it. Both have to end like 1, line for line, though there nobody was near.
 
 **How each is tried:**
 
@@ -119,7 +124,7 @@ In 4 the clerk writes down that the store is empty, and waits inside the gate wi
 - with the hill come near twice, and with ground that takes its time;
 - at every step, the grain comes to fourteen, and the shots that have left, those in the gun and those in your pack come to two.
 
-You can do all of it by key and in words, and a script plays the decisive one. Only what you see and hear is told in play. A page for whoever works on the scene shows the rest: the hour, what comes next, where the grain is, and which order each shot came from. All of it runs in the normal check.
+You can do all of it by key and in words, and a script plays each of the two decisive ones. Only what you see and hear is told in play. A page for whoever works on the scene shows the rest: the hour, what comes next, where the grain is, and which order each shot came from. All of it runs in the normal check.
 
 ## What it should tell us for the new game
 
