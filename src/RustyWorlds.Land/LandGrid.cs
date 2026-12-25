@@ -50,6 +50,20 @@ public readonly record struct LandGrid(int Segments, double Spacing, double Radi
     public int Nearest(double x, double z) =>
         (Math.Clamp((int)Math.Round((z + Radius) / Spacing), 0, Side - 1) * Side) + Math.Clamp((int)Math.Round((x + Radius) / Spacing), 0, Side - 1);
 
+    /// <summary>The nearest node to one for which something holds, which may be itself. It is looked for up to so many nodes away along x and z; null if there is none.</summary>
+    public int? NearestWhere(int node, Func<int, bool> holds, int within)
+    {
+        int cx = node % Side, cz = node / Side, least = int.MaxValue;
+        int? nearest = null;
+        for (int z = Math.Max(0, cz - within); z <= Math.Min(Segments, cz + within); z++)
+            for (int x = Math.Max(0, cx - within); x <= Math.Min(Segments, cx + within); x++)
+            {
+                int distance = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+                if (distance < least && holds(z * Side + x)) (nearest, least) = (z * Side + x, distance);
+            }
+        return nearest;
+    }
+
     /// <summary>The neighbour in one of the eight directions, the first four being east, west, south and north; -1 outside the grid.</summary>
     public int Neighbour(int node, int direction)
     {

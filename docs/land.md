@@ -136,6 +136,41 @@ The whole process never took more than 1.2 GB. The rivers need most of that whil
 
 `LAND_WORLDS=all dotnet test tests/RustyWorlds.Land.Tests --filter Costs --logger "console;verbosity=detailed"` measures it again.
 
+## Rivers to travel on, and trails
+
+Both read the rivers of a large land (`RiverNetwork`), so they work wherever those are.
+
+```csharp
+(RiverNetwork rivers, Flow flow) = RiverNetwork.Make(map, fine);
+Waterways water = new(rivers, flow, new());
+
+TrailSettings rules = new();
+TrailRouter router = new(TrailGround.Of(water, rules, bridges: [(portX, portZ)]), rules);
+router.LinkAll([new("Port", portX, portZ), new("Mill", millX, millZ), new("Mine", mineX, mineZ)]);
+TrailPaths paths = new(router.Network, seed, new());
+```
+
+**`Waterways` says what each stretch of river is to people.** It says whether a canoe, a laden boat or a ship gets along it (`Reach.Class`), how fast it runs, how high its banks are, whether it can be waded, and where it meets others or runs through a lake. `BoatFromSea` says whether a boat can come up from the sea, and `BoatHeads` where it has to stop. `OnFloodPlain` says which land a high river covers. All of the numbers for this are in `WaterwaySettings`.
+
+**`TrailRouter` lays trails that people on foot would tread.** They go round steep slopes, cross rivers where that is easy, and never go through the sea, a lake or a river too large to wade. Only near the places given as `bridges` do they cross such a river. A trodden trail is easier to follow, so later routes join earlier ones. The order in which places are linked therefore matters.
+
+**`TrailPaths` says what somebody on foot sees**: a path a few metres wide that winds a little (`IsTrodden(x, z)`), wider where more routes use it. `Along(route.Nodes)` gives the way along a route, for somebody to follow.
+
+**What a recipe can decide here:**
+
+| What | How |
+| --- | --- |
+| How much a slope, a stream, a ford or a bridge puts people off | `TrailSettings`, all in metres of detour |
+| Country nobody goes through | `TrailGround.Of(…, closed)` |
+| Country that is hard to get through, such as a canyon | `TrailGround.Of(…, harder)`, in metres of detour |
+| Which places are joined | `LinkAll` joins them all by short links, and each one to its nearest. `Link` joins two. `LinkToNearest` leads from one to the nearest trail |
+| A road that the game draws itself | `router.Network.Add(route)`, before or after the others |
+| How damp each country is, for how much its rivers rise | `new Waterways(…, moisture)` |
+
+Where there is no way, `Link` gives `null` and `LinkToNearest` gives `false`, and no trail is laid. The place stays in `router.Network.Places` until `Forget`, so it can be linked to another one. `router.Reachable()` says for every point whether the trails can get there.
+
+**How far it is worked out.** Trails go from one point of the river network to the next, 250 m apart, and their slope is measured between those points. A steep bank in between is not seen.
+
 ## Asking about a place
 
 `map.At(x, z)` says how high the ground is, how warm, how damp and how rocky, and which river or lake is there. `Biomes.Of` turns that into a kind of country, and `Rock.Kind` names the rock. Several threads may ask at once.
@@ -162,7 +197,7 @@ On a slope a dug basin gets a steep edge uphill, because all of it lies below th
 ## What stays with a game
 
 - **The drawing,** and every rule about it: which countries touch, where the passes are, what may not be under water.
-- **Names, towns, roads, ruins,** and whatever people did to the land.
+- **Names, towns, ruins,** and whatever people did to the land. Trails between a game's places can be laid here.
 - **Drawing it and walking on it.** `LandMap` gives numbers. Turning them into ground, water and grass is the game's, with the Engine. The scene `island` in Crossroads shows one way to do it: its own recipe, ground and water to walk on, and long walks over land wider than one grid.
 - **Small bumps.** Points are 32 m apart in a world of up to 16 km, and the ground between them is smooth. `Ground.Uneven` says how rough a place should be; the game adds the roughness.
 - **Saving.** Worlds writes no files. `LandFields` holds what to save.

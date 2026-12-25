@@ -51,9 +51,18 @@ public static class HighRange
     }
 
     /// <summary>All its rivers. They cut harder where snow melts.</summary>
-    public static RiverNetwork Rivers(LandMap map, FineLandSettings? fine = null)
+    public static RiverNetwork Rivers(LandMap map, FineLandSettings? fine = null) => Traced(map, fine).Network;
+
+    public static (RiverNetwork Network, Flow Flow) Traced(LandMap map, FineLandSettings? fine = null)
     {
         Climate climate = Climate(map.Seed);
-        return RiverNetwork.Make(map, fine ?? Fine, cutting: land => 1 + 0.6 * climate.SnowShare(land.Temperature)).Network;
+        return RiverNetwork.Make(map, fine ?? Fine, cutting: land => 1 + 0.6 * climate.SnowShare(land.Temperature));
+    }
+
+    /// <summary>What boats, travellers and towns want to know of them. Between two seas no river grows long, so the boats here are small ones.</summary>
+    public static Waterways Waterways(LandMap map)
+    {
+        (RiverNetwork rivers, Flow flow) = Traced(map);
+        return new(rivers, flow, new() { BoatFlow = 10, GreatFlow = 20 });
     }
 }
