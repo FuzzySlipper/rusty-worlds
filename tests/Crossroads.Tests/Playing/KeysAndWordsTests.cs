@@ -73,7 +73,7 @@ public sealed class KeysAndWordsTests
     [MemberData(nameof(Names))]
     public void No_key_does_anything_that_the_list_does_not_have(string scene) => InTheWindow(scene, (product, window) =>
     {
-        HashSet<ActionControl> listed = [.. product.Stage.Keys.Select(key => key.Action).Concat(product.Stage.WalkingKeys.Select(way => way.Action)).Append(Keys.Type).Where(action => !Keys.Starts.Contains(action)).SelectMany(Window.Of)];
+        HashSet<ActionControl> listed = [.. product.Stage.Keys.Select(key => key.Action).Concat(product.Stage.WalkingKeys.Select(way => way.Action)).Append(Keys.Type).Append(Keys.Fly).Where(action => !Keys.Starts.Contains(action)).SelectMany(Window.Of)];
         window.Update(600);
         string stood = All(product.Stage);
         foreach (KeyboardControl key in Enum.GetValues<KeyboardControl>())

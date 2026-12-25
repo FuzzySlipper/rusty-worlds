@@ -1,6 +1,7 @@
 using System.Numerics;
 using Rusty.Engine;
 using Rusty.Engine.Input;
+using RustyWorlds.Flying;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
 
@@ -25,7 +26,7 @@ internal sealed class PlayerBody : IDisposable
     private LookState look;
     private ulong commandSequence;
     private bool jumpPending, crouches, bends;
-    private bool cut;
+    private bool cut, apart;
     private readonly float drawnTo;
 
     /// <param name="input">The player's keys, sticks and mouse, which stay the same from scene to scene (<see cref="Reads"/>).</param>
@@ -47,7 +48,7 @@ internal sealed class PlayerBody : IDisposable
         };
         engine.Spatial.ValidateCharacterControllerConfig(walking);
         Place(Vector3.Zero, 0);
-        camera = engine.CameraView.CreateCamera(Descriptor());
+        camera = engine.CameraView.CreateCamera(Descriptor(new CameraPose(Eyes, PitchDegrees, YawDegrees)));
         engine.CameraView.SetActiveCamera(camera);
     }
 
@@ -80,6 +81,9 @@ internal sealed class PlayerBody : IDisposable
 
     /// <summary>Whether they swam in the last step.</summary>
     internal bool Swims { get; private set; }
+    /// <summary>The steepest slope it can stand on, in radians.</summary>
+    internal float Steepest => (float)walking.Surface.MaximumSlopeRadians;
+    internal LookState Looks => look;
     internal bool Crouched => motion.Stance == CharacterStance.Crouched;
 
     /// <summary>The room the body takes as it is now, and what it takes upright.</summary>
@@ -204,11 +208,17 @@ internal sealed class PlayerBody : IDisposable
     /// </summary>
     internal void LetGoOfSticks() => input.Physical.Clear();
 
-    internal void Publish(double worldSeconds)
+    /// <summary>
+    /// Places the camera at the eyes, or where a view is that flies about without the body. Such a view moves on real time and at every
+    /// update, and so it is shown as it is, while the body moves with the world's steps and glides from one to the next.
+    /// </summary>
+    internal void Publish(double worldSeconds, FlyingView? view = null)
     {
-        engine.CameraView.UpdateCameraSample(new CameraSampleRequest(camera, Descriptor(), worldSeconds, 1d / 60,
-            CameraInterpolation.Position, cut ? (byte)1 : (byte)0));
-        cut = false;
+        bool flies = view is { IsUp: true };
+        CameraPose pose = flies ? view!.Pose : new CameraPose(Eyes, PitchDegrees, YawDegrees);
+        engine.CameraView.UpdateCameraSample(new CameraSampleRequest(camera, Descriptor(pose), worldSeconds, flies ? 0 : 1d / 60,
+            flies ? CameraInterpolation.Latest : CameraInterpolation.Position, cut || flies != apart ? (byte)1 : (byte)0));
+        (cut, apart) = (false, flies);
     }
 
     public void Dispose()
@@ -220,8 +230,8 @@ internal sealed class PlayerBody : IDisposable
     /// <summary>A centimetre in a second or less is what is left over from sums, and not movement.</summary>
     private static bool Across(Vector3 velocity) => new Vector2(velocity.X, velocity.Z).LengthSquared() > .0001f;
 
-    private CameraDescriptor Descriptor() => new(
-        new CameraPose(Eyes, PitchDegrees, YawDegrees),
+    private CameraDescriptor Descriptor(CameraPose pose) => new(
+        pose,
         CameraBasisMode.Derived, default,
         new CameraProjection(CameraProjectionKind.Perspective, input.FieldOfView(tuning.FieldOfViewDegrees), 0, .05, drawnTo),
         new CameraViewport(0, 0, 1, 1));

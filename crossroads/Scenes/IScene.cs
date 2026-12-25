@@ -4,6 +4,7 @@ using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
+using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
@@ -84,6 +85,28 @@ internal interface IScene : ISightRules, IDisposable
     /// that, and to another spot, by where their feet are and which way they face, in radians.
     /// </summary>
     void MovesPlayer(Action<Vector3> withOrigin, Action<Vector3, float> to) { }
+
+    /// <summary>
+    /// Where the view is that flies about without the player (<see cref="FlyingView"/>), or null while they look with their own eyes.
+    /// Ground that is only drawn loads about it. What is solid, and everyone here, stays with the player.
+    /// </summary>
+    void SeenFrom(Vector3? eyes) { }
+
+    /// <summary>How high the ground lies under a point, and how high the water stands there, or null where there is none.</summary>
+    float? GroundUnder(Vector3 eyes) => Ground.FloorUnder(eyes, 0, Stage.Deepest);
+    float? WaterUnder(Vector3 eyes) => null;
+
+    /// <summary>Where the player comes to stand who is set down from a point, or why they can't.</summary>
+    /// <param name="eyes">The point in the air.</param>
+    /// <param name="body">How much room they take.</param>
+    /// <param name="steepest">The steepest slope they can stand on, in radians.</param>
+    Landing Under(Vector3 eyes, BodySize body, float steepest) => Landing.Under(Ground, body, eyes, Stage.Deepest, steepest);
+
+    /// <summary>
+    /// Whether the scene brings the player to such a spot itself, because the ground there has to load first. It then moves them once it
+    /// carries (<see cref="MovesPlayer"/>). Otherwise they are set down at once.
+    /// </summary>
+    bool Brings(Vector3 feet, float yaw) => false;
 
     /// <summary>What the player remembers of what they have seen, for a scene in which a place begins anew and they forget it.</summary>
     void Remembers(Sight sight) { }

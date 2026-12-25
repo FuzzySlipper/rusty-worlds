@@ -50,10 +50,15 @@ internal sealed class IslandGround : IDisposable
 
     internal IslandLand Land { get; }
 
-    /// <summary>Has the ground load that the player will come to. What is asked for here is there in one of the next updates.</summary>
-    internal void Follow(Vector3 feet)
+    /// <summary>
+    /// Has the ground load that the player will come to, and draws the ground about whoever looks. What is asked for here is there in one
+    /// of the next updates.
+    /// </summary>
+    /// <param name="feet">Where the player stands. There the ground is solid.</param>
+    /// <param name="eyes">From where it is seen: over the player, or where the view flies about without them.</param>
+    internal void Follow(Vector3 feet, Vector3 eyes)
     {
-        engine.Heightfield.SetFocus(new(drawn, HeightfieldFocus.At(feet.X, feet.Z)));
+        engine.Heightfield.SetFocus(new(drawn, HeightfieldFocus.At(eyes.X, eyes.Z)));
         engine.Spatial.SetHeightfieldColliderFocuses(new(solid, new HeightfieldColliderFocus[] { new(feet.X, feet.Z) }));
         sets.Update();
         draws.Update();
@@ -64,6 +69,9 @@ internal sealed class IslandGround : IDisposable
 
     /// <summary>Whether all of the ground is drawn, as far as one sees.</summary>
     internal bool IsDrawn => engine.Heightfield.Read(drawn) is { PendingTiles: 0, ResidentTiles: > 0 };
+
+    /// <summary>For a test: in which of its rings the ground is drawn under a point, 0 for the finest, or null where none is.</summary>
+    internal uint? RingUnder(Vector3 eyes) => engine.Heightfield.Pick(new(drawn, eyes with { Y = 5000 }, -Vector3.UnitY, 0)) is { Hit: true, Ring: var ring } ? ring : null;
 
     public void Dispose()
     {

@@ -39,10 +39,10 @@ internal static class Keys
 {
     // The places. Each scene says which it is (IScene.Place), and the others are what the player has open or is about to choose.
     internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island";
-    internal const string List = "list", Open = "open", Choosing = "choosing";
+    internal const string List = "list", Open = "open", Choosing = "choosing", InFlight = "in flight";
 
-    /// <summary>Wherever the player walks about, and while they choose a scene: they needn't stop for that.</summary>
-    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Choosing];
+    /// <summary>Wherever the player walks about, and while they choose a scene: they needn't stop for that. A view that flies about goes by the same keys.</summary>
+    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, InFlight, Choosing];
     private static readonly string[] scenes = [.. Afoot[..^1]], things = [Village, Street, Parish], shown = [List, Open];
 
     /// <summary>How many places the hotbar has.</summary>
@@ -91,6 +91,12 @@ internal static class Keys
 
         AnotherIsland = new("island", "Another island", KeyboardControl.KeyM, ControllerButton.Button2) { Group = "Island", Sets = [Island] },
 
+        Fly = new("fly", "The view flies off, or comes back", KeyboardControl.Tab, ControllerButton.Button11) { Group = "Flying view", Sets = scenes },
+        FlyFaster = new("fly-faster", "Faster", WheelDirection.Up, ControllerButton.Button7) { Group = "Flying view", Sets = [InFlight] },
+        FlySlower = new("fly-slower", "Slower", WheelDirection.Down, ControllerButton.Button6) { Group = "Flying view", Sets = [InFlight] },
+        FlyLevel = new("fly-level", "Keep the height, or not", KeyboardControl.KeyQ, ControllerButton.Button3) { Group = "Flying view", Sets = [InFlight] },
+        SetDown = new("set-down", "Stand under the view", KeyboardControl.KeyE, ControllerButton.Button2) { Group = "Flying view", Sets = [InFlight] },
+
         Restart = new("restart", "Start again", KeyboardControl.KeyR) { Group = "Scenes", Sets = scenes },
         Scenes = new("scenes", "Another scene (hold it)", KeyboardControl.KeyY) { Group = "Scenes", Sets = Afoot },
         Type = new("type", "Play by typing", KeyboardControl.Backquote) { Group = "Scenes" };
@@ -113,6 +119,7 @@ internal static class Keys
         Take, Stow, Door, Flood,
         Recall, Anchor, Journey, Visit, Unstick, Faint, PutDown,
         AnotherIsland,
+        Fly, FlyFaster, FlySlower, FlyLevel, SetDown,
         Restart, Scenes, .. Starts, Type,
     ];
 
@@ -171,6 +178,7 @@ internal static class Keys
         (NextPlace.Name, "It chooses a place on the hotbar. In words you say what lies there."),
         .. ((InputAction[])[Choose, LineUp, LineDown, Fewer, More, AnotherUse, OtherSide, Close]).Select(one => (one.Name, "It is for what is open. In words you say what you want of it.")),
         (Type.Name, "It opens the line in which everything is typed."),
+        .. ((InputAction[])[Fly, FlyFaster, FlySlower, FlyLevel, SetDown]).Select(one => (one.Name, "It is for whoever makes the game and looks a place over. A player's own eyes stay where they are, and in words one sees with those.")),
     ];
 
     /// <summary>Everything that can be typed and has no key, and why. A test finds any that is missing here.</summary>

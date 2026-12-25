@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Crossroads.Player;
 using Rusty.Engine;
 using Rusty.Engine.Input;
+using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
@@ -16,7 +17,7 @@ namespace Crossroads.Scenes;
 /// The scene now playing, the player in it, and whether its world goes on. The window, a program without one and the tests all
 /// start scenes and let their time pass here.
 /// </summary>
-internal sealed class Stage : ITypedGame, IDisposable
+internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 {
     private readonly IEngineContext engine;
     private readonly PlayerTuning tuning;
@@ -33,8 +34,11 @@ internal sealed class Stage : ITypedGame, IDisposable
     // What the use key couldn't do last, and what they pointed at then.
     private (Refusal Why, string? At)? refusedAt;
 
-    // Whether a list or a chest was open when the keys were last handed over.
-    private bool opened;
+    // Whether a list or a chest was open when the keys were last handed over, and whether the view flew.
+    private bool opened, flew;
+
+    // Which way they will look who are about to stand under the view.
+    private LookState? comesDown;
 
     // Who has the keys beside what the player has open, such as the console.
     private string? keysOf;
@@ -49,7 +53,9 @@ internal sealed class Stage : ITypedGame, IDisposable
         this.tuning = tuning;
         // They are the player's and not a scene's, so they stay as they are from one to the next.
         input = new FpsInput(engine, PlayerBody.Reads(tuning, Scenes.Keys.Afoot), Scenes.Keys.All);
+        View = new FlyingView(this);
         (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Hotbar, Keys) = Make(first, MakerOf(first), waits: false);
+        BeginView();
         Belong();
     }
 
@@ -66,6 +72,9 @@ internal sealed class Stage : ITypedGame, IDisposable
 
     /// <summary>What the player can see and hear. It looks only when something is asked for by name, or someone reads.</summary>
     internal Sight Sight { get; private set; }
+
+    /// <summary>The view that flies about without the player, for looking a place over. While it does, the keys are its own, and the player stands still.</summary>
+    internal FlyingView View { get; }
 
     /// <summary>Everything the player can do here, and the keys that ask for it.</summary>
     internal Actions Actions { get; private set; }
@@ -123,7 +132,17 @@ internal sealed class Stage : ITypedGame, IDisposable
         Presses.Forget();
         (held, holding, going, listens, opened, Paused) = (default, null, null, false, false, false);
         (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Hotbar, Keys) = Make(name, make, Play.Waits);
+        BeginView();
         Belong();
+    }
+
+    /// <summary>Every scene begins with the player's own eyes. The further one sees in it, the faster the view flies at first.</summary>
+    private void BeginView()
+    {
+        View.Return();
+        View.Choose(Scene.DrawnTo / 150);
+        View.Level = false;
+        comesDown = null;
     }
 
     /// <summary>Starts the scene now playing again.</summary>
@@ -146,6 +165,12 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         // Something may have opened since the last update, or in the piece before.
         HandOver();
+        if (flew && !opened)
+        {
+            View.Fly(input, input.Consume(events, seconds), seconds);
+            Hold(default);
+            return default;
+        }
         FpsInputFrame frame = Player.ReadInput(events, seconds);
         Hold(frame);
         return frame;
@@ -164,7 +189,8 @@ internal sealed class Stage : ITypedGame, IDisposable
 
     /// <summary>
     /// One of the player's actions began or ended, given in the order in which they did. It belongs to what they have open, or else
-    /// to the game, and never to both. True when anybody takes it.
+    /// to the game, and never to both. True when anybody takes it. A view that flies about touches nothing in the game, and only setting
+    /// the player down does.
     /// </summary>
     internal bool Press(ActionEvent one)
     {
@@ -173,6 +199,22 @@ internal sealed class Stage : ITypedGame, IDisposable
         {
             Used(refused, open);
             return true;
+        }
+        if (one.Action == Scenes.Keys.Fly)
+        {
+            if (!down) return false;
+            if (View.IsUp) View.Return();
+            else View.Lift();
+            return false;
+        }
+        if (View.IsUp && down)
+        {
+            if (one.Action == Scenes.Keys.SetDown) return View.SetDown();
+            if (one.Action == Scenes.Keys.FlyFaster) View.Faster(1);
+            if (one.Action == Scenes.Keys.FlySlower) View.Faster(-1);
+            if (one.Action == Scenes.Keys.FlyLevel) View.Level = !View.Level;
+            // With these the view goes up and down for as long as they are held, and the player neither jumps nor crouches.
+            if (one.Action == input.Jump || one.Action == input.Crouch) return false;
         }
         if (one.Action == Scenes.Keys.PreviousPlace || one.Action == Scenes.Keys.NextPlace)
         {
@@ -202,7 +244,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     internal string Says(InputAction action, string does) => KeyHelp.Name(Controls, action) is { Length: > 0 } key ? key + does : "";
 
     /// <summary>What the scene has to say, and why what was asked for last wasn't done. That they are still busy the player can see, and hears often enough.</summary>
-    internal string Notice => Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{Scene.Notice(Says)}\n{why}" : Scene.Notice(Says);
+    internal string Notice => View.IsUp ? Flight : Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{Scene.Notice(Says)}\n{why}" : Scene.Notice(Says);
 
     /// <summary>What the window says of the keys, how to begin another scene, and which keys open the line in which one types, as a browser names them.</summary>
     internal (string Keys, string Scenes, string[] Typing) KeysHelp
@@ -210,14 +252,14 @@ internal sealed class Stage : ITypedGame, IDisposable
         get
         {
             // The names are as of when the game last had the keys. So they are looked up again once it has them back.
-            (ulong, bool, string, string?) now = (engine.PlayerOptions.Read().Revision, Controls.OnController, Name, keysOf);
+            (ulong, bool, string, string?, bool) now = (engine.PlayerOptions.Read().Revision, Controls.OnController, Name, keysOf, View.IsUp);
             if (helpFor == now) return help;
             helpFor = now;
-            return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name));
+            return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped, View.IsUp), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name));
         }
     }
 
-    private (ulong, bool, string, string?) helpFor;
+    private (ulong, bool, string, string?, bool) helpFor;
     private (string, string, string[]) help;
 
     /// <summary>
@@ -276,14 +318,16 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// </summary>
     private void HandOver()
     {
-        if (Hands is { IsOpen: true } == opened)
+        if (Hands is { IsOpen: true } == opened && View.IsUp == flew)
         {
             Controls.Live(Place);
             return;
         }
-        opened = !opened;
         // A stick that is still pushed from walking does nothing in what has opened, and is read on to see it come back.
-        if (!opened) Player.LetGoOfSticks();
+        if (opened && Hands is not { IsOpen: true } || flew && !View.IsUp) Player.LetGoOfSticks();
+        // And what they fly with is what they walk with, so they would walk on with it.
+        if (flew && !View.IsUp) Controls.DropAll();
+        (opened, flew) = (Hands is { IsOpen: true }, View.IsUp);
         held = default;
         Belong();
     }
@@ -296,7 +340,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     }
 
     /// <summary>Which of the player's actions mean something now (<see cref="Scenes.Keys"/>), or null when something else has the keys.</summary>
-    private string? Place => keysOf is not null ? null : Hands?.Place ?? (Controls.Held(Scenes.Keys.Scenes) ? Scenes.Keys.Choosing : Scene.Place);
+    private string? Place => keysOf is not null ? null : Hands?.Place ?? (Controls.Held(Scenes.Keys.Scenes) ? Scenes.Keys.Choosing : View.IsUp ? Scenes.Keys.InFlight : Scene.Place);
 
     private void Used(Refusal? refused, bool wasOpen)
     {
@@ -332,14 +376,20 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// <summary>An update in which the world makes no step. What is loading comes on all the same, and what waited for it can begin.</summary>
     internal void Meanwhile()
     {
-        Scene.Meanwhile();
+        Load();
         Presses.Stepped(0);
+    }
+
+    private void Load()
+    {
+        Scene.SeenFrom(View.IsUp ? View.Eyes : null);
+        Scene.Meanwhile();
     }
 
     /// <summary>One step of the player's body and then the rest of the scene, if the world goes on. Returns whether it did.</summary>
     internal bool Step(float seconds)
     {
-        Scene.Meanwhile();
+        Load();
         // What waited for the world may be able to begin now, and has it go on.
         if (!Play.Goes) Presses.Stepped(0);
         if (!Play.Goes) return false;
@@ -500,15 +550,8 @@ internal sealed class Stage : ITypedGame, IDisposable
             sight.MoveOrigin(by);
             going?.MoveOrigin(by);
             Typist?.MoveOrigin(by);
-        }, (feet, yaw) =>
-        {
-            // The walk they were on ends, and the next one goes by the ground they are on now.
-            CallOff();
-            going = null;
-            if (player.AboutTo) outcome = "You were taken somewhere else before that was done.";
-            player.Place(feet, yaw * 180 / MathF.PI, onFloor: true);
-            Typist?.SetDown();
-        });
+            View.MoveOrigin(by);
+        }, SetDown);
         // Whoever types has looked already, after the last step.
         Actions actions = new(sight, player.LookAt, () => { if (Typist is null) sight.Look(player.Gaze, Played); })
         {
@@ -540,6 +583,58 @@ internal sealed class Stage : ITypedGame, IDisposable
         if (hotbar is not null) scene.Opens(hotbar);
         return (name, scene, player, play, sight, actions, presses, hands, hotbar,
             [.. Scenes.Keys.Everywhere(input), .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? (Key[])[] : [Scenes.Keys.ForPack], .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
+    }
+
+    /// <summary>Sets the player down somewhere else, by where their feet are and which way they face, in radians.</summary>
+    private void SetDown(Vector3 feet, float yaw)
+    {
+        // The walk they were on ends, and the next one goes by the ground they are on now.
+        CallOff();
+        going = null;
+        if (Player.AboutTo) outcome = "You were taken somewhere else before that was done.";
+        Player.Place(feet, yaw * 180 / MathF.PI, onFloor: true);
+        Typist?.SetDown();
+        if (comesDown is not LookState look) return;
+        // They stand under the view now, and go on looking the way it did.
+        Player.LookBy(0, look.PitchRadians * 180 / MathF.PI);
+        View.Return();
+        comesDown = null;
+    }
+
+    /// <summary>How far down there is ground to look for, in metres.</summary>
+    internal const float Deepest = 10_000;
+
+    (Vector3 Eyes, LookState Look) IFlownOver.Player => (Player.Eyes, Player.Looks);
+    float? IFlownOver.GroundUnder(Vector3 eyes) => Scene.GroundUnder(eyes);
+
+    string? IFlownOver.SetDown(Vector3 eyes, LookState look)
+    {
+        if (Scene.Held is string held) return held;
+        if (Scene.Loads) return "The ground is still loading.";
+        Landing under = Scene.Under(eyes, Player.Size, Player.Steepest);
+        if (under.Stop != LandingStop.None)
+            return under.Stop switch
+            {
+                LandingStop.TooSteep => "It is too steep to stand under you.",
+                LandingStop.NoRoom => "There is no room to stand under you.",
+                LandingStop.TooDeep => "The water under you is too deep to stand in.",
+                _ => "There is no ground under you.",
+            };
+        comesDown = look;
+        if (!Scene.Brings(under.Feet, look.YawRadians)) SetDown(under.Feet, look.YawRadians);
+        return null;
+    }
+
+    /// <summary>How the view flies, and why the player can't be set down, in a few words.</summary>
+    private string Flight
+    {
+        get
+        {
+            float? ground = Scene.GroundUnder(View.Eyes), water = Scene.WaterUnder(View.Eyes);
+            string high = water is float level && !(level < ground) ? View.Eyes.Y < level ? $"{level - View.Eyes.Y:0} m under water" : $"{View.Eyes.Y - level:0} m above the water"
+                : ground is float floor ? $"{View.Eyes.Y - floor:0} m above the ground" : "with no ground under you";
+            return $"You fly {(View.Level ? "level " : "")}at {View.Speed:0} m a second, {high}.{(View.WhyNot is string why ? $"\n{why}" : comesDown is null ? "" : "\nThe ground is loading.")}";
+        }
     }
 
     /// <summary>What the player can do in every scene.</summary>

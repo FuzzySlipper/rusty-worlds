@@ -6,6 +6,7 @@ using Rusty.Engine;
 using Rusty.Engine.Debugging;
 using Rusty.Engine.Input;
 using RustyWorlds;
+using RustyWorlds.Flying;
 using RustyWorlds.Playing;
 using RustyWorlds.Presentation;
 
@@ -103,6 +104,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new SceneDebugModule(() => stage, Observe));
         registrar.Register(new TimeDebugModule(() => stage, Observe));
         registrar.Register(new PointingDebugModule(() => stage));
+        registrar.Register(new FlyingDebugModule(stage.View));
         registrar.Register(new ConsoleDebugModule(console));
     }
 
@@ -173,7 +175,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     {
         // Where they point is worked out last, so that the key does what the words on the screen say.
         stage.Look();
-        stage.Player.Publish(worldSeconds);
+        stage.Player.Publish(worldSeconds, stage.View);
         stage.Scene.Publish();
         values.Clear();
         projection.Publish(values, values.Object(
@@ -181,9 +183,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("scene", values.String(stage.Name)),
             ("time", values.String(stage.TimeInWords)),
             ("notice", values.String(stage.Notice)),
-            ("use", values.String(stage.Hands?.Shown ?? "")),
+            ("use", values.String(stage.View.IsUp ? "" : stage.Hands?.Shown ?? "")),
             ("open", values.Boolean(stage.Hands is { IsOpen: true })),
-            ("hotbar", values.Array(console.IsOpen ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
+            ("hotbar", values.Array(console.IsOpen || stage.View.IsUp ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
             ("help", values.String(stage.KeysHelp.Keys)),
             ("scenesHelp", values.String(stage.KeysHelp.Scenes)),
             ("typingKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Typing, values.String))),
@@ -205,6 +207,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ["yawDegrees"] = player.YawDegrees,
             ["pitchDegrees"] = player.PitchDegrees,
             ["grounded"] = player.Grounded,
+            ["view"] = FlyingDebugModule.Facts(stage.View),
         }.ToJsonString());
     }
 

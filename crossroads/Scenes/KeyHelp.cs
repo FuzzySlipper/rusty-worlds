@@ -9,10 +9,19 @@ namespace Crossroads.Scenes;
 /// </summary>
 internal static class KeyHelp
 {
-    internal static string Of(FpsInput input, bool sticksSwapped)
+    /// <param name="input">The player's keys.</param>
+    /// <param name="sticksSwapped">Whether they walk with the right stick.</param>
+    /// <param name="flies">Whether the view flies about without them, which has some keys of its own.</param>
+    internal static string Of(FpsInput input, bool sticksSwapped, bool flies)
     {
         PlayerControls controls = input.Controls;
         bool pad = controls.OnController;
+        if (flies)
+            return Say(
+                [pad ? $"The {(sticksSwapped ? "right" : "left")} stick flies where you look and the other one looks" : Ways("flies where you look"), Does(input.Jump!, "goes straight up"), Does(input.Crouch!, "straight down")],
+                [Does(Keys.FlyFaster, "is faster"), Does(Keys.FlySlower, "slower"), Does(Keys.FlyLevel, "keeps the height, wherever you look")],
+                [Does(Keys.SetDown, "has you stand under the view"), Does(Keys.Fly, "brings it back to you")],
+                [Does(Keys.World, "has the world wait for you or run"), Does(Keys.Pause, "pauses")]);
         if (pad)
             return Say(
                 [$"The {(sticksSwapped ? "right" : "left")} stick walks and the other one looks"],
@@ -20,14 +29,16 @@ internal static class KeyHelp
                 [Does(Keys.PreviousPlace, "and", Keys.NextPlace, "choose on the hotbar"), Does(Keys.UseChosen, "does what is chosen")],
                 [Does(Keys.OneStep, "lets one step pass"), Does(Keys.HalfSecond, "lets half a second pass"), Does(Keys.UntilReady, "until you can act again"), Does(Keys.UntilNews, "until something happens")],
                 [Does(Keys.Pause, "pauses"), Does(Keys.World, "has the world wait for you or run"), Does(Keys.Type, "lets you play by typing")],
+                [Does(Keys.Fly, "lets the view fly about without you")],
                 ["Menu opens the options, where you can change every button"]);
         return Say(
             ["Click to look around"],
-            [Walks(), Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), "Esc opens the options, where you can change every key"],
+            [Ways("walks"), Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), "Esc opens the options, where you can change every key"],
             [Does(Keys.World, "has the world wait for you or run"), Does(Keys.Pause, "pauses")],
             [Does(Keys.PreviousPlace, "and", Keys.NextPlace, "choose on the hotbar, where there is one"), Does(Keys.UseChosen, "does what is chosen")],
             [Does(Keys.OneStep, "lets one step pass"), Does(Keys.HalfSecond, "half a second"), Does(Keys.UntilReady, "until you can act again"), Does(Keys.UntilNews, "until something happens")],
             [controls.Label(Keys.Type, false) switch { "" => null, "`" => "The key left of the 1: play by typing", string key => $"{key}: play by typing" }],
+            [Does(Keys.Fly, "lets the view fly about without you")],
             ["With a controller, look around with its right stick, and its buttons are explained here"]);
 
         string? Does(InputAction action, string what, InputAction? other = null, string and = "")
@@ -36,10 +47,10 @@ internal static class KeyHelp
             return key.Length == 0 || other is not null && second.Length == 0 ? null : other is null ? $"{key} {what}" : $"{key} {what} {second} {and}";
         }
 
-        string? Walks()
+        string? Ways(string what)
         {
             string[] keys = [.. ((InputAction[])[input.Forward!, input.Left!, input.Back!, input.Right!]).Select(way => controls.Label(way, pad)).Where(key => key.Length > 0)];
-            return keys.Length == 0 ? null : $"{string.Join(Array.TrueForAll(keys, key => key.Length == 1) ? "" : ", ", keys)} walks";
+            return keys.Length == 0 ? null : $"{string.Join(Array.TrueForAll(keys, key => key.Length == 1) ? "" : ", ", keys)} {what}";
         }
     }
 

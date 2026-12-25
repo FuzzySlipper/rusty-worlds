@@ -5,6 +5,7 @@ using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Between;
+using RustyWorlds.Flying;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
@@ -40,7 +41,10 @@ internal sealed class IslandScene : IScene
     private IslandDog? dog;
     private Action<Vector3, float>? setDown;
     private Vector3 feet;
+    private Vector3? seenFrom;
     private float yaw;
+    // Which way they will face who are on their way to another spot of the island.
+    private float? brought;
     // Whether they are still on their way to an island, and whether they swam in the last step.
     private bool arriving, swims;
     private ulong step;
@@ -64,6 +68,7 @@ internal sealed class IslandScene : IScene
     internal IslandLand? Land => arriving ? null : ground?.Land;
     internal IslandDog? Dog => dog;
     internal bool IsDrawn => ground is { IsDrawn: true };
+    internal uint? RingUnder(Vector3 eyes) => ground?.RingUnder(eyes);
 
     public SpatialSession Session => world.Session;
     public WalkGround Ground { get; }
@@ -101,11 +106,45 @@ internal sealed class IslandScene : IScene
             ground = new IslandGround(engine, Session, land);
             routes = new IslandRoutes(engine, land);
             feet = land.Start;
+            brought = null;
         }
-        ground!.Follow(feet);
+        // Whoever comes to an island sees it from where they will stand, and is there as soon as that is loaded.
+        ground!.Follow(feet, arriving ? feet : seenFrom ?? feet);
         // Whoever comes here sees the whole of it at once. As they walk on, it is enough that the ground carries.
         Loads = !ground.Carries(feet) || arriving && !ground.IsDrawn;
-        if (arriving && !Loads) Arrive(ground.Land);
+        if (Loads) return;
+        if (arriving) Arrive(ground.Land);
+        else if (brought is float way) StandAt(feet with { Y = Ground.FloorUnder(feet, 2, 2) ?? feet.Y }, way);
+    }
+
+    public void SeenFrom(Vector3? eyes) => seenFrom = eyes;
+    public float? GroundUnder(Vector3 eyes) => (float?)ground?.Land.Height(eyes.X, eyes.Z);
+    public float? WaterUnder(Vector3 eyes) => Land is IslandLand land && land.Depth(eyes.X, eyes.Z) > 0 ? (float)land.Level(eyes.X, eyes.Z) : null;
+
+    /// <summary>The land itself says so, for far from the player no ground is solid.</summary>
+    public Landing Under(Vector3 eyes, BodySize body, float steepest)
+    {
+        if (Land is not IslandLand land) return new(eyes, LandingStop.NoGround);
+        double x = eyes.X, z = eyes.Z, half = IslandGround.Cell / 2, east = land.Height(x + half, z) - land.Height(x - half, z), south = land.Height(x, z + half) - land.Height(x, z - half);
+        return new(land.On(x, z), land.Depth(x, z) > IslandLand.Wades ? LandingStop.TooDeep
+            : Math.Atan(Math.Sqrt(east * east + south * south) / IslandGround.Cell) > steepest ? LandingStop.TooSteep : LandingStop.None);
+    }
+
+    /// <summary>The world waits until the ground there carries.</summary>
+    public bool Brings(Vector3 feet, float yaw)
+    {
+        (this.feet, brought, Loads) = (feet, yaw, true);
+        return true;
+    }
+
+    /// <summary>The player and the dog stand somewhere else on this island now.</summary>
+    private void StandAt(Vector3 spot, float way)
+    {
+        (feet, yaw, brought, swims) = (spot, way, null, false);
+        grid!.Derive(Reach, feet);
+        dog!.Place(feet, yaw);
+        LookRound(ground!.Land);
+        setDown?.Invoke(feet, yaw);
     }
 
     /// <summary>The ground carries now, so whoever comes here can be set down on it.</summary>
