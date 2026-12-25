@@ -180,7 +180,17 @@ A street with a shop, a house, an inn and a gate that opens from inside only. In
 
 ## What it should cost
 
-What you are pointing at is worked out at every step, so only things nearby are asked, and it uses no new memory. Dagger once looked at every door of a city at each step. Ending that, together with two smaller savings, took about 9 ms off. Nothing here has been measured.
+What you are pointing at is worked out at every step, so only things nearby are asked, and it uses no new memory. Dagger once looked at every door of a city at each step. Ending that, together with two smaller savings, took about 9 ms off.
+
+Measured in a town of 500 doors and 500 chests with 100 people, on a Ryzen AI Max+ 395 with nothing else running, on the real Engine. The figures are for a whole step of the things: pointing, doors, uses and what is in them, without the people's own thinking and walking.
+
+| In every step | Middle | One in a hundred takes more than | New memory |
+|---|---|---|---|
+| Nobody does anything | 0.003 ms | 0.003 ms | none |
+| Everybody asks what they could do from where they stand | 0.12 ms | 0.13 ms | none |
+| Everybody opens or shuts their door once a second | 0.06 ms | 0.3 ms | 226 KB |
+
+With 20 things and one person, the first line is 0.001 to 0.002 ms, so a town fifty times as big hardly costs more. Only a door that begins to open or is shut again costs by the size of the town: the list of all shut doors is then made anew, about 135 KB with 500 of them. For a town in which now and then somebody uses a door that is nothing. `TownCostTests` measures it again.
 
 ## Left out
 
