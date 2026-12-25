@@ -25,7 +25,7 @@
   "worlds": {
     "plan": "planned",
     "piece": "using",
-    "core": "Whose a thing, a container or a place is: a person's, a household's, a shop's or yours. Anyone can ask, the player and the people of a town alike, and it changes hands with a gift, a sale or a theft.",
+    "core": "Whose a thing, a container or a place is: a person's, a household's, a shop's or yours. Anyone can ask, the player and the people of a town alike, and it changes hands with a gift, a sale or an inheritance. A theft doesn't change whose it is.",
     "design": "docs/things.md",
     "tasks": [
       12476
