@@ -74,7 +74,10 @@ public interface IHarmRules
     /// </summary>
     Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow);
 
-    /// <summary>Whether someone down gets up, now that they have this much health.</summary>
+    /// <summary>
+    /// Whether someone down gets up, now that they have this much health. If it goes by how long they have lain there, ask
+    /// <see cref="Roster.TimeOf"/> what time it is for them: while they are caught up, the game's clock is already ahead of it.
+    /// </summary>
     bool GetsUp(ActorId who, Actor actor, Track health) => health.Current > health.Minimum;
 
     /// <summary>

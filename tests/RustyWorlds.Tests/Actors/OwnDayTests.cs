@@ -38,6 +38,33 @@ public sealed class OwnDayTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    public void A_rule_for_getting_up_can_go_by_how_long_they_have_lain_there(int pieces)
+    {
+        Hamlet game = new() { Protected = { Hamlet.Gate } };
+        ActorId guard = Bitten(game);
+        game.OnGetsUp = who => game.Roster.TimeOf(who) - game.Ledger.FateSince(who) >= 3 * Day;
+        game.OnCatchUp = (who, lapse) =>
+        {
+            for (double at = lapse.Now - lapse.Elapsed + Day; at <= lapse.Now; at += Day)
+            {
+                game.Roster.Reach(who, at);
+                if (at == 2 * Day) game.Harm.Hurt(who, Blow.Everything("poison"));
+                else if (at > 2 * Day) game.Harm.Heal(who, 1, "rest");
+            }
+        };
+        game.Roster.Leave(guard);
+        game.Roster.Step(0);
+        for (int piece = 1; piece <= pieces; piece++)
+        {
+            game.Roster.Step(10 * Day * piece / pieces);
+            game.Roster.Visit(guard).Dispose();
+        }
+        Assert.Equal((Fate.Alive, 5 * Day), (game.Ledger.FateOf(guard), game.Ledger.FateSince(guard)));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void A_herd_recovers_from_the_day_its_first_was_lost_whichever_is_worked_out_first(bool laterFirst)
