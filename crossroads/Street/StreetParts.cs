@@ -111,12 +111,26 @@ internal sealed class Bed(Func<bool> hides, Action<Asking> find) : IOffersUses
     }
 }
 
-/// <summary>What somebody with a pack and hands can do with what is in it, beside giving it away: eat it, and feed bread to whoever is hungry.</summary>
+/// <summary>What can be eaten out of a pack, and how long somebody chews on it.</summary>
+internal sealed class Eating : IPackUseRules
+{
+    private static readonly Verb Eats = new("eat", "Eats one, or as many as you say.") { Portions = true, OneAtATime = true, Takes = Verb.AtIt };
+    private static readonly Use Apple = new(Eats, "Eat") { Keeps = 1 }, Bread = Apple with { Keeps = 2 };
+
+    public IReadOnlyList<Verb> Verbs { get; } = [Eats];
+    public void Offer(in Asking asking, in Lot lot, List<Use> uses)
+    {
+        if (StreetGoods.IsFood(lot)) uses.Add(lot.Item == StreetGoods.Bread.Id ? Bread : Apple);
+    }
+
+    public string? Do(in Asking asking, Verb verb, in Lot lot, ulong many) => null;
+}
+
+/// <summary>What somebody with bread in their pack can do for whoever is hungry.</summary>
 internal sealed class Provisions(Contents contents) : IBringsUses
 {
     private static readonly Verb Feeds = new("feed", "Gives your bread to somebody hungry.");
-    private static readonly Use Eat = new(Hunger.Eats, "Eat");
-    public IReadOnlyList<Verb> Verbs { get; } = [Feeds, Hunger.Eats];
+    public IReadOnlyList<Verb> Verbs { get; } = [Feeds];
 
     internal static bool Has(Actor who, ItemDefinition item)
     {
@@ -128,26 +142,14 @@ internal sealed class Provisions(Contents contents) : IBringsUses
 
     public void Bring(in Asking asking, List<Use> uses)
     {
-        if (asking.OfTheirOwn)
-        {
-            if (asking.What is { Of: Lot lot } && StreetGoods.IsFood(lot)) uses.Add(Eat with { WhyNot = contents.Short(asking) });
-        }
         // Somebody hungry comes before anything else.
-        else if (asking.Of.Actor.TryGet(out Hunger? hunger) && !hunger.Fed && Has(asking.By, StreetGoods.Bread)) uses.Insert(0, new(Feeds, "Feed"));
+        if (asking.Of.Actor.TryGet(out Hunger? hunger) && !hunger.Fed && Has(asking.By, StreetGoods.Bread)) uses.Insert(0, new(Feeds, "Feed"));
     }
 
     public string? Do(in Asking asking, Verb verb)
     {
-        Portion? what = asking.What;
-        // They eat of what they have chosen, their own first, and feed whichever bread there is.
-        bool gone = contents.Change(asking.Who, (edit, pack) =>
-        {
-            if (what is { Of: not null } some) contents.UseUp(edit, some);
-            else edit.Use(pack, StreetGoods.Bread.Id, 1);
-        });
-        if (!gone) return "There isn't enough of it.";
-        if (verb == Feeds) asking.Of.Actor.Get<Hunger>().Fed = true;
-        else if (what is { Of: Lot eaten } many) asking.Hands?.Add(new Handed(eaten.Item, many.Many, eaten.In, eaten.In));
+        if (!contents.Change(asking.Who, (edit, pack) => edit.Use(pack, StreetGoods.Bread.Id, 1))) return "There isn't enough of it.";
+        asking.Of.Actor.Get<Hunger>().Fed = true;
         return null;
     }
 }
@@ -155,7 +157,7 @@ internal sealed class Provisions(Contents contents) : IBringsUses
 /// <summary>What an empty stomach comes to: it eats any bread that lies about, bag and all, for which it needs no hands.</summary>
 internal sealed class Hunger(Contents contents) : IBringsUses
 {
-    internal static readonly Verb Eats = new("eat", "Eats it up.") { Portions = true };
+    internal static readonly Verb Eats = new("eat", "Eats it up.");
 
     internal bool Fed { get; set; }
     public IReadOnlyList<Verb> Verbs { get; } = [Eats];

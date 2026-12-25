@@ -143,8 +143,8 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         Scene.Meanwhile();
         if (!Play.Goes) return false;
-        if (Scene.Held is not null) CallOff();
-        FpsInputFrame frame = Scene.Held is not null ? default : holding is { Way: Vector2 way } ? held with { Movement = way } : going is { UnderWay: true } ? held with { Movement = Steer(going, seconds) } : held;
+        if (StandsStill) CallOff();
+        FpsInputFrame frame = StandsStill ? default : holding is { Way: Vector2 way } ? held with { Movement = way } : going is { UnderWay: true } ? held with { Movement = Steer(going, seconds) } : held;
         Scene.Look(Player.Forward);
         Vector3 was = Player.Feet;
         BodySize size = Player.Size;
@@ -182,6 +182,9 @@ internal sealed class Stage : ITypedGame, IDisposable
         (float sin, float cos) = MathF.SinCos(Player.YawDegrees / degrees);
         return new Vector2(way.X * cos + way.Z * sin, way.X * sin - way.Z * cos);
     }
+
+    /// <summary>Whether they stay where they are whatever they hold down: something keeps them, or what they have just done does.</summary>
+    private bool StandsStill => Scene.Held is not null || Hands is { IsKept: true };
 
     private void CallOff()
     {
@@ -269,8 +272,8 @@ internal sealed class Stage : ITypedGame, IDisposable
         IScene scene = make(engine, play);
         PlayerBody player = new(engine, scene.Session, tuning);
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees, crouched: scene.PlayerCrouches);
-        play.Holds("the pause key", () => Paused, alsoByHand: false);
-        play.Takes("walking", () => player.Moving || holding is not null || going is { UnderWay: true } || scene.Held is null && held.Movement != Vector2.Zero, canAct: true);
+        play.Holds(PauseKey, () => Paused, alsoByHand: false);
+        play.Takes("walking", () => player.Moving || holding is not null || going is { UnderWay: true } || !StandsStill && held.Movement != Vector2.Zero, canAct: true);
         play.Takes("a jump or a fall", () => player.InTheAir, canAct: true);
         play.Takes("crouching or standing up", () => player.Bending, canAct: true);
         Sight sight = new(scene, scene.Ground);
@@ -390,11 +393,14 @@ internal sealed class Stage : ITypedGame, IDisposable
         ["forward"] = new(0, 1), ["back"] = new(0, -1), ["left"] = new(-1, 0), ["right"] = new(1, 0),
     };
 
+    internal const string PauseKey = "the pause key";
+
     /// <summary>How long anything asked for goes on at most when nobody has said how long.</summary>
     private const double Longest = 30;
 
     private Refusal? CantMove => Scene.Held is string why ? new(RefusalKind.AgainstTheRules, why)
-        : Scene.Loads ? new(RefusalKind.NotReady, Scene.Grid is null ? "The ground here is still loading." : "You are on your way.") : null;
+        : Scene.Loads ? new(RefusalKind.NotReady, Scene.Grid is null ? "The ground here is still loading." : "You are on your way.")
+        : Hands is { IsKept: true } ? new(RefusalKind.NotReady, "You are still at something else.") : null;
 
     private void Go(Asked asked)
     {

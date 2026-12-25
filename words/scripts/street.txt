@@ -64,7 +64,7 @@ take apple 3
 expect told You take 3 apple from the barrel
 pack
 expect came apple 3
-eat apple 1
+eat apple
 expect told You eat 1 apple
 put apple 1
 expect told You put 1 apple into the barrel

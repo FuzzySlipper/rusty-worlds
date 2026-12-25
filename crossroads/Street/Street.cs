@@ -8,6 +8,7 @@ using RustyWorlds.Between;
 using RustyWorlds.Containers;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
+using RustyWorlds.Time;
 using RustyWorlds.Walking;
 using Wares = Crossroads.Containers.Goods;
 
@@ -25,7 +26,7 @@ internal sealed record Kept(string? Pack = null, bool Fed = false, int Learned =
 internal sealed record Notes(bool Lends = false, bool Knows = false);
 
 /// <summary>Everything a save has of the street, as plain values: only what isn't as it was to begin with.</summary>
-internal sealed record StreetSave(LedgerState<Kept, Notes> People, ThingsState Things, double Played, long Happened, IReadOnlyList<Happening> Happenings, IReadOnlyList<string> Left);
+internal sealed record StreetSave(LedgerState<Kept, Notes> People, ThingsState Things, double Played, long Happened, IReadOnlyList<Happening> Happenings, IReadOnlyList<string> Left, float Owed = 0);
 
 /// <summary>
 /// A small game made of things to use: a gate that a lever moves, houses with doors, a shop that opens and shuts, a chest, a
@@ -45,6 +46,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     private static readonly Use ToOpen = new(Opens, "Open"), ToShut = new(Shuts, "Shut"), LookInside = new(Look, "Look inside"), Empty = new(Look, "Look inside (empty)");
 
     private readonly ClosedWays closed = new();
+    private readonly Eating food = new();
     private readonly Locks locks;
     private readonly WalkGrid grid;
     private readonly Wayfinder ways;
@@ -56,7 +58,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     private bool said;
     private ulong step;
 
-    internal Street(IEngineContext engine, SpatialSession session, StreetSave? saved = null)
+    internal Street(IEngineContext engine, SpatialSession session, PlayTime play, StreetSave? saved = null)
     {
         ShutDoors shut = new(closed);
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
@@ -89,7 +91,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         Contents = new Contents(Things, Ledger, Roster, Goods.Containers, Goods) { JoinsWithin = .6f, Ownership = Whose };
         Minds = new Minds(Ledger, Roster, this);
         People people = new(Roster, Lying, NameOf);
-        Uses = new Uses(Ledger, Roster, Ground.Barriers, this, Things, people) { Ownership = Whose };
+        Uses = new Uses(Ledger, Roster, Ground.Barriers, this, Things, people) { Ownership = Whose, Play = play };
         Doorways = new Doorways(closed, Things, people, Ground.Barriers, StreetMap.Street);
         Hours = new StreetLocks(() => ShopKeeper, Of("neighbour"), () => StreetLocks.Begins + played / StreetLocks.SecondsAnHour);
         locks = new Locks(Things, () => StreetLocks.Begins + played / StreetLocks.SecondsAnHour, Hours) { Turns = (new(new("lock", "Locks it."), "Lock"), new(new("unlock", "Unlocks it."), "Unlock")) };
@@ -99,7 +101,11 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         Roster.Belong(StreetMap.Street, [Living("keeper", StreetMap.Counter), Living("neighbour", StreetMap.AtWell), Living("fox", StreetMap.Den), Living("traveller", StreetMap.Lies)]);
         Roster.Step(played);
         Gathers = new Gathers(Uses, Player, (thing, refusal) => Tell("said", NameOf(Player), $"You leave the {thing} where they are: {refusal.Why}"));
-        if (saved is not null) Gathers.Restore(saved.Left);
+        if (saved is not null)
+        {
+            Gathers.Restore(saved.Left);
+            Uses.Owe(Player, saved.Owed);
+        }
         Furnish();
 
         static Placing Living(string who, Vector3 at) => new(ActorOrigin.Seeded(StreetMap.Street, who), new Spot(StreetMap.Street, at));
@@ -274,7 +280,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     /// <summary>One line of what the player sees or carries, such as "apple 5 (the shop's)".</summary>
     internal string Say(in Lot lot) => Whose.Says(Player, $"{lot.Item.Value}{(lot.Unique is null ? $" {lot.Count}" : "")}", lot);
 
-    internal StreetSave Save() => new(Ledger.Read(), Things.Read(), played, happenings.Count, [.. happenings.Last], Gathers.Read());
+    internal StreetSave Save() => new(Ledger.Read(), Things.Read(), played, happenings.Count, [.. happenings.Last], Gathers.Read(), Uses.Owed(Player));
 
     /// <summary>The player crouches or stands up, and others see and strike them as tall as they are. Upright they are as tall as anyone here.</summary>
     internal void Reshape(BodySize player) => Roster.Reshape(Player, new Body(player.Height < Person.Height ? player : Person));
@@ -351,7 +357,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         actor.Add(new Being(origin.Name, Hands: origin.Name != "fox"));
         actor.Add(new Body(origin.Name == "fox" ? Small : Person));
         if (origin.Name != "fox")
-            actor.Give(new HoldsThings(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin)), who) { Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)") }).Give(new Provisions(Contents));
+            actor.Give(new HoldsThings(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin)), who) { Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)") }).Give(new PackUses(Contents, food)).Give(new Provisions(Contents));
         if (origin == PlayerOrigin) actor.Give(new Lockpicks(kept?.Learned ?? 0));
         switch (origin.Name)
         {
@@ -481,7 +487,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
             return;
         }
         // Something that takes time is heard from its beginning.
-        bool heard = used.Carries > 0 && (used.How == UsedHow.Began || used.How == UsedHow.Done && used.Verb.Takes is null);
+        bool heard = used.Carries > 0 && (used.How == UsedHow.Began || used.How == UsedHow.Done && !used.Begun);
         happenings.Add(new Happening(0, played, StreetWords.Of(used.How))
         {
             Who = used.Thing, By = NameOf(used.Who), With = used.Verb.Name, Why = used.Why ?? (used.Hands is Handover hands ? StreetWords.Of(hands) : null),
@@ -489,7 +495,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
             Sound = heard ? StreetWords.SoundOf(used.Verb.Name) : null, Where = used.Where, Carries = used.Carries,
         });
         // Each has it by themselves, so that nobody is told of somebody whom they don't see.
-        if (used.How != UsedHow.Done || used.Verb.Takes is null)
+        if (used.How != UsedHow.Done || !used.Begun)
             foreach (ActorId who in used.Noticed) happenings.Add(new Happening(0, played, StreetWords.Noticed) { Who = NameOf(used.Who), By = NameOf(who) });
     }
 

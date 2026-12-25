@@ -32,7 +32,9 @@ internal sealed class Hands
         if (scene.Contents is Contents contents) scene.Opens(Search = new Search(uses, contents, who, ask));
         Pointing = new Pointing(uses, who);
         Key = new UseKey(uses, Pointing, who, ask) { Search = Search };
-        Words = new UseActions(actions, sight, uses, Key, who, Search) { Held = () => play.HeldBy is string by && by != Looking ? $"The world is held by {by}." : null };
+        Words = new UseActions(actions, sight, uses, Key, who, Search) { Held = () => HeldBy(Looking, null), HeldFromPack = () => HeldBy(Looking, Stage.PauseKey) };
+
+        string? HeldBy(string but, string? orBut) => play.HeldBy is string by && by != but && by != orBut ? $"The world is held by {by}." : null;
     }
 
     /// <summary>
@@ -40,7 +42,10 @@ internal sealed class Hands
     /// is all it takes. It doesn't keep them from taking what they see.
     /// </summary>
     internal const string Looking = "what you look into";
-    internal bool IsLooking => Search is { IsOpen: true } && !uses.Busy(who);
+    internal bool IsLooking => Search is { IsOpen: true } && !uses.TryGetUnderway(who, out _);
+
+    /// <summary>Whether they have done something that still keeps them. They stand still then, and can only look about.</summary>
+    internal bool IsKept => uses.Owed(who) > 0;
 
     /// <summary>What they have open, or null in a scene where nothing holds anything.</summary>
     internal Search? Search { get; }
@@ -109,6 +114,7 @@ internal sealed class Hands
             all.Append('\n');
             if (search.Offered.Count > 1) all.Append("F: ").Append(search.Offered[(search.Doing + 1) % search.Offered.Count].Words).Append(" instead. ");
         }
+        if (IsKept) all.Append($"What you have done takes {uses.Owed(who):0.#} s.\n");
         return all.Append("Arrows: another, fewer, more. ").Append(search.Showing is null ? "" : search.OnOwn ? $"X: the {search.Showing}. " : "X: your pack. ").Append("Q: close.").ToString();
 
         void Side(string title, IReadOnlyList<SearchLine> lines, bool chosen)
@@ -138,6 +144,7 @@ internal sealed class Hands
             }
             if (Search is { IsOpen: true } search) return Lists(search);
             if (uses.TryGetUnderway(who, out Underway at)) return $"{at.Named.Words}: {at.Into:0.0} of {at.Takes:0.#} s";
+            if (IsKept) return $"Still at it: {uses.Owed(who):0.0} s";
             if (Pointing.At is not Usable pointed || Pointing.Offered.Count == 0) return "";
             Use first = Pointing.Offered[0];
             if (Words.WouldRefuse(pointed.Id, first.Verb.Name) is Refusal why) return $"{first.Words}: {why.Why}";

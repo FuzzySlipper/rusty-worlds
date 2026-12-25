@@ -301,13 +301,13 @@ public sealed partial class StreetTests
         host.Call(engine =>
         {
             StreetSave save;
-            using (StreetScene alive = new(engine))
+            using (StreetScene alive = new(engine, new()))
             {
                 ActorId dies = alive.Street.Of("keeper");
                 save = alive.Street.Save();
                 save = save with { People = save.People with { Entries = [.. save.People.Entries.Where(one => one.Id != dies), new(dies, alive.Street.Ledger.OriginOf(dies)) { Fate = Fate.Dead }] } };
             }
-            using StreetScene scene = new(engine, save);
+            using StreetScene scene = new(engine, new(), save);
             Crossroads.Street.Street street = scene.Street;
             ActorId keeper = street.Of("keeper"), cousin = street.Of("cousin");
             for (int i = 0; i < 60; i++) street.Step(Step, StreetMap.AtCounter, 0);

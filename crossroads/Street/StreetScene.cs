@@ -24,10 +24,10 @@ internal sealed class StreetScene : IScene
     private ulong? shutAt;
     private Vector3 looking = -Vector3.UnitZ;
 
-    internal StreetScene(IEngineContext engine, StreetSave? saved = null)
+    internal StreetScene(IEngineContext engine, PlayTime play, StreetSave? saved = null)
     {
         world = new BoxWorld(engine, StreetMap.Boxes);
-        Street = new Street(engine, Session, saved);
+        Street = new Street(engine, Session, play, saved);
         everyone = new RosterThings(Street.Ledger, Street.Roster, Street.Player, Street.Lying, (who, _) => new Thing(Street.NameOf(who), ThingKind.Someone, default, default));
         Spot start = Street.Roster.Where(Street.Player)!.Value;
         (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
@@ -162,8 +162,11 @@ internal sealed class StreetScene : IScene
     public Func<IEngineContext, PlayTime, IScene> Kept()
     {
         string text = JsonSerializer.Serialize(Street.Save(), Plain);
-        return (engine, _) => new StreetScene(engine, JsonSerializer.Deserialize<StreetSave>(text, Plain));
+        return (engine, play) => new StreetScene(engine, play, JsonSerializer.Deserialize<StreetSave>(text, Plain));
     }
+
+    /// <summary>What they have eaten they have still to swallow after a load. What they were in the middle of is lost.</summary>
+    public bool Keeps(string underWay) => underWay == Verb.AtIt && !Street.Uses.TryGetUnderway(Street.Player, out _);
 
     public void Dispose() => world.Dispose();
 }

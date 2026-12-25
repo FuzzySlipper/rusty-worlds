@@ -1,0 +1,223 @@
+using System.Numerics;
+using Crossroads.Scenes;
+using Crossroads.Street;
+using Rusty.Engine;
+using Rusty.Engine.Entities;
+using Rusty.Engine.Mechanics;
+using RustyWorlds.Actors;
+using RustyWorlds.Handling;
+using RustyWorlds.Playing;
+using Wares = Crossroads.Containers.Goods;
+
+namespace Crossroads.Tests.Street;
+
+/// <summary>What docs/actions.md wants to see in Crossroads of using what is in your pack.</summary>
+public sealed partial class StreetTests
+{
+    /// <summary>
+    /// "Let me pause and drink a bunch of health potions" shouldn't pay off. A fox bites the player all the while. Whether they
+    /// pause and drink three, look into a pack that holds the world, or drink one after the other in play, they are bitten for just
+    /// as long before they can do anything else, and end with the same health.
+    /// </summary>
+    [Fact]
+    public void Pausing_to_drink_a_row_of_potions_does_not_pay_off() => Play(stage =>
+    {
+        Dictionary<string, (double Left, int Steps)> came = [];
+        foreach (string how in (string[])["in play", "paused", "in a pack that holds the world", "paused, and it takes no time"])
+        {
+            Crossroads.Street.Street street = Fresh(stage);
+            if (how == "in a pack that holds the world") stage.Play.Holds(Hands.Looking, () => stage.Hands!.IsLooking);
+            Biter fox = new(street, takes: how.EndsWith("no time", StringComparison.Ordinal) ? 0 : 1.5f);
+            Has(street, Wares.Apple, 3);
+            Stand(stage, "lever");
+            street.Roster.Walk(fox.Who, stage.Player.Feet + Vector3.UnitZ, 0);
+            int steps = 0;
+            if (how == "in play")
+                for (int i = 0; i < 3; i++)
+                {
+                    Assert.Null(stage.Ask(new("drink", "apple")));
+                    Assert.Equal(RefusalKind.NotReady, stage.Ask(new("pull", "lever"))?.Kind);
+                    UntilReady();
+                }
+            else
+            {
+                if (how.StartsWith("paused", StringComparison.Ordinal)) Assert.Null(stage.Ask(new("pause")));
+                Assert.Null(stage.Ask(new("pack")));
+                for (int i = 0; i < 3; i++)
+                {
+                    Assert.Null(stage.Ask(new("drink", "apple")));
+                    // The fox hangs in mid-leap for as long as they go through their pack.
+                    for (int update = 0; update < 30; update++) Assert.False(stage.Step(default, Step));
+                }
+                Assert.Equal(20 + 3 * Biter.Heals, fox.Health);
+                stage.Hands!.Search!.Close();
+                if (stage.Paused) Assert.Null(stage.Ask(new("pause")));
+                if (street.Uses.Owed(street.Player) > 0)
+                    foreach (Asked asked in (Asked[])[new("pull", "lever"), new("jump"), new("crouch"), new("go", "south", 1)])
+                        Assert.Equal((asked, RefusalKind.NotReady), (asked, stage.Actions.WouldRefuse(asked)?.Kind));
+                UntilReady();
+            }
+            Assert.Null(stage.Ask(new("pull", "lever")));
+            Assert.Equal("nothing", street.Carries(street.Player));
+            Assert.Empty(street.Warned);
+            came[how] = (fox.Health, steps);
+
+            void UntilReady()
+            {
+                for (; stage.Play.BusyWith is not null; steps++)
+                {
+                    Assert.True(stage.Step(default, Step));
+                    fox.Step(Step);
+                }
+            }
+        }
+        Assert.Equal(270, came["in play"].Steps);
+        Assert.True(came["in play"].Left < 20 + 3 * Biter.Heals - 10, $"The fox did too little: {came["in play"].Left}.");
+        Assert.Equal(came["in play"], came["paused"]);
+        Assert.Equal(came["in play"], came["in a pack that holds the world"]);
+        // That is what it would be worth if a game said that it takes no time.
+        Assert.Equal((20 + 3 * Biter.Heals, 0), came["paused, and it takes no time"]);
+    });
+
+    /// <summary>
+    /// Wandering #11784: while the game is paused they can still sort, put down and use what is in their pack, and no time passes.
+    /// Anything else is refused and says so.
+    /// </summary>
+    [Fact]
+    public void While_it_is_paused_they_have_their_pack_and_nothing_else() => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        Has(street, Wares.Apple, 3);
+        Has(street, StreetGoods.Bread, 2);
+        Assert.Null(Do(street, "chest", "open"));
+        Stand(stage, "chest");
+        for (int i = 0; i < 2; i++) Assert.Null(stage.Ask(new("search", "chest")));
+        Assert.Null(stage.Ask(new("pause")));
+        double played = stage.Played;
+        foreach (Asked asked in (Asked[])[new("take", "coin"), new("put", "bread"), new("shut", "chest")])
+            Assert.Equal((asked, "The world is held by the pause key."), (asked, stage.Ask(asked)?.Why));
+        Assert.Null(stage.Ask(new("eat", "bread")));
+        Assert.Null(stage.Ask(new("drop", "apple", 2)));
+        // By key, on the same line.
+        stage.Hands!.Search!.Turn();
+        while (stage.Hands.Search.Offered[stage.Hands.Search.Doing].Verb.Name != "eat") stage.Hands.Search.Another();
+        Assert.Null(Tap(stage.Hands));
+        Assert.Equal(("1 bread", 3f, played), (street.Carries(street.Player), street.Uses.Owed(street.Player), stage.Played));
+        Assert.Contains("What you have done takes 3 s.", stage.Hands.Shown);
+        Assert.False(stage.Step(default, Step));
+        Assert.Equal(3f, street.Uses.Owed(street.Player));
+        Assert.Null(stage.Ask(new("pause")));
+        Assert.Equal("You are still at something else.", stage.Ask(new("take", "coin"))?.Why);
+        Assert.Equal(180, UntilReady(stage));
+        Assert.Null(stage.Ask(new("take", "coin")));
+        Assert.Empty(street.Warned);
+    });
+
+    /// <summary>
+    /// Whoever has eaten stands still for as long as it takes, whatever they hold down, and can look about. In a world that waits
+    /// that time passes by itself (Dagger #10039), and after a load what was left of it is still to come.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Whoever_eats_stands_still_until_it_is_down(bool waits) => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        Has(street, StreetGoods.Bread, 2);
+        Stand(stage, "board");
+        Wait(stage, .5f);
+        stage.Play.Waits = waits;
+        stage.Play.Holds(Hands.Looking, () => stage.Hands!.IsLooking);
+        Assert.Null(stage.Ask(new("pack")));
+        Assert.Null(stage.Ask(new("eat", "bread")));
+        Assert.Equal(("You eat 1 bread.", "1 bread"), (street.Outcome, street.Carries(street.Player)));
+        Assert.False(stage.Step(default, Step));
+        stage.Hands!.Search!.Close();
+        Vector3 stood = stage.Player.Feet;
+        for (int i = 0; i < 60; i++) Assert.True(stage.Step(new() { Movement = -Vector2.UnitY }, Step));
+        Assert.Equal((stood, "Still at it: 1.0 s"), (stage.Player.Feet, stage.Hands.Shown));
+        Assert.Null(stage.Ask(new("turn", Much: 30)));
+
+        stage.Reload();
+        Assert.Contains("Nothing that you know of was under way", ((ITypedGame)stage).Outcome);
+        street = Still(stage);
+        Assert.Equal((1f, Verb.AtIt), (MathF.Round(street.Uses.Owed(street.Player), 3), stage.Play.BusyWith));
+        Assert.Equal(60, UntilReady(stage));
+        for (int i = 0; i < 30; i++) stage.Step(new() { Movement = -Vector2.UnitY }, Step);
+        Assert.True(Vector3.Distance(stood, stage.Player.Feet) > .5f);
+        Assert.Empty(street.Warned);
+    });
+
+    private static int UntilReady(Stage stage)
+    {
+        int steps = 0;
+        for (; stage.Play.BusyWith is not null; steps++) Assert.True(stage.Step(default, Step));
+        return steps;
+    }
+
+    private static void Has(Crossroads.Street.Street street, ItemDefinition item, ulong count) =>
+        Assert.True(street.Contents.Change(street.Player, (edit, pack) => street.Goods.Put(edit, pack, item, count)));
+
+    /// <summary>
+    /// The fox, gone wild for the length of a test: it bites the player as often as it can. The street itself has nobody hostile and
+    /// nobody's health, so the test brings both, and has an apple be a potion.
+    /// </summary>
+    private sealed class Biter : IHarmRules, IStrikeRules, IPackUseRules
+    {
+        internal const double Heals = 15;
+        private static readonly Verb Drinks = new("drink", "Drinks it.") { Portions = true, OneAtATime = true, Takes = Verb.AtIt };
+        private static readonly Attack Snap = new("teeth", 1.5f, .3f, .4f);
+
+        private readonly Crossroads.Street.Street street;
+        private readonly Harm harm;
+        private readonly Strikes strikes;
+        private readonly float takes;
+        private readonly Track health;
+
+        internal Biter(Crossroads.Street.Street street, float takes)
+        {
+            (this.street, this.takes, Who) = (street, takes, street.Of("fox"));
+            harm = new Harm(street.Ledger, street.Roster, this);
+            strikes = new Strikes(street.Ledger, street.Roster, harm, street.Ground.Barriers, this);
+            Assert.True(street.Roster.TryGet(street.Player, out Actor? player));
+            StatsComponent numbers = new();
+            numbers.AddTrack(Life, health = new Track(new Stat(100)));
+            health.SetCurrent(20);
+            player.Add(numbers);
+            // One of a kind is all that anybody has, so this one takes the place of eating.
+            player.Take<PackUses>();
+            player.Give(new PackUses(street.Contents, this));
+        }
+
+        private static readonly TrackId Life = TrackId.Parse("health");
+        internal ActorId Who { get; }
+        internal double Health => health.Current;
+
+        internal void Step(float seconds)
+        {
+            strikes.Begin(Who, "bite", at: street.Player);
+            strikes.Step(seconds);
+        }
+
+        public IReadOnlyList<Verb> Verbs { get; } = [Drinks];
+        public void Offer(in Asking asking, in Lot lot, List<Use> uses) => uses.Add(new(Drinks, "Drink") { Keeps = takes });
+        public string? Do(in Asking asking, Verb verb, in Lot lot, ulong many)
+        {
+            harm.Heal(asking.Who, Heals * many, "a potion");
+            return null;
+        }
+
+        public Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal)
+        {
+            refusal = null;
+            return deed == "bite" ? Snap : null;
+        }
+
+        public Blow? BlowOf(ActorId who, Attack attack, ActorId met) => new(5, "teeth", who);
+        public bool Spares(ActorId who, ActorId met) => met != street.Player;
+        TrackId IHarmRules.Health => Life;
+        public bool Protects(ActorId who, ActorOrigin origin) => true;
+        public Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => Fate.Down;
+        public void FateChanged(in FateChange change, Actor actor) { }
+    }
+}
