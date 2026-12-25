@@ -181,6 +181,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("time", values.String(stage.TimeInWords)),
             ("notice", values.String(stage.Notice)),
             ("use", values.String(stage.Hands?.Shown ?? "")),
+            ("open", values.Boolean(stage.Hands is { IsOpen: true })),
             ("hotbar", values.Array(console.IsOpen ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
             ("help", values.String(stage.KeysHelp.Keys)),
             ("scenesHelp", values.String(stage.KeysHelp.Scenes)),

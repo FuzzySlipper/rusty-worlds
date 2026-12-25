@@ -31,6 +31,8 @@ interface CrossroadsFacts {
   readonly time: string;
   readonly notice: string;
   readonly use: string;
+  /** Whether a list, a chest or the pack is open, which has all the keys and names them itself. */
+  readonly open: boolean;
   /** What lies on the number keys, and why it can't be used now, or ''. */
   readonly hotbar: readonly { readonly text: string; readonly whyNot: string; readonly chosen: boolean }[];
   /** What the keys do, by the names they have now, for what the player has in their hands. */
@@ -126,6 +128,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     typing.follow(facts.typing);
     // Keys do nothing in the game now, and what they do would only show through from behind it.
     foot.hidden = use.hidden = facts.typing;
+    // With something open neither do they, and in a small window its last lines would lie on top of them.
+    scenes.hidden = keys.hidden = facts.open;
   });
   return {
     dispose() {
