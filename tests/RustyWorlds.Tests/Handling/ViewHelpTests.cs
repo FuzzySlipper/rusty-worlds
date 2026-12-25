@@ -103,6 +103,35 @@ public sealed class ViewHelpTests
         Vector3 Middle() => game.Village.Roster.StandingOf(wolf).Middle;
     }
 
+    /// <summary>
+    /// Whoever looks somebody in the face from close by has their middle far below the view. They hold on to them all the same, where
+    /// they look: the view isn't drawn down to the belt.
+    /// </summary>
+    [Theory]
+    [InlineData(1.4f, false)]
+    [InlineData(2, false)]
+    [InlineData(1.4f, true)]
+    [InlineData(8, true)]
+    public void Somebody_holds_the_view_at_the_height_they_are_looked_at(float away, bool fought)
+    {
+        game.Of(game.Put("keeper", new(0, 0, -away))).Give(new Tells(Tells.One("talk")));
+        ViewHelp help = fought ? new(game.Pointing) { Foes = (from, beside, into) => game.Village.Strikes.InReach(game.Player, bow, from.Eyes, from.Forward, beside, who => game.Names[who] == "keeper", into) } : view;
+        // At their face, at their chest, and at their legs, from which it goes up to the middle as it always did.
+        foreach ((float height, bool stays) in ((float, bool)[])[(game.Eyes.Y, true), (1.2f, true), (away > 3 ? .3f : .8f, false)])
+        {
+            Left(4, new Vector3(0, height, -away));
+            game.Pointing.Tuning = fought ? Help(foes: Slows) : Help(people: Slows);
+            Vector2 slowed = help.Turn(game.Gaze, new(1 * Degree, 0), Update, active: true);
+            Assert.InRange(slowed.X / Degree, .4f, .95f);
+            Assert.Equal(0, slowed.Y);
+            game.Pointing.Tuning = fought ? Help(foes: Follows) : Help(people: Follows);
+            Vector2 follows = help.Turn(game.Gaze, Vector2.Zero, Update, active: true);
+            Assert.True(follows.X > 0);
+            if (stays) Assert.InRange(follows.Y / Degree, -.001f, .001f);
+            else Assert.True(follows.Y > 0);
+        }
+    }
+
     /// <summary>Whoever they fight comes first. Behind a wall, out of reach of their weapon, dead or hidden nobody holds the view, and a thing doesn't either.</summary>
     [Fact]
     public void Nothing_behind_a_wall_or_out_of_reach_holds_the_view()

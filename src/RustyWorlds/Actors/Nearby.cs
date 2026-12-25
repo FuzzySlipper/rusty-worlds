@@ -13,6 +13,21 @@ public readonly record struct Standing(ActorId Who, Vector3 Feet, float Yaw, Bod
     /// <summary>The middle of the body, where a blow is aimed and a look falls.</summary>
     public Vector3 Middle => Feet + Vector3.UnitY * (Body.Height / 2);
 
+    /// <summary>
+    /// The point of something upright that a look is held on to: in its middle from side to side, and as high as the look passes there, between
+    /// its middle and its top. From close by the middle of a body is far below the eyes of whoever looks it in the face. A look that goes
+    /// lower than the middle is held on to that. By their feet, those far off would come before whoever stands near.
+    /// </summary>
+    /// <param name="middle">Its middle.</param>
+    /// <param name="above">How far it reaches up from there.</param>
+    /// <param name="eyes">Where the look comes from.</param>
+    /// <param name="way">Which way it goes.</param>
+    internal static Vector3 HeldOn(Vector3 middle, float above, Vector3 eyes, Vector3 way)
+    {
+        float far = new Vector2(middle.X - eyes.X, middle.Z - eyes.Z).Length(), ahead = MathF.Max(new Vector2(way.X, way.Z).Length(), .000001f);
+        return middle with { Y = Math.Clamp(eyes.Y + way.Y * far / ahead, middle.Y, middle.Y + above) };
+    }
+
     /// <summary>How far a point lies outside the body: nothing for one within it.</summary>
     public float From(Vector3 point)
     {

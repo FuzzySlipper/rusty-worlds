@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine.Interaction;
+using RustyWorlds.Actors;
 using RustyWorlds.Playing;
 
 namespace RustyWorlds.Handling;
@@ -8,6 +9,8 @@ namespace RustyWorlds.Handling;
 /// Helps somebody keep the view on what they mean. It turns more slowly the nearer it comes, and follows gently, by as much as
 /// the game says for each kind (<see cref="PointingHelp.View"/>), down to nothing. First comes whoever they fight, and else what
 /// they point at, if they could do something with it from where they are.
+/// <para>It holds on to the middle from side to side, and at any height between the middle and the top. So whoever looks somebody in the
+/// face isn't drawn down to their belt.</para>
 /// <para>What is behind a wall or out of reach gets no hold on the view. And only the view is helped: a blow or an arrow goes
 /// where they look, and nothing here bends it.</para>
 /// <para>The slowing and the following are the Engine's (<see cref="AimAssist"/>). This finds what it may hold on to.</para>
@@ -47,7 +50,9 @@ public sealed class ViewHelp(Pointing pointing)
             }
             if (pointing is { At: Usable at, InHand: InHand.Yes, Offered.Count: > 0 } && tuning.For(at) is { View: not null } help)
             {
-                about.Add(new(new(at.Actor.Entity.Value, 0), "", at.Placed.Bounds.Middle, float.MaxValue, InteractionVisibility.Visible, InteractionAvailability.Available));
+                Extent bounds = at.Placed.Bounds;
+                Vector3 held = Standing.HeldOn(bounds.Middle, bounds.Max.Y - bounds.Middle.Y, from.Eyes, from.Forward);
+                about.Add(new(new(at.Actor.Entity.Value, 0), "", held, float.MaxValue, InteractionVisibility.Visible, InteractionAvailability.Available));
                 // They have it already, so its middle may be as far off as they may slip.
                 if (Held(from, ref turned, seconds, help, help.Slip)) return turned;
             }

@@ -206,7 +206,7 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, Barriers ba
     /// <param name="attack">With what, for how far it reaches and what stops it.</param>
     /// <param name="eyes">Where they look from.</param>
     /// <param name="way">Which way they look.</param>
-    /// <param name="beside">How far beside that somebody's middle may be, in radians.</param>
+    /// <param name="beside">How far beside that somebody may be, in radians, from their middle, or from as high above it as the look passes.</param>
     /// <param name="foe">Whom they mean at all. The rest are left out.</param>
     /// <param name="into">What they are added to.</param>
     public void InReach(ActorId who, Attack attack, Vector3 eyes, Vector3 way, float beside, Func<ActorId, bool> foe, List<InteractionCandidate> into)
@@ -222,11 +222,11 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, Barriers ba
         roster.Near(own.Place, from, attack.Reach, near);
         foreach (ref readonly Standing met in near.All)
         {
-            Vector3 there = met.Middle - eyes;
+            Vector3 at = Standing.HeldOn(met.Middle, met.Body.Height / 2, eyes, way), there = at - eyes;
             if (met.Who == who || met.Fate != Fate.Alive || Vector3.Dot(there, way) < least * there.Length() || !foe(met.Who)
                 // What lets the attack by may still hide them: a gap that a swing goes through below the eyes, or a wall that a spell goes through.
                 || barriers.Stops(attack.As, from, met.Middle) || barriers.Stops(Reaching.Look, eyes, met.Middle)) continue;
-            into.Add(new(new(met.Who.Value, 0), "", met.Middle, float.MaxValue, InteractionVisibility.Visible, InteractionAvailability.Available));
+            into.Add(new(new(met.Who.Value, 0), "", at, float.MaxValue, InteractionVisibility.Visible, InteractionAvailability.Available));
         }
     }
 
