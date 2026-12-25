@@ -200,10 +200,22 @@ internal sealed class Stage : ITypedGame, IDisposable
         {
             HotbarPlace place = places[i - 1];
             if (place.Asks is null && !place.Chosen) continue;
-            string text = place.Lot is Lot lot ? Scene.Say(lot) : place.Asks is { Do: PackPlaces.Name } asks ? $"place {asks.Much} of your pack" : place.Asks?.ToString() ?? "";
+            string text = place.Lot is Lot lot ? Scene.Say(lot) : place.Asks is { Do: PackPlaces.Name } asks ? $"place {asks.Much} of your pack" : place.Asks is Asked other ? InWords(other) : "";
             yield return ($"{i} {text}", place.WhyNot?.Why ?? "", place.Chosen);
         }
     }
+
+    /// <summary>A request as one would say it, and not as it is typed: "strike hard", "rest six hours".</summary>
+    private string InWords(Asked asked)
+    {
+        string says = asked.Do.Replace('-', ' '), to = asked.To is string one ? $" {one}" : "";
+        if (asked.Much is not double much) return says + to;
+        string many = much == Math.Floor(much) && much >= 0 && much < Numbers.Length ? Numbers[(int)much] : $"{much:0.##}";
+        // So many of a thing, or so many hours or metres.
+        return Actions.Find(asked.Do) is not { Much.Unit: string unit, On: not ActsOn.WhatIsSeen } ? $"{says} {many}{to}" : $"{says}{to} {many} {(much == 1 ? unit.TrimEnd('s') : unit)}";
+    }
+
+    private static readonly string[] Numbers = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 
     /// <summary>Chooses another place on the hotbar, as the wheel does.</summary>
     internal void GoAlong(int by)
@@ -446,7 +458,10 @@ internal sealed class Stage : ITypedGame, IDisposable
             Typist?.SetDown();
         });
         // Whoever types has looked already, after the last step.
-        Actions actions = new(sight, player.LookAt, () => { if (Typist is null) sight.Look(player.Gaze, Played); });
+        Actions actions = new(sight, player.LookAt, () => { if (Typist is null) sight.Look(player.Gaze, Played); })
+        {
+            Held = () => HeldFrom(scene, play) is string by ? $"The world is held by {by}." : null,
+        };
         scene.Offer(actions);
         foreach (PlayerAction action in Everywhere()) actions.Add(action);
         Presses presses = new(Ask, actions.WouldRefuse)
@@ -463,7 +478,7 @@ internal sealed class Stage : ITypedGame, IDisposable
                 PlayerAction[] can = [.. actions.For(one.Thing).Where(action => !action.Plain && action.On == ActsOn.WhatIsSeen)];
                 offered = [.. can.Select(action => new Offer($"{action.Name} {asked.To}", action.Says) { Refused = actions.WouldRefuse(new(action.Name, asked.To))?.Why })];
                 outcome = can.Length == 0 ? "There is nothing you can do with it." : $"{asked.To}: {string.Join(", ", can.Select(action => action.Name))}.";
-            }) { Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true });
+            }) { Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true, WhileHeld = true });
             return (name, scene, player, play, sight, actions, presses, null, null, [.. Scenes.Keys.Everywhere, .. scene.Keys]);
         }
         Hands hands = new(usable.Uses, usable.Player, scene, actions, sight, play, Ask);
@@ -513,10 +528,10 @@ internal sealed class Stage : ITypedGame, IDisposable
             (double yaw, double pitch) = asked.To switch { "left" => (-by, 0), "up" => (0, by), "down" => (0, -by), _ => (by, 0d) };
             Player.LookBy(yaw, pitch);
             outcome = $"You look {Bearing.WindOf(Player.YawDegrees * MathF.PI / 180)}{(MathF.Abs(Player.PitchDegrees) < .5f ? "" : $", {MathF.Abs(Player.PitchDegrees):0} degrees {(Player.PitchDegrees > 0 ? "up" : "down")}")}.";
-        }) { Plain = true, On = ActsOn.AChoice, Choices = () => ["left", "right", "up", "down"], Much = new("degrees", -360, 360), NeedsMuch = true },
+        }) { Plain = true, On = ActsOn.AChoice, Choices = () => ["left", "right", "up", "down"], Much = new("degrees", -360, 360), NeedsMuch = true, WhileHeld = true },
         new("wait", "Lets time pass: so many seconds, one step, which is a sixtieth of a second, until you are ready to act again, or until something happens.", Wait)
         {
-            Plain = true, On = ActsOn.AChoice, Choices = () => ["step", "ready", "news"], Much = new("seconds", 0, 600), Takes = "time by hand",
+            Plain = true, On = ActsOn.AChoice, Choices = () => ["step", "ready", "news"], Much = new("seconds", 0, 600), Takes = "time by hand", WhileHeld = true,
             Refuses = asked => asked is { To: null, Much: null } ? new(RefusalKind.NoSuchCommand, "Say how many seconds, or until when.") { Meant = ["wait 0.5", "wait ready", "wait news", "wait step"] }
                 : Play.HeldFast is string by ? new(RefusalKind.QuestionWaiting, $"The world is held by {by}.") : null,
         },
@@ -526,27 +541,27 @@ internal sealed class Stage : ITypedGame, IDisposable
             outcome = TimeInWords;
         })
         {
-            Plain = true, On = ActsOn.AChoice, Choices = () => ["waits", "runs"],
+            Plain = true, On = ActsOn.AChoice, Choices = () => ["waits", "runs"], WhileHeld = true,
         },
-        new("pause", "Pauses the world. Another 'pause' ends that. You can still let time pass with 'wait'.", _ =>
+        new("pause", "Pauses the world. Another 'pause' ends that. Until then you can use what you carry, and let time pass with 'wait'.", _ =>
         {
             // Pausing also ends what was let pass by hand.
             Paused = !Paused || Play.ByHand;
             Play.Stop();
             outcome = Paused ? "The world is paused. Another 'pause' ends that." : $"The pause is over. {TimeInWords}";
-        }) { Plain = true },
+        }) { Plain = true, WhileHeld = true },
         new("start", "Leaves this scene and begins another.", asked =>
         {
             Start(asked.To!);
             outcome = Array.Find(SceneList.All, scene => scene.Name == asked.To).Says;
         })
         {
-            Plain = true, On = ActsOn.AChoice, NeedsOne = true, Choices = () => SceneList.All.Select(scene => scene.Name),
+            Plain = true, On = ActsOn.AChoice, NeedsOne = true, Choices = () => SceneList.All.Select(scene => scene.Name), WhileHeld = true,
         },
-        new("restart", "Begins this scene again.", _ => Reset()) { Plain = true },
+        new("restart", "Begins this scene again.", _ => Reset()) { Plain = true, WhileHeld = true },
         new("reload", "Saves the game and goes on from the save, as if you had left and come back. It says what was under way and is lost.", _ => Reload())
         {
-            Plain = true, Refuses = _ => Scene.Kept() is null ? new(RefusalKind.AgainstTheRules, "This scene is never saved, so there is nothing to go on from.") : null,
+            Plain = true, WhileHeld = true, Refuses = _ => Scene.Kept() is null ? new(RefusalKind.AgainstTheRules, "This scene is never saved, so there is nothing to go on from.") : null,
         },
     ];
 
@@ -556,6 +571,12 @@ internal sealed class Stage : ITypedGame, IDisposable
     };
 
     internal const string PauseKey = "the pause key";
+
+    /// <summary>
+    /// What holds the world so that nothing can be done in it, or null. The way to another place isn't that: whoever is on it can't
+    /// act yet, and what they press a moment too early still counts.
+    /// </summary>
+    private string? HeldFrom(IScene scene, PlayTime play) => Paused && !play.ByHand ? PauseKey : scene.Loads ? null : play.HeldBy;
 
     /// <summary>How long anything asked for goes on at most when nobody has said how long.</summary>
     private const double Longest = 30;

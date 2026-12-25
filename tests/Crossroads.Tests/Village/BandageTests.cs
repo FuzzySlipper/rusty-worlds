@@ -151,18 +151,19 @@ public sealed class BandageTests
         Assert.Equal((enough == 3 ? "nothing" : $"{3 - enough} bandage", 1.5f * enough, 1d), ($"{village.PackOf(village.Player)}", village.Uses.Owed(village.Player), village.HealthOf(village.Player)));
     });
 
-    /// <summary>While the world is held they can ask for a blow, and let time pass by hand. They can't have both.</summary>
-    [Theory]
-    [InlineData("shoot", "apply bandage")]
-    [InlineData("apply bandage", "shoot")]
-    public void In_a_pause_they_get_one_or_the_other(string first, string second) => Play("village", stage =>
+    /// <summary>In a pause they can put a bandage on, for it is in their pack, and ask for no blow, before it or after.</summary>
+    [Fact]
+    public void In_a_pause_they_put_one_on_and_get_no_blow() => Play("village", stage =>
     {
         Crossroads.Village.Village village = Of(stage);
         for (int i = 0; i < 30; i++) stage.Step(default, 1f / 60);
         village.Harm.Hurt(village.Player, new(50, "a fall"));
         Assert.Null(stage.Ask(new("pause")));
-        Assert.Null(stage.Ask(stage.Actions.Read(first)!.Value));
-        Assert.Equal(RefusalKind.NotReady, stage.Ask(stage.Actions.Read(second)!.Value)?.Kind);
+        Assert.Equal("The world is held by the pause key.", stage.Ask(new("shoot"))?.Why);
+        Assert.Null(stage.Ask(new("apply", "bandage")));
+        Assert.Equal("The world is held by the pause key.", stage.Ask(new("shoot"))?.Why);
+        Assert.Null(stage.Ask(new("pause")));
+        Assert.Equal(RefusalKind.NotReady, stage.Ask(new("shoot"))?.Kind);
     });
 
     [Fact]
@@ -216,7 +217,7 @@ public sealed class BandageTests
                 Assert.Equal("nothing", $"{village.PackOf(village.Player)}");
                 if (pauses)
                 {
-                    foreach (string line in (string[])["strike", "shoot", "rest"]) Assert.Equal((line, RefusalKind.NotReady), (line, stage.Ask(new(line))?.Kind));
+                    foreach (string line in (string[])["strike", "shoot", "rest"]) Assert.Equal((line, RefusalKind.QuestionWaiting), (line, stage.Ask(new(line))?.Kind));
                     Assert.Null(stage.Ask(new("pause")));
                     UntilReady();
                 }

@@ -18,7 +18,7 @@ public enum RefusalKind
     /// <summary>Not yet: they are still at something else.</summary>
     NotReady,
 
-    /// <summary>The game has asked the player something, and goes on once they answer.</summary>
+    /// <summary>The world is held: it is paused, or the game has asked the player something and goes on once they answer.</summary>
     QuestionWaiting,
 
     /// <summary>What they were told they would do has gone or changed since, and nothing else is done in its place.</summary>

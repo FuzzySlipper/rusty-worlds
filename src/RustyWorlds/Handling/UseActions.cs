@@ -36,17 +36,17 @@ public sealed class UseActions
         (this.actions, this.sight, this.uses, this.key, this.who, this.search) = (actions, sight, uses, key, who, search);
         if (search is not null)
         {
-            actions.Add(new("pack", "Shows what you carry.", _ => Pack(search)) { Plain = true });
+            actions.Add(new("pack", "Shows what you carry.", _ => Pack(search)) { Plain = true, WhileHeld = true });
             names.Add("pack");
         }
         actions.Add(new("use", "Does the first thing there is to do with it, as a tap of the key does.", Use)
         {
-            Plain = true, On = ActsOn.WhatIsSeen, Nearest = true, Fits = thing => uses.TryGet(thing.Id, out _), Refuses = asked => Refuses(asked, null),
+            Plain = true, On = ActsOn.WhatIsSeen, Nearest = true, Fits = thing => uses.TryGet(thing.Id, out _), Refuses = asked => Refuses(asked, null), WhileHeld = true,
         });
         PlayerAction? deal = null;
         actions.Add(deal = new("deal", "Shows everything you can do with someone or something, as holding the key does.", Deal)
         {
-            Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true, Fits = thing => uses.TryGet(thing.Id, out _),
+            Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true, Fits = thing => uses.TryGet(thing.Id, out _), WhileHeld = true,
             Refuses = asked => FirstOf(asked.Id) is not null || !uses.TryGet(asked.Id!, out Usable usable) ? null
                 : uses.Nothing(who, usable) with { Meant = asked.To is string to && sight.Knows(to, out Sighting one) ? actions.Instead(deal!, one.Thing) : [] },
         });
@@ -57,7 +57,8 @@ public sealed class UseActions
 
     /// <summary>
     /// What keeps the world from going on, in a sentence, such as that it is paused, or null while it goes on or waits for the
-    /// player. Nothing can be done then, and whoever asks is told so. The list still shows.
+    /// player. Nothing can be done then, and whoever asks is told so. The list still shows. It goes for things and their uses, and
+    /// <see cref="Actions.Held"/> for all else the player can do.
     /// </summary>
     public Func<string?>? Held { get; init; }
 
@@ -135,11 +136,11 @@ public sealed class UseActions
     private PlayerAction ActionOf(Verb verb) => search is null || !verb.Portions
         ? new(verb.Name, verb.Says, asked => Begin(asked, verb.Name))
         {
-            On = ActsOn.WhatIsSeen, Nearest = true, Takes = verb.Takes, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb.Name),
+            On = ActsOn.WhatIsSeen, Nearest = true, Takes = verb.Takes, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb.Name), WhileHeld = true,
         }
         : new(verb.Name, verb.Says, asked => Begin(asked, verb, search))
         {
-            On = ActsOn.WhatIsSeen, Nearest = true, Takes = verb.Takes, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb, search),
+            On = ActsOn.WhatIsSeen, Nearest = true, Takes = verb.Takes, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb, search), WhileHeld = true,
             Choices = () => search.Names(verb), Much = new("how many", 1), Unknown = word => $"There is no '{word}' here to {verb.Name}.",
         };
 

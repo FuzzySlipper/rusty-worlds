@@ -4,6 +4,7 @@ using Crossroads.Street;
 using Crossroads.Tests.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
+using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
 using Wares = Crossroads.Containers.Goods;
 
@@ -92,6 +93,16 @@ public sealed class HotbarTests
         Assert.Equal(first, Of(stage));
 
         static string Of(Stage stage) => JsonSerializer.Serialize(new { Saved = stage.Hotbar!.Save(), Shown = stage.OnHotbar().Select(place => $"{place}") });
+    });
+
+    /// <summary>A place reads as one would say it, and is asked for as it is typed.</summary>
+    [Fact]
+    public void What_lies_on_it_reads_as_one_would_say_it() => Play("village", stage =>
+    {
+        Hotbar hotbar = stage.Hotbar!;
+        foreach ((int place, Asked asked) in ((int, Asked)[])[(5, new("rest", Much: 1)), (6, new("wait", Much: .5)), (7, new("go", "north", 20)), (8, new("strike-hard", "keeper")), (9, new("apply", "bandage", 2))]) Assert.Null(hotbar.Put(place, asked));
+        Assert.Equal(["1 strike hard", "2 shoot", "3 rest six hours", "4 apply bandage", "5 rest one hour", "6 wait 0.5 seconds", "7 go north 20 metres", "8 strike hard keeper", "9 apply two bandage"], stage.OnHotbar().Select(place => place.Text));
+        Assert.Equal((new Asked("strike-hard"), new Asked("rest", Much: 6)), (hotbar[1], hotbar[3]));
     });
 
     [Fact]

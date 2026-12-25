@@ -105,6 +105,12 @@ public sealed class PlayerAction(string name, string says, Action<Asked> does)
     /// </summary>
     public string? Takes { get; init; }
 
+    /// <summary>
+    /// Whether it can be asked for while <see cref="Actions.Held"/> says that nothing can: it takes no part in the world, such as
+    /// turning the view or ending the pause, or it says for itself what can be done then.
+    /// </summary>
+    public bool WhileHeld { get; init; }
+
     /// <summary>Why it can't be done now, or null. It changes nothing.</summary>
     public Func<Asked, Refusal?>? Refuses { get; init; }
 

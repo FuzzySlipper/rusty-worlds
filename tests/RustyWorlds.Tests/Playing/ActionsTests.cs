@@ -150,10 +150,37 @@ public sealed class ActionsTests
         Assert.Null(actions.Read(" "));
     });
 
+    /// <summary>
+    /// While the game is paused everything is refused with that and nothing happens, but for what the game says goes on all the
+    /// same. Words that make no sense are told that first, and once the pause is over all is as before.
+    /// </summary>
+    [Fact]
+    public void While_the_world_is_held_only_what_goes_on_then_can_be_done()
+    {
+        string? held = "It is paused.";
+        Play((actions, _) =>
+        {
+            actions.Add(new("turn", "", asked => done.Add($"{asked}")) { WhileHeld = true });
+            actions.Add(new("greet", "", asked => done.Add($"{asked}")) { On = ActsOn.WhatIsSeen, Nearest = true, Reach = 2 });
+            foreach (string line in (string[])["strike", "strike wolf-1", "rest 6", "take apple", "busy", "greet"])
+            {
+                Asked asked = Asked.Read(line)!.Value;
+                Assert.Equal((line, RefusalKind.QuestionWaiting, held), (line, actions.WouldRefuse(asked)?.Kind, actions.Ask(asked)?.Why));
+            }
+            Assert.Equal(RefusalKind.NothingByThatName, actions.Ask(new("strike", "bear"))?.Kind);
+            Assert.Null(turned);
+            Assert.Null(actions.Ask(new("turn")));
+            held = null;
+            Assert.Null(actions.Ask(new("rest", Much: 6)));
+            Assert.Equal((RefusalKind.NotReady, RefusalKind.TooFar), (actions.Ask(new("busy"))?.Kind, actions.Ask(new("greet"))?.Kind));
+            Assert.Equal(["turn", "rest 6"], done);
+        }, () => held);
+    }
+
     [Fact]
     public void An_empty_line_asks_for_nothing() => Assert.Null(Asked.Read("  "));
 
-    private void Play(Action<Actions, Sight> play) => Bed.Run(Yard.Walls, bed =>
+    private void Play(Action<Actions, Sight> play, Func<string?>? held = null) => Bed.Run(Yard.Walls, bed =>
     {
         Yard yard = new() { Eyes = new(0, 1.65f, 8) };
         yard.Put("wolf-1", new(0, 0, 4));
@@ -164,7 +191,7 @@ public sealed class ActionsTests
         sight.Look(yard.Gaze, 0);
         yard.Put("wolf-3", new(-6, 0, -4));
         sight.Look(yard.Gaze, 1);
-        Actions actions = new(sight, point => turned = point);
+        Actions actions = new(sight, point => turned = point) { Held = held };
         actions.Add(new("strike", "Strikes.", Do) { On = ActsOn.WhatIsSeen, Fits = thing => thing.Kind == ThingKind.Someone });
         actions.Add(new("deal", "Deals.", Do) { On = ActsOn.WhatIsSeen, NeedsOne = true, Reach = 1.8f, Fits = thing => thing.Name == "keeper" });
         actions.Add(new("rest", "Rests.", Do) { Much = new("hours", 1, 24) });

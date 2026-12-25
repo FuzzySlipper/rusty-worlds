@@ -81,21 +81,21 @@ public sealed class WaitingTests
     {
         Crossroads.Village.Village village = ((VillageScene)stage.Scene).Village;
         Live(stage, default, 30);
-        stage.Paused = true;
         stage.Player.LookBy(0, 10);
         stage.Hold(default);
-        stage.Ask(new("shoot"));
-        Assert.True(stage.LetPassUntilReady(30));
+        Assert.Null(stage.Ask(new("shoot")));
         int steps = Live(stage, default, 1);
+        stage.Paused = true;
+        Assert.True(stage.LetPassUntilReady(30));
         Attack shot = Swing(village)!;
         steps += Live(stage, default, 2000);
         Assert.InRange(steps * Step, shot.Whole - Step, shot.Whole + 2 * Step);
         Assert.Single(village.Strikes.Shots.ToArray());
         Assert.Equal(("your arrow", null, "the pause key"), (stage.Play.TakenBy, stage.Play.BusyWith, stage.Play.HeldBy));
         Assert.Null(Swing(village));
-        stage.Ask(new("shoot"));
-        stage.Play.LetPass(0);
-        Assert.Equal(1, Live(stage, default, 10));
+        stage.Paused = false;
+        Assert.Null(stage.Ask(new("shoot")));
+        Assert.Equal(1, Live(stage, default, 1));
         Assert.NotNull(Swing(village));
         Assert.Single(village.Strikes.Shots.ToArray());
     });
@@ -271,9 +271,11 @@ public sealed class WaitingTests
             // A step, half a second, and until the blow is done, however many steps the Engine sends.
             Assert.Equal(1, window.Played(20, KeyboardControl.KeyN));
             Assert.Equal(30, window.Played(60, KeyboardControl.KeyH));
+            window.Tap(KeyboardControl.KeyJ);
             window.Tap(KeyboardControl.KeyP);
-            Assert.Equal((0d, "The world is held by the pause key."), (window.Played(20, KeyboardControl.KeyJ), product.Stage.TimeInWords));
-            Assert.InRange(window.Played(200, KeyboardControl.KeyG), 30, 60);
+            Assert.Equal((0d, "The world is held by the pause key."), (window.Played(20), product.Stage.TimeInWords));
+            Assert.NotNull(product.Stage.Play.BusyWith);
+            Assert.InRange(window.Played(200, KeyboardControl.KeyG), 25, 60);
             Assert.Null(product.Stage.Play.BusyWith);
             window.Tap(KeyboardControl.KeyP);
             Assert.Equal("The world waits for you.", product.Stage.TimeInWords);

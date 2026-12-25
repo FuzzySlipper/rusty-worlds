@@ -33,6 +33,7 @@ internal sealed class Bout
         Time.Takes("your guard", () => Guards, canAct: true);
         Time.Takes("your bow", () => DrawnFor is not null, canAct: true);
         Time.Holds("a menu", () => Menu);
+        Time.Holds("the pause", () => Paused);
     }
 
     internal PlayTime Time { get; } = new();
@@ -48,6 +49,9 @@ internal sealed class Bout
     internal bool Guards { get; private set; }
     internal bool Fallen { get; set; }
     internal bool Menu { get; set; }
+
+    /// <summary>The world is held, and whatever is asked for is refused with that.</summary>
+    internal bool Paused { get; set; }
     internal bool AtTheWall { get; set; }
     internal bool Loads { get; set; }
     internal int Asks { get; private set; }
@@ -111,7 +115,7 @@ internal sealed class Bout
         void Begin(int steps) => (busy, at) = (steps, "You are still at your last blow.");
     }
 
-    internal Refusal? WouldRefuse(Asked asked) => asked.Do switch
+    internal Refusal? WouldRefuse(Asked asked) => Paused ? new(RefusalKind.QuestionWaiting, "It is paused.") : asked.Do switch
     {
         "lower-guard" => Guards ? null : Never("Your guard is down."),
         "lower-bow" => DrawnFor is null ? Never("Your bow is down.") : null,

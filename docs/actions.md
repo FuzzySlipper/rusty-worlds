@@ -69,6 +69,7 @@ The Engine hears the key. The player's own choice of keys says which action that
 - **Looking, choosing on the hotbar and opening a screen take no time.** They work while the world stands still. Whether a screen holds the world is that screen's line in time's list, and nothing that a key knows about.
 - **The keys for time are actions like any other:** run or wait, pause, one step, half a second, until you can act again, until something happens. So they can be changed, put on a controller and typed. Crossroads has them.
 - **A press that came too early is kept for play time,** and not for yours. While the world stands still it doesn't run out.
+- **A pause takes nothing new but what you do with your pack.** Everything else is refused and says so, whether by key, button, hotbar or typing. What you pressed too early before the pause still comes after it. A shield you let go of in the pause comes down after it. In a world that only waits for you, a blow sets it going as always.
 - **What you do on a screen that holds the world is done at once, and its time is owed.** You drink a potion with the pack open. The potion is gone and you feel better, and when you close the pack, the time it takes to drink passes before you can do anything else. How long that is, the game says for each thing. In Dagger it is a single step today, whatever you did, and in Wandering nothing. In both it will [take time](#what-patch-has-decided).
 
 ## Changing keys and buttons

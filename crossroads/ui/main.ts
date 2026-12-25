@@ -12,11 +12,12 @@ const STYLE = `
   .crossroads .notice { position: absolute; top: calc(24px + 3.2em); left: 28px; margin: 0; white-space: pre-line; }
   .crossroads .time { position: absolute; top: 24px; right: 28px; margin: 0; }
   .crossroads .use { position: absolute; top: calc(50% + 28px); left: 50%; transform: translateX(-50%); margin: 0; white-space: pre; }
-  .crossroads .hotbar { align-self: flex-end; max-width: 28em; margin: 0 0 12px; padding: 6px 4px 6px 12px; list-style: none; text-align: right; background: rgb(16 22 28 / .6); border-radius: 4px; }
+  .crossroads .hotbar { align-self: flex-end; max-width: 28em; margin: 0 0 12px; padding: 6px 4px; list-style: none; text-align: right; background: rgb(16 22 28 / .6); border-radius: 4px; }
   .crossroads .hotbar:empty { display: none; }
   .crossroads .hotbar .cannot { color: #a9a69d; }
-  .crossroads .hotbar li { border-right: 3px solid transparent; padding-right: 8px; }
-  .crossroads .hotbar .chosen { border-right-color: #d8a657; }
+  .crossroads .hotbar li { border-right: 3px solid transparent; padding: 0 8px; }
+  .crossroads .hotbar .chosen { border-right-color: #d8a657; background: rgb(216 166 87 / .35); color: #fff; }
+  .crossroads .hotbar .chosen.cannot { color: #e4dccb; }
   .crossroads .aim { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #f2eee4; }
 `;
 

@@ -31,7 +31,7 @@ public sealed class PackPlaces
         (this.words, this.uses, this.who) = (words, uses, who);
         actions.Add(new(Name, "Uses one of what lies in that place of your pack.", Begin)
         {
-            Much = new("which place", 1), NeedsMuch = true, Takes = Verb.AtIt, Refuses = Refuses,
+            Much = new("which place", 1), NeedsMuch = true, Takes = Verb.AtIt, Refuses = Refuses, WhileHeld = true,
         });
     }
 

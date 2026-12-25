@@ -79,6 +79,58 @@ public sealed class KeysAndWordsTests
     });
 
     /// <summary>
+    /// While it is paused nothing can be done but turn the view, choose how time goes, and use what is in the pack. All else is
+    /// refused with that, by key, by button and in words, and nothing of it comes once the pause is over.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void In_a_pause_all_but_the_pack_is_refused_and_says_so(string scene) => InTheWindow(scene, (product, window) =>
+    {
+        const string Why = "The world is held by the pause key.";
+        Stage stage = product.Stage;
+        window.Update(600);
+        Assert.Null(stage.Ask(new("pause")));
+        string stood = All(stage);
+        string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
+        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "deal", "use-place"]).Except(stage.Hands?.Words.Names ?? []));
+        foreach (PlayerAction action in stage.Actions.All)
+        {
+            if (action.WhileHeld) continue;
+            Asked asked = new(action.Name, action.NeedsOne ? action.Choices!().First() : null, action.NeedsMuch ? action.Much!.Least : null);
+            Assert.Equal((asked, Why), (asked, stage.Ask(asked)?.Why));
+        }
+        foreach (Key key in stage.Keys)
+        {
+            if (key.With is not null || key.Asks() is null || key.Actions.Any(goOn.Contains)) continue;
+            Assert.Null(stage.Ask(new("turn", "left", 0)));
+            window.Send(Edge(key.Control, InputEdge.Pressed));
+            window.Update(2);
+            window.Send(Edge(key.Control, InputEdge.Released));
+            Assert.Equal((key.Name, Why), (key.Name, stage.Refused?.Why));
+        }
+        Assert.Equal(stood, All(stage));
+        Assert.Null(stage.Ask(new("pause")));
+        window.Update(5);
+        Assert.Equal((null, null), (stage.Play.TakenBy, stage.Presses.Kept));
+    });
+
+    /// <summary>The hotbar says so as well at each place but the bandage's, and what is chosen there isn't done by button either.</summary>
+    [Fact]
+    public void In_a_pause_the_hotbar_says_so_too() => InTheWindow("village", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(60);
+        window.Tap(KeyboardControl.KeyP);
+        Assert.Equal(["The world is held by the pause key.", "The world is held by the pause key.", "The world is held by the pause key.", "You aren't hurt."], stage.OnHotbar().Select(place => place.WhyNot));
+        window.Send(Edge(ControllerButton.Button15, InputEdge.Pressed), Edge(ControllerButton.Button15, InputEdge.Released));
+        window.Send(Edge(ControllerButton.Button3, InputEdge.Pressed), Edge(ControllerButton.Button3, InputEdge.Released));
+        Assert.Equal("The world is held by the pause key.", stage.Refused?.Why);
+        window.Tap(KeyboardControl.KeyP);
+        window.Update(5);
+        Assert.Null(stage.Play.TakenBy);
+    });
+
+    /// <summary>
     /// A stick pushed all the way for a while is the same walk as typed, to the last digit, and the other turns the view as far as
     /// typed. In a world that waits it goes on for as long as the stick is pushed.
     /// </summary>

@@ -149,7 +149,7 @@ internal sealed class VillageScene : IScene
 
     private Refusal? Cant => Rules(Held);
 
-    /// <summary>What they have just used still keeps them, such as a bandage. Whoever puts one on while the world is held can ask for no blow besides.</summary>
+    /// <summary>What they have just used still keeps them, such as a bandage.</summary>
     private Refusal? StillAtIt => Village.Uses.Busy(Village.Player) ? new(RefusalKind.NotReady, "You are still at something else.") : null;
     private static Refusal? Rules(string? why) => why is null ? null : new(RefusalKind.AgainstTheRules, why);
 

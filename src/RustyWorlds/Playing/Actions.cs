@@ -18,6 +18,13 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     private readonly List<Func<IEnumerable<PlayerAction>>> also = [];
     private bool once, looked;
 
+    /// <summary>
+    /// What keeps the world from going on, in a sentence, such as that it is paused, or null while it goes on or waits for the
+    /// player. Everything but what is <see cref="PlayerAction.WhileHeld"/> is refused then, whoever asks and in whichever way, or
+    /// it would come once the world goes on, whatever they did in the meantime. Left out, each action says for itself.
+    /// </summary>
+    public Func<string?>? Held { get; init; }
+
     /// <summary>Every action, in the order in which they were added.</summary>
     public IReadOnlyList<PlayerAction> All
     {
@@ -173,12 +180,16 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
         }
         else if (action.Nearest)
         {
-            if (AtHand(action) is not string nearest) return action.Refuses?.Invoke(asked) ?? new(RefusalKind.TooFar, $"To {action.Name} you have to {(action.Reach is float near ? $"be within {near:0.#} m of" : "see")} someone or something.") { Meant = Names(action) };
+            if (AtHand(action) is not string nearest) return Speaks(action, asked) ?? new(RefusalKind.TooFar, $"To {action.Name} you have to {(action.Reach is float near ? $"be within {near:0.#} m of" : "see")} someone or something.") { Meant = Names(action) };
             sight.Knows(nearest, out Sighting beside);
             asked = asked with { To = nearest, Id = beside.Thing.Id };
         }
-        return action.Refuses?.Invoke(asked);
+        return Speaks(action, asked);
     }
+
+    /// <summary>What speaks against it now, once it is clear what was asked for.</summary>
+    private Refusal? Speaks(PlayerAction action, in Asked asked) =>
+        !action.WhileHeld && Held?.Invoke() is string held ? new(RefusalKind.QuestionWaiting, held) : action.Refuses?.Invoke(asked);
 
     /// <summary>What is wrong with the way it is asked for, if anything.</summary>
     private static string? Misput(PlayerAction action, in Asked asked) => asked switch

@@ -172,6 +172,8 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
             {
                 if (early.Let is PlayerKey let) LetGo(let);
             }
+            // It was pressed before the world was held, and waits with it.
+            else if (IsHeld(no)) kept = early;
             else if (KeepsFor(early.Asks, no) - early.Since > seconds * .001) kept = early with { Why = no };
             else Nothing(early.Asks, no, early.Otherwise);
         }
@@ -185,7 +187,7 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
                     break;
                 case Stands.Wanted:
                     if (Again(one.Key.Goes[0]) is not Refusal no) Now(one.Key, Stands.Begun);
-                    else if (KeepsFor(one.Key.Goes[0], no) > 0) down[i] = one with { Since = one.Since + seconds };
+                    else if (IsHeld(no) || KeepsFor(one.Key.Goes[0], no) > 0) down[i] = one with { Since = one.Since + seconds };
                     else
                     {
                         down.RemoveAt(i--);
@@ -193,11 +195,12 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
                     }
                     break;
                 case Stands.Ending:
-                    Refusal? still = Again(one.Key.Comes!.Value);
-                    if (still?.Kind == RefusalKind.NotReady) break;
+                    Asked ends = one.Key.Lasts ? one.Key.Comes!.Value : one.Key.Lost!.Value;
+                    Refusal? still = Again(ends);
+                    if (still is not null && (IsHeld(still) || still.Kind == RefusalKind.NotReady)) break;
                     Now(one.Key, null);
                     i--;
-                    if (still is not null) Nothing(one.Key.Comes.Value, still);
+                    if (still is not null) Nothing(ends, still);
                     break;
             }
         }
@@ -257,14 +260,20 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
     private void LetGo(PlayerKey key)
     {
         if (key.Lasts) End(key, key.Comes!.Value);
-        else Do(key.Comes!.Value, key.Lost);
+        else if (wouldRefuse(key.Comes!.Value) is Refusal no && IsHeld(no))
+        {
+            // Nobody shoots while the world is held. The bow comes down once it goes on.
+            Nothing(key.Comes.Value, no);
+            End(key, key.Lost!.Value);
+        }
+        else Do(key.Comes.Value, key.Lost);
     }
 
     /// <summary>Ends what a key began. When that can't be yet, it is asked for again until it can, or they would run on by themselves.</summary>
     private void End(PlayerKey key, Asked ends)
     {
         if (ask(ends) is not Refusal no) return;
-        if (key.Lasts && no.Kind == RefusalKind.NotReady) down.Add(new(key, Stands.Ending, [], 0, number));
+        if (IsHeld(no) || key.Lasts && no.Kind == RefusalKind.NotReady) down.Add(new(key, Stands.Ending, [], 0, number));
         else Last = (ends, no);
     }
 
@@ -299,6 +308,9 @@ public sealed class Presses(Func<Asked, Refusal?> ask, Func<Asked, Refusal?> wou
 
     /// <summary>Asks once more for what couldn't be done before. The game is asked itself only when it can be, so that it hears no refusal at every step.</summary>
     private Refusal? Again(Asked asked) => wouldRefuse(asked) ?? ask(asked);
+
+    /// <summary>Whether it is refused only because the world is held. What was begun or kept before that goes on afterwards.</summary>
+    private static bool IsHeld(Refusal why) => why.Kind == RefusalKind.QuestionWaiting;
 
     /// <summary>What was asked for may have begun another scene, and then there is nothing left to say this of.</summary>
     private void Now(PlayerKey key, Stands? stands)

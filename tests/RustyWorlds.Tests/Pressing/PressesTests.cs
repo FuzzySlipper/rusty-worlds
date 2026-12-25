@@ -129,6 +129,71 @@ public sealed class PressesTests
         Assert.Equal(["strike 0", "kick 30"], bout.Done);
     }
 
+    /// <summary>
+    /// A game that is paused refuses all that is asked for. What was kept before that waits with the world, and what is pressed in
+    /// the pause comes to nothing and is told why, also when it would have been kept.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_pause_keeps_what_was_pressed_before_it_and_takes_nothing_new(bool isStillDown)
+    {
+        bout.Tap(Blow);
+        bout.Updates(25);
+        if (isStillDown) bout.Down(Shield);
+        else bout.Tap(Foot);
+        bout.Paused = true;
+        bout.Updates(10);
+        bout.Tap(Climb);
+        Assert.Equal((new Asked("climb"), "It is paused."), (bout.Keys.Last?.Asked, bout.Keys.Last?.Why.Why));
+        bout.Updates(1000);
+        Assert.Equal(25, bout.Steps);
+        Assert.Equal(["strike 0"], bout.Done);
+        bout.Paused = false;
+        bout.AtTheWall = true;
+        bout.Updates(100);
+        Assert.Equal(["strike 0", isStillDown ? "guard 30" : "kick 30"], bout.Done);
+        Assert.Empty(bout.Told);
+    }
+
+    /// <summary>They let go while it is paused. The shield comes down and the bow is lowered once the world goes on, and nobody shoots.</summary>
+    [Fact]
+    public void What_was_begun_before_a_pause_and_let_go_in_it_ends_after_it()
+    {
+        foreach ((PlayerKey key, string begins, string ends, string[] told) in ((PlayerKey, string, string, string[])[])[(Shield, "guard", "lower-guard", []), (Bow, "draw", "lower-bow", ["shoot: It is paused."])])
+        {
+            Bout bout = new();
+            bout.Down(key);
+            bout.Updates(40);
+            bout.Paused = true;
+            bout.Up(key);
+            bout.Updates(1000);
+            Assert.Equal([$"{begins} 0"], bout.Done);
+            Assert.Equal(told, bout.Told);
+            bout.Paused = false;
+            bout.Updates(20);
+            Assert.Equal([$"{begins} 0", $"{ends} 41"], bout.Done);
+            Assert.False(bout.Guards || bout.DrawnFor is not null);
+        }
+    }
+
+    /// <summary>A blow they draw back for when the pause comes: let go in the pause it comes to nothing, and after it they strike.</summary>
+    [Fact]
+    public void A_blow_drawn_back_for_across_a_pause_is_struck_only_after_it()
+    {
+        bout.Down(Attack);
+        bout.Updates(10);
+        bout.Paused = true;
+        bout.Updates(100);
+        bout.Up(Attack);
+        Assert.Equal((new Asked("strike"), "It is paused."), (bout.Keys.Last?.Asked, bout.Keys.Last?.Why.Why));
+        bout.Down(Attack);
+        bout.Paused = false;
+        bout.Updates(25);
+        bout.Up(Attack);
+        Assert.Equal(["strike-hard 35"], bout.Done);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
