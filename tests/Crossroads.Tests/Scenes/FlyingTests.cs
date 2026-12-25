@@ -48,12 +48,13 @@ public sealed class FlyingTests
         Assert.Null(stage.Play.TakenBy);
     });
 
-    /// <summary>The same half minute twice, once with the view up all the time: the raid, the shopkeeper and the wolf do the same.</summary>
+    /// <summary>The same half minute twice, once with the view up all the time: the raid, the shopkeeper, the wolf and the wagon do the same.</summary>
     [Theory]
     [InlineData("raid")]
     [InlineData("street")]
     [InlineData("parish")]
     [InlineData("island")]
+    [InlineData("wagon")]
     public void The_world_goes_on_as_if_nobody_flew(string scene)
     {
         Assert.Equal(Lived(flies: false), Lived(flies: true));

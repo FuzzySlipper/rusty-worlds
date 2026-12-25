@@ -69,6 +69,25 @@ public sealed class BesideTheWagonTests
         Assert.Equal(60 + 2 / WagonGame.Speed, play.When("arrived"), .05);
     });
 
+    /// <summary>The view that flies knows only the still ground, so the scene says that neither the wagon nor its driver is a place to stand.</summary>
+    [Fact]
+    public void Nobody_is_set_down_in_it_or_in_its_driver() => Loaded.InTheWindow("wagon", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        WagonGame game = ((WagonScene)stage.Scene).Game;
+        Vector3 feet = stage.Player.Feet, driver = game.Roster.StandingOf(game.Way!.People[0]).Feet;
+        foreach (Vector3 at in new[] { game.Things.WhereIs(WagonMap.Wagon)!.Value.Feet, driver })
+        {
+            stage.View.GoOver(at.X, at.Z, 6, default);
+            window.Tap(Keys.SetDown.Key.Keyboard);
+            Assert.Equal((true, "There is no room to stand under you.", feet), (stage.View.IsUp, stage.View.WhyNot, stage.Player.Feet));
+        }
+        stage.View.GoOver(driver.X, driver.Z + 2, 6, default);
+        window.Tap(Keys.SetDown.Key.Keyboard);
+        Assert.False(stage.View.IsUp);
+        Assert.Equal(driver.Z + 2, stage.Player.Feet.Z, 2);
+    });
+
     /// <summary>In the scene, with the body that keys move: they walk at it for as long as it takes to go by.</summary>
     [Fact]
     public void Nobody_walks_into_it() => Loaded.Play("wagon", stage =>

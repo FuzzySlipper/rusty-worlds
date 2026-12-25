@@ -7,6 +7,7 @@ using Rusty.Engine.Entities;
 using Rusty.Engine.Input;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
+using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
@@ -80,6 +81,10 @@ internal sealed class WagonScene : IScene
             void Add(ulong key, Vector3 min, Vector3 max) => all.Add(new CharacterObstacle(key, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One), min, max, true, Vector3.Zero, Vector3.Zero));
         }
     }
+
+    /// <summary>Nobody is set down in the wagon or in somebody else, though the ground there would carry them.</summary>
+    public Landing Under(Vector3 eyes, BodySize body, float steepest) =>
+        Landing.Under(Ground, body, eyes, Stage.Deepest, steepest) is var at && at.Stop == LandingStop.None && !Game.IsFree(Game.Player, at.Feet, body.Radius) ? at with { Stop = LandingStop.NoRoom } : at;
 
     public string Notice(Func<InputAction, string, string> key) =>
         $"{WagonWords.Of(Game)} The gate is {(Game.GateShut ? "shut" : "open")}. You carry {Game.Carries}. {(Game.Happenings is [.., Happening last] ? Say(last) : "")}\n"

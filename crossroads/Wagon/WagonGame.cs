@@ -423,10 +423,14 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
             for (int turn = 0; turn < Math.Max(1, ring * 6); turn++)
             {
                 Spot at = near with { Feet = OnTheFloor(near.Feet + Facing.Forward(turn * MathF.Tau / Math.Max(1, ring * 6)) * (ring * wide)) };
-                if (GroundAt(at) == Ground.Ready && Walkable.Fits(body, at.Feet) && !(Things.TryGet(WagonMap.Wagon, out Usable wagon) && Slab.Of(wagon.Placed).Meets(Slab.Of(at.Feet, body.Radius, 0))) && !IsTaken(who, at.Feet, body.Radius)) return at;
+                if (GroundAt(at) == Ground.Ready && Walkable.Fits(body, at.Feet) && IsFree(who, at.Feet, body.Radius)) return at;
             }
         return null;
     }
+
+    /// <summary>Whether neither the wagon nor anybody else is where somebody would stand. The walls don't count here.</summary>
+    internal bool IsFree(ActorId who, Vector3 at, float radius) =>
+        !(Things.TryGet(WagonMap.Wagon, out Usable wagon) && Slab.Of(wagon.Placed).Meets(Slab.Of(at, radius, 0))) && !IsTaken(who, at, radius);
 
     /// <summary>Whether somebody else stands so near a point that nobody has room there.</summary>
     private bool IsTaken(ActorId who, Vector3 at, float radius)
