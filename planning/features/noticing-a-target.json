@@ -19,7 +19,7 @@
     "wandering": {
       "state": "partly",
       "how": "A hunter sees in every direction out to its own range, from 6 to 64 m, and half as far again at night if nothing is in the way. Cave and ruin creatures lie at rest and wake only when the player is much nearer, from about 3 to 16 m. Those in the mist go by sound instead.",
-      "gaps": "Crouching, cover and moving quietly make no difference to anything that hunts by sight.",
+      "gaps": "Crouching, cover and moving quietly make no difference to anything that hunts by sight. As the code reads, a wall or rock between them makes no difference either, though it is meant to.",
       "code": [
         "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs",
         "src/CraftSurvive.Game/Modules/Rpg/CreatureBehavior.cs",

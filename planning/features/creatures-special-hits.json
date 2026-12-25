@@ -18,7 +18,7 @@
     "wandering": {
       "state": "yes",
       "how": "These belong to the creatures and growths of the ruins. One growth seizes the player and draws them in, until they sprint against it for long enough. Another stings and numbs, which empties their stamina and keeps it empty. A third marks them with spores that draw hunters for 45 seconds, or until water washes them off. One creature drinks the light of a lantern and puts it out for a while. The screen shows what the player is suffering from.",
-      "gaps": "Ordinary bites and claws only wound: there is no poison, sickness or bleeding. With the weapons in play, a swing no longer goes for whatever is holding the player, though it is meant to.",
+      "gaps": "Ordinary bites and claws only wound: there is no poison, sickness or bleeding.",
       "code": [
         "src/CraftSurvive.Game/Modules/Player/PlayerHazards.cs",
         "src/CraftSurvive.Game/Modules/Player/SporeMark.cs",

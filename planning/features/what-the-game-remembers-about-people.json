@@ -16,17 +16,18 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "It has the same kind of list for people: hurt, dead or removed, moved or travelling, a changed name or look, and what they remember of the player. That last part holds whether they have met, how they feel from minus 1000 to 1000, and up to 64 notes. It is saved and read back, and people you never affected take no room.",
-      "gaps": "Nothing in play writes to it yet. You cannot hurt, move or befriend anyone, so it is always empty.",
+      "how": "One list holds everyone something has happened to: how badly they are hurt, who lies knocked out, which animals of a herd are dead, what a creature of the ruins has used up, and who is still afraid after a blow nearby. It is saved and read back. Time heals everyone on it, also while nobody is looking, and whoever is whole again leaves it.",
+      "gaps": "Nobody remembers the player: whether they have met, or what was done to them. An older list had room for that, but nothing ever used it, and it is gone.",
       "code": [
-        "src/CraftSurvive.Game/Modules/People/PeopleLedger.cs",
-        "src/CraftSurvive.Game/Modules/People/PeopleLedgerCodec.cs",
-        "src/CraftSurvive.Game/Modules/People/PeopleLedgerStore.cs"
+        "src/CraftSurvive.Game/Modules/Actors/GameActors.cs",
+        "src/CraftSurvive.Game/Modules/Actors/ActorChanges.cs",
+        "src/CraftSurvive.Game/Modules/Actors/ActorLedgerCodec.cs"
       ],
       "tasks": [
-        11638
+        12588
       ],
-      "checked": "c425a015"
+      "usesWorlds": true,
+      "checked": "cdbcaeae"
     }
   },
   "compare": "Dagger keeps people and creatures in one list, with fighting and quest details mixed in. A shared version would need those parts pulled out first. Wandering's list is for people only and is much smaller.",

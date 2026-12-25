@@ -17,12 +17,19 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "no",
-      "how": "Every hunter hunts only the player, and nobody fights beside them. The wildlife design says hostile animals deliberately don't hunt the grazing ones: they live in different country.",
+      "state": "partly",
+      "how": "Life that belongs to the ruins and life that belongs to the caves fight to the death when they meet. A creature goes for whoever hurt it last, or else for the nearer of the player and its foe. The growths of a ruin and the creatures that tend it react only to the player. Hunters above ground and grazing animals ignore each other.",
+      "gaps": "The two seldom meet, because cave life keeps clear of ruins. Nobody fights beside the player.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.cs"
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeSides.cs"
       ],
-      "checked": "c425a015"
+      "tasks": [
+        12588,
+        12610
+      ],
+      "usesWorlds": true,
+      "checked": "cdbcaeae"
     }
   },
   "compare": "Wandering would first need creatures that can aim at something other than the player. Today each one's sight, routes and bites assume it.",

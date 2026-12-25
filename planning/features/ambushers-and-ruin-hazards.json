@@ -15,9 +15,8 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "partly",
-      "how": "Cave hunters rest disguised or lying low and wake as the player nears. Two hang from the ceiling and drop. Four rooted growths each give a sign and then act: one seizes, one stings and numbs, one closes round the player, and one hatches small attackers. Five others hinder instead of striking or besides it: they release a brood, seal a doorway, call hunters from 40 m, mark the player with spores, or drink the light of a lantern.",
-      "gaps": "With the weapons in play, a swing can't cut a sealed doorway or the walls of a closed growth, doesn't go for whatever is holding the player, and ignores the height of creatures that hang or float.",
+      "state": "yes",
+      "how": "Cave hunters rest disguised or lying low and wake as the player nears. Two hang from the ceiling and drop. Four rooted growths each give a sign and then act: one seizes, one stings and numbs, one closes round the player, and one hatches small attackers. Five others hinder instead of striking or besides it: they release a brood, seal a doorway, call hunters from 40 m, mark the player with spores, or drink the light of a lantern. What one of them has used up stays used up when the game is closed, and grows back with time.",
       "code": [
         "src/CraftSurvive.Game/Modules/Creatures/FixtureRules.cs",
         "src/CraftSurvive.Game/Modules/Creatures/TenderRules.cs",

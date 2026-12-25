@@ -19,7 +19,7 @@
     "wandering": {
       "state": "yes",
       "how": "Animals and hunters fall limp from their last pose, driven by the blow, onto whatever ground or cave floor is there. A body lies for a minute, or until the player is 120 m away, and then goes.",
-      "gaps": "A body can't be searched or butchered. With the weapons in play, grazing animals cannot be killed at all, and killing a hostile creature gives no meat, hide or experience: both remain tied to the older bare-handed attack. Rooted fixtures have no ragdoll rig and play a death clip instead.",
+      "gaps": "A body can't be searched or butchered. Rooted fixtures have no ragdoll rig and play a death clip instead.",
       "code": [
         "src/CraftSurvive.Game/Modules/Wildlife/WildlifeRagdolls.cs",
         "src/CraftSurvive.Game/Modules/Wildlife/WildlifeRagdollRig.cs",

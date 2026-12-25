@@ -23,6 +23,7 @@
     "wandering": {
       "state": "yes",
       "how": "About once in every twelve hours of travel the map stops with a choice, and never twice within four hours. It may be creatures, which you fight or spend two hours avoiding. It may be a find, a rockfall or bad ground, which costs three hours to go round, or some food or health to push through. High water can hold you up for eight hours, and wind can keep a boat ashore. The danger grows the further you are from home, up to twice as much. Tiredness and rough country make it worse.",
+      "gaps": "Creatures you choose to fight on the way don't come: the time an ambush has to find its places is over before it first looks.",
       "code": [
         "src/CraftSurvive.Game/Modules/Travel/TravelEvents.cs",
         "src/CraftSurvive.Game/MapEvents.cs",
