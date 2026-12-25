@@ -67,6 +67,49 @@ public sealed class GoingTests
         static Vector2 Flat(Vector3 at) => new(at.X, at.Z);
     }
 
+    /// <summary>A lamp hangs on its own, stands on a post, or lies on something so wide that one could walk on it, such as a wagon.</summary>
+    [Theory]
+    [InlineData(1.3f, 0)]
+    [InlineData(2.2f, 0)]
+    [InlineData(2.7f, 0)]
+    [InlineData(.9f, .4f)]
+    [InlineData(2.2f, .4f)]
+    [InlineData(2.7f, .4f)]
+    [InlineData(.9f, 1.5f)]
+    [InlineData(1.3f, 1.5f)]
+    [InlineData(2.2f, 1.5f)]
+    public void It_goes_beside_what_is_higher_than_the_floor(float high, float half) => YardGame.Play(Under(high, half), new(-6, 0, 5), game =>
+    {
+        game.Yard.Put("lamp", new(4, high, 5), new(.15f, .3f), ThingKind.Something);
+        Assert.EndsWith("You are beside lamp.", game.Type("go lamp").Came);
+        Assert.InRange(Vector3.Distance(game.Feet, new(4, 0, 5)), MathF.Max(half, .2f), .15f + Bed.Person.Radius + 1.5f);
+    });
+
+    /// <summary>Too high to reach, on the floor above, and behind a fence as high as the lamp.</summary>
+    [Theory]
+    [InlineData("high")]
+    [InlineData("above")]
+    [InlineData("fenced off")]
+    public void It_isnt_beside_what_it_cant_reach_up_to(string where) => YardGame.Play(where switch
+    {
+        "high" => Under(3.4f, .4f),
+        "above" => [.. Yard.Walls, new(new(1, 2.3f, .3f), new(8, 2.5f, 8))],
+        _ => [new(new(-20, 0, 5.4f), new(20, 1.9f, 5.5f)), new(new(3.6f, 0, 5.6f), new(4.4f, 1.3f, 6.4f))],
+    }, new(-6, 0, 5), game =>
+    {
+        game.Yard.Put("lamp", where switch { "high" => new(4, 3.4f, 5), "above" => new(4, 2.5f, 5), _ => new(4, 1.3f, 6) }, new(.15f, .3f), ThingKind.Something);
+        game.Going.Begin(game.Yard.Things[0].Feet, game.Feet);
+        for (int i = 0; game.Going.UnderWay; i++)
+        {
+            Assert.True(i < 3000);
+            game.Step();
+        }
+        Assert.Equal(GoingState.NoWay, game.Going.State);
+        Assert.Equal(0, game.Feet.Y);
+    });
+
+    private static Solid[] Under(float high, float half) => half == 0 ? Yard.Walls : [.. Yard.Walls, new(new(4 - half, 0, 5 - half), new(4 + half, high, 5 + half))];
+
     [Fact]
     public void It_keeps_after_someone_for_as_long_as_they_are_seen() => YardGame.Play(new(0, 0, 6), game =>
     {

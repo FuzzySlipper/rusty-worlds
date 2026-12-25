@@ -60,6 +60,15 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     /// <summary>So near the end of the straight way the body needs no room of its whole width.</summary>
     private const float AtIt = 1;
 
+    /// <summary>
+    /// How near the end of the way has to be for being beside something nobody can stand on, from body to body, and how far over their
+    /// head it may be. Ground counts as below it from a step down.
+    /// </summary>
+    private const float Beside = 1.5f, OverHead = 1, AStep = .5f;
+
+    /// <summary>A hand reaching for something keeps so far off the floor and off what the thing stands on.</summary>
+    private const float Off = .15f;
+
     private readonly Wayfinder ways = new(sight.Ground, new WalkRules { Footing = new Footing(sight.Ground, [grid], new(6, 1), within: 0, againAfter: 60), Backoff = new(4, 30) });
     private readonly WalkRoute route = new(grid, drift: .5f);
     private readonly ulong[] grids = [grid.Id];
@@ -160,7 +169,7 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         if (!seen && thing?.Kind == ThingKind.Someone && Left < 1) return End(GoingState.Gone);
 
         Vector3 next = Next(feet);
-        if (aim is not { } kept || kept.Grid != grid.Revision || Vector3.Distance(kept.For, next) > .25f) (aim, looked) = ((Beside(next, feet), next, grid.Revision), 0);
+        if (aim is not { } kept || kept.Grid != grid.Revision || Vector3.Distance(kept.For, next) > .25f) (aim, looked) = ((StandFor(next, feet, thing?.Body.Radius ?? 0), next, grid.Revision), 0);
         Vector3 at = aim.Value.At;
         // By the grid the way goes from cell to cell and has corners. Where nothing is in between they walk as anybody would.
         if (looked == 0 || steps - looked >= LooksAfter) (looked, straight) = (steps, Open(feet, at));
@@ -172,7 +181,7 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         float togo = Across(at - feet).Length();
         // Beside something nobody can stand on, such as a chest or a shut door, is there too.
         if (step.Kind == WalkKind.Stay || way.LengthSquared() < 1e-8f || togo <= AtTheEnd)
-            return End(step.Joined && Left <= (thing?.Body.Radius ?? 0) + body.Radius + 1.5f ? GoingState.There : GoingState.NoWay);
+            return End(step.Joined && Left <= (thing?.Body.Radius ?? 0) + body.Radius + Beside ? GoingState.There : GoingState.NoWay);
         // Slower at the end, so as not to run past it.
         return Vector3.Normalize(way) * Math.Clamp(togo / .8f, .3f, 1);
     }
@@ -208,9 +217,36 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         return MathF.Abs(at.Y - height) < Apart * 1.5f;
     }
 
-    /// <summary>The ground nearest to a goal that nobody can stand on, on the side from which the player can get to it.</summary>
-    private Vector3 Beside(Vector3 goal, Vector3 feet) =>
-        sight.Ground.Admits(grid.Id, goal) ? goal : grid.StandIn(goal, new StandInSearch(8, 1), (grid, feet), static (from, at) => from.grid.Joined(from.feet, at, MostVisited)) ?? goal;
+    /// <summary>
+    /// The goal itself when they can walk to it, and else the nearest ground from which they are beside it: at its own height, or below
+    /// it, as for a load on a wagon or a lamp on a wall.
+    /// </summary>
+    /// <param name="goal">Where they want to go.</param>
+    /// <param name="feet">Where they stand.</param>
+    /// <param name="wide">How far what they go to reaches about its middle.</param>
+    private Vector3 StandFor(Vector3 goal, Vector3 feet, float wide)
+    {
+        if (!sight.Ground.Admits(grid.Id, goal))
+            return grid.StandIn(goal, new StandInSearch(8, 1), (grid, feet), static (from, at) => from.grid.Joined(from.feet, at, MostVisited)) ?? Below(goal, feet, wide) ?? goal;
+        return grid.Joined(feet, goal, MostVisited) ? goal : Below(goal, feet, wide) ?? goal;
+    }
+
+    /// <summary>
+    /// The nearest ground below something from which they reach it with a hand put up and across, or null. So it isn't on the floor above,
+    /// nor behind a wall.
+    /// </summary>
+    private Vector3? Below(Vector3 goal, Vector3 feet, float wide)
+    {
+        float most = body.Height + OverHead;
+        return grid.StandIn(goal - Vector3.UnitY * ((most + AStep) / 2), new StandInSearch(8, (most - AStep) / 2), (sight.Ground, grid, goal, feet, wide, body.Radius), static (from, at) =>
+        {
+            float across = Across(from.goal - at).Length();
+            if (across > from.wide + from.Radius + Beside) return false;
+            Vector3 off = Vector3.UnitY * Off, hand = from.goal with { X = at.X, Z = at.Z } + off;
+            return !from.Ground.Barriers.Stops(Reaching.Hand, at + off, hand) && from.Ground.Barriers.Clear(Reaching.Hand, hand, from.goal + off) >= across - from.wide - Off
+                && from.grid.Joined(from.feet, at, MostVisited);
+        });
+    }
 
     private Vector3 End(GoingState how)
     {
