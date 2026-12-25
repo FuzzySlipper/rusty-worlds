@@ -62,6 +62,8 @@ internal static class Loaded
             // From here on the Engine knows whether the world goes on.
             window.Send();
             product.Stage.Start(scene);
+            // A window draws a scene from its first moment on, and an island then waits until all of it is drawn.
+            product.Stage.Scene.Publish();
             return (product, window);
         });
         Wait(host, () => open.Product.Stage);

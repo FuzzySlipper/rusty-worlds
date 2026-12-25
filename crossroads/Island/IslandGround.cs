@@ -101,12 +101,13 @@ internal sealed class IslandGround : IDisposable
     /// of the next updates.
     /// </summary>
     /// <param name="feet">Where the player stands. There the ground is solid.</param>
-    /// <param name="eyes">From where it is seen: over the player, or where the view flies about without them.</param>
-    internal void Follow(Vector3 feet, Vector3 eyes)
+    /// <param name="eyes">From where it is seen: over the player, or where the view flies about without them. Null where nobody sees it, and then nothing is drawn.</param>
+    internal void Follow(Vector3 feet, Vector3? eyes)
     {
-        engine.Heightfield.SetFocus(new(drawn, HeightfieldFocus.At(eyes.X, eyes.Z)));
         engine.Spatial.SetHeightfieldColliderFocuses(new(solid, new HeightfieldColliderFocus[] { new(feet.X, feet.Z) }));
         sets.Update();
+        if (eyes is not Vector3 from) return;
+        engine.Heightfield.SetFocus(new(drawn, HeightfieldFocus.At(from.X, from.Z)));
         draws.Update();
     }
 

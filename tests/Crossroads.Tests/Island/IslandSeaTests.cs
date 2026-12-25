@@ -97,9 +97,12 @@ public sealed class IslandSeaTests
     [Fact]
     public void Without_waves_the_sea_is_drawn_with_the_ground()
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Loaded.Host();
         Stage stage = Loaded.Begin(host, "island");
         IslandGround ground = ((IslandScene)stage.Scene).Drawn!;
+        // Nothing of it is drawn before somebody looks.
+        Assert.Equal(0u, ground.Drawn.ResidentTiles);
+        host.Call(_ => stage.Scene.Publish());
         uint inland = Drawn(waves: true);
         // Most of what one sees of the ground lies under the sea.
         Assert.InRange(inland, 1u, Drawn(waves: false) / 3);

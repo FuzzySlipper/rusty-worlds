@@ -38,6 +38,8 @@ internal sealed class IslandScene : IScene
     private Task<MadeIsland>? making;
     private IslandGround? ground;
     private IslandTrunks? trunks;
+    // Whether anything draws the island. In a game in words nothing does, and nobody waits there for ground that only is to be seen.
+    private bool isDrawn;
     // Only what draws the island makes these.
     private PlantLooks? looks;
     private IslandWoods? woods;
@@ -118,9 +120,9 @@ internal sealed class IslandScene : IScene
         }
         ground!.HaveWaves(options.Get(IslandSea.Waves));
         // Whoever comes to an island sees it from where they will stand, and is there as soon as that is loaded.
-        ground.Follow(feet, arriving ? feet : seenFrom ?? feet);
+        ground.Follow(feet, !isDrawn ? null : arriving ? feet : seenFrom ?? feet);
         // Whoever comes here sees the whole of it at once. As they walk on, it is enough that the ground carries.
-        Loads = !ground.Carries(feet) || arriving && !ground.IsDrawn;
+        Loads = !ground.Carries(feet) || arriving && isDrawn && !ground.IsDrawn;
         if (Loads) return;
         if (arriving) Arrive(ground.Land);
         else if (brought is float way) StandAt(feet with { Y = Ground.FloorUnder(feet, 2, 2) ?? feet.Y }, way);
@@ -311,6 +313,7 @@ internal sealed class IslandScene : IScene
 
     public void Publish()
     {
+        isDrawn = true;
         // They begin to grow while the ground still loads, about whoever will see them.
         looks ??= new PlantLooks(engine);
         if (ground is not null)
