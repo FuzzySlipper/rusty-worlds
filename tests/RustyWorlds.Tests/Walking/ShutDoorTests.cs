@@ -263,6 +263,42 @@ public sealed class ShutDoorTests
         }
     });
 
+    /// <summary>On large cells the leaf cuts a cell in two, and somebody small stands in the half that is closed to them. That is still their own side.</summary>
+    [Theory]
+    [InlineData(.8)]
+    [InlineData(1)]
+    public void Somebody_small_right_beside_a_shut_door_goes_round_to_its_other_side_and_is_come_for_on_theirs(double cell) => Bed.Run([], bed =>
+    {
+        BodySize small = new(.2f, 1.8f);
+        for (int tenth = 0; tenth < cell * 10; tenth++)
+        {
+            float lies = tenth / 10f;
+            // The way round is through a gap in the wall, 4 m along.
+            bed.Lay([Floor, new(new(-20, 0, lies - .2f), new(-HalfWidth, 3, lies + .2f)), new(new(HalfWidth, 0, lies - .2f), new(4, 3, lies + .2f)), new(new(5.4f, 0, lies - .2f), new(20, 3, lies + .2f))]);
+            ShutDoors shut = new(new TestDoors(Leaf(lies)));
+            WalkGrid grid = bed.Grid(1, Min, Max, cell, small, shut);
+            WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session, shut));
+            foreach (int side in new[] { -1, 1 })
+                foreach (float gap in new[] { .001f, .05f, .1f })
+                {
+                    Vector3 beside = new(-.1f, 0, lies + side * (HalfThick + small.Radius + gap)), beyond = new(0, 0, lies - side * 3);
+                    foreach ((Vector3 from, Vector3 to) in new[] { (beside, beyond), (beyond, beside) })
+                    {
+                        Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(6, 1)), Footing = new Footing(ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
+                        Figure figure = new(1, from, small);
+                        for (ulong step = 1; step <= 300; step++)
+                        {
+                            Vector3 before = figure.Feet;
+                            WalkStep next = ways.Step(figure.Walker, To(to, step));
+                            if (next.Kind != WalkKind.Straight) figure.Place(next);
+                            Assert.False((before.Z - lies) * (figure.Feet.Z - lies) < 0 && MathF.Abs(figure.Feet.X) < HalfWidth, $"It went through the door at {figure.Feet}.");
+                        }
+                        Assert.True((figure.Feet.Z - lies) * (to.Z - lies) > 0 && Figures.Planar(figure.Feet - to) < cell, $"From {from} to {to} it ended at {figure.Feet}, with the door at {lies}.");
+                    }
+                }
+        }
+    });
+
     private static Pursuit Taking(Wayfinder ways, bool turns) => new(ways, turns ? new MeleeCircle(new(Slots: 3, Gap: .1f, WaitMargin: .6f, Approach: 2, KeepPace: .75f, PatienceSeconds: 4),
         (quarry, place, radius) => ways.Reaches(quarry.Feet, place, new(radius, Bed.Person.Height), [1])) : null);
 

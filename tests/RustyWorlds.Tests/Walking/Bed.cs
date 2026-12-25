@@ -117,9 +117,13 @@ internal sealed class Bed : IDisposable
         new[] { new StaticMeshAsset(1, 0, (uint)vertices.Length, 0, (uint)triangles.Length) }, vertices, triangles,
         new[] { new StaticMeshInstance(2, 1, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One)) }));
 
-    internal WalkGrid Grid(ulong id, Vector3 min, Vector3 max, double cell = .5, params IGridCells[] parts)
+    internal WalkGrid Grid(ulong id, Vector3 min, Vector3 max, double cell = .5, params IGridCells[] parts) => Grid(id, min, max, cell, Person, parts);
+
+    /// <summary>A grid for a body of another size.</summary>
+    internal WalkGrid Grid(ulong id, Vector3 min, Vector3 max, double cell, BodySize body, params IGridCells[] parts)
     {
-        WalkGrid grid = new(Engine.Spatial, Session, Engine.Spatial.DefaultCollisionNavigationConfig() with { GridId = id, CellSize = cell, Character = Body }, parts);
+        CharacterControllerConfig its = Body with { Shape = Body.Shape with { StandingHeight = body.Height, Radius = body.Radius } };
+        WalkGrid grid = new(Engine.Spatial, Session, Engine.Spatial.DefaultCollisionNavigationConfig() with { GridId = id, CellSize = cell, Character = its }, parts);
         grid.Derive(min, max);
         return grid;
     }

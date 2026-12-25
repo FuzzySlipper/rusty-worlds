@@ -33,6 +33,39 @@ public sealed class RecoveryTests
             Assert.Equal(WalkKind.SetDown, ways.Step(figure.Walker, To(new(0, 0, 5), 601)).Kind);
         });
 
+    /// <summary>The straight way from one cell to the next can cut across the end of a wall, so a walker has its middle in there for some steps.</summary>
+    [Theory]
+    [InlineData(.5, .2f)]
+    [InlineData(.8, .2f)]
+    [InlineData(.8, .3f)]
+    [InlineData(1, .2f)]
+    [InlineData(1, .3f)]
+    public void A_walker_that_cuts_across_the_end_of_a_wall_comes_out_of_it_and_gets_round(double cell, float radius) => Bed.Run([], bed =>
+    {
+        BodySize body = new(radius, 1.8f);
+        // Wherever on a cell the wall lies, and wherever on one it ends.
+        for (int place = 0; place < 25; place++)
+        {
+            float lies = place / 5 * (float)cell / 5, end = 1 + place % 5 * (float)cell / 5;
+            bed.Lay([new(new(-20, -1, -20), new(20, 0, 20)), new(new(-20, 0, lies - .1f), new(end, 3, lies + .1f))]);
+            WalkGrid grid = bed.Grid(1, new(-4, -2, -4), new(5, 4, 5), cell, body);
+            WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+            foreach (int side in new[] { -1, 1 })
+            {
+                Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(6, 1)), Footing = new Footing(ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
+                Vector3 to = new(0, 0, lies - side * 2.2f);
+                Figure figure = new(1, new(0, 0, lies + side * 2.2f), body);
+                for (ulong step = 1; step <= 150; step++)
+                {
+                    // Nothing has checked a step straight on, so a game may leave it undone.
+                    WalkStep next = ways.Step(figure.Walker, To(to, step));
+                    if (next.Kind != WalkKind.Straight) figure.Place(next);
+                }
+                Assert.True(Figures.Planar(figure.Feet - to) < cell, $"To {to} it ended at {figure.Feet}, with a wall at {lies} that ends at {end}.");
+            }
+        }
+    });
+
     [Fact]
     public void The_game_may_refuse_a_place_and_the_next_nearest_is_offered() => Bed.Run([new(new(-20, 0, -.2f), new(20, 3, .2f))], bed =>
     {
