@@ -40,8 +40,9 @@ public readonly record struct WalkRequest(Vector3 Goal, float Stride, float Seco
 
     /// <summary>
     /// The very step it would take, no further than a stride, where its grid admits it and nothing stands on the way;
-    /// only otherwise is a route looked for. It is for a move that must keep its line, such as circling someone, where
-    /// going from the middle of one cell to the next would drift off it.
+    /// only otherwise is a route looked for, and a step back to where this one would be free again isn't taken. It is for
+    /// a move that must keep its line, such as circling someone, where going from the middle of one cell to the next would
+    /// drift off it.
     /// </summary>
     public Vector3? Straight { get; init; }
 
@@ -153,6 +154,12 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// <summary>The least share of its stride that a step round a shut door must bring a walker on along its route.</summary>
     private const float LeastOnwards = .01f;
 
+    /// <summary>
+    /// The least share of its stride that a step back and the very step asked for after it must bring a walker on together.
+    /// Those going to and fro were seen to gain up to an eighth, and those that crept round the end of a wall more than this.
+    /// </summary>
+    private const float LeastGained = .2f;
+
     /// <summary>The most cells of its route a walker beside a shut door looks ahead over.</summary>
     private const int MostCellsAhead = 12;
 
@@ -181,8 +188,34 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     public WalkStep Step(in Walker walker, in WalkRequest request)
     {
         WalkStep step = Chosen(walker, request);
+        // A flyer still rises or sinks to its height.
+        if (TakesBack(walker, request, step)) step = request.Height is null ? step with { Kind = WalkKind.Stay, Feet = walker.Feet } : step with { Feet = walker.Feet with { Y = step.Feet.Y } };
         return step.Kind == WalkKind.Stay || rules.MayStep is null || rules.MayStep(walker, step.Feet)
             ? step : step with { Kind = WalkKind.Stay, Feet = walker.Feet };
+    }
+
+    /// <summary>
+    /// Whether a step looked for because the very step asked for wasn't free (<see cref="WalkRequest.Straight"/>) leads back
+    /// to where that one is free again: the walker would go to and fro between the two. At the end of a wall it isn't, and a
+    /// step back is the way round.
+    /// </summary>
+    private bool TakesBack(in Walker walker, in WalkRequest request, in WalkStep step)
+    {
+        if (request.Straight is not Vector3 straight || step.Kind != WalkKind.Walk || step.Waypoint is null) return false;
+        Vector3 back = (step.Feet - walker.Feet) with { Y = 0f }, on = Bodies.Within(walker.Feet, straight with { Y = walker.Feet.Y }, request.Stride) - walker.Feet;
+        if (Vector3.Dot(back, on) >= 0f || (back + on).Length() >= request.Stride * LeastGained) return false;
+        Vector3 floor = step.Feet;
+        if (request.Height is float height) floor.Y = ground.FloorUnder(floor, FloorAbove, FloorBelow + height) ?? floor.Y;
+        return Free(walker.Body, request, floor, floor + on) is not null;
+    }
+
+    /// <summary>The first grid that lets a body take a step just as it is asked for, with nothing in its way; none, no grid does.</summary>
+    private ulong? Free(BodySize body, in WalkRequest request, Vector3 floor, Vector3 to)
+    {
+        for (int i = 0; i < request.Grids.Count; i++)
+            if (ground.Admits(request.Grids[i], floor) && ground.Admits(request.Grids[i], to)
+                && !ground.Walled(body, floor, to) && ground.ClearWay(body, floor, to)) return request.Grids[i];
+        return null;
     }
 
     /// <summary>
@@ -220,10 +253,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         if (request.Straight is Vector3 straight)
         {
             straight = Bodies.Within(floor, straight, request.Stride);
-            for (int i = 0; i < request.Grids.Count; i++)
-                if (ground.Admits(request.Grids[i], floor) && ground.Admits(request.Grids[i], straight)
-                    && !ground.Walled(walker.Body, floor, straight) && ground.ClearWay(walker.Body, floor, straight))
-                    return Onward(walker, request, floor, straight, straight, request.Goal, request.Grids[i], NavigationPathOutcome.Reached) with { Waypoint = null };
+            if (Free(walker.Body, request, floor, straight) is ulong free)
+                return Onward(walker, request, floor, straight, straight, request.Goal, free, NavigationPathOutcome.Reached) with { Waypoint = null };
         }
 
         Way route = default, first = default;

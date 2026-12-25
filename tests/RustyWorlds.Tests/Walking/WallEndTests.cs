@@ -101,6 +101,7 @@ public sealed class WallEndTests
     [InlineData(1)]
     public void One_that_circles_someone_by_the_end_of_a_wall_doesnt_touch_it(double cell) => Bed.Run([], bed =>
     {
+        int rounds = 0;
         foreach (Wall wall in Walls(bed, cell, .2f, Bed.Person, 3))
             foreach (int side in new[] { -1, 1 })
             {
@@ -108,17 +109,21 @@ public sealed class WallEndTests
                 Pursuit pursuit = new(new Wayfinder(wall.Ground, new WalkRules { Backoff = new(8, 64) }));
                 PursuitMemory memory = default;
                 Figure figure = new(1, him + new Vector3(1.6f, 0, 0), Bed.Person);
-                float walked = 0;
+                float walked = 0, before = 0;
                 for (ulong step = 1; step <= 90; step++)
                 {
+                    if (step == 61) before = walked;
                     PursuitStep next = pursuit.Step(figure.Walker, ref memory, new Quarry(2, him, .3f, true, true, Figures.Planar(figure.Feet - him)),
                         new PursuitOrder(PursuitMove.Strafe, 1.5f) { Side = side }, new Gait(Stride, Seconds, [1], 8192, step));
                     walked += Figures.Planar(next.Walk.Feet - figure.Feet);
                     figure.Place(next.Walk);
                     wall.AssertClear(figure);
                 }
-                Assert.True(walked > 5, $"It went only {walked} m, to {figure.Feet}, with {wall}.");
+                // On one side the wall is in its way, and there it stands still rather than go to and fro.
+                Assert.True(walked > 5 || walked == before, $"It went {walked} m, to {figure.Feet}, with {wall}.");
+                rounds += walked > 5 ? 1 : 0;
             }
+        Assert.True(rounds > 6, $"Only {rounds} times it went round.");
     });
 
     /// <summary>The way straight on is clear there, so nothing about a step may differ, down to its last digit: a fight goes another way for less.</summary>

@@ -200,7 +200,7 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
         // its place on the waiting ring, and stands there once it arrives.
         MeleeTurn? turn = null;
         Vector3? place = null;
-        bool waiting = false;
+        bool waiting = false, facing = state is PursuitState.Retreat or PursuitState.Strafe;
         if (turns is not null && order is { TakesTurn: true, Reach: float reach } && noticed
             && state is PursuitState.Chase or PursuitState.Strike or PursuitState.Strafe or PursuitState.Retreat)
         {
@@ -210,12 +210,12 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
             MeleeTurn mine = turns.Claim(new(new(walker.Id, walker.Feet, walker.Body.Radius), new(target.Id, target.Feet, target.Radius),
                 reach, target.InSight && target.Distance <= reach, gait.Step, gait.Seconds, measuredShort));
             turn = mine;
-            if (mine.Kind == MeleeTurnKind.Slot) place = mine.Point;
+            if (mine.Kind == MeleeTurnKind.Slot) (place, facing) = (mine.Point, facing || target.InSight && target.Distance <= reach);
             else if (mine.Kind == MeleeTurnKind.Wait)
             {
                 strike = false;
                 (state, waiting) = (mine.Standing ? PursuitState.Wait : PursuitState.Chase, !mine.Standing);
-                place = mine.Point;
+                (place, facing) = (mine.Point, facing || target.InSight);
             }
         }
         if (turn is null) turns?.Release(walker.Id);
@@ -250,7 +250,10 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
             else if (step.Kind == WalkKind.Straight ? !stuck : step.Joined || step.Kind is WalkKind.WayOut or WalkKind.SetDown)
             {
                 memory = memory with { Failures = 0 };
-                if (state is PursuitState.Retreat or PursuitState.Strafe) step = Facing(step, walker, quarry!.Value.Feet);
+                // The place of one that waits, or of one near enough to strike, may lie behind it. Turning round to walk
+                // there it could lose sight of its target, and forget it or go to and fro on the spot looking for it.
+                // One that hasn't a clear line to it yet has some way round to go, and looks where it walks.
+                if (facing) step = Facing(step, walker, quarry!.Value.Feet);
             }
             else
             {

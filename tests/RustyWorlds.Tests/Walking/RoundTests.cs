@@ -53,6 +53,46 @@ public sealed class RoundTests
         Assert.True(hunt.Sees[1] && Vector3.Distance(waits, hunt.Wolves.All[1].Feet) < .5f, $"It left its place at {waits}: {hunt}");
     });
 
+    [Theory]
+    [InlineData(1.5f)]
+    [InlineData(1.8f)]
+    [InlineData(2.1f)]
+    public void One_whose_waiting_place_lies_behind_it_backs_to_it_and_stands(float off) => Bed.Run([], bed =>
+    {
+        // The only turn is taken, and it sees no more of its target than what it faces.
+        Hunt hunt = new(bed, new(.25f, 0, .25f), slots: 1, [], new(.25f, 0, -.9f), new(.25f, 0, .25f + off)) { ByEye = true };
+        Figure waits = hunt.Wolves.All[1];
+        hunt.Until(() => false, 1);
+        List<Vector3> stood = [];
+        for (int i = 0; i < 180; i++)
+        {
+            hunt.Until(() => false, 1);
+            stood.Add(waits.Feet);
+            Assert.True(hunt.Faces(waits), $"It turned its back at step {i}: {hunt}");
+        }
+        Assert.Equal(PursuitState.Wait, hunt.Last[1].State);
+        Assert.True(stood.TakeLast(60).All(feet => feet == waits.Feet), $"It never stood still: {hunt}");
+    });
+
+    [Theory]
+    [InlineData(.6f)]
+    [InlineData(.8f)]
+    [InlineData(1f)]
+    public void One_too_near_its_target_between_two_strikes_backs_to_its_slot_and_strikes_again(float off) => Bed.Run([], bed =>
+    {
+        Hunt hunt = new(bed, new(.25f, 0, .25f), slots: 1, [], new Vector3(.25f, 0, .25f + off)) { ByEye = true, MayStrike = false };
+        List<Vector3> stood = [];
+        for (int i = 0; i < 60; i++)
+        {
+            hunt.Until(() => false, 1);
+            stood.Add(hunt.Wolves.All[0].Feet);
+            Assert.True(hunt.Faces(hunt.Wolves.All[0]), $"It turned its back at step {i}: {hunt}");
+        }
+        Assert.True(stood.TakeLast(30).All(feet => feet == stood[^1]), $"It never stood still: {hunt}");
+        hunt.MayStrike = true;
+        Assert.True(hunt.Until(() => hunt.Last[0].StrikeDue, 1), $"It forgot its target: {hunt}");
+    });
+
     [Fact]
     public void One_that_strikes_from_where_no_slot_fits_stays_there_between_two_strikes() => Bed.Run([], bed =>
     {
@@ -109,7 +149,7 @@ public sealed class RoundTests
             this.target = target;
             bed.Grid(1, new(-18, -2, -14), new(18, 4, 14), .5, parts);
             (asked, sight) = (Asked.Of(bed.Engine.Spatial), new(bed.Engine.Spatial, bed.Session));
-            Wolves = new([.. hunters.Select((feet, i) => new Figure(100 + (ulong)i, feet, Wolf))]);
+            Wolves = new([.. hunters.Select((feet, i) => new Figure(100 + (ulong)i, feet, Wolf) { Yaw = Facing.Yaw(target - feet) })]);
             Wayfinder ways = new(new WalkGround(new Barriers(asked.Service, bed.Session)), new WalkRules { KeepApart = new BodiesApart(Wolves, new()), Backoff = new(8, 64) });
             pursuit = new(ways, new MeleeCircle(new(slots, Gap: .1f, WaitMargin: .6f, Approach: 2, KeepPace: .75f, PatienceSeconds: 4),
                 (body, place, radius) => ways.Reaches(body.Feet, place, new(radius, Wolf.Height), [1])));
@@ -124,6 +164,9 @@ public sealed class RoundTests
 
         /// <summary>Who has a clear line to the target.</summary>
         internal bool[] Sees { get; }
+
+        /// <summary>Whether they notice their target only while they face it, and look for it where it last was.</summary>
+        internal bool ByEye { get; init; }
 
         internal bool Until(Func<bool> so, int steps)
         {
@@ -148,12 +191,14 @@ public sealed class RoundTests
                 Figure wolf = Wolves.All[i];
                 // A blow needs a clear line, and lands on the near side of the body it is meant for.
                 Sees[i] = !sight.Stops(Reaching.Look, wolf.Feet + Vector3.UnitY * .45f, target + Vector3.UnitY * .45f);
-                Quarry quarry = new(Target, target, TargetRadius, Noticed: true, Sees[i], MathF.Max(0, Figures.Planar(target - wolf.Feet) - TargetRadius));
-                Last[i] = pursuit.Step(wolf.Walker, ref memories[i], quarry, new PursuitOrder(PursuitMove.Chase, Reach) { TakesTurn = true, MayStrike = MayStrike }, new Gait(Stride, Seconds, [1], 8192, step));
+                Quarry quarry = new(Target, target, TargetRadius, Noticed: !ByEye || Faces(wolf), Sees[i], MathF.Max(0, Figures.Planar(target - wolf.Feet) - TargetRadius));
+                Last[i] = pursuit.Step(wolf.Walker, ref memories[i], quarry, new PursuitOrder(PursuitMove.Chase, Reach) { TakesTurn = true, MayStrike = MayStrike, Search = ByEye ? new(4, 1) : null }, new Gait(Stride, Seconds, [1], 8192, step));
                 told?.Invoke(i, asked.Steps.Count + asked.Rays.Count + asked.Grids.Count);
                 wolf.Place(Last[i].Walk);
             }
         }
+
+        internal bool Faces(Figure wolf) => Vector3.Dot(Facing.Forward(wolf.Yaw), target - wolf.Feet) > 0;
 
         public override string ToString() => string.Join("; ", Wolves.All.Select((wolf, i) => $"{wolf.Id} {Last[i].State} {Last[i].Turn?.Kind} at ({wolf.Feet.X:0.00},{wolf.Feet.Z:0.00})"));
     }

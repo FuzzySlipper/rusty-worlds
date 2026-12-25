@@ -76,6 +76,47 @@ public sealed class PursuitTests
         }
     });
 
+    /// <summary>
+    /// A niche open only where the walker comes from, with the ground beyond its end a way round. Whoever backs or circles into it could
+    /// go no further, was sent a step back out on that way, and found its own way free again.
+    /// </summary>
+    [Theory]
+    [InlineData(PursuitMove.Retreat, 0f, .5)]
+    [InlineData(PursuitMove.Retreat, .3f, .5)]
+    [InlineData(PursuitMove.Retreat, 0f, .8)]
+    [InlineData(PursuitMove.Strafe, 0f, .5)]
+    [InlineData(PursuitMove.Strafe, .3f, .5)]
+    [InlineData(PursuitMove.Strafe, 0f, .8)]
+    public void One_that_backs_or_circles_into_a_niche_stands_still_at_its_end(PursuitMove move, float aside, double cell)
+    {
+        // Three walls about the walker, who stands at 3 m from its target: behind it, or on the side it circles to.
+        Solid[] niche = move == PursuitMove.Retreat
+            ? [new(new(-1.2f, 0, 4.5f), new(1.2f, 3, 4.7f)), new(new(-1.2f, 0, 2), new(-1, 3, 4.5f)), new(new(1, 0, 2), new(1.2f, 3, 4.5f))]
+            : [new(new(1.5f, 0, 1.6f), new(1.7f, 3, 4.2f)), new(new(-1.5f, 0, 4), new(1.5f, 3, 4.2f)), new(new(-1.5f, 0, 1.6f), new(1.5f, 3, 1.8f))];
+        Bed.Run(niche, bed =>
+        {
+            bed.Grid(1, new(-8, -2, -8), new(8, 4, 8), cell);
+            bed.Grid(2, new(-8.3f, -2, -8.3f), new(8, 4, 8), .6);
+            Pursuit pursuit = new(new Wayfinder(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules()));
+            // Where a second grid lies over the first, the one takes it on and the other back.
+            foreach (ulong[] grids in new ulong[][] { [1], [1, 2] })
+            {
+                PursuitMemory memory = default;
+                Figure figure = new(1, new(aside, 0, 3), Bed.Person);
+                List<Vector3> stood = [];
+                for (ulong step = 1; step <= 240; step++)
+                {
+                    PursuitStep next = pursuit.Step(figure.Walker, ref memory, Seen(figure.Feet, 0, 0), Chase with { Move = move }, Gait(step) with { Grids = grids });
+                    figure.Place(next.Walk);
+                    stood.Add(figure.Feet);
+                    Assert.True(Vector3.Dot(Facing.Forward(figure.Yaw), Vector3.Normalize(-figure.Feet)) > .98f, $"It turned away at {figure.Feet}.");
+                }
+                Assert.True(Figures.Planar(figure.Feet - new Vector3(aside, 0, 3)) > .5f, $"It went only to {figure.Feet}.");
+                Assert.True(stood.TakeLast(60).All(feet => feet == figure.Feet), $"It goes to and fro: {string.Join(" ", stood.TakeLast(6).Select(feet => $"{feet.X:0.000}/{feet.Z:0.000}"))}");
+            }
+        });
+    }
+
     [Fact]
     public void It_looks_where_it_last_saw_its_target_then_on_the_way_it_was_going_and_says_once_that_it_has_lost_it() => Field((_, pursuit) =>
     {
