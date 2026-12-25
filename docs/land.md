@@ -4,7 +4,7 @@
 
 **The idea:** the land is made in steps, and each step is an ordinary method with plain numbers and arrays going in and coming out. A **recipe** is C# that calls them in order. There is nothing to register and nothing to inherit from. A game that wants one thing done differently writes its own recipe and does something else at that point.
 
-The steps come from Rusty Wandering's generator, and make its small worlds again bit for bit. There is one exception: where a river runs through a lake or into the sea, its banks end here and go on there. With `BanksRunOut = 0` in the `WaterSettings` they go on here as well.
+The steps come from Rusty Wandering's generator, and make its small worlds again bit for bit. There is one exception: where a river runs into a lake or the sea, its banks end here, and its water comes down to the level it meets. There the banks go on through the water, and the river ends in a step. With `BanksRunOut = 0` and `LevelsOut = 0` in the `WaterSettings` it is so here as well.
 
 ## Three recipes to start from
 
@@ -215,6 +215,29 @@ Trails and places can take turns: first the towns, then the trails between them,
 A game may have a value of its own for each point of the grid, such as dampness round a town or ground nobody may build on. `map.Between(yours, x, z)` gives it for any place, as smooth as the land itself.
 
 A picture of the whole map needs only the grid's points. `map.AtNode(i)` gives the land at one of them as it is, and costs much less than `At`.
+
+## Giving it to the Engine's sea
+
+The Engine can draw a sea with waves that break on the shore (`engine.Ocean`, explained in its `docs/ocean.md`). It has to know the land for that. A game gives it two numbers for each place of a grid, once, after the land is made:
+
+```csharp
+for (int at = 0; at < bed.Length; at++)
+{
+    (double x, double z) = Place(at);
+    bed[at] = (float)(HeightOfTheGround(x, z) - map.Heights.WaterLevel);
+    share[at] = OfTheSea(x, z);
+}
+engine.Ocean.SetCoast(new(ocean, corner, spacing: 8, side, side, bed, default, share));
+```
+
+- **`bed`** is the ground as the game draws it, measured from the sea's level. The sea of a small world is only a few metres deep. If yours is to be deeper, lower the ground only where nobody can stand, or the shores move.
+- **`share`** says how much of the water is the sea's, from 0 to 1. It is 1 out at sea and a few places up the beach, and 0 in lakes, in rivers and in low ground that the sea doesn't get to. To find it, start at the map's border and go on over all ground that lies below the sea.
+- **At a river's mouth** let `share` go from 0 to 1 where the river's banks have run out, over ground that lies .1 to .9 m under the sea. Further in, the banks are too narrow for a grid of 8 m, and the sea would see dry land from shore to shore. `LevelsOut` has the river at the sea's level by then, so that no edge is seen.
+- **The other water** stays with the ground, in the water channel of the Engine's heightfield. Leave that empty where `share` is 1.
+- **Whoever swims** goes by `engine.Ocean.Sample`, which has the waves that are drawn. Whether somebody wades or swims, and where creatures can't go, is better decided by the level without waves. Otherwise each wave changes the answer.
+- **A weak graphics card** needs a way to do without. Where the game makes no sea and fills the water channel everywhere, the sea is drawn like a lake. On the graphics part of a laptop's processor (Radeon 8060S, 1920 by 937) the waves took .2 to 1.4 ms of a frame, most where the beach fills the view.
+
+Crossroads' island does all of this: [`IslandCoast`](../crossroads/Island/IslandCoast.cs) makes both numbers, [`IslandSea`](../crossroads/Island/IslandSea.cs) has the sea, and its option "Waves on the sea" turns it off.
 
 ## A lake that isn't there
 
