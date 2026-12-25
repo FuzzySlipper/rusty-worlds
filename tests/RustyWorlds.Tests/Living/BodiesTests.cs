@@ -246,7 +246,11 @@ public sealed class BodiesTests
     public void Three_rounds_are_three_rounds(bool atOnce)
     {
         List<double> acted = [];
-        EffectKind kind = new("rounds") { Every = 1, AtOnce = atOnce, Acts = acting => acted.Add(acting.At) };
+        EffectKind kind = new("rounds") { Every = 1, AtOnce = atOnce, Acts = acting =>
+        {
+            Assert.Equal(acting.At, acting.Effect.At(acting.Time));
+            acted.Add(acting.At);
+        } };
         Ward ward = new([kind]);
         ward.Admit("player");
         ward.Give("player", kind, lasts: 3, after: 5);
@@ -266,6 +270,62 @@ public sealed class BodiesTests
         Assert.InRange(ward.Stretches, 1, 200);
         Assert.Equal(30 * Day * .01, ward.Lost["guard by slow"], 1e-6);
         Assert.Equal(100, ward.LifeOf("guard"), 1e-9);
+    }
+
+    /// <summary>Daylight takes something every minute from whoever has this, from seven until eight in the evening.</summary>
+    private static readonly EffectKind Pallor = new("pallor") { Every = 1, Takes = static (pallor, time) => pallor.At(time) % Day is >= 7 * Hour and < 20 * Hour ? .02 : 0 };
+
+    /// <summary>
+    /// They go into a cell at noon, with an illness that daylight makes worse and a rash for three days. The roof is a rule of
+    /// the game. Let out at noon or at midnight, they are the same, and the rash has run its whole course in there.
+    /// </summary>
+    [Fact]
+    public void A_month_in_a_cell_does_the_same_whether_it_ends_by_day_or_by_night()
+    {
+        EffectKind rash = new("rash") { Every = 1, Takes = static (_, _) => .002 };
+        foreach (Ward ward in (Ward[])[After(30 * Day), After(30.5 * Day), After(30.5 * Day, piece: 7 * Hour)])
+        {
+            Assert.Equal(100 - 3 * Day * .002, ward.LifeOf("player"), 1e-6);
+            Assert.Null(ward.On("player", "rash"));
+            Assert.Equal(0, ward.On("player", "pallor")!.Taken);
+            // Out in the open again it is the daylight that counts, and not how long they were in there.
+            double had = ward.LifeOf("player");
+            ward.Holds = static _ => false;
+            ward.Sleep(Day);
+            Assert.Equal(had - 13 * Hour * .02, ward.LifeOf("player"), 1e-6);
+        }
+
+        Ward After(double lasts, double piece = double.PositiveInfinity)
+        {
+            Ward ward = new([Pallor, rash], start: 12 * Hour) { MendsBy = static (_, _) => 0, Holds = static blow => blow.Cause == "pallor" };
+            ward.Admit("player");
+            ward.Give("player", Pallor);
+            ward.Give("player", rash, lasts: 3 * Day);
+            ward.Sleep(lasts, piece);
+            return ward;
+        }
+    }
+
+    /// <summary>The clock knows nothing of dawn and dusk here, and still every minute of daylight counts and none of the night.</summary>
+    [Fact]
+    public void What_goes_by_daylight_takes_the_same_asleep_awake_and_far_away()
+    {
+        Ward asleep = Pale(), pieces = Pale(), awake = Pale(), away = Pale();
+        asleep.Sleep(3 * Day);
+        pieces.Sleep(3 * Day, 71.3);
+        awake.Play(3 * Day, .7);
+        away.Leave("player");
+        away.Sleep(3 * Day);
+        foreach (Ward ward in (Ward[])[asleep, pieces, awake, away]) Assert.Equal(100 - 3 * 13 * Hour * .02, ward.LifeOf("player"), 1e-6);
+        Assert.Throws<InvalidOperationException>(() => asleep.Give("player", Vigour)!.At(0));
+
+        static Ward Pale()
+        {
+            Ward ward = new([Pallor, Vigour], start: 12 * Hour) { MendsBy = static (_, _) => 0 };
+            ward.Admit("player");
+            ward.Give("player", Pallor);
+            return ward;
+        }
     }
 
     [Fact]

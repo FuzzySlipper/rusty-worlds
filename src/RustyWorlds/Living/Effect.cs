@@ -80,6 +80,13 @@ public sealed class Effect
     /// <summary>How much time is left until it is over, or null when it lasts until something ends it. One that is still to begin has that time as well.</summary>
     public double? Left(double now) => Lasts is double lasts ? Math.Max(0, Begins + lasts - (WaitsSince ?? now)) : null;
 
+    /// <summary>
+    /// When one of its times is, by the game's clock, beginning with 0. A harm that goes by daylight asks this in
+    /// <see cref="EffectKind.Takes"/>, and is then the same however the time passes, also for someone who was away. One that
+    /// stands still meanwhile is later by as long.
+    /// </summary>
+    public double At(long time) => Kind.Every is double every ? Begins + (Kind.AtOnce ? time : time + 1) * every : throw new InvalidOperationException($"{Kind} acts at no times of its own.");
+
     // What a run through time writes down while it goes on.
     internal double Lost { get; set; }
     internal long Ahead { get; set; }
