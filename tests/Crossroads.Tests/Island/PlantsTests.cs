@@ -214,6 +214,8 @@ public sealed class PlantsTests
                     return true;
                 });
             }
+            // They walk faster here than the ground may load, and nothing can be asked for until it has.
+            Loaded.Wait(host, () => stage);
         }
 
         void Stand(Vector3 at)
