@@ -241,7 +241,21 @@ Each of these is a test in the default check now, some with people in Worlds who
 - **An ordinary step** with a hundred people who each carry three effects should cost next to nothing, and take no new memory.
 - **A month with a poison acting every minute** should fit in a tenth of a second, also with a hundred people here. With something due every minute the clock's trial took five times as long, because each of its stops brings everyone up to date. So a poison doesn't stop the clock every minute. What its rounds do is worked out for a whole stretch in one go, and the clock stops only where something comes of it: someone goes down, a mark is reached, or the effect ends.
 
-Neither has been measured.
+Measured on 2026-12-25 on a nearly idle machine, in five runs, this is what it took at the median, from the fastest run to the slowest:
+
+| What | Took |
+| --- | --- |
+| A step, a hundred people with nothing on them | 0.041 to 0.044 ms |
+| A step, a hundred people with three effects each | 0.046 to 0.054 ms |
+| A step, a hundred people with three effects and five gauges each | 0.23 to 0.27 ms |
+| A month, a poison in one person who is alone | 1.3 ms |
+| A month, a poison in one of a hundred people | 4.4 to 4.7 ms |
+| A month, a poison in each of a hundred people | 0.13 s |
+| The same with a stronger poison, and each of them goes down about once a week | 0.55 to 0.61 s |
+
+- **Both are as they should be.** No step took new memory, with gauges or without. A gauge costs more than an effect, because the game is asked in every step how fast it changes. All of it together takes less than two hundredths of the time a step has.
+- **A month in which everybody is poisoned takes a little longer than a tenth of a second,** and half a second or more when they keep going down, because the clock stops for each fall and each getting up. It is here to show where the cost lies.
+- **To measure it again,** run `CostTests` in Worlds. The test says how.
 
 ## Left out
 
