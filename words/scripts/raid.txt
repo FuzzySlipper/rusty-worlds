@@ -2,20 +2,21 @@
 # up again: nobody of the village dies under these rules.
 start raid
 expect raider-1 hostile
-go stall
+wait 2
 expect told guard goes down
 expect not guard fate alive
-wait 3
+go stall
+wait 2
 go raider-2
 reload
 expect keeper hurt
 wait 2
-wait 2
-wait 2
+strike raider-2
 expect told raider-2 dies
 strike raider-1
-strike raider-1
 expect told hits you with sword
+strike raider-1
+strike raider-1
 wait 30
 wait 30
 expect fate down

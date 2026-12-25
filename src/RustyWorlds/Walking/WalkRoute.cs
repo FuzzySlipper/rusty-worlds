@@ -42,8 +42,10 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     private readonly List<Vector3> points = [];
     private ulong revision;
     private Vector3 plannedFrom, plannedFor;
-    // The floor of the cell it ends in.
-    private float lastFloor;
+    // Where the cells it begins and ends in are stood in.
+    private Vector3 firstStand, lastStand;
+    // A line the walker's body was found to be clear on.
+    private (Vector3 From, Vector3 To)? clear;
     private RouteEnd end;
     // Where it was to end before shut doors were thought of, if not at the goal itself.
     private Vector3? beside;
@@ -64,7 +66,7 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     public NavigationPathOutcome Plan(ISpatialService spatial, Vector3 from, Vector3 goal, uint mostVisited)
     {
         NavigationStepResult found = spatial.EvaluateNavigationStep(new NavigationStepRequest(grid.Session, from, goal, float.MaxValue, mostVisited, grid.Id));
-        if (found.Outcome == NavigationPathOutcome.Reached) Take(found.Path.Span, from, goal, goal, RouteEnd.Goal);
+        if (found.Outcome == NavigationPathOutcome.Reached) Take(found.Path.Span, found.Start, from, goal, goal, RouteEnd.Goal);
         else Clear();
         return found.Outcome;
     }
@@ -72,6 +74,7 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     public void Clear()
     {
         points.Clear();
+        clear = null;
         Index = 0;
     }
 
@@ -83,18 +86,24 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
         plannedFor += by;
         beside += by;
         settled = null;
-        lastFloor += by.Y;
+        firstStand += by;
+        lastStand += by;
+        clear = null;
     }
 
-    /// <summary>Takes the cells the Engine found from a floor as this route, ending at a point, for a walker that asked for a goal.</summary>
-    internal void Take(ReadOnlySpan<PlanarNavCell> cells, Vector3 from, Vector3 last, Vector3 goal, RouteEnd ends, Vector3? instead = null, RouteStop? stop = null)
+    /// <summary>
+    /// Takes the cells the Engine found from a floor as this route, ending at a point, for a walker that asked for a goal, and
+    /// where the first of them is stood in.
+    /// </summary>
+    internal void Take(ReadOnlySpan<PlanarNavCell> cells, Vector3 start, Vector3 from, Vector3 last, Vector3 goal, RouteEnd ends, Vector3? instead = null, RouteStop? stop = null)
     {
         Clear();
         // The first cell is the one it stands in.
         for (int i = 1; i < cells.Length - 1; i++) points.Add(PointOf(cells[i]));
         points.Add(last);
         (revision, plannedFrom, plannedFor, end, beside, settled) = (grid.Revision, from, goal, ends, instead, stop);
-        lastFloor = cells.IsEmpty ? last.Y : PointOf(cells[^1]).Y;
+        // The Engine says of the first on which side of a thin wall it is.
+        (firstStand, lastStand) = (start, cells.Length > 1 ? PointOf(cells[^1]) : start);
     }
 
     /// <summary>The next point for a walker standing here, or none when the route no longer serves and must be planned again.</summary>
@@ -117,8 +126,31 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
         if (end == RouteEnd.Crossing && cell == grid.ColumnAt(to)) return null;
         if (end != RouteEnd.Goal) return to;
         // Within its cell the goal is walked to as it stands now, not as it stood.
-        return grid.ColumnAt(goal) == grid.ColumnAt(plannedFor) && Level(goal.Y, lastFloor, lastFloor) ? goal : null;
+        return grid.ColumnAt(goal) == grid.ColumnAt(plannedFor) && Level(goal.Y, lastStand.Y, lastStand.Y) ? goal : null;
     }
+
+    /// <summary>Where the cell of a walker standing here is stood in, once <see cref="Next"/> has given it a point.</summary>
+    internal Vector3 OwnStand(Vector3 floor) => Index == points.Count - 1 && grid.ColumnAt(floor) == grid.ColumnAt(lastStand) ? lastStand
+        : Index == 0 ? firstStand : points[Index - 1];
+
+    /// <summary>Where the cell it ends in is stood in.</summary>
+    internal Vector3 LastStand => lastStand;
+
+    /// <summary>
+    /// Whether a walker is still on a line to a point that its body was found to be clear on: one it kept, or the one the
+    /// Engine checked between two cells, and straight on from there.
+    /// </summary>
+    internal bool OnClearLine(Vector3 floor, Vector3 own, Vector3 to, bool ends, float within)
+    {
+        if (clear is { } line && Bodies.FromLine(floor, line.From, line.To) <= within
+            && (line.To == to || !ends && line.To == own && Bodies.FromLine(own, floor, to) <= within)) clear = (line.To == to ? line.From : floor, to);
+        else if (!ends && Bodies.FromLine(floor, own, to) <= within) clear = (own, to);
+        else return false;
+        return true;
+    }
+
+    /// <summary>Keeps a line that its walker's body was found to be clear on.</summary>
+    internal void KeepClearLine(Vector3 from, Vector3 to) => clear = (from, to);
 
     /// <summary>Where it takes one that asked for a goal: there, or to where it ends instead.</summary>
     internal Vector3 EndFor(Vector3 goal) => end == RouteEnd.Goal ? goal : points[^1];
@@ -144,7 +176,7 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     private Vector3 PointOf(PlanarNavCell cell)
     {
         foreach (GridSupport support in grid.Column(cell.X, cell.Z))
-            if (support.Cell == cell) return grid.Middle(cell.X, cell.Z, support.StandingY);
+            if (support.Cell == cell) return support.Stand;
         return grid.Middle(cell.X, cell.Z, (float)(cell.Y * grid.Config.CellSize));
     }
 }

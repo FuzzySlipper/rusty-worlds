@@ -33,38 +33,92 @@ public sealed class RecoveryTests
             Assert.Equal(WalkKind.SetDown, ways.Step(figure.Walker, To(new(0, 0, 5), 601)).Kind);
         });
 
-    /// <summary>The straight way from one cell to the next can cut across the end of a wall, so a walker has its middle in there for some steps.</summary>
+    /// <summary>A cell's middle may lie nearer a wall, or a door that has shut since, than a body fits.</summary>
     [Theory]
-    [InlineData(.5, .2f)]
-    [InlineData(.8, .2f)]
-    [InlineData(.8, .3f)]
-    [InlineData(1, .2f)]
-    [InlineData(1, .3f)]
-    public void A_walker_that_cuts_across_the_end_of_a_wall_comes_out_of_it_and_gets_round(double cell, float radius) => Bed.Run([], bed =>
+    [InlineData(.5)]
+    [InlineData(.8)]
+    [InlineData(1)]
+    public void Everybody_fits_where_they_are_stood_in_for_and_where_a_route_leads_them(double cell) => Bed.Run([], bed =>
     {
-        BodySize body = new(radius, 1.8f);
-        // Wherever on a cell the wall lies, and wherever on one it ends.
-        for (int place = 0; place < 25; place++)
+        BodySize least = Bed.Person with { Radius = Bed.Person.Radius - .003f };
+        for (int place = 0; place < 9; place++)
         {
-            float lies = place / 5 * (float)cell / 5, end = 1 + place % 5 * (float)cell / 5;
-            bed.Lay([new(new(-20, -1, -20), new(20, 0, 20)), new(new(-20, 0, lies - .1f), new(end, 3, lies + .1f))]);
-            WalkGrid grid = bed.Grid(1, new(-4, -2, -4), new(5, 4, 5), cell, body);
-            WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
-            foreach (int side in new[] { -1, 1 })
+            float lies = place / 3 * (float)cell / 3, aside = place % 3 * (float)cell / 3;
+            bed.Lay([new(new(-20, -1, -20), new(20, 0, 20)), new(new(-20, 0, lies - .2f), new(aside - .9f, 3, lies + .2f)), new(new(aside + .9f, 0, lies - .2f), new(3, 3, lies + .2f))]);
+            // A door left half open, in a doorway wide enough to pass it.
+            TestDoors doors = new(new Door(7, new(aside - .9f, 0, lies - .05f), new(aside - .1f, 2.5f, lies + .05f), Shut: false, Turn: .6f));
+            ShutDoors shut = new(doors);
+            WalkGrid grid = bed.Grid(1, Min, Max, cell, shut);
+            WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session, shut));
+            Footing footing = new(ground, [grid], new(3, 1), within: 2, againAfter: 600);
+            ulong walker = 0;
+            foreach (bool closes in new[] { false, true })
             {
-                Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(6, 1)), Footing = new Footing(ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
-                Vector3 to = new(0, 0, lies - side * 2.2f);
-                Figure figure = new(1, new(0, 0, lies + side * 2.2f), body);
-                for (ulong step = 1; step <= 150; step++)
-                {
-                    // Nothing has checked a step straight on, so a game may leave it undone.
-                    WalkStep next = ways.Step(figure.Walker, To(to, step));
-                    if (next.Kind != WalkKind.Straight) figure.Place(next);
-                }
-                Assert.True(Figures.Planar(figure.Feet - to) < cell, $"To {to} it ended at {figure.Feet}, with a wall at {lies} that ends at {end}.");
+                doors.Set(7, closes);
+                grid.Update();
+                int found = 0;
+                for (float x = -2.5f; x <= 3.5f; x += .25f)
+                    for (float z = -1; z <= 1.5f; z += .25f)
+                        if (footing.StandIn(new(1, new(++walker, new(x, 0, z), 0, Bed.Person), new(x, 0, z), new(0, 0, 5), FootingFor.Start)) is Vector3 stands)
+                        {
+                            found++;
+                            Assert.True(ground.Fits(least, stands), $"For {x}, {z} that is {stands}, with a wall at {lies}, a doorway at {aside} and the door {(closes ? "in" : "out of")} the way.");
+                        }
+                Assert.True(found > 200, $"Only {found} were stood in for.");
+                WalkRoute route = new(grid, drift: 1);
+                Assert.Equal(NavigationPathOutcome.Reached, route.Plan(bed.Engine.Spatial, new(0, 0, lies + 3), new(0, 0, lies - 3), 4096));
+                Assert.All(route.Points, point => Assert.True(ground.Fits(least, point), $"The route leads to {point}, with a wall at {lies} and a doorway at {aside}."));
             }
         }
     });
+
+    /// <summary>A grid is made for one body, and may be walked by a wider or a taller one.</summary>
+    [Theory]
+    [InlineData(.4f, null, 1.8f)]
+    [InlineData(.5f, null, 1.8f)]
+    [InlineData(.5f, .35f, 1.8f)]
+    [InlineData(.3f, null, 2.3f)]
+    public void Nobody_is_set_down_where_they_dont_fit_though_the_grids_own_body_would(float radius, float? walksIn, float height) => Bed.Run([], bed =>
+    {
+        BodySize body = new(radius, height) { WalksIn = walksIn }, least = new((walksIn ?? radius) - .004f, height);
+        int set = 0;
+        foreach (double cell in new[] { .5, .8, 1 })
+            for (int place = 0; place < 8; place++)
+            {
+                // A wall with a shut door in it, and a beam along its top too low for a tall body.
+                float face = .39f + place * (float)cell / 8;
+                bed.Lay([new(new(-20, -1, -20), new(20, 0, 20)), new(new(-20, 0, face - .4f), new(-.7f, 3, face)), new(new(.7f, 0, face - .4f), new(20, 3, face)), new(new(-20, 2.1f, face), new(20, 3, face + .5f))]);
+                ShutDoors shut = new(new TestDoors(new Door(7, new(-.7f, 0, face - .1f), new(.7f, 2, face), Shut: true)));
+                WalkGrid grid = bed.Grid(1, Min, Max, cell, shut);
+                WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session, shut));
+                Wayfinder ways = new(ground, new WalkRules { Footing = new Footing(ground, [grid], new(3, 1), within: 2, againAfter: 600) });
+                ulong walker = 0;
+                for (float x = -1.5f; x <= 1.5f; x += .25f)
+                {
+                    Figure figure = new(++walker, new(x, 0, face + .06f), body);
+                    WalkStep first = ways.Step(figure.Walker, To(new(x, 0, 6), 1));
+                    if (first.Kind != WalkKind.SetDown) continue;
+                    set++;
+                    Assert.True(ground.Fits(least, first.Feet), $"From {figure.Feet} it is set on {first.Feet}, with the wall's face at {face} and cells of {cell} m.");
+                }
+            }
+        Assert.True(set > 60, $"Only {set} were set down.");
+    });
+
+    [Fact]
+    public void Whoever_fits_nowhere_near_walks_to_the_nearest_ground_and_isnt_set_there() =>
+        // A passage for the grid's body, too narrow for this one.
+        Bed.Run([new(new(-20, 0, -1.35f), new(20, 3, -.35f)), new(new(-20, 0, .4f), new(20, 3, 1.4f))], bed =>
+        {
+            WalkGrid grid = bed.Grid(1, Min, Max);
+            WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+            Wayfinder ways = Ways(bed, new WalkRules { Footing = new Footing(ground, [grid], new(1, 1), within: 2, againAfter: 600) });
+            Vector3 feet = new(.25f, 0, -.2f);
+            Assert.Equal(WalkKind.SetDown, ways.Step(new(1, feet, 0, Bed.Person), To(new(5, 0, 0), 1)).Kind);
+            WalkStep wide = ways.Step(new(2, feet, 0, Bed.Person with { Radius = .4f }), To(new(5, 0, 0), 1));
+            Assert.Equal(WalkKind.Straight, wide.Kind);
+            Assert.InRange(Vector3.Distance(wide.Feet, feet), .001f, Bed.Speed * Seconds + .001f);
+        });
 
     [Fact]
     public void The_game_may_refuse_a_place_and_the_next_nearest_is_offered() => Bed.Run([new(new(-20, 0, -.2f), new(20, 3, .2f))], bed =>

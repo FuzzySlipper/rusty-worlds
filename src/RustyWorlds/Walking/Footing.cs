@@ -27,8 +27,8 @@ public interface IFooting
     Vector3? StandIn(in FootingAsk ask);
 
     /// <summary>
-    /// Whether the walker is set on its stand-in at once; otherwise it walks there. It is asked only when no wall or shut
-    /// door stands between the two.
+    /// Whether the walker is set on its stand-in at once; otherwise it walks there. It is asked only when the walker fits
+    /// there, and no wall or shut door stands between the two.
     /// </summary>
     bool SetDown(in Walker walker, Vector3 floor, Vector3 footing, ulong step);
 
@@ -78,10 +78,12 @@ public readonly record struct StandInSearch(int Rings, float Level, float Within
 /// Stand-ins from grids Worlds derived: the nearest ground nothing blocks, that the game doesn't refuse. A walker close
 /// to its stand-in is set on it, but not often; otherwise it walks there. Its stand-in is on its own side of every wall
 /// and shut door: one lodged inside something solid has none, and is the game's to free. A goal's is too wherever there
-/// is such ground, so nobody goes round behind the wall someone has their back to.
+/// is such ground, so nobody goes round behind the wall someone has their back to. Of those places the nearest is taken
+/// that the walker itself fits, which may be wider or taller than the body its grid is made for. Where it fits none, it
+/// walks to the nearest, and isn't set there.
 /// <para>
-/// A stand-in is the middle of a cell. For someone in a corner on cells of 0.8 m it can be 1.2 m from them, which a
-/// strike must reach.
+/// A stand-in is where routes stand in a cell: in its middle, or aside of that by a wall or a shut door. For someone in a
+/// corner on cells of 0.8 m it can be 1.2 m from them, which a strike must reach.
 /// </para>
 /// </summary>
 /// <param name="ground">What tells of the walls and shut doors between.</param>
@@ -107,11 +109,21 @@ public sealed class Footing(WalkGround ground, IReadOnlyList<WalkGrid> grids, St
 
     private readonly record struct Kept(ulong Grid, ulong Revision, Vector3 Near, Vector3? Found);
 
-    /// <summary>One search: what is asked, and what a place must pass.</summary>
-    private readonly record struct Look(WalkGround Ground, WalkGrid Grid, FootingAsk Ask, Func<WalkGrid, FootingAsk, Vector3, bool>? Accepts, bool SameSide)
+    /// <summary>
+    /// One search: what is asked, and what a place must pass. It takes either the places the walker fits or the others, so
+    /// that the game is asked about each of them once.
+    /// </summary>
+    private readonly record struct Look(WalkGround Ground, WalkGrid Grid, FootingAsk Ask, Func<WalkGrid, FootingAsk, Vector3, bool>? Accepts, bool SameSide, bool Fits)
     {
         internal bool Takes(Vector3 place) => (!SameSide || !Ground.Walled(Ask.Walker.Body, Ask.Near, place))
-            && (Accepts is null || Accepts(Grid, Ask, place));
+            && HasRoom(place) == Fits && (Accepts is null || Accepts(Grid, Ask, place));
+
+        /// <summary>Whether the walker fits there, or as far beside it as a shut door moves it.</summary>
+        private bool HasRoom(Vector3 place)
+        {
+            Vector3 clear = Ground.ClearOfDoors(Ask.Walker.Body, place);
+            return Ground.HasRoom(Ask.Walker.Body, clear) && (clear == place || !Ground.Walled(Ask.Walker.Body, Ask.Near, clear));
+        }
     }
 
     public Vector3? StandIn(in FootingAsk ask)
@@ -132,12 +144,16 @@ public sealed class Footing(WalkGround ground, IReadOnlyList<WalkGrid> grids, St
 
     private Vector3? Search(WalkGrid grid, in FootingAsk ask) => Nearest(grid, ask, accepts) ?? (accepts is not null && orNearest ? Nearest(grid, ask, null) : null);
 
-    /// <summary>The nearest place on the same side of every wall and shut door; for a goal with none, as one inside something solid, any side.</summary>
+    /// <summary>
+    /// The nearest place on the same side of every wall and shut door that the walker fits, or, where it fits none, the
+    /// nearest there is; for a goal with none, as one inside something solid, any side.
+    /// </summary>
     private Vector3? Nearest(WalkGrid grid, in FootingAsk ask, Func<WalkGrid, FootingAsk, Vector3, bool>? taken) =>
-        Nearest(grid, ask, taken, sameSide: true) ?? (ask.For == FootingFor.Goal ? Nearest(grid, ask, taken, sameSide: false) : null);
+        Nearest(grid, ask, taken, sameSide: true, fits: true) ?? Nearest(grid, ask, taken, sameSide: true, fits: false)
+            ?? (ask.For == FootingFor.Goal ? Nearest(grid, ask, taken, sameSide: false, fits: true) ?? Nearest(grid, ask, taken, sameSide: false, fits: false) : null);
 
-    private Vector3? Nearest(WalkGrid grid, in FootingAsk ask, Func<WalkGrid, FootingAsk, Vector3, bool>? taken, bool sameSide) =>
-        grid.StandIn(ask.Near, search, new Look(ground, grid, ask, taken, sameSide), static (look, place) => look.Takes(place));
+    private Vector3? Nearest(WalkGrid grid, in FootingAsk ask, Func<WalkGrid, FootingAsk, Vector3, bool>? taken, bool sameSide, bool fits) =>
+        grid.StandIn(ask.Near, search, new Look(ground, grid, ask, taken, sameSide, fits), static (look, place) => look.Takes(place));
 
     public bool SetDown(in Walker walker, Vector3 floor, Vector3 footing, ulong step)
     {

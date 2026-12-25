@@ -15,8 +15,15 @@ namespace RustyWorlds.Walking;
 /// <param name="MoveDistance">How far they go across the floor before the box has been left behind.</param>
 public readonly record struct GridReach(float Across, float Below, float Above, float Slack, float MoveDistance);
 
-/// <summary>A cell of a grid that its body can stand on, and the height its feet stand at there.</summary>
-public readonly record struct GridSupport(PlanarNavCell Cell, float StandingY);
+/// <summary>
+/// A cell of a grid that its body can stand on, and where its feet stand there: the cell's middle, or aside of it beside a
+/// wall or a shut door.
+/// </summary>
+public readonly record struct GridSupport(PlanarNavCell Cell, Vector3 Stand)
+{
+    /// <summary>The height its feet stand at.</summary>
+    public float StandingY => Stand.Y;
+}
 
 /// <summary>One part of what a grid refuses or makes costly: shut doors, deep water, a sealed doorway.</summary>
 public interface IGridCells
@@ -110,9 +117,11 @@ public sealed class WalkGrid
     // What the Engine said about each column asked of it, until the grid is derived again.
     private readonly Dictionary<(long X, long Z), GridSupport[]> columns = [];
     private readonly Dictionary<PlanarNavCell, Rule> merged = [];
-    // The boxes the Engine has from the parts, numbered from 1, and what it said of the cells near them.
+    // The boxes the Engine has from the parts, numbered from 1. What it said of the columns near them, null for one that isn't,
+    // and which cells there they close, holds until the cells are published again.
     private NavigationArea[] solids = [];
-    private readonly Dictionary<PlanarNavCell, bool> besideSolid = [];
+    private readonly Dictionary<(long X, long Z), GridSupport[]?> besideSolid = [];
+    private readonly HashSet<PlanarNavCell> inSolid = [];
     private bool derived;
     // Lists that searches have done with. What accepts a place may search again itself, so there can be several.
     private readonly Stack<List<(float Distance, Vector3 At)>> spare = [];
@@ -182,6 +191,8 @@ public sealed class WalkGrid
     {
         Usable = Pending = false;
         columns.Clear();
+        besideSolid.Clear();
+        inSolid.Clear();
         Revision++;
     }
 
@@ -288,6 +299,7 @@ public sealed class WalkGrid
             spatial.SetNavigationAreas(new NavigationAreasRequest(Session, boxes, solids.Skip(boxes.Length).Select(box => box.Id).ToArray(), Id));
         solids = boxes;
         besideSolid.Clear();
+        inSolid.Clear();
         Blocked = cells.Count(cell => !cell.Allowed);
         Costly = cells.Length - Blocked;
         Revision++;
@@ -313,16 +325,36 @@ public sealed class WalkGrid
 
     /// <summary>
     /// Everywhere in a column that the grid's body can stand, whether or not a part blocks it. The Engine is asked once
-    /// for each derivation.
+    /// for each derivation, and near a box that is as solid as a wall once for each time the cells are published: who
+    /// passes the box stands aside of it.
     /// </summary>
     public ReadOnlySpan<GridSupport> Column(long x, long z)
     {
-        if (columns.TryGetValue((x, z), out GridSupport[]? known)) return known;
+        if (BesideSolid(x, z) is GridSupport[] beside) return beside;
+        if (!columns.TryGetValue((x, z), out GridSupport[]? known)) columns[(x, z)] = known = Supports(x, z, null);
+        return known;
+    }
+
+    /// <summary>What the Engine says of a column, and which cells of it are closed.</summary>
+    private GridSupport[] Supports(long x, long z, HashSet<PlanarNavCell>? closed)
+    {
         List<GridSupport> supports = [];
         foreach (CollisionNavigationSample sample in spatial.ExplainCollisionNavigationColumn(new CollisionNavigationColumnRequest(Session, x, z, Id)).Samples.Span)
-            if (sample.Outcome == CollisionNavigationSampleOutcome.Support && !supports.Exists(support => support.Cell == sample.Cell))
-                supports.Add(new GridSupport(sample.Cell, (float)sample.StandingY));
-        return columns[(x, z)] = [.. supports];
+        {
+            if (sample.Outcome != CollisionNavigationSampleOutcome.Support || supports.Exists(support => support.Cell == sample.Cell)) continue;
+            supports.Add(new GridSupport(sample.Cell, sample.Stand));
+            if (!sample.Allowed) closed?.Add(sample.Cell);
+        }
+        return [.. supports];
+    }
+
+    /// <summary>A column so near a box that is as solid as a wall that a body in it could touch the box; none for any other.</summary>
+    private GridSupport[]? BesideSolid(long x, long z)
+    {
+        if (solids.Length == 0) return null;
+        if (!besideSolid.TryGetValue((x, z), out GridSupport[]? supports))
+            besideSolid[(x, z)] = supports = NearSolid(Middle(x, z, 0f)) ? Supports(x, z, inSolid) : null;
+        return supports;
     }
 
     /// <summary>
@@ -392,7 +424,7 @@ public sealed class WalkGrid
                 foreach (GridSupport support in Column(x, z))
                 {
                     if (MathF.Abs(support.StandingY - near.Y) > search.Level || Blocks(support.Cell)) continue;
-                    Vector3 at = Middle(x, z, support.StandingY);
+                    Vector3 at = support.Stand;
                     float distance = Vector3.Distance(at, near);
                     if (distance <= search.Within) found.Add((distance, at));
                 }
@@ -403,20 +435,8 @@ public sealed class WalkGrid
     /// <summary>Whether a part closes this cell now, by itself or with a box.</summary>
     public bool Blocks(PlanarNavCell cell) => merged.TryGetValue(cell, out Rule rule) && !rule.Cell.Allowed || InSolid(cell);
 
-    /// <summary>
-    /// Whether a box that is as solid as a wall closes a cell. The Engine is asked about a column near one, once for each
-    /// time the cells are published.
-    /// </summary>
-    private bool InSolid(PlanarNavCell cell)
-    {
-        if (solids.Length == 0) return false;
-        if (besideSolid.TryGetValue(cell, out bool closed)) return closed;
-        if (NearSolid(Middle(cell.X, cell.Z, 0f)))
-            foreach (CollisionNavigationSample sample in spatial.ExplainCollisionNavigationColumn(new CollisionNavigationColumnRequest(Session, cell.X, cell.Z, Id)).Samples.Span)
-                if (sample.Outcome == CollisionNavigationSampleOutcome.Support) besideSolid[sample.Cell] = !sample.Allowed;
-        if (!besideSolid.TryGetValue(cell, out closed)) besideSolid[cell] = false;
-        return closed;
-    }
+    /// <summary>Whether a box that is as solid as a wall closes a cell.</summary>
+    private bool InSolid(PlanarNavCell cell) => BesideSolid(cell.X, cell.Z) is not null && inSolid.Contains(cell);
 
     /// <summary>Whether a column is so near a box that a body in it could touch the box.</summary>
     private bool NearSolid(Vector3 middle)

@@ -10,7 +10,14 @@ namespace RustyWorlds.Walking;
 /// <param name="Most">The longest step it may take.</param>
 /// <param name="Seconds">How long the step is.</param>
 /// <param name="Step">The game's own count of steps.</param>
-public readonly record struct WalkWay(ulong Grid, Vector3 Floor, Vector3 Waypoint, Vector3 Goal, float Most, float Seconds, ulong Step);
+public readonly record struct WalkWay(ulong Grid, Vector3 Floor, Vector3 Waypoint, Vector3 Goal, float Most, float Seconds, ulong Step)
+{
+    /// <summary>
+    /// The step straight at the next place on its route, though the end of a wall may be in the way: for a rule that slides
+    /// along walls itself. <see cref="Waypoint"/> goes round that end. Left out, they are the same.
+    /// </summary>
+    public Vector3 Direct { get; init; } = Waypoint;
+}
 
 /// <summary>Where a walker steps with other bodies about it, on the floor, which way it faces, and whether they hold it where it is.</summary>
 public readonly record struct ApartStep(Vector3 Floor, float Yaw, bool Held);
@@ -39,9 +46,9 @@ public sealed record BodiesApartTuning(float Gap = .1f, float Near = .25f, float
 /// <summary>
 /// Keeps a walker's body clear of the others'. With no body in the room about its waypoint (both radii and the gap,
 /// where their heights meet), nor near the room about the walker, it takes the waypoint. In a crowd it heads straight
-/// for its goal where no wall stands between, else for the waypoint, not along the line of cell centres every walker on
-/// its route shares, and gives way to each body nearer that goal than itself: its step is pushed out of their rooms and
-/// never goes deeper into another's than it stands, so it slides around one in its way, passes one that stands still,
+/// for its goal where no wall stands between, else for the next place on its route, not along the line of cell centres
+/// every walker on its route shares, and gives way to each body nearer that goal than itself: its step is pushed out of
+/// their rooms and never goes deeper into another's than it stands, so it slides around one in its way, passes one that stands still,
 /// and a pack closes in around its goal. Held there, it goes around those holding it, keeping to one side, so a pack
 /// surrounds its goal rather than stand in rows, and settles once those holding it have arrived or settled. With no way
 /// around it waits, so walkers queue behind one ahead and through a doorway. The one in front never waits on those behind,
@@ -128,7 +135,10 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
         bool nearWall = felt > 0f, byWall = felt > feel - tuning.Gap;
         float inWall = byWall ? ground.InWall(walker.Body, from) : 0f;
         // One that walks in less than its whole body has a way of its own past a shut door, which the waypoint follows.
-        Vector3 ahead = walker.Body.WalksIn is not null && ground.ByDoor(walker.Body, from, way.Most) || ground.Walled(walker.Body, from, way.Goal) ? waypoint : way.Goal;
+        // Otherwise nobody here goes back for the end of a wall: others may stand there, and each slides along the wall.
+        bool byDoor = walker.Body.WalksIn is not null && ground.ByDoor(walker.Body, from, way.Most);
+        if (!byDoor) (waypoint, stride) = (way.Direct, Bodies.Planar(way.Direct - from));
+        Vector3 ahead = byDoor || ground.Walled(walker.Body, from, way.Goal) ? waypoint : way.Goal;
         Vector3 toward = (ahead - from) with { Y = 0f };
         if (toward.LengthSquared() < .000001f || stride < .000001f) return new(waypoint, Facing.Yaw(waypoint - from, walker.Yaw), Held: false);
         float yaw = Facing.Yaw(toward);

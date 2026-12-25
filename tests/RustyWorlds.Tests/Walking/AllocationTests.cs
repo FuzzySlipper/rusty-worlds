@@ -7,7 +7,7 @@ namespace RustyWorlds.Tests.Walking;
 
 /// <summary>
 /// What walking allocates each step: nothing, whatever a walker is doing, but the list of grids that everyone waiting
-/// without a route shares. A walker that keeps to a whole route asks the Engine for nothing at all.
+/// without a route shares. A walker that keeps to a whole route asks the Engine for nothing at all once it goes straight on.
 /// </summary>
 public sealed class AllocationTests
 {
@@ -27,12 +27,53 @@ public sealed class AllocationTests
         {
             for (int i = 0; i < steps; i++) figure.Place(ways.Step(figure.Walker, new WalkRequest(new(10, 0, 10), Stride, Seconds, grids, 8192, ++step) { Route = route }));
         }
-        Walk(60);
+        // It begins off the middle of its cells, and comes nearer it with each.
+        Walk(120);
         asked.Clear();
         AssertNothing(200, () => Bytes(() => Walk(1)));
         Assert.Empty(asked.Steps);
         Assert.Empty(asked.Rays);
+        Assert.Equal(0, asked.Sweeps);
         Assert.True(figure.Feet.X > -2, $"It stands at {figure.Feet}.");
+    });
+
+    [Fact]
+    public void A_walker_on_a_whole_route_has_its_way_looked_at_once_in_a_cell_at_most_and_not_when_it_goes_straight_on() => Bed.Run([], bed =>
+    {
+        WalkGrid grid = bed.Grid(1, new(-14, -2, -14), new(14, 4, 14));
+        Asked asked = Asked.Of(bed.Engine.Spatial);
+        Wayfinder ways = new(new WalkGround(new Barriers(asked.Service, bed.Session)), new WalkRules());
+        WalkRoute route = new(grid, drift: 1);
+        Vector3 goal = new(10, 0, 3);
+        Figure figure = new(1, new(-10, 0, -10), Bed.Person);
+        for (ulong step = 1; step <= 700; step++) figure.Place(ways.Step(figure.Walker, new WalkRequest(goal, Stride, Seconds, [1], 8192, step) { Route = route }));
+        Assert.True(Figures.Planar(figure.Feet - goal) < .01f, $"It stands at {figure.Feet}.");
+        Assert.Single(asked.Steps);
+        Assert.True(route.Points.Count > 60 && asked.Sweeps is > 0 and < 30, $"{asked.Sweeps} looks for {route.Points.Count} cells.");
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_walker_round_the_end_of_a_wall_allocates_nothing(bool keeps) => Bed.Run([new(new(-20, 0, -.1f), new(1.3f, 3, .1f))], bed =>
+    {
+        WalkGrid grid = bed.Grid(1, new(-6, -2, -6), new(6, 4, 6), .8);
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules());
+        Figure figure = new(1, default, Bed.Person);
+        WalkRoute? route = keeps ? new(grid, drift: 1) : null;
+        ulong[] grids = [1];
+        ulong step = 0;
+        void Step() => figure.Place(ways.Step(figure.Walker, new WalkRequest(new(0, 0, -2.2f), Stride, Seconds, grids, 8192, ++step) { Route = route }));
+        void Begin()
+        {
+            figure.Feet = new(0, 0, 2.2f);
+            for (int i = 0; i < 5; i++) Step();
+        }
+        Begin();
+        for (int i = 0; i < 200; i++) Step();
+        Begin();
+        AssertNothing(140, () => Bytes(Step));
+        Assert.True(figure.Feet.Z < -1, $"It stands at {figure.Feet}.");
     });
 
     [Theory]

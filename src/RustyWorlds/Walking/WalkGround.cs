@@ -20,6 +20,12 @@ public sealed class WalkGround(Barriers barriers)
     /// <summary>How near a point is to a leaf to be in it, in metres.</summary>
     private const float InLeaf = .0001f;
 
+    /// <summary>How far a body may reach into a wall on its way and still be clear of it, in metres: the Engine rounds a step to a millimetre.</summary>
+    private const float Grazing = .001f;
+
+    /// <summary>How far into something solid still counts as standing against it, in metres: more than positions are rounded by.</summary>
+    private const float Beside = .003f;
+
     /// <summary>How many places along a shut door are tried for one to stand clear of it, and how far the next is on at least, in metres.</summary>
     private const int MostPlaces = 32;
     private const float LeastFurther = .1f;
@@ -66,6 +72,18 @@ public sealed class WalkGround(Barriers barriers)
         float foot = MathF.Max(first.Y, second.Y), low = MathF.Min(ProbeInset, body.Height / 2f), high = MathF.Max(low, body.Height - ProbeInset);
         return barriers.Stops(Reaching.Body, first with { Y = foot + low }, second with { Y = foot + low })
             || high > low && barriers.Stops(Reaching.Body, first with { Y = foot + high }, second with { Y = foot + high });
+    }
+
+    /// <summary>
+    /// Whether the capsule a body walks in (<see cref="BodySize.WalksIn"/>) goes straight from one floor to another and touches
+    /// no wall. It is felt for between the shins and the chest, as in <see cref="OutOfWall"/>. Shut doors don't count.
+    /// </summary>
+    internal bool ClearWay(BodySize body, Vector3 first, Vector3 second)
+    {
+        float radius = body.WalksIn ?? body.Radius;
+        float half = MathF.Max(0f, body.Height / 2f - ProbeInset - radius), middle = MathF.Max(body.Height / 2f, radius + ProbeInset);
+        Vector3 from = first with { Y = MathF.Max(first.Y, second.Y) + middle }, way = (second - first) with { Y = 0f };
+        return !spatial.CastCapsule(new SpatialCapsuleQueryRequest(session, from, half, radius - Grazing, way, 0d, Anything, default, default)).Present;
     }
 
     /// <summary>
@@ -267,6 +285,10 @@ public sealed class WalkGround(Barriers barriers)
         float half = MathF.Max(0, (body.Height - lift) / 2 - radius);
         return !spatial.OverlapCapsule(new SpatialCapsuleQueryRequest(session, floor + Vector3.UnitY * (lift + radius + half), half, radius, Vector3.Zero, 0d, Anything, doors?.Colliders ?? default, default)).Present;
     }
+
+    /// <summary>Whether a body can be stood at a point: it <see cref="Fits(BodySize, Vector3)"/>, or only touches what is beside it.</summary>
+    internal bool HasRoom(BodySize body, Vector3 floor) =>
+        Fits(body with { Radius = body.Radius - Beside, WalksIn = body.WalksIn - Beside }, floor);
 
     /// <summary>How much room there is over a floor, up to a height.</summary>
     public float Headroom(Vector3 floor, float height)

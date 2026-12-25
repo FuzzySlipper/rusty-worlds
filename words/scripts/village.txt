@@ -18,10 +18,13 @@ expect told hits deer-2 with teeth
 strike
 expect told Your sword meets nobody
 wait 10
-wait 10
+wait 5
 shoot
-wait 10
-expect came wolf-1 comes within reach of you
+go wolf-1
+expect came wolf-1 begins an attack on you
+strike wolf-1
+expect came wolf-2 comes within reach of you
+strike wolf-1
 strike wolf-1
 expect told wolf-1 dies
 expect not wolf-1 hostile
