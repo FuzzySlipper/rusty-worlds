@@ -48,6 +48,7 @@ public sealed class TripsTests
         if (way == "reload") stage.Reload();
         else Do(stage, way);
         Assert.Equal(way is not ("recall" or "journey"), scene().Loads);
+        Assert.Equal(scene().Loads, stage.Notice.StartsWith("You are on your way.", StringComparison.Ordinal));
         Wait(stage);
         Safe(stage, scene(), crouched, dog);
         Assert.Equal(way switch { "recall" or "reload" => ParishMap.Ruin, "journey" or "faint" => ParishMap.Chapel, "unstick" => ParishMap.Hamlet, "visit passage" => ParishMap.Ruin, _ => way["visit ".Length..] },

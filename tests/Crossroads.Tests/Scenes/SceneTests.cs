@@ -30,6 +30,19 @@ public sealed class SceneTests
         host.Call(_ => stage.Dispose());
     }
 
+    /// <summary>What the page gets of a scene, from its first moment on. Only the room has nothing to tell.</summary>
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void Every_scene_but_the_room_says_something_on_the_page(string name)
+    {
+        using EngineTestHost host = Loaded.Host();
+        Stage stage = host.Call(engine => new Stage(engine, new PlayerTuning(), name));
+        Assert.Equal(name == "room", host.Call(_ => stage.Notice) is "");
+        Loaded.Wait(host, () => stage);
+        Assert.Equal(name == "room", host.Call(_ => stage.Notice) is "");
+        host.Call(_ => stage.Dispose());
+    }
+
     [Fact]
     public void An_unknown_name_is_refused_and_the_scene_plays_on()
     {

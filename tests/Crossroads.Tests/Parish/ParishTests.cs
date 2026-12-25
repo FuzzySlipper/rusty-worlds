@@ -91,7 +91,7 @@ public sealed class ParishTests
             stage.Player.Place(feet + scene.SceneOffset(ParishMap.Heath), 0);
             stage.Step(default, Seconds);
             Spot at = scene.Roster.Where(scene.Player)!.Value;
-            Assert.StartsWith($"You are {(at.Place.StartsWith("heath") ? "on the heath" : $"in the {at.Place}")}. ", scene.Notice);
+            Assert.StartsWith($"You are {(at.Place.StartsWith("heath") ? "on the heath" : $"in the {at.Place}")}. ", stage.Notice);
             return (at.Place, scene.Atlas.Ask(ParishMap.Roof, at), scene.Atlas.Ask(ParishMap.Law, at), scene.Atlas.Ask(ParishMap.Camp, at));
         }
     });

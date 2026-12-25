@@ -140,9 +140,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>How many things have happened here so far that a player would want to be told of.</summary>
     long Happened => 0;
 
-    /// <summary>Words the page shows for the scene, if it has any.</summary>
+    /// <summary>Words the page shows for the scene, or none. Every scene has to say so itself, or one that is written wrongly would be silent.</summary>
     /// <param name="key">What the player calls the key for something and then what it does, or nothing when it has no key.</param>
-    string Notice(Func<InputAction, string, string> key) => "";
+    string Notice(Func<InputAction, string, string> key);
 
     /// <summary>What a tool reads of the scene, or null when there is nothing to say.</summary>
     JsonObject? Observe();

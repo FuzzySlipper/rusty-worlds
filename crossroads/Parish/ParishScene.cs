@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Rusty.Engine;
+using Rusty.Engine.Input;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
@@ -172,7 +173,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public (Uses, ActorId)? Usable => (doors.Uses, Player);
     public void Describe(string id, List<Fact> facts) => doors.Things.Describe(id, facts);
 
-    public string Notice => string.Join(" ", Facts(Roster.Where(Player)!.Value).Select(fact => $"{char.ToUpperInvariant(fact.Words[0])}{fact.Words[1..]}."));
+    public string Notice(Func<InputAction, string, string> key) => Loads ? "You are on your way." : string.Join(" ", Facts(Roster.Where(Player)!.Value).Select(fact => $"{char.ToUpperInvariant(fact.Words[0])}{fact.Words[1..]}."));
 
     public void Look(Vector3 forward) => (looking, yaw) = (forward, Facing.Yaw(forward, yaw));
 

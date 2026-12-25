@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Rusty.Engine;
+using Rusty.Engine.Input;
 using RustyWorlds.Between;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
@@ -43,6 +44,7 @@ internal sealed class RoomScene : IScene
     public WalkGround Ground { get; }
     public WalkGrid Grid => grid ??= world.Ways(new(-HalfSize, -1, -HalfSize), new(HalfSize, 3, HalfSize));
     public Vector3 PlayerFeet => SpawnFeet;
+    public string Notice(Func<InputAction, string, string> key) => "";
     public float PlayerYawDegrees => 0;
     public string Place => Keys.Room;
     public void Step(float seconds, Vector3 playerFeet) { }
