@@ -240,7 +240,7 @@ public sealed class Harm(Ledger ledger, Roster roster, IHarmRules rules)
         if (was is Fate.Dead or Fate.Removed) return was;
         if (fate == Fate.Dead && !onPurpose && Protects(who)) fate = Fate.Down;
         if (fate == was) return was;
-        ledger.Become(line, fate, roster.Now);
+        ledger.Become(line, fate, roster.TimeOf(who));
         if (fate == Fate.Dead) roster.Ties.Tell(who, actor, Loosening.Died);
         if (actor.TryGet(out IMind? mind)) mind.Told(new News(fate switch { Fate.Alive => NewsKind.GotUp, Fate.Down => NewsKind.WentDown, _ => NewsKind.Died }, blow.By));
         // The visit keeps their parts until this has been told.

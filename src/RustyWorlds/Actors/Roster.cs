@@ -302,7 +302,7 @@ public sealed class Roster
             Finish(line, Parting.Cleared);
             return;
         }
-        ledger.Become(line, Fate.Removed, Now);
+        ledger.Become(line, Fate.Removed, TimeOf(who));
         Finish(line, Parting.Removed);
         rules.Removed(who, reason);
     }
@@ -511,6 +511,27 @@ public sealed class Roster
         Pass(now);
         Place();
     }
+
+    /// <summary>
+    /// Says how far someone has got who is being caught up, before what happens to them at that moment. Whatever becomes of them
+    /// from here on is written with it: a poison that brought them down on the second day did so then, though you come back on
+    /// the tenth. Whoever hurts or heals them says no time. A game that never says this has everything happen when the stretch
+    /// ends.
+    /// </summary>
+    /// <param name="who">Whom <see cref="IRosterRules.CatchUp"/> was called for.</param>
+    /// <param name="moment">By the game's clock, within the stretch, and no earlier than was said before.</param>
+    public void Reach(ActorId who, double moment)
+    {
+        if (StayOf(who) is not { CatchingUp: { } stretch } stay) throw new InvalidOperationException($"{who} isn't being caught up.");
+        if (!(moment >= (stretch.Reached ?? stretch.From) && moment <= stretch.Until))
+            throw new ArgumentOutOfRangeException(nameof(moment), $"{who} is being caught up from {stretch.Reached ?? stretch.From} to {stretch.Until}, not at {moment}.");
+        stay.CatchingUp = stretch with { Reached = moment };
+    }
+
+    /// <summary>What time it is for someone: how far they have got while they are being caught up, and otherwise the game's clock.</summary>
+    public double TimeOf(ActorId who) => StayOf(who)?.CatchingUp is { } stretch ? stretch.Reached ?? stretch.Until : Now;
+
+    private Stay? StayOf(ActorId who) => here.GetValueOrDefault(who) ?? visited.GetValueOrDefault(who);
 
     /// <summary>
     /// Someone's parts for a moment, wherever they are, caught up to now. For someone away they are made without a position,
@@ -831,11 +852,24 @@ public sealed class Roster
         if (stay.Presence != Presence.Away) (until, line.StoodSince) = (Now, line.StoodSince ?? since);
         if (until > from)
         {
-            rules.CatchUp(line.Id, stay.Actor, new Lapse(until.Value - from, until.Value, Here: true));
+            CatchUp(stay, from, until.Value, isHere: true);
             from = until.Value;
         }
-        if (Now > from && line.Fate is not (Fate.Dead or Fate.Removed)) rules.CatchUp(line.Id, stay.Actor, new Lapse(Now - from, Now, Here: false));
+        if (Now > from && line.Fate is not (Fate.Dead or Fate.Removed)) CatchUp(stay, from, Now, isHere: false);
         return Now - since;
+    }
+
+    private void CatchUp(Stay stay, double from, double until, bool isHere)
+    {
+        stay.CatchingUp = (from, until, null);
+        try
+        {
+            rules.CatchUp(stay.Line.Id, stay.Actor, new Lapse(until - from, until, isHere));
+        }
+        finally
+        {
+            stay.CatchingUp = null;
+        }
     }
 
     /// <summary>Where someone's own day has taken them. Those who keep company with someone are where that one is.</summary>
@@ -979,6 +1013,9 @@ public sealed class Roster
         internal Presence Presence { get; set; }
         internal string Place { get; set; } = "";
         internal int Visits { get; set; }
+
+        /// <summary>The stretch they are being caught up with, and how far the game says they have got in it.</summary>
+        internal (double From, double Until, double? Reached)? CatchingUp { get; set; }
 
         /// <summary>Where they are written among those who stand about, once they are here.</summary>
         internal int Mark { get; set; } = -1;

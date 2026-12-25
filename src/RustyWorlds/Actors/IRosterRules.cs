@@ -60,6 +60,8 @@ public interface IRosterRules
     /// Works out what time did to someone while they took no part: recovery, a poison if the game has it run on, getting up
     /// again. Nobody else is there to be hurt by it. It is never told of the same stretch of time twice, and is told of time
     /// spent here and time spent away one after the other.
+    /// <para>If something in the stretch can bring them down, kill them or have them get up, go through it in order, and say
+    /// <see cref="Roster.Reach"/> before each. Otherwise that is written as if it had happened when the stretch ended.</para>
     /// </summary>
     void CatchUp(ActorId who, Actor actor, in Lapse lapse);
 
