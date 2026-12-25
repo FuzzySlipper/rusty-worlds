@@ -1,0 +1,376 @@
+using System.Globalization;
+using Rusty.Engine.Entities;
+using Rusty.Engine.Mechanics;
+using RustyWorlds.Actors;
+using RustyWorlds.Containers;
+
+namespace RustyWorlds.Handling;
+
+/// <summary>What a game decides about whose things are.</summary>
+public interface IOwnerRules
+{
+    /// <summary>
+    /// Whose a thing is that doesn't say so itself: whoever's the house is that it began in, or the shop or the town around it.
+    /// In the wilds, nobody's. Asked at every step while someone points at it, so it makes nothing new.
+    /// </summary>
+    /// <param name="thing">The thing, by <see cref="Playing.Thing.Id"/>.</param>
+    /// <param name="began">Where its place had it when that began, wherever it is now.</param>
+    Owner Around(string thing, in Spot began);
+
+    /// <summary>
+    /// What its owner says to somebody who would do this with it: open it, sit down on it, take it along. It is asked each time,
+    /// because a bed may be theirs since they paid for it, and as often as <see cref="Around"/>. What nobody owns, what is their
+    /// own and what is their household's isn't asked about.
+    /// </summary>
+    /// <param name="asking">Who would do it, with what, and how much of it.</param>
+    /// <param name="verb">What they would do.</param>
+    /// <param name="owner">Whose it is now (<see cref="Belongings.Now"/>).</param>
+    Leave May(in Asking asking, Verb verb, in Owner owner);
+
+    /// <summary>Whether somebody is of a household, a shop or a town, so that they may use what belongs to it. What they take of it, they have in trust.</summary>
+    bool IsOf(ActorId who, string group);
+
+    /// <summary>Whether nobody is left of a household or a shop. Of somebody the ledger knows it.</summary>
+    bool IsGone(string group) => false;
+
+    /// <summary>
+    /// Who has a claim to somebody's things once they are dead or gone for good: their household, and after that their town.
+    /// Nobody for a wolf or a bandit, whose things are free to all from then on. Null when nobody is known who could have
+    /// them, and then they stay theirs. Asked also of somebody whom the ledger has forgotten.
+    /// </summary>
+    Owner? After(in Owner gone);
+
+    /// <summary>How an owner is said of a thing: "Mara's", "the shop's". The same words each time, because it is asked at every step.</summary>
+    string Says(in Owner owner);
+
+    /// <summary>Puts that behind the words of a use: "Take (Mara's)". Asked once for each of them.</summary>
+    string Say(string words, string whose) => $"{words} ({whose})";
+
+    /// <summary>How many of what somebody carries aren't theirs, for whoever plays in words: "apple 8 (3 not yours)".</summary>
+    string SaysNotYours(ulong many) => $"{many} not yours";
+
+    /// <summary>Whether nobody can tell one of these from another, so that whoever has it in their pack owns it, as with coins.</summary>
+    bool AreAllAlike(ItemDefinitionId item) => false;
+}
+
+/// <summary>
+/// Whose everything is. A thing that says nothing belongs to whoever has the place around it, and what lies in a chest or in
+/// a pack to whoever the chest or the pack belongs to. Only what differs from that is marked (<see cref="Mark"/>) and saved.
+/// <para>A thing stays its owner's when somebody takes it, and is known by it wherever it turns up. That ends with a gift, a
+/// sale, a loan paid back or a word of the court, and never with time. When its owner is gone, somebody else has the claim.</para>
+/// <para>It only says whose things are and what the owner would say. Whoever breaks that has done so, and it is told
+/// (<see cref="Used"/>): what follows is the game's.</para>
+/// </summary>
+/// <param name="things">The things there are.</param>
+/// <param name="ledger">Who is still alive.</param>
+/// <param name="marks">What is marked in the game's containers.</param>
+/// <param name="rules">What the game decides.</param>
+public sealed class Belongings(Things things, Ledger ledger, ItemMarks marks, IOwnerRules rules)
+{
+    // More than anybody's heirs, and than one thing on another. Whoever goes round in a circle stops there.
+    private const int Furthest = 16;
+
+    // The words of uses with an owner behind them, made once.
+    private readonly Dictionary<(string Words, string Whose), string> said = [];
+
+    internal ItemMarks Marks => marks;
+    internal IOwnerRules Rules => rules;
+
+    /// <summary>Whose a thing is that is here. What somebody has put down there is nobody's: what is in it is theirs.</summary>
+    public Owner Of(string thing)
+    {
+        ArgumentNullException.ThrowIfNull(thing);
+        string about = thing;
+        for (int i = 0; i < Furthest; i++)
+        {
+            if (!things.TryGet(about, out Actor? actor)) break;
+            thing = about;
+            if (!actor.TryGet(out Belongs? its)) break;
+            if (its.To is Owner said) return said;
+            about = its.Like!;
+        }
+        return things.KindOf(thing) is null && things.Began(thing) is Spot began ? rules.Around(thing, began) : Owner.Nobody;
+    }
+
+    /// <summary>Whose it is what a chest or a pack holds, if nothing else is said of it.</summary>
+    internal Owner Of(HoldsThings its) => its.Person is ActorId who ? Owner.Of(who) : its.Thing is string thing ? Of(thing) : Owner.Nobody;
+
+    /// <summary>Whose something in a chest or a pack is. Of several stacks on one line it is the first one's.</summary>
+    public Owner Of(in Lot lot)
+    {
+        Mark mark = MarkOf(lot);
+        return !mark.Of.IsNobody ? mark.Of : lot.Its is HoldsThings its ? Of(its) : Owner.Nobody;
+    }
+
+    /// <summary>What is known of it that differs from where it is, or <see cref="Mark.None"/>.</summary>
+    public Mark MarkOf(in Lot lot) => lot.Unique is EntityId item ? marks.Of(item) : lot.Stack is InventoryStackId stack ? marks.Of(new StackPlace(lot.In, stack)) : Mark.None;
+
+    /// <summary>
+    /// Who has the claim now to what belongs to this one: they themselves, or whoever comes after them (<see cref="IOwnerRules.After"/>).
+    /// When nobody is left it stays with the last there was.
+    /// </summary>
+    public Owner Now(Owner owner)
+    {
+        for (int i = 0; i < Furthest && !owner.IsNobody && IsGone(owner); i++)
+        {
+            if (rules.After(owner) is not Owner next || next == owner) break;
+            owner = next;
+        }
+        return owner;
+    }
+
+    private bool IsGone(in Owner owner) => owner.Person is ActorId who ? ledger.FateIfKnown(who) is null or Fate.Dead or Fate.Removed : rules.IsGone(owner.Group!);
+
+    /// <summary>Whether something is somebody's own, or belongs to their household, shop or town.</summary>
+    public bool IsTheirs(ActorId who, in Owner owner) => owner.Person is ActorId one ? one == who : owner.Group is string group && rules.IsOf(who, group);
+
+    /// <summary>
+    /// Everything here that is somebody's own or their household's, by <see cref="Playing.Thing.Id"/>: which bed is mine, and
+    /// where are my tools? It goes through all there is here, so it is for now and then.
+    /// </summary>
+    public IReadOnlyList<string> TheirsOf(ActorId who) => [.. things.Here.Where(thing => IsTheirs(who, Now(Of(thing)))).Order(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// Fills a list with whatever is somebody's or their household's among what someone else has, or what lies in a chest that
+    /// isn't theirs. So Mara knows her ring when she sees it.
+    /// </summary>
+    public void Claimed(ActorId by, HoldsThings among, List<Lot> into)
+    {
+        ArgumentNullException.ThrowIfNull(among);
+        ArgumentNullException.ThrowIfNull(into);
+        into.Clear();
+        if (among.Person == by || IsTheirs(by, Of(among))) return;
+        IReadOnlyList<Lot> lots = among.Lots;
+        for (int i = 0; i < lots.Count; i++) if (IsTheirs(by, Now(Of(lots[i])))) into.Add(lots[i]);
+    }
+
+    /// <summary>How many of a line aren't the own of whoever carries them, nor their household's.</summary>
+    public ulong NotTheirs(ActorId who, in Lot lot)
+    {
+        ulong others = 0;
+        for (int i = 0; i < lot.Stacks; i++) if (Rank(who, lot.At(i), null) == Others) others += lot.At(i).Count;
+        return others;
+    }
+
+    /// <summary>How an owner is said of a thing, or null of what is somebody's own or nobody's.</summary>
+    public string? Says(ActorId to, in Lot lot) => Now(Of(lot)) is { IsNobody: false } owner && !IsTheirs(to, owner) ? rules.Says(owner) : null;
+
+    /// <summary>A line for whoever can't see it, with whose it is behind it: "apple 3 (the smith's)", or "apple 8 (3 not yours)" of their own pack.</summary>
+    internal string Says(ActorId to, string line, in Lot lot)
+    {
+        if (lot.Its?.Person != to) return Says(to, lot) is string whose ? rules.Say(line, whose) : line;
+        return NotTheirs(to, lot) is > 0 and ulong many ? rules.Say(line, rules.SaysNotYours(many)) : line;
+    }
+
+    /// <summary>
+    /// A container's stacks with somebody's own first, for the pack of a game (<see cref="Container.EmptyOrder"/>): what they use
+    /// or pay with is theirs as long as there is any.
+    /// </summary>
+    public IEnumerable<InventoryStack> OwnFirst(ActorId who, Container pack, IReadOnlyList<InventoryStack> stacks) =>
+        stacks.OrderBy(stack => marks.Of(new StackPlace(pack.Owner, stack.Id)).Of is { IsNobody: false } owner && !IsTheirs(who, Now(owner)));
+
+    /// <summary>Which of several stacks on one line go first: those that belong where they are put, then somebody's own, and last what is anybody else's.</summary>
+    internal const int Others = 2;
+
+    internal int Rank(ActorId who, in Lot lot, HoldsThings? to)
+    {
+        Owner owner = Now(Of(lot));
+        return !owner.IsNobody && to is not null && to.Person != who && owner == Now(Of(to)) ? 0 : owner.IsNobody || IsTheirs(who, owner) ? 1 : Others;
+    }
+
+    /// <summary>With what leave somebody does this with something of an owner's.</summary>
+    internal Leave May(in Asking asking, Verb verb, Owner owner)
+    {
+        owner = Now(owner);
+        return owner.IsNobody || owner.Person == asking.Who ? Leave.Free : IsTheirs(asking.Who, owner) ? Leave.InTrust : rules.May(asking, verb, owner);
+    }
+
+    /// <summary>
+    /// With what leave somebody takes something from where it is. What was taken before, and lies where nobody else has it, isn't
+    /// taken from anybody again: whoever comes back for what they stole has it as they had it.
+    /// </summary>
+    private Leave May(in Asking asking, Verb verb, in Lot lot, out bool minded)
+    {
+        Leave leave = May(asking, verb, Of(lot));
+        minded = leave == Leave.No;
+        if (!minded || MarkOf(lot).With is not Leave had || lot.Its is not HoldsThings its || Now(Of(its)) is { IsNobody: false } holder && !IsTheirs(asking.Who, holder)) return leave;
+        minded = false;
+        return had;
+    }
+
+    /// <summary>
+    /// Says of each use whose it is about, and whether they mind. What is their own, or free to them, is left as it is.
+    /// </summary>
+    internal void Arrange(in Asking asking, List<Use> uses)
+    {
+        for (int i = 0; i < uses.Count; i++)
+        {
+            Use use = uses[i];
+            (Owner owner, bool minded) = About(asking, use);
+            if (!owner.IsNobody) uses[i] = use with { Words = Say(use.Words, owner), Minded = use.Minded || minded, Whose = owner };
+        }
+    }
+
+    private string Say(string words, in Owner owner) => Say(words, rules.Says(owner));
+
+    private string Say(string words, string whose)
+    {
+        if (!said.TryGetValue((words, whose), out string? all)) said.Add((words, whose), all = rules.Say(words, whose));
+        return all;
+    }
+
+    /// <summary>Whom a use concerns who isn't whoever asks, and whether they mind it. Nobody when there is nothing to say.</summary>
+    private (Owner Of, bool Minded) About(in Asking asking, in Use use)
+    {
+        asking.Of.Actor.TryGet(out HoldsThings? its);
+        if (asking.What is Portion some)
+        {
+            bool puts = its is not null && its.IsToPut(use.Verb);
+            if (some.Of is not Lot lot) return its is null || asking.OfTheirOwn || puts ? default : AboutAll(asking, use.Verb, its);
+            if (lot.Its?.Person != asking.Who) return About(asking, use.Verb, lot);
+            // What they carry they have already. They are only told when it isn't all their own that goes.
+            ulong left = some.Many;
+            for (int rank = 0; rank <= Others; rank++)
+                for (int i = 0; i < lot.Stacks && left > 0; i++)
+                {
+                    Lot one = lot.At(i);
+                    if (Rank(asking.Who, one, puts ? its : null) != rank) continue;
+                    if (Rank(asking.Who, one, null) == Others) return (Now(Of(one)), false);
+                    left -= Math.Min(left, one.Count);
+                }
+            return default;
+        }
+        if (asking.Of.Person is not null) return default;
+        // A bag is whoever's the things in it are, and so is a single thing that is taken whole. What is in it isn't decided for that.
+        if (its is { IsEmpty: not null } && (its.GoesWhenEmpty || use.Verb.Name == its.Whole?.Verb.Name)) return AboutAll(asking, use.Verb, its);
+        Owner whose = Now(Of(asking.Of.Id));
+        if (whose.IsNobody || IsTheirs(asking.Who, whose)) return default;
+        Leave may = May(asking, use.Verb, whose);
+        return may == Leave.Free ? default : (whose, may == Leave.No);
+    }
+
+    /// <summary>The same of everything in it: the first who minds, or else the first who is told of.</summary>
+    private (Owner Of, bool Minded) AboutAll(in Asking asking, Verb verb, HoldsThings its)
+    {
+        Owner first = default;
+        IReadOnlyList<Lot> lots = its.Lots;
+        for (int i = 0; i < lots.Count; i++)
+        {
+            (Owner owner, bool minded) = About(asking, verb, lots[i]);
+            if (minded) return (owner, true);
+            if (first.IsNobody) first = owner;
+        }
+        return (first, false);
+    }
+
+    /// <summary>The same of something that isn't in their own pack.</summary>
+    private (Owner Of, bool Minded) About(in Asking asking, Verb verb, in Lot lot)
+    {
+        Owner owner = Now(Of(lot));
+        return owner.IsNobody || IsTheirs(asking.Who, owner) || May(asking, verb, lot, out bool minded) == Leave.Free ? default : (owner, minded);
+    }
+
+    /// <summary>
+    /// How something is marked where it arrives when somebody takes it, puts it in or puts it down, and with what leave whoever
+    /// has it then has it. It stays whose it is. Only what they take changes how they have it.
+    /// </summary>
+    internal (Mark Mark, Leave? With) Arrives(in Asking asking, Verb verb, in Lot lot, HoldsThings to)
+    {
+        Owner owner = Of(lot);
+        bool none = NeedsNone(owner, lot, to);
+        if (to.Person != asking.Who) return none ? (Mark.None, null) : (new Mark(owner, MarkOf(lot).With), MarkOf(lot).With);
+        Leave leave = May(asking, verb, lot, out _);
+        return leave == Leave.Free ? (Mark.None, null) : (none ? Mark.None : new Mark(owner, leave), leave);
+    }
+
+    /// <summary>
+    /// How something is marked with whoever is given it, for a game that moves it in an edit of its own
+    /// (<see cref="ContainerEdit.MoveStack"/>), such as with what is paid for it. A gift or a sale makes it theirs, if it was the
+    /// giver's to give. What wasn't stays its owner's, and they have found it.
+    /// </summary>
+    /// <param name="lot">What is given.</param>
+    /// <param name="from">What it is in. A shop's shelf gives what is the shop's, whoever stands at the counter.</param>
+    /// <param name="to">Where it goes.</param>
+    /// <param name="with">With what leave they have it: lent, or in trust. With <see cref="Leave.Free"/> it is theirs from then on.</param>
+    public Mark Given(in Lot lot, HoldsThings from, HoldsThings to, Leave with = Leave.Free)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        Owner owner = Of(lot), giver = Of(from);
+        if (NeedsNone(owner, lot, to)) return Mark.None;
+        if (with != Leave.Free) return new Mark(owner, with);
+        // Nobody can give away what isn't theirs to give.
+        return owner == giver || giver.Person is ActorId who && IsTheirs(who, Now(owner)) ? Mark.None : new Mark(owner, Leave.Found);
+    }
+
+    /// <summary>Whether it is with its owner there, or with whoever has the claim now, or is nobody's. A coin in a pack is always its owner's.</summary>
+    private bool NeedsNone(Owner owner, in Lot lot, HoldsThings to) => Now(owner) is not { IsNobody: false } now || now == Now(Of(to)) || to.Person is not null && rules.AreAllAlike(lot.Item);
+
+    // What a save has of it: "shop No", or "@Seeded/0/street/neighbour Lent".
+
+    /// <summary>A mark as text for a save, without a comma, a semicolon or a line's end in it. Nothing for no mark.</summary>
+    public string Write(in Mark mark) => mark.Of.IsNobody ? "" : mark.With is Leave with ? $"{Write(mark.Of)} {with}" : Write(mark.Of);
+
+    public Mark ReadMark(string written)
+    {
+        ArgumentNullException.ThrowIfNull(written);
+        if (written.Length == 0) return Mark.None;
+        int space = written.IndexOf(' ');
+        return space < 0 ? new Mark(ReadOwner(written)) : new Mark(ReadOwner(written[..space]), Enum.Parse<Leave>(written.AsSpan(space + 1)));
+    }
+
+    /// <summary>
+    /// An owner as text for a save. Somebody is written as where they come from, so that they are known again after a load even if
+    /// nothing else was kept of them. Nobody is "".
+    /// </summary>
+    public string Write(in Owner owner)
+    {
+        if (owner.Person is not ActorId who) return owner.Group is string group ? Uri.EscapeDataString(group) : "";
+        // Whoever was made on the spot has a number of their own, and may be forgotten already.
+        if (!ledger.Knows(who) || ledger.OriginOf(who) is not { Kind: not OriginKind.Made } origin) return $"@{who.Value.ToString(CultureInfo.InvariantCulture)}";
+        return $"@{origin.Kind}/{origin.Seed.ToString(CultureInfo.InvariantCulture)}/{Uri.EscapeDataString(origin.Place ?? "")}/{Uri.EscapeDataString(origin.Name)}";
+    }
+
+    public Owner ReadOwner(string written)
+    {
+        ArgumentNullException.ThrowIfNull(written);
+        if (written.Length == 0) return Owner.Nobody;
+        if (written[0] != '@') return Owner.Of(Uri.UnescapeDataString(written));
+        string[] parts = written[1..].Split('/');
+        return parts.Length switch
+        {
+            1 => Owner.Of(new ActorId(ulong.Parse(parts[0], CultureInfo.InvariantCulture))),
+            4 => Owner.Of(ledger.Know(new ActorOrigin(Enum.Parse<OriginKind>(parts[0]), Uri.UnescapeDataString(parts[3]), parts[2].Length == 0 ? null : Uri.UnescapeDataString(parts[2]), ulong.Parse(parts[1], CultureInfo.InvariantCulture)))),
+            _ => throw new FormatException($"nobody is \"{written}\""),
+        };
+    }
+}
+
+/// <summary>
+/// The part of a thing that says whose it is, where that isn't whoever has the place around it: a barrel in the street that
+/// is the shop's, a guest's chest at an inn. It may change hands, and that is saved.
+/// </summary>
+public sealed class Belongs : IKeeps
+{
+    private readonly Belongings belongings;
+    private bool changed;
+
+    /// <summary>It is this one's.</summary>
+    public Belongs(Belongings belongings, Owner to) => (this.belongings, To) = (belongings ?? throw new ArgumentNullException(nameof(belongings)), to);
+
+    /// <summary>It is whoever's another thing is, as a cup is whoever's the table is. When that has gone, it goes by the place around it.</summary>
+    public Belongs(Belongings belongings, string like) => (this.belongings, Like) = (belongings ?? throw new ArgumentNullException(nameof(belongings)), like ?? throw new ArgumentNullException(nameof(like)));
+
+    /// <summary>Whose it is, or null while it goes by another thing.</summary>
+    public Owner? To { get; private set; }
+
+    /// <summary>The thing it goes by, or null.</summary>
+    public string? Like { get; }
+
+    /// <summary>It belongs to someone else from now on: it was sold, given away or left to them.</summary>
+    public void Becomes(Owner owner) => (To, changed) = (owner, true);
+
+    string IKeeps.Part => "belongs";
+    string? IKeeps.Read() => changed ? belongings.Write(To!.Value) : null;
+    void IKeeps.Restore(string kept) => Becomes(belongings.ReadOwner(kept));
+}

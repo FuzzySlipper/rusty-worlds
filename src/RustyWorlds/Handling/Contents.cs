@@ -94,21 +94,53 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     /// <summary>How near another thing of the same kind lies that takes in what is put down, in metres, so that not every apple lies by itself. Nothing, each does.</summary>
     public float JoinsWithin { get; init; }
 
+    /// <summary>Whose things are, in a game where they belong to anyone. It has the marks of the same containers.</summary>
+    public Belongings? Belongings
+    {
+        get;
+        init => field = value is null || value.Marks == containers.Marks ? value : throw new ArgumentException("The containers keep other marks than these belongings know of.", nameof(value));
+    }
+
     internal double Now => roster.Now;
     internal IContentRules Rules => rules;
     internal ItemContainers Containers => containers;
 
-    internal ulong Revision => containers.Store.Revision;
+    /// <summary>Changes with everything that any container holds, and with whose that is.</summary>
+    internal (ulong Store, ulong Marks) Revision => (containers.Store.Revision, containers.Marks?.Revision ?? 0);
 
     /// <summary>Everything a container holds, as a list to show: stacks first, and then what is like no other.</summary>
-    public void Fill(Container container, List<Lot> into)
+    internal void Fill(Container container, List<Lot> into, HoldsThings its)
     {
-        ArgumentNullException.ThrowIfNull(container);
-        ArgumentNullException.ThrowIfNull(into);
         into.Clear();
         InventoryView view = containers.Store.View(container.Owner);
-        foreach (InventoryStack stack in view.Stacks) into.Add(Lot.Of(container.Owner, stack));
-        foreach (UniqueInventoryItem item in view.UniqueItems) into.Add(Lot.Of(container.Owner, item));
+        foreach (InventoryStack stack in view.Stacks) into.Add(Lot.Of(container.Owner, stack, its));
+        foreach (UniqueInventoryItem item in view.UniqueItems) into.Add(Lot.Of(container.Owner, item, its));
+    }
+
+    /// <summary>The same with what is alike on one line, whoever's it is, and what is whoever's who carries it before the rest.</summary>
+    internal void Line(HoldsThings its, List<Lot> lots, List<Lot> into)
+    {
+        into.Clear();
+        if (Belongings is not Belongings belongings || its.Person is not ActorId who)
+        {
+            into.AddRange(lots);
+            return;
+        }
+        List<List<Lot>> lines = [];
+        foreach (Lot lot in lots)
+        {
+            if (lot.Stack is not null && lines.Find(line => line[0].Stack is not null && line[0].Item == lot.Item && containers.AreAlike(new(lot.In, line[0].Stack!), new(lot.In, lot.Stack))) is List<Lot> line) line.Add(lot);
+            else lines.Add([lot]);
+        }
+        foreach (List<Lot> line in lines)
+        {
+            if (line.Count == 1) into.Add(line[0]);
+            else
+            {
+                Lot[] all = [.. line.OrderBy(lot => belongings.Rank(who, lot, null))];
+                into.Add(all[0] with { Count = all.Aggregate(0ul, (sum, lot) => sum + lot.Count), Together = all });
+            }
+        }
     }
 
     /// <summary>What somebody carries things in, or null when they have nothing of the kind.</summary>
@@ -292,56 +324,61 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     /// <summary>What was found out by trying a move without doing it, and what that depended on besides the store.</summary>
     private struct Trial
     {
-        internal ulong? At;
+        internal (ulong, ulong)? At;
+        internal string Verb;
         internal EntityId From, To;
         internal Portion What;
         internal string? Why;
         internal (ItemDefinition Item, bool Takes, ulong Stack)[] Items;
         internal (CapacityMetricId Measure, ulong? Limit)[] Limits;
         internal bool[] Goes;
+        internal Mark[] Marks;
     }
 
     /// <summary>
     /// Why nothing of this would go from one to the other, or null when some would. It is the same move that would be done, so
     /// the words and the deed can't differ. It is tried again only when something has changed that it depends on.
     /// </summary>
-    internal string? WhyNot(in Asking asking, HoldsThings? from, HoldsThings? to, in Portion what)
+    internal string? WhyNot(in Asking asking, Verb verb, HoldsThings? from, HoldsThings? to, in Portion what)
     {
         if (from is null || to is null) return "You have nothing to carry it in.";
         Container source = from.Container, target = to.Container;
         for (int i = 0; i < trials.Length; i++)
-            if (trials[i].At == containers.Store.Revision && trials[i].From == source.Owner && trials[i].To == target.Owner && trials[i].What == what && Holds(trials[i], from, target)) return trials[i].Why;
-        return Try(asking, from, target, to == PackOf(asking.By), what);
+            if (trials[i].At == Revision && trials[i].Verb == verb.Name && trials[i].From == source.Owner && trials[i].To == target.Owner && trials[i].What == what && Holds(trials[i], asking, verb, from, to)) return trials[i].Why;
+        return Try(asking, verb, from, to, what);
     }
 
-    private string? Try(in Asking asking, HoldsThings from, Container target, bool intoPack, Portion what)
+    private string? Try(in Asking asking, Verb verb, HoldsThings from, HoldsThings to, Portion what)
     {
-        Container source = from.Container;
+        Container source = from.Container, target = to.Container;
+        List<Mark> marks = [];
+        foreach (Lot one in what.Of is Lot some ? some.Each : from.Lots) marks.Add(MarkOf(asking, verb, one, to));
         using ContainerEdit edit = containers.Edit();
-        ContainerMove move = Move(edit, source, target, what);
-        string? why = move.Moved > 0 ? null : rules.Why(asking, move.Wanted == 0 ? ContainerStop.SourceShort : move.Stop, intoPack);
+        Moved move = Move(edit, asking, verb, from, to, what, null);
+        string? why = move.Went > 0 ? null : rules.Why(asking, move.Wanted == 0 ? ContainerStop.SourceShort : move.Stop, to == PackOf(asking.By));
         ItemDefinition[] items = [.. Items(source, what).Distinct().Select(containers.Define)];
         trials[nextTrial] = new Trial
         {
-            At = containers.Store.Revision, From = source.Owner, To = target.Owner, What = what, Why = why,
+            At = Revision, Verb = verb.Name, From = source.Owner, To = target.Owner, What = what, Why = why,
             Items = [.. items.Select(item => (item, target.Takes(item), target.StackLimit(item)))],
             Limits = [.. items.SelectMany(item => item.CapacityCosts).Select(cost => cost.Metric).Distinct().Select(measure => (measure, target.Limit(measure)))],
-            Goes = what.Of is Lot lot ? [LetsGo(source, lot)] : [.. from.Lots.Select(one => LetsGo(source, one))],
+            Goes = [.. (what.Of is Lot lot ? lot.Each : from.Lots).Select(one => LetsGo(source, one))], Marks = [.. marks],
         };
         nextTrial = (nextTrial + 1) % trials.Length;
         return why;
     }
 
-    private static bool Holds(in Trial trial, HoldsThings from, Container target)
+    private Mark MarkOf(in Asking asking, Verb verb, in Lot lot, HoldsThings to) => Belongings?.Arrives(asking, verb, lot, to).Mark ?? Mark.None;
+
+    private bool Holds(in Trial trial, in Asking asking, Verb verb, HoldsThings from, HoldsThings to)
     {
-        if (trial.What.Of is Lot lot)
+        Container target = to.Container;
+        IReadOnlyList<Lot> lots = from.Lots;
+        int count = trial.What.Of is Lot some ? some.Stacks : lots.Count;
+        for (int i = 0; i < count; i++)
         {
-            if (LetsGo(from.Container, lot) != trial.Goes[0]) return false;
-        }
-        else
-        {
-            IReadOnlyList<Lot> lots = from.Lots;
-            for (int i = 0; i < lots.Count; i++) if (LetsGo(from.Container, lots[i]) != trial.Goes[i]) return false;
+            Lot lot = trial.What.Of is Lot line ? line.At(i) : lots[i];
+            if (LetsGo(from.Container, lot) != trial.Goes[i] || MarkOf(asking, verb, lot, to) != trial.Marks[i]) return false;
         }
         foreach ((ItemDefinition item, bool takes, ulong stack) in trial.Items) if (target.Takes(item) != takes || target.StackLimit(item) != stack) return false;
         foreach ((CapacityMetricId measure, ulong? limit) in trial.Limits) if (target.Limit(measure) != limit) return false;
@@ -356,34 +393,159 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     }
 
     /// <summary>Why something may not leave a pack, or null when it may.</summary>
-    internal string? WhyKept(in Asking asking, Container pack, in Portion what) => LetsGo(pack, what.Of!.Value) ? null : rules.Why(asking, ContainerStop.Kept, intoPack: false);
+    internal string? WhyKept(in Asking asking, HoldsThings pack, in Lot lot)
+    {
+        for (int i = 0; i < lot.Stacks; i++) if (LetsGo(pack.Container, lot.At(i))) return null;
+        return rules.Why(asking, ContainerStop.Kept, intoPack: false);
+    }
 
     private static bool LetsGo(Container container, in Lot lot) =>
         lot.Unique is EntityId item ? container.LetsGo(new UniqueInventoryItem(item, lot.Item)) : container.LetsGo(new InventoryStack(lot.Stack!, lot.Item, lot.Count));
 
-    private static ContainerMove Move(ContainerEdit edit, Container from, Container to, in Portion what) =>
-        what.Of is not Lot lot ? edit.MoveAll(from, to, WhenFull.MoveWhatFits)
-        : lot.Unique is EntityId item ? edit.MoveUnique(from, to, item, WhenFull.MoveWhatFits) : edit.MoveStack(from, to, lot.Stack!, what.Many, WhenFull.MoveWhatFits);
+    /// <summary>What a move does of what was wanted, and what kept the rest from it first.</summary>
+    private readonly record struct Moved(ulong Wanted, ulong Went, ContainerStop Stop);
+
+    /// <summary>Has it decided what is in both, which an edit that has begun can't do any more.</summary>
+    private static void Decide(HoldsThings from, HoldsThings to) => _ = (from.Container, to.Container);
+
+    /// <summary>How something arrives where it goes: how it is marked, and with what leave whoever has it then has it.</summary>
+    private delegate (Mark Mark, Leave? With) Arriving(in Lot lot);
+
+    private Moved Move(ContainerEdit edit, Asking asking, Verb verb, HoldsThings from, HoldsThings to, in Portion what, List<Handed>? hands) =>
+        Move(edit, asking.Who, from, to, what, hands, Belongings is Belongings belongings ? (in Lot lot) => belongings.Arrives(asking, verb, lot, to) : null);
+
+    /// <summary>Moves what fits, each stack by itself. Of a line of several, those go first that <see cref="Belongings.Rank"/> says.</summary>
+    private Moved Move(ContainerEdit edit, ActorId? who, HoldsThings from, HoldsThings to, in Portion what, List<Handed>? hands, Arriving? arrives)
+    {
+        Container source = from.Container, target = to.Container;
+        List<(Lot Lot, ulong Many)> goes = [];
+        ulong left = 0;
+        if (what.Of is not Lot line)
+        {
+            InventoryView view = containers.Store.View(source.Owner);
+            foreach (InventoryStack stack in source.EmptyOrder(view)) goes.Add((Lot.Of(source.Owner, stack, from), stack.Quantity));
+            foreach (UniqueInventoryItem item in view.UniqueItems) goes.Add((Lot.Of(source.Owner, item, from), 1));
+        }
+        else left = Share(line, what.Many, source, who, to, goes);
+        // More than there is was wanted.
+        Moved all = new(left, 0, ContainerStop.None);
+        foreach ((Lot lot, ulong many) in goes)
+        {
+            (Mark Mark, Leave? With)? arrived = arrives?.Invoke(lot);
+            Owner of = Belongings?.Of(lot) ?? Owner.Nobody;
+            ContainerMove move = lot.Unique is EntityId item ? edit.MoveUnique(source, target, item, WhenFull.MoveWhatFits, arrived?.Mark)
+                : edit.MoveStack(source, target, lot.Stack!, many, WhenFull.MoveWhatFits, mark: arrived?.Mark);
+            all = new(all.Wanted + move.Wanted, all.Went + move.Moved, all.Stop == ContainerStop.None ? move.Stop : all.Stop);
+            foreach (StackMove stack in move.Stacks) hands?.Add(new Handed(stack.Item, stack.Quantity, source.Owner, target.Owner) { Stack = stack.To, Of = of, With = arrived?.With });
+            foreach (UniqueInventoryItem one in move.UniqueItems) hands?.Add(new Handed(one.Definition, 1, source.Owner, target.Owner) { Unique = one.Entity, Of = of, With = arrived?.With });
+        }
+        return left > 0 && all.Stop == ContainerStop.None ? all with { Stop = ContainerStop.SourceShort } : all;
+    }
+
+    /// <summary>Says how many go of each stack of a line, and answers how many more were wanted than there are.</summary>
+    private ulong Share(in Lot line, ulong many, Container source, ActorId? who, HoldsThings? to, List<(Lot Lot, ulong Many)> goes)
+    {
+        if (line.Stacks == 1)
+        {
+            goes.Add((line, many));
+            return 0;
+        }
+        // What stays in any case is no reason for something else not to go.
+        foreach (Lot lot in line.Each.OrderBy(lot => LetsGo(source, lot) ? Belongings!.Rank(who ?? default, lot, to) : int.MaxValue))
+        {
+            ulong some = Math.Min(many, lot.Count);
+            if (some > 0) goes.Add((lot, some));
+            many -= some;
+        }
+        return many;
+    }
+
+    /// <summary>
+    /// Uses up so many of a line of somebody's pack or of something in a thing, in an edit of the game's own
+    /// (<see cref="Change(ActorId, Action{ContainerEdit, Container})"/>), their own first. False, and the edit is refused, when
+    /// there aren't as many. A single item is the game's to destroy.
+    /// </summary>
+    public bool UseUp(ContainerEdit edit, in Portion what)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+        if (what.Of is not { Stack: not null, Its: HoldsThings its } line) throw new ArgumentException("Only stacks that a thing or a person holds are used up.", nameof(what));
+        List<(Lot Lot, ulong Many)> goes = [];
+        ulong left = Share(line, what.Many, its.Container, its.Person, null, goes);
+        // More than there is: the last of them refuses it.
+        if (left > 0) goes[^1] = goes[^1] with { Many = goes[^1].Many + left };
+        foreach ((Lot lot, ulong many) in goes) if (!edit.UseStack(its.Container, lot.Stack!, many)) return false;
+        return true;
+    }
 
     /// <summary>Moves what fits, and says why the rest stays. When nothing goes, that is the answer.</summary>
-    internal string? Move(in Asking asking, HoldsThings? from, HoldsThings? to, in Portion what)
+    internal string? Move(in Asking asking, Verb verb, HoldsThings? from, HoldsThings? to, in Portion what)
     {
         if (from is null || to is null) return "You have nothing to carry it in.";
         bool intoPack = to == PackOf(asking.By);
-        Container source = from.Container, target = to.Container;
+        Decide(from, to);
+        List<Handed> hands = [];
         using ContainerEdit edit = containers.Edit();
-        ContainerMove move = Move(edit, source, target, what);
-        if (move.Moved == 0 || !edit.Publish()) return rules.Why(asking, move.Wanted == 0 ? ContainerStop.SourceShort : move.Stop, intoPack);
+        Moved move = Move(edit, asking, verb, from, to, what, hands);
+        if (move.Went == 0 || !edit.Publish()) return rules.Why(asking, move.Wanted == 0 ? ContainerStop.SourceShort : move.Stop, intoPack);
         from.Touch();
         to.Touch();
-        asking.Hands?.Add(move, source.Owner, target.Owner);
-        if (move.Moved < move.Wanted) asking.Hands?.Stay(move.Wanted - move.Moved, rules.Why(asking, move.Stop, intoPack));
+        foreach (Handed handed in hands) asking.Hands?.Add(handed);
+        if (move.Went < move.Wanted) asking.Hands?.Stay(move.Wanted - move.Went, rules.Why(asking, move.Stop, intoPack));
         GoIfEmpty(from);
         return null;
     }
 
+    /// <summary>
+    /// Hands something over from one to another who are both here, for the game itself: a gift, a sale, a loan, or something
+    /// given back. All of it goes, or nothing does and the answer is null. Whether the giver could give it away is seen to
+    /// (<see cref="Belongings.Given"/>).
+    /// </summary>
+    /// <param name="from">What it is in now: somebody's pack, or a shop's shelf.</param>
+    /// <param name="to">Where it goes.</param>
+    /// <param name="what">What, and how much of it.</param>
+    /// <param name="with">With what leave they have it then: lent, or in trust. With <see cref="Leave.Free"/> it is theirs.</param>
+    /// <param name="ends">Whether it is theirs whoever else had a claim to it, because a fence bought it or a court says so.</param>
+    public Handover? Give(HoldsThings from, HoldsThings to, in Portion what, Leave with = Leave.Free, bool ends = false)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        Decide(from, to);
+        List<Handed> hands = [];
+        using ContainerEdit edit = containers.Edit();
+        Moved move = Move(edit, from.Person, from, to, what, hands, Belongings is not Belongings belongings ? null : (in Lot lot) =>
+        {
+            Mark mark = ends ? Mark.None : belongings.Given(lot, from, to, with);
+            return (mark, mark.With);
+        });
+        if (move.Went == 0 || move.Went < move.Wanted || !edit.Publish()) return null;
+        from.Touch();
+        to.Touch();
+        Handover handover = new();
+        foreach (Handed handed in hands) handover.Add(handed);
+        GoIfEmpty(from);
+        return handover;
+    }
+
+    /// <summary>
+    /// Says anew whose something is that stays where it is: a fence had it already, somebody is left it, or a guard finds that
+    /// it was stolen. False when it isn't there any more.
+    /// </summary>
+    public bool Becomes(in Lot lot, Mark mark)
+    {
+        if (lot.Its is not HoldsThings its || !its.TryFind(lot, out Lot now)) return false;
+        using ContainerEdit edit = containers.Edit();
+        foreach (Lot one in now.Each)
+        {
+            if (one.Unique is EntityId item) edit.SetMark(item, mark);
+            else edit.SetMark(its.Container, one.Stack!, mark);
+        }
+        if (!edit.Publish()) return false;
+        its.Touch();
+        return true;
+    }
+
     /// <summary>Puts something down before whoever asks, by itself or with what lies there already and their hand gets to.</summary>
-    internal string? PutDown(in Asking asking, HoldsThings pack, in Portion what)
+    internal string? PutDown(in Asking asking, Verb verb, HoldsThings pack, in Portion what)
     {
         string kind = rules.KindOf(what.Of!.Value)!;
         Spot at = Before(asking.Who, out Vector3 hands);
@@ -394,7 +556,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
             things.Remove(id);
             return "It can't be put down here.";
         }
-        string? why = Move(asking, pack, its, what);
+        string? why = Move(asking, verb, pack, its, what);
         if (why is null) asking.Hands?.PutDown = id;
         else if (lies is null) things.Remove(id);
         return why;

@@ -68,6 +68,9 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     public IReadOnlyList<Use> Offered => offered;
     public int Doing => Math.Clamp(way, 0, Math.Max(0, offered.Count - 1));
 
+    /// <summary>What the key does now, or null when nothing is offered.</summary>
+    internal (Lot? Lot, Asked Asked, Use Use)? Meant => Doing < offered.Count ? (Line?.Lot, asks[Doing].Asked, offered[Doing]) : null;
+
     /// <summary>Whether the key does it with everything on that side, and not with so many (<see cref="Many"/>) of the chosen line.</summary>
     public bool MeansAll => Doing < asks.Count && asks[Doing].Asked is { To: All, Much: null };
 
@@ -267,8 +270,16 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     internal string Says(string about) => Says(about, inside);
     internal string SaysPack() => Says("You carry", own);
 
-    private static string Says(string about, List<SearchLine> lines) =>
-        $"{about}: {(lines.Count == 0 ? "nothing" : string.Join(", ", lines.Select(line => line.Lot.Unique is null ? $"{line.Name} {line.Lot.Count}" : line.Name)))}.";
+    private string Says(string about, List<SearchLine> lines)
+    {
+        return $"{about}: {(lines.Count == 0 ? "nothing" : string.Join(", ", lines.Select(Says)))}.";
+
+        string Says(SearchLine line)
+        {
+            string said = line.Lot.Unique is null ? $"{line.Name} {line.Lot.Count}" : line.Name;
+            return contents.Belongings?.Says(who, said, line.Lot) ?? said;
+        }
+    }
 
     /// <summary>The same as whole lines that can be typed.</summary>
     internal List<Offer> Lines()
@@ -330,7 +341,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
             into.Clear();
             return;
         }
-        IReadOnlyList<Lot> lots = its.Lots;
+        IReadOnlyList<Lot> lots = its.Person == who ? its.Lines : its.Lots;
         bool same = lots.Count == into.Count;
         for (int i = 0; same && i < lots.Count; i++) same = lots[i] == into[i].Lot;
         if (same) return;

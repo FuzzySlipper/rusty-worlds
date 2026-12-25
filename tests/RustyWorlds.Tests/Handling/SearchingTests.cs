@@ -165,9 +165,9 @@ public sealed class SearchingTests
         Container chest = game.Contents.TryGet("chest", out HoldsThings? its) ? its.Container : null!;
         larder.Put(chest, Larder.Apple, 4, by: "Mara");
         larder.Put(pack, Larder.Apple, 2);
-        Assert.Null(Do("take", "chest", larder.Lot(chest, "apple", "Mara"), 3));
+        Assert.Null(Do("take", "chest", larder.Lot("chest", "apple", "Mara"), 3));
         Assert.Equal(("apple 1 by Mara", "apple 2, apple 3 by Mara"), (larder.In(chest), larder.In(pack)));
-        Assert.Null(Do("take", "chest", larder.Lot(chest, "apple", "Mara")));
+        Assert.Null(Do("take", "chest", larder.Lot("chest", "apple", "Mara")));
         Assert.Equal("apple 2, apple 4 by Mara", larder.In(pack));
         // And also when it goes by way of the floor.
         Assert.Null(Do("drop", "player", larder.Lot(pack, "apple", "Mara"), 1));
@@ -266,7 +266,7 @@ public sealed class SearchingTests
         larder.Put(larder.PackFor(keeper), Larder.Coin, 7);
         Assert.Equal("Talk", game.Offers(game.Player, "keeper"));
         Assert.NotNull(Do("search", "keeper"));
-        Assert.Equal("They wouldn't let you.", Do("take", "keeper", larder.Lot(Contents.PackOf(game.Of(keeper))!.Container, "coin"))!.Why);
+        Assert.Equal("They wouldn't let you.", Do("take", "keeper", larder.Lot(Contents.PackOf(game.Of(keeper))!, "coin"))!.Why);
 
         game.Village.Harm.Hurt(keeper, Blow.Everything("a fall"));
         Assert.Equal("Search", game.Offers(game.Player, "keeper"));
@@ -276,10 +276,10 @@ public sealed class SearchingTests
         Assert.Null(game.At(new(0, .9f, -1)));
         Assert.Equal("keeper", game.At(new(1.3f, .15f, 0)));
         Assert.Null(Do("search", "keeper"));
-        Assert.Null(Do("take", "keeper", larder.Lot(Contents.PackOf(game.Of(keeper))!.Container, "coin"), 3));
+        Assert.Null(Do("take", "keeper", larder.Lot(Contents.PackOf(game.Of(keeper))!, "coin"), 3));
         Assert.Equal("coin 3", larder.In(pack));
         game.Walk(keeper, new(4, 0, 0));
-        Assert.Equal(RefusalKind.TooFar, Do("take", "keeper", larder.Lot(Contents.PackOf(game.Of(keeper))!.Container, "coin"))!.Kind);
+        Assert.Equal(RefusalKind.TooFar, Do("take", "keeper", larder.Lot(Contents.PackOf(game.Of(keeper))!, "coin"))!.Kind);
     }
 
     /// <summary>Dagger #11350: they may look where they like, but a wall is a wall.</summary>

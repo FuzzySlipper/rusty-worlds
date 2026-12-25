@@ -20,16 +20,17 @@ internal sealed class Cottage : IUseRules, ISightRules
     internal static readonly Shape Bag = new(new Extent(new(-.15f, 0, -.15f), new(.15f, .3f, .15f)));
     internal static readonly Shape Box = new(new Extent(new(-.4f, 0, -.3f), new(.4f, .8f, .3f)));
 
-    internal Cottage(Barriers? barriers = null, ClosedWays? ways = null)
+    internal Cottage(Barriers? barriers = null, ClosedWays? ways = null, IOwnerRules? owners = null)
     {
         Ways = ways ?? new ClosedWays();
         Barriers = barriers ?? Village.Barriers;
         Things = new Things(Village.Store, Village, Warned.Add) { Floor = new WalkGround(Barriers), Makes = (kind, thing) => Made(kind, thing) };
         People = new People(Village.Roster, new BodySize(.9f, .3f), who => Names.GetValueOrDefault(who, $"{who}"));
         Larder = new Larder(this);
-        Contents = new Contents(Things, Village.Ledger, Village.Roster, Larder.Containers, Larder) { JoinsWithin = .5f };
+        if (owners is not null) Belongings = new Belongings(Things, Village.Ledger, Larder.Marks, owners);
+        Contents = new Contents(Things, Village.Ledger, Village.Roster, Larder.Containers, Larder) { JoinsWithin = .5f, Belongings = Belongings };
         Doorways = new Doorways(Ways, Things, People, Barriers, Hamlet.Gate);
-        Uses = new Uses(Village.Ledger, Village.Roster, Barriers, this, Things, People);
+        Uses = new Uses(Village.Ledger, Village.Roster, Barriers, this, Things, People) { Belongings = Belongings };
         Player = Put("player", default);
         Pointing = new Pointing(Uses, Player);
         Sight = new Sight(this, new WalkGround(Barriers));
@@ -56,6 +57,12 @@ internal sealed class Cottage : IUseRules, ISightRules
     internal Uses Uses { get; }
     internal Larder Larder { get; }
     internal Contents Contents { get; }
+
+    /// <summary>Whose things are, in a cottage where they belong to anyone.</summary>
+    internal Belongings? Belongings { get; }
+
+    /// <summary>Whoever looks on when somebody does what is minded.</summary>
+    internal Action<Asking, Use, List<ActorId>> LooksOn { get; set; } = (_, _, _) => { };
     internal Search Search { get; }
     internal Gathers? Gathers { get; set; }
     internal ActorId Player { get; }
@@ -127,6 +134,7 @@ internal sealed class Cottage : IUseRules, ISightRules
                 case Switch one: thing.Give(one); break;
                 case Called called: thing.Give(called); break;
                 case Hidden hidden: thing.Give(hidden); break;
+                case Belongs belongs: thing.Give(belongs); break;
                 default: throw new InvalidOperationException($"{part.GetType().Name} is no part of anything here");
             }
     });
@@ -187,6 +195,7 @@ internal sealed class Cottage : IUseRules, ISightRules
     public string? Unable(in Asking asking, in Use use) => asking.By.Get<Trade>().Name == "wolf" && use.Verb.Name is not "sniff" ? "It takes hands." : null;
     public void Arrange(in Asking asking, List<Use> uses) => Arranged(asking, uses);
     public string? Before(in Asking asking, in Use use) => FirstOf(asking, use);
+    public void Notice(in Asking asking, in Use use, List<ActorId> by) => LooksOn(asking, use, by);
     public string? WhyNothing(in Asking asking) => Nothing(asking);
     public float Order(in Usable thing) => OrderOf(thing);
     public void Warn(string what) => Warned.Add(what);

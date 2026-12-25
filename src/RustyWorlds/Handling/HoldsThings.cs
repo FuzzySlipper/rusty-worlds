@@ -22,7 +22,7 @@ public readonly record struct Filling(ContainerEdit Edit, Container Container, d
 public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, IStands
 {
     private readonly Contents contents;
-    private readonly bool pack;
+    private bool IsPack => Person is not null;
     private Container? container;
     // What was in it when it was put away, in the game's own words, until somebody asks.
     private string? written;
@@ -36,7 +36,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     public HoldsThings(Contents contents) => this.contents = contents ?? throw new ArgumentNullException(nameof(contents));
 
     /// <summary>For a person, whose pack the game makes along with them, saves and lets go of. Others get at it once they are dead.</summary>
-    public HoldsThings(Contents contents, Container pack) : this(contents) => (container, this.pack) = (pack ?? throw new ArgumentNullException(nameof(pack)), true);
+    public HoldsThings(Contents contents, Container pack, ActorId whose) : this(contents) => (container, Person) = (pack ?? throw new ArgumentNullException(nameof(pack)), whose);
 
     /// <summary>To look inside, which moves nothing. Left out, nobody looks into it: it is a single thing, or something that is only taken whole.</summary>
     public Use? Look { get; init; }
@@ -68,6 +68,9 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     /// <summary>The thing it belongs to, by <see cref="Thing.Id"/>, once that stands somewhere. Null for a person.</summary>
     public string? Thing { get; private set; }
 
+    /// <summary>Whose pack it is, or null for a thing.</summary>
+    public ActorId? Person { get; }
+
     /// <summary>When it was filled last, on the game's clock, or null while nobody has opened it.</summary>
     public double? Filled { get; private set; }
 
@@ -75,17 +78,35 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     internal bool Seen { get; private set; }
 
     // What is in the container, as of this state of the store. The store copies whatever it is asked for, and this is asked at every step.
-    private readonly List<Lot> lots = [];
-    private ulong? readAt;
+    private readonly List<Lot> lots = [], lines = [];
+    private (ulong, ulong)? readAt, linedAt;
 
     /// <summary>What it holds now, one line for each stack and each single item. Asked for the first time, what that is gets decided. The same list is filled again when something has changed.</summary>
     public IReadOnlyList<Lot> Lots => Of(Container);
+
+    /// <summary>
+    /// The same as whoever carries it is shown it: what differs only in whose it is stands on one line. How many of those aren't
+    /// theirs is asked of <see cref="Belongings.NotTheirs"/>, and of any that are used their own go first.
+    /// </summary>
+    public IReadOnlyList<Lot> Lines
+    {
+        get
+        {
+            List<Lot> all = Of(Container);
+            if (linedAt != readAt)
+            {
+                contents.Line(this, all, lines);
+                linedAt = readAt;
+            }
+            return lines;
+        }
+    }
 
     private List<Lot> Of(Container its)
     {
         if (readAt != contents.Revision)
         {
-            contents.Fill(its, lots);
+            contents.Fill(its, lots, this);
             readAt = contents.Revision;
         }
         return lots;
@@ -107,24 +128,24 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     }
 
     bool IOffersUses.ForTheDead => true;
-    IReadOnlyList<Verb> IUsePart.Verbs => verbs ??= [.. new[] { contents.Take.Verb, TakesIn ? contents.Put.Verb : null, pack ? contents.Drop.Verb : null, Look?.Verb, LookEmpty?.Verb, Whole?.Verb }.OfType<Verb>().DistinctBy(verb => verb.Name)];
+    IReadOnlyList<Verb> IUsePart.Verbs => verbs ??= [.. new[] { contents.Take.Verb, TakesIn ? contents.Put.Verb : null, IsPack ? contents.Drop.Verb : null, Look?.Verb, LookEmpty?.Verb, Whole?.Verb }.OfType<Verb>().DistinctBy(verb => verb.Name)];
 
     /// <summary>The lot as it is now, if it is still there.</summary>
     internal bool TryFind(in Lot lot, out Lot now)
     {
-        if (container is not null)
-            foreach (Lot one in Of(container))
-                if (one.Is(lot))
-                {
-                    now = one;
-                    return true;
-                }
+        IReadOnlyList<Lot> its = container is null ? [] : lot.Together is null ? Of(container) : Lines;
+        for (int i = 0; i < its.Count; i++)
+            if (its[i].Is(lot))
+            {
+                now = its[i];
+                return true;
+            }
         now = default;
         return false;
     }
 
     /// <summary>Whether nothing is in it, or null while nobody can know.</summary>
-    internal bool? IsEmpty => container is not null ? pack || Filled is not null || Fills is null ? Of(container).Count == 0 : null : written is not null ? written.Length == 0 : Fills is null ? true : null;
+    internal bool? IsEmpty => container is not null ? IsPack || Filled is not null || Fills is null ? Of(container).Count == 0 : null : written is not null ? written.Length == 0 : Fills is null ? true : null;
 
     /// <summary>Its container as it is, without deciding anything.</summary>
     internal Container Wake()
@@ -146,7 +167,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     /// <summary>Puts what it holds away until somebody asks for it again.</summary>
     internal void Sleep()
     {
-        if (container is null || pack) return;
+        if (container is null || IsPack) return;
         written = contents.Write(container);
         contents.Retire(container);
         container = null;
@@ -164,7 +185,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     internal void Open()
     {
         Container its = Container;
-        if (!pack && Fills is not null && Filled is double last && last != contents.Now && FillsAgain?.Invoke(last) == true) Fill(its);
+        if (!IsPack && Fills is not null && Filled is double last && last != contents.Now && FillsAgain?.Invoke(last) == true) Fill(its);
         Seen = touched = true;
     }
 
@@ -182,32 +203,34 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
             HoldsThings? own = Contents.PackOf(asking.By);
             if (some.Of is not Lot lot)
             {
-                if (IsEmpty != true) uses.Add(contents.Take with { Words = contents.TakeAll, WhyNot = shut ?? contents.WhyNot(asking, this, own, some) });
-                if (TakesIn && own?.IsEmpty == false) uses.Add(contents.Put with { Words = contents.PutAll, WhyNot = shut ?? contents.WhyNot(asking, own, this, some) });
+                if (IsEmpty != true) uses.Add(contents.Take with { Words = contents.TakeAll, WhyNot = shut ?? contents.WhyNot(asking, contents.Take.Verb, this, own, some) });
+                if (TakesIn && own?.IsEmpty == false) uses.Add(contents.Put with { Words = contents.PutAll, WhyNot = shut ?? contents.WhyNot(asking, contents.Put.Verb, own, this, some) });
             }
             else if (container?.Owner == lot.In)
             {
-                if (TryFind(lot, out Lot now)) uses.Add(contents.Take with { WhyNot = shut ?? Contents.TooMany(some, now) ?? contents.WhyNot(asking, this, own, some) });
+                if (TryFind(lot, out Lot now)) uses.Add(contents.Take with { WhyNot = shut ?? Contents.TooMany(some, now) ?? contents.WhyNot(asking, contents.Take.Verb, this, own, some) });
             }
             else if (TakesIn && own is not null && own.container!.Owner == lot.In && own.TryFind(lot, out Lot now))
-                uses.Add(contents.Put with { WhyNot = shut ?? Contents.TooMany(some, now) ?? contents.WhyNot(asking, own, this, some) });
+                uses.Add(contents.Put with { WhyNot = shut ?? Contents.TooMany(some, now) ?? contents.WhyNot(asking, contents.Put.Verb, own, this, some) });
             return;
         }
         if (!open) return;
         if (Look is Use look) uses.Add(LookEmpty is Use nothing && (Seen || touched) && IsEmpty == true ? nothing : look);
         // What is taken whole is known before: the words say whether it can be carried.
-        if (Whole is Use whole && IsEmpty != true) uses.Add(whole with { WhyNot = whole.WhyNot ?? contents.WhyNot(asking, this, Contents.PackOf(asking.By), Portion.Everything) });
+        if (Whole is Use whole && IsEmpty != true) uses.Add(whole with { WhyNot = whole.WhyNot ?? contents.WhyNot(asking, whole.Verb, this, Contents.PackOf(asking.By), Portion.Everything) });
     }
 
     /// <summary>What somebody can do with their own pack before they know of anything else.</summary>
     internal Verb OfTheirOwn => contents.Drop.Verb;
 
+    internal bool IsToPut(Verb verb) => verb.Name == contents.Put.Verb.Name;
+
     /// <summary>Whoever carries this can put things from it down.</summary>
     public void Bring(in Asking asking, List<Use> uses)
     {
         ArgumentNullException.ThrowIfNull(uses);
-        if (!pack || !asking.OfTheirOwn || asking.What is not { Of: Lot lot } some || lot.In != container!.Owner || !TryFind(lot, out Lot now) || contents.KindOf(now) is null) return;
-        uses.Add(contents.Drop with { WhyNot = Contents.TooMany(some, now) ?? contents.WhyKept(asking, container, some) });
+        if (!IsPack || !asking.OfTheirOwn || asking.What is not { Of: Lot lot } some || lot.In != container!.Owner || !TryFind(lot, out Lot now) || contents.KindOf(now) is null) return;
+        uses.Add(contents.Drop with { WhyNot = Contents.TooMany(some, now) ?? contents.WhyKept(asking, this, now) });
     }
 
     public string? Do(in Asking asking, Verb verb)
@@ -215,9 +238,9 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
         ArgumentNullException.ThrowIfNull(verb);
         HoldsThings? own = Contents.PackOf(asking.By);
         if (asking.What is Portion some)
-            return asking.OfTheirOwn ? contents.PutDown(asking, this, some)
-                : verb.Name == contents.Put.Verb.Name ? contents.Move(asking, own, this, some) : contents.Move(asking, this, own, some);
-        if (Whole is Use whole && verb.Name == whole.Verb.Name) return contents.Move(asking, this, own, Portion.Everything);
+            return asking.OfTheirOwn ? contents.PutDown(asking, verb, this, some)
+                : IsToPut(verb) ? contents.Move(asking, verb, own, this, some) : contents.Move(asking, verb, this, own, some);
+        if (Whole is Use whole && verb.Name == whole.Verb.Name) return contents.Move(asking, verb, this, own, Portion.Everything);
         Open();
         return null;
     }
@@ -226,7 +249,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
 
     public string? Read()
     {
-        if (pack) return null;
+        if (IsPack) return null;
         if (Filled is not null && !touched) return untouched;
         string? now = container is not null ? contents.Write(container) : written;
         // As long as nobody has opened it there is nothing to say, but for what somebody has put there.

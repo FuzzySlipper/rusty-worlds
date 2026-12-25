@@ -10,6 +10,8 @@ namespace RustyWorlds.Handling;
 /// <para>With a single use it happens as the key goes down, so that a drifting boat doesn't slip away. With several it
 /// happens as the key comes up, because they may be about to hold it. What somebody would mind is never done by a tap: that
 /// shows the list. They get what the words said when the key went down, or nothing.</para>
+/// <para>In what they have open the key does what is chosen there as it goes down, and what somebody would mind only once it
+/// has been held.</para>
 /// </summary>
 /// <param name="uses">Everything that can be used.</param>
 /// <param name="pointing">What the player points at.</param>
@@ -22,10 +24,15 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
     private EntityId made;
     private Named? waiting;
     private bool down, minded;
+    // What they are holding the key for in what they have open.
+    private (Lot? Lot, Asked Asked, Use Use)? holding;
     private float held;
 
     /// <summary>How long the key is held until the list shows, in seconds on the player's own clock.</summary>
     public float HoldFor { get; init; } = .35f;
+
+    /// <summary>What a tap in an open chest is answered with when somebody would mind it.</summary>
+    public string HoldForIt { get; init; } = "Somebody would mind that. Hold the key if you mean it.";
 
     /// <summary>What the player has open, in a game where things hold things. As long as it is, the key does what is chosen there.</summary>
     public Search? Search { get; init; }
@@ -57,8 +64,9 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
         if (Showing is null && Search is { IsOpen: true } open)
         {
             waiting = null;
-            return pressed ? open.Do() : null;
+            return InOpen(open, pressed, released, seconds);
         }
+        holding = null;
         if (pressed)
         {
             waiting = null;
@@ -80,7 +88,32 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
     /// Forgets that the key was down, because the keys belong to something else for a while, such as a line to type in. What
     /// they were about to do isn't done then. A list stays.
     /// </summary>
-    public void LetGo() => (down, waiting) = (false, null);
+    public void LetGo() => (down, waiting, holding) = (false, null, null);
+
+    private Refusal? InOpen(Search open, bool pressed, bool released, float seconds)
+    {
+        if (pressed)
+        {
+            holding = null;
+            if (open.Meant is not { Use: { Minded: true, WhyNot: null } } meant) return open.Do();
+            (holding, held) = (meant, 0);
+            return null;
+        }
+        if (holding is not { } about) return null;
+        if (released)
+        {
+            holding = null;
+            return new(RefusalKind.AgainstTheRules, HoldForIt);
+        }
+        // They have gone on to something else with the key down, or it isn't as it was.
+        if (open.Meant is not { } now || now.Asked != about.Asked || now.Use.Words != about.Use.Words || (now.Lot, about.Lot) is (Lot one, Lot other) && !one.Is(other)) holding = null;
+        else if ((held += seconds) >= HoldFor)
+        {
+            holding = null;
+            return open.Do();
+        }
+        return null;
+    }
 
     private Refusal? Press()
     {

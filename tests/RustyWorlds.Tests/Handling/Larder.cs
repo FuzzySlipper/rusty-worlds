@@ -21,10 +21,11 @@ internal sealed class Larder : IContentRules
     private readonly Cottage game;
     private ulong made = 1000;
 
-    internal Larder(Cottage game) => (this.game, Containers) = (game, new ItemContainers(Store, id => Kinds[id], Makers));
+    internal Larder(Cottage game) => (this.game, Containers) = (game, new ItemContainers(Store, id => Kinds[id], Makers, Marks));
 
     internal InventoryStore Store { get; } = new();
     internal ItemDetails<string> Makers { get; } = new();
+    internal ItemMarks Marks { get; } = new();
     internal ItemContainers Containers { get; }
 
     /// <summary>What nobody may part with, as a quest has it.</summary>
@@ -34,9 +35,9 @@ internal sealed class Larder : IContentRules
     /// <summary>Gives somebody a pack that carries so much.</summary>
     internal Pack PackFor(ActorId who, ulong carries = 20)
     {
-        Pack pack = new(game.Of(who).Entity, this) { Carries = carries };
+        Pack pack = new(game.Of(who).Entity, this) { Carries = carries, Whose = who };
         Containers.Restore(pack, new([], []));
-        game.Of(who).Give(new HoldsThings(game.Contents, pack) { Look = Search });
+        game.Of(who).Give(pack.Its = new HoldsThings(game.Contents, pack, who) { Look = Search });
         return pack;
     }
 
@@ -48,44 +49,49 @@ internal sealed class Larder : IContentRules
         foreach ((ItemDefinition item, ulong count) in first) Put(filling.Edit, filling.Container, item, count);
     }
 
-    internal void Put(ContainerEdit edit, Container into, ItemDefinition item, ulong count, string? by = null)
+    internal void Put(ContainerEdit edit, Container into, ItemDefinition item, ulong count, string? by = null, Mark? mark = null)
     {
-        if (item.Kind == ItemKind.Unique) edit.Inventory.MaterializeUnique(new ItemState(new EntityId(++made), item), into.Owner);
-        else edit.Add(into, item.Id, count, WhenFull.RefuseAll, by);
+        if (item.Kind == ItemKind.Unique)
+        {
+            edit.Inventory.MaterializeUnique(new ItemState(new EntityId(++made), item), into.Owner);
+            if (mark is Mark its) edit.SetMark(new EntityId(made), its);
+        }
+        else edit.Add(into, item.Id, count, WhenFull.RefuseAll, by, mark);
     }
 
-    internal void Put(Container into, ItemDefinition item, ulong count, string? by = null)
+    internal void Put(Container into, ItemDefinition item, ulong count, string? by = null, Mark? mark = null)
     {
         using ContainerEdit edit = Containers.Edit();
-        Put(edit, into, item, count, by);
+        Put(edit, into, item, count, by, mark);
         Assert.True(edit.Publish());
     }
 
     /// <summary>What is in it, such as "apple 3, apple 2 by Mara, hammer".</summary>
     internal string In(Container container)
     {
-        List<Lot> lots = [];
-        game.Contents.Fill(container, lots);
-        return string.Join(", ", lots.Select(lot => lot.Stack is null ? lot.Item.Value : $"{lot.Item.Value} {lot.Count}{(Makers.TryGet(new(lot.In, lot.Stack), out string? by) ? $" by {by}" : "")}"));
+        ContainerContents contents = Containers.Read(container);
+        return string.Join(", ", contents.Stacks.Select(stack => $"{stack.Definition.Value} {stack.Quantity}{(Makers.TryGet(new(container.Owner, stack.Id), out string? by) ? $" by {by}" : "")}")
+            .Concat(contents.UniqueItems.Select(item => item.Definition.Id.Value)));
     }
 
     internal string In(string thing) => game.Contents.TryGet(thing, out HoldsThings? its) ? In(its.Container) : "nothing here";
 
     /// <summary>One of its lots, by what it is and who made it.</summary>
-    internal Lot Lot(Container container, string item, string? by = null)
+    internal Lot Lot(Pack pack, string item, string? by = null) => Lot(pack.Its!, item, by);
+    internal Lot Lot(HoldsThings holds, string item, string? by = null)
     {
-        List<Lot> lots = [];
-        game.Contents.Fill(container, lots);
-        return lots.First(lot => lot.Item.Value == item && (lot.Stack is null ? null : Makers.TryGet(new(lot.In, lot.Stack), out string? its) ? its : null) == by);
+        return holds.Lots.First(lot => lot.Item.Value == item && (lot.Stack is null ? null : Makers.TryGet(new(lot.In, lot.Stack), out string? its) ? its : null) == by);
     }
 
-    internal Lot Lot(string thing, string item, string? by = null) => game.Contents.TryGet(thing, out HoldsThings? its) ? Lot(its.Container, item, by) : throw new InvalidOperationException($"'{thing}' isn't here.");
+    internal Lot Lot(string thing, string item, string? by = null) => game.Contents.TryGet(thing, out HoldsThings? its) ? Lot(its, item, by) : throw new InvalidOperationException($"'{thing}' isn't here.");
 
     public string Write(Container container)
     {
         ContainerContents contents = Containers.Read(container);
-        return string.Join(';', contents.Stacks.Select(stack => $"{stack.Id.Value},{stack.Definition.Value},{stack.Quantity},{(Makers.TryGet(new(container.Owner, stack.Id), out string? by) ? by : "")}")
-            .Concat(contents.UniqueItems.Select(item => $"*,{item.Definition.Id.Value}")));
+        return string.Join(';', contents.Stacks.Select(stack => $"{stack.Id.Value},{stack.Definition.Value},{stack.Quantity},{(Makers.TryGet(new(container.Owner, stack.Id), out string? by) ? by : "")}{Written(Marks.Of(new StackPlace(container.Owner, stack.Id)))}")
+            .Concat(contents.UniqueItems.Select(item => $"*,{item.Definition.Id.Value}{Written(Marks.Of(item.Entity))}")));
+
+        string Written(Mark mark) => mark == Mark.None ? "" : $",{game.Belongings!.Write(mark)}";
     }
 
     public void Read(Container container, string written)
@@ -93,8 +99,21 @@ internal sealed class Larder : IContentRules
         string[][] rows = [.. written.Split(';').Select(row => row.Split(','))];
         Containers.Restore(container, new(
             [.. rows.Where(row => row[0] != "*").Select(row => new InventoryStack(InventoryStackId.Parse(row[0]), ItemDefinitionId.Parse(row[1]), ulong.Parse(row[2], CultureInfo.InvariantCulture)))],
-            [.. rows.Where(row => row[0] == "*").Select(row => new ItemState(new EntityId(++made), Kinds[ItemDefinitionId.Parse(row[1])]))]));
-        foreach (string[] row in rows) if (row[0] != "*" && row[3].Length > 0) Makers.Set(new(container.Owner, InventoryStackId.Parse(row[0])), row[3]);
+            [.. rows.Where(row => row[0] == "*").Select(One)]));
+        foreach (string[] row in rows)
+        {
+            if (row[0] == "*") continue;
+            StackPlace stack = new(container.Owner, InventoryStackId.Parse(row[0]));
+            if (row[3].Length > 0) Makers.Set(stack, row[3]);
+            if (row.Length > 4) Marks.Set(stack, game.Belongings!.ReadMark(row[4]));
+        }
+
+        ItemState One(string[] row)
+        {
+            ItemState item = new(new EntityId(++made), Kinds[ItemDefinitionId.Parse(row[1])]);
+            if (row.Length > 2) Marks.Set(item.Entity, game.Belongings!.ReadMark(row[2]));
+            return item;
+        }
     }
 
     public void Gone(IReadOnlyList<EntityId> items) => Destroyed.AddRange(items);
@@ -105,6 +124,13 @@ internal sealed class Larder : IContentRules
 
     internal sealed class Pack(EntityId owner, Larder larder) : Container(owner)
     {
+        internal ActorId? Whose { get; init; }
+        internal HoldsThings? Its { get; set; }
+
+        /// <summary>How many stacks it has room for, or null for any number.</summary>
+        internal int? Only { get; set; }
+        public override IEnumerable<InventoryStackId> FillOrder(InventoryView contents, InventoryStack arriving) => base.FillOrder(contents, arriving).TakeWhile(id => Only is null || contents.Stacks.Count < Only || contents.Stacks.Any(held => held.Id == id));
+        public override IEnumerable<InventoryStack> EmptyOrder(InventoryView contents) => larder.game.Belongings is Belongings those && Whose is ActorId who ? those.OwnFirst(who, this, contents.Stacks) : contents.Stacks;
         internal ulong Carries { get; set; }
         public override ulong? Limit(CapacityMetricId measure) => Carries;
         public override bool LetsGo(InventoryStack stack) => !larder.Needed.Contains(stack.Definition.Value);

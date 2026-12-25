@@ -1,6 +1,7 @@
 using System.Numerics;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Containers;
 using RustyWorlds.Playing;
 
 namespace RustyWorlds.Handling;
@@ -58,6 +59,9 @@ public readonly record struct Use(Verb Verb, string Words)
 
     /// <summary>Whether somebody would mind. The player never does such a thing by a mere tap of the key.</summary>
     public bool Minded { get; init; }
+
+    /// <summary>Who has the say about it: whoever the thing belongs to, if that isn't whoever asks and it isn't free to them. Nobody else.</summary>
+    public Owner Whose { get; init; }
 
     /// <summary>How far off it is heard with nothing in between, in metres.</summary>
     public float Carries { get; init; }

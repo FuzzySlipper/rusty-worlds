@@ -395,6 +395,10 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
 
     internal bool IsHere(string id) => here.ContainsKey(id);
 
+    /// <summary>Every thing that is here, hidden or not, and where the place of one had it when that began.</summary>
+    internal IEnumerable<string> Here => here.Keys;
+    internal Spot? Began(string id) => here.TryGetValue(id, out One? one) ? one.Begins : null;
+
     /// <summary>Whether it is gone for good. One of a place's own that nobody has touched isn't known, and isn't gone.</summary>
     internal bool IsGone(string id) => !here.ContainsKey(id) && (kept.TryGetValue(id, out ThingState? state) ? state.Gone : WasPutDown(id));
 

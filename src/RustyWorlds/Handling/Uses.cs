@@ -3,6 +3,7 @@ using System.Numerics;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Containers;
 using RustyWorlds.Playing;
 
 namespace RustyWorlds.Handling;
@@ -41,6 +42,12 @@ public readonly record struct Used(ActorId Who, string Thing, Verb Verb, UsedHow
     /// <summary>Whether somebody would mind.</summary>
     public bool Minded { get; init; }
 
+    /// <summary>Who had the say about it, if that was anybody else (<see cref="Use.Whose"/>).</summary>
+    public Owner Whose { get; init; }
+
+    /// <summary>Who noticed, of what somebody would mind. It is settled before the deed, so a door doesn't take them away from whoever saw it.</summary>
+    public IReadOnlyList<ActorId> Noticed { get => field ?? []; init; }
+
     /// <summary>Which of what a container holds it was about, if it was about any.</summary>
     public Portion? What { get; init; }
 
@@ -71,6 +78,12 @@ public interface IUseRules
     /// then waits to be asked for again. Null when nothing does.
     /// </summary>
     string? Before(in Asking asking, in Use use) => null;
+
+    /// <summary>
+    /// Fills a list with whoever notices somebody at something that is minded, as things stand before it is done. The game asks
+    /// its one way of noticing: whoever is awake and near, and doesn't look at a shut door.
+    /// </summary>
+    void Notice(in Asking asking, in Use use, List<ActorId> by) { }
 
     /// <summary>What comes first when two things are about equally in sight. The higher number does.</summary>
     float Order(in Usable thing) => 0;
@@ -139,6 +152,12 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     private readonly HashSet<object> broken = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ActorId, Func<Verb, bool>> askable = [];
 
+    /// <summary>
+    /// Whose things are, in a game where they belong to anyone. Then the words say it, what somebody would mind is known before
+    /// it is done, and what is taken is marked. The same as <see cref="Contents.Belongings"/>.
+    /// </summary>
+    public Belongings? Belongings { get; init; }
+
     internal IUseRules Rules => rules;
     internal Barriers Barriers => barriers;
 
@@ -191,6 +210,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
                     into.RemoveAt(i--);
                     break;
                 }
+        Belongings?.Arrange(asking, into);
         if (into.Count > 0) rules.Arrange(asking, into);
         if (askable.TryGetValue(who, out Func<Verb, bool>? can))
             for (int i = into.Count - 1; i >= 0; i--) if (!can(into[i].Verb)) into.RemoveAt(i);
@@ -254,6 +274,13 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     internal Actor? Asks(ActorId who) => roster.TryGet(who, out Actor? actor) ? actor : null;
     internal Asking? AskingOf(ActorId who, in Usable thing) => roster.TryGet(who, out Actor? by) ? new Asking(who, by, thing) { From = roster.StandingOf(who).Feet } : null;
 
+    /// <summary>
+    /// With what leave somebody would do this with a thing, whether or not they can now: may I come in, sit here, sleep here?
+    /// It is the same answer that the words and the deed go by. <see cref="Leave.Free"/> too of what is their own.
+    /// </summary>
+    public Leave May(ActorId who, in Usable thing, Verb verb) =>
+        Belongings is Belongings belongings && AskingOf(who, thing) is Asking asking ? belongings.May(asking, verb, belongings.Of(thing.Id)) : Leave.Free;
+
     /// <summary>What somebody goes by here, or null in a game where nobody can be used.</summary>
     internal string? IdOf(ActorId who)
     {
@@ -300,13 +327,13 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         Vector3 where = HeardFrom(asking);
         if (Before(asking, use) is string first)
         {
-            Tell(asking, use, UsedHow.Waits, first, where);
+            Tell(asking, use, UsedHow.Waits, first, where, []);
             return null;
         }
         if (use.Takes <= 0) return Do(asking, use, where);
         if (!asking.By.TryGet(out Doing? doing)) asking.By.Add(doing = new Doing());
         underway.Add(new Underway(who, new Named(thing, asking.Of.Actor.Entity, use.Verb, use.Words, use.Minded) { What = what }, 0, use.Takes) { Hurts = doing.Hurts, Use = use, Where = where });
-        Tell(asking, use, UsedHow.Began, null, where);
+        Tell(asking, use, UsedHow.Began, null, where, Notice(asking, use));
         return null;
     }
 
@@ -322,6 +349,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     {
         string? failed;
         Handover hands = new();
+        ActorId[] noticed = Notice(asking, use);
         try
         {
             failed = use.By!.Do(asking with { Hands = hands }, use.Verb);
@@ -331,8 +359,16 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
             Break(use.By!, asking.Of.Id, wrong);
             failed = "Nothing comes of it.";
         }
-        Tell(asking, use, failed is null ? UsedHow.Done : UsedHow.Failed, failed, where, failed is null && hands.Any ? hands : null);
+        Tell(asking, use, failed is null ? UsedHow.Done : UsedHow.Failed, failed, where, noticed, failed is null && hands.Any ? hands : null);
         return failed is null ? null : new Refusal(RefusalKind.AgainstTheRules, failed);
+    }
+
+    private ActorId[] Notice(in Asking asking, in Use use)
+    {
+        if (!use.Minded) return [];
+        List<ActorId> noticed = [];
+        rules.Notice(asking, use, noticed);
+        return [.. noticed];
     }
 
     /// <summary>One step of every use that takes time. Whoever is hit, walks off or strikes out has done nothing.</summary>
@@ -361,7 +397,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
                     continue;
                 }
             }
-            Tell(at.Who, at.Named.Thing, at.Use, UsedHow.BrokeOff, ended, at.Where, at.Named.What);
+            Tell(at.Who, at.Named.Thing, at.Use, UsedHow.BrokeOff, ended, at.Where, at.Named.What, []);
         }
     }
 
@@ -393,7 +429,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         if (index < 0) return;
         Underway at = underway[index];
         underway.RemoveAt(index);
-        Tell(who, at.Named.Thing, at.Use, UsedHow.BrokeOff, "It was let go.", at.Where, at.Named.What);
+        Tell(who, at.Named.Thing, at.Use, UsedHow.BrokeOff, "It was let go.", at.Where, at.Named.What, []);
     }
 
     /// <summary>What has ended a use that isn't done yet.</summary>
@@ -454,11 +490,11 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
 
     internal static Vector3 Eyes(in Standing own) => own.Feet + Vector3.UnitY * (own.Body.Height * EyesAt);
 
-    private void Tell(in Asking asking, in Use use, UsedHow how, string? why, Vector3 where, Handover? hands = null) => Tell(asking.Who, asking.Of.Id, use, how, why, where, asking.What, hands);
+    private void Tell(in Asking asking, in Use use, UsedHow how, string? why, Vector3 where, ActorId[] noticed, Handover? hands = null) => Tell(asking.Who, asking.Of.Id, use, how, why, where, asking.What, noticed, hands);
 
-    private void Tell(ActorId who, string thing, in Use use, UsedHow how, string? why, Vector3 where, Portion? what, Handover? hands = null)
+    private void Tell(ActorId who, string thing, in Use use, UsedHow how, string? why, Vector3 where, Portion? what, ActorId[] noticed, Handover? hands = null)
     {
-        rules.Told(new Used(who, thing, use.Verb, how) { Why = why, Where = where, Carries = use.Carries, Minded = use.Minded, What = what, Hands = hands });
+        rules.Told(new Used(who, thing, use.Verb, how) { Why = why, Where = where, Carries = use.Carries, Minded = use.Minded, Whose = use.Whose, Noticed = noticed, What = what, Hands = hands });
         Tell(who, new News(how switch { UsedHow.Began => NewsKind.Began, UsedHow.Done => NewsKind.Used, UsedHow.Waits => NewsKind.Refused, _ => NewsKind.BrokeOff }, Why: why) { Thing = thing });
     }
 
