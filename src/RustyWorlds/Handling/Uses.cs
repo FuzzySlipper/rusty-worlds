@@ -154,9 +154,9 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
 
     /// <summary>
     /// Whose things are, in a game where they belong to anyone. Then the words say it, what somebody would mind is known before
-    /// it is done, and what is taken is marked. The same as <see cref="Contents.Belongings"/>.
+    /// it is done, and what is taken is marked. The same as <see cref="Contents.Ownership"/>.
     /// </summary>
-    public Belongings? Belongings { get; init; }
+    public Ownership? Ownership { get; init; }
 
     internal IUseRules Rules => rules;
     internal Barriers Barriers => barriers;
@@ -210,7 +210,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
                     into.RemoveAt(i--);
                     break;
                 }
-        Belongings?.Arrange(asking, into);
+        Ownership?.Arrange(asking, into);
         if (into.Count > 0) rules.Arrange(asking, into);
         if (askable.TryGetValue(who, out Func<Verb, bool>? can))
             for (int i = into.Count - 1; i >= 0; i--) if (!can(into[i].Verb)) into.RemoveAt(i);
@@ -279,7 +279,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     /// It is the same answer that the words and the deed go by. <see cref="Leave.Free"/> too of what is their own.
     /// </summary>
     public Leave May(ActorId who, in Usable thing, Verb verb) =>
-        Belongings is Belongings belongings && AskingOf(who, thing) is Asking asking ? belongings.May(asking, verb, belongings.Of(thing.Id)) : Leave.Free;
+        Ownership is Ownership ownership && AskingOf(who, thing) is Asking asking ? ownership.May(asking, verb) : Leave.Free;
 
     /// <summary>What somebody goes by here, or null in a game where nobody can be used.</summary>
     internal string? IdOf(ActorId who)

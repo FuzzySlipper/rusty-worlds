@@ -86,7 +86,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
 
     /// <summary>
     /// The same as whoever carries it is shown it: what differs only in whose it is stands on one line. How many of those aren't
-    /// theirs is asked of <see cref="Belongings.NotTheirs"/>, and of any that are used their own go first.
+    /// theirs is asked of <see cref="Ownership.NotTheirs"/>, and of any that are used their own go first.
     /// </summary>
     public IReadOnlyList<Lot> Lines
     {

@@ -277,7 +277,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         string Says(SearchLine line)
         {
             string said = line.Lot.Unique is null ? $"{line.Name} {line.Lot.Count}" : line.Name;
-            return contents.Belongings?.Says(who, said, line.Lot) ?? said;
+            return contents.Ownership?.Says(who, said, line.Lot) ?? said;
         }
     }
 

@@ -24,7 +24,7 @@ public interface IOwnerRules
     /// </summary>
     /// <param name="asking">Who would do it, with what, and how much of it.</param>
     /// <param name="verb">What they would do.</param>
-    /// <param name="owner">Whose it is now (<see cref="Belongings.Now"/>).</param>
+    /// <param name="owner">Whose it is now (<see cref="Ownership.Now"/>).</param>
     Leave May(in Asking asking, Verb verb, in Owner owner);
 
     /// <summary>Whether somebody is of a household, a shop or a town, so that they may use what belongs to it. What they take of it, they have in trust.</summary>
@@ -65,7 +65,7 @@ public interface IOwnerRules
 /// <param name="ledger">Who is still alive.</param>
 /// <param name="marks">What is marked in the game's containers.</param>
 /// <param name="rules">What the game decides.</param>
-public sealed class Belongings(Things things, Ledger ledger, ItemMarks marks, IOwnerRules rules)
+public sealed class Ownership(Things things, Ledger ledger, ItemMarks marks, IOwnerRules rules)
 {
     // More than anybody's heirs, and than one thing on another. Whoever goes round in a circle stops there.
     private const int Furthest = 16;
@@ -155,8 +155,8 @@ public sealed class Belongings(Things things, Ledger ledger, ItemMarks marks, IO
     /// <summary>How an owner is said of a thing, or null of what is somebody's own or nobody's.</summary>
     public string? Says(ActorId to, in Lot lot) => Now(Of(lot)) is { IsNobody: false } owner && !IsTheirs(to, owner) ? rules.Says(owner) : null;
 
-    /// <summary>A line for whoever can't see it, with whose it is behind it: "apple 3 (the smith's)", or "apple 8 (3 not yours)" of their own pack.</summary>
-    internal string Says(ActorId to, string line, in Lot lot)
+    /// <summary>A line of what they see or carry with whose it is behind it: "apple 3 (the smith's)", or "apple 8 (3 not yours)" of their own pack.</summary>
+    public string Says(ActorId to, string line, in Lot lot)
     {
         if (lot.Its?.Person != to) return Says(to, lot) is string whose ? rules.Say(line, whose) : line;
         return NotTheirs(to, lot) is > 0 and ulong many ? rules.Say(line, rules.SaysNotYours(many)) : line;
@@ -185,17 +185,56 @@ public sealed class Belongings(Things things, Ledger ledger, ItemMarks marks, IO
         return owner.IsNobody || owner.Person == asking.Who ? Leave.Free : IsTheirs(asking.Who, owner) ? Leave.InTrust : rules.May(asking, verb, owner);
     }
 
-    /// <summary>
-    /// With what leave somebody takes something from where it is. What was taken before, and lies where nobody else has it, isn't
-    /// taken from anybody again: whoever comes back for what they stole has it as they had it.
-    /// </summary>
-    private Leave May(in Asking asking, Verb verb, in Lot lot, out bool minded)
+    /// <summary>With what leave somebody does this with a thing. Of a bag they are asked for by whoever's the things in it are, and one who minds is enough.</summary>
+    internal Leave May(in Asking asking, Verb verb)
     {
-        Leave leave = May(asking, verb, Of(lot));
+        if (InIt(asking, verb) is not HoldsThings its) return May(asking, verb, Of(asking.Of.Id));
+        Leave all = Leave.Free;
+        IReadOnlyList<Lot> lots = its.Lots;
+        for (int i = 0; i < lots.Count; i++)
+        {
+            Leave leave = May(asking, verb, lots[i], out _, out bool minded);
+            if (minded) return Leave.No;
+            if (all == Leave.Free) all = leave;
+        }
+        return all;
+    }
+
+    /// <summary>
+    /// What a thing holds, if what is done with the thing is done with that: a bag, or a single thing that is taken whole. What
+    /// is in it isn't decided for that, and then this is null.
+    /// </summary>
+    private static HoldsThings? InIt(in Asking asking, Verb verb) =>
+        asking.Of.Actor.TryGet(out HoldsThings? its) && its.IsEmpty is not null && (its.GoesWhenEmpty || verb.Name == its.Whole?.Verb.Name) ? its : null;
+
+    /// <summary>
+    /// With what leave somebody takes something from where it is. Whoever has it there may mind as well, though it isn't theirs:
+    /// a shop that has bought it in good faith. But what was taken before, and lies where nobody else has it, isn't taken from
+    /// anybody again. Whoever comes back for what they stole has it as they had it.
+    /// </summary>
+    /// <param name="asking">Who takes it.</param>
+    /// <param name="verb">How.</param>
+    /// <param name="lot">What it is.</param>
+    /// <param name="say">Who has the say about it: its owner, or whoever has it there.</param>
+    /// <param name="minded">Whether they mind.</param>
+    private Leave May(in Asking asking, Verb verb, in Lot lot, out Owner say, out bool minded)
+    {
+        say = Now(Of(lot));
+        Leave leave = May(asking, verb, say);
         minded = leave == Leave.No;
-        if (!minded || MarkOf(lot).With is not Leave had || lot.Its is not HoldsThings its || Now(Of(its)) is { IsNobody: false } holder && !IsTheirs(asking.Who, holder)) return leave;
-        minded = false;
-        return had;
+        if (!say.IsNobody && IsTheirs(asking.Who, say)) return leave;
+        Owner holder = lot.Its is HoldsThings its ? Now(Of(its)) : Owner.Nobody;
+        if (holder.IsNobody || IsTheirs(asking.Who, holder))
+        {
+            if (!minded || MarkOf(lot).With is not Leave had) return leave;
+            minded = false;
+            return had;
+        }
+        if (minded || holder == say) return leave;
+        Leave theirs = May(asking, verb, holder);
+        if (theirs != Leave.No && !say.IsNobody) return leave;
+        (say, minded) = (holder, theirs == Leave.No);
+        return theirs;
     }
 
     /// <summary>
@@ -241,8 +280,7 @@ public sealed class Belongings(Things things, Ledger ledger, ItemMarks marks, IO
             return default;
         }
         if (asking.Of.Person is not null) return default;
-        // A bag is whoever's the things in it are, and so is a single thing that is taken whole. What is in it isn't decided for that.
-        if (its is { IsEmpty: not null } && (its.GoesWhenEmpty || use.Verb.Name == its.Whole?.Verb.Name)) return AboutAll(asking, use.Verb, its);
+        if (InIt(asking, use.Verb) is HoldsThings all) return AboutAll(asking, use.Verb, all);
         Owner whose = Now(Of(asking.Of.Id));
         if (whose.IsNobody || IsTheirs(asking.Who, whose)) return default;
         Leave may = May(asking, use.Verb, whose);
@@ -266,8 +304,8 @@ public sealed class Belongings(Things things, Ledger ledger, ItemMarks marks, IO
     /// <summary>The same of something that isn't in their own pack.</summary>
     private (Owner Of, bool Minded) About(in Asking asking, Verb verb, in Lot lot)
     {
-        Owner owner = Now(Of(lot));
-        return owner.IsNobody || IsTheirs(asking.Who, owner) || May(asking, verb, lot, out bool minded) == Leave.Free ? default : (owner, minded);
+        Leave leave = May(asking, verb, lot, out Owner say, out bool minded);
+        return leave == Leave.Free || IsTheirs(asking.Who, say) ? default : (say, minded);
     }
 
     /// <summary>
@@ -277,10 +315,12 @@ public sealed class Belongings(Things things, Ledger ledger, ItemMarks marks, IO
     internal (Mark Mark, Leave? With) Arrives(in Asking asking, Verb verb, in Lot lot, HoldsThings to)
     {
         Owner owner = Of(lot);
-        bool none = NeedsNone(owner, lot, to);
-        if (to.Person != asking.Who) return none ? (Mark.None, null) : (new Mark(owner, MarkOf(lot).With), MarkOf(lot).With);
-        Leave leave = May(asking, verb, lot, out _);
-        return leave == Leave.Free ? (Mark.None, null) : (none ? Mark.None : new Mark(owner, leave), leave);
+        if (to.Person != asking.Who) return NeedsNone(owner, lot, to) ? (Mark.None, null) : (new Mark(owner, MarkOf(lot).With), MarkOf(lot).With);
+        Leave leave = May(asking, verb, lot, out Owner say, out _);
+        if (leave == Leave.Free) return (Mark.None, null);
+        // What was nobody's any more is whoever's who had it there.
+        if (Now(owner).IsNobody) owner = say;
+        return (NeedsNone(owner, lot, to) ? Mark.None : new Mark(owner, leave), leave);
     }
 
     /// <summary>
@@ -352,14 +392,14 @@ public sealed class Belongings(Things things, Ledger ledger, ItemMarks marks, IO
 /// </summary>
 public sealed class Belongs : IKeeps
 {
-    private readonly Belongings belongings;
+    private readonly Ownership ownership;
     private bool changed;
 
     /// <summary>It is this one's.</summary>
-    public Belongs(Belongings belongings, Owner to) => (this.belongings, To) = (belongings ?? throw new ArgumentNullException(nameof(belongings)), to);
+    public Belongs(Ownership ownership, Owner to) => (this.ownership, To) = (ownership ?? throw new ArgumentNullException(nameof(ownership)), to);
 
     /// <summary>It is whoever's another thing is, as a cup is whoever's the table is. When that has gone, it goes by the place around it.</summary>
-    public Belongs(Belongings belongings, string like) => (this.belongings, Like) = (belongings ?? throw new ArgumentNullException(nameof(belongings)), like ?? throw new ArgumentNullException(nameof(like)));
+    public Belongs(Ownership ownership, string like) => (this.ownership, Like) = (ownership ?? throw new ArgumentNullException(nameof(ownership)), like ?? throw new ArgumentNullException(nameof(like)));
 
     /// <summary>Whose it is, or null while it goes by another thing.</summary>
     public Owner? To { get; private set; }
@@ -371,6 +411,6 @@ public sealed class Belongs : IKeeps
     public void Becomes(Owner owner) => (To, changed) = (owner, true);
 
     string IKeeps.Part => "belongs";
-    string? IKeeps.Read() => changed ? belongings.Write(To!.Value) : null;
-    void IKeeps.Restore(string kept) => Becomes(belongings.ReadOwner(kept));
+    string? IKeeps.Read() => changed ? ownership.Write(To!.Value) : null;
+    void IKeeps.Restore(string kept) => Becomes(ownership.ReadOwner(kept));
 }

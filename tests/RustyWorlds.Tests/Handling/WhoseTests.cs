@@ -46,7 +46,7 @@ public sealed class WhoseTests
         return game;
     }
 
-    private Belongings Whose => game.Belongings!;
+    private Ownership Whose => game.Ownership!;
     private HoldsThings PackOf(ActorId who) => Contents.PackOf(game.Of(who))!;
     private HoldsThings In(string thing) => game.Contents.TryGet(thing, out HoldsThings? its) ? its : throw new InvalidOperationException(thing);
     private Refusal? Do(string verb, string thing, Lot? lot = null, ulong? many = null) => Do(game.Player, verb, thing, lot, many);
@@ -98,14 +98,14 @@ public sealed class WhoseTests
     {
         void Furnish(Cottage game)
         {
-            game.Add("bench", Before, new Belongs(game.Belongings!, Smiths));
-            game.Add("barrel", new(2, 0, 5), new Belongs(game.Belongings!, Shop));
+            game.Add("bench", Before, new Belongs(game.Ownership!, Smiths));
+            game.Add("barrel", new(2, 0, 5), new Belongs(game.Ownership!, Shop));
         }
         Furnish(game);
         game.Of("bench").Get<Belongs>().Becomes(Owner.Of(mara));
         Assert.Equal("bench", Assert.Single(game.Changed).Id);
         Cottage later = Loaded(Furnish);
-        Assert.Equal((Owner.Of(mara), Shop), (later.Belongings!.Of("bench"), later.Belongings.Of("barrel")));
+        Assert.Equal((Owner.Of(mara), Shop), (later.Ownership!.Of("bench"), later.Ownership.Of("barrel")));
     }
 
     // What the words say.
@@ -147,6 +147,9 @@ public sealed class WhoseTests
         larder.Put(In("bag").Container, Larder.Apple, 1);
         larder.Put(In("bag").Container, Larder.Coin, 4, mark: new(Shop));
         Assert.Equal("Look inside (the shop's)*, Take it (the shop's)*", Words("bag"));
+        // Whoever asks beforehand is told the same: the shop minds, and it is no matter that the ground is nobody's.
+        Assert.True(game.Uses.TryGet("bag", out Usable bag));
+        Assert.Equal(Leave.No, game.Uses.May(game.Player, bag, Larder.Whole.Verb));
         game.Add("hammer", Before, new HoldsThings(game.Contents) { Whole = Larder.Whole, GoesWhenEmpty = true, Fills = filling => larder.Put(filling, (Larder.Hammer, 1)) });
         Assert.Equal("Take it (the smiths')*", Words("hammer"));
         HoldsThings sack = new(game.Contents) { Look = Larder.Look, GoesWhenEmpty = true, Fills = filling => larder.Put(filling, (Larder.Apple, 1)) };
@@ -224,6 +227,33 @@ public sealed class WhoseTests
         game.Add("shelf", new(0, 0, 1), larder.Chest(), new Belongs(Whose, Shop));
         Assert.Null(Do("put", "shelf", Line(PackOf(game.Player), "hammer")));
         Assert.Equal("Take (the smiths')*", Words("shelf", larder.Lot("shelf", "hammer")));
+    }
+
+    /// <summary>A shop has bought in good faith what wasn't the seller's. To take it from there takes the shop's leave too, and it stays its owner's.</summary>
+    [Fact]
+    public void Whoever_has_somebody_elses_thing_minds_too()
+    {
+        ActorId stranger = game.Put("keeper", new(-5, 0, 0), "stranger"), bandit = game.Put("keeper", new(-6, 0, 0), "bandit");
+        folk.Said[Owner.Of(stranger)] = "the stranger's";
+        folk.Asked = (_, _, owner) => owner == Shop ? Leave.No : Leave.Found;
+        game.Add("shelf", Before, larder.Chest(), new Belongs(Whose, Shop));
+        larder.Put(In("shelf").Container, Larder.Hammer, 1, mark: new(Owner.Of(stranger), Leave.Found));
+        larder.Put(In("shelf").Container, Larder.Apple, 1, mark: new(Owner.Of(bandit), Leave.Found));
+        Assert.Equal("Take (the shop's)*", Words("shelf", larder.Lot("shelf", "hammer")));
+        Assert.Null(Do("take", "shelf", larder.Lot("shelf", "hammer")));
+        Assert.Equal("hammer 1 stranger No", Marked(PackOf(game.Player)));
+        // Nobody has a claim to what the bandit had, so it is the shop's alone.
+        folk.Ownerless.Add(bandit);
+        game.Village.Harm.Hurt(bandit, new Blow(99, "fall"));
+        Assert.Null(Do("take", "shelf", larder.Lot("shelf", "apple")));
+        Assert.Equal("apple 1 shop No, hammer 1 stranger No", Marked(PackOf(game.Player)));
+        // Whoever it belongs to takes it back from there, and the shop isn't asked.
+        Assert.Null(Do("put", "shelf", Line(PackOf(game.Player), "hammer")));
+        larder.PackFor(stranger);
+        Assert.Equal("Take", Words("shelf", larder.Lot("shelf", "hammer"), who: stranger));
+        // And where the shop lets them, its owner's word holds.
+        folk.Asked = (_, _, owner) => owner == Shop ? Leave.Free : Leave.Lent;
+        Assert.Equal("Take (the stranger's)", Words("shelf", larder.Lot("shelf", "hammer")));
     }
 
     // The pack.
@@ -535,7 +565,7 @@ public sealed class WhoseTests
         Assert.Equal("apple 5, apple 1 player, coin 4 Mara Found", chest);
 
         Cottage later = Loaded(Furnish);
-        Assert.Equal(chest, string.Join(", ", later.Contents.TryGet("chest", out HoldsThings? its) ? its.Lots.Select(lot => $"{lot.Item.Value} {lot.Count}{Say(later.Belongings!.MarkOf(lot))}") : []));
+        Assert.Equal(chest, string.Join(", ", later.Contents.TryGet("chest", out HoldsThings? its) ? its.Lots.Select(lot => $"{lot.Item.Value} {lot.Count}{Say(later.Ownership!.MarkOf(lot))}") : []));
         EntityId pouch = later.Village.Store.Create();
         Larder.Pack read = new(pouch, later.Larder) { Carries = 100 };
         later.Larder.Read(read, written);
@@ -564,7 +594,7 @@ public sealed class WhoseTests
         string written = Whose.Write(mark);
         Cottage later = Made(folk);
         Assert.False(later.Village.Ledger.Knows(smith));
-        Assert.Equal(mark, later.Belongings!.ReadMark(written));
+        Assert.Equal(mark, later.Ownership!.ReadMark(written));
         Assert.True(later.Village.Ledger.Knows(smith));
     }
 

@@ -27,10 +27,10 @@ internal sealed class Cottage : IUseRules, ISightRules
         Things = new Things(Village.Store, Village, Warned.Add) { Floor = new WalkGround(Barriers), Makes = (kind, thing) => Made(kind, thing) };
         People = new People(Village.Roster, new BodySize(.9f, .3f), who => Names.GetValueOrDefault(who, $"{who}"));
         Larder = new Larder(this);
-        if (owners is not null) Belongings = new Belongings(Things, Village.Ledger, Larder.Marks, owners);
-        Contents = new Contents(Things, Village.Ledger, Village.Roster, Larder.Containers, Larder) { JoinsWithin = .5f, Belongings = Belongings };
+        if (owners is not null) Ownership = new Ownership(Things, Village.Ledger, Larder.Marks, owners);
+        Contents = new Contents(Things, Village.Ledger, Village.Roster, Larder.Containers, Larder) { JoinsWithin = .5f, Ownership = Ownership };
         Doorways = new Doorways(Ways, Things, People, Barriers, Hamlet.Gate);
-        Uses = new Uses(Village.Ledger, Village.Roster, Barriers, this, Things, People) { Belongings = Belongings };
+        Uses = new Uses(Village.Ledger, Village.Roster, Barriers, this, Things, People) { Ownership = Ownership };
         Player = Put("player", default);
         Pointing = new Pointing(Uses, Player);
         Sight = new Sight(this, new WalkGround(Barriers));
@@ -59,7 +59,7 @@ internal sealed class Cottage : IUseRules, ISightRules
     internal Contents Contents { get; }
 
     /// <summary>Whose things are, in a cottage where they belong to anyone.</summary>
-    internal Belongings? Belongings { get; }
+    internal Ownership? Ownership { get; }
 
     /// <summary>Whoever looks on when somebody does what is minded.</summary>
     internal Action<Asking, Use, List<ActorId>> LooksOn { get; set; } = (_, _, _) => { };

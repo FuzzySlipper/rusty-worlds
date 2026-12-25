@@ -1,6 +1,7 @@
 using System.Numerics;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Containers;
 using RustyWorlds.Handling;
 using RustyWorlds.Places;
 using RustyWorlds.Tests.Actors;
@@ -126,8 +127,26 @@ public sealed class LeadsToTests
         }));
     }
 
+    /// <summary>
+    /// Dagger #11048: whoever saw them go in where they may not is settled while they still stand at the door, and told of when
+    /// the door has done its work.
+    /// </summary>
+    [Fact]
+    public void Who_saw_them_go_in_is_settled_before_the_door_takes_them_away()
+    {
+        using TripGame game = new() { AtOnce = Readiness.Ready };
+        ActorId smith = game.Game.Game.Ledger.Know(ActorOrigin.Named("smith"));
+        Doors doors = new(game) { Seen = smith };
+        game.Begin(House with { Feet = new(4.6f, 0, 1.2f) });
+        Assert.Null(doors.Go("trapdoor"));
+        game.Update();
+        Assert.Equal(Cellar.Place, game.Roster.Where(game.Player)!.Value.Place);
+        Assert.Equal([House.Place], doors.AskedFrom);
+        Assert.Equal((UsedHow.Done, Owner.Of("smiths"), smith), (doors.Went.How, doors.Went.Whose, Assert.Single(doors.Went.Noticed)));
+    }
+
     /// <summary>The two sides of the door as things in a game, each there while its ground is, with one lock on both.</summary>
-    private sealed class Doors : IUseRules, ILockRules
+    private sealed class Doors : IUseRules, ILockRules, IOwnerRules
     {
         private readonly TripGame game;
 
@@ -135,7 +154,7 @@ public sealed class LeadsToTests
         {
             this.game = game;
             Things = new Things(game.Game.Game.Store, game.Game.Game, warned => throw new InvalidOperationException(warned));
-            Uses = new Uses(game.Game.Game.Ledger, game.Roster, game.Game.Game.Barriers, this, Things);
+            Uses = new Uses(game.Game.Game.Ledger, game.Roster, game.Game.Game.Barriers, this, Things) { Ownership = new Ownership(Things, game.Game.Game.Ledger, new ItemMarks(), this) };
             Locks = new Locks(Things, () => game.Roster.Now, this);
         }
 
@@ -177,7 +196,25 @@ public sealed class LeadsToTests
             return uses.Count == 0 ? null : Assert.Single(uses).WhyNot ?? "";
         }
 
-        public void Told(in Used used) { }
+        /// <summary>Who sees whatever the player does, in a game where that door is somebody's, and where the player was when that was asked.</summary>
+        internal ActorId? Seen { get; init; }
+        internal List<string> AskedFrom { get; } = [];
+        internal Used Went { get; private set; }
+
+        public Owner Around(string thing, in Spot began) => Seen is null ? Owner.Nobody : Owner.Of("smiths");
+        public Leave May(in Asking asking, Verb verb, in Owner owner) => Leave.No;
+        public bool IsOf(ActorId who, string group) => who == Seen;
+        public bool IsGone(string group) => false;
+        public Owner? After(in Owner gone) => null;
+        public string Says(in Owner owner) => "the smiths'";
+
+        public void Notice(in Asking asking, in Use use, List<ActorId> by)
+        {
+            AskedFrom.Add(game.Roster.Where(asking.Who)!.Value.Place);
+            by.Add(Seen!.Value);
+        }
+
+        public void Told(in Used used) => Went = used;
         public void Warn(string what) => throw new InvalidOperationException(what);
         public bool IsLocked(KeyLock its) => Locked;
         public bool HasKey(in Asking asking, KeyLock its) => false;

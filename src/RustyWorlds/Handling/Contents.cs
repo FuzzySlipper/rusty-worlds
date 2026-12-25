@@ -95,10 +95,10 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     public float JoinsWithin { get; init; }
 
     /// <summary>Whose things are, in a game where they belong to anyone. It has the marks of the same containers.</summary>
-    public Belongings? Belongings
+    public Ownership? Ownership
     {
         get;
-        init => field = value is null || value.Marks == containers.Marks ? value : throw new ArgumentException("The containers keep other marks than these belongings know of.", nameof(value));
+        init => field = value is null || value.Marks == containers.Marks ? value : throw new ArgumentException("The containers keep other marks than this ownership knows of.", nameof(value));
     }
 
     internal double Now => roster.Now;
@@ -121,7 +121,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     internal void Line(HoldsThings its, List<Lot> lots, List<Lot> into)
     {
         into.Clear();
-        if (Belongings is not Belongings belongings || its.Person is not ActorId who)
+        if (Ownership is not Ownership ownership || its.Person is not ActorId who)
         {
             into.AddRange(lots);
             return;
@@ -137,7 +137,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
             if (line.Count == 1) into.Add(line[0]);
             else
             {
-                Lot[] all = [.. line.OrderBy(lot => belongings.Rank(who, lot, null))];
+                Lot[] all = [.. line.OrderBy(lot => ownership.Rank(who, lot, null))];
                 into.Add(all[0] with { Count = all.Aggregate(0ul, (sum, lot) => sum + lot.Count), Together = all });
             }
         }
@@ -368,7 +368,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         return why;
     }
 
-    private Mark MarkOf(in Asking asking, Verb verb, in Lot lot, HoldsThings to) => Belongings?.Arrives(asking, verb, lot, to).Mark ?? Mark.None;
+    private Mark MarkOf(in Asking asking, Verb verb, in Lot lot, HoldsThings to) => Ownership?.Arrives(asking, verb, lot, to).Mark ?? Mark.None;
 
     private bool Holds(in Trial trial, in Asking asking, Verb verb, HoldsThings from, HoldsThings to)
     {
@@ -412,9 +412,9 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     private delegate (Mark Mark, Leave? With) Arriving(in Lot lot);
 
     private Moved Move(ContainerEdit edit, Asking asking, Verb verb, HoldsThings from, HoldsThings to, in Portion what, List<Handed>? hands) =>
-        Move(edit, asking.Who, from, to, what, hands, Belongings is Belongings belongings ? (in Lot lot) => belongings.Arrives(asking, verb, lot, to) : null);
+        Move(edit, asking.Who, from, to, what, hands, Ownership is Ownership ownership ? (in Lot lot) => ownership.Arrives(asking, verb, lot, to) : null);
 
-    /// <summary>Moves what fits, each stack by itself. Of a line of several, those go first that <see cref="Belongings.Rank"/> says.</summary>
+    /// <summary>Moves what fits, each stack by itself. Of a line of several, those go first that <see cref="Ownership.Rank"/> says.</summary>
     private Moved Move(ContainerEdit edit, ActorId? who, HoldsThings from, HoldsThings to, in Portion what, List<Handed>? hands, Arriving? arrives)
     {
         Container source = from.Container, target = to.Container;
@@ -432,7 +432,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         foreach ((Lot lot, ulong many) in goes)
         {
             (Mark Mark, Leave? With)? arrived = arrives?.Invoke(lot);
-            Owner of = Belongings?.Of(lot) ?? Owner.Nobody;
+            Owner of = Ownership?.Of(lot) ?? Owner.Nobody;
             ContainerMove move = lot.Unique is EntityId item ? edit.MoveUnique(source, target, item, WhenFull.MoveWhatFits, arrived?.Mark)
                 : edit.MoveStack(source, target, lot.Stack!, many, WhenFull.MoveWhatFits, mark: arrived?.Mark);
             all = new(all.Wanted + move.Wanted, all.Went + move.Moved, all.Stop == ContainerStop.None ? move.Stop : all.Stop);
@@ -451,7 +451,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
             return 0;
         }
         // What stays in any case is no reason for something else not to go.
-        foreach (Lot lot in line.Each.OrderBy(lot => LetsGo(source, lot) ? Belongings!.Rank(who ?? default, lot, to) : int.MaxValue))
+        foreach (Lot lot in line.Each.OrderBy(lot => LetsGo(source, lot) ? Ownership!.Rank(who ?? default, lot, to) : int.MaxValue))
         {
             ulong some = Math.Min(many, lot.Count);
             if (some > 0) goes.Add((lot, some));
@@ -498,7 +498,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     /// <summary>
     /// Hands something over from one to another who are both here, for the game itself: a gift, a sale, a loan, or something
     /// given back. All of it goes, or nothing does and the answer is null. Whether the giver could give it away is seen to
-    /// (<see cref="Belongings.Given"/>).
+    /// (<see cref="Ownership.Given"/>).
     /// </summary>
     /// <param name="from">What it is in now: somebody's pack, or a shop's shelf.</param>
     /// <param name="to">Where it goes.</param>
@@ -512,9 +512,9 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         Decide(from, to);
         List<Handed> hands = [];
         using ContainerEdit edit = containers.Edit();
-        Moved move = Move(edit, from.Person, from, to, what, hands, Belongings is not Belongings belongings ? null : (in Lot lot) =>
+        Moved move = Move(edit, from.Person, from, to, what, hands, Ownership is not Ownership ownership ? null : (in Lot lot) =>
         {
-            Mark mark = ends ? Mark.None : belongings.Given(lot, from, to, with);
+            Mark mark = ends ? Mark.None : ownership.Given(lot, from, to, with);
             return (mark, mark.With);
         });
         if (move.Went == 0 || move.Went < move.Wanted || !edit.Publish()) return null;

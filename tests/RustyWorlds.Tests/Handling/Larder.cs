@@ -91,7 +91,7 @@ internal sealed class Larder : IContentRules
         return string.Join(';', contents.Stacks.Select(stack => $"{stack.Id.Value},{stack.Definition.Value},{stack.Quantity},{(Makers.TryGet(new(container.Owner, stack.Id), out string? by) ? by : "")}{Written(Marks.Of(new StackPlace(container.Owner, stack.Id)))}")
             .Concat(contents.UniqueItems.Select(item => $"*,{item.Definition.Id.Value}{Written(Marks.Of(item.Entity))}")));
 
-        string Written(Mark mark) => mark == Mark.None ? "" : $",{game.Belongings!.Write(mark)}";
+        string Written(Mark mark) => mark == Mark.None ? "" : $",{game.Ownership!.Write(mark)}";
     }
 
     public void Read(Container container, string written)
@@ -105,13 +105,13 @@ internal sealed class Larder : IContentRules
             if (row[0] == "*") continue;
             StackPlace stack = new(container.Owner, InventoryStackId.Parse(row[0]));
             if (row[3].Length > 0) Makers.Set(stack, row[3]);
-            if (row.Length > 4) Marks.Set(stack, game.Belongings!.ReadMark(row[4]));
+            if (row.Length > 4) Marks.Set(stack, game.Ownership!.ReadMark(row[4]));
         }
 
         ItemState One(string[] row)
         {
             ItemState item = new(new EntityId(++made), Kinds[ItemDefinitionId.Parse(row[1])]);
-            if (row.Length > 2) Marks.Set(item.Entity, game.Belongings!.ReadMark(row[2]));
+            if (row.Length > 2) Marks.Set(item.Entity, game.Ownership!.ReadMark(row[2]));
             return item;
         }
     }
@@ -130,7 +130,7 @@ internal sealed class Larder : IContentRules
         /// <summary>How many stacks it has room for, or null for any number.</summary>
         internal int? Only { get; set; }
         public override IEnumerable<InventoryStackId> FillOrder(InventoryView contents, InventoryStack arriving) => base.FillOrder(contents, arriving).TakeWhile(id => Only is null || contents.Stacks.Count < Only || contents.Stacks.Any(held => held.Id == id));
-        public override IEnumerable<InventoryStack> EmptyOrder(InventoryView contents) => larder.game.Belongings is Belongings those && Whose is ActorId who ? those.OwnFirst(who, this, contents.Stacks) : contents.Stacks;
+        public override IEnumerable<InventoryStack> EmptyOrder(InventoryView contents) => larder.game.Ownership is Ownership those && Whose is ActorId who ? those.OwnFirst(who, this, contents.Stacks) : contents.Stacks;
         internal ulong Carries { get; set; }
         public override ulong? Limit(CapacityMetricId measure) => Carries;
         public override bool LetsGo(InventoryStack stack) => !larder.Needed.Contains(stack.Definition.Value);
