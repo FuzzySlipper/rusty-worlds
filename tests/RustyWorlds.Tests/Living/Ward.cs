@@ -31,6 +31,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     /// <summary>Being out cold is an effect like any other.</summary>
     internal static readonly EffectKind OutCold = new("out cold") { Second = SecondDose.Nothing };
     private readonly Dictionary<string, EffectKind> kinds;
+    private readonly Dictionary<(ActorId Who, string Cause), string> lostBy = [];
 
     internal Ward(IEnumerable<EffectKind> kinds, WardSave? saved = null, double start = 0)
     {
@@ -191,7 +192,8 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     public bool MayHurt(ActorId who, Actor actor, in Blow blow) => !Holds(blow);
     public void Hurt(ActorId who, Actor actor, in Blow blow, double lost)
     {
-        string key = $"{NameOf(who)} by {blow.Cause}";
+        // Each name is made once, so that whoever measures what a step takes doesn't count these.
+        if (!lostBy.TryGetValue((who, blow.Cause), out string? key)) lostBy[(who, blow.Cause)] = key = $"{NameOf(who)} by {blow.Cause}";
         Lost[key] = Lost.GetValueOrDefault(key) + lost;
     }
 
