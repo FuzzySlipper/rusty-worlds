@@ -293,15 +293,7 @@ public sealed class WaitingTests
 
     private static FpsInputFrame Forward => new(new Vector2(0, 1), false, false, false, false, false, false, Vector2.Zero, Vector2.Zero);
 
-    private static void Play(string scene, Action<Stage> play)
-    {
-        using EngineTestHost host = EngineTestHost.Create();
-        host.Call(engine =>
-        {
-            using Stage stage = new(engine, new PlayerTuning(), scene);
-            play(stage);
-        });
-    }
+    private static void Play(string scene, Action<Stage> play) => Loaded.Play(scene, play);
 
     /// <summary>So many updates with a step each, if the world goes on. Returns how many steps it did.</summary>
     private static int Live(Stage stage, FpsInputFrame held, int updates)

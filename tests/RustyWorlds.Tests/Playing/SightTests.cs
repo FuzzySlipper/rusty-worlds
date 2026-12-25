@@ -471,6 +471,34 @@ public sealed class SightTests
     public void A_word_means_a_name_or_every_name_that_begins_with_it(string word, string meant) =>
         Assert.Equal(meant.Split(' ', StringSplitOptions.RemoveEmptyEntries), Sight.Meant(word, ["wolf-1", "wolf-10", "inn-door"]));
 
+    /// <summary>A lake behind the wall, which they have on a map. The nearest one may be another as they walk.</summary>
+    [Fact]
+    public void What_is_on_a_map_is_known_without_being_seen_and_seen_when_it_is() => Play((yard, sight, _) =>
+    {
+        Lake(Behind);
+        sight.Look(yard.Gaze, 1);
+        Assert.Empty(Seen(sight));
+        Assert.True(sight.Knows("lake", out Sighting known));
+        Assert.Equal((false, Behind), (known.InView, known.Thing.Feet));
+        Assert.False(sight.Missing(known));
+
+        Lake(Behind with { X = 6 });
+        sight.Look(yard.Gaze, 2);
+        Assert.True(sight.Knows("lake", out known));
+        Assert.Equal(6, known.Thing.Feet.X);
+
+        Lake(Beside);
+        sight.Look(yard.Gaze, 3);
+        Assert.Equal(["lake"], Seen(sight));
+        Assert.True(sight.Came("lake"));
+
+        void Lake(Vector3 at)
+        {
+            yard.Put("lake", at, new(.5f, .5f), ThingKind.Place);
+            yard.Things[^1] = yard.Things[^1] with { OnMap = true };
+        }
+    });
+
     private static string[] Seen(Sight sight) => [.. sight.InView.ToArray().Select(thing => thing.Name).Order()];
 
     private static void Play(Action<Yard, Sight, TestDoors> play, Func<ISpatialService, ISpatialService>? asked = null) => Bed.Run(Yard.Walls, bed =>

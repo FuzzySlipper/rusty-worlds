@@ -48,4 +48,30 @@ public class OwnRecipeTests
             for (int k = 1; k < reach.Length; k++)
                 Assert.True(reach[k].Surface <= reach[k - 1].Surface + 1e-6, $"Climbs at {reach[k].X:F0}, {reach[k].Z:F0}: {reach[k - 1].Surface} to {reach[k].Surface}.");
     }
+
+    /// <summary>
+    /// The land between nodes never lies higher than the highest of the sixteen about it. So where those all lie deep under a lake
+    /// there is water everywhere, also beside a river that runs through: its banks don't go on as walls from shore to shore.
+    /// </summary>
+    [Fact]
+    public void No_bank_rises_out_of_a_lake()
+    {
+        LandMap island = CrescentIsland.Make(2);
+        LandGrid grid = island.Fields.Grid;
+        int beside = 0;
+        for (int node = 0; node < grid.Count; node++)
+        {
+            (double x, double z) = (grid.X(node), grid.Z(node));
+            double level = island.At(x + grid.Spacing / 2, z + grid.Spacing / 2).LakeSurface;
+            if (double.IsNegativeInfinity(level) || !Enumerable.Range(0, 16).All(k => island.Fields.Elevation[node + (k / 4 - 1) * grid.Side + k % 4 - 1] < level - 1)) continue;
+            for (double south = 1; south < grid.Spacing; south += 2)
+                for (double east = 1; east < grid.Spacing; east += 2)
+                {
+                    if (island.Rivers.Nearest(x + east, z + south) is not { InChannel: false }) continue;
+                    beside++;
+                    Assert.True(island.At(x + east, z + south).Elevation < level, $"Dry at {x + east:F0}, {z + south:F0}, where the water stands at {level:F1} m.");
+                }
+        }
+        Assert.True(beside > 1000, $"Looked at only {beside} places beside a river.");
+    }
 }

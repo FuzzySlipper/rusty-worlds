@@ -10,7 +10,7 @@ namespace Crossroads.Player;
 /// The first-person body and camera: the Engine reads the controls, turns the view and moves the capsule one admitted
 /// step at a time; this class keeps where the body is and which way it looks.
 /// Look runs on host time, so turning keeps its speed while the world holds.
-/// Provenance: rusty-fptester <c>PlayerController</c>, trimmed to walking, looking, jumping and crouching. Its
+/// Provenance: rusty-fptester <c>PlayerController</c>, trimmed to walking, swimming, looking, jumping and crouching. Its
 /// sprint, head bob, body events, moving supports and recovery from being stuck stay there until a scene needs them.
 /// </summary>
 internal sealed class PlayerBody : IDisposable
@@ -26,10 +26,13 @@ internal sealed class PlayerBody : IDisposable
     private ulong commandSequence;
     private bool jumpPending, crouches, bends;
     private bool cut;
+    private readonly float drawnTo;
 
     /// <param name="input">The player's keys, sticks and mouse, which stay the same from scene to scene (<see cref="Reads"/>).</param>
-    internal PlayerBody(IEngineContext engine, SpatialSession session, PlayerTuning tuning, FpsInput input)
+    /// <param name="drawnTo">How far off anything is drawn, in metres.</param>
+    internal PlayerBody(IEngineContext engine, SpatialSession session, PlayerTuning tuning, FpsInput input, float drawnTo = 120)
     {
+        this.drawnTo = drawnTo;
         this.engine = engine;
         this.session = session;
         this.tuning = tuning;
@@ -74,6 +77,9 @@ internal sealed class PlayerBody : IDisposable
     internal Vector3 Eyes => Position + Vector3.UnitY * (Size.Height / 2 - tuning.EyeBelowTop);
     internal Gaze Gaze => new(Eyes, Forward);
     internal bool Grounded => motion.Grounded;
+
+    /// <summary>Whether they swam in the last step.</summary>
+    internal bool Swims { get; private set; }
     internal bool Crouched => motion.Stance == CharacterStance.Crouched;
 
     /// <summary>The room the body takes as it is now, and what it takes upright.</summary>
@@ -93,7 +99,7 @@ internal sealed class PlayerBody : IDisposable
     internal string Everything => $"{Position} {motion.ControlledVelocity} {motion.ExternalVelocity} {motion.Grounded} {motion.Stance} {crouches} {jumpPending} {look.YawRadians:R} {look.PitchRadians:R}";
 
     /// <summary>Whether it is off the floor, or about to leave it for a jump that was asked for.</summary>
-    internal bool InTheAir => jumpPending || !motion.Grounded;
+    internal bool InTheAir => jumpPending || !motion.Grounded && !Swims;
     internal float YawDegrees => look.YawRadians * 180 / MathF.PI;
     internal float PitchDegrees => look.PitchRadians * 180 / MathF.PI;
 
@@ -128,12 +134,13 @@ internal sealed class PlayerBody : IDisposable
         return frame;
     }
 
-    /// <summary>One admitted step of the body.</summary>
-    internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default)
+    /// <summary>One admitted step of the body, in the water that it swims in, if any.</summary>
+    internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default, CharacterMovementRequest water = default)
     {
+        Swims = water.Mode == CharacterMovementMode.Swimming;
         CharacterStepReceipt moved = engine.Spatial.ProposeCharacterStep(new CharacterStepRequest(session, Position, motion, default,
             obstacles, ReadOnlyMemory<CharacterMeshInstance>.Empty, walking,
-            new CharacterControllerCommand(frame.Movement, look.YawRadians, jumpPending, frame.JumpHeld, crouches,
+            new CharacterControllerCommand(water, frame.Movement, look.YawRadians, jumpPending, frame.JumpHeld, crouches,
                 Vector3.Zero, Vector3.Zero, seconds, ++commandSequence)));
         jumpPending = bends = false;
         Position = moved.Transform.Translation;
@@ -159,7 +166,7 @@ internal sealed class PlayerBody : IDisposable
             Vector3.Zero, Vector3.Zero, Quaternion.Identity, Vector3.Zero, Position.Y, Position.Y, 0, 0);
         look = new LookState(yawDegrees * MathF.PI / 180, 0);
         ReleaseInput();
-        cut = true;
+        (cut, Swims) = (true, false);
     }
 
     internal void LookBy(double yawDegrees, double pitchDegrees) => TurnBy(new Vector2((float)(yawDegrees * Math.PI / 180), (float)(pitchDegrees * Math.PI / 180)));
@@ -216,6 +223,6 @@ internal sealed class PlayerBody : IDisposable
     private CameraDescriptor Descriptor() => new(
         new CameraPose(Eyes, PitchDegrees, YawDegrees),
         CameraBasisMode.Derived, default,
-        new CameraProjection(CameraProjectionKind.Perspective, input.FieldOfView(tuning.FieldOfViewDegrees), 0, .05, 120),
+        new CameraProjection(CameraProjectionKind.Perspective, input.FieldOfView(tuning.FieldOfViewDegrees), 0, .05, drawnTo),
         new CameraViewport(0, 0, 1, 1));
 }

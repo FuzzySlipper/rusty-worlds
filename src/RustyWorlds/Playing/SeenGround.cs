@@ -21,7 +21,8 @@ public sealed record Map(IReadOnlyList<string> Rows, IReadOnlyDictionary<string,
 
 /// <summary>
 /// The ground a player has seen so far, for a map drawn from above. What can be walked on there is read off the grid they walk
-/// by, so the map shows a wall where a walker would meet one.
+/// by, so the map shows a wall where a walker would meet one. Of land too wide for one grid it has what the grid about them covers,
+/// and forgets the rest: nobody can say any more what could be walked on there.
 /// </summary>
 /// <param name="sight">Where they look from, and what stands in the way.</param>
 /// <param name="grid">The grid they walk by.</param>
@@ -29,6 +30,12 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
 {
     /// <summary>How far they see ground at most, in how many directions, and how far they have to have moved to see anything new.</summary>
     private const float Far = 40, Moved = .5f;
+
+    /// <summary>How much higher or lower the next square may lie, so that a hillside is ground to walk on and a wall isn't, in metres.</summary>
+    private const float Climbs = 1.2f;
+
+    /// <summary>What faces up at least this much is ground, even when it is steep: half a right angle, and a little more.</summary>
+    private const float Slopes = .6f;
     private const int Ways = 180;
 
     /// <summary>The marks on the map: the player, ground one can walk on, what one can't, and what they haven't seen.</summary>
@@ -39,6 +46,7 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
     private readonly HashSet<SeenSquare> seen = [];
     private readonly HashSet<SeenWall> walls = [];
     private Vector3? lookedFrom;
+    private (Vector3 Min, Vector3 Max) covered;
     private ulong doors;
 
     /// <summary>Everything seen so far, for a save.</summary>
@@ -76,6 +84,12 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
     {
         if (lookedFrom is Vector3 before && Vector3.DistanceSquared(before, sight.Eyes) < Moved * Moved && doors == sight.Ground.Revision) return;
         (lookedFrom, doors) = (sight.Eyes, sight.Ground.Revision);
+        if (grid.Usable && covered != (grid.Min, grid.Max))
+        {
+            covered = (grid.Min, grid.Max);
+            seen.RemoveWhere(square => !Covered(square));
+            walls.RemoveWhere(wall => !Covered(wall.Of) && !Covered(wall.Beyond));
+        }
         float far = MathF.Min(Far, sight.Rules.Farthest);
         Barriers barriers = sight.Ground.Barriers;
         for (int i = 0; i < Ways; i++)
@@ -95,12 +109,13 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
                 if (Between(last, square) is SeenWall gone && walls.Contains(gone) && !Stands(gone)) walls.Remove(gone);
                 last = square;
             }
-            if (solid > clear + .01f || facing.X == 0 && facing.Z == 0) continue;
+            // A look straight ahead ends in a hillside too, which is ground and no wall.
+            if (solid > clear + .01f || facing.X == 0 && facing.Z == 0 || facing.Y > Slopes) continue;
             bool north = MathF.Abs(facing.Z) > MathF.Abs(facing.X);
             // A little way into what they see, and from there the nearest line between two squares.
             Vector3 at = sight.Eyes + way * solid, inside = at - facing * .2f;
             SeenWall wall = north ? new(SquareOf(at with { Z = MathF.Round(inside.Z) + .5f }), true) : new(SquareOf(at with { X = MathF.Round(inside.X) + .5f }), false);
-            if (!walls.Contains(wall) && Stands(wall)) walls.Add(wall);
+            if (!walls.Contains(wall) && (Covered(wall.Of) || Covered(wall.Beyond)) && Stands(wall)) walls.Add(wall);
         }
     }
 
@@ -116,7 +131,8 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
         SeenSquare[] solid = [.. walls.Select(wall => Standing(wall.Of, feet.Y) ? wall.Beyond : wall.Of)], all = [.. seen, .. solid, own, .. known.Select(one => one.At)];
         int west = all.Min(one => one.X), east = all.Max(one => one.X), north = all.Min(one => one.Z), south = all.Max(one => one.Z);
         char[][] rows = [.. Enumerable.Range(0, south - north + 1).Select(_ => Enumerable.Repeat(Unseen, east - west + 1).ToArray())];
-        foreach (SeenSquare square in seen) rows[square.Z - north][square.X - west] = Standing(square, feet.Y) ? Open : Solid;
+        HashSet<SeenSquare> joined = Joined(own, feet.Y);
+        foreach (SeenSquare square in seen) rows[square.Z - north][square.X - west] = joined.Contains(square) || Standing(square, feet.Y) ? Open : Solid;
         // A wall thinner than a square takes the one behind it, or one couldn't see it on the map.
         foreach (SeenSquare square in solid) rows[square.Z - north][square.X - west] = Solid;
         Dictionary<string, string> names = [];
@@ -128,6 +144,24 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
         }
         rows[own.Z - north][own.X - west] = You;
         return new Map([.. rows.Select(row => new string(row).TrimEnd())], names);
+    }
+
+    private bool Covered(SeenSquare square) => grid.Covers(Middle(square, (grid.Min.Y + grid.Max.Y) / 2));
+
+    /// <summary>The squares they have seen that the ground leads to from where they stand, uphill and down.</summary>
+    private HashSet<SeenSquare> Joined(SeenSquare own, float height)
+    {
+        HashSet<SeenSquare> joined = [own];
+        Queue<(SeenSquare At, float Height)> open = new([(own, height)]);
+        while (open.TryDequeue(out (SeenSquare At, float Height) from))
+            foreach ((int x, int z) in ((int, int)[])[(1, 0), (-1, 0), (0, 1), (0, -1)])
+            {
+                SeenSquare next = new(from.At.X + x, from.At.Z + z);
+                if (!seen.Contains(next) || joined.Contains(next) || Floor(next, from.Height, Climbs) is not float floor) continue;
+                joined.Add(next);
+                open.Enqueue((next, floor));
+            }
+        return joined;
     }
 
     /// <summary>Whether a point could be seen from this ground.</summary>
@@ -146,16 +180,21 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
     private static Vector3 Middle(SeenSquare square, float height) => new(square.X + .5f, height, square.Z + .5f);
 
     /// <summary>Whether there is anywhere in a square to stand, on a floor about this high. A way through may be narrower than a square.</summary>
-    private bool Standing(SeenSquare square, float height)
+    private bool Standing(SeenSquare square, float height) => Floor(square, height, 2) is not null;
+
+    /// <summary>The floor in a square nearest to a height and no further from it than this, where somebody can stand on it.</summary>
+    private float? Floor(SeenSquare square, float height, float within)
     {
+        float? nearest = null;
+        float least = within;
         float cell = (float)grid.Config.CellSize;
         for (float z = MathF.Min(cell, 1) / 2; z < 1; z += cell)
             for (float x = MathF.Min(cell, 1) / 2; x < 1; x += cell)
             {
                 (long column, long row) = grid.ColumnAt(new Vector3(square.X + x, height, square.Z + z));
                 foreach (GridSupport support in grid.Column(column, row))
-                    if (MathF.Abs(support.StandingY - height) < 2 && !grid.Blocks(support.Cell)) return true;
+                    if (MathF.Abs(support.StandingY - height) is var off && off < least && !grid.Blocks(support.Cell)) (nearest, least) = (support.StandingY, off);
             }
-        return false;
+        return nearest;
     }
 }

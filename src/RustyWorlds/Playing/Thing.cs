@@ -51,6 +51,12 @@ public readonly record struct Thing(string Id, ThingKind Kind, Vector3 Feet, Bod
     /// </summary>
     public string? Place { get; init; }
 
+    /// <summary>
+    /// Whether the player knows where it is without having seen it, as from a map: a town, a lake, a coast. They can go there by its
+    /// name, and are told of it as of something they have seen before.
+    /// </summary>
+    public bool OnMap { get; init; }
+
     /// <summary>Whether they are up and would harm the player.</summary>
     public bool Hostile { get; init; }
 

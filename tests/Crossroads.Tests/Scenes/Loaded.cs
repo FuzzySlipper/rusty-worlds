@@ -1,0 +1,78 @@
+using System.Diagnostics;
+using Crossroads.Player;
+using Crossroads.Scenes;
+using Rusty.Engine.Testing;
+
+namespace Crossroads.Tests.Scenes;
+
+/// <summary>
+/// Plays a scene once it has loaded. What a scene loads is solid ground only in a later call of the Engine, so the wait takes several
+/// calls, and the play is one more. A scene that is begun again meanwhile has to be waited for anew.
+/// </summary>
+internal static class Loaded
+{
+    internal static void Play(string scene, Action<Stage> play)
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        Stage stage = Begin(host, scene);
+        host.Call(_ =>
+        {
+            using (stage) play(stage);
+        });
+    }
+
+    internal static Stage Begin(EngineTestHost host, string scene)
+    {
+        Stage stage = host.Call(engine => new Stage(engine, new PlayerTuning(), scene));
+        Wait(host, () => stage);
+        return stage;
+    }
+
+    internal static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play)
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        (CrossroadsProduct product, Window window) = Open(host, scene);
+        host.Call(_ =>
+        {
+            window.GoOn();
+            using (product) play(product, window);
+        });
+    }
+
+    /// <summary>A window with a scene in it that waits for the player.</summary>
+    internal static (CrossroadsProduct, Window) Open(EngineTestHost host, string scene)
+    {
+        (CrossroadsProduct Product, Window Window) open = host.Call(engine =>
+        {
+            CrossroadsProduct product = new(engine);
+            Window window = new(engine, product, atOnce: 1);
+            product.Start();
+            product.Stage.Play.Waits = true;
+            product.Stage.Start(scene);
+            // From here on the Engine knows whether the world goes on.
+            window.Send();
+            product.Stage.Start(scene);
+            return (product, window);
+        });
+        Wait(host, () => open.Product.Stage);
+        return open;
+    }
+
+    /// <summary>Gives the scene now playing as many calls as it needs, in which no time passes. How long that takes is up to the machine.</summary>
+    internal static void Wait(EngineTestHost host, Func<Stage> playing)
+    {
+        Stopwatch waited = Stopwatch.StartNew();
+        while (host.Call(_ => Goes(playing())))
+        {
+            Assert.True(waited.Elapsed < TimeSpan.FromMinutes(2), "It never loaded.");
+            Thread.Sleep(1);
+        }
+
+        static bool Goes(Stage stage)
+        {
+            if (!stage.Scene.Loads) return false;
+            stage.Meanwhile();
+            return stage.Scene.Loads;
+        }
+    }
+}

@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Between;
 using RustyWorlds.Playing;
 using RustyWorlds.Tests.Walking;
 using RustyWorlds.Walking;
@@ -101,4 +102,66 @@ public sealed class GoingTests
         Assert.InRange(game.Going.Walked, metres - .3, metres + .1);
         Assert.EndsWith(asMeant ? "That is as far as you meant to go." : "You see no way further in that direction.", answer.Came);
     });
+
+    /// <summary>
+    /// A long wall with its way round at the east end, and a grid that covers 6 m about the player. By the grid alone nobody knows
+    /// of that way. By the far one they get to it, and the grid leads them round the box that stands on it.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Beyond_the_grid_it_goes_by_the_far_way(bool known) => Bed.Run([new(new(-20, 0, -.2f), new(12, 3, .2f)), new(new(2, 0, 7), new(4, 3, 9))], bed =>
+    {
+        GridReach reach = new(Across: 6, Below: 1, Above: 2, Slack: 2, MoveDistance: 1);
+        Vector3 feet = new(-8, 0, 8), goal = new(-8, 0, -8);
+        Yard yard = new();
+        WalkGrid grid = bed.Grid(1, default, new(1, 1, 1));
+        grid.Derive(reach, feet);
+        Roads roads = new([feet, new(15, 0, 8), new(15, 0, -8), goal]);
+        Going going = new(new Sight(yard, new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session))), grid, Bed.Person) { Far = known ? roads : null };
+        going.Begin(goal, feet);
+        const float speed = 3, seconds = 1f / 60;
+        float east = feet.X;
+        for (int step = 0; step < 60 * 60 && going.UnderWay; step++)
+        {
+            if (grid.Left(reach, feet)) grid.Derive(reach, feet);
+            Vector3 before = feet;
+            feet += going.Step(feet, speed, seconds) * speed * seconds;
+            Assert.False(before.X < 12 && before.Z > .2f != feet.Z > .2f, $"It went through the wall at {feet}.");
+            Assert.False(feet is { X: > 2 and < 4, Z: > 7 and < 9 }, $"It went through the box at {feet}.");
+            east = MathF.Max(east, feet.X);
+        }
+        if (!known)
+        {
+            Assert.Equal(GoingState.NoWay, going.State);
+            return;
+        }
+        Assert.Equal(GoingState.There, going.State);
+        Assert.InRange(Vector3.Distance(feet, goal), 0, .3f);
+        Assert.InRange(east, 12.3f, 16);
+        // It is asked for the next point every now and then, and not at every step.
+        Assert.InRange(roads.Asked, 8, 60);
+    });
+
+    /// <summary>The next point 5 m further along a road of straight pieces.</summary>
+    private sealed class Roads(Vector3[] road) : IFarWay
+    {
+        internal int Asked { get; private set; }
+
+        public Vector3? Toward(Vector3 feet, Vector3 goal)
+        {
+            Asked++;
+            (float Off, int Leg, float Along) nearest = (float.PositiveInfinity, 0, 0);
+            for (int leg = 0; leg + 1 < road.Length; leg++)
+            {
+                Vector3 piece = road[leg + 1] - road[leg];
+                float along = Math.Clamp(Vector3.Dot(feet - road[leg], piece) / piece.LengthSquared(), 0, 1) * piece.Length();
+                float off = Vector3.Distance(feet, road[leg] + Vector3.Normalize(piece) * along);
+                if (off < nearest.Off) nearest = (off, leg, along);
+            }
+            (int at, float left) = (nearest.Leg, nearest.Along + 5);
+            for (; at + 1 < road.Length - 1 && left > Vector3.Distance(road[at], road[at + 1]); at++) left -= Vector3.Distance(road[at], road[at + 1]);
+            return road[at] + Vector3.Normalize(road[at + 1] - road[at]) * MathF.Min(left, Vector3.Distance(road[at], road[at + 1]));
+        }
+    }
 }

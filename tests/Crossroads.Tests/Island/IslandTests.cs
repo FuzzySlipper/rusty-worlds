@@ -1,0 +1,241 @@
+using System.Numerics;
+using Crossroads.Island;
+using Crossroads.Player;
+using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
+using Rusty.Engine.Testing;
+using RustyWorlds.Land;
+using RustyWorlds.Playing;
+
+namespace Crossroads.Tests.Island;
+
+/// <summary>The island is the land its number makes, and one can go all over it on foot.</summary>
+public sealed class IslandTests
+{
+    private const float Step = 1f / 60;
+
+    [Fact]
+    public void A_number_is_always_the_same_island_and_another_number_another_one()
+    {
+        IslandLand one = IslandLand.Make(1), same = IslandLand.Make(1), other = IslandLand.Make(2);
+        Assert.Equal((one.Start, one.StartYaw), (same.Start, same.StartYaw));
+        Assert.Equal(one.Places.Coast, same.Places.Coast);
+        Assert.Equal(Heights(one), Heights(same));
+        Assert.NotEqual(Heights(one), Heights(other));
+        Assert.NotEqual(one.Start, other.Start);
+
+        static double[] Heights(IslandLand land) => [.. Around(new(0, 0), 3000, 97).Select(at => land.Height(at.X, at.Y))];
+    }
+
+    /// <summary>All that is added to the package's land is small bumps, and in a river's bed and by the sea there are none.</summary>
+    [Fact]
+    public void The_ground_and_the_water_are_the_packages()
+    {
+        IslandLand land = IslandLand.Make(3);
+        LandMap map = land.Map;
+        foreach (Vector2 at in Around(new(0, 0), 3900, 61))
+        {
+            Ground made = map.At(at.X, at.Y);
+            Assert.InRange(Math.Abs(land.Height(at.X, at.Y) - made.Elevation), 0, 1.6 * made.Uneven + 1e-9);
+        }
+        foreach (RiverPoint point in map.Rivers.Reaches.SelectMany(reach => reach))
+        {
+            // Where it ends its bed falls away into the lake or the sea.
+            if (map.At(point.X, point.Z) is { InLake: true } || point.Surface < IslandLand.Sea + .5) continue;
+            Assert.Equal(map.At(point.X, point.Z).Elevation, land.Height(point.X, point.Z), 6);
+            // There is water in every river, and one can wade through it.
+            Assert.InRange(land.Depth(point.X, point.Z), .1, IslandLand.Wades);
+        }
+        LandGrid grid = land.Grid;
+        foreach (Lake lake in map.Lakes)
+        {
+            int middle = lake.Nodes.MinBy(node => map.At(grid.X(node), grid.Z(node)).Elevation);
+            Assert.True(land.Depth(grid.X(middle), grid.Z(middle)) > IslandLand.Wades, $"The lake about {grid.X(middle)}, {grid.Z(middle)} is too shallow to swim in.");
+            foreach (int node in lake.Nodes)
+            {
+                // Right at the shore a bump may stand out of the water, or a hollow be wet.
+                (double x, double z) = (grid.X(node), grid.Z(node));
+                Ground made = map.At(x, z);
+                if (Math.Abs(made.LakeSurface - made.Elevation) > 1.6 * made.Uneven) Assert.Equal(made.InLake, land.Depth(x, z) > 0);
+            }
+        }
+        for (int node = 0; node < grid.Count; node++)
+            if (map.At(grid.X(node), grid.Z(node)).Elevation < IslandLand.Sea) Assert.True(land.Depth(grid.X(node), grid.Z(node)) > 0);
+        Vector3[] shores = [.. land.Places.Coast, .. land.Places.Lakes, .. land.Places.Rivers];
+        Assert.All(shores, spot => Assert.True(land.Depth(spot.X, spot.Z) < 0, $"{spot} is under water."));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(17)]
+    public void One_begins_on_a_dry_and_level_spot_and_can_walk_to_a_river_a_lake_and_the_coast(int seed)
+    {
+        IslandLand land = IslandLand.Make((ulong)seed);
+        Vector2 start = new(land.Start.X, land.Start.Z);
+        Assert.True(land.Depth(start.X, start.Y) < -5);
+        Assert.All(Around(start, 3, 1), at => Assert.InRange(Math.Abs(land.Height(at.X, at.Y) - land.Start.Y), 0, .8));
+        foreach (Vector3[] spots in new[] { land.Places.Rivers, land.Places.Lakes, land.Places.Coast })
+        {
+            Vector3 spot = Assert.NotNull(IslandPlaces.Nearest(spots, land.Start));
+            Vector2[] way = Assert.IsType<Vector2[]>(land.Ways.Find(start, new(spot.X, spot.Z)));
+            for (int leg = 0; leg + 1 < way.Length; leg++)
+                for (float along = 0; along < 1; along += .05f)
+                {
+                    Vector2 at = Vector2.Lerp(way[leg], way[leg + 1], along);
+                    Assert.True(land.Depth(at.X, at.Y) < IslandLand.Wades, $"The way to {spot} leads into deep water at {at}.");
+                }
+        }
+    }
+
+    /// <summary>Where the ground was loaded there is a floor under every point, at the borders of its pieces too, and it lies where the land says.</summary>
+    [Fact]
+    public void The_ground_one_stands_on_is_the_land_and_has_no_hole() => Loaded.Play("island", stage =>
+    {
+        IslandLand land = Assert.IsType<IslandLand>(((IslandScene)stage.Scene).Land);
+        Vector3 start = stage.Player.Feet;
+        for (int z = -45; z <= 45; z += 3)
+            for (int x = -45; x <= 45; x += 3) Assert.Equal(land.Height((int)start.X + x, (int)start.Z + z), Floor((int)start.X + x, (int)start.Z + z), .01);
+        // The solid ground comes in pieces 32 m square.
+        for (float along = -45; along <= 45; along += .37f)
+            for (int seam = -1; seam <= 1; seam++)
+                foreach (float beside in (float[])[-.003f, 0, .003f])
+                {
+                    (float seamX, float seamZ) = (MathF.Round(start.X / 32) * 32 + seam * 32 + beside, MathF.Round(start.Z / 32) * 32 + seam * 32 + beside);
+                    Assert.InRange(Math.Abs(land.Height(seamX, start.Z + along) - Floor(seamX, start.Z + along)), 0, .15);
+                    Assert.InRange(Math.Abs(land.Height(start.X + along, seamZ) - Floor(start.X + along, seamZ)), 0, .15);
+                }
+
+        double Floor(float x, float z) => stage.Scene.Ground.FloorUnder(new(x, (float)land.Height(x, z), z), 2, 2) ?? throw new InvalidOperationException($"There is a hole at {x}, {z}.");
+    });
+
+    /// <summary>
+    /// Some hundred metres to the lake, into it until they swim, out again, and on to the river and the coast, with a jump at each. They
+    /// never fall through the ground, and neither does the dog, which stays beside them and out of deep water.
+    /// </summary>
+    [Fact]
+    public void One_walks_wades_and_swims_and_the_dog_comes_along()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        Stage stage = Loaded.Begin(host, "island");
+        IslandScene scene = (IslandScene)stage.Scene;
+        IslandLand land = scene.Land!;
+        (int swam, float deepest, double highest) = (0, 0, 0);
+        stage.Play.Waits = true;
+
+        Jump();
+        Go("lake");
+        Jump();
+        Assert.InRange(Off(scene.Dog!.Feet), 0, 4);
+        Hold("forward", 9);
+        Assert.True(swam > 60, "They never swam.");
+        // Their head stays above the water.
+        Assert.InRange(deepest, 1.2f, new PlayerTuning().EyeHeight);
+        Assert.True(Off(scene.Dog.Feet) > 8, "The dog swam too.");
+        Hold("back", 14);
+        Assert.False(stage.Player.Swims);
+        Go("river");
+        Assert.InRange(Off(scene.Dog.Feet), 0, 4);
+        Hold("forward", 1);
+        Assert.InRange(land.Depth(stage.Player.Feet.X, stage.Player.Feet.Z), .1, IslandLand.Wades);
+        Jump();
+        Go("coast");
+        Jump();
+        Assert.Equal("on the beach", land.Country(stage.Player.Feet.X, stage.Player.Feet.Z));
+        host.Call(_ => stage.Dispose());
+
+        void Go(string where)
+        {
+            host.Call(_ => Assert.Null(stage.Ask(new("go", where))));
+            Live();
+            Assert.Equal((where, GoingState.There), (where, ((ITypedGame)stage).Going!.State));
+        }
+
+        void Hold(string way, double seconds)
+        {
+            host.Call(_ => Assert.Null(stage.Ask(new("hold", way, seconds))));
+            Live();
+        }
+
+        void Jump()
+        {
+            highest = 0;
+            host.Call(_ => Assert.Null(stage.Ask(new("jump"))));
+            Live();
+            Assert.InRange(highest, .5, 2);
+            Assert.True(stage.Player.Grounded);
+        }
+
+        void Live()
+        {
+            bool goes = true;
+            for (int i = 0; goes; i++)
+            {
+                Loaded.Wait(host, () => stage);
+                Assert.True(i < 2000, "It never ends.");
+                goes = host.Call(_ =>
+                {
+                    for (int n = 0; n < 30; n++)
+                    {
+                        if (!stage.Step(Step)) return scene.Loads;
+                        Check();
+                    }
+                    return true;
+                });
+            }
+        }
+
+        void Check()
+        {
+            Vector3 feet = stage.Player.Feet, paws = scene.Dog!.Feet;
+            double ground = land.Height(feet.X, feet.Z);
+            Assert.True(feet.Y > ground - .15, $"They fell through the ground at {feet}: it lies at {ground}.");
+            highest = Math.Max(highest, feet.Y - ground);
+            if (stage.Player.Swims)
+            {
+                swam++;
+                deepest = MathF.Max(deepest, (float)land.Level(feet.X, feet.Z) - feet.Y);
+            }
+            // The solid ground is drawn between points 1 m apart, and what lies between two of them it leaves out.
+            Assert.Equal(paws.Y, scene.Ground.FloorUnder(paws, 1, 1) ?? float.NaN, .01f);
+            Assert.InRange(Math.Abs(paws.Y - land.Height(paws.X, paws.Z)), 0, .4);
+            Assert.True(land.Depth(paws.X, paws.Z) < IslandLand.Wades + .2, $"The dog is in deep water at {paws}.");
+        }
+
+        float Off(Vector3 at) => Vector2.Distance(new(at.X, at.Z), new(stage.Player.Feet.X, stage.Player.Feet.Z));
+    }
+
+    [Fact]
+    public void Another_number_takes_them_to_another_island()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        Stage stage = Loaded.Begin(host, "island");
+        IslandScene scene = (IslandScene)stage.Scene;
+        Vector3 first = stage.Player.Feet;
+        Assert.NotNull(host.Call(_ => stage.Ask(new("island", Much: 2.5))));
+        Assert.Null(host.Call(_ => stage.Ask(new("island", Much: 12))));
+        Assert.Equal((true, "The world is held by the ground that is loading."), (scene.Loads, stage.TimeInWords));
+        Loaded.Wait(host, () => stage);
+        IslandLand land = scene.Land!;
+        Assert.Equal((12ul, land.Start.X, land.Start.Z), (land.Seed, stage.Player.Feet.X, stage.Player.Feet.Z));
+        Assert.NotEqual(first, stage.Player.Feet);
+        // Without a number it is the next one, and they stand on its ground.
+        host.Call(_ => stage.Ask(new("island")));
+        Loaded.Wait(host, () => stage);
+        host.Call(_ =>
+        {
+            for (int i = 0; i < 60; i++) stage.Step(Step);
+            Assert.Equal(13ul, scene.Seed);
+            Assert.True(stage.Player.Grounded);
+            Assert.Equal(scene.Land!.Start.Y, stage.Player.Feet.Y, .1f);
+            stage.Dispose();
+        });
+    }
+
+    private static IEnumerable<Vector2> Around(Vector2 middle, float reach, float apart)
+    {
+        for (float z = -reach; z <= reach; z += apart)
+            for (float x = -reach; x <= reach; x += apart) yield return middle + new Vector2(x, z);
+    }
+}

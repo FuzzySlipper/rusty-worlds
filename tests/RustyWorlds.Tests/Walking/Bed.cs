@@ -110,8 +110,8 @@ internal sealed class Bed : IDisposable
         return ([.. vertices], [.. triangles]);
     }
 
-    /// <summary>Makes the ground a slope 40 m square, 1 m up for every 10 m toward -z, from 0 at z 20.</summary>
-    internal void LaySlope() => Lay([new(-20, 0, 20), new(20, 0, 20), new(20, 4, -20), new(-20, 4, -20)], [new(0, 2, 1), new(0, 3, 2)]);
+    /// <summary>Makes the ground a slope 40 m square that rises toward -z, from 0 at z 20 to so many metres: by itself 1 m for every 10.</summary>
+    internal void LaySlope(float top = 4) => Lay([new(-20, 0, 20), new(20, 0, 20), new(20, top, -20), new(-20, top, -20)], [new(0, 2, 1), new(0, 3, 2)]);
 
     private void Lay(Vector3[] vertices, Triangle[] triangles) => Engine.Spatial.ReplaceCollision(new CollisionReplaceRequest(Session,
         new[] { new StaticMeshAsset(1, 0, (uint)vertices.Length, 0, (uint)triangles.Length) }, vertices, triangles,

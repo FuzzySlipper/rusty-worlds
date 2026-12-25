@@ -284,20 +284,30 @@ public sealed class KeysAndWordsTests
     /// </summary>
     [Theory]
     [MemberData(nameof(NamesTwice))]
-    public void The_same_by_key_and_in_words_ends_the_same(string scene, bool changed) => InTheWindow(scene, (product, window) => Play(scene, stage =>
+    public void The_same_by_key_and_in_words_ends_the_same(string scene, bool changed)
     {
         const int While = 45;
+        using EngineTestHost keys = EngineTestHost.Create(), words = EngineTestHost.Create();
+        (CrossroadsProduct product, Window window) = Loaded.Open(keys, scene);
+        Stage stage = Loaded.Begin(words, scene);
         stage.Play.Waits = true;
-        Dictionary<string, ActionControl> given = changed ? GiveOthers(product.Stage) : [];
+        Dictionary<string, ActionControl> given = changed ? keys.Call(_ => GiveOthers(product.Stage)) : [];
         Both("they land", [], null);
         foreach ((InputAction way, Asked held) in stage.WalkingKeys)
         {
             ActionControl key = Of(way).First();
-            window.Send(Edge(key, InputEdge.Pressed));
-            window.Update(While);
-            window.Send(Edge(key, InputEdge.Released));
-            Update(held with { Much = While * Step });
-            Live(While + 1);
+            keys.Call(_ =>
+            {
+                window.GoOn();
+                window.Send(Edge(key, InputEdge.Pressed));
+                window.Update(While);
+                window.Send(Edge(key, InputEdge.Released));
+            });
+            words.Call(_ =>
+            {
+                Update(held with { Much = While * Step });
+                Live(While + 1);
+            });
             Both(way.Name, [], null);
         }
         foreach ((string name, ActionControl control) in stage.Keys.OrderBy(key => key.Actions is ["start"]).SelectMany(key => Of(key.Action).Select(control => (key.Name, control))).ToArray())
@@ -309,21 +319,43 @@ public sealed class KeysAndWordsTests
             // One that can also be held does nothing until it is let go.
             ProductInputEvent[] tap = [Edge(control, InputEdge.Pressed), Edge(control, InputEdge.Released)];
             if (starts) tap = [Edge(Of(Keys.Scenes).First(), InputEdge.Pressed), .. tap, Edge(Of(Keys.Scenes).First(), InputEdge.Released)];
-            Both(key.Name, tap, key.Asks(), late: key.Actions.Count > 1 && key.Stands is not null, ahead: starts ? 1 : 0);
+            Both(key.Name, tap, words.Call(_ => key.Asks()), late: key.Actions.Count > 1 && key.Stands is not null, ahead: starts ? 1 : 0);
+            // A key that begins the scene again, or another island, has them wait for that.
+            if (!stage.Scene.Loads) continue;
+            Loaded.Wait(keys, () => product.Stage);
+            // The Engine hears from the first update after it that the world goes on.
+            keys.Call(_ =>
+            {
+                window.GoOn();
+                window.Send();
+            });
+            Loaded.Wait(words, () => stage);
+            Both($"{key.Name} and then", [], null);
         }
+        keys.Call(_ => product.Dispose());
+        words.Call(_ => stage.Dispose());
 
         // What they have given it, and then its other keys as they were.
         IEnumerable<ActionControl> Of(InputAction action) => given.TryGetValue(action.Name, out ActionControl other) ? [other] : Window.Of(action);
 
         void Both(string what, ProductInputEvent[] taps, Asked? asked, bool late = false, int ahead = 0)
         {
-            foreach (ProductInputEvent tap in taps) window.Send(tap);
-            window.Update(90 - taps.Length);
-            if (late) ahead++;
-            Live(ahead);
-            Update(asked);
-            Live(89 - ahead);
-            Assert.True(All(product.Stage) == All(stage), $"{what}: by key\n{All(product.Stage)}\nand by '{asked}'\n{All(stage)}");
+            string byKey = keys.Call(_ =>
+            {
+                window.GoOn();
+                foreach (ProductInputEvent tap in taps) window.Send(tap);
+                window.Update(90 - taps.Length);
+                return All(product.Stage);
+            });
+            string inWords = words.Call(_ =>
+            {
+                if (late) ahead++;
+                Live(ahead);
+                Update(asked);
+                Live(89 - ahead);
+                return All(stage);
+            });
+            Assert.True(byKey == inWords, $"{what}: by key\n{byKey}\nand by '{asked}'\n{inWords}");
         }
 
         void Live(int updates)
@@ -342,7 +374,7 @@ public sealed class KeysAndWordsTests
             if (goes) stage.Step(Step);
             else stage.Scene.Meanwhile();
         }
-    }));
+    }
 
     [Fact]
     public void The_view_turns_as_far_in_words_as_with_the_mouse() => InTheWindow("room", (product, window) => Play("room", stage =>
@@ -378,7 +410,7 @@ public sealed class KeysAndWordsTests
                 "wait" => new("wait", Much: .5),
                 "go" => new("go", "south", 1),
                 // Whether the world waits is what the rest is measured by, and another scene begins in the air.
-                "world" or "pause" or "start" or "restart" or "reload" => default,
+                "world" or "pause" or "start" or "restart" or "reload" or "island" => default,
                 "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
                 PackPlaces.Name => new(action.Name, Much: 1),
                 "apply" => new(action.Name, "bandage"),
@@ -806,30 +838,6 @@ public sealed class KeysAndWordsTests
     /// </summary>
     private static string All(Stage stage) => $"{stage.Name}: {stage.TimeInWords} {stage.Play.Waits} {stage.Paused} {stage.Played:R} {stage.Player.YawDegrees:R} {stage.Player.PitchDegrees:R} {stage.Hands?.Key.Showing} {Window.All(stage)}";
 
-    private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play)
-    {
-        using EngineTestHost host = EngineTestHost.Create();
-        host.Call(engine =>
-        {
-            using CrossroadsProduct product = new(engine);
-            Window window = new(engine, product, atOnce: 1);
-            product.Start();
-            product.Stage.Play.Waits = true;
-            product.Stage.Start(scene);
-            // From here on the Engine knows whether the world goes on.
-            window.Send();
-            product.Stage.Start(scene);
-            play(product, window);
-        });
-    }
-
-    private static void Play(string scene, Action<Stage> play)
-    {
-        using EngineTestHost host = EngineTestHost.Create();
-        host.Call(engine =>
-        {
-            using Stage stage = new(engine, new PlayerTuning(), scene);
-            play(stage);
-        });
-    }
+    private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play) => Loaded.InTheWindow(scene, play);
+    private static void Play(string scene, Action<Stage> play) => Loaded.Play(scene, play);
 }

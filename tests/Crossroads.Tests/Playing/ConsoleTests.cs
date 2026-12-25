@@ -3,6 +3,7 @@ using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using Crossroads.Village;
+using Crossroads.Words;
 using Rusty.Engine;
 using Rusty.Engine.Debugging;
 using Rusty.Engine.Testing;
@@ -26,33 +27,41 @@ public sealed class ConsoleTests
     [MemberData(nameof(Names))]
     public void A_script_of_a_quick_game_ends_the_same_in_the_window(string scene)
     {
-        string[] lines = ScriptTests.Script(scene), quick = [];
-        string end = "";
-        Quick(stage =>
+        string[] lines = ScriptTests.Script(scene), quick;
+        string end;
+        using (Game game = new())
         {
-            foreach (string line in lines) stage.Typist!.Do(line, () => stage.Step(Step));
-            stage.Typist!.Seal();
-            (quick, end) = ([.. stage.Typist!.Script.Skip(1)], ((ITypedGame)stage).Everything());
-        });
-        InTheWindow((product, window) =>
+            foreach (string line in lines) game.Do(line);
+            game.Seal();
+            (quick, end) = ([.. game.Script.Skip(1)], game.Everything());
+        }
+        InTheWindowByCalls((host, product, window) =>
         {
             // Whatever the player did here before has no part in it.
-            Type(product, window, "world runs");
-            // Closing it ends that part of the script with a mark, so that the next one is ten commands from here.
-            product.Console.Close();
-            product.Console.Open();
-            product.Stage.Play.Waits = false;
-            window.Update(20);
-            int before = product.Console.Script.Count, turn = 0;
-            window.Uneven = () => (uint)(turn++ * 7 % 5);
-            product.Console.Play([Heading.Now.Line, .. quick], new ScriptPace { Fast = 7, Until = $"{lines.Length / 2}" });
-            Until(product, window, () => product.Console.Since(long.MaxValue).Script is null);
-            Assert.Equal("The script is over, and everything was as it says.", product.Console.Since(0).Entries[^1].Says);
-            Assert.Equal(end, ((ITypedGame)product.Stage).Everything());
-            // From there on the window wrote the very same script, marks of the world included.
-            product.Console.Close();
-            Assert.StartsWith("! by hand 0.3", product.Console.Script[before]);
-            Assert.Equal(quick, product.Console.Script.Skip(before + 1));
+            Type(host, product, window, "world runs");
+            int before = host.Call(_ =>
+            {
+                window.GoOn();
+                // Closing it ends that part of the script with a mark, so that the next one is ten commands from here.
+                product.Console.Close();
+                product.Console.Open();
+                product.Stage.Play.Waits = false;
+                window.Update(20);
+                int turn = 0, said = product.Console.Script.Count;
+                window.Uneven = () => (uint)(turn++ * 7 % 5);
+                product.Console.Play([Heading.Now.Line, .. quick], new ScriptPace { Fast = 7, Until = $"{lines.Length / 2}" });
+                return said;
+            });
+            Until(host, product, window, () => product.Console.Since(long.MaxValue).Script is null);
+            host.Call(_ =>
+            {
+                Assert.Equal("The script is over, and everything was as it says.", product.Console.Since(0).Entries[^1].Says);
+                Assert.Equal(end, ((ITypedGame)product.Stage).Everything());
+                // From there on the window wrote the very same script, marks of the world included.
+                product.Console.Close();
+                Assert.StartsWith("! by hand 0.3", product.Console.Script[before]);
+                Assert.Equal(quick, product.Console.Script.Skip(before + 1));
+            });
         });
     }
 
@@ -62,8 +71,9 @@ public sealed class ConsoleTests
     public void Whatever_can_be_typed_without_a_window_can_be_typed_in_it(string scene)
     {
         List<string> lines = [], quick = [];
-        Quick(stage =>
+        using (Game game = new())
         {
+            Stage stage = game.Stage;
             lines.Add($"start {scene}");
             Do(lines[0]);
             foreach (PlayerAction action in stage.Actions.All.ToArray())
@@ -83,18 +93,13 @@ public sealed class ConsoleTests
                 Do(line);
             }
 
-            void Do(string line) => quick.Add(Same(stage.Typist!.Do(line, () => stage.Step(Step))));
-        });
+            void Do(string line) => quick.Add(Same(game.Do(line)));
+        }
         HashSet<string> typed = [.. lines.Select(line => line.Split(' ')[0])];
-        InTheWindow((product, window) =>
+        InTheWindowByCalls((host, product, window) =>
         {
             Assert.Empty(product.Stage.Actions.All.Select(action => action.Name).Concat(Typist.Asides.Select(aside => aside.Form.Split(' ')[0])).Except(typed));
-            for (int i = 0; i < lines.Count; i++)
-            {
-                long number = product.Console.Type(lines[i]);
-                Until(product, window, () => product.Console.LastAnswer is { } last && last.To == number);
-                Assert.Equal(quick[i], Same(product.Console.LastAnswer!.Value.Answer));
-            }
+            for (int i = 0; i < lines.Count; i++) Assert.Equal(quick[i], Same(Type(host, product, window, lines[i])));
         });
 
         // What happened is with the next answer in a quick game, and in a window a line that only reads leaves it for the one after.
@@ -397,6 +402,32 @@ public sealed class ConsoleTests
         return product.Console.LastAnswer!.Value.Answer;
     }
 
+    private static Answer Type(EngineTestHost host, CrossroadsProduct product, Window window, string line)
+    {
+        long number = host.Call(_ => product.Console.Type(line));
+        Until(host, product, window, () => product.Console.LastAnswer is { } last && last.To == number);
+        return product.Console.LastAnswer!.Value.Answer;
+    }
+
+    /// <summary>With a new call of the Engine every now and then, for a scene that loads as one goes.</summary>
+    private static void Until(EngineTestHost host, CrossroadsProduct product, Window window, Func<bool> done)
+    {
+        const int atOnce = 20;
+        for (int i = 0; !host.Call(_ => Goes()); i++)
+        {
+            // How long the ground takes to load is up to the machine, and no step of the game.
+            Loaded.Wait(host, () => product.Stage);
+            Assert.True(i < 40000 / atOnce, $"It never ended: {product.Console.Since(0).Entries[^1]}");
+        }
+
+        bool Goes()
+        {
+            window.GoOn();
+            for (int i = 0; i < atOnce && !done(); i++) window.Send();
+            return done();
+        }
+    }
+
     private static void Until(CrossroadsProduct product, Window window, Func<bool> done)
     {
         for (int i = 0; !done(); i++)
@@ -419,6 +450,19 @@ public sealed class ConsoleTests
             stage.Typist = new Typist(stage, "# quick");
             play(stage);
         });
+    }
+
+    private static void InTheWindowByCalls(Action<EngineTestHost, CrossroadsProduct, Window> play)
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        (CrossroadsProduct product, Window window) = host.Call(engine =>
+        {
+            CrossroadsProduct product = new(engine);
+            product.Start();
+            return (product, new Window(engine, product, atOnce: 1));
+        });
+        play(host, product, window);
+        host.Call(_ => product.Dispose());
     }
 
     internal static void InTheWindow(Action<CrossroadsProduct, Window> play)

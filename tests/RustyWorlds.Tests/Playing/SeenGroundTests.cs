@@ -1,5 +1,7 @@
 using System.Numerics;
+using RustyWorlds.Between;
 using RustyWorlds.Playing;
+using RustyWorlds.Tests.Walking;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Playing;
@@ -87,4 +89,52 @@ public sealed class SeenGroundTests
         after.Restore(before.Squares, before.Walls);
         Assert.Equal(before.Draw(game.Feet)!.Rows, after.Draw(game.Feet)!.Rows);
     });
+
+    /// <summary>It rises 6 m within the grid. A look straight ahead ends in it, and all of it can be walked on.</summary>
+    [Fact]
+    public void A_hillside_is_ground_and_no_wall() => Bed.Run([], bed =>
+    {
+        bed.LaySlope(top: 20);
+        (Yard yard, Sight sight) = Eyes(bed, new(0, 10, 0));
+        SeenGround ground = new(sight, bed.Grid(1, new(-6, 5, -6), new(6, 15, 6)));
+        ground.Look(yard.Eyes - Up);
+        IReadOnlyList<string> rows = ground.Draw(yard.Eyes - Up)!.Rows;
+        Assert.DoesNotContain(rows, row => row.Contains('#'));
+        // Uphill they see until the ground is as high as their eyes, and downhill as far as the grid reaches.
+        int own = rows.ToList().FindIndex(row => row.Contains('@'));
+        Assert.InRange(own, 2, 4);
+        Assert.Equal(6, rows.Count - own);
+    });
+
+    /// <summary>The grid goes along with them, and nobody can say what could be walked on where it no longer is.</summary>
+    [Fact]
+    public void Ground_the_grid_has_left_behind_is_no_longer_on_the_map() => Bed.Run([new(new(-9, 0, 2), new(-8.8f, 3, 5))], bed =>
+    {
+        (Yard yard, Sight sight) = Eyes(bed, new(-8, 0, 0));
+        WalkGrid grid = bed.Grid(1, new(-14, -1, -6), new(-2, 3, 6));
+        SeenGround ground = new(sight, grid);
+        ground.Look(yard.Eyes - Up);
+        Assert.NotEmpty(ground.Walls);
+        for (float x = -8; x <= 10; x += 2)
+        {
+            grid.Derive(new(x - 6, -1, -6), new(x + 6, 3, 6));
+            yard.Eyes = new Vector3(x, 0, 0) + Up;
+            sight.Look(yard.Gaze, x);
+            ground.Look(yard.Eyes - Up);
+        }
+        Map map = ground.Draw(yard.Eyes - Up)!;
+        Assert.Empty(ground.Walls);
+        Assert.All(map.Rows, row => Assert.Equal(new string('.', 12), row.Replace('@', '.')));
+        Assert.Equal(12, map.Rows.Count);
+    });
+
+    private static readonly Vector3 Up = new(0, 1.65f, 0);
+
+    private static (Yard, Sight) Eyes(Bed bed, Vector3 feet)
+    {
+        Yard yard = new() { Eyes = feet + Up };
+        Sight sight = new(yard, new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)));
+        sight.Look(yard.Gaze, 0);
+        return (yard, sight);
+    }
 }

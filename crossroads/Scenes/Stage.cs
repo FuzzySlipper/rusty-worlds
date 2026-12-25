@@ -348,7 +348,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         Scene.Look(Player.Forward);
         Vector3 was = Player.Feet;
         BodySize size = Player.Size;
-        Player.Step(frame, seconds, Scene.Obstacles);
+        Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was));
         if (Player.Size != size) Scene.Reshape(Player.Size);
         float went = Vector3.Distance(was, Player.Feet);
         Scene.Step(seconds, Player.Feet);
@@ -412,7 +412,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         return listens = Play.LetPass(atMost, () => Sight.Noticed != before);
     }
 
-    private Going Going => going ??= new Going(Sight, Scene.Grid ?? throw new InvalidOperationException("Nothing is loaded yet that the player could walk on."), new BodySize(tuning.Radius, tuning.Height));
+    private Going Going => going ??= new Going(Sight, Scene.Grid ?? throw new InvalidOperationException("Nothing is loaded yet that the player could walk on."), new BodySize(tuning.Radius, tuning.Height)) { Far = Scene.FarWay };
 
     string ITypedGame.Scene => Name;
     double ITypedGame.Played => Played;
@@ -486,7 +486,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     {
         PlayTime play = new() { Waits = waits };
         IScene scene = make(engine, play);
-        PlayerBody player = new(engine, scene.Session, tuning, input);
+        PlayerBody player = new(engine, scene.Session, tuning, input, scene.DrawnTo);
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees, crouched: scene.PlayerCrouches);
         play.Holds(PauseKey, () => Paused, alsoByHand: false);
         play.Takes("walking", () => player.Moving || holding is not null || going is { UnderWay: true } || !StandsStill && held.Movement != Vector2.Zero, canAct: true);
@@ -562,7 +562,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         {
             Plain = true,
             Takes = "a jump or a fall",
-            Refuses = _ => CantMove ?? (!Player.InTheAir ? null : new(RefusalKind.NotReady, "You are in the air.")),
+            Refuses = _ => CantMove ?? (Player.Swims ? new(RefusalKind.AgainstTheRules, "You can't jump while you swim.") : !Player.InTheAir ? null : new(RefusalKind.NotReady, "You are in the air.")),
         },
         new("crouch", "Crouches, or stands up again. It can also be only the one or the other.", asked =>
         {

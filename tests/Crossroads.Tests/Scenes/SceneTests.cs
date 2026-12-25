@@ -17,18 +17,17 @@ public sealed class SceneTests
     public void A_reset_scene_starts_where_it_started_and_runs_the_same(string name)
     {
         using EngineTestHost host = EngineTestHost.Create();
-        host.Call(engine =>
-        {
-            using Stage stage = new(engine, new PlayerTuning(), name);
-            Vector3 start = stage.Player.Feet;
-            (Vector3 Feet, string? Facts) first = Run(stage);
-            Assert.NotEqual(start, first.Feet);
+        Stage stage = Loaded.Begin(host, name);
+        Vector3 start = stage.Player.Feet;
+        (Vector3 Feet, string? Facts) first = host.Call(_ => Run(stage));
+        Assert.NotEqual(start, first.Feet);
 
-            stage.Reset();
-            Assert.Equal(name, stage.Name);
-            Assert.Equal(start, stage.Player.Feet);
-            Assert.Equal(first, Run(stage));
-        });
+        host.Call(_ => stage.Reset());
+        Loaded.Wait(host, () => stage);
+        Assert.Equal(name, stage.Name);
+        Assert.Equal(start, stage.Player.Feet);
+        Assert.Equal(first, host.Call(_ => Run(stage)));
+        host.Call(_ => stage.Dispose());
     }
 
     [Fact]

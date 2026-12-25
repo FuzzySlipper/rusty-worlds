@@ -76,6 +76,13 @@ public sealed class GridCells
     public void Solid(Vector3 min, Vector3 max, float turn = 0f) => solids.Add(NavigationArea.Solid(0, min, max, -turn));
 
     /// <summary>
+    /// This box closes every column it reaches into, wherever feet would stand between its bottom and its top. A lake is closed so
+    /// by a box over all of it whose top lies as far under its surface as one may wade: the shore stays open, and nobody has to go
+    /// through its columns one by one.
+    /// </summary>
+    public void Closed(Vector3 min, Vector3 max) => solids.Add(NavigationArea.Closed(0, min, max));
+
+    /// <summary>
     /// Entering this cell costs so many plain cells, and routes go round it where that is cheaper. While a grid has costly
     /// cells a search that must cross them visits many more, so allow for it in <see cref="WalkRequest.MostVisited"/>.
     /// </summary>
@@ -86,8 +93,8 @@ public sealed class GridCells
 /// A navigation grid the Engine derives from live collision for one size of body, and the only writer of its blocked
 /// and costly cells. The Engine replaces all of those at once, so every part that has some hands them in here
 /// (<see cref="IGridCells"/>): a cell any part blocks is blocked, and otherwise the highest cost counts. What a part closes as
-/// a wall would goes to the Engine as boxes (<see cref="GridCells.Solid"/>), and it finds their cells itself. A game lays no
-/// areas of its own on this grid: their numbers are the parts' too.
+/// a wall would, or as a whole, goes to the Engine as boxes (<see cref="GridCells.Solid"/>, <see cref="GridCells.Closed"/>), and it
+/// finds their cells itself. A game lays no areas of its own on this grid: their numbers are the parts' too.
 /// <para>
 /// Nothing is derived unless the game says so. It asks whether the grid is out of date (<see cref="Usable"/>,
 /// <see cref="Left"/>, <see cref="CollisionChanged"/>), derives it again (<see cref="Derive(Vector3, Vector3, bool)"/>),
@@ -152,7 +159,7 @@ public sealed class WalkGrid
     /// <summary>What the last derivation taken up cost and covered.</summary>
     public CollisionNavigationReplaceReceipt Installed { get; private set; }
 
-    /// <summary>How many cells the parts block now one by one, how many only cost more, and how many boxes close what a wall would.</summary>
+    /// <summary>How many cells the parts block now one by one, how many only cost more, and how many boxes close cells.</summary>
     public int Blocked { get; private set; }
     public int Costly { get; private set; }
     public int Solids => solids.Length;

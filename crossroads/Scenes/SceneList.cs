@@ -1,4 +1,5 @@
 using Crossroads.Containers;
+using Crossroads.Island;
 using Crossroads.Parish;
 using Crossroads.Street;
 using Crossroads.Village;
@@ -25,6 +26,7 @@ internal static class SceneList
         ("raid", "The village while six raiders come in at the gateway. You have a sword and a bow.", (engine, play) => new VillageScene(engine, play, new HomelyRules(), raiders: 6)),
         ("street", "A street inside a town's wall, with a shop, a house, an inn and a gate. Nearly everything in it can be used, by you and by the people who live there.", (engine, play) => new StreetScene(engine, play)),
         ("parish", "A hamlet on a heath, with a cottage you can walk into and a cave that runs under the street. The page says where you are and what it is like there. A dog goes with you. There is a cellar behind a door in the cottage and a ruin behind one in the rocks to the west, and whoever is close behind comes through after you. A ring, a journey and a faint take you further than you can walk. You have a bow with blunt arrows. In the ruin there is a closet with a hammer in it, and what you do there stays done until you have been away for a month.", (engine, play) => new ParishScene(engine, play)),
+        ("island", "An island nearly seven kilometres across, made from a number: mountains about a bay, rivers, lakes and a long coast. You can walk all of it, wade its rivers and swim. A dog comes along. Every number is another island, and always the same one.", (engine, play) => new IslandScene(engine, play)),
     ];
 
     private const string Den = "A room, and a corridor north to a den behind a shut door. What lives there comes for you when the door opens. You can't fight, but you can work the door and flood the corridor.",

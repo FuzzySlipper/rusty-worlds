@@ -4,7 +4,7 @@
 
 **The idea:** the land is made in steps, and each step is an ordinary method with plain numbers and arrays going in and coming out. A **recipe** is C# that calls them in order. There is nothing to register and nothing to inherit from. A game that wants one thing done differently writes its own recipe and does something else at that point.
 
-The steps come from Rusty Wandering's generator, and make its small worlds again bit for bit.
+The steps come from Rusty Wandering's generator, and make its small worlds again bit for bit. There is one exception: where a river runs through a lake or into the sea, its banks end here and go on there.
 
 ## Three recipes to start from
 
@@ -163,7 +163,7 @@ On a slope a dug basin gets a steep edge uphill, because all of it lies below th
 
 - **The drawing,** and every rule about it: which countries touch, where the passes are, what may not be under water.
 - **Names, towns, roads, ruins,** and whatever people did to the land.
-- **Drawing it and walking on it.** `LandMap` gives numbers. Turning them into ground, water and grass is the game's, with the Engine.
+- **Drawing it and walking on it.** `LandMap` gives numbers. Turning them into ground, water and grass is the game's, with the Engine. The scene `island` in Crossroads shows one way to do it: its own recipe, ground and water to walk on, and long walks over land wider than one grid.
 - **Small bumps.** Points are 32 m apart in a world of up to 16 km, and the ground between them is smooth. `Ground.Uneven` says how rough a place should be; the game adds the roughness.
 - **Saving.** Worlds writes no files. `LandFields` holds what to save.
 

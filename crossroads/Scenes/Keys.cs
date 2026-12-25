@@ -38,11 +38,11 @@ internal sealed record Key(InputAction Action, PlayerKey? Stands, IReadOnlyList<
 internal static class Keys
 {
     // The places. Each scene says which it is (IScene.Place), and the others are what the player has open or is about to choose.
-    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish";
+    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island";
     internal const string List = "list", Open = "open", Choosing = "choosing";
 
     /// <summary>Wherever the player walks about, and while they choose a scene: they needn't stop for that.</summary>
-    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Choosing];
+    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Choosing];
     private static readonly string[] scenes = [.. Afoot[..^1]], things = [Village, Street, Parish], shown = [List, Open];
 
     /// <summary>How many places the hotbar has.</summary>
@@ -89,6 +89,8 @@ internal static class Keys
         Faint = new("faint", "Faint", KeyboardControl.KeyL) { Group = "Parish", Sets = [Parish] },
         PutDown = new("put-down", "Put something down", KeyboardControl.KeyM) { Group = "Parish", Sets = [Parish] },
 
+        AnotherIsland = new("island", "Another island", KeyboardControl.KeyM, ControllerButton.Button2) { Group = "Island", Sets = [Island] },
+
         Restart = new("restart", "Start again", KeyboardControl.KeyR) { Group = "Scenes", Sets = scenes },
         Scenes = new("scenes", "Another scene (hold it)", KeyboardControl.KeyY) { Group = "Scenes", Sets = Afoot },
         Type = new("type", "Play by typing", KeyboardControl.Backquote) { Group = "Scenes" };
@@ -97,9 +99,9 @@ internal static class Keys
     internal static readonly InputAction[] Numbers =
         [.. Enumerable.Range(1, Places).Select(place => new InputAction($"place-{place}", $"Place {place}", KeyboardControl.Digit1 + (uint)(place - 1)) { Group = "Hotbar", Sets = things })];
 
-    /// <summary>The scenes in their order, on the number keys while <see cref="Scenes"/> is held.</summary>
+    /// <summary>The scenes in their order, on the number keys while <see cref="Scenes"/> is held. The 0 comes after the 9, for the tenth.</summary>
     internal static readonly InputAction[] Starts =
-        [.. SceneList.All.Select((scene, i) => new InputAction($"start-{scene.Name}", $"Start {scene.Name}", KeyboardControl.Digit1 + (uint)i) { Group = "Scenes", Sets = [Choosing] })];
+        [.. SceneList.All.Select((scene, i) => new InputAction($"start-{scene.Name}", $"Start {scene.Name}", KeyboardControl.Digit0 + (uint)((i + 1) % 10)) { Group = "Scenes", Sets = [Choosing] })];
 
     /// <summary>All of them, in the order in which the menu has them.</summary>
     internal static readonly InputAction[] All =
@@ -110,6 +112,7 @@ internal static class Keys
         Choose, LineUp, LineDown, Fewer, More, AnotherUse, OtherSide, Close,
         Take, Stow, Door, Flood,
         Recall, Anchor, Journey, Visit, Unstick, Faint, PutDown,
+        AnotherIsland,
         Restart, Scenes, .. Starts, Type,
     ];
 

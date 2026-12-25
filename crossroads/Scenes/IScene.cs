@@ -32,6 +32,17 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>What the player's body meets that isn't among the session's still boxes, such as a shut door.</summary>
     ReadOnlyMemory<CharacterObstacle> Obstacles => default;
 
+    /// <summary>
+    /// The water the player swims in with their feet here, or none where they stand, wade or are out of it. It is asked before each step.
+    /// </summary>
+    CharacterMovementRequest Water(Vector3 feet) => default;
+
+    /// <summary>How far off anything is drawn, in metres. A scene with hills in it says more.</summary>
+    float DrawnTo => 120;
+
+    /// <summary>Who knows the way beyond the grid, in a scene that is wider than that.</summary>
+    IFarWay? FarWay => null;
+
     /// <summary>Which way the player looks, given before each step.</summary>
     void Look(Vector3 forward) { }
 

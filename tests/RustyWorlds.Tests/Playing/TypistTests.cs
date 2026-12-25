@@ -9,6 +9,48 @@ public sealed class TypistTests
 {
     private static readonly Vector3 South = new(0, 0, 6);
 
+    /// <summary>A game whose ground loads as they walk has to go back to the Engine in between. The answer is the same.</summary>
+    [Fact]
+    public void A_line_can_be_done_a_few_steps_at_a_time()
+    {
+        (string? Came, double Took, string World) atOnce = default, bitByBit = default;
+        YardGame.Play(South, game => atOnce = Of(game.Type("go north 5"), game));
+        YardGame.Play(South, game =>
+        {
+            game.Typist.Begin("go north 5");
+            int times = 0;
+            for (; game.Typist.UnderWay; times++)
+            {
+                double before = game.Played;
+                // In the middle of it something loads, and that takes no time in play.
+                game.Loads = times == 3;
+                game.Typist.Go(7, () => !game.Loads && game.Step());
+                Assert.InRange(game.Played - before, 0, 7.01 * YardGame.Seconds);
+                if (game.Loads) Assert.Equal((before, true), (game.Played, game.Typist.UnderWay));
+            }
+            Assert.InRange(times, 10, 20);
+            bitByBit = Of(game.Typist.Answer(), game);
+        });
+        Assert.Equal(atOnce, bitByBit);
+
+        static (string?, double, string) Of(Answer answer, YardGame game) => (answer.Came, answer.Took, game.Everything());
+    }
+
+    /// <summary>They have never seen it, so nothing is said of when they did.</summary>
+    [Fact]
+    public void What_is_on_a_map_is_told_of_among_what_is_out_of_view_and_can_be_gone_to() => YardGame.Play(South, game =>
+    {
+        game.Yard.Put("well", new(5, 0, -4), new(.5f, .5f), ThingKind.Place);
+        game.Yard.Things[^1] = game.Yard.Things[^1] with { OnMap = true };
+        Answer answer = game.Type("look");
+        Shown well = Assert.Single(answer.Now.Knows);
+        Assert.Equal(("well", true, null), (well.Name, well.OnMap, well.Ago));
+        Assert.Contains("Out of view: well 11 m north-east.", AnswerWords.Of(answer));
+        Assert.False(game.Type("expect well seen").Holds);
+        Assert.EndsWith("You are at well.", game.Type("go well").Came);
+        Assert.True(game.Type("expect well seen").Holds);
+    });
+
     [Fact]
     public void Someone_hostile_stops_a_command_when_they_come_into_view_and_not_because_they_are_still_there() => YardGame.Play(South, game =>
     {

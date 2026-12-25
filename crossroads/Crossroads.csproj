@@ -6,6 +6,8 @@
     <RustyEngineProductContentRoot>$(MSBuildProjectDirectory)/content</RustyEngineProductContentRoot>
     <!-- The room brings its own lamp and sky light. -->
     <RustyEngineProductDefaultWorldLights>disabled</RustyEngineProductDefaultWorldLights>
+    <!-- For the sun of a scene out of doors. A light that asks for no shadows costs nothing by it. -->
+    <RustyEngineProductSceneShadows>enabled</RustyEngineProductSceneShadows>
     <RustyEngineProductUiProjectionStream>crossroads</RustyEngineProductUiProjectionStream>
     <RustyEngineProductUiProjectionContract>crossroads.room.v1</RustyEngineProductUiProjectionContract>
     <RustyEngineProductUiSourceRoot>$(MSBuildProjectDirectory)/ui</RustyEngineProductUiSourceRoot>

@@ -10,6 +10,7 @@ namespace Crossroads.Tests.Scenes;
 internal sealed class Window(IEngineContext engine, CrossroadsProduct product, uint atOnce)
 {
     private ulong step;
+    private double kept = 1;
 
     /// <summary>How many steps come with the next update, for a machine that is now quick and now slow.</summary>
     internal Func<uint>? Uneven { get; set; }
@@ -18,6 +19,9 @@ internal sealed class Window(IEngineContext engine, CrossroadsProduct product, u
     internal double? Seconds { get; init; }
 
     internal double Rate => engine.GameplayTime.Read().Rate;
+
+    /// <summary>Begins another call of the Engine. The host of the tests keeps no rate from one to the next, as the Engine does with a window.</summary>
+    internal void GoOn() => engine.GameplayTime.SetRate(kept);
 
     internal void Update(int times)
     {
@@ -30,6 +34,7 @@ internal sealed class Window(IEngineContext engine, CrossroadsProduct product, u
         uint admitted = rate > 0 ? Uneven?.Invoke() ?? atOnce : 0;
         product.Update(new ProductUpdate(new ProductUpdateFacts(ProductLifecycleState.Running, 1, 1, 0, step, 60, admitted, 0, 1d / 60, true, rate, 0, Seconds ?? atOnce / 60d), input));
         step += admitted;
+        kept = Rate;
     }
 
     internal void Tap(KeyboardControl key)

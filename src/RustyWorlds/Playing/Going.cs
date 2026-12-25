@@ -25,6 +25,19 @@ public enum GoingState
 }
 
 /// <summary>
+/// Knows the way over land too wide for one grid, which only covers the ground about the player: by a coarse map of the land, or by
+/// its roads. The grid still finds the way round what stands before them.
+/// </summary>
+public interface IFarWay
+{
+    /// <summary>
+    /// The next point to walk to for a goal that the grid knows no way to. It lies on the floor, well inside the grid and some metres
+    /// ahead. Null when this knows no way. It is asked again when they are half way there.
+    /// </summary>
+    Vector3? Toward(Vector3 feet, Vector3 goal);
+}
+
+/// <summary>
 /// Walks the player to something they have seen, or some way in a direction, by saying which way to hold the stick. Worlds'
 /// walking is asked for the way, and the player's body moves as it always does, so whatever stops it stops this too.
 /// </summary>
@@ -51,9 +64,14 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     // Where they walk to for it: the goal itself, or the ground beside one that nobody can stand on. As found for this goal
     // on the grid as it was.
     private (Vector3 At, Vector3 For, ulong Grid)? aim;
+    // The point of the far way they are on their way to, the goal it is for, and how near it the next one is asked for.
+    private (Vector3 At, Vector3 For, float Until)? leg;
     private float still;
     private ulong steps, looked;
     private bool straight;
+
+    /// <summary>Who knows the way beyond the grid, or null where one grid covers everything.</summary>
+    public IFarWay? Far { get; init; }
 
     public GoingState State { get; private set; }
     public bool UnderWay => State == GoingState.UnderWay;
@@ -77,7 +95,7 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     public void Begin(Vector3 point, Vector3 feet)
     {
         (To, goal, from, anchor, still, Walked, Left, State) = (null, point, feet, feet, 0, 0, Across(point - feet).Length(), GoingState.UnderWay);
-        aim = null;
+        (aim, leg) = (null, null);
         route.Clear();
         ways.Forget(0);
     }
@@ -87,7 +105,7 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     {
         (goal, from, anchor) = (goal + by, from + by, anchor + by);
         // The way there is looked for again on the grid as it is now numbered.
-        aim = null;
+        (aim, leg) = (null, null);
         route.Clear();
         ways.MoveOrigin(by);
     }
@@ -135,21 +153,33 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         if (thing is Thing other && other.Kind != ThingKind.Place ? seen && Left <= other.Body.Radius + body.Radius + (other.Kind == ThingKind.Someone ? Before : Near) : Left <= (thing is null ? AtTheEnd : OnIt)) return End(GoingState.There);
         if (!seen && thing?.Kind == ThingKind.Someone && Left < 1) return End(GoingState.Gone);
 
-        if (aim is not { } kept || kept.Grid != grid.Revision || Vector3.Distance(kept.For, goal) > .25f) (aim, looked) = ((Beside(goal, feet), goal, grid.Revision), 0);
+        Vector3 next = Next(feet);
+        if (aim is not { } kept || kept.Grid != grid.Revision || Vector3.Distance(kept.For, next) > .25f) (aim, looked) = ((Beside(next, feet), next, grid.Revision), 0);
         Vector3 at = aim.Value.At;
         // By the grid the way goes from cell to cell and has corners. Where nothing is in between they walk as anybody would.
         if (looked == 0 || steps - looked >= LooksAfter) (looked, straight) = (steps, Open(feet, at));
         if (Vector3.Distance(anchor, feet) >= Further) (anchor, still) = (feet, 0);
         else if ((still += seconds) > Within) return End(GoingState.Stuck);
 
-        WalkStep next = ways.Step(new Walker(0, feet, 0, body), new WalkRequest(at, speed * seconds, seconds, grids, MostVisited, steps) { Route = straight ? null : route, Straight = straight ? at : null });
-        Vector3 way = Across(next.Feet - feet);
+        WalkStep step = ways.Step(new Walker(0, feet, 0, body), new WalkRequest(at, speed * seconds, seconds, grids, MostVisited, steps) { Route = straight ? null : route, Straight = straight ? at : null });
+        Vector3 way = Across(step.Feet - feet);
         float togo = Across(at - feet).Length();
         // Beside something nobody can stand on, such as a chest or a shut door, is there too.
-        if (next.Kind == WalkKind.Stay || way.LengthSquared() < 1e-8f || togo <= AtTheEnd)
-            return End(next.Joined && Left <= (thing?.Body.Radius ?? 0) + body.Radius + 1.5f ? GoingState.There : GoingState.NoWay);
+        if (step.Kind == WalkKind.Stay || way.LengthSquared() < 1e-8f || togo <= AtTheEnd)
+            return End(step.Joined && Left <= (thing?.Body.Radius ?? 0) + body.Radius + 1.5f ? GoingState.There : GoingState.NoWay);
         // Slower at the end, so as not to run past it.
         return Vector3.Normalize(way) * Math.Clamp(togo / .8f, .3f, 1);
+    }
+
+    /// <summary>Where they walk to for now: the goal once the grid has a way there, and until then the next point of the far way.</summary>
+    private Vector3 Next(Vector3 feet)
+    {
+        if (Far is null) return goal;
+        if (leg is { } on && Vector3.Distance(on.For, goal) <= .25f && grid.Covers(on.At) && (on.At == on.For || Across(on.At - feet).Length() > on.Until)) return on.At;
+        // A goal the grid covers may lie beyond a lake that the grid doesn't see the end of.
+        Vector3 at = grid.Covers(goal) && grid.Joined(feet, goal, MostVisited) ? goal : Far.Toward(feet, goal) ?? goal;
+        leg = (at, goal, Across(at - feet).Length() / 2);
+        return at;
     }
 
     /// <summary>Whether nothing stands between two points of the floor, and the ground between them can be walked all the way.</summary>

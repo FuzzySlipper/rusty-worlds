@@ -14,8 +14,8 @@ internal readonly record struct Box(Vector3 Centre, Vector3 Size, Color Color)
 }
 
 /// <summary>
-/// What scenes are built from: still boxes, solid and drawn, under a lamp and a faint sky or, without a lamp, under the
-/// sun, and boxes that are only drawn, which a scene gives again each time it publishes (a door, a walker).
+/// What scenes are built from: still boxes, solid and drawn, under a lamp and a faint sky, under the sun or under a whole
+/// <see cref="DaySky"/>, and boxes that are only drawn, which a scene gives again each time it publishes (a door, a walker).
 /// </summary>
 internal sealed class BoxWorld : IDisposable
 {
@@ -31,11 +31,16 @@ internal sealed class BoxWorld : IDisposable
     private MeshResource? shape;
     private ulong lastId;
 
-    internal BoxWorld(IEngineContext engine, ReadOnlySpan<Box> boxes, Vector3? lamp = null)
+    internal BoxWorld(IEngineContext engine, ReadOnlySpan<Box> boxes, Vector3? lamp = null, DaySky? sky = null)
     {
         this.engine = engine;
         Session = Own(engine.Spatial.CreateSession(new SpatialSessionConfig(1, 16, VoxelSurfaceMode.GreedyCubes)));
         Add(boxes);
+        if (sky is not null)
+        {
+            Own(sky);
+            return;
+        }
         Own(engine.Graphics.CreateLight(new LightRequest(LampId, false, 0, lamp is Vector3 at
             ? new LightDescriptor(LightKind.Point, new Vector3(1, .84f, .62f), 14, true, at, Vector3.Zero, true, 14, 2, 0, 0, LightShadowIntent.Disabled)
             : new LightDescriptor(LightKind.Directional, new Vector3(1, .95f, .85f), 2.2f, true, Vector3.Zero, Vector3.Normalize(new Vector3(-.5f, -1, -.35f)), false, 0, 0, 0, 0, LightShadowIntent.Disabled))));
@@ -89,19 +94,23 @@ internal sealed class BoxWorld : IDisposable
     }
 
     /// <summary>One such grid for each piece of ground, by a number of its own. It knows no way until it is derived, and none through a door that is shut.</summary>
-    internal WalkGrid WaysOf(ulong id, ShutDoors? doors)
+    internal WalkGrid WaysOf(ulong id, ShutDoors? doors) => WaysOf(id, .25f, doors is null ? [] : [doors]);
+
+    /// <summary>The same with cells of another size, in metres, and with whatever else closes the way. Large cells are for open ground.</summary>
+    internal WalkGrid WaysOf(ulong id, float cell, params IGridCells[] parts)
     {
         PlayerTuning body = new();
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
+        // Between two stairs a walker is up to a stair's height off either, and on a slope as far as the cell is wide.
+        float snap = MathF.Max(standard.Surface.MaximumStepHeight, cell);
         return new WalkGrid(engine.Spatial, Session, engine.Spatial.DefaultCollisionNavigationConfig() with
         {
             GridId = id,
-            CellSize = .25,
-            // Between two stairs a walker is up to a stair's height off either.
-            SnapAbove = standard.Surface.MaximumStepHeight,
-            SnapBelow = standard.Surface.MaximumStepHeight,
+            CellSize = cell,
+            SnapAbove = snap,
+            SnapBelow = snap,
             Character = standard with { Shape = standard.Shape with { StandingHeight = body.Height, Radius = body.Radius } },
-        }, doors is null ? [] : [doors]);
+        }, parts);
     }
 
     /// <summary>

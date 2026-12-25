@@ -113,7 +113,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     /// <summary>What is in view, as of the last look.</summary>
     public ReadOnlySpan<Thing> InView => CollectionsMarshal.AsSpan(view);
 
-    /// <summary>Everything seen so far on this ground, in the order in which it was first seen.</summary>
+    /// <summary>Everything seen so far on this ground, and what the player knows from a map (<see cref="Thing.OnMap"/>), in the order in which they came to know of it.</summary>
     public IEnumerable<Sighting> Known => known.Values.Where(one => !one.Elsewhere);
 
     /// <summary>How many things that happened they have noticed so far.</summary>
@@ -153,11 +153,15 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
         rules.About(about);
         foreach (ref readonly Thing one in CollectionsMarshal.AsSpan(about))
         {
-            if (!Shows(one)) continue;
+            bool shows = Shows(one);
+            if (!shows && !one.OnMap) continue;
             Thing thing = one with { Name = NameFor(one) };
-            if (!now.Add(thing.Name)) throw new InvalidOperationException($"Two things here are '{thing.Id}' or called '{thing.Name}'. Each needs an identity and a name of its own.");
-            view.Add(thing);
-            known[thing.Name] = new Sighting(thing with { Stands = null }, true, at) { At = thing.Place is string place && rules.BeginningOf(place) is Vector3 begins ? new Spot(place, thing.Feet - begins) : null };
+            if (shows)
+            {
+                if (!now.Add(thing.Name)) throw new InvalidOperationException($"Two things here are '{thing.Id}' or called '{thing.Name}'. Each needs an identity and a name of its own.");
+                view.Add(thing);
+            }
+            known[thing.Name] = new Sighting(thing with { Stands = null }, shows, at) { At = thing.Place is string place && rules.BeginningOf(place) is Vector3 begins ? new Spot(place, thing.Feet - begins) : null };
         }
         foreach (string gone in before)
             if (!now.Contains(gone) && known.TryGetValue(gone, out Sighting last)) known[gone] = last with { InView = false };

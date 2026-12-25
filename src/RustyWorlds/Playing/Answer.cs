@@ -137,7 +137,7 @@ public sealed record Bearing(double Far, string Way, string Wind, double Up)
 /// <param name="Faces">Which way they look, by the compass.</param>
 /// <param name="You">What they know of themselves, the hour and the weather.</param>
 /// <param name="Sees">Everything in view, the nearest first.</param>
-/// <param name="Knows">What they have seen before and don't see now, the nearest first. What isn't there any more is left out once they have seen that.</param>
+/// <param name="Knows">What they have seen before, or know from a map, and don't see now, the nearest first. What isn't there any more is left out once they have seen that.</param>
 /// <param name="Can">What else they can do here now, by name, but for the plain controls.</param>
 public sealed record Now(string Scene, double Played, string Faces, IReadOnlyList<Fact> You, IReadOnlyList<Shown> Sees, IReadOnlyList<Shown> Knows, IReadOnlyList<string> Can)
 {
@@ -159,8 +159,11 @@ public sealed record Shown(string Name, ThingKind Kind, Bearing At, IReadOnlyLis
     /// <summary>Whether they are up and would harm the player.</summary>
     public bool Hostile { get; init; }
 
-    /// <summary>How many seconds of play ago they last saw it, or null when they see it now.</summary>
+    /// <summary>How many seconds of play ago they last saw it, or null when they see it now or know it from a map.</summary>
     public double? Ago { get; init; }
+
+    /// <summary>Whether they don't see it, and know where it is from a map (<see cref="Thing.OnMap"/>).</summary>
+    public bool OnMap { get; init; }
 }
 
 /// <summary>One thing that can be typed.</summary>

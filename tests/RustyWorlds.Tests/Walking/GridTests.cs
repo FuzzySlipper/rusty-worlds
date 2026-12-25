@@ -199,6 +199,46 @@ public sealed class GridTests
         });
     }
 
+    /// <summary>A lake on a slope, up to a height of 1 m, that can be waded to half a metre: the shore stays open and the deep doesn't.</summary>
+    [Fact]
+    public void One_box_closes_all_the_ground_that_lies_too_deep_under_water() => Bed.Run([], bed =>
+    {
+        bed.LaySlope();
+        Lake lake = new(new(-20, -5, -20), new(20, .5f, 20));
+        WalkGrid grid = bed.Grid(1, new(-6, -2, -12), new(6, 5, 18), .5, lake);
+        Assert.Equal((1, 0), (grid.Solids, grid.Blocked));
+        Vector3 dry = new(0, 2.8f, -8), waded = new(0, .7f, 13), deep = new(0, .3f, 17);
+        Assert.Equal(NavigationPathOutcome.Reached, Route(bed, dry, waded).Outcome);
+        Assert.NotEqual(NavigationPathOutcome.Reached, Route(bed, dry, deep).Outcome);
+        Assert.True(Closes(deep));
+        Assert.False(Closes(waded));
+        // Nobody asked for the cells one by one, and the lake is gone as soon as it is drained.
+        lake.Drained = true;
+        Assert.True(grid.Update());
+        Assert.Equal(NavigationPathOutcome.Reached, Route(bed, dry, deep).Outcome);
+
+        bool Closes(Vector3 at)
+        {
+            (long x, long z) = grid.ColumnAt(at);
+            return grid.Blocks(Assert.Single(grid.Column(x, z).ToArray()).Cell);
+        }
+    });
+
+    private sealed class Lake(Vector3 min, Vector3 max) : IGridCells
+    {
+        private bool drained;
+        public ulong Revision { get; private set; } = 1;
+        internal bool Drained
+        {
+            set => (drained, Revision) = (value, Revision + 1);
+        }
+
+        public void AddTo(GridCells cells)
+        {
+            if (!drained) cells.Closed(min, max);
+        }
+    }
+
     private static NavigationStepResult Route(Bed bed, Vector3 from, Vector3 to) =>
         bed.Engine.Spatial.EvaluateNavigationStep(new NavigationStepRequest(bed.Session, from, to, 1, 8192, 1));
 }

@@ -176,9 +176,24 @@ public sealed class Typist
     public Answer Do(string line, Func<bool> step)
     {
         Begin(line);
-        while (UnderWay)
-            if (!step()) Stood();
+        while (UnderWay) Go(1, step);
         return Answer();
+    }
+
+    /// <summary>
+    /// Goes on with what a line began (<see cref="Begin"/>), for up to so many steps. For a game that has to go back to the Engine in
+    /// between, such as one whose ground is loaded as they walk and becomes solid only once the Engine has been called again.
+    /// </summary>
+    /// <param name="steps">How many steps it may take now. It takes fewer when what was asked for is over, and when the game stands still for something that loads.</param>
+    /// <param name="step">One step of the game. False when it didn't go on.</param>
+    public void Go(int steps, Func<bool> step)
+    {
+        for (; steps > 0 && UnderWay; steps--)
+        {
+            if (step()) continue;
+            Stood();
+            return;
+        }
     }
 
     /// <summary>The game didn't go on although something is under way. Unless it is loading, that is the end of it.</summary>
@@ -510,7 +525,7 @@ public sealed class Typist
         string[] can = one.InView ? [.. game.Actions.For(thing).Where(action => action.On == ActsOn.WhatIsSeen && !action.Plain && game.Actions.WouldRefuse(new Asked(action.Name, thing.Name)) is null).Select(action => action.Name)] : [];
         return new Shown(thing.Name, thing.Kind, Bearing.Of(thing.Feet - game.Feet, game.Yaw, thing.Body.Radius), shows, can)
         {
-            Hostile = thing.Hostile, Ago = one.InView ? null : Math.Round(played - one.SeenAt, 1),
+            Hostile = thing.Hostile, Ago = one.InView || thing.OnMap ? null : Math.Round(played - one.SeenAt, 1), OnMap = thing.OnMap && !one.InView,
         };
     }
 
@@ -649,7 +664,7 @@ public sealed class Typist
         if (Meant(words[0], out string name) is null)
         {
             Shown one = About(name);
-            known.AddRange([new Fact("seen", one.Ago is null, ""), new Fact("hostile", one.Hostile, ""), .. one.Facts]);
+            known.AddRange([new Fact("seen", one is { Ago: null, OnMap: false }, ""), new Fact("hostile", one.Hostile, ""), .. one.Facts]);
             words = words.Length == 1 ? ["seen"] : words[1..];
         }
         else sight.Rules.Here(known);
