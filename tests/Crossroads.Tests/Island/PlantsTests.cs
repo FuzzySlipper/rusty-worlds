@@ -15,7 +15,7 @@ public sealed class PlantsTests
 {
     private const float Step = 1f / 60;
 
-    private static readonly Lazy<IslandLand[]> Islands = new(() => [.. new ulong[] { 1, 27, 38 }.Select(IslandLand.Make)]);
+    private static readonly Lazy<IslandLand[]> Islands = new(() => [.. new ulong[] { 1, 27, 38 }.Select(KeptIslands.Land)]);
 
     /// <summary>Squares of the land 48 m wide, each with its middle's kind of country and everything that grows on it.</summary>
     private static IEnumerable<(IslandLand Land, Biome Country, List<Plant> Plants)> Squares()

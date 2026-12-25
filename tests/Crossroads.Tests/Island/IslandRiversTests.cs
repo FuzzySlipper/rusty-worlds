@@ -14,8 +14,9 @@ public class IslandRiversTests(ITestOutputHelper output)
     [InlineData(3)]
     public void The_picture_has_every_river_from_its_spring_to_its_mouth_and_nothing_else(ulong seed)
     {
-        LandMap map = IslandRecipe.Make(seed);
-        byte[,] left = Red(IslandRivers.Picture(map));
+        MadeIsland made = KeptIslands.Made(seed);
+        LandMap map = made.Land.Map;
+        byte[,] left = Red(made.Rivers);
         int side = left.GetLength(0), marked = left.Cast<byte>().Count(v => v < 255);
         double pixel = IslandRecipe.Size / side, metres = 0;
         byte At(double x, double z) => left[(int)((z + IslandRecipe.Size / 2) / pixel), (int)((x + IslandRecipe.Size / 2) / pixel)];

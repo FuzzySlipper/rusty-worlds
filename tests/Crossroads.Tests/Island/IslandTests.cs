@@ -18,21 +18,27 @@ public sealed class IslandTests
     [Fact]
     public void A_number_is_always_the_same_island_and_another_number_another_one()
     {
-        IslandLand one = IslandLand.Make(1), same = IslandLand.Make(1), other = IslandLand.Make(2);
+        // Made anew here, both of them, since other tests share theirs.
+        (MadeIsland first, MadeIsland again) = (MadeIsland.Make(1), MadeIsland.Make(1));
+        (IslandLand one, IslandLand same, IslandLand other) = (first.Land, again.Land, KeptIslands.Land(2));
         Assert.Equal((one.Start, one.StartYaw), (same.Start, same.StartYaw));
         Assert.Equal(one.Places.Coast, same.Places.Coast);
+        Assert.Equal(one.Places.Rivers, same.Places.Rivers);
+        Assert.Equal(one.Places.Lakes, same.Places.Lakes);
         Assert.Equal(Heights(one), Heights(same));
+        Assert.True(first.Coast.Bed.Span.SequenceEqual(again.Coast.Bed.Span) && first.Coast.Share.Span.SequenceEqual(again.Coast.Share.Span), "The sea is another one.");
+        Assert.True(first.Rivers.AsSpan().SequenceEqual(again.Rivers), "The picture of its rivers is another one.");
         Assert.NotEqual(Heights(one), Heights(other));
         Assert.NotEqual(one.Start, other.Start);
 
-        static double[] Heights(IslandLand land) => [.. Around(new(0, 0), 3000, 97).Select(at => land.Height(at.X, at.Y))];
+        static double[] Heights(IslandLand land) => [.. Around(new(0, 0), 3000, 97).SelectMany(at => land.Stands(at.X, at.Y) is var (height, level) ? new[] { height, level } : [])];
     }
 
     /// <summary>All that is added to the package's land is small bumps, and in a river's bed and by the sea there are none. Out in the sea it is deeper.</summary>
     [Fact]
     public void The_ground_and_the_water_are_the_packages()
     {
-        IslandLand land = IslandLand.Make(3);
+        IslandLand land = KeptIslands.Land(3);
         LandMap map = land.Map;
         foreach (Vector2 at in Around(new(0, 0), 3900, 61))
         {
@@ -75,7 +81,7 @@ public sealed class IslandTests
     [InlineData(17)]
     public void One_begins_on_a_dry_and_level_spot_and_can_walk_to_a_river_a_lake_and_the_coast(int seed)
     {
-        IslandLand land = IslandLand.Make((ulong)seed);
+        IslandLand land = KeptIslands.Land((ulong)seed);
         using EngineTestHost host = EngineTestHost.Create();
         IslandRoutes routes = host.Call(engine => new IslandRoutes(engine, land));
         Vector2 start = new(land.Start.X, land.Start.Z);

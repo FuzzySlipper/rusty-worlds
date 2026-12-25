@@ -289,10 +289,11 @@ public sealed class FlyingTests
         host.Call(_ =>
         {
             window.GoOn();
-            Assert.Null(stage.Ask(new("island", Much: 3)));
+            // One that no other test plays on, so that it still has to be made.
+            Assert.Null(stage.Ask(new("island", Much: 33)));
             Assert.True(scene.Loads);
         });
-        Arrives(3);
+        Arrives(33);
         host.Call(_ => product.Dispose());
 
         void Arrives(ulong island)

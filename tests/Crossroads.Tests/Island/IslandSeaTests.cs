@@ -20,8 +20,7 @@ public sealed class IslandSeaTests
     [InlineData(3)]
     public void Every_water_is_drawn_by_the_sea_or_with_the_ground_and_they_meet_at_one_height(int seed)
     {
-        IslandLand land = IslandLand.Make((ulong)seed);
-        IslandCoast coast = new(land);
+        (IslandLand land, IslandCoast coast, _, _) = KeptIslands.Made((ulong)seed);
         float radius = (float)land.Grid.Radius;
         Assert.Equal(1, coast.ShareAt(radius, radius));
         // Waves run up every beach but beside a river's mouth and about a lagoon that the sea doesn't get to.
@@ -65,8 +64,7 @@ public sealed class IslandSeaTests
     public void At_a_rivers_mouth_the_sea_comes_up_to_the_rivers_bed(int seed)
     {
         const int About = 50;
-        IslandLand land = IslandLand.Make((ulong)seed);
-        IslandCoast coast = new(land);
+        (IslandLand land, IslandCoast coast, _, _) = KeptIslands.Made((ulong)seed);
         int mouths = 0;
         foreach (RiverPoint[] reach in land.Map.Rivers.Reaches)
         {

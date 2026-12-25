@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Crossroads.Scenes;
@@ -35,8 +34,8 @@ internal sealed class IslandScene : IScene
     private readonly BoxWorld world;
     private readonly DeepWater deep = new();
     private readonly PlayerOptions options;
-    // The next island while it is made, with how long that took, and the one there is.
-    private Task<(IslandLand Land, IslandCoast Coast, byte[] Rivers, TimeSpan Took)>? making;
+    // The next island while it is made, and the one there is.
+    private Task<MadeIsland>? making;
     private IslandGround? ground;
     private IslandTrunks? trunks;
     // Only what draws the island makes these.
@@ -100,12 +99,7 @@ internal sealed class IslandScene : IScene
     {
         Seed = seed;
         (Loads, arriving) = (true, true);
-        making = Task.Run(() =>
-        {
-            Stopwatch watch = Stopwatch.StartNew();
-            IslandLand land = IslandLand.Make(seed);
-            return (land, new IslandCoast(land), IslandRivers.Picture(land.Map), watch.Elapsed);
-        });
+        making = MadeIsland.From(seed);
     }
 
     public void Meanwhile()
