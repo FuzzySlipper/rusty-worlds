@@ -27,12 +27,5 @@
     </ItemGroup>
   </Target>
 
-  <!-- NuGet never looks again at a version it already has, so different contents under a released number would be used by
-       some machines and not by others, without a word. -->
-  <Target Name="CheckPackageVersion" BeforeTargets="GenerateNuspec">
-    <Error Condition="'$(WorldsRelease)' != 'true' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(PackageVersion)', '^0\.1\.0-(local|check)\.'))"
-           Text="Not packing RustyWorlds as $(PackageVersion): only the release workflow makes numbered versions. Run scripts/pack.sh, which gives a local package a name of its own." />
-    <Error Condition="'$(WorldsRelease)' == 'true' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(PackageVersion)', '^0\.1\.[1-9][0-9]*-dev$'))"
-           Text="Not releasing RustyWorlds as $(PackageVersion): a release is named 0.1.N-dev." />
-  </Target>
+  <Import Project="CheckPackageVersion.targets" />
 </Project>

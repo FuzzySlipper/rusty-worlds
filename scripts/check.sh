@@ -55,6 +55,7 @@ pack_changed_source() {
 # Right after a release there are none.
 if [[ -d next-release ]]; then beside "Notes for the next release" scripts/release-notes.sh; fi
 beside "Worlds from source" dotnet test tests/RustyWorlds.Tests --nologo
+beside "Land from source" dotnet test tests/RustyWorlds.Land.Tests --nologo
 beside "Shared page controls" page_controls
 beside "A package of this source, its sample value and page text changed" pack_changed_source
 # Downloads the pinned release if this machine lacks it, checks its hash and Engine version, and refuses a committed

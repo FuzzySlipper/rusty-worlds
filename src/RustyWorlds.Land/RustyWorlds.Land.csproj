@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A package of its own. It needs neither the Engine nor the rest of Worlds, so a tool can make land without either. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>RustyWorlds.Land</PackageId>
+    <Description>Steps that make land from a seed: relief, erosion, climate, rock, rivers and lakes.</Description>
+    <Authors>FuzzySlipper</Authors>
+    <RepositoryUrl>https://github.com/FuzzySlipper/rusty-worlds</RepositoryUrl>
+    <!-- Also where it is only tested: making land is long sums, which take several times as long otherwise. -->
+    <Optimize>true</Optimize>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
+  <Import Project="../package/CheckPackageVersion.targets" />
+</Project>
