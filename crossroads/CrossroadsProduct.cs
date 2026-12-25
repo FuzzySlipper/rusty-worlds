@@ -163,6 +163,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("notice", values.String(stage.Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{stage.Scene.Notice}\n{why}" : stage.Scene.Notice)),
             ("use", values.String(stage.Hands?.Shown ?? "")),
             ("hotbar", values.Array(console.IsOpen ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
+            // The help names what they have in their hands.
+            ("controller", values.Boolean(stage.Player.OnStick)),
             // Somebody may have opened the console from outside, and the page shows it then.
             ("typing", values.Boolean(console.IsOpen)),
             ("scenes", values.Array(Array.ConvertAll(SceneList.All, scene => values.String(scene.Name))))));
