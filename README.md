@@ -110,7 +110,7 @@ That comes from `next-release/`: whoever lands something a game could notice
 adds a file there, named after the task, with points under those three headings.
 `scripts/release-notes.sh` shows the result.
 
-Then copy the three lines from the release page into
+Then copy the four lines from the release page, the land's with them, into
 `crossroads/Directory.Build.props` and delete the files the release had, in one
 commit:
 
@@ -140,7 +140,7 @@ rivers, lakes and a climate from a seed, and a recipe for small worlds that call
 them in order. It needs neither the Engine nor the rest of Worlds, and a game that
 doesn't make land never sees it. Every release has it, under the same number.
 
-1. Copy [src/RustyWorlds.Land/RustyWorlds.Land.props](src/RustyWorlds.Land/RustyWorlds.Land.props)
+1. Copy [crossroads/RustyWorlds.Land.props](crossroads/RustyWorlds.Land.props)
    beside the project's `Directory.Build.props`. Put `WorldsVersion` and
    `WorldsLandSha256` from a release page in that file, and import the copy below
    them. If the project uses `RustyWorlds` too, `RustyWorlds.props` comes first,

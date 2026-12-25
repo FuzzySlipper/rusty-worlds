@@ -11,6 +11,7 @@ on:
       - README.md
       - crossroads/Directory.Build.props
       - crossroads/RustyWorlds.props
+      - crossroads/RustyWorlds.Land.props
       - .github/workflows/fresh-machine.yml
   workflow_dispatch:
 
