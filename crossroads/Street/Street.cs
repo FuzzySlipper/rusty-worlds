@@ -60,16 +60,16 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
 
     internal Street(IEngineContext engine, SpatialSession session, PlayTime play, StreetSave? saved = null)
     {
-        ShutDoors shut = new(closed);
+        Shut = new ShutDoors(closed);
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
         grid = new WalkGrid(engine.Spatial, session, engine.Spatial.DefaultCollisionNavigationConfig() with
         {
             GridId = GridId,
             CellSize = .25,
             Character = standard with { Shape = standard.Shape with { StandingHeight = Person.Height, Radius = Person.Radius } },
-        }, shut);
+        }, Shut);
         grid.Derive(new Vector3(StreetMap.West, -1, StreetMap.North), new Vector3(StreetMap.East, 3, StreetMap.South));
-        Ground = new WalkGround(new Barriers(engine.Spatial, session, shut));
+        Ground = new WalkGround(new Barriers(engine.Spatial, session, Shut));
         ways = new Wayfinder(Ground, new WalkRules { KeepApart = new BodiesApart(about, new()), Footing = new Footing(Ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
 
         Store.Register(EngineComponentTypes.Transform);
@@ -236,7 +236,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     /// <summary>Whoever looks after the shop: the keeper, and once the keeper is gone the cousin, who sells the same goods.</summary>
     internal ActorId ShopKeeper => Ledger.FateOf(Of("keeper")) == Fate.Alive && Ledger.WhereaboutsOf(Of("keeper")) is not { Kind: WhereKind.Nowhere } ? Of("keeper") : Of("cousin");
     internal Openable Gate => Opening("gate");
-    internal IDoors Closed => closed;
+    internal ShutDoors Shut { get; }
     internal WalkGround Ground { get; }
     internal WalkGrid Grid => grid;
     internal ActorId Player { get; }

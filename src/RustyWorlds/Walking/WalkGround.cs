@@ -169,6 +169,30 @@ public sealed class WalkGround(Barriers barriers)
     /// <summary>Whether a shut door is, or may be within a step, in the way of a body standing at a point.</summary>
     internal bool ByDoor(BodySize body, Vector3 floor, float stride) => InDoor(body with { Radius = body.Radius + 2f * stride }, floor) > 0f;
 
+    /// <summary>Whether a step from outside a shut door ends in its leaf or beyond it.</summary>
+    internal bool DoorBetween(BodySize body, Vector3 floor, Vector3 to)
+    {
+        if (doors is null) return false;
+        foreach (ref readonly SpatialEntityCollider leaf in doors.Colliders.Span)
+            if (Off(leaf, body.Height, floor) is not null && Meets(leaf, floor, to - floor) && !Inside(leaf.Entity, body.Height, floor)) return true;
+        return false;
+    }
+
+    /// <summary>Whether a way across the floor meets a leaf's box.</summary>
+    private static bool Meets(in SpatialEntityCollider leaf, Vector3 from, Vector3 way)
+    {
+        float enters = 0f, leaves = 1f;
+        return Between(from.X, way.X, leaf.Min.X, leaf.Max.X) && Between(from.Z, way.Z, leaf.Min.Z, leaf.Max.Z);
+
+        bool Between(float from, float way, float min, float max)
+        {
+            if (way == 0f) return from >= min && from <= max;
+            (float first, float last) = ((min - from) / way, (max - from) / way);
+            (enters, leaves) = (MathF.Max(enters, MathF.Min(first, last)), MathF.Min(leaves, MathF.Max(first, last)));
+            return enters <= leaves;
+        }
+    }
+
     /// <summary>How far a body standing at a point reaches into a shut door, in metres.</summary>
     internal float InDoor(BodySize body, Vector3 floor) => Vector3.Distance(ClearOfDoors(body, floor), floor);
 

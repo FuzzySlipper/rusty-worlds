@@ -36,16 +36,20 @@ public sealed class GridCells
 {
     private readonly WalkGrid grid;
     private readonly List<NavigationTraversalCell> cells = [];
+    private readonly List<NavigationArea> solids = [];
 
     internal GridCells(WalkGrid grid) => this.grid = grid;
 
     internal ulong? Revision { get; set; }
     internal ReadOnlySpan<NavigationTraversalCell> Handed => CollectionsMarshal.AsSpan(cells);
-    internal void Clear() => cells.Clear();
+    internal IReadOnlyList<NavigationArea> Solids => solids;
 
-    /// <summary>How wide a cell is, and how far the grid's body reaches about its feet, in metres.</summary>
-    internal float Size => (float)grid.Config.CellSize;
-    internal float Radius => (float)grid.Config.Character.Shape.Radius;
+    internal void Clear()
+    {
+        cells.Clear();
+        solids.Clear();
+    }
+
     internal ulong GridId => grid.Id;
 
     /// <inheritdoc cref="WalkGrid.Past"/>
@@ -66,6 +70,12 @@ public sealed class GridCells
     public void Block(PlanarNavCell cell) => cells.Add(new NavigationTraversalCell(cell, Allowed: false, TraversalCost: 1));
 
     /// <summary>
+    /// This box closes what a wall of its shape would for the body the grid is for, cells and steps between them, however thin
+    /// it is: the leaf of a shut door. It is turned about the vertical through its middle, in radians (<see cref="Facing"/>).
+    /// </summary>
+    public void Solid(Vector3 min, Vector3 max, float turn = 0f) => solids.Add(NavigationArea.Solid(0, min, max, -turn));
+
+    /// <summary>
     /// Entering this cell costs so many plain cells, and routes go round it where that is cheaper. While a grid has costly
     /// cells a search that must cross them visits many more, so allow for it in <see cref="WalkRequest.MostVisited"/>.
     /// </summary>
@@ -75,7 +85,9 @@ public sealed class GridCells
 /// <summary>
 /// A navigation grid the Engine derives from live collision for one size of body, and the only writer of its blocked
 /// and costly cells. The Engine replaces all of those at once, so every part that has some hands them in here
-/// (<see cref="IGridCells"/>): a cell any part blocks is blocked, and otherwise the highest cost counts.
+/// (<see cref="IGridCells"/>): a cell any part blocks is blocked, and otherwise the highest cost counts. What a part closes as
+/// a wall would goes to the Engine as boxes (<see cref="GridCells.Solid"/>), and it finds their cells itself. A game lays no
+/// areas of its own on this grid: their numbers are the parts' too.
 /// <para>
 /// Nothing is derived unless the game says so. It asks whether the grid is out of date (<see cref="Usable"/>,
 /// <see cref="Left"/>, <see cref="CollisionChanged"/>), derives it again (<see cref="Derive(Vector3, Vector3, bool)"/>),
@@ -91,6 +103,10 @@ public sealed class WalkGrid
     // What the Engine said about each column asked of it, until the grid is derived again.
     private readonly Dictionary<(long X, long Z), GridSupport[]> columns = [];
     private readonly Dictionary<PlanarNavCell, Rule> merged = [];
+    // The boxes the Engine has from the parts, numbered from 1, and what it said of the cells near them.
+    private NavigationArea[] solids = [];
+    private readonly Dictionary<PlanarNavCell, bool> besideSolid = [];
+    private bool derived;
     // Lists that searches have done with. What accepts a place may search again itself, so there can be several.
     private readonly Stack<List<(float Distance, Vector3 At)>> spare = [];
     private Vector3 about, pendingMin, pendingMax, pendingAbout;
@@ -136,9 +152,10 @@ public sealed class WalkGrid
     /// <summary>What the last derivation taken up cost and covered.</summary>
     public CollisionNavigationReplaceReceipt Installed { get; private set; }
 
-    /// <summary>How many cells are blocked now, and how many only cost more.</summary>
+    /// <summary>How many cells the parts block now one by one, how many only cost more, and how many boxes close what a wall would.</summary>
     public int Blocked { get; private set; }
     public int Costly { get; private set; }
+    public int Solids => solids.Length;
 
     /// <summary>Whether a point has left the box behind, or the grid isn't usable at all.</summary>
     public bool Left(in GridReach reach, Vector3 feet)
@@ -195,6 +212,9 @@ public sealed class WalkGrid
 
     private void Derive(Vector3 min, Vector3 max, Vector3 feet, bool deferred)
     {
+        // The Engine keeps the boxes of whoever had this grid's number before.
+        if (!derived) spatial.ClearNavigation(new NavigationClearRequest(Session, Id));
+        derived = true;
         ulong revision = CollisionRevision;
         CollisionNavigationReplaceReceipt receipt = spatial.ReplaceCollisionNavigation(new CollisionNavigationReplaceRequest(Session, min, max, Config, deferred));
         (pendingMin, pendingMax, pendingAbout, pendingCollision) = (min, max, feet, revision);
@@ -255,6 +275,12 @@ public sealed class WalkGrid
         NavigationTraversalCell[] cells = [.. merged.Values.Select(rule => rule.Cell)];
         if (cells.Length == 0) spatial.ClearNavigationTraversal(new NavigationTraversalClearRequest(Session, Id));
         else spatial.ReplaceNavigationTraversal(new NavigationTraversalReplaceRequest(Session, cells, Id));
+        NavigationArea[] boxes = [.. handed.SelectMany(part => part.Solids).Select((box, i) => box with { Id = (ulong)i + 1 })];
+        // It looks only at what lies elsewhere than before, whatever its number was.
+        if (boxes.Length + solids.Length > 0)
+            spatial.SetNavigationAreas(new NavigationAreasRequest(Session, boxes, solids.Skip(boxes.Length).Select(box => box.Id).ToArray(), Id));
+        solids = boxes;
+        besideSolid.Clear();
         Blocked = cells.Count(cell => !cell.Allowed);
         Costly = cells.Length - Blocked;
         Revision++;
@@ -267,6 +293,7 @@ public sealed class WalkGrid
         Invalidate();
         Installed = default;
         Blocked = Costly = 0;
+        solids = [];
     }
 
     public bool Covers(Vector3 point) => Usable
@@ -366,12 +393,36 @@ public sealed class WalkGrid
         return found;
     }
 
-    /// <summary>Whether a part blocks this cell now.</summary>
-    public bool Blocks(PlanarNavCell cell) => merged.TryGetValue(cell, out Rule rule) && !rule.Cell.Allowed;
+    /// <summary>Whether a part closes this cell now, by itself or with a box.</summary>
+    public bool Blocks(PlanarNavCell cell) => merged.TryGetValue(cell, out Rule rule) && !rule.Cell.Allowed || InSolid(cell);
+
+    /// <summary>
+    /// Whether a box that is as solid as a wall closes a cell. The Engine is asked about a column near one, once for each
+    /// time the cells are published.
+    /// </summary>
+    private bool InSolid(PlanarNavCell cell)
+    {
+        if (solids.Length == 0) return false;
+        if (besideSolid.TryGetValue(cell, out bool closed)) return closed;
+        if (NearSolid(Middle(cell.X, cell.Z, 0f)))
+            foreach (CollisionNavigationSample sample in spatial.ExplainCollisionNavigationColumn(new CollisionNavigationColumnRequest(Session, cell.X, cell.Z, Id)).Samples.Span)
+                if (sample.Outcome == CollisionNavigationSampleOutcome.Support) besideSolid[sample.Cell] = !sample.Allowed;
+        if (!besideSolid.TryGetValue(cell, out closed)) besideSolid[cell] = false;
+        return closed;
+    }
+
+    /// <summary>Whether a column is so near a box that a body in it could touch the box.</summary>
+    private bool NearSolid(Vector3 middle)
+    {
+        float reach = (float)(Config.Character.Shape.Radius + Config.CellSize);
+        foreach (NavigationArea box in solids)
+            if (Bodies.Planar(middle - (box.Min + box.Max) / 2f) <= Bodies.Planar(box.Max - box.Min) / 2f + reach) return true;
+        return false;
+    }
 
     /// <summary>
     /// The first open ground along a way from a point whose cell a part closes, through cells that part alone closes. None
-    /// when something else closes one of them, or the ground ends first.
+    /// when another part blocks one of them, or the ground ends first. What a box closes is taken for the part's own.
     /// </summary>
     internal Vector3? Past(GridCells part, Vector3 from, Vector3 way)
     {
@@ -380,8 +431,9 @@ public sealed class WalkGrid
         {
             if (StandsAt(at) is not GridSupport support) return null;
             at.Y = support.StandingY;
-            if (!merged.TryGetValue(support.Cell, out Rule rule) || rule.Cell.Allowed) return at;
-            if (rule.By != part) return null;
+            bool listed = merged.TryGetValue(support.Cell, out Rule rule) && !rule.Cell.Allowed;
+            if (!listed && !InSolid(support.Cell)) return at;
+            if (listed && rule.By != part) return null;
         }
     }
 

@@ -51,10 +51,10 @@ internal sealed class StreetScene : IScene
     {
         get
         {
-            if (shutAt == Street.Closed.Revision) return shut;
-            shutAt = Street.Closed.Revision;
-            return shut = [.. Street.Closed.All.Where(door => door.Shut)
-                .Select(door => new CharacterObstacle(door.Key, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One), door.Min, door.Max, true, Vector3.Zero, Vector3.Zero))];
+            if (shutAt == Street.Shut.Revision) return shut;
+            shutAt = Street.Shut.Revision;
+            return shut = Array.ConvertAll(Street.Shut.Colliders.ToArray(),
+                door => new CharacterObstacle(door.Entity, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One), door.Min, door.Max, true, Vector3.Zero, Vector3.Zero));
         }
     }
 

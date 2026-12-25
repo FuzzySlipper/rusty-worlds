@@ -46,6 +46,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     private readonly ParishBow bow;
     private readonly RosterThings others;
     private readonly ClosedWays closed = new();
+    private readonly ShutDoors doorsShut;
     private readonly List<Thing> drawn = [];
     private readonly Happenings happenings = new(kept: 40);
     private CharacterObstacle[] shut = [];
@@ -61,7 +62,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     internal ParishScene(IEngineContext engine, PlayTime play, ParishSave? saved = null)
     {
         world = new BoxWorld(engine, []);
-        ShutDoors doorsShut = new(closed);
+        doorsShut = new ShutDoors(closed);
         Ground = new WalkGround(new Barriers(engine.Spatial, Session, doorsShut));
         now = saved?.Played ?? 0;
         PlayerCrouches = saved?.Crouched ?? false;
@@ -207,9 +208,10 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     {
         get
         {
-            if (shutAt == closed.Revision) return shut;
-            shutAt = closed.Revision;
-            return shut = [.. closed.All.Where(door => door.Shut).Select(door => new CharacterObstacle(door.Key, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One), door.Min, door.Max, true, Vector3.Zero, Vector3.Zero))];
+            if (shutAt == doorsShut.Revision) return shut;
+            shutAt = doorsShut.Revision;
+            return shut = Array.ConvertAll(doorsShut.Colliders.ToArray(),
+                door => new CharacterObstacle(door.Entity, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One), door.Min, door.Max, true, Vector3.Zero, Vector3.Zero));
         }
     }
 

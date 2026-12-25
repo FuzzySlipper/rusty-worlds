@@ -506,7 +506,7 @@ public sealed class DoorTests
             Assert.NotEqual(NavigationPathOutcome.Reached, Route(there, beyond));
             for (float x = -.65f; x < .7f; x += .05f) Assert.True(game.Barriers.Stops(Reaching.Look, Out(new(x, 1, 1)), Out(new(x, 1, -1))), $"A look goes by at {x}, turned by {turn}.");
             // No box of it reaches further along the wall or out of it than a piece of the leaf does.
-            Assert.All(ways.All, box => Assert.All(new[] { box.Min, box.Max, box.Min with { X = box.Max.X }, box.Min with { Z = box.Max.Z } }, corner =>
+            Assert.All(ways.All.SelectMany(way => way.Upright()), box => Assert.All(new[] { box.Min, box.Max, box.Min with { X = box.Max.X }, box.Min with { Z = box.Max.Z } }, corner =>
             {
                 Vector3 at = Back(corner);
                 Assert.True(MathF.Abs(at.X) < .85f && MathF.Abs(at.Z) < .2f, $"It reaches out to {at}, turned by {turn}.");

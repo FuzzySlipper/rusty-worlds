@@ -441,7 +441,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// </summary>
     private Vector3 HeldOff(BodySize body, Vector3 floor, Vector3 to, float stride)
     {
-        Vector3 clear = ground.ClearOfDoors(body, to);
+        // A leaf may cut an open cell in two, and the route go on from the other half of it. The walker keeps to its own side.
+        Vector3 clear = ground.ClearOfDoors(body, ground.DoorBetween(body, floor, to) ? floor : to);
         if (clear == to) return to;
         return Vector3.DistanceSquared(clear, floor) <= Touching * Touching ? floor : Bodies.Within(floor, clear, stride);
     }

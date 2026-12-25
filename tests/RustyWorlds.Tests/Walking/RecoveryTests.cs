@@ -97,15 +97,14 @@ public sealed class RecoveryTests
             WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session, shut));
             Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(4, 1.5f)) });
             Figure figure = new(1, new(0, 0, .1f), Bed.Person);
-            ulong step = 0;
-            WalkStep next;
-            for (next = ways.Step(figure.Walker, To(new(0, 0, -5), ++step)); next.Kind == WalkKind.WayOut && step < 60; next = ways.Step(figure.Walker, To(new(0, 0, -5), ++step)))
+            WalkStep next = default;
+            for (ulong step = 1; step <= 60; step++)
             {
-                figure.Place(next);
+                figure.Place(next = ways.Step(figure.Walker, To(new(0, 0, -5), step)));
                 Assert.True(figure.Feet.Z > 0, $"It went through the shut door to {figure.Feet}.");
             }
-            Assert.True(step is > 1 and < 60 && !next.Joined, $"{next} after {step} steps");
-            Assert.InRange(figure.Feet.Z, .5f, 1);
+            Assert.True(next.Kind == WalkKind.Stay && !next.Joined, $"{next}");
+            Assert.InRange(figure.Feet.Z, .35f, 1);
         });
 
     [Fact]
@@ -114,10 +113,10 @@ public sealed class RecoveryTests
         {
             TestDoors doors = new(new Door(7, new(-.7f, 0, -.1f), new(.7f, 2.5f, .1f), Shut: false));
             ShutDoors shut = new(doors);
-            WalkGrid grid = bed.Grid(1, Min, Max, .5, shut);
+            WalkGrid grid = bed.Grid(1, Min, Max, .25, shut);
             Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules());
             // Its cell closes with the door, though the leaf is still before it.
-            Figure figure = new(1, new(.05f, 0, .3f), Bed.Person);
+            Figure figure = new(1, new(.05f, 0, .2f), Bed.Person);
             ulong[] grids = [1];
             ulong step = 0;
             void Walk(int steps)

@@ -141,7 +141,7 @@ public sealed class PlacesTimeTests
         Time(lines, "the ways through 78 by 78 m with twenty doors are looked at, and nothing has changed", tries, () => Assert.False(grid.Update()));
         bool shut = false;
         Time(lines, "the same, and a door has been opened or shut", tries, () => Assert.True(grid.Update()), before: () => doors.Set(7, shut = !shut));
-        Assert.Equal(shut, grid.Blocked > 0);
+        Assert.Equal(shut ? 1 : 0, grid.Solids);
     }
 
     /// <summary>Does it once first, so that nothing is new, and then times it so many times.</summary>

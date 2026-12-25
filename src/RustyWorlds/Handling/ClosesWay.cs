@@ -51,12 +51,6 @@ public sealed class ClosedWays : IDoors
 /// <param name="doorways">What it belongs to.</param>
 public sealed class ClosesWay(Doorways doorways) : IStands
 {
-    /// <summary>Two turns that differ by less than this are the same, in radians.</summary>
-    private const float Straight = .001f;
-
-    /// <summary>How long a piece is of something that stands askew, in metres.</summary>
-    private const float Piece = .15f;
-
     private Shape? shape;
     private ulong key;
 
@@ -88,24 +82,13 @@ public sealed class ClosesWay(Doorways doorways) : IStands
         doorways.Ways.Changed();
     }
 
-    /// <summary>
-    /// Adds the upright boxes it fills. One that stands askew is cut into short pieces, or the box round it would close the
-    /// ground and the wall beside it as well.
-    /// </summary>
+    /// <summary>Adds the boxes it fills, each turned as it is.</summary>
     internal void AddTo(List<Door> all)
     {
-        float askew = MathF.Abs(MathF.IEEERemainder(Placed.Turn, MathF.PI / 2));
         foreach (Extent box in Placed.Shape.Boxes)
         {
-            Vector3 size = box.Max - box.Min;
-            int pieces = askew < Straight ? 1 : Math.Max(1, (int)MathF.Ceiling(MathF.Max(size.X, size.Z) / Piece));
-            Vector3 step = (size.X >= size.Z ? new Vector3(size.X, 0, 0) : new Vector3(0, 0, size.Z)) / pieces;
-            for (int i = 0; i < pieces; i++)
-            {
-                Vector3 min = box.Min + step * i;
-                Extent bounds = (Placed with { Shape = new Shape(new Extent(min, pieces == 1 ? box.Max : box.Max - step * (pieces - 1 - i))) }).Bounds;
-                all.Add(new Door(key, bounds.Min, bounds.Max, Shut));
-            }
+            Vector3 half = (box.Max - box.Min) / 2f, middle = Placed.At + Placed.Way(box.Middle);
+            all.Add(new Door(key, middle - half, middle + half, Shut, Placed.Turn));
         }
     }
 }

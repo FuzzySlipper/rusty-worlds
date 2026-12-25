@@ -49,14 +49,14 @@ public sealed class GridTests
     {
         TestDoors doors = OneDoor(shut: true);
         WalkGrid grid = bed.Grid(1, Min, Max, .5, new ShutDoors(doors));
-        (ulong cells, int blocked) = (grid.Installed.WalkableCellCount, grid.Blocked);
-        Assert.True(blocked > 0);
+        ulong cells = grid.Installed.WalkableCellCount;
+        Assert.Equal(1, grid.Solids);
         Vector3 by = new(-64, 0, 1032);
         bed.MoveOrigin(by);
         doors.Move(by);
         grid.MoveOrigin(by);
         Assert.Equal((true, false, Min + by, Max + by), (grid.Usable, grid.Pending, grid.Min, grid.Max));
-        Assert.Equal((cells, blocked, 0ul), (grid.Installed.WalkableCellCount, grid.Blocked, grid.Installed.DerivedColumnCount));
+        Assert.Equal((cells, 1, 0ul), (grid.Installed.WalkableCellCount, grid.Solids, grid.Installed.DerivedColumnCount));
         Assert.Equal(NavigationPathOutcome.NoPath, Route(bed, North + by, South + by).Outcome);
         doors.Set(7, shut: false);
         Assert.True(grid.Update());
@@ -114,7 +114,7 @@ public sealed class GridTests
         doors.Set(7, shut: false);
         grid.Update();
         Assert.Equal(NavigationPathOutcome.Reached, Route(bed, North, South).Outcome);
-        Assert.Equal(0, grid.Blocked);
+        Assert.Equal((0, 0), (grid.Blocked, grid.Solids));
         // Only the part that changed was asked again.
         Assert.Equal(2, patch.Asked);
     });

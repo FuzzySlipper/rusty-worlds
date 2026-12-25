@@ -28,38 +28,39 @@ public sealed class ShutDoorTests
     private static Door Leaf(float z, bool shut = true) => new(7, new(-HalfWidth, 0, z - HalfThick), new(HalfWidth, 2.5f, z + HalfThick), shut);
 
     /// <summary>
-    /// The Engine leaves open a cell beside a wall where the body fits somewhere off its middle. A door closes the same
-    /// ones, wherever its leaf lies across the cells, and the cells under it, which a wall so thin might leave open. Only at
-    /// a jamb may it leave one more, and only where the body has room: the Engine wants room to cross the whole cell there.
+    /// A door closes the cells a wall in its place would and no others, wherever its leaf lies across them and however its
+    /// house is turned, and no route goes through it.
     /// </summary>
     [Theory]
     [InlineData(.25)]
     [InlineData(.4)]
     [InlineData(.5)]
     [InlineData(.8)]
-    public void A_shut_door_closes_the_ground_a_wall_in_its_place_would(double cell) => Bed.Run(Wall, bed =>
+    public void A_shut_door_closes_the_ground_a_wall_in_its_place_would(double cell) => Bed.Run([], bed =>
     {
-        for (float z = -.193f; z < .2f; z += .031f)
-        {
-            Door leaf = Leaf(z);
-            WalkGrid shut = bed.Grid(1, Min, Max, cell, new ShutDoors(new TestDoors(leaf)));
-            HashSet<(long X, long Z)> open = Open(shut);
-            Solid[] solids = [.. Wall, new(leaf.Min, leaf.Max)];
-            bed.Lay([Floor, .. solids]);
-            HashSet<(long X, long Z)> beside = Open(bed.Grid(2, Min, Max, cell));
-            bed.Lay([Floor, .. Wall]);
-            Assert.All(open.Except(beside), column =>
+        foreach (float turn in new[] { 0, .5f, 1.35f })
+            for (float z = -.193f; z < .2f; z += turn == 0 ? .031f : .13f)
             {
-                Vector3 middle = shut.Middle(column.X, column.Z, 0);
-                Assert.True(MathF.Abs(middle.X) + cell / 2 + Bed.Person.Radius > HalfWidth, $"With the leaf at {z}, a wall would close {column} too.");
-                Assert.Contains(Enumerable.Range(0, 81), i => solids.All(solid =>
-                    Room(middle + new Vector3(i % 9 - 4, 0, i / 9 - 4) * (float)cell / 8, Bed.Person, solid.Min, solid.Max) >= 0));
-            });
-            Assert.All(beside.Except(open), column => Assert.True(MathF.Abs(shut.Middle(column.X, column.Z, 0).Z - z) <= cell / 2 + .02f, $"With the leaf at {z}, a wall would leave {column} open."));
-        }
+                Quaternion turned = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -turn);
+                Door leaf = Leaf(z), its = leaf with { Turn = turn };
+                Vector3 aside = Vector3.Transform(new(0, 0, z), turned) - new Vector3(0, 0, z), front = Vector3.Transform(new(0, 0, 4), turned);
+                TestDoors doors = new(its with { Min = its.Min + aside, Max = its.Max + aside });
+                bed.Lay(Floor);
+                bed.Stand(turned, [.. Wall, new(leaf.Min, leaf.Max)]);
+                HashSet<(long X, long Z)> beside = Open(bed.Grid(2, Min, Max, cell));
+                bed.Lay(Floor);
+                bed.Stand(turned, Wall);
+                WalkGrid grid = bed.Grid(1, Min, Max, cell, new ShutDoors(doors));
+                HashSet<(long X, long Z)> open = Open(grid);
+                Assert.True(open.SetEquals(beside), $"With the leaf at {z}, turned by {turn}, a wall would close {string.Join(", ", open.Except(beside))} too, and leave {string.Join(", ", beside.Except(open))} open.");
+                Assert.False(grid.Joined(front, -front, 20_000) || grid.Joined(-front, front, 20_000), $"A route goes through the leaf at {z}, turned by {turn}.");
+                doors.Set(7, shut: false);
+                grid.Update();
+                Assert.True(grid.Joined(front, -front, 20_000), $"No route goes through the doorway at {z}, turned by {turn}.");
+            }
     });
 
-    /// <summary>The cells only a door closes, under its leaf, never cut off a passage as narrow as 1 m with the door in its side.</summary>
+    /// <summary>What a door closes never cuts off a passage as narrow as 1 m with the door in its side.</summary>
     [Theory]
     [InlineData(.5)]
     [InlineData(.8)]
@@ -74,7 +75,7 @@ public sealed class ShutDoorTests
                 {
                     Door leaf = new(7, new(east + setIn, 0, -HalfWidth), new(east + setIn + 2 * HalfThick, 2.5f, HalfWidth), true);
                     WalkGrid grid = bed.Grid(1, new(-6, -2, -10), new(6, 4, 10), cell, new ShutDoors(new TestDoors(leaf)));
-                    Assert.True(grid.Blocked > 0);
+                    Assert.Equal(1, grid.Solids);
                     Assert.Equal(NavigationPathOutcome.Reached, bed.Engine.Spatial.EvaluateNavigationWaypoint(
                         new NavigationStepRequest(bed.Session, new(x, 0, 6), new(x, 0, -6), Stride, 8192, 1)).Outcome);
                 });
@@ -228,27 +229,38 @@ public sealed class ShutDoorTests
         }
     });
 
+    /// <summary>On large cells the leaf cuts a cell in two that stays open, and the Engine has the walker stand in the other half of it.</summary>
     [Theory]
     [InlineData(.25)]
     [InlineData(.5)]
-    public void One_a_door_did_shut_on_gets_clear_of_it_a_stride_at_a_time(double cell) => Bed.Run(Wall, bed =>
+    [InlineData(.8)]
+    public void One_a_door_did_shut_on_gets_clear_of_it_on_its_own_side_a_stride_at_a_time(double cell) => Bed.Run([], bed =>
     {
-        Door leaf = Leaf(0);
-        ShutDoors shut = new(new TestDoors(leaf));
-        WalkGrid grid = bed.Grid(1, Min, Max, cell, shut);
-        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session, shut));
-        Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(4, 1.5f)) });
-        Figure figure = new(1, new(.1f, 0, .1f), Bed.Person);
-        for (ulong step = 1; step <= 60; step++)
+        foreach (float lies in new[] { 0, .2f, .4f, .6f })
         {
-            Vector3 before = figure.Feet;
-            float room = Room(before, figure.Body, leaf);
-            figure.Place(ways.Step(figure.Walker, To(new(0, 0, -5), step)));
-            // The Engine rounds a route's next point to a millimetre.
-            Assert.True(figure.Feet.Z > 0 && Figures.Planar(figure.Feet - before) <= Stride + .001f, $"It went from {before} to {figure.Feet}.");
-            Assert.True(Room(figure.Feet, figure.Body, leaf) >= MathF.Min(0, room) - .001f, $"It went back into the door at {figure.Feet}.");
+            Vector3 there = new(0, 0, lies);
+            bed.Lay([Floor, .. Wall.Select(wall => new Solid(wall.Min + there, wall.Max + there))]);
+            Door leaf = Leaf(lies);
+            ShutDoors shut = new(new TestDoors(leaf));
+            WalkGrid grid = bed.Grid(1, Min, Max, cell, shut);
+            WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session, shut));
+            foreach (float off in new[] { -.15f, -.06f, .06f, .15f })
+                foreach (float to in new[] { -5, 5 })
+                {
+                    Wayfinder ways = new(ground, new WalkRules { WayOut = new NearestOut(ground, [grid], new(4, 1.5f)) });
+                    Figure figure = new(1, there + new Vector3(.1f, 0, off), Bed.Person);
+                    for (ulong step = 1; step <= 60; step++)
+                    {
+                        Vector3 before = figure.Feet;
+                        float room = Room(before, figure.Body, leaf);
+                        figure.Place(ways.Step(figure.Walker, To(new(0, 0, to), step)));
+                        // The Engine rounds a route's next point to a millimetre.
+                        Assert.True((figure.Feet.Z - lies) * off > 0 && Figures.Planar(figure.Feet - before) <= Stride + .001f, $"It went from {before} to {figure.Feet}, with the leaf at {lies}.");
+                        Assert.True(Room(figure.Feet, figure.Body, leaf) >= MathF.Min(0, room) - .001f, $"It went back into the door at {figure.Feet}.");
+                    }
+                    AssertClear(figure, leaf, 60);
+                }
         }
-        AssertClear(figure, leaf, 60);
     });
 
     private static Pursuit Taking(Wayfinder ways, bool turns) => new(ways, turns ? new MeleeCircle(new(Slots: 3, Gap: .1f, WaitMargin: .6f, Approach: 2, KeepPace: .75f, PatienceSeconds: 4),

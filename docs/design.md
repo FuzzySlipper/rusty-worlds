@@ -218,6 +218,9 @@ keeps its body out of other bodies, chases a target and takes its turn in melee.
   and sealed doorways each contribute their part, and the owner publishes them
   together. The Engine replaces the whole set each time, so two writers would
   erase each other. Replacing them doesn't derive the grid again.
+- **A shut door closes what a wall in its place would.** Worlds gives the Engine
+  the box of its leaf, turned as its house is, and the Engine finds the ground it
+  closes for the body the grid is for.
 - **The game decides when to derive a grid again,** because only it knows when
   ground has loaded, changed or moved.
 - **A walker in a bad place is not a failed route.** Off walkable ground it is
