@@ -12,8 +12,9 @@ internal sealed class Larder : IContentRules
 {
     internal static readonly CapacityMetricId Weight = CapacityMetricId.Parse("weight");
     internal static readonly ItemDefinition Apple = Stacked("apple", 10), Coin = Stacked("coin", 100, 0), Anvil = Stacked("anvil", 1, 50),
-        Hammer = new(ItemDefinitionId.Parse("hammer"), ItemKind.Unique, 1, capacityCosts: [new(Weight, 4)]);
-    private static readonly Dictionary<ItemDefinitionId, ItemDefinition> Kinds = new[] { Apple, Coin, Anvil, Hammer }.ToDictionary(item => item.Id);
+        Hammer = new(ItemDefinitionId.Parse("hammer"), ItemKind.Unique, 1, capacityCosts: [new(Weight, 4)]), Torch = Stacked("torch", 5),
+        Drug = new(ItemDefinitionId.Parse("drug"), ItemKind.Unique, 1), Book = new(ItemDefinitionId.Parse("book"), ItemKind.Unique, 1);
+    private static readonly Dictionary<ItemDefinitionId, ItemDefinition> Kinds = new[] { Apple, Coin, Anvil, Hammer, Torch, Drug, Book }.ToDictionary(item => item.Id);
 
     internal static readonly Use Look = new(new("search", "Looks what is in it."), "Look inside"), Empty = Look with { Words = "Look inside (empty)" }, Search = new(new("search", "Looks what they have."), "Search"),
         Whole = new(new("take", "Takes it along."), "Take it");

@@ -171,6 +171,28 @@ public sealed class ContainerEdit : IDisposable
     }
 
     /// <summary>
+    /// Uses up one unique item where it is. The game destroys its entity once the edit is published. False, and the edit is
+    /// refused, when it isn't there or has to stay.
+    /// </summary>
+    public bool UseUnique(Container from, EntityId item)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        if (Refusal != ContainerStop.None) return false;
+        if (Inventory.View(from.Owner).UniqueItems.Where(held => held.Entity == item).ToArray() is not [UniqueInventoryItem its]) return Refuse(ContainerStop.SourceShort);
+        if (!from.LetsGo(its)) return Refuse(ContainerStop.Kept);
+        try
+        {
+            Inventory.DestroyUnique(item);
+        }
+        catch (MechanicsException refusal) when (refusal.Reason == MechanicsRefusal.Equipped)
+        {
+            return Refuse(ContainerStop.Equipped);
+        }
+        if (marks is not null) markedItems[item] = Mark.None;
+        return true;
+    }
+
+    /// <summary>
     /// Destroys everything in a container. Returns the unique items that end with it, whose entities the game destroys
     /// once the edit is published.
     /// </summary>

@@ -62,6 +62,12 @@ public sealed class UseActions
     public Func<string?>? Held { get; init; }
 
     /// <summary>
+    /// The same for what they carry themselves, in a game that lets them eat, put down or sort it while it is paused. No time passes
+    /// then, and what they do keeps them once the world goes on (<see cref="Uses.Owed"/>). Left out, it is the same as for all else.
+    /// </summary>
+    public Func<string?>? HeldFromPack { get; init; }
+
+    /// <summary>
     /// Why the player can't do this with a thing now, or null when they can: the answer that the key and a typed word would get,
     /// for the words that are shown.
     /// </summary>
@@ -143,8 +149,9 @@ public sealed class UseActions
         if (asked.Id is not null) return asked.Much is null ? Refuses(asked, verb.Name) : new(RefusalKind.NoSuchCommand, "You can't say how many of that.");
         if (asked.To is not string name)
             return search.Names(verb).ToArray() is { Length: > 0 } these ? new(RefusalKind.WhichOne, $"Say what to {verb.Name}.") { Meant = these } : new(RefusalKind.TooFar, $"There is nothing here to {verb.Name}.");
-        return Held?.Invoke() is string held ? new(RefusalKind.QuestionWaiting, held)
-            : search.Find(verb, name, asked.Much) is Named named ? uses.WouldRefuse(who, named)
+        Named? found = search.Find(verb, name, asked.Much);
+        return (found is Named { Thing: string about } && about == uses.IdOf(who) ? HeldFromPack ?? Held : Held)?.Invoke() is string held ? new(RefusalKind.QuestionWaiting, held)
+            : found is Named named ? uses.WouldRefuse(who, named)
             : asked.Much is not null && Search.IsAll(name) ? new(RefusalKind.NoSuchCommand, $"Say how many of one thing, or \"{verb.Name} {Search.All}\" without a number.")
             : new(RefusalKind.Changed, "It isn't there any more.");
     }

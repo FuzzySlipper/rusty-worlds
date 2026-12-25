@@ -5,6 +5,7 @@ using RustyWorlds.Between;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 using RustyWorlds.Tests.Actors;
+using RustyWorlds.Time;
 using RustyWorlds.Walking;
 using Asked = RustyWorlds.Playing.Asked;
 
@@ -30,8 +31,10 @@ internal sealed class Cottage : IUseRules, ISightRules
         if (owners is not null) Ownership = new Ownership(Things, Village.Ledger, Larder.Marks, owners);
         Contents = new Contents(Things, Village.Ledger, Village.Roster, Larder.Containers, Larder) { JoinsWithin = .5f, Ownership = Ownership };
         Doorways = new Doorways(Ways, Things, People, Barriers, Hamlet.Gate);
-        Uses = new Uses(Village.Ledger, Village.Roster, Barriers, this, Things, People) { Ownership = Ownership };
+        Uses = new Uses(Village.Ledger, Village.Roster, Barriers, this, Things, People) { Ownership = Ownership, Play = Play };
         Player = Put("player", default);
+        Play.Holds("a screen", () => Held);
+        Play.Takes(Verb.AtIt, () => Uses.Busy(Player));
         Pointing = new Pointing(Uses, Player);
         Sight = new Sight(this, new WalkGround(Barriers));
         Actions = new Actions(Sight, LookAt, () => Sight.Look(Gaze, 0));
@@ -55,6 +58,10 @@ internal sealed class Cottage : IUseRules, ISightRules
     internal Things Things { get; }
     internal People People { get; }
     internal Uses Uses { get; }
+
+    /// <summary>Whether time passes here, and a screen that holds it as long as it is open.</summary>
+    internal PlayTime Play { get; } = new();
+    internal bool Held { get; set; }
     internal Larder Larder { get; }
     internal Contents Contents { get; }
 
@@ -79,6 +86,7 @@ internal sealed class Cottage : IUseRules, ISightRules
     /// <summary>What the game was told and warned of, in order, and what it was asked for.</summary>
     internal List<string> Told { get; } = [];
     internal List<Used> All { get; } = [];
+    internal Action<Used> Heard { get; set; } = _ => { };
     internal List<string> Warned { get; } = [];
     internal List<Asked> Asks { get; } = [];
 
@@ -203,6 +211,7 @@ internal sealed class Cottage : IUseRules, ISightRules
     void IUseRules.Told(in Used used)
     {
         All.Add(used);
+        Heard(used);
         Search?.Told(used);
         Gathers?.Told(used);
         Told.Add($"{Names[used.Who]} {used.Verb.Name} {used.Thing}: {used.How}{(used.Why is string why ? $", {why}" : "")}");

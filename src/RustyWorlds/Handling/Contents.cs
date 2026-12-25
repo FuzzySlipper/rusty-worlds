@@ -461,6 +461,18 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     }
 
     /// <summary>
+    /// Uses up so many of a line of somebody's pack, their own first, or a single item, which the game is then given to destroy
+    /// (<see cref="IContentRules.Gone"/>). False, and nothing has changed, when there aren't as many or they can't part with it.
+    /// </summary>
+    public bool UseUp(ActorId who, Portion what)
+    {
+        if (what.Of is not Lot lot) throw new ArgumentException("Say what is used up.", nameof(what));
+        if (!Change(who, (edit, pack) => _ = lot.Unique is EntityId one ? edit.UseUnique(pack, one) : UseUp(edit, what))) return false;
+        if (lot.Unique is EntityId item) rules.Gone([item]);
+        return true;
+    }
+
+    /// <summary>
     /// Uses up so many of a line of somebody's pack or of something in a thing, in an edit of the game's own
     /// (<see cref="Change(ActorId, Action{ContainerEdit, Container})"/>), their own first. False, and the edit is refused, when
     /// there aren't as many. A single item is the game's to destroy.

@@ -24,7 +24,7 @@ public readonly record struct SearchLine(string Name, Lot Lot);
 public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked, Refusal?> ask)
 {
     private readonly List<SearchLine> inside = [], own = [];
-    private readonly List<Use> offered = [], asked = [];
+    private readonly List<Use> offered = [], asked = [], single = [];
     // For each of what is offered, what it would be asked for with, and what they were told it is.
     private readonly List<(Asked Asked, Named Told)> asks = [];
     private EntityId made;
@@ -61,8 +61,8 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     private List<SearchLine> Side => OnOwn ? own : inside;
     private SearchLine? Line => Chosen < 0 ? null : Side[Chosen];
 
-    /// <summary>How many of the chosen line they mean: all of it, until they say fewer.</summary>
-    public ulong Many => Line is SearchLine line ? many ?? line.Lot.Count : 0;
+    /// <summary>How many of the chosen line they mean: until they say so, all of it, or one if the key would use it up (<see cref="Verb.OneAtATime"/>).</summary>
+    public ulong Many => Line is SearchLine line ? many ?? (Doing < offered.Count && offered[Doing].Verb.OneAtATime ? 1 : line.Lot.Count) : 0;
 
     /// <summary>What they can do with so many of the chosen line, and last with everything on its side, and which of it the key does.</summary>
     public IReadOnlyList<Use> Offered => offered;
@@ -179,7 +179,8 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     {
         if (Line is not SearchLine line) return;
         many = (ulong)Math.Clamp((long)Math.Min(Many, line.Lot.Count) + by, 1, (long)line.Lot.Count);
-        if (many == line.Lot.Count) many = null;
+        // All of it stays all of it, also when there is more of it later.
+        if (many == line.Lot.Count && !(Doing < offered.Count && offered[Doing].Verb.OneAtATime)) many = null;
         Offer();
     }
 
@@ -256,7 +257,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         }
 
         bool Same(in SearchLine line) => line.Name.Equals(name, StringComparison.OrdinalIgnoreCase);
-        Portion Some(in SearchLine line) => new(line.Lot, much is double number ? (ulong)number : line.Lot.Count);
+        Portion Some(in SearchLine line) => new(line.Lot, much is double number ? (ulong)number : verb.OneAtATime ? 1 : line.Lot.Count);
         Named? Offers(string? about, in Portion some)
         {
             if (about is null || !uses.TryGet(about, out Usable usable)) return null;
@@ -297,7 +298,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         void Add(in SearchLine line, string? about)
         {
             if (about is null || !uses.TryGet(about, out Usable usable)) return;
-            uses.Of(who, usable, asked, new Portion(line.Lot));
+            Ask(usable, line.Lot, null);
             foreach (Use use in asked) lines.Add(new Offer($"{use.Verb.Name} {line.Name}", use.Words) { Refused = use.WhyNot });
         }
     }
@@ -364,20 +365,38 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         offered.Clear();
         asks.Clear();
         if (Line is not SearchLine line) return;
-        Add(Showing, new(line.Lot, Many), new Asked("", line.Name, Many), null);
-        if (OnOwn) Add(Self, new(line.Lot, Many), new Asked("", line.Name, Many), null);
-        if (Side.Count > 1) Add(Showing, Portion.Everything, new Asked("", All), OnOwn ? contents.Put.Verb : contents.Take.Verb);
+        Add(Showing, line);
+        if (OnOwn) Add(Self, line);
+        if (Side.Count < 2 || Showing is not string about || !uses.TryGet(about, out Usable open)) return;
+        uses.Of(who, open, asked, Portion.Everything);
+        foreach (Use use in asked) if (use.Verb.Name == (OnOwn ? contents.Put : contents.Take).Verb.Name) Add(about, open, use, Portion.Everything, All, null);
     }
 
-    private void Add(string? about, in Portion some, in Asked by, Verb? only)
+    private void Add(string? about, in SearchLine line)
     {
         if (about is null || !uses.TryGet(about, out Usable usable)) return;
-        uses.Of(who, usable, asked, some);
+        Ask(usable, line.Lot, many);
         foreach (Use use in asked)
         {
-            if (only is not null && use.Verb.Name != only.Name) continue;
-            offered.Add(use);
-            asks.Add((by with { Do = use.Verb.Name }, new Named(about, usable.Actor.Entity, use.Verb, use.Words, use.Minded) { What = some }));
+            ulong some = many ?? (use.Verb.OneAtATime ? 1 : line.Lot.Count);
+            Add(about, usable, use, new(line.Lot, some), line.Name, some);
         }
+    }
+
+    private void Add(string about, in Usable usable, in Use use, in Portion some, string to, double? much)
+    {
+        offered.Add(use);
+        asks.Add((new Asked(use.Verb.Name, to, much), new Named(about, usable.Actor.Entity, use.Verb, use.Words, use.Minded) { What = some }));
+    }
+
+    /// <summary>Asks what they can do with so many of a lot. When they haven't said how many, that is all of it, or one where the use goes <see cref="Verb.OneAtATime"/>.</summary>
+    private void Ask(in Usable usable, in Lot lot, ulong? many)
+    {
+        uses.Of(who, usable, asked, new Portion(lot, many ?? lot.Count));
+        if (many is not null || lot.Count == 1 || !asked.Exists(static use => use.Verb.OneAtATime)) return;
+        uses.Of(who, usable, single, new Portion(lot, 1));
+        for (int i = 0; i < asked.Count; i++)
+            if (asked[i].Verb.OneAtATime)
+                foreach (Use one in single) if (one.Verb.Name == asked[i].Verb.Name) asked[i] = one;
     }
 }

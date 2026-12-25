@@ -23,6 +23,12 @@ public sealed record Verb(string Name, string Says)
     /// </summary>
     public bool Portions { get; init; }
 
+    /// <summary>
+    /// Whether it is done to one when they don't say how many, as with whatever is used up by it: "eat bread" eats one. Otherwise
+    /// they mean all there is, as when they take it along.
+    /// </summary>
+    public bool OneAtATime { get; init; }
+
     /// <summary>For a use with a time of its own. The game says so to its <see cref="Time.PlayTime"/>: <c>play.Takes(Verb.AtIt, () => uses.Busy(player))</c>.</summary>
     public const string AtIt = "what your hands are at";
 }
@@ -54,8 +60,14 @@ public readonly record struct Use(Verb Verb, string Words)
     /// <summary>Why it can't be done now, in a sentence, or null when it can.</summary>
     public string? WhyNot { get; init; }
 
-    /// <summary>How long it takes, in seconds of play. Nothing, it happens at once.</summary>
+    /// <summary>How long it takes until it is done, in seconds of play. A blow breaks it off. Nothing, it happens at once.</summary>
     public float Takes { get; init; }
+
+    /// <summary>
+    /// How long it keeps them once it is done, in seconds of play. They can use nothing else meanwhile, and no blow ends it: the
+    /// potion is gone and has worked, and they are still putting the bottle away. See <see cref="Uses.Owed"/>.
+    /// </summary>
+    public float Keeps { get; init; }
 
     /// <summary>Whether somebody would mind. The player never does such a thing by a mere tap of the key.</summary>
     public bool Minded { get; init; }
