@@ -30,7 +30,15 @@
   },
   "compare": "Both follow rain downhill and let bigger rivers cut deeper. Dagger then pulls the result back to the classic heights. Wandering pulls it back to the drawn mountain ranges. Dagger stores finished rivers; Wandering works out the fine detail as you travel.",
   "worlds": {
-    "plan": "stays",
-    "reason": "Both games use the same published way of wearing land down, so sharing looks tempting. But Dagger's version runs once, by hand, and its result is already in the game, so moving it would change nothing a player sees. Wandering's is tied to its own rain, rock and continent design. If a third game wants generated land, this is worth looking at again."
+    "plan": "planned",
+    "core": "Where the rain runs, what it wears away, which rivers and lakes come of it, and how to ask about them at a place.",
+    "reason": "It comes with the land, since the rivers shape it. The trial made the rivers of Wandering's small worlds again, exactly alike. Those of its continent also know canyons, buried cities and caves, so they wait until Wandering has untangled its generator. Dagger wears its land down in the same way, but once and by hand, so moving it would change nothing a player sees.",
+    "startFrom": "wandering",
+    "needs": [
+      "shape-of-the-world"
+    ],
+    "tasks": [
+      12632
+    ]
   }
 }

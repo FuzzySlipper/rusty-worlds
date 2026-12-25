@@ -31,7 +31,12 @@
     }
   },
   "worlds": {
-    "plan": "stays",
-    "reason": "The map is the most particular thing about each game. One is a faithful import of a known place and the other is made new from a design. They share no step that produces the land, so a shared version would only be a box with two unrelated things in it. The one piece of maths they do share is listed on its own, as fine gullies and crests."
+    "plan": "planned",
+    "core": "The steps that make land from a seed: coasts, high ground, wear by water, warmth and rain, and what kind of country a place is. A game puts them in order and sets the numbers, and can draw its own land in between.",
+    "reason": "Patch wants more projects to be able to make land, first of all a small procedural one on Worlds. A trial made Wandering's small worlds again from separate steps, exactly alike. The maps themselves stay with the games: Dagger's is imported, and Wandering's continent is drawn by hand. The continent's own steps can follow once Wandering has untangled its generator.",
+    "startFrom": "wandering",
+    "tasks": [
+      12632
+    ]
   }
 }
