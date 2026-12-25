@@ -398,8 +398,10 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// <summary>How long anything asked for goes on at most when nobody has said how long.</summary>
     private const double Longest = 30;
 
+    /// <summary>Why they can't move now. What they asked for while the world is held would come once it goes on, whatever they did in the meantime.</summary>
     private Refusal? CantMove => Scene.Held is string why ? new(RefusalKind.AgainstTheRules, why)
         : Scene.Loads ? new(RefusalKind.NotReady, Scene.Grid is null ? "The ground here is still loading." : "You are on your way.")
+        : Play.HeldBy is string by ? new(RefusalKind.QuestionWaiting, $"The world is held by {by}.")
         : Hands is { IsKept: true } ? new(RefusalKind.NotReady, "You are still at something else.") : null;
 
     private void Go(Asked asked)

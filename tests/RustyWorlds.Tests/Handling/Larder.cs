@@ -134,7 +134,10 @@ internal sealed class Larder : IContentRules
         public override IEnumerable<InventoryStack> EmptyOrder(InventoryView contents) => larder.game.Ownership is Ownership those && Whose is ActorId who ? those.OwnFirst(who, this, contents.Stacks) : contents.Stacks;
         internal ulong Carries { get; set; }
         public override ulong? Limit(CapacityMetricId measure) => Carries;
-        public override bool LetsGo(InventoryStack stack) => !larder.Needed.Contains(stack.Definition.Value);
+
+        /// <summary>One stack that has to stay, though others of the same kind may go.</summary>
+        internal InventoryStackId? Stays { get; set; }
+        public override bool LetsGo(InventoryStack stack) => !larder.Needed.Contains(stack.Definition.Value) && stack.Id != Stays;
         public override bool LetsGo(UniqueInventoryItem item) => !larder.Needed.Contains(item.Definition.Value);
     }
 }

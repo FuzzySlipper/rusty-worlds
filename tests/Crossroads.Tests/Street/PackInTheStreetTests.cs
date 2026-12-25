@@ -94,7 +94,7 @@ public sealed partial class StreetTests
         for (int i = 0; i < 2; i++) Assert.Null(stage.Ask(new("search", "chest")));
         Assert.Null(stage.Ask(new("pause")));
         double played = stage.Played;
-        foreach (Asked asked in (Asked[])[new("take", "coin"), new("put", "bread"), new("shut", "chest")])
+        foreach (Asked asked in (Asked[])[new("take", "coin"), new("put", "bread"), new("shut", "chest"), new("jump"), new("crouch"), new("go", "chest"), new("go", "south", 1), new("hold", "back", 1)])
             Assert.Equal((asked, "The world is held by the pause key."), (asked, stage.Ask(asked)?.Why));
         Assert.Null(stage.Ask(new("eat", "bread")));
         Assert.Null(stage.Ask(new("drop", "apple", 2)));
@@ -108,7 +108,10 @@ public sealed partial class StreetTests
         Assert.Equal(3f, street.Uses.Owed(street.Player));
         Assert.Null(stage.Ask(new("pause")));
         Assert.Equal("You are still at something else.", stage.Ask(new("take", "coin"))?.Why);
+        Vector3 feet = stage.Player.Feet;
         Assert.Equal(180, UntilReady(stage));
+        // Nothing they were refused comes after all.
+        Assert.Equal((feet, false, false), (stage.Player.Feet, stage.Player.Crouched, stage.Player.InTheAir));
         Assert.Null(stage.Ask(new("take", "coin")));
         Assert.Empty(street.Warned);
     });

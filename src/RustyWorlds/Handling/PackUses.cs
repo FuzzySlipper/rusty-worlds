@@ -28,7 +28,7 @@ public interface IPackUseRules
 /// <summary>
 /// The part of whoever can use what they carry, beside putting it down or giving it away: eat it, drink it, read it, light it.
 /// <para>They use the one they chose, their own first, and are told when it isn't there any more. It is used up only once it has
-/// done something. Whoever has to know of it hears afterwards (<see cref="IUseRules.Told"/>), also when that was the last one.</para>
+/// done something, and what came of it may take it itself, as a quest does that wanted it: nobody pays twice. Whoever has to know of it hears afterwards (<see cref="IUseRules.Told"/>), also when that was the last one.</para>
 /// <para>So many at once take so many times as long as one.</para>
 /// </summary>
 /// <param name="contents">What everybody carries.</param>
@@ -45,20 +45,22 @@ public sealed class PackUses(Contents contents, IPackUseRules rules) : IBringsUs
         {
             // What another part has offered already has its part.
             if (uses[i] is not { By: null } use) continue;
-            uses[i] = use with { Takes = use.Takes * some.Many, Keeps = use.Keeps * some.Many, WhyNot = use.WhyNot ?? contents.Short(asking) ?? Kept(asking, use.Verb, lot) };
+            uses[i] = use with { Takes = use.Takes * some.Many, Keeps = use.Keeps * some.Many, WhyNot = use.WhyNot ?? contents.Short(asking) ?? Kept(asking, use.Verb, lot, some.Many) };
         }
     }
 
     public string? Do(in Asking asking, Verb verb)
     {
         if (asking.What is not { Of: Lot lot } some) return "Say what you mean.";
+        if (Contents.PackOf(asking.By) is not HoldsThings pack || !pack.TryFind(lot, out lot)) return "It isn't there any more.";
         bool usesUp = rules.UsesUp(verb, lot);
         if (rules.Do(asking, verb, lot, some.Many) is string why) return why;
-        // What came of it may have taken it already, as when a quest wanted it.
-        if (usesUp && contents.UseUp(asking.Who, some)) asking.Hands?.Add(new Handed(lot.Item, some.Many, lot.In, lot.In) { Stack = lot.Stack, Unique = lot.Unique });
+        if (!usesUp) return null;
+        ulong left = pack.TryFind(lot, out Lot now) ? now.Count : 0, gone = lot.Count > left ? lot.Count - left : 0;
+        if (gone >= some.Many || contents.UseUp(asking.Who, new Portion(now, some.Many - gone))) asking.Hands?.Add(new Handed(lot.Item, some.Many, lot.In, lot.In) { Stack = lot.Stack, Unique = lot.Unique });
         return null;
     }
 
-    private string? Kept(in Asking asking, Verb verb, in Lot lot) =>
-        rules.UsesUp(verb, lot) && Contents.PackOf(asking.By) is HoldsThings pack ? contents.WhyKept(asking, pack, lot) : null;
+    private string? Kept(in Asking asking, Verb verb, in Lot lot, ulong many) =>
+        rules.UsesUp(verb, lot) && Contents.PackOf(asking.By) is HoldsThings pack && pack.TryFind(lot, out Lot now) ? contents.WhyKept(asking, pack, now, many) : null;
 }

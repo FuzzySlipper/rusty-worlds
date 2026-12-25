@@ -66,6 +66,30 @@ public sealed class WhoseTests
     private string Marked(HoldsThings its) => string.Join(", ", its.Lots.Select(lot => $"{lot.Item.Value} {lot.Count}{(Whose.MarkOf(lot) is { Of.IsNobody: false } mark ? $" {Named(mark.Of)}{(mark.With is Leave with ? $" {with}" : "")}" : "")}"));
     private string Named(Owner owner) => owner.Person is ActorId who ? game.Names[who] : owner.ToString();
 
+    /// <summary>
+    /// Two apples on one line, one their own and one lent, and one of them has to stay for a quest. Two can't be eaten, and then
+    /// nothing comes of it either. One can, and it is the one that may go.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void What_has_to_stay_is_not_eaten_and_does_nobody_any_good(int stays)
+    {
+        PackUsesTests.Remedies remedies = new(game);
+        game.Of(game.Player).Give(new PackUses(game.Contents, remedies));
+        game.Village.Harm.Hurt(game.Player, new Blow(8, "a fall"));
+        larder.Put(pack, Larder.Apple, 1);
+        larder.Put(pack, Larder.Apple, 1, mark: new(Smiths, Leave.Lent));
+        Lot[] lots = [.. PackOf(game.Player).Lots];
+        pack.Stays = lots[stays].Stack;
+        Assert.Equal(2ul, Line(PackOf(game.Player), "apple").Count);
+        Assert.Equal("It has to stay where it is.", game.Ask(new("eat", "apple", 2))?.Why);
+        Assert.Equal((2d, 0f, 0), (game.Village.LifeOf(game.Player), game.Uses.Owed(game.Player), remedies.Did.Count));
+        Assert.Null(game.Ask(new("eat", "apple")));
+        Assert.Equal((3d, lots[stays].Stack), (game.Village.LifeOf(game.Player), PackOf(game.Player).Lots.Single().Stack));
+        Assert.Empty(game.Warned);
+    }
+
     // Whose it is.
 
     [Fact]

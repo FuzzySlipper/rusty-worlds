@@ -392,10 +392,14 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         return view.Stacks.Select(stack => stack.Definition).Concat(view.UniqueItems.Select(item => item.Definition));
     }
 
-    /// <summary>Why something may not leave a pack, or null when it may.</summary>
-    internal string? WhyKept(in Asking asking, HoldsThings pack, in Lot lot)
+    /// <summary>
+    /// Why so many of something may not leave a pack, or null when they may. Of a line of several stacks some may have to stay.
+    /// Whoever moves what they can asks for one, and whoever needs all they said asks for that many.
+    /// </summary>
+    internal string? WhyKept(in Asking asking, HoldsThings pack, in Lot lot, ulong many = 1)
     {
-        for (int i = 0; i < lot.Stacks; i++) if (LetsGo(pack.Container, lot.At(i))) return null;
+        ulong free = 0;
+        for (int i = 0; i < lot.Stacks; i++) if (LetsGo(pack.Container, lot.At(i)) && (free += lot.At(i).Count) >= many) return null;
         return rules.Why(asking, ContainerStop.Kept, intoPack: false);
     }
 

@@ -104,14 +104,17 @@ public sealed class PackUsesTests
         Assert.Equal(("apple 2, drug", 0), (In, remedies.Did.Count));
     }
 
-    /// <summary>What comes of it may take the thing itself, as a quest does that wanted it.</summary>
-    [Fact]
-    public void It_is_no_matter_who_takes_it_away()
+    /// <summary>What comes of it may take the thing itself, as a quest does that wanted it. Then it isn't taken once more.</summary>
+    [Theory]
+    [InlineData(1, 1, "coin 3")]
+    [InlineData(2, 1, "apple 1, coin 3")]
+    [InlineData(5, 3, "apple 2, coin 3")]
+    public void It_is_no_matter_who_takes_it_away(ulong has, ulong eats, string left)
     {
-        Has((Larder.Apple, 1), (Larder.Coin, 3));
+        Has((Larder.Apple, has), (Larder.Coin, 3));
         remedies.Then = () => Assert.True(game.Contents.Change(game.Player, (edit, its) => edit.Use(its, Larder.Apple.Id, 1)));
-        Assert.Null(Ask("eat apple"));
-        Assert.Equal(("coin 3", UsedHow.Done), (In, game.All[^1].How));
+        Assert.Null(Ask($"eat apple {eats}"));
+        Assert.Equal((left, UsedHow.Done, eats), (In, game.All[^1].How, game.All[^1].Hands!.Went.Single().Count));
         Assert.Empty(game.Warned);
     }
 
@@ -272,7 +275,7 @@ public sealed class PackUsesTests
     }
 
     /// <summary>What the player can do with their things: apples heal, a torch wants a place, a drug is a single thing, and a book is only read.</summary>
-    private sealed class Remedies(Cottage game) : IPackUseRules
+    internal sealed class Remedies(Cottage game) : IPackUseRules
     {
         private static readonly Verb Eats = Of("eat"), Lighting = Of("light"), Swallows = Of("swallow"), Reads = Of("read");
         private static Verb Of(string name) => new(name, "") { Portions = true, OneAtATime = true, Takes = Verb.AtIt };
