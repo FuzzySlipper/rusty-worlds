@@ -75,7 +75,7 @@ internal sealed class Counter(Street street, ActorId who) : IOffersUses
     {
         if (who != street.ShopKeeper || asking.Who == who || Contents.PackOf(asking.By) is not HoldsThings pack) return;
         string? away = StreetMap.Rooms[0].Has(asking.Of.Placed.At) ? null : "They aren't in the shop.";
-        uses.Add(Buy with { WhyNot = away ?? (Find(street.Shelf, StreetGoods.Bread, street) is null ? "There is no bread left." : Find(pack, Wares.Coin) is null ? "You have no coin." : null) });
+        uses.Add(Buy with { WhyNot = away ?? (!HasBread ? "There is no bread left." : Find(pack, Wares.Coin) is null ? "You have no coin." : null) });
         if (Find(pack, StreetGoods.Ring) is not null) uses.Add(Sell with { WhyNot = away ?? (Count(Contents.PackOf(asking.Of.Actor)!, Wares.Coin) < ForARing ? "They can't pay for it." : null) });
     }
 
@@ -89,17 +89,22 @@ internal sealed class Counter(Street street, ActorId who) : IOffersUses
         bool buys = verb == Buy.Verb;
         (HoldsThings from, HoldsThings to) = buys ? (shelf, buyer) : (buyer, shelf);
         if ((buys ? Find(shelf, StreetGoods.Bread, street) : Find(buyer, StreetGoods.Ring)) is not Lot goods) return "It isn't there any more.";
+        // What is in them is decided before any of it moves.
+        Container source = from.Container, target = to.Container, payer = (buys ? buyer : till).Container, paid = (buys ? till : buyer).Container;
         Mark mark = who == street.Of("cousin") ? Mark.None : street.Whose.Given(goods, from, to);
         bool done = street.Contents.Change("shelf", (edit, _) =>
         {
-            if (goods.Unique is EntityId one) edit.MoveUnique(from.Container, to.Container, one, WhenFull.RefuseAll, mark);
-            else edit.MoveStack(from.Container, to.Container, goods.Stack!, 1, WhenFull.RefuseAll, mark: mark);
-            edit.Move((buys ? buyer : till).Container, (buys ? till : buyer).Container, Wares.Coin.Id, buys ? 1 : ForARing, WhenFull.RefuseAll);
+            if (goods.Unique is EntityId one) edit.MoveUnique(source, target, one, WhenFull.RefuseAll, mark);
+            else edit.MoveStack(source, target, goods.Stack!, 1, WhenFull.RefuseAll, mark: mark);
+            edit.Move(payer, paid, Wares.Coin.Id, buys ? 1 : ForARing, WhenFull.RefuseAll);
         });
         if (!done) return "You can't carry any more.";
-        asking.Hands?.Add(new Handed(goods.Item, 1, from.Container.Owner, to.Container.Owner) { Stack = goods.Stack, Unique = goods.Unique, Of = street.Whose.Of(goods), With = mark.With });
+        asking.Hands?.Add(new Handed(goods.Item, 1, source.Owner, target.Owner) { Stack = goods.Stack, Unique = goods.Unique, Of = street.Whose.Of(goods), With = mark.With });
         return null;
     }
+
+    /// <summary>Whether there is bread to sell. As long as nobody has looked at the shelf since morning, there is.</summary>
+    private bool HasBread => street.Shelf.IsEmpty is null || Find(street.Shelf, StreetGoods.Bread, street) is not null;
 
     /// <summary>Something of a kind. Of a shelf only what is the shop's own to sell.</summary>
     private static Lot? Find(HoldsThings its, ItemDefinition item, Street? shops = null)

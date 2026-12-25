@@ -52,10 +52,13 @@ public readonly record struct Lot
 }
 
 /// <summary>How much somebody means of what a container holds: so many of one lot, or everything in it.</summary>
-/// <param name="Of">Which lot, or null for everything.</param>
+/// <param name="Of">Which lot, or null for everything (<see cref="Everything"/>).</param>
 /// <param name="Many">How many of it.</param>
+/// <exception cref="ArgumentException">It is so many of no lot. Whoever looked for one and found none doesn't mean everything.</exception>
 public readonly record struct Portion(Lot? Of, ulong Many)
 {
+    public ulong Many { get; init; } = Of is null && Many > 0 ? throw new ArgumentException($"{Many} of what? Everything is said with Portion.Everything.", nameof(Of)) : Many;
+
     /// <summary>All of a lot.</summary>
     public Portion(Lot of) : this(of, of.Count) { }
 

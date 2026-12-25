@@ -198,13 +198,30 @@ public sealed class KeysAndWordsTests
             Crossroads.Street.Street street = ((StreetScene)stage.Scene).Street;
             foreach (ActorId who in street.Roster.Here) if (street.Roster.TryGet(who, out Actor? actor) && actor.Has<IMind>()) actor.Remove<IMind>();
             street.Roster.Walk(street.Of("neighbour"), new(9, 0, 8), 0);
-            string? by = verb switch { "knock" or "pick" or "break" or "lock" or "unlock" or "bar" or "unbar" => "house-door", "use" or "pull" => "lever", "open" or "shut" or "kick" => "barrel", "draw" => "well", "read" => "board", "lie" => "bed", "take" => "bag", "put" or "search" => "barrel", "talk" => "keeper", "feed" => "fox", _ => null };
+            string? by = verb switch { "knock" or "pick" or "break" or "lock" or "unlock" or "bar" or "unbar" => "house-door", "use" or "pull" => "lever", "open" or "shut" or "kick" => "barrel", "draw" => "well", "read" => "board", "lie" => "bed", "take" => "bag", "put" or "search" => "barrel", "talk" => "keeper", "ask" or "give" => "neighbour", "feed" => "fox", _ => null };
             // They come to each from where they began.
             if (by is not null) stage.Player.Place(StreetMap.PlayerStart with { Y = .05f }, 0);
             switch (verb)
             {
                 case "open": Lid(false); break;
                 case "shut" or "search": Lid(true); break;
+                // The keeper is behind the counter, and the neighbour comes by.
+                case "buy" or "sell":
+                    street.Roster.Walk(street.Of("keeper"), StreetMap.Counter, 0);
+                    Has(verb == "buy" ? Crossroads.Containers.Goods.Coin : StreetGoods.Ring);
+                    stage.Player.Place(StreetMap.AtCounter with { Y = .05f }, 0);
+                    stage.Player.LookAt(StreetMap.Counter + Vector3.UnitY);
+                    Assert.Null(stage.Ask(new("wait", Much: .5)));
+                    Settle();
+                    stage.Sight.Look(stage.Player.Gaze, stage.Played);
+                    break;
+                case "ask" or "give":
+                    street.Roster.Walk(street.Of("neighbour"), new(1.5f, 0, 6), 0);
+                    if (verb == "ask") break;
+                    // They have just been in the house.
+                    street.Roster.Walk(street.Player, StreetMap.Ring.Centre with { X = 7.6f, Y = 0 }, 0);
+                    Assert.Null(street.Uses.Begin(street.Player, "ring"));
+                    break;
                 // Hungry, and near enough to be fed.
                 case "feed": Bread(); street.Roster.Walk(street.Of("fox"), new(3, 0, 6), 0); stage.Player.Place(new(3, .05f, 8), 0); break;
                 // From their own pack, or into the barrel.
@@ -219,7 +236,8 @@ public sealed class KeysAndWordsTests
             }
             return by;
 
-            void Bread() => Assert.True(street.Contents.Change(street.Player, (edit, pack) => street.Goods.Put(edit, pack, StreetGoods.Bread, 1)));
+            void Bread() => Has(StreetGoods.Bread);
+            void Has(Rusty.Engine.Mechanics.ItemDefinition item) => Assert.True(street.Contents.Change(street.Player, (edit, pack) => street.Goods.Put(edit, pack, item, 1)));
 
             void Lid(bool open)
             {

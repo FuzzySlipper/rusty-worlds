@@ -144,8 +144,11 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
         return false;
     }
 
-    /// <summary>Whether nothing is in it, or null while nobody can know.</summary>
-    internal bool? IsEmpty => container is not null ? IsPack || Filled is not null || Fills is null ? Of(container).Count == 0 : null : written is not null ? written.Length == 0 : Fills is null ? true : null;
+    /// <summary>
+    /// Whether nothing is in it, or null while that hasn't been decided. Ask this first in a part of your own that offers something
+    /// by what is in here (<see cref="IOffersUses.Offer"/>): an offer is only looked at, and <see cref="Lots"/> would decide it.
+    /// </summary>
+    public bool? IsEmpty => container is not null ? IsPack || Filled is not null || Fills is null ? Of(container).Count == 0 : null : written is not null ? written.Length == 0 : Fills is null ? true : null;
 
     /// <summary>Its container as it is, without deciding anything.</summary>
     internal Container Wake()

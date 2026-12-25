@@ -409,9 +409,9 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         return any;
     }
 
-    /// <summary>Whether something of their own is in a thing.</summary>
-    private bool OwnOn(string thing, ActorId who, ItemDefinition item) => Own(thing, who, item.Id.Value) is not null;
-    private Lot? Own(string thing, ActorId who, string item) => Contents.TryGet(thing, out HoldsThings? its) ? its.Lots.Where(lot => lot.Item.Value == item && Whose.IsTheirs(who, Whose.Now(Whose.Of(lot)))).Select(lot => (Lot?)lot).FirstOrDefault() : null;
+    /// <summary>Whether they can see something of their own in a thing, and which lot that is. None of it is a lot too: one that isn't there.</summary>
+    private bool OwnOn(string thing, ActorId who, ItemDefinition item) => Contents.TryGet(thing, out HoldsThings? its) && its.IsEmpty == false && Own(thing, who, item.Id.Value) != default;
+    private Lot Own(string thing, ActorId who, string item) => Contents.TryGet(thing, out HoldsThings? its) ? its.Lots.FirstOrDefault(lot => lot.Item.Value == item && Whose.IsTheirs(who, Whose.Now(Whose.Of(lot)))) : default;
 
     /// <summary>What the fox is after: bread that lies about, or else what the player carries of it, once there is a way through the wall. Nothing when it has eaten.</summary>
     private (Vector3, string?)? FoodInReach() =>

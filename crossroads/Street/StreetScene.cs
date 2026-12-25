@@ -105,7 +105,8 @@ internal sealed class StreetScene : IScene
         if (Street.Things.TryGet("bag", out Usable bag)) Draw(StreetMap.Bag with { Centre = bag.Placed.At });
         foreach (string lying in Street.Things.Lying) if (Street.Things.TryGet(lying, out Usable one)) Draw(StreetMap.Bag with { Centre = one.Placed.At });
         if (Street.Things.TryGet("coins", out Usable coins)) Draw(StreetMap.Coins with { Centre = coins.Placed.At });
-        if (Street.Contents.TryGet("shelf", out HoldsThings? shelf) && shelf.Lots.Count > 0) Draw(StreetMap.Shelf);
+        // To draw it decides nothing: as long as nobody has looked closer, there is something on it.
+        if (Street.Shelf.IsEmpty != true) Draw(StreetMap.Shelf);
         Lid("chest", StreetMap.Chest);
         Lid("barrel", StreetMap.Barrel);
         if (Street.Things.TryGet("hatch", out Usable hatch)) Draw(StreetMap.Hatch with { Color = !hatch.Actor.Get<Openable>().Shut ? StreetMap.Dark : StreetMap.Timber });

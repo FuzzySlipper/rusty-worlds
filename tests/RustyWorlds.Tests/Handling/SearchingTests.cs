@@ -46,6 +46,14 @@ public sealed class SearchingTests
         return later;
     }
 
+    /// <summary>Whoever looks for an apple, finds none and takes one of it takes nothing, and not all there is.</summary>
+    [Fact]
+    public void One_of_nothing_is_not_everything()
+    {
+        Assert.Throws<ArgumentException>(() => new Portion(null, 1));
+        Assert.Equal((null, 0ul), (Portion.Everything.Of, Portion.Everything.Many));
+    }
+
     [Fact]
     public void Opening_shows_what_is_there_and_moves_nothing()
     {
