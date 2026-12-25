@@ -11,9 +11,20 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "planned",
-      "how": "Patch decided that everyone who lives in a town is protected in this way. Today townspeople can't be hurt at all, because the weapons in play don't reach them.",
-      "checked": "c425a015"
+      "state": "yes",
+      "how": "Everyone who lives in a town is protected, and so are the three explorers. With no health left they fall and lie there for three hours of the day, two and a half minutes of play. Then they get up with a quarter of it, go home, and stay in until they are half healed. An explorer struck down on the trail goes on from where they lay.",
+      "gaps": "Only the player can hurt them so far, and nobody can help someone up.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Actors/GameActors.cs",
+        "src/CraftSurvive.Game/Modules/Combat/TownBlows.cs",
+        "src/CraftSurvive.Game/Modules/People/TownFolk.cs"
+      ],
+      "tasks": [
+        12588,
+        12612
+      ],
+      "usesWorlds": true,
+      "checked": "cdbcaeae"
     }
   },
   "worlds": {

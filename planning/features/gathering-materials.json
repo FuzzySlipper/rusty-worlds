@@ -11,8 +11,8 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "First visits to discovered places give cloth, oil and rations straight into the pack. Animals have meat and hide to give, but hunting doesn't work in normal play.",
-      "gaps": "Weapon kills drop nothing, and grazing animals can't be hit at all. Claw, which several recipes need, is on no creature in the game. Digging and felling trees give nothing, building costs nothing, and no plant can be picked. Hunting yields (#10571) and foraging on the map (#9554) are planned.",
+      "how": "First visits to discovered places give cloth, oil and rations straight into the pack. Animals killed with any weapon give meat and hide.",
+      "gaps": "Claw, which several recipes need, is on no creature in the game. Digging and felling trees give nothing, building costs nothing, and no plant can be picked. Hunting yields (#10571) and foraging on the map (#9554) are planned.",
       "code": [
         "src/CraftSurvive.Game/Modules/Rpg/EncounterRules.cs",
         "content/game/wildlife/kinds.json",

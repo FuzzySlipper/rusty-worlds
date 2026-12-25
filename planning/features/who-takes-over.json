@@ -19,12 +19,12 @@
     },
     "wandering": {
       "state": "no",
-      "how": "Nobody in play can die or leave a job yet. The game's list of people can mark someone as dead, gone or travelling, and then their home stays empty. Nothing fills the place, and no plan was found.",
+      "how": "Nobody in play can die or leave a job. While someone who keeps a counter lies knocked out, another who works in that house serves there, or nobody does. No plan was found for more.",
       "code": [
-        "src/CraftSurvive.Game/Modules/People/PeopleLedger.cs",
+        "src/CraftSurvive.Game/Modules/People/WorldNotables.cs",
         "src/CraftSurvive.Game/Modules/People/PeopleSchedulePolicy.cs"
       ],
-      "checked": "c425a015"
+      "checked": "cdbcaeae"
     }
   },
   "worlds": {

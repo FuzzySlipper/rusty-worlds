@@ -16,14 +16,21 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "no",
-      "how": "There are five separate ways to be someone: the player, a hunting creature, a grazing animal, a townsperson and a traveller on the trail. The weapons only look for hunting creatures, so they can't hit a deer.",
+      "state": "yes",
+      "how": "The player, hunting creatures, grazing animals, townspeople and the explorers on the trail are all actors. Any weapon finds anyone it reaches, and harm, healing and death go one way for all of them.",
+      "gaps": "Birds and the small creatures of the caves are only drawn, so nothing can hit them.",
       "code": [
+        "src/CraftSurvive.Game/Modules/Actors/GameActors.cs",
         "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.cs",
-        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeModule.cs",
-        "src/CraftSurvive.Game/Modules/People/PeopleLedger.cs"
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeActors.cs",
+        "src/CraftSurvive.Game/Modules/People/TownFolk.cs",
+        "src/CraftSurvive.Game/Modules/People/TrailFolk.cs"
       ],
-      "checked": "c425a015"
+      "tasks": [
+        12588
+      ],
+      "usesWorlds": true,
+      "checked": "cdbcaeae"
     }
   },
   "compare": "Dagger is most of the way there. Wandering would replace five kinds with one.",

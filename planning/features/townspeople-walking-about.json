@@ -21,7 +21,7 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "Only the town you are in is walked. People go from where they are to where their day says they should be, at about 1.45 metres a second, faster when it rains. They make way for the player, greet you when you are close, and notice when they have been stuck for a few seconds. After a jump in time everyone is put straight where they belong.",
+      "how": "Only the town you are in is walked. People go from where they are to where their day says they should be, at about 1.45 metres a second, faster when it rains. They make way for the player, greet you when you are close, and notice when they have been stuck for a few seconds. After a jump in time everyone is put straight where they belong. When the player strikes at someone, everyone out of doors within 20 metres runs in and stays there for an hour of the day.",
       "gaps": "Someone going into a house vanishes at the doorway, because most houses have no inside.",
       "code": [
         "src/CraftSurvive.Game/Modules/People/TownPeopleSim.cs",

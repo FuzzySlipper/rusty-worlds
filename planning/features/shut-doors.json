@@ -18,7 +18,7 @@
     "wandering": {
       "state": "partly",
       "how": "There are no doors that open and shut. In ruins, a creature that seals doorways with a membrane closes them to every hunter's route and to sight until the membrane is cut.",
-      "gaps": "With the weapons in play, the skins that menders grow over doorways can't be cut, because only the old bare-handed attack knows how. Nothing opens a way for itself, and a hunter with no route stands where it is rather than coming up to the seal.",
+      "gaps": "Nothing opens a way for itself, and a hunter with no route stands where it is rather than coming up to the seal.",
       "code": [
         "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.Tenders.cs",
         "src/CraftSurvive.Game/Modules/Creatures/WaterAvoidance.cs"

@@ -15,13 +15,14 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "Thirteen kinds keep a day of resting, grazing, drifting and drinking, by day, at dusk and dawn, or at night. They notice the player from 15 to 60 m, look, warn, and then do what their kind does: run, stand firm, charge, curl up, or slip into water. Alarm spreads through a herd at 12 m/s. Each square kilometre has its own herds with home ranges, and a herd that has lost animals recovers over 4 to 40 days. Ground sloths have young that keep behind an adult.",
-      "gaps": "The weapons in play can't hit them, so there is no hunting at present. A charge stops short and does no harm. Tracks, dung, butchering and flight from fire are planned.",
+      "how": "Thirteen kinds keep a day of resting, grazing, drifting and drinking, by day, at dusk and dawn, or at night. They notice the player from 15 to 60 m, look, warn, and then do what their kind does: run, stand firm, charge, curl up, or slip into water. Alarm spreads through a herd at 12 m/s. Each square kilometre has its own herds with home ranges, and a herd that has lost animals recovers over 4 to 40 days. Ground sloths have young that keep behind an adult. Every weapon hits them, and a kill gives meat, hide and experience. The animal you killed is the one that is missing next time.",
+      "gaps": "A charge stops short and does no harm. Tracks, dung, butchering and flight from fire are planned.",
       "code": [
         "src/CraftSurvive.Game/Modules/Wildlife/WildlifeRules.cs",
         "src/CraftSurvive.Game/Modules/Wildlife/WildlifeHerd.cs",
         "src/CraftSurvive.Game/Modules/Wildlife/WildlifeModule.cs",
-        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeRegions.cs"
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeRegions.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeActors.cs"
       ],
       "tasks": [
         10571

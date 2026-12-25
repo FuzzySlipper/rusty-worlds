@@ -25,16 +25,17 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "Three named explorers walk rounds of up to four settlements, staying about two days and spending a day on the trail. You can see one coming when you are within 160 metres, or find them in town.",
+      "how": "Three named explorers walk rounds of up to four settlements, staying about two days and spending a day on the trail. One who comes within 160 metres of you walks along the trail for as long as you stay near, and they can be found in town. They can be struck, and arrive in the next town as hurt as they were.",
       "gaps": "They can be seen but not talked to. They do not show on the travel map, and nobody else is on the road.",
       "code": [
         "src/CraftSurvive.Game/Modules/People/WorldNotables.cs",
+        "src/CraftSurvive.Game/Modules/People/TrailFolk.cs",
         "content/game/people/notables.json"
       ],
       "tasks": [
         11642
       ],
-      "checked": "c425a015"
+      "checked": "cdbcaeae"
     }
   },
   "compare": "Wandering can say where an explorer is on any day without playing it out. Dagger has to play it out, because its travellers can be robbed on the way.",
