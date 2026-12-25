@@ -112,7 +112,7 @@ expect came take, which somebody would mind
 take ring
 expect told You take the ring (1 ring)
 pack
-expect came ring (1 not yours)
+expect came ring (not yours)
 # The neighbour comes home and knows it.
 wait 8
 expect told That ring is not yours

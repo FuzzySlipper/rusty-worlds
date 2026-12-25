@@ -229,7 +229,7 @@ public sealed partial class StreetTests
         Assert.Equal("apple 10, apple 10", InIt(street, "barrel"));
         Assert.Null(stage.Ask(Asked.Read("take apple 10")!.Value));
         Assert.Equal("You take 9 apple from the barrel. The rest stays: You can't carry any more.", street.Outcome);
-        Assert.Equal(["apple 3", "apple 9 (9 not yours)"], Pack(street));
+        Assert.Equal(["apple 3", "apple 9 (not yours)"], Pack(street));
         Assert.Equal("You can't carry any more.", stage.Ask(Asked.Read("take all")!.Value)?.Why);
         stage.Hands!.Search!.Close();
 
@@ -239,11 +239,11 @@ public sealed partial class StreetTests
         Assert.Equal("There are only 12 left.", stage.Ask(Asked.Read("eat apple 13")!.Value)?.Why);
         Assert.Null(stage.Ask(Asked.Read("eat apple 5")!.Value));
         Assert.Equal("You eat 5 apple.", street.Outcome);
-        Assert.Equal(["apple 7 (7 not yours)"], Pack(street));
+        Assert.Equal(["apple 7 (not yours)"], Pack(street));
 
         stage.Reload();
         street = Still(stage);
-        Assert.Equal(["apple 7 (7 not yours)"], Pack(street));
+        Assert.Equal(["apple 7 (not yours)"], Pack(street));
         Assert.Equal("apple 1, apple 10", InIt(street, "barrel"));
         Assert.Equal("apple 6, bread 2, coin 8", InIt(street, "chest"));
         Assert.Empty(street.Warned);

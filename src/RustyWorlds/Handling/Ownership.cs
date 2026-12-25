@@ -46,8 +46,10 @@ public interface IOwnerRules
     /// <summary>Puts that behind the words of a use: "Take (Mara's)". Asked once for each of them.</summary>
     string Say(string words, string whose) => $"{words} ({whose})";
 
-    /// <summary>How many of what somebody carries aren't theirs, for whoever plays in words: "apple 8 (3 not yours)".</summary>
-    string SaysNotYours(ulong many) => $"{many} not yours";
+    /// <summary>How many of a line of what somebody carries aren't theirs: "apple 8 (3 not yours)", or "ring (not yours)" when none is.</summary>
+    /// <param name="many">So many.</param>
+    /// <param name="of">Out of how many.</param>
+    string SaysNotYours(ulong many, ulong of) => many < of ? $"{many} not yours" : "not yours";
 
     /// <summary>Whether nobody can tell one of these from another, so that whoever has it in their pack owns it, as with coins.</summary>
     bool AreAllAlike(ItemDefinitionId item) => false;
@@ -159,7 +161,7 @@ public sealed class Ownership(Things things, Ledger ledger, ItemMarks marks, IOw
     public string Says(ActorId to, string line, in Lot lot)
     {
         if (lot.Its?.Person != to) return Says(to, lot) is string whose ? rules.Say(line, whose) : line;
-        return NotTheirs(to, lot) is > 0 and ulong many ? rules.Say(line, rules.SaysNotYours(many)) : line;
+        return NotTheirs(to, lot) is > 0 and ulong many ? rules.Say(line, rules.SaysNotYours(many, lot.Count)) : line;
     }
 
     /// <summary>

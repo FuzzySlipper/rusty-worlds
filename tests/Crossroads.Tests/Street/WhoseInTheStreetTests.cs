@@ -28,12 +28,12 @@ public sealed partial class StreetTests
         Assert.Equal(("ring", "nothing"), (stage.Hands!.Key.Showing, street.Carries(street.Player)));
         Assert.Null(Tap(stage.Hands));
         Assert.Equal(("1 ring", "You take the ring (1 ring)."), (street.Carries(street.Player), street.ForThePlayer));
-        Again("ring (1 not yours)", "house No");
+        Again("ring (not yours)", "house No");
 
         // The neighbour hasn't seen it, and knows it when they do. They say so once.
         Meets("neighbour");
         Assert.Equal("The neighbour looks at you and says: \"That ring is not yours. Give it back.\"", street.ForThePlayer);
-        Again("ring (1 not yours)", "house No");
+        Again("ring (not yours)", "house No");
         Meets("neighbour");
         Assert.Single(Told(street), said => said.Contains("not yours", StringComparison.Ordinal));
 
@@ -281,7 +281,7 @@ public sealed partial class StreetTests
             Assert.Equal(["bread 1"], Pack(street));
             Assert.Equal("3 coin", street.Carries(cousin));
             Assert.Null(street.Uses.Begin(street.Player, "shelf", "take", new Portion(LotIn(street, "shelf", "bread"), 1)));
-            Assert.Equal(["bread 1", "bread 1 (1 not yours)"], Pack(street));
+            Assert.Equal(["bread 1", "bread 1 (not yours)"], Pack(street));
             Assert.EndsWith("The cousin sees you.", street.ForThePlayer);
             Assert.Empty(street.Warned);
         });
