@@ -205,6 +205,17 @@ When Wandering's keys moved to the shared list, some things were left for its sw
 | Larger text and stronger contrast | [Question 4](#questions-for-patch) |
 | Whether opening the pack stops the world | [Question 1](#questions-for-patch) |
 
+## In what order it is built
+
+It is built in Crossroads first, in four pieces. Patch can play each by itself before the next begins, and neither game changes until he agrees to that too.
+
+1. **The pack with two sides:** moving round it, picking up and putting down, dividing a pile, and a chest and a shop beside it.
+2. **The hotbar and the command ring:** filling, swapping and emptying the one, and pointing with the other.
+3. **The compass and the maps:** one list of what to point to, a map of the parish, and one of its cellar that draws itself.
+4. **Books, notes and loading:** the book in the inn, the notice on a board, notes of your own, and the screen between two scenes.
+
+Every piece can be worked with the mouse alone, the keys alone, a controller alone and in words from its first day.
+
 ## Fixes that must not be lost
 
 Each becomes a test before any game switches. The last column says who has it. What the Engine tests for pages, Worlds tests again for the [screens about things in the world](#which-keys-work-a-screen). Where it says both, there is a part in each to test. Those in [things](things.md#fixes-that-must-not-be-lost) and [actions](actions.md#fixes-that-must-not-be-lost) aren't repeated.
@@ -271,10 +282,10 @@ Each becomes a test before any game switches. The last column says who has it. W
 These are wrong today. They were read in the code, and nobody has tried them. A game's switch isn't finished until each has a test there that passes.
 
 - **Both games:** after a drag that you broke off, the next click may do nothing. A second question takes the place of the first, unanswered. A choice made from a list while the screen beneath it is redrawn is dropped without a word. Keys and controllers can't reach what is dimmed, so they don't get its reason.
-- **Dagger:** the keys for its panels still work while a question or a list is open over them. On its two large maps a drag can go on after you let go. A note you have changed goes back to its old text when you move to the button that saves it. A new note is lost if the game refuses it. Two explanations never show.
+- **Dagger:** the keys for its panels still work while a question or a list is open over them. On its two large maps a drag can go on after you let go. A note you have changed can go back to its old text when you move to the button that saves it, and a new note is lost if the game refuses it (rusty-dagger #12780). Two explanations never show.
 - **Wandering, controller:** in a conversation and on the world map its presses never reach the page. The game doesn't tell the Engine that a screen is open there, and the Engine stops listening to the controller as soon as a button is lit. On every screen what can't be pressed is stepped over, because its buttons are switched off and not only marked.
 - **Wandering, map:** after you press a button on it, the wheel and the map's keys do nothing until you click the map.
-- **Wandering, pack:** throwing away and moving name the place and not the thing, while the world goes on behind. So the wrong thing could go.
+- **Wandering, pack:** throwing away and moving name the place and not the thing, while the world goes on behind. So the wrong thing could go, and for good, since nothing thrown away there can be got back (rusty-craftsurvive #12779).
 
 ## What Crossroads has to show
 
