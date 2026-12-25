@@ -26,9 +26,6 @@ internal sealed class IslandScene : IScene
     /// <summary>The grid keeps so much ground about the player, and is derived again after so many metres. Hills rise a good deal within that.</summary>
     private static readonly GridReach Reach = new(Across: 32, Below: 22, Above: 24, Slack: 16, MoveDistance: 8);
 
-    /// <summary>A place has to be this much nearer than the one they know of before it is the nearest to them, so that a walk there ends.</summary>
-    private const float MuchNearer = .6f, LooksAgainAfter = 2;
-
     private static readonly Color Fur = Color.FromSrgb(.55f, .40f, .24f), Muzzle = Color.FromSrgb(.30f, .22f, .15f);
 
     private readonly IEngineContext engine;
@@ -38,15 +35,17 @@ internal sealed class IslandScene : IScene
     // The next island while it is made, with how long that took, and the one there is.
     private Task<(IslandLand Land, TimeSpan Took)>? making;
     private IslandGround? ground;
+    private IslandRoutes? routes;
     private WalkGrid? grid;
     private IslandDog? dog;
     private Action<Vector3, float>? setDown;
-    private Vector3 feet, lookedFrom;
+    private Vector3 feet;
     private float yaw;
     // Whether they are still on their way to an island, and whether they swam in the last step.
     private bool arriving, swims;
     private ulong step;
-    private (string Name, Vector3 At)[] nearest = [];
+    // The nearest water of each kind, or null where the island has none.
+    private readonly (string Name, Vector3? At)[] nearest = [("river", null), ("lake", null), ("coast", null)];
 
     internal IslandScene(IEngineContext engine, PlayTime play, ulong seed = First)
     {
@@ -72,7 +71,7 @@ internal sealed class IslandScene : IScene
     public Vector3 PlayerFeet => feet;
     public float PlayerYawDegrees => 0;
     public float DrawnTo => 9000;
-    public IFarWay? FarWay => Land?.Ways;
+    public IFarWay? FarWay => arriving ? null : routes;
     public bool Loads { get; private set; }
 
     /// <summary>Nobody sees further by words than the ground is sure to have loaded, whatever machine it is played on.</summary>
@@ -100,6 +99,7 @@ internal sealed class IslandScene : IScene
             making = null;
             Leave();
             ground = new IslandGround(engine, Session, land);
+            routes = new IslandRoutes(engine, land);
             feet = land.Start;
         }
         ground!.Follow(feet);
@@ -120,7 +120,7 @@ internal sealed class IslandScene : IScene
         grid.Derive(Reach, feet);
         dog = new IslandDog(Ground, grid);
         dog.Place(feet, yaw);
-        LookRound(always: true);
+        LookRound(land);
         setDown?.Invoke(feet, yaw);
     }
 
@@ -128,7 +128,8 @@ internal sealed class IslandScene : IScene
     {
         grid?.Clear();
         ground?.Dispose();
-        (grid, dog, ground, nearest) = (null, null, null, []);
+        routes?.Dispose();
+        (grid, dog, ground, routes) = (null, null, null, null);
     }
 
     public void Step(float seconds, Vector3 playerFeet)
@@ -139,7 +140,7 @@ internal sealed class IslandScene : IScene
         if (grid!.Left(Reach, feet)) grid.Derive(Reach, feet, deferred: !play.Waits);
         grid.Update();
         dog!.Step(seconds, feet, yaw, swims, step);
-        LookRound();
+        LookRound(ground!.Land);
     }
 
     public void Look(Vector3 forward) => yaw = Facing.Yaw(forward, yaw);
@@ -158,20 +159,12 @@ internal sealed class IslandScene : IScene
             new(feet.X - wide, feet.Y - 50, feet.Z - wide), new(feet.X + wide, (float)level, feet.Z + wide), GravityScale: 1, Buoyancy: 1 / sinksTo, ClimbReach: 0);
     }
 
-    /// <summary>Finds the nearest coast, lake and river again once they have walked a little.</summary>
-    private void LookRound(bool always = false)
+    /// <summary>Which river, lake and coast are the nearest from here.</summary>
+    private void LookRound(IslandLand land)
     {
-        if (Land is not IslandLand land || !always && Vector3.Distance(feet, lookedFrom) < LooksAgainAfter) return;
-        lookedFrom = feet;
-        List<(string, Vector3)> found = [];
-        foreach ((string name, Vector3[] spots) in ((string, Vector3[])[])[("river", land.Places.Rivers), ("lake", land.Places.Lakes), ("coast", land.Places.Coast)])
-        {
-            if (IslandPlaces.Nearest(spots, feet) is not Vector3 spot) continue;
-            int known = Array.FindIndex(nearest, one => one.Name == name);
-            if (known >= 0 && Off(spot) > Off(nearest[known].At) * MuchNearer) spot = nearest[known].At;
-            found.Add((name, spot));
-        }
-        nearest = [.. found];
+        nearest[0].At = IslandPlaces.Nearest(land.Places.Rivers, feet);
+        nearest[1].At = IslandPlaces.Nearest(land.Places.Lakes, feet);
+        nearest[2].At = IslandPlaces.Nearest(land.Places.Coast, feet);
     }
 
     private float Off(Vector3 at) => Vector2.Distance(new(at.X, at.Z), new(feet.X, feet.Z));
@@ -195,7 +188,8 @@ internal sealed class IslandScene : IScene
     {
         if (Land is null) return;
         things.Add(new Thing("dog", ThingKind.Someone, dog!.Feet, IslandDog.Body) { Place = Called, InCompany = true });
-        foreach ((string name, Vector3 at) in nearest) things.Add(new Thing(name, ThingKind.Place, at, new(.5f, .5f)) { Place = Called, OnMap = true });
+        foreach ((string name, Vector3? spot) in nearest)
+            if (spot is Vector3 at) things.Add(new Thing(name, ThingKind.Place, at, new(.5f, .5f)) { Place = Called, OnMap = true });
     }
 
     private string Called => $"island {Seed}";
@@ -217,7 +211,7 @@ internal sealed class IslandScene : IScene
         List<Fact> facts = [];
         Here(facts);
         string about = string.Join(", ", facts.Where(fact => fact.Words.Length > 0).Select(fact => fact.Words));
-        string near = string.Join(", ", nearest.Select(one => $"{one.Name} {Far(Off(one.At))} {Bearing.WindOf(Facing.Yaw(one.At - feet))}"));
+        string near = string.Join(", ", nearest.Where(one => one.At is not null).Select(one => $"{one.Name} {Far(Off(one.At!.Value))} {Bearing.WindOf(Facing.Yaw(one.At.Value - feet))}"));
         return $"{char.ToUpperInvariant(about[0])}{about[1..]}. {near}. {key(Scenes.Keys.AnotherIsland, ": another island.")}".TrimEnd();
     }
 
@@ -231,11 +225,11 @@ internal sealed class IslandScene : IScene
         seen["deep"] = Math.Round(land.Depth(feet.X, feet.Z), 2);
         seen["swims"] = swims;
         seen["dog"] = $"{dog!.Feet}";
-        foreach ((string name, Vector3 at) in nearest) seen[name] = $"{at}";
+        foreach ((string name, Vector3? at) in nearest) seen[name] = $"{at}";
         return seen;
     }
 
-    public string Everything() => $"{Seed} {step} {feet} {swims} {dog?.Feet} {dog?.Yaw:R} {grid?.Min} {lookedFrom} {string.Join(' ', nearest)}";
+    public string Everything() => $"{Seed} {step} {feet} {swims} {dog?.Feet} {dog?.Yaw:R} {grid?.Min} {string.Join(' ', nearest)}";
 
     public void Publish()
     {
@@ -255,6 +249,7 @@ internal sealed class IslandScene : IScene
     public void Dispose()
     {
         ground?.Dispose();
+        routes?.Dispose();
         world.Dispose();
     }
 }

@@ -3,6 +3,7 @@ using Crossroads.Island;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
+using Crossroads.Words;
 using Rusty.Engine.Testing;
 using RustyWorlds.Land;
 using RustyWorlds.Playing;
@@ -73,13 +74,15 @@ public sealed class IslandTests
     public void One_begins_on_a_dry_and_level_spot_and_can_walk_to_a_river_a_lake_and_the_coast(int seed)
     {
         IslandLand land = IslandLand.Make((ulong)seed);
+        using EngineTestHost host = EngineTestHost.Create();
+        IslandRoutes routes = host.Call(engine => new IslandRoutes(engine, land));
         Vector2 start = new(land.Start.X, land.Start.Z);
         Assert.True(land.Depth(start.X, start.Y) < -5);
         Assert.All(Around(start, 3, 1), at => Assert.InRange(Math.Abs(land.Height(at.X, at.Y) - land.Start.Y), 0, .8));
         foreach (Vector3[] spots in new[] { land.Places.Rivers, land.Places.Lakes, land.Places.Coast })
         {
             Vector3 spot = Assert.NotNull(IslandPlaces.Nearest(spots, land.Start));
-            Vector2[] way = Assert.IsType<Vector2[]>(land.Ways.Find(start, new(spot.X, spot.Z)));
+            Vector2[] way = Assert.IsType<Vector2[]>(host.Call(_ => routes.Find(start, new(spot.X, spot.Z))));
             for (int leg = 0; leg + 1 < way.Length; leg++)
                 for (float along = 0; along < 1; along += .05f)
                 {
@@ -87,6 +90,7 @@ public sealed class IslandTests
                     Assert.True(land.Depth(at.X, at.Y) < IslandLand.Wades, $"The way to {spot} leads into deep water at {at}.");
                 }
         }
+        host.Call(_ => routes.Dispose());
     }
 
     /// <summary>Where the ground was loaded there is a floor under every point, at the borders of its pieces too, and it lies where the land says.</summary>
@@ -190,7 +194,8 @@ public sealed class IslandTests
         {
             Vector3 feet = stage.Player.Feet, paws = scene.Dog!.Feet;
             double ground = land.Height(feet.X, feet.Z);
-            Assert.True(feet.Y > ground - .15, $"They fell through the ground at {feet}: it lies at {ground}.");
+            // A river's bank is a step of 25 cm, and the solid ground is a slope there, 1 m long.
+            Assert.True(feet.Y > ground - .3, $"They fell through the ground at {feet}: it lies at {ground}.");
             highest = Math.Max(highest, feet.Y - ground);
             if (stage.Player.Swims)
             {
@@ -204,6 +209,43 @@ public sealed class IslandTests
         }
 
         float Off(Vector3 at) => Vector2.Distance(new(at.X, at.Z), new(stage.Player.Feet.X, stage.Player.Feet.Z));
+    }
+
+    /// <summary>They walk about by the stick, and what was the nearest shore when they set out is far behind them.</summary>
+    [Fact]
+    public void Wherever_they_walk_the_nearest_water_is_what_they_are_told_of_and_go_to()
+    {
+        using Game game = new();
+        game.Do("start island");
+        Stage stage = game.Stage;
+        IslandPlaces places = ((IslandScene)stage.Scene).Land!.Places;
+        HashSet<Vector3> coasts = [];
+        foreach (string way in (string[])["forward", "left", "back", "right"])
+        {
+            game.Do($"hold {way} 25");
+            Now now = game.Do("look").Now!;
+            foreach ((string name, Vector3[] spots) in ((string, Vector3[])[])[("river", places.Rivers), ("lake", places.Lakes), ("coast", places.Coast)])
+            {
+                Vector3 nearest = Assert.NotNull(IslandPlaces.Nearest(spots, stage.Player.Feet));
+                // It is told how far off the spot's edge is, half a metre before its middle.
+                Assert.Equal(Math.Max(0, Off(nearest) - .5), now.Sees.Concat(now.Knows).Single(one => one.Name == name).At.Far, .06);
+                if (name == "coast") coasts.Add(nearest);
+            }
+        }
+        Assert.True(coasts.Count > 1, "They never walked far enough for another shore to be the nearest.");
+        Vector3 shore;
+        Answer went;
+        do
+        {
+            shore = IslandPlaces.Nearest(places.Coast, stage.Player.Feet)!.Value;
+            went = game.Do("go coast");
+        }
+        while (went.Came?.Contains("You are still") == true);
+        Assert.EndsWith("You are at coast.", went.Came);
+        // It is the one that was the nearest when they last set out.
+        Assert.InRange(Off(shore), 0, .5);
+
+        double Off(Vector3 at) => Vector2.Distance(new(at.X, at.Z), new(stage.Player.Feet.X, stage.Player.Feet.Z));
     }
 
     [Fact]

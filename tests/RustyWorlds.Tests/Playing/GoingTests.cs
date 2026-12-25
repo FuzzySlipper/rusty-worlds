@@ -52,6 +52,28 @@ public sealed class GoingTests
         Assert.InRange(Vector3.Distance(game.Feet, game.Yard.Things[0].Feet), 1.2f, 1.6f);
     });
 
+    /// <summary>
+    /// The well that is the nearest to them is another one half way there. This walk still ends at the one it set out for, and the
+    /// next one goes to the other.
+    /// </summary>
+    [Fact]
+    public void What_they_know_from_a_map_stays_where_it_was_when_they_set_out() => YardGame.Play(new(-6, 0, 6), game =>
+    {
+        Vector3 first = new(3, 0, 6), second = new(-1, 0, 2);
+        Put(first);
+        game.Each = _ => Put(game.Feet.X > -2 ? second : first);
+        Assert.EndsWith("You are at well.", game.Type("go well").Came);
+        Assert.InRange(Vector3.Distance(game.Feet, first), 0, .4f);
+        Assert.EndsWith("You are at well.", game.Type("go well").Came);
+        Assert.InRange(Vector3.Distance(game.Feet, second), 0, .4f);
+
+        void Put(Vector3 at)
+        {
+            game.Yard.Things.Clear();
+            game.Yard.Things.Add(new Thing("well", ThingKind.Place, at, Post) { OnMap = true });
+        }
+    });
+
     /// <summary>The deer is seen through the doorway and has gone in somewhere by the time they get there.</summary>
     [Fact]
     public void Whoever_has_gone_is_looked_for_where_they_were_last_seen() => YardGame.Play(new(0, 0, 6), game =>

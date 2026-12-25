@@ -83,7 +83,10 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     public float Walked { get; private set; }
     public float Left { get; private set; }
 
-    /// <summary>Goes to something the player knows of, wherever it moves while they see it, and else to where they last saw it.</summary>
+    /// <summary>
+    /// Goes to something the player knows of, wherever it moves while they see it, and else to where they last saw it. What they know from
+    /// a map stays where it was when they set out, for the nearest river is another one on the way.
+    /// </summary>
     public void Begin(string name, Vector3 feet)
     {
         if (!sight.Knows(name, out Sighting there)) throw new ArgumentException($"The player knows of no '{name}'.", nameof(name));
@@ -147,7 +150,7 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         from = feet;
         Thing? thing = null;
         bool seen = false;
-        if (To is not null && sight.Knows(To, out Sighting there)) (thing, seen, goal) = (there.Thing, there.InView, there.Thing.Feet);
+        if (To is not null && sight.Knows(To, out Sighting there)) (thing, seen, goal) = (there.Thing, there.InView, there.Thing.OnMap ? goal : there.Thing.Feet);
         Vector3 across = Across(goal - feet);
         Left = across.Length();
         if (thing is Thing other && other.Kind != ThingKind.Place ? seen && Left <= other.Body.Radius + body.Radius + (other.Kind == ThingKind.Someone ? Before : Near) : Left <= (thing is null ? AtTheEnd : OnIt)) return End(GoingState.There);

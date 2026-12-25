@@ -53,7 +53,8 @@ public readonly record struct Thing(string Id, ThingKind Kind, Vector3 Feet, Bod
 
     /// <summary>
     /// Whether the player knows where it is without having seen it, as from a map: a town, a lake, a coast. They can go there by its
-    /// name, and are told of it as of something they have seen before.
+    /// name, and are told of it as of something they have seen before. A game may give it anew after each step, as the river that is the
+    /// nearest from there. A walk goes to where it was when it began.
     /// </summary>
     public bool OnMap { get; init; }
 

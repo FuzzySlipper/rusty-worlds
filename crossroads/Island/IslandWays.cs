@@ -1,43 +1,54 @@
 using System.Numerics;
 using RustyWorlds.Land;
-using RustyWorlds.Playing;
 
 namespace Crossroads.Island;
 
 /// <summary>
-/// The way across the whole island, by the points its land was made on, which are 48 m apart. The grid about the player reaches only
-/// so far, and wouldn't know which way round a lake is the shorter.
+/// What it costs to walk on an island, and where nobody can: between any two spots, and between the points its land was made on, which
+/// are 48 m apart. <see cref="IslandRoutes"/> finds the way from it. It is worked out once, when the island is made.
 /// </summary>
-internal sealed class IslandWays : IFarWay
+internal sealed class IslandWays
 {
-    /// <summary>
-    /// How deep a way may lead through water and how steep over land, how far apart both are looked at, how far ahead the next point
-    /// is, and how far off a way one can be and still be on it, in metres.
-    /// </summary>
-    private const double Deepest = IslandLand.Wades - .25, Steepest = .62, Looks = 6, Ahead = 22, OnIt = 30;
+    /// <summary>How deep a way may lead through water and how steep over land, and how far apart both are looked at, in metres.</summary>
+    private const double Deepest = IslandLand.Wades - .25, Steepest = .62, Looks = 6;
 
-    /// <summary>So many points at once are left out of a way where one can walk straight on.</summary>
-    private const int Straightens = 8;
+    /// <summary>So many points at once are left out of a way where one can walk straight on, and it is gone over so often for that.</summary>
+    private const int Straightens = 8, Passes = 8;
+
+    /// <summary>The four points about one, as steps across and down.</summary>
+    internal static readonly (int X, int Z)[] Around = [(1, 0), (0, 1), (-1, 0), (0, -1)];
 
     private readonly IslandLand land;
-    // What it costs to walk from each point to each of its eight neighbours, or infinity where nobody can.
+    // What the steps across and down from each point cost, or infinity where nobody can walk.
     private readonly float[] costs;
     // Which points belong to the largest piece of land that can be walked all over.
     private readonly bool[] main;
-    private (Vector2[] Points, Vector2 Goal)? way;
 
     internal IslandWays(IslandLand land)
     {
         this.land = land;
         LandGrid grid = land.Grid;
-        costs = new float[grid.Count * 8];
+        float[] height = land.Map.Fields.Elevation;
+        costs = new float[grid.Count * 2];
         Parallel.For(0, grid.Count, i =>
         {
-            for (int k = 0; k < 8; k++)
-                costs[i * 8 + k] = grid.Neighbour(i, k) is >= 0 and int next && land.Map.Fields.Elevation[i] >= IslandLand.Sea
-                    ? Cost(new(grid.X(i), grid.Z(i)), new(grid.X(next), grid.Z(next))) : float.PositiveInfinity;
+            for (int way = 0; way < 2; way++)
+                costs[i * 2 + way] = Beside(i, way) is >= 0 and int next && height[i] >= IslandLand.Sea && height[next] >= IslandLand.Sea
+                    ? Cost((grid.X(i), grid.Z(i)), (grid.X(next), grid.Z(next))) : float.PositiveInfinity;
         });
         main = Largest(grid);
+    }
+
+    /// <summary>What a step from a point to one of the four about it costs, which is the same both ways, or infinity where nobody can walk.</summary>
+    internal float Step(int point, int way) =>
+        way < 2 ? costs[point * 2 + way] : Beside(point, way) is >= 0 and int other ? costs[other * 2 + way - 2] : float.PositiveInfinity;
+
+    /// <summary>The point beside another, or -1 beyond the edge.</summary>
+    private int Beside(int point, int way)
+    {
+        LandGrid grid = land.Grid;
+        (int x, int z) = (point % grid.Side + Around[way].X, point / grid.Side + Around[way].Z);
+        return x < 0 || z < 0 || x >= grid.Side || z >= grid.Side ? -1 : z * grid.Side + x;
     }
 
     /// <summary>Whether one can walk to a spot from nearly anywhere on the island, and not only by swimming to it.</summary>
@@ -52,21 +63,21 @@ internal sealed class IslandWays : IFarWay
 
     private bool[] Largest(LandGrid grid)
     {
-        int[] piece = new int[grid.Count];
+        bool[] seen = new bool[grid.Count];
         List<int> largest = [], open = [];
         for (int i = 0; i < grid.Count; i++)
         {
-            if (piece[i] != 0) continue;
+            if (seen[i]) continue;
             open.Clear();
             open.Add(i);
-            piece[i] = i + 1;
+            seen[i] = true;
             for (int n = 0; n < open.Count; n++)
-                for (int k = 0; k < 8; k++)
+                for (int way = 0; way < Around.Length; way++)
                 {
-                    if (float.IsPositiveInfinity(costs[open[n] * 8 + k])) continue;
-                    int next = grid.Neighbour(open[n], k);
-                    if (piece[next] != 0) continue;
-                    piece[next] = i + 1;
+                    if (float.IsPositiveInfinity(Step(open[n], way))) continue;
+                    int next = Beside(open[n], way);
+                    if (seen[next]) continue;
+                    seen[next] = true;
                     open.Add(next);
                 }
             if (open.Count > largest.Count) largest = [.. open];
@@ -93,76 +104,11 @@ internal sealed class IslandWays : IFarWay
         return (float)cost;
     }
 
-    public Vector3? Toward(Vector3 feet, Vector3 goal)
-    {
-        Vector2 at = new(feet.X, feet.Z), to = new(goal.X, goal.Z);
-        if (way is not { } known || Vector2.Distance(known.Goal, to) > 1 || Beside(known.Points, at).Off > OnIt)
-            way = Find(at, to) is Vector2[] found ? (found, to) : null;
-        if (way?.Points is not Vector2[] points) return null;
-        (_, int leg, float along) = Beside(points, at);
-        float left = (float)Ahead;
-        for (; leg + 1 < points.Length; leg++, along = 0)
-        {
-            float rest = Vector2.Distance(points[leg], points[leg + 1]) - along;
-            if (rest >= left) return On(Vector2.Lerp(points[leg], points[leg + 1], (along + left) / (rest + along)));
-            left -= rest;
-        }
-        return On(points[^1]);
-    }
+    /// <summary>Whether a point belongs to the land that can be walked all over, so that a way leads there from every other such point.</summary>
+    internal bool OnMain(int point) => main[point];
 
-    private Vector3 On(Vector2 at) => land.On(at.X, at.Y);
-
-    /// <summary>Where on a way a point is: how far off it, on which stretch, and how far along that.</summary>
-    private static (float Off, int Leg, float Along) Beside(Vector2[] points, Vector2 at)
-    {
-        (float Off, int Leg, float Along) best = (float.PositiveInfinity, 0, 0);
-        for (int leg = 0; leg + 1 < points.Length; leg++)
-        {
-            Vector2 stretch = points[leg + 1] - points[leg];
-            float length = stretch.Length(), along = length < .01f ? 0 : Math.Clamp(Vector2.Dot(at - points[leg], stretch) / length, 0, length);
-            float off = Vector2.Distance(at, length < .01f ? points[leg] : points[leg] + stretch * (along / length));
-            if (off < best.Off) best = (off, leg, along);
-        }
-        return best;
-    }
-
-    /// <summary>The cheapest way between two spots, or null when none leads there over dry land and through shallow water.</summary>
-    internal Vector2[]? Find(Vector2 from, Vector2 to)
-    {
-        LandGrid grid = land.Grid;
-        (int first, int last) = (Near(from), Near(to));
-        if (first < 0 || last < 0) return null;
-        float[] cost = new float[grid.Count];
-        int[] cameFrom = new int[grid.Count];
-        Array.Fill(cost, float.PositiveInfinity);
-        PriorityQueue<int, float> open = new();
-        (cost[first], cameFrom[first]) = (0, -1);
-        open.Enqueue(first, 0);
-        while (open.TryDequeue(out int node, out float guess) && node != last)
-        {
-            if (guess > cost[node] + Straight(node) + .01f) continue;
-            for (int k = 0; k < 8; k++)
-            {
-                if (costs[node * 8 + k] is var step && float.IsPositiveInfinity(step)) continue;
-                int next = grid.Neighbour(node, k);
-                if (cost[node] + step >= cost[next]) continue;
-                (cost[next], cameFrom[next]) = (cost[node] + step, node);
-                open.Enqueue(next, cost[next] + Straight(next));
-            }
-        }
-        if (float.IsPositiveInfinity(cost[last])) return null;
-        List<Vector2> points = [to];
-        for (int node = last; node >= 0; node = cameFrom[node]) points.Add(At(node));
-        points.Add(from);
-        points.Reverse();
-        return Straightened(points);
-
-        float Straight(int node) => Vector2.Distance(At(node), At(last));
-        Vector2 At(int node) => new((float)grid.X(node), (float)grid.Z(node));
-    }
-
-    /// <summary>The nearest point of the land from which one can walk straight to a spot, or -1.</summary>
-    private int Near(Vector2 spot)
+    /// <summary>The point of that land which is the nearest to walk to straight from a spot, or -1.</summary>
+    internal int Near(Vector2 spot)
     {
         LandGrid grid = land.Grid;
         int middle = grid.Nearest(spot.X, spot.Y), nearest = -1;
@@ -171,7 +117,7 @@ internal sealed class IslandWays : IFarWay
             for (int x = -2; x <= 2; x++)
             {
                 int column = middle % grid.Side + x, row = middle / grid.Side + z, node = row * grid.Side + column;
-                if (column < 0 || row < 0 || column >= grid.Side || row >= grid.Side) continue;
+                if (column < 0 || row < 0 || column >= grid.Side || row >= grid.Side || !main[node]) continue;
                 double cost = Cost((spot.X, spot.Y), (grid.X(node), grid.Z(node)));
                 if (cost < least) (nearest, least) = (node, cost);
             }
@@ -179,21 +125,26 @@ internal sealed class IslandWays : IFarWay
     }
 
     /// <summary>The same way without the corners of the points it was found on, wherever a straight walk is no dearer.</summary>
-    private Vector2[] Straightened(List<Vector2> points)
+    internal Vector2[] Straightened(List<Vector2> points)
     {
-        List<Vector2> straight = [points[0]];
-        for (int at = 0; at < points.Count - 1;)
+        for (int pass = 0; pass < Passes; pass++)
         {
-            int next = at + 1;
-            float by = 0;
-            for (int n = at + 1; n < points.Count && n <= at + Straightens; n++)
+            List<Vector2> straight = [points[0]];
+            for (int at = 0; at < points.Count - 1;)
             {
-                by += Cost((points[n - 1].X, points[n - 1].Y), (points[n].X, points[n].Y));
-                if (Cost((points[at].X, points[at].Y), (points[n].X, points[n].Y)) <= by) next = n;
+                int next = at + 1;
+                float by = 0;
+                for (int n = at + 1; n < points.Count && n <= at + Straightens; n++)
+                {
+                    by += Cost((points[n - 1].X, points[n - 1].Y), (points[n].X, points[n].Y));
+                    if (Cost((points[at].X, points[at].Y), (points[n].X, points[n].Y)) <= by) next = n;
+                }
+                straight.Add(points[next]);
+                at = next;
             }
-            straight.Add(points[next]);
-            at = next;
+            if (straight.Count == points.Count) break;
+            points = straight;
         }
-        return [.. straight];
+        return [.. points];
     }
 }
