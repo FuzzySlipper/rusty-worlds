@@ -67,6 +67,48 @@ public sealed class GoingTests
         static Vector2 Flat(Vector3 at) => new(at.X, at.Z);
     }
 
+    /// <summary>
+    /// A body that collides rides up over the edge of a step while its middle is still in the cell below, higher than the grid has
+    /// anybody stand there. From every side, up to the top of three steps and down again, wherever the edges lie in their cells.
+    /// </summary>
+    [Theory]
+    [InlineData(.15f, 1.5f)]
+    [InlineData(.25f, 1.5f)]
+    [InlineData(.35f, 1.5f)]
+    [InlineData(.25f, .6f)]
+    public void It_goes_up_and_down_low_steps(float high, float deep)
+    {
+        List<string> stuck = [];
+        for (float off = 0; off < .5f; off += .1f)
+        {
+            Vector3 middle = new(off, 0, off / 2);
+            Solid[] tiers = [.. Enumerable.Range(0, 3).Select(tier => new Solid(middle - new Vector3(1 + deep * (2 - tier), 0, 1 + deep * (2 - tier)), middle + new Vector3(1 + deep * (2 - tier), high * (tier + 1), 1 + deep * (2 - tier))))];
+            Bed.Run(tiers, bed =>
+            {
+                WalkGrid grid = bed.Grid(1, new(-9, -1, -9), new(9, 4, 9));
+                Sight sight = new(new Yard(), new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)));
+                for (int side = 0; side < 12; side++)
+                {
+                    Vector3 from = Vector3.Transform(new(0, 0, 7), Quaternion.CreateFromAxisAngle(Vector3.UnitY, side * MathF.Tau / 12)), top = middle with { Y = high * 3 };
+                    Going going = new(sight, grid, Bed.Person);
+                    Figure walker = new(1, from, Bed.Person);
+                    foreach (Vector3 to in new[] { top, from })
+                    {
+                        going.Begin(to, walker.Feet);
+                        for (int i = 0; going.UnderWay; i++)
+                        {
+                            Assert.True(i < 1200);
+                            Vector3 way = going.Step(walker.Feet, Bed.Speed, 1f / 60);
+                            walker.Push(bed, new(WalkKind.Walk, walker.Feet + way * Bed.Speed / 60, 0, default, null), 1f / 60);
+                        }
+                        if (going.State != GoingState.There || MathF.Abs(walker.Feet.Y - to.Y) > .05f) stuck.Add($"off {off:0.0}, side {side}, to {(to == top ? "the top" : "the floor")}: {going.State} at {walker.Feet}");
+                    }
+                }
+            });
+        }
+        Assert.True(stuck.Count == 0, $"{stuck.Count} of 120: {string.Join("; ", stuck.Take(6))}");
+    }
+
     /// <summary>A lamp hangs on its own, stands on a post, or lies on something so wide that one could walk on it, such as a wagon.</summary>
     [Theory]
     [InlineData(1.3f, 0)]

@@ -473,6 +473,21 @@ public sealed class WalkGrid
         return null;
     }
 
+    /// <summary>
+    /// The feet of a body that moves by itself, at the height its cell is stood in. A round foot rides up over the edge of a step before
+    /// its middle is past it, and is then higher or lower than the grid has anybody stand in that cell, by no more than the body can
+    /// step. The feet as they are, when there is no such floor.
+    /// </summary>
+    internal Vector3 Settled(Vector3 feet)
+    {
+        if (StandsAt(feet) is not null) return feet;
+        (long x, long z) = ColumnAt(feet);
+        float off = (float)Config.Character.Surface.MaximumStepHeight, floor = feet.Y;
+        foreach (GridSupport support in Column(x, z))
+            if (MathF.Abs(support.StandingY - feet.Y) is float now && now <= off) (off, floor) = (now, support.StandingY);
+        return feet with { Y = floor };
+    }
+
     private ulong CollisionRevision => spatial.ReadProjection(new SpatialProjectionReadRequest(Session)).CollisionRevision;
 
     private void TakeUp(CollisionNavigationReplaceReceipt receipt)

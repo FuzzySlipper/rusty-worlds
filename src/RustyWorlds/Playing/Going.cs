@@ -172,16 +172,18 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         if (near && Reaches(feet, goal, thing?.Body.Radius ?? 0)) return End(GoingState.There);
         if (!seen && thing?.Kind == ThingKind.Someone && Left < 1) return End(GoingState.Gone);
 
-        Vector3 next = Next(feet);
-        if (aim is not { } kept || kept.Grid != grid.Revision || Vector3.Distance(kept.For, next) > .25f) (aim, looked) = ((StandFor(next, feet, thing?.Body.Radius ?? 0), next, grid.Revision), 0);
+        // The grid is asked from where it has them stand.
+        Vector3 floor = grid.Settled(feet);
+        Vector3 next = Next(floor);
+        if (aim is not { } kept || kept.Grid != grid.Revision || Vector3.Distance(kept.For, next) > .25f) (aim, looked) = ((StandFor(next, floor, thing?.Body.Radius ?? 0), next, grid.Revision), 0);
         Vector3 at = aim.Value.At;
         // By the grid the way goes from cell to cell and has corners. Where nothing is in between they walk as anybody would.
-        if (looked == 0 || steps - looked >= LooksAfter) (looked, straight) = (steps, Open(feet, at));
+        if (looked == 0 || steps - looked >= LooksAfter) (looked, straight) = (steps, Open(floor, at));
         if (Vector3.Distance(anchor, feet) >= Further) (anchor, still) = (feet, 0);
         else if ((still += seconds) > Within) return End(GoingState.Stuck);
 
-        WalkStep step = ways.Step(new Walker(0, feet, 0, body), new WalkRequest(at, speed * seconds, seconds, grids, MostVisited, steps) { Route = straight ? null : route, Straight = straight ? at : null });
-        Vector3 way = Across(step.Feet - feet);
+        WalkStep step = ways.Step(new Walker(0, floor, 0, body), new WalkRequest(at, speed * seconds, seconds, grids, MostVisited, steps) { Route = straight ? null : route, Straight = straight ? at : null });
+        Vector3 way = Across(step.Feet - floor);
         float togo = Across(at - feet).Length();
         // Beside something nobody can stand on, such as a chest or a shut door, is there too.
         if (step.Kind == WalkKind.Stay || way.LengthSquared() < 1e-8f || togo <= AtTheEnd)
