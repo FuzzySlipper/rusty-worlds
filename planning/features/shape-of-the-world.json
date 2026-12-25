@@ -33,7 +33,7 @@
   "worlds": {
     "plan": "planned",
     "core": "The steps that make land from a seed: coasts, high ground, wear by water, warmth and rain, and what kind of country a place is. A game puts them in order and sets the numbers, and can draw its own land in between.",
-    "reason": "Patch wants more projects to be able to make land, first of all a small procedural one on Worlds. A trial made Wandering's small worlds again from separate steps, exactly alike. The maps themselves stay with the games: Dagger's is imported, and Wandering's continent is drawn by hand. The continent's own steps can follow once Wandering has untangled its generator.",
+    "reason": "Patch wants more projects to be able to make land, first of all a small procedural one on Worlds. A trial made Wandering's small worlds again from separate steps, exactly alike. The maps themselves stay with the games: Dagger's is imported, and Wandering's continent is drawn by hand. The steps for land of that size are here now, and Wandering is to make its continent with them. The drawing stays its own.",
     "startFrom": "wandering",
     "design": "docs/land.md",
     "release": "0.1.14-dev",

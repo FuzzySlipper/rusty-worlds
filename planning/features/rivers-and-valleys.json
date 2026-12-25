@@ -32,7 +32,7 @@
   "worlds": {
     "plan": "planned",
     "core": "Where the rain runs, what it wears away, which rivers and lakes come of it, and how to ask about them at a place.",
-    "reason": "It comes with the land, since the rivers shape it. The trial made the rivers of Wandering's small worlds again, exactly alike. Those of its continent also know canyons, buried cities and caves, so they wait until Wandering has untangled its generator. Dagger wears its land down in the same way, but once and by hand, so moving it would change nothing a player sees.",
+    "reason": "It comes with the land, since the rivers shape it. The trial made the rivers of Wandering's small worlds again, exactly alike. Rivers for a whole continent are here now too, with the land about them made in pieces. The canyons, buried cities and caves that Wandering cuts into them stay its own. Dagger wears its land down in the same way, but once and by hand, so moving it would change nothing a player sees.",
     "startFrom": "wandering",
     "design": "docs/land.md",
     "release": "0.1.14-dev",

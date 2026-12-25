@@ -6,7 +6,7 @@
 
 The steps come from Rusty Wandering's generator, and make its small worlds again bit for bit.
 
-## Two recipes to start from
+## Three recipes to start from
 
 - **`SmallWorld`** makes the whole land from the seed, for worlds of about 4 to 16 km. All its numbers are in `SmallWorldSettings`. If they are all you want to change, use it as it is:
 
@@ -18,6 +18,7 @@ The steps come from Rusty Wandering's generator, and make its small worlds again
 
   Both need the same seed and settings.
 - **[`CrescentIsland`](../tests/RustyWorlds.Land.Tests/CrescentIsland.cs)** draws its own coast and mountains, and puts one lake where it wants it. It is the one to copy for land with a shape of your own.
+- **[`HighRange`](../tests/RustyWorlds.Land.Tests/HighRange.cs)** makes land of 100 to 550 km with a high range, wet country before it and desert behind it. It is the one to copy for [large land](#large-land).
 
 ## The steps, on the island
 
@@ -49,7 +50,7 @@ A large grid takes long. `SmallWorld` does most of the wearing on a coarse one a
 ```csharp
 double[] height = Heights.InMetres(relief, Metres);
 Erosion.Slide(grid, height, relief.Sea, steepest: 0.84, passes: 40);
-double[] rain = climate.Rainfall(grid, height, relief.Sea);
+double[] rain = climate.Rainfall(grid, height, relief.Sea, metres: true);
 ```
 
 **5. Lakes.** Rivers leave no hollows, so lakes are dug.
@@ -79,9 +80,60 @@ Some of the steps take one more thing from a recipe. Leave it out, and the step 
 | Rivers that cut harder where snow melts | Multiply the rain that `Erosion.Evolve` asks for by more where `climate.SnowShare` is high |
 | Great valleys through hard ranges | `ErosionSettings.RiversSoften` |
 | Heights measured by the recipe, for example so that a range gets the height it was drawn with | `Heights.InMetres(…, scale)` |
-| Country without salt lakes | `lakes.SinkBasins(…, notHere)` |
+| Country without salt lakes | Say for each basin whether it may lie there: `lakes.SinkBasins(…, (middle, nodes) => !nodes.Any(n => wet[n]))` |
 
 They were made for land of some hundred kilometres, and work on any.
+
+## Large land
+
+A map of 500 km can only have a point for each kilometre. That is enough for its ranges, its weather and its great rivers, but nobody can walk on it. The ground between is made where somebody goes, from three parts:
+
+| Part | What it is | When it is made |
+| --- | --- | --- |
+| `LandMap` | The map, by the same steps as above with longer lengths | Once. Its `LandFields` are what a game saves |
+| `RiverNetwork` | Every river and brook of the whole land, with a point for each 250 m | Once each time a world is loaded, from the map |
+| `LandPieces` | Ground with a point for each 32 m, in pieces 16 km wide | When somebody comes near |
+
+```csharp
+FineLandSettings fine = new() { NetworkErosion = new() { RiversSoften = 0.5 } };
+(RiverNetwork rivers, _) = RiverNetwork.Make(map, fine);
+LandPieces land = new(rivers);
+
+await land.Prepare(x - 2000, z - 2000, x + 2000, z + 2000);
+Ground here = land.At(x, z);
+```
+
+**Why the rivers come first.** A piece can't know how much water comes to it from outside. So the rivers are traced once for the whole land, and each piece shapes its valleys down to them. A river therefore goes on at the same height where the next piece begins, and has the same number there (`Ground.Reach`).
+
+**No seams.** Neighbours overlap and blend over a kilometre. A piece is the same whenever and in whatever order it is made, so a game never saves one.
+
+**Waiting.** `At` makes a piece that isn't there, and the thread that asked waits for it. `Prepare` makes pieces on other threads ahead of a walker, and `Ready` says whether they are there. The 16 asked for last are kept.
+
+**What a recipe can decide here:**
+
+| What | How |
+| --- | --- |
+| How high the hills are between the map's points, how deep rivers cut and how wide their valleys open | `FineLandSettings` and its `Valleys` |
+| Rivers that cut harder where snow melts | `RiverNetwork.Make(…, cutting)` |
+| Country where rivers stay shallow, such as a marsh | `RiverNetwork.Make(…, depth)` |
+| A canal, or a great river's bed laid by hand | Change the heights before the water looks for its way: `RiverNetwork.Make(…, before)` |
+| A canyon | `rivers.Lowered(metres)` lowers a river and all below it. With `new LandPieces(…, gorge, stays)` it opens no valley and its rims stand |
+| Streams that dry up or sink into the ground | `rivers.Dried(nodes)` leaves their beds without water |
+| Ground of the game's own, cut in before the rivers | Change what `land.WithoutRivers(x, z)` says, then `map.Cut(…, river)` with the river from `land.RiverAt(x, z)` |
+
+The lakes are the map's. Hollows between its points are filled up, so no small lakes appear in the pieces.
+
+**What it costs** for `HighRange` at 512 km, on a hosted Linux machine with four processors (Windows took a fifth less):
+
+| | Points | Time | Memory it keeps |
+| --- | --- | --- | --- |
+| The map | 263,000 | 6 s | 15 MB |
+| Its rivers | 4.2 million | 20 s | 157 MB |
+| One piece | 371,000 | 2.3 s | 20 MB |
+
+The whole process never took more than 1.2 GB. The rivers need most of that while they are traced, and give it back.
+
+`LAND_WORLDS=all dotnet test tests/RustyWorlds.Land.Tests --filter Costs --logger "console;verbosity=detailed"` measures it again.
 
 ## Asking about a place
 
@@ -128,11 +180,11 @@ On a slope a dug basin gets a steep edge uphill, because all of it lies below th
 
 On the last two, the steps before metres already differ in their last digits, and saving in single precision hides nearly all of it. It can't always: where two ways down are equally steep, a last digit could send a river the other way. None of the worlds tried did that.
 
-So a game whose players share a world, or that keeps one for years, saves `LandFields` or sends them along, and not only the seed. Rivers and lakes are worked out from the fields each time a `LandMap` is made. A change to those steps therefore still reaches a saved world, and on another machine a river may be off by the hair above. Don't compare two machines' rivers for being exactly equal.
+So a game whose players share a world, or that keeps one for years, saves `LandFields` or sends them along, and not only the seed. Rivers and lakes are worked out from the fields each time a `LandMap` is made, and so are the network and the pieces of large land, which nobody has compared between machines yet. A change to those steps therefore still reaches a saved world, and on another machine a river may be off by the hair above. Don't compare two machines' rivers for being exactly equal.
 
 ## What it can't do yet
 
-- **Walking on a continent.** The steps make land of some hundred kilometres with a point for each kilometre, which is enough for a map. Finer land about a place, with rivers that agree from one piece to the next, is still to come.
+- **Small lakes in large land.** Only lakes that the map's points can show are there, so none is less than some kilometres long.
 - **Deltas and fans.** Rivers only cut. What they carry off is gone.
 - **Rivers that split.** Each point drains to one neighbour, so there are no islands in a river and no two mouths.
 - **Lakes with Wandering's own numbers in a small world.** Those are a continent's: its lakes lie 15 to 30 km from the sea. The numbers in `LakeSettings` were made for 4 to 16 km here.
