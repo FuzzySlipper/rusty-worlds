@@ -35,6 +35,8 @@
     "core": "Routes over easy ground between any list of places, how many of them share a stretch, what each meets at the water, and the smoothed path with its width.",
     "tasks": [
       12670
-    ]
+    ],
+    "release": "0.1.20-dev",
+    "design": "docs/land.md"
   }
 }

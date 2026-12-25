@@ -21,19 +21,20 @@
       "how": "The land is made from a seed, and the same seed always gives the same land. A new world can be 4, 8 or 16 kilometres across, or a 551-kilometre continent. The continent's outline, ranges, peaks and passes are drawn by hand and the seed varies them. It is worked out once when the world is made and saved. On the continent, open sea and a frontier past the mountain passes turn the player back. Smaller worlds end in a rock wall 24 metres high.",
       "gaps": "A save made with an older version of the land generator is refused, so changing the generator ends existing worlds.",
       "code": [
-        "src/CraftSurvive.Game/Modules/WorldGen/MapSimulation.cs",
-        "src/CraftSurvive.Game/Modules/WorldGen/ContinentDesign.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Land/MapRecipe.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Land/Designed/ContinentDesign.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Macro/FrontierBound.cs",
         "src/CraftSurvive.Game/Modules/World/WorldCatalog.cs",
-        "src/CraftSurvive.Game/Modules/WorldGen/FrontierBound.cs",
         "src/CraftSurvive.Game/Modules/Terrain/TerrainGenerationFingerprint.cs"
       ],
-      "checked": "c425a015"
+      "checked": "4f7a2742",
+      "usesWorlds": true
     }
   },
   "worlds": {
     "plan": "planned",
     "core": "The steps that make land from a seed: coasts, high ground, wear by water, warmth and rain, and what kind of country a place is. A game puts them in order and sets the numbers, and can draw its own land in between.",
-    "reason": "Patch wants more projects to be able to make land, first of all a small procedural one on Worlds. A trial made Wandering's small worlds again from separate steps, exactly alike. The maps themselves stay with the games: Dagger's is imported, and Wandering's continent is drawn by hand. The steps for land of that size are here now, and Wandering is to make its continent with them. The drawing stays its own.",
+    "reason": "Patch wants more projects to be able to make land, first of all a small procedural one on Worlds. A trial made Wandering's small worlds again from separate steps, exactly alike. The maps themselves stay with the games: Dagger's is imported, and Wandering's continent is drawn by hand. Wandering makes its small worlds and its continent with the steps from here now, and they came out the same in every bit. The drawing stays its own.",
     "startFrom": "wandering",
     "design": "docs/land.md",
     "release": "0.1.14-dev",

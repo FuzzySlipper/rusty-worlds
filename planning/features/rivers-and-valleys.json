@@ -19,20 +19,22 @@
       "state": "yes",
       "how": "Rain falling on the land is followed downhill to give one river network for the whole continent. The land is worn down by it when the world is made. Rivers wind across flat ground and leave cut-off bends. There are lakes, one great river with a flood plain, and streams that vanish into limestone and come out elsewhere as springs. Near ground is refined in tiles of about 16 kilometres as the player approaches.",
       "code": [
-        "src/CraftSurvive.Game/Modules/WorldGen/MapErosion.cs",
-        "src/CraftSurvive.Game/Modules/WorldGen/MapDrainage.cs",
-        "src/CraftSurvive.Game/Modules/WorldGen/MapRivers.cs",
-        "src/CraftSurvive.Game/Modules/WorldGen/MapRegions.cs",
-        "src/CraftSurvive.Game/Modules/WorldGen/KarstStreams.cs"
+        "src/CraftSurvive.Game/Modules/WorldGen/Land/RiverShaping.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Land/ValleyRules.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Macro/MapDrainage.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Macro/MapRegions.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Macro/RegionLand.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Macro/KarstStreams.cs"
       ],
-      "checked": "c425a015"
+      "checked": "4f7a2742",
+      "usesWorlds": true
     }
   },
   "compare": "Both follow rain downhill and let bigger rivers cut deeper. Dagger then pulls the result back to the classic heights. Wandering pulls it back to the drawn mountain ranges. Dagger stores finished rivers; Wandering works out the fine detail as you travel.",
   "worlds": {
     "plan": "planned",
     "core": "Where the rain runs, what it wears away, which rivers and lakes come of it, and how to ask about them at a place.",
-    "reason": "It comes with the land, since the rivers shape it. The trial made the rivers of Wandering's small worlds again, exactly alike. Rivers for a whole continent are here now too, with the land about them made in pieces. The canyons, buried cities and caves that Wandering cuts into them stay its own. Dagger wears its land down in the same way, but once and by hand, so moving it would change nothing a player sees.",
+    "reason": "It comes with the land, since the rivers shape it. Wandering's rivers, valleys and lakes are made here now, in its small worlds and on its continent, where the land about them is made in pieces. They run exactly where they did. The canyons, buried cities and caves that Wandering cuts into them stay its own. Dagger wears its land down in the same way, but once and by hand, so moving it would change nothing a player sees.",
     "startFrom": "wandering",
     "design": "docs/land.md",
     "release": "0.1.14-dev",

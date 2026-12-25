@@ -19,16 +19,17 @@
       "state": "yes",
       "how": "Climate is worked out from the land. It gets colder towards one side of the map and with height. Wind carries rain in from the sea, drops it on the mountains and leaves dry country behind them. Temperature and wetness together give 11 kinds of country, from ice field and tundra to grassland, desert and rainforest. Rock type is worked out too, and decides where caves and canyons can form.",
       "code": [
-        "src/CraftSurvive.Game/Modules/WorldGen/MapClimate.cs",
-        "src/CraftSurvive.Game/Modules/WorldGen/MapBiomes.cs",
-        "src/CraftSurvive.Game/Modules/WorldGen/Lithology.cs"
+        "src/CraftSurvive.Game/Modules/WorldGen/Land/MapSteps.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Land/MapBiomes.cs",
+        "src/CraftSurvive.Game/Modules/WorldGen/Land/Lithology.cs"
       ],
-      "checked": "c425a015"
+      "checked": "4f7a2742"
     }
   },
   "compare": "Dagger has named climates with hard borders. Wandering has smooth temperature and wetness, and names are cut from them. Any shared system that reads climate should take the numbers, not a list of names.",
   "worlds": {
     "plan": "stays",
-    "reason": "One game looks climate up in imported data and the other derives it from wind and mountains. The lists of climates are each game's own setting. What other systems need from it is only a temperature, a wetness and a name at a place, and each game can already pass those in."
+    "reason": "One game looks climate up in imported data and the other derives it from wind and mountains. The lists of climates are each game's own setting. What other systems need from it is only a temperature, a wetness and a name at a place, and each game can already pass those in.",
+    "notes": "Only the names of climates and what follows from them stay with each game. How warm and how wet a place is comes out of making the land, so that part moved with *The shape of the world*, and Wandering uses it from there."
   }
 }

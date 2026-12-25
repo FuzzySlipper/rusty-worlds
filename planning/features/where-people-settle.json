@@ -24,7 +24,7 @@
   "worlds": {
     "plan": "planned",
     "core": "How good a spot is to live on, and choosing places of several kinds, the biggest first, each with what it looks for and the distance it keeps.",
-    "reason": "Patch chose it on 2026-12-24, to follow the land, so that another project with made-up land gets places that make sense in it. The kinds of place, their numbers, the names and the town itself stay with each game. If the choosing turns out to be too much Wandering's own story, the trails move without it.",
+    "reason": "Patch chose it on 2026-12-24, to follow the land, so that another project with made-up land gets places that make sense in it. The kinds of place, their numbers, the names and the town itself stay with each game. The choosing turned out to be no story of Wandering's own: its rules went into the general parts without changing a single place on the continent compared, and a second land of harbours and mines is settled with the same parts.",
     "startFrom": "wandering",
     "needs": [
       "shape-of-the-world",
@@ -32,6 +32,7 @@
     ],
     "tasks": [
       12670
-    ]
+    ],
+    "design": "docs/land.md"
   }
 }
