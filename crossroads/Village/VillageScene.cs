@@ -97,6 +97,12 @@ internal sealed class VillageScene : IScene
     public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
     public void Opens(Hotbar hotbar) => this.hotbar = hotbar;
 
+    /// <summary>
+    /// A bandage that is asked for at any moment of a blow goes on once that is over. After another bandage it is kept no longer
+    /// than anything else, or whoever taps twice in a hurry would use up two.
+    /// </summary>
+    public double KeepsFor(Asked asked) => asked.Do == Dressing.Applies.Name && (Village.Pressed || Village.Attacking) ? Presses.UntilReady : Stage.Early;
+
     private static readonly PlayerKey Attacks = PlayerKey.LetGo(new Asked("strike"), new Asked("strike-hard"), after: .35);
 
     public IReadOnlyList<Key> Keys =>

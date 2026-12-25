@@ -537,11 +537,11 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         return Harm.Heal(who, health.MaximumValue * .3, "a hand up", Player).GotUp;
     }
 
-    /// <summary>Whether it shows that someone is hurt. The last scratch is no use for a bandage.</summary>
-    internal bool IsHurt(Actor actor)
+    /// <summary>What share of their health someone lacks, as far as it shows. The last scratch is no use for a bandage.</summary>
+    internal double Lacks(Actor actor)
     {
         Track health = actor.Get<StatsComponent>().GetTrack(ruleset.Health);
-        return Math.Round(health.Current / health.MaximumValue, 2) < 1;
+        return 1 - Math.Round(health.Current / health.MaximumValue, 2);
     }
 
     /// <summary>Someone puts on so many bandages, each of which gives back this share of their health.</summary>

@@ -54,6 +54,9 @@ internal interface IScene : ISightRules, IDisposable
     HotbarState? Hotbar => null;
     void Opens(Hotbar hotbar) { }
 
+    /// <summary>How long a press is kept here that came before the player was ready for it, in seconds of play.</summary>
+    double KeepsFor(Asked asked) => Stage.Early;
+
     /// <summary>Whether the player's pack has places, which can be used by their numbers.</summary>
     bool PackHasPlaces => false;
 

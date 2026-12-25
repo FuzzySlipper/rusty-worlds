@@ -5,6 +5,7 @@ using Crossroads.Village;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
+using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 
 namespace Crossroads.Tests.Village;
@@ -79,6 +80,32 @@ public sealed class BandageTests
         }
     });
 
+    /// <summary>A blow takes 36 steps and a hard one 60, and a strike is kept for only 18. Whoever taps twice means one.</summary>
+    [Theory]
+    [InlineData("strike", 1)]
+    [InlineData("strike", 5)]
+    [InlineData("strike-hard", 5)]
+    [InlineData("shoot", 5)]
+    public void However_early_in_a_blow_it_is_tapped_it_goes_on_when_that_is_over(string blow, int after) => InTheWindow("village", (product, window) =>
+    {
+        Crossroads.Village.Village village = Of(product.Stage);
+        window.Update(60);
+        village.Harm.Hurt(village.Player, new(60, "a fall"));
+        Assert.Null(product.Stage.Ask(new(blow)));
+        window.Update(after);
+        Tap(window, KeyboardControl.Digit4);
+        window.Update(2);
+        Tap(window, KeyboardControl.Digit4);
+        Assert.Equal((true, "3 bandage"), (village.Attacking, $"{village.PackOf(village.Player)}"));
+        for (int i = 0; i < 120 && village.Attacking; i++) window.Update(1);
+        window.Update(1);
+        Assert.Equal((false, "2 bandage", .65), (village.Attacking, $"{village.PackOf(village.Player)}", Math.Round(village.HealthOf(village.Player), 2)));
+        // Twice in a hurry is still one.
+        Tap(window, KeyboardControl.Digit4);
+        window.Update(2 * Bandage);
+        Assert.Equal(("2 bandage", RefusalKind.NotReady), ($"{village.PackOf(village.Player)}", product.Stage.Refused?.Kind));
+    });
+
     /// <summary>The blow only begins with the next step, and still they are at it. The other way round the blow has to wait.</summary>
     [Theory]
     [InlineData(true)]
@@ -93,6 +120,35 @@ public sealed class BandageTests
         window.Update(5);
         Assert.Equal((blowFirst, !blowFirst), (village.Attacking, village.Uses.Owed(village.Player) > 0));
         Assert.Equal(blowFirst ? "3 bandage" : "2 bandage", $"{village.PackOf(village.Player)}");
+        window.Update(Blow);
+        Assert.Equal((false, "2 bandage"), (village.Attacking, $"{village.PackOf(village.Player)}"));
+    });
+
+    /// <summary>More than do any good are refused, before any is used up or takes its time. In the open pack the list says so.</summary>
+    [Theory]
+    [InlineData(20, 1, "One bandage is enough.")]
+    [InlineData(25, 1, "One bandage is enough.")]
+    [InlineData(26, 2, "Two bandages are enough.")]
+    [InlineData(50, 2, "Two bandages are enough.")]
+    [InlineData(60, 3, null)]
+    public void Nobody_puts_on_more_than_do_any_good(double hurt, int enough, string? why) => Play("village", stage =>
+    {
+        Crossroads.Village.Village village = Of(stage);
+        for (int i = 0; i < 30; i++) stage.Step(default, 1f / 60);
+        village.Harm.Hurt(village.Player, new(hurt, "a fall"));
+        double health = village.HealthOf(village.Player);
+        Assert.Null(stage.Ask(new("pack")));
+        Search search = stage.Hands!.Search!;
+        for (int i = 0; i < 2; i++) search.More(1);
+        Assert.Equal((3ul, why), (search.Many, search.Offered[search.Doing].WhyNot));
+        search.Close();
+        if (why is not null)
+        {
+            Assert.Equal((RefusalKind.AgainstTheRules, why), (stage.Ask(new("apply", "bandage", 3))!.Kind, stage.Refused!.Why));
+            Assert.Equal(("3 bandage", 0f, health), ($"{village.PackOf(village.Player)}", village.Uses.Owed(village.Player), village.HealthOf(village.Player)));
+        }
+        Assert.Null(stage.Ask(new("apply", "bandage", enough)));
+        Assert.Equal((enough == 3 ? "nothing" : $"{3 - enough} bandage", 1.5f * enough, 1d), ($"{village.PackOf(village.Player)}", village.Uses.Owed(village.Player), village.HealthOf(village.Player)));
     });
 
     /// <summary>While the world is held they can ask for a blow, and let time pass by hand. They can't have both.</summary>

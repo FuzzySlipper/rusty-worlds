@@ -10,8 +10,9 @@ public interface IPackUseRules
 
     /// <summary>
     /// Adds what can be done with one thing of their own, the plainest first, and why not now: "You aren't hurt." How long it
-    /// takes (<see cref="Use.Keeps"/>, <see cref="Use.Takes"/>) is said for one of it. It is asked as often as
-    /// <see cref="IOffersUses.Offer"/>, so it changes nothing and makes nothing new.
+    /// takes (<see cref="Use.Keeps"/>, <see cref="Use.Takes"/>) is said for one of it. How many they mean is in
+    /// <see cref="Asking.What"/>. As many are used up and take their time, so when fewer would do as much, say that here: "One is
+    /// enough." It is asked as often as <see cref="IOffersUses.Offer"/>, so it changes nothing and makes nothing new.
     /// </summary>
     void Offer(in Asking asking, in Lot lot, List<Use> uses);
 

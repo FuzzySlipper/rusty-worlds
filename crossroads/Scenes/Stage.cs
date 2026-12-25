@@ -446,7 +446,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         foreach (PlayerAction action in Everywhere()) actions.Add(action);
         Presses presses = new(Ask, actions.WouldRefuse)
         {
-            KeepsFor = (_, why) => why.Kind == RefusalKind.NotReady ? Early : 0,
+            KeepsFor = (of, why) => why.Kind == RefusalKind.NotReady ? scene.KeepsFor(of) : 0,
             Told = (of, why) => (outcome, offered, asked, Refused) = (null, null, of.Do, why),
         };
         play.Takes(Presses.DrawingBack, () => presses.Drawing is not null, canAct: true);
