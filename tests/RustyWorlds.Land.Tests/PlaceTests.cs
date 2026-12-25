@@ -59,6 +59,31 @@ public class PlaceTests
     }
 
     [Fact]
+    public void A_place_that_needs_another_never_stands_without_it()
+    {
+        // Even when it doesn't matter how far away that one is.
+        PlaceRules<Spot> rules = new() { Most = 1, Good = _ => 1, Near = spot => spot.Kind == "town" };
+        PlaceFinder<Spot> finder = Finder();
+        Assert.Empty(finder.Choose(rules, [new(Node(10, 10), 1, 3)], Mill));
+        Spot town = new("town", 900, 900);
+        finder.Places.Add(town);
+        Assert.Same(town, Assert.Single(finder.Choose(rules, [new(Node(1, 1), 1, 3)], Mill)).By);
+    }
+
+    [Fact]
+    public void Where_two_candidates_lead_to_one_node_the_stronger_counts()
+    {
+        PlaceRules<Spot> rules = new() { Most = 1, Good = _ => 1, Fits = node => node == Node(5, 5) || node == Node(15, 5), Chance = 0.2 };
+        PlaceCandidate weak = new(Node(4, 5), 1, 2, Reach: 1, Why: 1), strong = new(Node(6, 5), 10, 2, Reach: 2, Why: 2), other = new(Node(15, 5), 5, 2);
+        foreach (PlaceCandidate[] order in new PlaceCandidate[][] { [weak, strong, other], [strong, weak, other], [other, weak, strong] })
+        {
+            PlaceFound<Spot> found = default;
+            Assert.Equal((5, 5), At(Assert.Single(Finder().Choose(rules, order, one => Mill(found = one)))));
+            Assert.Equal(strong, found.Candidate);
+        }
+    }
+
+    [Fact]
     public void Chance_prefers_other_places_with_another_seed()
     {
         PlaceCandidate[] everywhere = [.. Enumerable.Range(0, Small.Count).Select(node => new PlaceCandidate(node, 1, 0))];
@@ -177,6 +202,7 @@ public class PlaceTests
         {
             int[] every = [.. Water.Fords(reach, 1)], some = [.. Water.Fords(reach, 4)];
             Assert.Equal(Enumerable.Range(0, reach.Nodes.Length).Where(k => Water.CanFord(reach, k)).Select(k => reach.Nodes[k]), every);
+            Assert.Equal(every, Water.Fords(reach, 0).Take(reach.Nodes.Length));
             Assert.True(some.All(every.Contains) && some.Length <= reach.Nodes.Length / 4 + 1);
             fords += some.Length;
         }

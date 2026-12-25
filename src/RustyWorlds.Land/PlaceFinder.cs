@@ -74,20 +74,21 @@ public sealed class PlaceFinder<T>(LandGrid grid, ulong seed, Func<T, (double X,
     {
         List<T> chosen = [];
         if (rules.Most <= 0) return chosen;
-        List<(int Node, double Good, double Score, PlaceCandidate Candidate)> found = [];
-        HashSet<int> seen = [];
+        // What was found at each node. Where several candidates lead to the same one, the one for which most speaks counts.
+        Dictionary<int, (int Node, double Good, double Score, PlaceCandidate Candidate)> found = [];
         foreach (PlaceCandidate candidate in candidates)
         {
             if (candidate.Node < 0 || candidate.Node >= grid.Count) continue;
             // Where nothing it needs is near, no node around will do, and there is no need to ask each.
             if (rules.Near is not null && rules.NearMost < double.PositiveInfinity
                 && Nearest(rules.Near, grid.X(candidate.Node), grid.Z(candidate.Node)).Metres > rules.NearMost + candidate.Within * grid.Spacing * Math.Sqrt(2)) continue;
-            if (grid.NearestWhere(candidate.Node, WillDo, candidate.Within) is not int node || !seen.Add(node)) continue;
-            double good = rules.Good(node), score = candidate.Weight * good;
-            found.Add((node, good, score * (1 + rules.Chance * (2 * LandNoise.Unit(seed, rules.Draw, node) - 1)), candidate));
+            if (grid.NearestWhere(candidate.Node, WillDo, candidate.Within) is not int node) continue;
+            bool again = found.TryGetValue(node, out (int Node, double Good, double Score, PlaceCandidate Candidate) before);
+            double good = again ? before.Good : rules.Good(node), score = candidate.Weight * good * (1 + rules.Chance * (2 * LandNoise.Unit(seed, rules.Draw, node) - 1));
+            if (!again || score > before.Score) found[node] = (node, good, score, candidate);
         }
 
-        foreach ((int node, double good, _, PlaceCandidate candidate) in found.OrderByDescending(one => one.Score).ThenBy(one => one.Node))
+        foreach ((int node, double good, _, PlaceCandidate candidate) in found.Values.OrderByDescending(one => one.Score).ThenBy(one => one.Node))
         {
             if (chosen.Count >= rules.Most) break;
             (double x, double z) = (grid.X(node), grid.Z(node));
@@ -112,7 +113,7 @@ public sealed class PlaceFinder<T>(LandGrid grid, ulong seed, Func<T, (double X,
             near = null;
             if (rules.Near is null) return true;
             (near, double metres) = Nearest(rules.Near, x, z);
-            return metres >= rules.NearLeast && metres <= rules.NearMost;
+            return near is not null && metres >= rules.NearLeast && metres <= rules.NearMost;
         }
     }
 

@@ -114,9 +114,10 @@ public sealed class Waterways
     public bool CanFord(Reach reach, int k) => k >= 1 && k + 1 < reach.Nodes.Length
         && (rivers.Elevation[reach.Nodes[k - 1]] - rivers.Elevation[reach.Nodes[k + 1]]) / (2 * Grid.Spacing) <= Settings.FordGradient;
 
-    /// <summary>Nodes of a reach where it can be waded, looking at one in so many.</summary>
+    /// <summary>Nodes of a reach where it can be waded, looking at one in so many, and at all of them for 1 or less.</summary>
     public IEnumerable<int> Fords(Reach reach, int every)
     {
+        every = Math.Max(1, every);
         for (int k = every / 2; k + 1 < reach.Nodes.Length; k += every)
             if (CanFord(reach, k)) yield return reach.Nodes[k];
     }
