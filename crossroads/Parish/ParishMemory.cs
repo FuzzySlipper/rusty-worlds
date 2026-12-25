@@ -7,7 +7,7 @@ namespace Crossroads.Parish;
 /// <summary>
 /// When a place begins anew. The heath remembers what the player did there for three days, each square of it by itself, and the
 /// ruin for a month (<see cref="ParishMap.Remembers"/>). It is looked at when the ground comes again: nobody notices any earlier,
-/// and what is still here can't be forgotten.
+/// and what is still here can't be forgotten. Nor can what was here in a saved game when it is loaded.
 /// </summary>
 /// <param name="atlas">The parish's places.</param>
 /// <param name="things">What has changed in them.</param>
@@ -22,12 +22,20 @@ internal sealed class ParishMemory(Atlas atlas, Things things, Func<double> now,
     /// <summary>What a game forgets with a place besides its things. Here that is what the player knows of it.</summary>
     internal Action<string>? Also { get; set; }
 
+    /// <summary>
+    /// The piece that the player was on in a saved game. It comes first of all, and wasn't away. Without this they could stay in the
+    /// ruin for a month, and a reload would take that for a month of absence.
+    /// </summary>
+    internal Part? NeverLeft { get; set; }
+
     /// <summary>The player has left a place.</summary>
     internal void Left(Place place) => left[place.Name] = now();
 
     /// <summary>A piece of ground is there again, and nothing stands on it yet.</summary>
     internal void Comes(Part part)
     {
+        (Part? same, NeverLeft) = (NeverLeft, null);
+        if (part == same) return;
         foreach (string place in things.Remembered.ToArray())
         {
             Spot at = new(place, default);

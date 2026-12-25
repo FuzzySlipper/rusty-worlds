@@ -59,6 +59,34 @@ public sealed class ComingBackTests
     });
 
     /// <summary>
+    /// They come back after a week, put the hammer down and stay for months. Being there is no absence, however often they save and
+    /// load meanwhile. Only once they have been away for a month does the ruin begin anew.
+    /// </summary>
+    [Fact]
+    public void However_long_you_stay_in_the_ruin_a_reload_changes_nothing_there() => TripsTests.Play((stage, scene) =>
+    {
+        TakeTheHammer(stage, scene());
+        Away(stage, scene(), "week", save: false);
+        Arrive(stage, "visit ruin");
+        Do(stage, "put-down");
+        Pass(stage, 60);
+        Spot lies = Lies(scene(), "hammer#1");
+        for (int month = 0; month < 2; month++)
+        {
+            Do(stage, "rest month");
+            Pass(stage, 2);
+            stage.Reload();
+            TripsTests.Wait(stage);
+            Before(stage, scene(), ParishMap.ClosetAt, new(-1.2f, 0, 0));
+            Assert.Equal((false, 0, lies, null), (Shut(stage), Carried(scene()), Lies(scene(), "hammer#1"), scene().Things.WhereIs("hammer")));
+        }
+        Away(stage, scene(), "month", save: true);
+        Arrive(stage, "visit ruin");
+        Before(stage, scene(), ParishMap.ClosetAt, new(-1.2f, 0, 0));
+        Assert.Equal((true, null), (Shut(stage), scene().Things.WhereIs("hammer#1")));
+    });
+
+    /// <summary>
     /// They only open the closet, and save as soon as they are out, while the ruin and all in it is still there behind the door. The
     /// month is counted from when they left all the same, and not from when they next come.
     /// </summary>
@@ -105,8 +133,12 @@ public sealed class ComingBackTests
         Assert.Equal(("heath -1,1", "heath -1,0"), (first, second));
         Do(stage, "rest week");
         Pass(stage, 2);
-        // While they are there both lie where they are, however long that is.
+        // While they are there both lie where they are, however long that is, and also if they save and load.
         Assert.Equal(2, Hammers(stage).Count);
+        stage.Reload();
+        TripsTests.Wait(stage);
+        Pass(stage, 2);
+        Assert.Equal((first, second), (scene().Things.WhereIs("hammer#1")?.Place, scene().Things.WhereIs("hammer#2")?.Place));
         Arrive(stage, "visit chapel");
         Assert.Empty(Hammers(stage));
         Arrive(stage, "visit hamlet");

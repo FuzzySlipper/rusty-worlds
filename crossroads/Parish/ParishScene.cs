@@ -123,6 +123,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
             // Where the player is, or is being taken, is loaded as for any trip, and the world is held until they stand there.
             (Trips.Anchor, Trips.Charges, Trips.Owed) = (saved.Anchor, saved.Charges, saved.Owed);
             happenings.Restore(saved.Happened, saved.Happenings);
+            if (Roster.Where(Player) is Spot was) doors.Memory.NeverLeft = ParishMap.PartOf(Atlas, was);
             return;
         }
         ParishGround.Piece home = ground.Need(ParishMap.Home);
