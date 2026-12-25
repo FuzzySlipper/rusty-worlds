@@ -91,12 +91,12 @@ internal sealed class IslandPlants(IslandLand land)
         return false;
     }
 
-    /// <summary>On what country's ground grass grows at a spot, and how closely, from 0 to 1. Some grows a little way into the desert.</summary>
+    /// <summary>On what country's ground grass grows at a spot, and how closely, from 0 to 1.</summary>
     internal (Biome Country, double Close) Grass(double x, double z)
     {
         Ground ground = land.Map.At(x, z);
         long column = (long)Math.Floor(x), row = (long)Math.Floor(z);
-        double close = In(CountryOf(ground, GrassSalt, column, row)).Grass * Earth(ground);
+        double close = At(ground.Temperature, ground.Moisture, GrassSalt, column, row).Grass * Earth(ground);
         return (Biomes.Of(ground.Temperature, ground.Moisture, 0, new()), close > 0 && Holds(x, z) ? close : 0);
     }
 
@@ -119,7 +119,7 @@ internal sealed class IslandPlants(IslandLand land)
                 double atZ = (row + .5 + InItsSquare * (LandNoise.Unit(seed + 2, column, row) - .5)) * apart;
                 if (atX < x || atX >= x + wide || atZ < z || atZ >= z + wide) continue;
                 Ground ground = land.Map.At(atX, atZ);
-                Growth growth = In(CountryOf(ground, seed, column, row));
+                Growth growth = At(ground.Temperature, ground.Moisture, seed, column, row);
                 double drawn = LandNoise.Unit(seed + 3, column, row);
                 // Most squares are empty, and that is known before anything is asked that takes longer.
                 if (drawn >= (shrubs ? growth.Shrubs : Math.Max(growth.Trees, growth.Alone))) continue;
@@ -149,8 +149,20 @@ internal sealed class IslandPlants(IslandLand land)
 
     private double Open(double x, double z) => LandNoise.Ease(OpenTo, OpenOut, Math.Sqrt((x - land.Start.X) * (x - land.Start.X) + (z - land.Start.Z) * (z - land.Start.Z)));
 
-    private static Biome CountryOf(in Ground ground, ulong seed, long column, long row) =>
-        Biomes.Of(ground.Temperature + Blurred * (2 * LandNoise.Unit(seed + 7, column, row) - 1), ground.Moisture + Blurred * (2 * LandNoise.Unit(seed + 8, column, row) - 1), 0, new());
+    /// <summary>
+    /// How a square is grown over in such a climate, with the border to the next country blurred. What doesn't grow in a country at all
+    /// doesn't stray into it either, so ice and desert stay bare up to their borders, and no tree stands on the tundra.
+    /// </summary>
+    internal static Growth At(double temperature, double moisture, ulong seed, long column, long row)
+    {
+        Growth own = In(Biomes.Of(temperature, moisture, 0, new()));
+        Growth here = In(Biomes.Of(temperature + Blurred * (2 * LandNoise.Unit(seed + 7, column, row) - 1), moisture + Blurred * (2 * LandNoise.Unit(seed + 8, column, row) - 1), 0, new()));
+        return here with
+        {
+            Trees = own.Trees > 0 ? here.Trees : 0, Alone = own.Alone > 0 ? here.Alone : 0,
+            Shrubs = own.Shrubs > 0 ? here.Shrubs : 0, Grass = own.Grass > 0 ? here.Grass : 0,
+        };
+    }
 
     /// <summary>Whether a spot is dry, off the beach and flat enough for something to grow.</summary>
     private bool Holds(double x, double z)

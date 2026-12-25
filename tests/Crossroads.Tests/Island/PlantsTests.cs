@@ -44,7 +44,6 @@ public sealed class PlantsTests
         Assert.InRange(squares[Biome.Grassland].Average(Trees), .3, 6);
         Assert.InRange(squares[Biome.Shrubland].Average(Trees), 0, 3);
         Assert.InRange(squares[Biome.Shrubland].Average(Shrubs), 20, 50);
-        Assert.True(squares[Biome.Desert].Average(plants => plants.Count) < .5);
         // Cold woods are of pines, and wet hot ones of oaks.
         Assert.True(Share(Biome.BorealForest, PlantKind.Pine) > .7);
         Assert.True(Share(Biome.Rainforest, PlantKind.Oak) > .8);
@@ -73,7 +72,56 @@ public sealed class PlantsTests
         Assert.True(seen > 10_000);
     }
 
-    /// <summary>No island is cold enough for much of it, so the rule is asked at the few spots that there are.</summary>
+    /// <summary>
+    /// Along a border the one country goes over into the other, but nothing strays to where it doesn't grow at all: no tuft of grass
+    /// into the desert or onto ice, and no tree onto the tundra. No island has much ice or tundra, so their climates are asked for.
+    /// </summary>
+    [Fact]
+    public void Desert_and_ice_are_bare_up_to_their_borders_and_no_tree_strays_onto_the_tundra()
+    {
+        const double close = .004;
+        (int mixed, BiomeSettings at) = (0, new());
+        for (long row = 0; row < 60; row++)
+            for (long column = 0; column < 60; column++)
+            {
+                Assert.Equal((0, 0, 0, 0), All(.7, at.Desert - close));
+                Assert.Equal((0, 0, 0, 0), All(at.Ice - close, .5));
+                Assert.Equal((0, 0), (All(at.Tundra - close, .6).Trees, All(at.Tundra - close, .6).Alone));
+                if (All(.7, at.Desert + close).Grass == 0) mixed++;
+
+                (double Trees, double Alone, double Shrubs, double Grass) All(double temperature, double moisture)
+                {
+                    IslandPlants.Growth growth = IslandPlants.At(temperature, moisture, 77, column, row);
+                    return (growth.Trees, growth.Alone, growth.Shrubs, growth.Grass);
+                }
+            }
+        // On this side of the border it thins out.
+        Assert.InRange(mixed, 900, 2000);
+
+        // And so it is on an island, along every border of its deserts.
+        int bare = 0;
+        foreach (IslandLand land in Islands.Value)
+            for (int node = 0; node + 1 < land.Grid.Count; node++)
+            {
+                if (land.Grid.IsEdge(node) || Desert(land, land.Grid.X(node), land.Grid.Z(node)) == Desert(land, land.Grid.X(node + 1), land.Grid.Z(node))) continue;
+                for (double x = land.Grid.X(node); x < land.Grid.X(node + 1); x++)
+                {
+                    if (!Desert(land, x, land.Grid.Z(node))) continue;
+                    bare++;
+                    Assert.Equal(0, land.Plants.Grass(x, land.Grid.Z(node)).Close);
+                }
+                Assert.DoesNotContain(land.Plants.In(land.Grid.X(node), land.Grid.Z(node) - 8, 32), plant => Desert(land, plant.Foot.X, plant.Foot.Z));
+            }
+        Assert.True(bare > 5000, $"{bare}");
+
+        static bool Desert(IslandLand land, double x, double z)
+        {
+            Ground ground = land.Map.At(x, z);
+            return Biomes.Of(ground.Temperature, ground.Moisture, 0, new()) == Biome.Desert;
+        }
+    }
+
+    /// <summary>No island is cold enough for much of it, so the rule itself is asked.</summary>
     [Fact]
     public void Where_it_is_very_cold_only_low_shrubs_grow_and_on_ice_nothing()
     {
