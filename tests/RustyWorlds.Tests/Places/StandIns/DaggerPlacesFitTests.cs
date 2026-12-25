@@ -1,5 +1,6 @@
 using System.Numerics;
 using RustyWorlds.Actors;
+using RustyWorlds.Handling;
 using RustyWorlds.Places;
 using RustyWorlds.Tests.Actors;
 using RustyWorlds.Tests.Walking;
@@ -283,6 +284,59 @@ public sealed class DaggerPlacesFitTests
             errand.Update(5);
         }
     });
+
+    /// <summary>
+    /// A dungeon has its chests by the block they are in. You open one, empty another and leave a sack, and it is so when you come
+    /// back, also from a saved game, until the game fills the dungeon again. The town and the open land beside it are left alone by
+    /// that, and the land has a memory of its own, which it hasn't today.
+    /// </summary>
+    [Fact]
+    public void A_dungeon_remembers_until_it_is_filled_again_and_the_open_land_has_a_memory_of_its_own()
+    {
+        Spot wilds = new(Land, town + new Vector3(2000, 0, 60));
+        Dictionary<string, Spot> has = new() { ["N0000004/17"] = new(Dungeon, new(12, 0, 7)), ["N0000004/18"] = new(Dungeon, new(14, 0, 7)), ["B0000002/3"] = new(Dungeon, new(60, -8, 7)), ["a wayside shrine"] = wilds };
+        ThingsState saved;
+        string sack;
+        using (Furnished game = new(atlas, has))
+        {
+            Stretch land = game.Load(wilds, 500), dungeon = game.Load(new(Dungeon, default), 200);
+            game.Lid("a wayside shrine").Do(default, Handling.Lid.Opens);
+            game.Lid("N0000004/17").Do(default, Handling.Lid.Opens);
+            game.Things.Remove("N0000004/18");
+            sack = game.Things.Put("sack", new Spot(Dungeon, new(13, 0, 9)));
+            land.LetGo(game.Game.Roster, game.Things);
+            dungeon.LetGo(game.Game.Roster, game.Things);
+            saved = game.Things.Read();
+        }
+        using Furnished later = new(atlas, has, saved);
+        string open = atlas.At(wilds).Name;
+        Assert.Equal(new[] { Dungeon, open }.Order(), later.Things.Remembered.Order());
+        Stretch below = later.Load(new(Dungeon, default), 200);
+        Assert.Equal((true, false, false, true), (later.Lid("N0000004/17").Open, later.IsHere("N0000004/18"), later.Lid("B0000002/3").Open, later.IsHere(sack)));
+        below.LetGo(later.Game.Roster, later.Things);
+
+        later.Things.Forget(Dungeon);
+        later.Load(new(Dungeon, default), 200);
+        Assert.Equal((false, true, false), (later.Lid("N0000004/17").Open, later.IsHere("N0000004/18"), later.IsHere(sack)));
+        later.Load(wilds, 500);
+        Assert.True(later.Lid("a wayside shrine").Open);
+    }
+
+    /// <summary>What you leave on deck is on deck, whatever coast the ship lies off when you come aboard again.</summary>
+    [Fact]
+    public void What_lies_on_deck_sails_with_the_ship()
+    {
+        using Furnished game = new(atlas, new Dictionary<string, Spot> { ["the captain's chest"] = new(Ship, new(2, 0, 9)) });
+        Stretch deck = game.Load(new(Ship, default), 50);
+        Spot lies = new(Ship, new(3.37f, .02f, 4.9f), 2.1f);
+        string sack = game.Things.Put("sack", lies);
+        game.Lid("the captain's chest").Do(default, Handling.Lid.Opens);
+        deck.LetGo(game.Game.Roster, game.Things);
+        atlas.Remove(atlas[Ship]);
+        atlas.Apart(Ship, atlas[Land], new((float)(300 * Cell), 0, 100));
+        game.Load(new(Ship, default), 50);
+        Assert.Equal((true, lies, true), (game.IsHere(sack), game.Things.WhereIs(sack)!.Value, game.Lid("the captain's chest").Open));
+    }
 
     /// <summary>A ship lies off another coast now. Whoever is aboard, or away and last seen there, needn't be told.</summary>
     [Fact]

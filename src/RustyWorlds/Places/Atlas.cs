@@ -60,7 +60,11 @@ public sealed class Atlas
     /// <param name="at">Where it lies there: the spot by which the place around it answers, for what differs from spot to spot.</param>
     public Place Apart(string name, Place around, Vector3 at) => Add(new Place(name, Known(around), false, at, null, 0, 0, ++made));
 
-    /// <summary>Takes a place out again, such as a tent that was struck. Nothing lies in it any more, and nobody is there.</summary>
+    /// <summary>
+    /// Takes a place out again, such as a tent that was struck. No other place lies in it any more, nobody is there, and what was
+    /// left there has been moved or forgotten (<see cref="Handling.Things.Forget"/>). If it is put somewhere else at once under the
+    /// same name, as a ship is, all of that goes with it.
+    /// </summary>
     public void Remove(Place place)
     {
         if (Known(place).Inside.Count > 0) throw new InvalidOperationException($"Other places still lie in '{place}'.");

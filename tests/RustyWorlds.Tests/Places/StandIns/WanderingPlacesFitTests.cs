@@ -286,6 +286,114 @@ public sealed class WanderingPlacesFitTests
         }
     }
 
+    /// <summary>
+    /// The land is loaded for four hundred metres about the player. They open a crate, burn a stump and put a sack down, three
+    /// hundred kilometres out, and walk three kilometres on and back. All is as they left it, and meanwhile nothing of it was here.
+    /// </summary>
+    [Fact]
+    public void What_you_do_on_the_way_through_the_land_is_so_when_you_come_back_that_way()
+    {
+        const float reach = 400;
+        Dictionary<string, Spot> has = Enumerable.Range(0, 60).ToDictionary(i => $"crate {i}", i => new Spot(Land, Far + new Vector3(i * 60, 0, -300)));
+        using Furnished game = new(atlas, has);
+        Stretch window = game.Load(At(0), reach);
+        game.Lid("crate 1").Do(default, Handling.Lid.Opens);
+        game.Things.Remove("crate 2");
+        Spot sack = atlas.Innermost(At(70) with { Feet = At(70).Feet + new Vector3(.25f, 0, 0) });
+        string put = game.Things.Put("sack", sack);
+        int most = 0;
+        for (int x = 0; x <= 3000; x += 20) Walk(x);
+        Assert.False(game.IsHere("crate 1") || game.IsHere(put));
+        Assert.True(game.IsHere("crate 50"));
+        // The squares go with the window, and what they remember stays.
+        atlas.Tidy(game.Game.Roster);
+        Assert.InRange(atlas.SquareCount, 1, 25);
+        for (int x = 3000; x >= 0; x -= 20) Walk(x);
+        Assert.InRange(most, 10, 16);
+        Assert.Equal((true, false, false), (game.Lid("crate 1").Open, game.IsHere("crate 2"), game.Lid("crate 3").Open));
+        Assert.Equal((true, sack), (game.IsHere(put), game.Things.WhereIs(put)!.Value));
+        window.LetGo(game.Game.Roster, game.Things);
+        Assert.Equal((0, 3), (game.Things.Count, game.Things.Read().Changed.Count));
+
+        Spot At(float x) => new(Land, Far + new Vector3(x, 0, -300));
+        void Walk(float x)
+        {
+            game.Follow(window, At(x), reach);
+            most = Math.Max(most, game.Things.Count);
+        }
+    }
+
+    /// <summary>
+    /// #10384: grass burns on a worker that hands its cells over a step later. The land goes while it is still at it. It waits for
+    /// that, and nothing that was burnt is green again. A week later the fire burns on from where it was. It has crossed from one
+    /// square to the next by then, and when the first one is forgotten, only that one is green.
+    /// </summary>
+    [Fact]
+    public void A_fire_waits_while_you_are_away_and_what_it_had_burnt_stays_burnt()
+    {
+        using Furnished game = new(atlas, new Dictionary<string, Spot>());
+        Dictionary<string, HashSet<Vector3>> burnt = [];
+        // Ten metres before the edge of a square.
+        Spot lit = new(Land, new(MathF.Floor(Far.X / Square) * Square + Square - 10, 0, Far.Z - 300));
+        (string first, string second) = (atlas.At(lit).Name, atlas.At(Cell(10)).Name);
+        Assert.NotEqual(first, second);
+
+        Stretch land = game.Load(lit, 400);
+        Fire fire = land.Belongings.Keep(new Fire(game.Grounds, Cell, burnt, atlas));
+        for (int i = 0; i < 15; i++) fire.Step();
+        // The last run isn't handed over yet.
+        Assert.Equal(14, All());
+        land.LetGo(game.Game.Roster, game.Things);
+        Assert.Equal((15, 10, 5), (All(), burnt[first].Count, burnt[second].Count));
+
+        // For a week nobody steps it.
+        land = game.Load(lit, 400);
+        fire = land.Belongings.Keep(new Fire(game.Grounds, Cell, burnt, atlas));
+        for (int i = 0; i < 4; i++) fire.Step();
+        land.LetGo(game.Game.Roster, game.Things);
+        Assert.Equal((19, 10, 9), (All(), burnt[first].Count, burnt[second].Count));
+
+        Forget(first);
+        Assert.Equal((9, false), (All(), burnt.ContainsKey(first)));
+        // It is the same grass on the second square, by its own coordinates.
+        Assert.Equal(Enumerable.Range(0, 9).Select(i => i + .0f), burnt[second].Select(cell => cell.X).Order());
+
+        Spot Cell(int i) => lit with { Feet = lit.Feet + new Vector3(i, 0, 0) };
+        int All() => burnt.Values.Sum(cells => cells.Count);
+        // All that a game does when a place begins anew stands in one list.
+        void Forget(string place)
+        {
+            game.Things.Forget(place);
+            burnt.Remove(place);
+        }
+    }
+
+    /// <summary>Grass that burns a cell further at each run of its worker, which begins at one step and is handed over at the next.</summary>
+    private sealed class Fire(Grounds grounds, Func<int, Spot> cell, Dictionary<string, HashSet<Vector3>> burnt, Atlas atlas) : IDisposable
+    {
+        private Task<int>? run;
+
+        internal void Step()
+        {
+            Take();
+            int next = burnt.Values.Sum(cells => cells.Count);
+            run = Task.Run(() => next);
+        }
+
+        private void Take()
+        {
+            if (run is null) return;
+            Spot at = atlas.Innermost(cell(run.GetAwaiter().GetResult()));
+            // Its ground is still there, so whatever is drawn there can be told.
+            Assert.True(float.IsFinite(grounds.InScene(at).X));
+            if (!burnt.TryGetValue(at.Place, out HashSet<Vector3>? cells)) burnt.Add(at.Place, cells = []);
+            cells.Add(at.Feet);
+            run = null;
+        }
+
+        public void Dispose() => Take();
+    }
+
     /// <summary>The ground between the tower's storeys and beside the town is the land's, a square at a time.</summary>
     [Fact]
     public void The_open_land_is_a_place_too_and_its_name_says_where()
