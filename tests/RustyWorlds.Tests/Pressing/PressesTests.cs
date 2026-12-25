@@ -270,6 +270,51 @@ public sealed class PressesTests
         Assert.Single(bout.Done);
     }
 
+    /// <summary>
+    /// J was down when the console opened and still is. They draw back with the mouse, and lift J. That was no part of this
+    /// blow, which goes on until the mouse is let go.
+    /// </summary>
+    [Fact]
+    public void A_button_that_lost_its_key_lets_go_of_nothing_that_another_began()
+    {
+        bout.Down(Attack, "J");
+        bout.Down(Shield, "Q");
+        bout.Updates(3);
+        bout.Keys.Lose("the console");
+        bout.Keys.Regain();
+        bout.Done.Clear();
+        bout.Down(Attack, "mouse");
+        bout.Down(Shield, "R");
+        bout.Updates(3);
+        bout.Up(Attack, "J");
+        bout.Up(Shield, "Q");
+        Assert.Equal((Attack, true), (bout.Keys.Drawing?.Key, bout.Guards));
+        bout.Updates(20);
+        bout.Up(Shield, "R");
+        bout.Updates(20);
+        Assert.False(bout.Guards);
+        bout.Up(Attack, "mouse");
+        bout.Updates(20);
+        Assert.Equal("strike-hard", bout.Done[^1].Split(' ')[0]);
+        Assert.DoesNotContain(bout.Done, done => done.StartsWith("strike "));
+    }
+
+    /// <summary>With two buttons down for one key the last to come up lets go, and one that is told of twice still is one.</summary>
+    [Fact]
+    public void Of_two_buttons_for_one_key_the_last_lets_go()
+    {
+        bout.Down(Shield, "Q");
+        bout.Down(Shield, "Q");
+        bout.Down(Shield, "R");
+        bout.Up(Shield, "Q");
+        bout.Up(Shield, "Q");
+        bout.Updates(40);
+        Assert.True(bout.Guards);
+        bout.Up(Shield, "R");
+        bout.Updates(40);
+        Assert.False(bout.Guards);
+    }
+
     [Fact]
     public void What_is_pressed_while_a_screen_has_the_keys_has_its_reason()
     {

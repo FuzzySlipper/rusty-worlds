@@ -217,6 +217,84 @@ public sealed class PressesTests
         Assert.Empty(Blows(product));
     });
 
+    /// <summary>The place on the hotbar opens the list, and the mouse button comes up in the same update. That isn't for the world any more.</summary>
+    [Fact]
+    public void What_comes_after_the_opening_in_the_same_update_strikes_nobody() => InTheWindow("village", 1, (product, window) =>
+    {
+        Stage stage = product.Stage;
+        stage.Player.Place(new(6, .02f, 14.5f), 0);
+        window.Update(60);
+        Assert.Null(stage.Hotbar!.Put(5, new Asked("deal", "keeper")));
+        window.Send(Edge(PointerButton.Primary, InputEdge.Pressed));
+        window.Update(5);
+        Assert.NotNull(stage.Presses.Drawing);
+        window.Send(Edge(KeyboardControl.Digit5, InputEdge.Pressed), Edge(PointerButton.Primary, InputEdge.Released), Edge(KeyboardControl.KeyK, InputEdge.Pressed), Edge(KeyboardControl.KeyW, InputEdge.Pressed));
+        Assert.True(stage.Hands!.IsOpen);
+        Vector3 stood = stage.Player.Feet;
+        window.Update(60);
+        Assert.Equal(stood, stage.Player.Feet);
+        Assert.Empty(Blows(product));
+    });
+
+    /// <summary>While the list is open neither the sword nor the bow, the hotbar or the feet hear a key, and each is told why. Once it is shut they hear those that are pressed then.</summary>
+    [Fact]
+    public void While_a_list_is_open_no_key_reaches_the_world() => InTheWindow("village", 1, (product, window) =>
+    {
+        Stage stage = product.Stage;
+        stage.Player.Place(new(6, .02f, 14.5f), 0);
+        window.Update(60);
+        Assert.Null(stage.Ask(new("deal", "keeper")));
+        window.Update(5);
+        Vector3 stood = stage.Player.Feet;
+        foreach (KeyboardControl key in (KeyboardControl[])[KeyboardControl.KeyJ, KeyboardControl.KeyK, KeyboardControl.Digit1, KeyboardControl.Space])
+        {
+            Tap(window, key);
+            window.Update(2);
+            Assert.Equal("The keys belong to what you look into now.", stage.Refused?.Why);
+        }
+        // The console has them for a while, and gives them back to the list and not to the world.
+        product.Console.Open();
+        window.Update(5);
+        product.Console.Close();
+        window.Update(5);
+        window.Send(Edge(KeyboardControl.KeyW, InputEdge.Pressed), Stick(-1), Edge(KeyboardControl.KeyK, InputEdge.Pressed));
+        window.Update(60);
+        Assert.True(stage.Hands!.IsOpen);
+        Tap(window, KeyboardControl.KeyQ);
+        window.Update(60);
+        Assert.False(stage.Hands.IsOpen);
+        Assert.Equal(stood, stage.Player.Feet);
+        Assert.Empty(Blows(product));
+        Tap(window, KeyboardControl.KeyJ);
+        window.Send(Edge(KeyboardControl.KeyS, InputEdge.Pressed));
+        window.Update(Blow);
+        Assert.Contains("sword", Blows(product));
+        Assert.NotEqual(stood, stage.Player.Feet);
+    });
+
+    /// <summary>J is still down from before the console opened. Letting go of it leaves alone the blow that they draw back for with the mouse.</summary>
+    [Fact]
+    public void A_key_from_before_the_console_lets_go_of_no_blow_since() => InTheWindow("village", 1, (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(60);
+        window.Send(Edge(KeyboardControl.KeyJ, InputEdge.Pressed));
+        window.Update(3);
+        product.Console.Open();
+        window.Update(3);
+        product.Console.Close();
+        window.Update(3);
+        window.Send(Edge(PointerButton.Primary, InputEdge.Pressed));
+        window.Update(5);
+        window.Send(Edge(KeyboardControl.KeyJ, InputEdge.Released));
+        window.Update(40);
+        Assert.NotNull(stage.Presses.Drawing);
+        Assert.Empty(Blows(product));
+        window.Send(Edge(PointerButton.Primary, InputEdge.Released));
+        window.Update(2 * Blow);
+        Assert.Equal(["heavy sword"], Blows(product).Distinct());
+    });
+
     /// <summary>At ten updates a second the use key goes down and comes up in one of them.</summary>
     [Fact]
     public void A_quick_tap_of_the_use_key_is_heard_on_a_slow_machine() => InTheWindow("street", 6, (product, window) =>

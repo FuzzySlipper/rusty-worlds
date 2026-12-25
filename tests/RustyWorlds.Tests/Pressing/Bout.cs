@@ -55,8 +55,8 @@ internal sealed class Bout
     /// <summary>Somebody strikes the player, who can do nothing until that is over.</summary>
     internal void Struck() => (busy, at) = (Stagger, "Their blow has you reeling.");
 
-    internal void Down(PlayerKey key) => Keys.Down(key);
-    internal void Up(PlayerKey key) => Keys.Up(key);
+    internal void Down(PlayerKey key, string? button = null) => Keys.Down(key, button);
+    internal void Up(PlayerKey key, string? button = null) => Keys.Up(key, button);
 
     internal void Tap(PlayerKey key)
     {

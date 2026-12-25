@@ -35,6 +35,9 @@ internal sealed class Stage : ITypedGame, IDisposable
     // Whether a list or a chest was open at the last update, and whether the key is held with which the numbers start scenes.
     private bool opened, starts;
 
+    // Who has the keys beside what the player has open, such as the console.
+    private string? keysOf;
+
     // What there is to say of what was asked for last, beside what happened.
     private string? outcome, asked;
     private IReadOnlyList<Offer>? offered;
@@ -127,6 +130,8 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// <summary>What the player holds down now, and where they look. Given at every update, whether or not the world goes on.</summary>
     internal void Hold(FpsInputFrame frame)
     {
+        // Nobody walks with the keys of what they have open.
+        if (opened) frame = default;
         held = frame;
         if (frame.Movement != Vector2.Zero) CallOff();
         Scene.Look(Player.Forward);
@@ -137,6 +142,16 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// else to the game, and never to both. True when anybody takes it.
     /// </summary>
     internal bool Press(Control control, bool down)
+    {
+        // Something may have opened since the last press, or this one opens it. The next one isn't for the world then, though it
+        // came in the same update.
+        HandOver();
+        bool taken = Takes(control, down);
+        HandOver();
+        return taken;
+    }
+
+    private bool Takes(Control control, bool down)
     {
         bool open = Hands is { IsOpen: true };
         if (Hands is not null && Hands.Press(control, down, out Refusal? refused))
@@ -161,8 +176,8 @@ internal sealed class Stage : ITypedGame, IDisposable
                 if (does() is Refusal nothing) Refused = nothing;
             }
             else if (key.Stands is not PlayerKey stands) continue;
-            else if (down) Presses.Down(stands);
-            else Presses.Up(stands);
+            else if (down) Presses.Down(stands, control);
+            else Presses.Up(stands, control);
             return true;
         }
         return false;
@@ -204,17 +219,27 @@ internal sealed class Stage : ITypedGame, IDisposable
         Used(Hands.Hold(seconds), open);
         // Why it couldn't be done is about what they pointed at, and goes when they turn away from that.
         if (refusedAt is var (why, at) && Refused == why && at != Hands.Pointing.At?.Id) (Refused, refusedAt) = (null, null);
-        // What was held for the world outside isn't meant for what has opened, whichever way it did. So they stop walking too, and
-        // walk on once they press the key anew.
-        if (Hands.IsOpen && !opened)
-        {
-            Presses.Lose(Hands.Looking);
-            Presses.Regain();
-            Player.LetGoOfKeys();
-            held = default;
-        }
-        opened = Hands.IsOpen;
+        HandOver();
         return open || Hands.IsHeld;
+    }
+
+    /// <summary>
+    /// What the player has open has all the keys from the moment it opens, whichever way it did, until it closes. What was held for
+    /// one isn't meant for the other: they stop walking, and walk on once they press the key anew.
+    /// </summary>
+    private void HandOver()
+    {
+        if (Hands is { IsOpen: true } == opened) return;
+        opened = !opened;
+        Player.LetGoOfKeys();
+        held = default;
+        Belong();
+    }
+
+    private void Belong()
+    {
+        if ((keysOf ?? (opened ? Hands.Looking : null)) is string to) Presses.Lose(to);
+        else Presses.Regain();
     }
 
     private void Used(Refusal? refused, bool wasOpen)
@@ -229,11 +254,16 @@ internal sealed class Stage : ITypedGame, IDisposable
     internal void LoseKeys(string to)
     {
         Hands?.LetGo();
-        starts = false;
-        Presses.Lose(to);
+        (starts, keysOf) = (false, to);
+        Belong();
     }
 
-    internal void RegainKeys() => Presses.Regain();
+    /// <summary>They have the keys back, unless something is open that has them now.</summary>
+    internal void RegainKeys()
+    {
+        keysOf = null;
+        Belong();
+    }
 
     /// <summary>What they point at and what they have open, as it is now. Given at every update after everything has moved, and before it is shown.</summary>
     internal void Look()
