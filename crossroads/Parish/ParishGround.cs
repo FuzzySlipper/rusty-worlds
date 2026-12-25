@@ -1,18 +1,20 @@
 using System.Numerics;
 using Crossroads.Scenes;
 using RustyWorlds.Actors;
+using RustyWorlds.Handling;
 using RustyWorlds.Places;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Parish;
 
 /// <summary>
-/// Which pieces of the parish are loaded, and what goes with each: its boxes, the ways about it and its doors. A piece is loaded
+/// Which pieces of the parish are loaded, and what goes with each: its boxes, the ways about it and what there is to use. A piece is loaded
 /// once, however many need it, and goes when nobody does.
 /// </summary>
 /// <param name="comes">Told of a piece that is there, before anybody stands on it.</param>
-/// <param name="goes">Told of a piece that goes, while it still lies somewhere.</param>
-internal sealed class ParishGround(BoxWorld world, Grounds grounds, Atlas atlas, WalkGround walk, Action<Part> comes, Action<Part> goes)
+/// <param name="things">What there is to use. Whatever stands on a piece goes with it.</param>
+/// <param name="shut">The doors that are shut, which are in everybody's way.</param>
+internal sealed class ParishGround(BoxWorld world, Grounds grounds, Atlas atlas, WalkGround walk, Action<Part> comes, Func<Things> things, ShutDoors shut)
 {
     private readonly List<Piece> pieces = [];
 
@@ -33,7 +35,7 @@ internal sealed class ParishGround(BoxWorld world, Grounds grounds, Atlas atlas,
         {
             Stretch stretch = grounds.Load(atlas[part.Zero.Place], world.Session);
             stretch.Around(part.Zero with { Feet = part.Zero.Feet + part.Middle }, part.Reach);
-            WalkGrid grid = world.Ways(part.Id);
+            WalkGrid grid = world.WaysOf(part.Id, shut);
             // Every piece has ways of its own, and they go with it.
             pieces.Add(piece = new Piece(part, stretch, grid, new Wayfinder(walk, new WalkRules { Footing = new Footing(walk, [grid], new(6, 1), within: 1, againAfter: 600) })) { Left = LoadsIn });
         }
@@ -66,6 +68,13 @@ internal sealed class ParishGround(BoxWorld world, Grounds grounds, Atlas atlas,
         if (before is not null && !throughDoor) LetGo(before, roster);
     }
 
+    /// <summary>So much time goes by that nothing goes on behind the door any more.</summary>
+    internal void LeaveBehind(Roster roster)
+    {
+        (Piece? last, behind) = (behind, null);
+        if (last is not null) LetGo(last, roster);
+    }
+
     /// <summary>The piece that a spot is on, if it is there.</summary>
     internal Piece? Under(in Spot spot)
     {
@@ -81,9 +90,8 @@ internal sealed class ParishGround(BoxWorld world, Grounds grounds, Atlas atlas,
     {
         if (--piece.Needed > 0) return;
         pieces.Remove(piece);
-        if (piece.Stretch.Ready) goes(piece.Part);
-        // Whoever is left there leaves the scene while it still says where they stand.
-        piece.Stretch.LetGo(roster);
+        // Whoever and whatever is left there leaves the scene while it still says where they stand.
+        piece.Stretch.LetGo(roster, things());
         piece.Boxes?.Dispose();
         piece.Grid.Clear();
     }

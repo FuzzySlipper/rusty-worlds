@@ -57,6 +57,9 @@ internal interface IScene : ISightRules, IDisposable
     /// </summary>
     void MovesPlayer(Action<Vector3> withOrigin, Action<Vector3, float> to) { }
 
+    /// <summary>What the player remembers of what they have seen, for a scene in which a place begins anew and they forget it.</summary>
+    void Remembers(Sight sight) { }
+
     /// <summary>
     /// Goes on with whatever doesn't wait for the world, such as ground that is loading. Given at every update between two steps, and
     /// also while the world is held.

@@ -83,13 +83,13 @@ internal sealed class BoxWorld : IDisposable
     /// <summary>A grid of where the player can walk between two corners, for a scene in which nobody else walks.</summary>
     internal WalkGrid Ways(Vector3 min, Vector3 max)
     {
-        WalkGrid grid = Ways(1);
+        WalkGrid grid = WaysOf(1, null);
         grid.Derive(min, max);
         return grid;
     }
 
-    /// <summary>One such grid for each piece of ground, by a number of its own. It knows no way until it is derived.</summary>
-    internal WalkGrid Ways(ulong id)
+    /// <summary>One such grid for each piece of ground, by a number of its own. It knows no way until it is derived, and none through a door that is shut.</summary>
+    internal WalkGrid WaysOf(ulong id, ShutDoors? doors)
     {
         PlayerTuning body = new();
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
@@ -101,7 +101,7 @@ internal sealed class BoxWorld : IDisposable
             SnapAbove = standard.Surface.MaximumStepHeight,
             SnapBelow = standard.Surface.MaximumStepHeight,
             Character = standard with { Shape = standard.Shape with { StandingHeight = body.Height, Radius = body.Radius } },
-        });
+        }, doors is null ? [] : [doors]);
     }
 
     /// <summary>

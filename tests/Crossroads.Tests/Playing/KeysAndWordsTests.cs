@@ -244,6 +244,7 @@ public sealed class KeysAndWordsTests
         // Before the door at which it can be done, on whichever ground that is. It is found by itself, being the nearest.
         string? InTheParish(string verb)
         {
+            if (verb is "open" or "shut" or "take" or "put-down") return InTheRuin(verb);
             DoorSide? door = verb switch { "use" or "deal" or "go-down" => ParishMap.CellarDoor, "go-up" => ParishMap.Ladder, "go-in" => ParishMap.RuinDoor, "go-out" or "bolt" or "unbolt" => ParishMap.WayOut, _ => null };
             if (door is null) return null;
             Assert.Null(stage.Ask(Asked.Read($"visit {(door == ParishMap.CellarDoor || door == ParishMap.RuinDoor ? ParishMap.Cottage : door.At.Place)}")!.Value));
@@ -256,6 +257,26 @@ public sealed class KeysAndWordsTests
             Settle();
             stage.Sight.Look(stage.Player.Gaze, stage.Played);
             Assert.True(stage.Sight.Knows(door.Name, out _), $"They never saw the {door.Name}.");
+            return null;
+        }
+
+        // By the closet, or in it with a hammer to take or to put down.
+        string? InTheRuin(string verb)
+        {
+            Assert.Null(stage.Ask(new("visit", ParishMap.Ruin)));
+            Settle();
+            ParishScene parish = (ParishScene)stage.Scene;
+            Assert.True(parish.Things.TryGet(ParishMap.ClosetDoor, out Actor? door));
+            door.Get<Openable>().Restore(verb == "open" ? "shut" : "open");
+            bool closet = verb is "open" or "shut";
+            Vector3 there = parish.Roster.InScene(ParishMap.Ruin, closet ? ParishMap.ClosetAt.Feet with { Y = 0 } : ParishMap.HammerAt.Feet);
+            stage.Player.Place(there + (closet ? new Vector3(-1, 0, 0) : new(-.4f, 0, .2f)), 90, onFloor: true);
+            Assert.Null(stage.Ask(new("wait", Much: .5)));
+            Settle();
+            stage.Sight.Look(stage.Player.Gaze, stage.Played);
+            if (verb != "put-down") return null;
+            Assert.Null(stage.Ask(new("take")));
+            Settle();
             return null;
         }
 

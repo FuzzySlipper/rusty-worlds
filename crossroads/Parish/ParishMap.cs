@@ -28,7 +28,7 @@ internal sealed record DoorSide(string Name, Spot At, string Does, string Words)
 /// A heath with a hamlet on it, a cottage in the hamlet, and a cave. The mouth of the cave is out on the heath to the west, and
 /// its hall lies under the street. All of it is one ground, and you walk everywhere. Three kilometres off on the same heath
 /// stands a chapel, which is loaded only for whoever goes there. A cellar behind a door in the cottage and a ruin behind one in
-/// the rocks to the west are apart, each with a ground of its own.
+/// the rocks to the west are apart, each with a ground of its own. In the ruin there is a closet, and in that a hammer.
 /// </summary>
 internal static class ParishMap
 {
@@ -44,6 +44,9 @@ internal static class ParishMap
     internal static readonly Question<bool> Roof = new("a roof", false), Camp = new("whether you may camp", true);
     internal static readonly Question<float> Dark = new("how dark it is", 0);
     internal static readonly Question<string?> Law = new("whose law holds", null);
+
+    /// <summary>For how many days after the player was last there a place still remembers what they did in it, or for good.</summary>
+    internal static readonly Question<double?> Remembers = new("how long it remembers", null);
 
     /// <summary>What people call it. A square of the heath has only a name to be known by, and so it is called the heath.</summary>
     internal static readonly Question<string> Called = new("what it is called", "");
@@ -152,6 +155,11 @@ internal static class ParishMap
         Solid(new(-.5f, 3, -.5f), new(10.5f, 3.3f, 8.5f), Rock),
         Solid(new(15.5f, 3, 1.5f), new(20.5f, 3.3f, 6.5f), Rock),
         Solid(Idol - new Vector3(.25f, 0, .25f), Idol + new Vector3(.25f, 1.1f, .25f), Pale),
+        // The closet in the corner of the hall.
+        Solid(new(7, 0, 0), new(7.3f, 3, .5f), Rock),
+        Solid(new(7, 0, 1.7f), new(7.3f, 3, 2.7f), Rock),
+        Solid(new(7, 2.05f, .5f), new(7.3f, 3, 1.7f), Rock),
+        Solid(new(7.3f, 0, 2.4f), new(10, 3, 2.7f), Rock),
     ];
 
     /// <summary>A low cellar, where only the foot of the ladder has room for somebody tall, because the hatch is over it.</summary>
@@ -195,6 +203,11 @@ internal static class ParishMap
     internal static readonly DoorSide CellarDoor = new("cellar-door", new(Heath, new(10, 0, 25 - Wall)), "go-down", "Go down to the cellar"),
         Ladder = new("ladder", new(Cellar, Beneath + new Vector3(0, 0, 1.9f), MathF.PI / 2), "go-up", "Go up to the cottage");
 
+    /// <summary>The door of the closet, by the middle of its leaf, and what it swings about.</summary>
+    internal const string ClosetDoor = "closet-door", Hammer = "hammer";
+    internal static readonly Vector3 ClosetLeaf = new(.1f, 2.05f, 1.2f), ClosetHinge = new(0, 0, -.6f);
+    internal static readonly Spot ClosetAt = new(Ruin, Below + new Vector3(7.15f, 2.05f / 2, 1.1f)), HammerAt = new(Ruin, Below + new Vector3(8.6f, 0, 1.2f), .4f);
+
     /// <summary>
     /// Where a player can be put, by name. The heights are as a level's author sets them down, a little over the floor or a little
     /// under it. Nobody stands upright in the passage.
@@ -219,15 +232,15 @@ internal static class ParishMap
     internal static Atlas Places()
     {
         Atlas atlas = new();
-        Place heath = atlas.Outermost(Heath, Side).Says(Called, "heath").Says(Law, "the king").Says(Open, true);
-        Place hamlet = atlas.Joined(Hamlet, heath, new Bounds(new(0, -1, 0), new(East, 12, 28))).Says(Called, "hamlet").Says(Law, "the reeve").Says(Camp, false);
+        Place heath = atlas.Outermost(Heath, Side).Says(Called, "heath").Says(Law, "the king").Says(Open, true).Says(Remembers, 3);
+        Place hamlet = atlas.Joined(Hamlet, heath, new Bounds(new(0, -1, 0), new(East, 12, 28))).Says(Called, "hamlet").Says(Law, "the reeve").Says(Camp, false).Says(Remembers, null);
         Place cottage = atlas.Joined(Cottage, hamlet, new Bounds(new(8, -1, 18 + Wall / 2), new(15, High + .2f, 25))).Says(Called, "cottage").Says(Open, false).Says(Roof, true).Varies(Dark, (_, outside) => MathF.Max(outside, .3f));
         // It comes before the hamlet, whose ground it runs under. Its dark begins at the first stair and is whole on the last.
         atlas.Joined(Cave, heath, Bounds.Of((new(StairsFrom, -8, 12), new(StairsTo, -.1f, 14.4f)), (new(StairsTo, -8, 12), new(12, -1, 14.4f)), (new(12, -8, 8), new(24, -1, 19))), comesFirst: 1).Says(Open, false)
             .Says(Called, "cave").Says(Roof, true).Says(Law, null).Varies(Dark, (at, outside) => float.Lerp(outside, 1, Math.Clamp(at.Feet.Y / (CaveFloor + .5f), 0, 1)));
-        atlas.Joined(Chapel, heath, new Bounds(new(2 + Wall / 2, 0, -4), new(9, 3.5f, 4)), Beyond).Says(Called, "chapel").Says(Open, false).Says(Roof, true).Says(Law, "the abbot").Varies(Dark, (_, outside) => MathF.Max(outside, .3f));
+        atlas.Joined(Chapel, heath, new Bounds(new(2 + Wall / 2, 0, -4), new(9, 3.5f, 4)), Beyond).Says(Called, "chapel").Says(Open, false).Says(Roof, true).Says(Law, "the abbot").Says(Remembers, null).Varies(Dark, (_, outside) => MathF.Max(outside, .3f));
         atlas.Apart(Cellar, cottage, CellarDoor.At.Feet).Says(Called, "cellar").Says(Dark, .9f);
-        atlas.Apart(Ruin, heath, RuinDoor.At.Feet).Says(Called, "ruin").Says(Open, false).Says(Roof, true).Says(Dark, .8f).Says(Law, null).Says(Camp, false);
+        atlas.Apart(Ruin, heath, RuinDoor.At.Feet).Says(Called, "ruin").Says(Open, false).Says(Roof, true).Says(Dark, .8f).Says(Law, null).Says(Camp, false).Says(Remembers, 30);
         return atlas;
     }
 

@@ -274,6 +274,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         play.Takes("a jump or a fall", () => player.InTheAir, canAct: true);
         play.Takes("crouching or standing up", () => player.Bending, canAct: true);
         Sight sight = new(scene, scene.Ground);
+        scene.Remembers(sight);
         scene.MovesPlayer(by =>
         {
             player.MoveOrigin(by);
