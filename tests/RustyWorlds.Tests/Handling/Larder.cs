@@ -133,8 +133,11 @@ internal sealed class Larder : IContentRules
 
         /// <summary>Which places are filled only when no other is free.</summary>
         internal Func<InventoryStackId, bool> Last { get; set; } = _ => false;
+
+        /// <summary>Which places are emptied last.</summary>
+        internal Func<InventoryStackId, bool> Ready { get; set; } = _ => false;
         public override IEnumerable<InventoryStackId> FillOrder(InventoryView contents, InventoryStack arriving) => (Slots is null ? base.FillOrder(contents, arriving) : base.FillOrder(contents, arriving).OrderBy(Last)).TakeWhile(id => Only is null || contents.Stacks.Count < Only || contents.Stacks.Any(held => held.Id == id));
-        public override IEnumerable<InventoryStack> EmptyOrder(InventoryView contents) => larder.game.Ownership is Ownership those && Whose is ActorId who ? those.OwnFirst(who, this, contents.Stacks) : contents.Stacks;
+        public override IEnumerable<InventoryStack> EmptyOrder(InventoryView contents) => larder.game.Ownership is Ownership those && Whose is ActorId who ? those.OwnFirst(who, this, contents.Stacks) : contents.Stacks.OrderBy(stack => Ready(stack.Id));
         internal ulong Carries { get; set; }
         public override ulong? Limit(CapacityMetricId measure) => Carries;
 

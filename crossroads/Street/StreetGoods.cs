@@ -29,11 +29,11 @@ internal sealed class StreetGoods(EntityStore entities, Ownership whose, ItemMar
 
     internal ItemContainers Containers { get; } = new(new InventoryStore(), Of, marks: marks);
 
-    /// <summary>Somebody's pack with what was written of it, and with so many places if it has any.</summary>
-    internal Container Open(EntityId owner, ActorId who, string written, int places = 0)
+    /// <summary>Somebody's pack with what was written of it, and with so many places if it has any. What lies in one that is laid ready is spent last.</summary>
+    internal Container Open(EntityId owner, ActorId who, string written, int places = 0, Func<int, bool>? laidReady = null)
     {
         // They are named as stacks are anywhere else, so one that goes into a chest is nothing special there.
-        Pack pack = new(owner, who, whose) { Slots = places == 0 ? null : [.. Enumerable.Range(1, places).Select(place => InventoryStackId.Parse($"stack.{place}"))] };
+        Pack pack = new(owner, who, whose, laidReady) { Slots = places == 0 ? null : [.. Enumerable.Range(1, places).Select(place => InventoryStackId.Parse($"stack.{place}"))] };
         Read(pack, written);
         return pack;
     }
@@ -96,11 +96,13 @@ internal sealed class StreetGoods(EntityStore entities, Ownership whose, ItemMar
 
     private static ItemDefinition Of(ItemDefinitionId id) => id == Bread.Id ? Bread : id == HouseKey.Id ? HouseKey : id == Ring.Id ? Ring : Goods.Of(id);
 
-    private sealed class Pack(EntityId owner, ActorId who, Ownership whose) : Container(owner)
+    private sealed class Pack(EntityId owner, ActorId who, Ownership whose, Func<int, bool>? laidReady) : Container(owner)
     {
         public override ulong? Limit(CapacityMetricId measure) => measure == Goods.Weight ? Carries : null;
 
-        /// <summary>They pay with their own, and feed the fox with it.</summary>
-        public override IEnumerable<InventoryStack> EmptyOrder(InventoryView contents) => whose.OwnFirst(who, this, contents.Stacks);
+        /// <summary>They pay with their own, and feed the fox with it. What the hotbar asks for by its place is the last of it to go.</summary>
+        public override IEnumerable<InventoryStack> EmptyOrder(InventoryView contents) =>
+            whose.OwnFirst(who, this, laidReady is null || Slots is not { } places ? contents.Stacks
+                : [.. contents.Stacks.OrderBy(stack => Enumerable.Range(1, places.Count).Any(place => places[place - 1] == stack.Id && laidReady(place)))]);
     }
 }

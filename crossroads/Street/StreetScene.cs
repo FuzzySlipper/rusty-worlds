@@ -47,9 +47,8 @@ internal sealed class StreetScene : IScene
     public void Opens(Search search) => Street.Search = search;
 
     // A thing by its name, whatever lies in the first place of the pack, and an action.
-    private Hotbar? hotbar;
-    public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
-    public void Opens(Hotbar hotbar) => this.hotbar = hotbar;
+    public HotbarState Hotbar { get => Street.Hotbar?.Save() ?? field; }
+    public void Opens(Hotbar hotbar) => Street.Hotbar = hotbar;
     public bool PackHasPlaces => true;
     private StreetSave Save() => Street.Save() with { Hotbar = Hotbar };
     public string Say(in Lot lot) => Street.Say(lot);

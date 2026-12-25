@@ -93,7 +93,7 @@ public sealed class Hotbar
             if (place > OfThePack) return places[place - 1];
             if (places[place - 1] is Asked other && Pack?.At(place) is null) return other;
             places[place - 1] = null;
-            return new Asked(PackPlaces.Name, Much: place);
+            return Own(place);
         }
     }
 
@@ -112,7 +112,17 @@ public sealed class Hotbar
     /// Whether one of the pack's own places holds another request. A pack that has another place free puts what arrives there
     /// (<see cref="Containers.Container.FillOrder"/>).
     /// </summary>
-    public bool IsTaken(int place) => place >= 1 && place <= Math.Min(OfThePack, Count) && this[place] is { Do: not PackPlaces.Name };
+    public bool IsTaken(int place) => place >= 1 && place <= Math.Min(OfThePack, Count) && this[place] != Own(place);
+
+    /// <summary>
+    /// Whether any place of the hotbar asks for this place of the pack. A pack gives up last what lies there
+    /// (<see cref="Containers.Container.EmptyOrder"/>), so that "eat apple" leaves alone the apples that were laid ready.
+    /// </summary>
+    public bool AsksFor(int place)
+    {
+        for (int i = 1; i <= Count; i++) if (this[i] is { Do: PackPlaces.Name, Much: double other } && other == place) return true;
+        return false;
+    }
 
     /// <summary>
     /// Has a place ask for something else, or for nothing. Whether that can be done now doesn't matter. Why it can't lie there, when
@@ -120,8 +130,7 @@ public sealed class Hotbar
     /// </summary>
     public Refusal? Put(int place, Asked? asked)
     {
-        Asked? there = this[place];
-        if (asked is not null && place <= OfThePack && !IsNothing(there!.Value) && there.Value.Do == PackPlaces.Name)
+        if (asked is not null && this[place] is Asked there && place <= OfThePack && there == Own(place) && !IsNothing(there))
             return new(RefusalKind.AgainstTheRules, "Something of your pack lies there. Put it elsewhere first.");
         places[place - 1] = asked is Asked one ? one with { Id = null } : null;
         return null;
@@ -186,6 +195,7 @@ public sealed class Hotbar
     // A press may wait for the end of a blow. It means what lies there now.
     private void Do(in Asked asked) => press(Pack?.Meaning(asked) ?? asked);
 
+    private static Asked Own(int place) => new(PackPlaces.Name, Much: place);
     private Lot? LotOf(in Asked asked) => asked is { Do: PackPlaces.Name, Much: double place } ? Pack?.At((int)place) : null;
     private bool IsNothing(in Asked asked) => asked.Do == PackPlaces.Name && LotOf(asked) is null;
 }

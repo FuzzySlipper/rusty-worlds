@@ -299,6 +299,62 @@ public sealed class HotbarTests
         Assert.Equal((null, "apple"), (again.Look(1).Lot, again.Look(4).Lot!.Value.Item.Value));
     }
 
+    /// <summary>A place of the hotbar that is the pack's own can ask for another place of the pack, and a save keeps that.</summary>
+    [Fact]
+    public void A_place_of_the_packs_own_can_ask_for_another()
+    {
+        Hotbar bar = Bar(new([]), own: 9);
+        pack.Last = stack => bar.IsTaken(pack.Slots!.ToList().IndexOf(stack) + 1);
+        Assert.Null(bar.Put(1, Read("use place 3")));
+        // Its own is what it asks for anyway, and there is nothing to keep.
+        Assert.Null(bar.Put(2, Read("use place 2")));
+        Assert.Equal([true, false, false], Enumerable.Range(1, 3).Select(bar.IsTaken));
+        Has(Larder.Apple, 3);
+        Has(Larder.Torch, 1);
+        Assert.Equal("2 apple 3, 3 torch 1", In);
+        Hotbar again = Bar(JsonSerializer.Deserialize<HotbarState>(JsonSerializer.Serialize(bar.Save()))!, own: 9);
+        Assert.Equal(["use-place 3", null, null], again.Save().Places.Take(3).Select(place => place?.ToString()));
+        Assert.Equal("torch", again.Look(1).Lot!.Value.Item.Value);
+        // Something lies in the third, but not in the first, so that can ask for something else.
+        Assert.Null(again.Put(1, Read("rest 6")));
+        Assert.Equal("rest 6", again[1]?.ToString());
+    }
+
+    /// <summary>The pack asks which of its places the hotbar asks for, and gives those up last.</summary>
+    [Fact]
+    public void A_pack_can_ask_what_is_laid_ready()
+    {
+        Hotbar bar = Bar("eat apple", "use place 4", null, "use place 11");
+        Assert.Equal([4, 11], Enumerable.Range(1, 12).Where(bar.AsksFor));
+        // Its own second place asks for the first here, so nothing asks for the second.
+        Assert.Equal([1, 3, 11], Enumerable.Range(1, 12).Where(Bar(new([Read("use place 11"), Read("use place 1")]), own: 3, count: 3).AsksFor));
+    }
+
+    /// <summary>
+    /// Nothing has an owner here, and the apples lie in two places. By name they eat of all of them, first those that aren't laid
+    /// ready, and are told that there are none only when that is so.
+    /// </summary>
+    [Fact]
+    public void Eating_by_name_goes_on_with_the_next_place_and_takes_what_is_laid_ready_last()
+    {
+        Has(Larder.Apple, 10);
+        Has(Larder.Apple, 2);
+        Hotbar bar = Bar("eat apple", "use place 1");
+        pack.Ready = stack => bar.AsksFor(pack.Slots!.ToList().IndexOf(stack) + 1);
+        Assert.Equal("1 apple 10, 2 apple 1", Eats());
+        Assert.Equal("1 apple 10", Eats());
+        for (int left = 9; left > 0; left--) Assert.Equal($"1 apple {left}", Eats());
+        Assert.Null(bar.Look(1).WhyNot);
+        Assert.Equal("", Eats());
+        Assert.Equal("There is no 'apple' here to eat.", bar.Look(1).WhyNot?.Why);
+
+        string Eats()
+        {
+            Assert.Null(bar.Press(1));
+            return In;
+        }
+    }
+
     private sealed class Meals(HotbarTests test) : IPackUseRules
     {
         private static readonly Verb Eats = Of("eat"), Lighting = Of("light");

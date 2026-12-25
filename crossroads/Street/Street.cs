@@ -238,6 +238,9 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     /// <summary>What the player has open. Whoever makes it for them says so here, and then it hears of everything they use.</summary>
     internal Search? Search { get; set; }
 
+    /// <summary>The player's hotbar, once there is one. Their pack asks it what they have laid ready.</summary>
+    internal Hotbar? Hotbar { get; set; }
+
     /// <summary>Whoever looks after the shop: the keeper, and once the keeper is gone the cousin, who sells the same goods.</summary>
     internal ActorId ShopKeeper => Ledger.FateOf(Of("keeper")) == Fate.Alive && Ledger.WhereaboutsOf(Of("keeper")) is not { Kind: WhereKind.Nowhere } ? Of("keeper") : Of("cousin");
     internal Openable Gate => Opening("gate");
@@ -362,7 +365,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         actor.Add(new Being(origin.Name, Hands: origin.Name != "fox"));
         actor.Add(new Body(origin.Name == "fox" ? Small : Person));
         if (origin.Name != "fox")
-            actor.Give(new HoldsThings(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin), who == Player ? StreetGoods.Places : 0), who) { Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)") }).Give(new PackUses(Contents, food)).Give(new Provisions(Contents));
+            actor.Give(new HoldsThings(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin), who == Player ? StreetGoods.Places : 0, who == Player ? place => Hotbar?.AsksFor(place) == true : null), who) { Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)") }).Give(new PackUses(Contents, food)).Give(new Provisions(Contents));
         if (origin == PlayerOrigin) actor.Give(new Lockpicks(kept?.Learned ?? 0));
         switch (origin.Name)
         {

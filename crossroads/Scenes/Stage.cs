@@ -197,10 +197,8 @@ internal sealed class Stage : ITypedGame, IDisposable
         {
             HotbarPlace place = places[i - 1];
             if (place.Asks is null && !place.Chosen) continue;
-            // That they are still busy the player can see.
-            string why = place.WhyNot is { Kind: not RefusalKind.NotReady, Why: string no } ? no : "";
             string text = place.Lot is Lot lot ? Scene.Say(lot) : place.Asks is { Do: PackPlaces.Name } asks ? $"place {asks.Much} of your pack" : place.Asks?.ToString() ?? "";
-            yield return ($"{i} {text}", why, place.Chosen);
+            yield return ($"{i} {text}", place.WhyNot?.Why ?? "", place.Chosen);
         }
     }
 

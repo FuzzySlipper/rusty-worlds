@@ -119,11 +119,11 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         foreach (UniqueInventoryItem item in view.UniqueItems) into.Add(Lot.Of(container.Owner, item, its));
     }
 
-    /// <summary>The same with what is alike on one line, whoever's it is, and what is whoever's who carries it before the rest.</summary>
+    /// <summary>The same with what is alike on one line, whoever's it is, for what somebody carries.</summary>
     internal void Line(HoldsThings its, List<Lot> lots, List<Lot> into)
     {
         into.Clear();
-        if (Ownership is not Ownership ownership || its.Person is not ActorId who)
+        if (its.Person is not ActorId who)
         {
             into.AddRange(lots);
             return;
@@ -139,7 +139,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
             if (line.Count == 1) into.Add(line[0]);
             else
             {
-                Lot[] all = [.. line.OrderBy(lot => ownership.Rank(who, lot, null))];
+                Lot[] all = [.. InOrder(its.Container, line, lot => Rank(who, lot, null))];
                 into.Add(all[0] with { Count = all.Aggregate(0ul, (sum, lot) => sum + lot.Count), Together = all });
             }
         }
@@ -420,7 +420,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     private Moved Move(ContainerEdit edit, Asking asking, Verb verb, HoldsThings from, HoldsThings to, in Portion what, List<Handed>? hands) =>
         Move(edit, asking.Who, from, to, what, hands, Ownership is Ownership ownership ? (in Lot lot) => ownership.Arrives(asking, verb, lot, to) : null);
 
-    /// <summary>Moves what fits, each stack by itself. Of a line of several, those go first that <see cref="Ownership.Rank"/> says.</summary>
+    /// <summary>Moves what fits, each stack by itself. Of a line of several, those go first that <see cref="InOrder"/> says.</summary>
     private Moved Move(ContainerEdit edit, ActorId? who, HoldsThings from, HoldsThings to, in Portion what, List<Handed>? hands, Arriving? arrives)
     {
         Container source = from.Container, target = to.Container;
@@ -457,13 +457,23 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
             return 0;
         }
         // What stays in any case is no reason for something else not to go.
-        foreach (Lot lot in line.Each.OrderBy(lot => LetsGo(source, lot) ? Ownership!.Rank(who ?? default, lot, to) : int.MaxValue))
+        foreach (Lot lot in InOrder(source, line.Each, lot => LetsGo(source, lot) ? Rank(who ?? default, lot, to) : int.MaxValue))
         {
             ulong some = Math.Min(many, lot.Count);
             if (some > 0) goes.Add((lot, some));
             many -= some;
         }
         return many;
+    }
+
+    /// <summary>Where nothing belongs to anybody all go alike.</summary>
+    private int Rank(ActorId who, in Lot lot, HoldsThings? to) => Ownership?.Rank(who, lot, to) ?? 0;
+
+    /// <summary>The stacks of a line in the order in which they go: by whose they are, and among those as the container gives them up.</summary>
+    private IEnumerable<Lot> InOrder(Container source, IReadOnlyList<Lot> line, Func<Lot, int> rank)
+    {
+        List<InventoryStackId> order = [.. source.EmptyOrder(containers.Store.View(source.Owner)).Select(stack => stack.Id)];
+        return line.OrderBy(rank).ThenBy(lot => order.IndexOf(lot.Stack!) is >= 0 and int at ? at : int.MaxValue);
     }
 
     /// <summary>

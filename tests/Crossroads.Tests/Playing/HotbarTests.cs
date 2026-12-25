@@ -117,6 +117,51 @@ public sealed class HotbarTests
         }
     });
 
+    /// <summary>
+    /// Eleven apples lie in two places, and the first is laid ready on the hotbar. By name they eat the others first, and only when
+    /// those are gone the ones that were laid ready.
+    /// </summary>
+    [Fact]
+    public void Eating_by_name_leaves_alone_what_was_laid_ready() => InTheWindow("street", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(60);
+        GiveApples(stage, 11);
+        Assert.Equal((10, 1), (In(1), In(2)));
+        Eat(KeyboardControl.Digit1);
+        Assert.Equal((10, 0), (In(1), In(2)));
+        GiveApples(stage, 1);
+        Assert.Equal((10, 1), (In(1), In(2)));
+        Eat(KeyboardControl.Digit2);
+        Assert.Equal((9, 1), (In(1), In(2)));
+        Eat(KeyboardControl.Digit1);
+        Eat(KeyboardControl.Digit1);
+        Assert.Equal((8, 0), (In(1), In(2)));
+
+        int In(int place) => (int)(stage.Hotbar!.Pack!.At(place)?.Count ?? 0);
+        void Eat(KeyboardControl number)
+        {
+            Tap(window, number);
+            window.Update(300);
+        }
+    });
+
+    /// <summary>While a blow goes on the places for blows are dim and say why, also when a press would be kept, and afterwards they are bright again.</summary>
+    [Fact]
+    public void During_a_blow_the_places_for_blows_say_that_it_goes_on() => InTheWindow("village", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(60);
+        // Beside striking hard and shooting there is a rest, and a bandage that they have no use for.
+        string[] Whys() => [.. stage.OnHotbar().Take(3).Select(place => place.WhyNot)];
+        Assert.Equal(["", "", ""], Whys());
+        Tap(window, KeyboardControl.Digit1);
+        window.Update(5);
+        Assert.Equal(["You are still at your last attack.", "You are still at your last attack."], Whys().Take(2));
+        window.Update(300);
+        Assert.Equal(["", "", ""], Whys());
+    });
+
     /// <summary>The wheel and the controller go along the row in a world that stands still, and only the button that does it takes time.</summary>
     [Fact]
     public void Choosing_takes_no_time_and_does_nothing() => InTheWindow("village", (product, window) =>
