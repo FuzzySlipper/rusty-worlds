@@ -201,7 +201,25 @@ A village with a house that is joined to it, a cellar behind a door, a cave you 
 
 ## What it should cost
 
-Walking into a joined place isn't felt at all. Asking where you are and what it is like there uses no new memory, because it happens many times a step. How long a door takes depends on what has to be loaded, and that stays each game's own. Nothing has been measured.
+Walking into a joined place isn't felt at all. Asking where you are and what it is like there uses no new memory, because it happens many times a step. How long a door takes depends on what has to be loaded, and that stays each game's own.
+
+Measured on 2026-12-25 on an idle machine, in five runs. These are the medians, from the fastest run to the slowest, and they hold only what Worlds does. A floor in this test is a single box.
+
+| What happens | How long it takes |
+| --- | --- |
+| Two hundred people each ask after a roof, the dark, the law and camping, in a land with a thousand houses | 0.05 to 0.06 ms |
+| Two hundred people walk over a doorstep in the same step | 0.3 ms |
+| The player arrives 90 km away with four others, and two hundred people stay behind | 0.8 ms |
+| The scene's origin moves, with two hundred people in it | 0.2 ms |
+| Ground comes with ten thousand things in it | 24 to 25 ms |
+| Ground goes with ten thousand things in it, a tenth of them changed | 9 to 10 ms |
+| Seventeen places are forgotten, with a thousand changes in them | 0.1 ms |
+| A door opens or shuts, the only one shut among twenty | 0.04 ms |
+| A door opens or shuts in a town of a thousand, half of them shut | 0.2 ms |
+
+So walking about, asking and moving people cost next to nothing. **What can be felt is ground that comes with very many things at once.** Ten thousand of them take longer than one picture on the screen lasts, and the slowest tries took 36 ms. That doesn't matter while a door holds the world still. In the wilds, where play goes on, a game should bring ground in smaller pieces. The thousand doors cost more than twenty because every shut door of a town is handed over each time one of them changes, also those far away. That happens only when a door opens or shuts, and in any other step the doors cost nothing that could be measured.
+
+What a game loads for a place, and how play goes on while a far part is made ready, hasn't been measured. That can only be done with a game's own land.
 
 ## Left out
 

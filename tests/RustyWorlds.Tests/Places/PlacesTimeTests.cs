@@ -29,8 +29,8 @@ public sealed class PlacesTimeTests
         Everyone(lines, tries);
         Ground(lines, few);
         Bed.Run([], bed => Trips(bed, lines, few));
-        Bed.Run([new(new(-40, -1, -40), new(40, 0, 40))], bed => Ways(bed, lines, tries));
-        Assert.Equal(9, lines.Count);
+        foreach (int doors in (int[])[20, 1000]) Bed.Run([new(new(-40, -1, -40), new(40, 0, 40))], bed => Ways(bed, lines, tries, doors));
+        Assert.Equal(11, lines.Count);
         if (file is not null) File.WriteAllLines(file, lines);
     }
 
@@ -133,15 +133,17 @@ public sealed class PlacesTimeTests
         }
     }
 
-    private static void Ways(Bed bed, List<string> lines, int tries)
+    /// <summary>Twenty doors stand on the ground the ways are for. The rest of a town's stand beyond it, half of them shut.</summary>
+    private static void Ways(Bed bed, List<string> lines, int tries, int many)
     {
-        Door[] all = [.. Enumerable.Range(0, 20).Select(i => new Door((ulong)i + 1, new(i % 5 * 15 - 31, 0, i / 5 * 15 - 25), new(i % 5 * 15 - 29.8f, 2, i / 5 * 15 - 24.9f), false))];
+        Door[] all = [.. Enumerable.Range(0, many).Select(i => (Id: (ulong)i + 1, At: new Vector3(i % 5 * 15 - 31, 0, i / 5 * 15 - 25 + (i < 20 ? 0 : 15)), Shut: i >= 20 && i % 2 == 0))
+            .Select(door => new Door(door.Id, door.At, door.At + new Vector3(1.2f, 2, .1f), door.Shut))];
         TestDoors doors = new(all);
         WalkGrid grid = bed.Grid(1, new(-39, -1, -39), new(39, 4, 39), .5, new ShutDoors(doors));
-        Time(lines, "the ways through 78 by 78 m with twenty doors are looked at, and nothing has changed", tries, () => Assert.False(grid.Update()));
+        Time(lines, $"the ways through 78 by 78 m with 20 of {many} doors are looked at, and nothing has changed", tries, () => Assert.False(grid.Update()));
         bool shut = false;
         Time(lines, "the same, and a door has been opened or shut", tries, () => Assert.True(grid.Update()), before: () => doors.Set(7, shut = !shut));
-        Assert.Equal(shut ? 1 : 0, grid.Solids);
+        Assert.Equal(doors.All.Count(door => door.Shut), grid.Solids);
     }
 
     /// <summary>Does it once first, so that nothing is new, and then times it so many times.</summary>
