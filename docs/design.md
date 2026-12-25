@@ -138,9 +138,18 @@ Patch decided on 2026-12-24 that Worlds runs ahead of the games.
 - **Catching up is checked in small:** a build, the game's named cases for what
   has changed, the recorded runs of the pieces it has switched, and one look at
   the running game. Its whole suite isn't part of it.
-- **A game that is behind and needs a mend** gets a release made from the one it
-  is on, for the Engine it has, with nothing else in it. The mend goes on `main`
-  too. How such a release is numbered is settled when the first one is needed.
+- **A game that is behind and needs a mend in Worlds** gets a release made from
+  the one it is on, for the Engine it has. It holds the mend with its test and
+  nothing else. The mend goes on `main` too. How such a release is numbered is
+  settled when the first one is needed.
+- **When the games need a mend in the Engine,** both agree on the Engine version,
+  and the Worlds they are on is released again for exactly that version, with
+  nothing else in it. So they never have to take new features to get a mend.
+- **A game compares its recorded runs on one Worlds version** from the first run
+  to the last.
+- **What a game is pinned to stays available,** and so does what its tags are
+  pinned to: `before-worlds` in both games needs Engine `98beca990677`. No
+  Worlds release is ever deleted.
 
 Running ahead has a price: until a real game uses a piece, its shape is partly a
 guess. So at least one game is always switching to something while Worlds builds
