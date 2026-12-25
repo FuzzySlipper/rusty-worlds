@@ -34,7 +34,7 @@ What happens is told to you as you see or hear it. What you missed you have to f
 
 **The shot in the air belongs to neither end.** It is a line with where it left, where it comes down and when. Where it is now follows from the time, and that is what you see. It asks about its target only when it comes down. The gun may be broken by then, or the store may be full or empty.
 
-**The fire takes one grain every twelve seconds, for a minute.** Each of those is a moment of its own. If you carry grain out in between, there is less to burn. If the wagon arrives in between, there is more.
+**The fire takes one grain every twelve seconds, for a minute:** the first at 09:23:12 and the last at 09:24:00. Each of those is a moment of its own. If you carry grain out in between, there is less to burn. If the wagon arrives in between, there is more. When there is nothing to take, it takes nothing, and doesn't make up for that later.
 
 ### Why nobody takes the hill over
 
@@ -44,7 +44,7 @@ The draft lets the scene before you fire the gun while you are near, and the dis
 - **The two ways come to different results.** Then it matters whether you looked. The wagon ran that risk in the draft, until the journey led near and far.
 - **A second answer to "is the hill here?"** The ground already answers that. Two answers can disagree.
 
-**What you do near the gun still counts at once.** What you have finished by the end of a step holds from then on. If you are one second too late at 09:22:51, the shot is in the air.
+**What you do near the gun still counts at once.** What you have finished in one step of play holds from the next one on. If the order is due in the very step in which you finish, the gun has fired, even if a clock on the wall would show the same second for both. At 09:22:51 you are too late in any case, and the shot is in the air.
 
 **This works because nothing here has finer rules near you than far away.** The gun fires in the same way for everyone. In a fight between soldiers that isn't so: near you they swing and miss, and far away somebody counts. [Below](#what-it-should-tell-us-for-the-new-game) is what follows from that.
 
@@ -107,22 +107,31 @@ In this order: people live on, wounds kill, the gate and the checkpoint open or 
 | 9 | Hit the gunner with an arrow at 09:22:20 and leave. He dies of it at 09:22:40, unseen | 0 | 0 | 14 | 0 | 1 |
 | 10 | Put the gun out of action at 09:22:49 | 0 | 0 | 14 | 0 | 1 |
 | 11 | Put it out of action at 09:22:51 | 0 | 0 | 9 | 5 | 2 |
-| 12 | Stand by the gun as it fires the second time, leave, and come to the store while it burns | 0 | 0 | 9 | 5 | 2 |
+| 12 | Stand by the gun as it fires the second time, put it out of action at 09:22:51, and come to the store while it burns | 0 | 0 | 9 | 5 | 2 |
 
-In 4 the clerk writes down that the store is empty, and waits inside the gate with his note. The depot hears of it when somebody opens it.
+In 4 the clerk writes down that the store is empty, and waits inside the gate with his note. If you open the gate after that, the fourteen arrive and the clerk walks to the depot. His one note still says none, because that is what he counted at 09:25:00.
 
 **Two are decisive, 3 and 12.**
 
 **In 3 a shot must not be fired.** The gun is out of action at 09:15:02 and you are down at 09:15:04. It is saved with the first shot in the air, and three days pass. Then you walk back through the gate. There is one hole in the gatehouse. The gun still has its second shot. Fourteen are in the store, which hasn't burnt. The driver is one person, and there is one note on the board.
 
-**In 12 a shot leaves before your eyes and comes down far away.** That can't be seen in 3, where the first shot leaves before you are there and the second never does. At 09:22:50 only the hill is near you, and nothing of the store is. You leave, and it is saved with the shot in the air. The fire breaks out at 09:23:00, and you get there while it burns. By 09:24:00 it has taken exactly five, and at 09:25:00 the clerk counts nine, once. The gun has spent one shot on it. In 11 the gun is broken while its shot is in the air, and the shot goes on without it. Both have to end like 1, line for line, though there nobody was near.
+**In 12 a shot leaves before your eyes and comes down far away.** That can't be seen in 3, where the first shot leaves before you are there and the second never does.
+
+- At 09:22:50 only the hill is near you, and nothing of the store is. The gun fires, and at 09:22:51 you put it out of action.
+- You leave. It is saved and loaded with the shot in the air and the store far away.
+- At 09:23:00 the store catches fire, once.
+- At 09:23:30 you come to it, and twelve are left. That you come, or load a save there, neither starts the fire again nor makes it faster.
+- At 09:24:00 nine are left, and at 09:25:00 the clerk counts nine, once. The gun has spent one shot on it.
+
+What becomes of the store and the grain has to be the same as in 1, line for line, though there nobody was near.
 
 **How each is tried:**
 
 - in one go, in pieces cut at random, and with a save in the middle, always with the same list of what happened when. A test names the first line that differs;
 - with nobody near, with you on the hill, at the gate and at the store when each shot leaves and comes down;
 - with the hill come near twice, and with ground that takes its time;
-- at every step, the grain comes to fourteen, and the shots that have left, those in the gun and those in your pack come to two.
+- with the gun put out of action in the very step in which the order is due, once;
+- at every step, the grain comes to fourteen. The shots that were ever fired, those in the gun and those in your pack come to what the gun had at the beginning.
 
 You can do all of it by key and in words, and a script plays each of the two decisive ones. Only what you see and hear is told in play. A page for whoever works on the scene shows the rest: the hour, what comes next, where the grain is, and which order each shot came from. All of it runs in the normal check.
 
