@@ -1,0 +1,46 @@
+# A shot that leaves before your eyes and comes down far away. You stand by the gun when it fires at the store, and put it out of
+# action a second later. That comes too late for the store: it burns, once and no faster because you come, also from a save with
+# the shot in the air. The clerk finds nine grain left of fourteen.
+start causeway
+go hill
+rest 510
+expect told breaks a piece out of its parapet
+expect told The wagon is at the store, and its 14 grain is in there
+wait 8.25
+disable gun
+expect told The gun on the hill flashes
+expect told You put the gun out of action
+# Away before the gunner's blow falls, and to where the store can't be seen.
+go ridge
+expect not down
+reload
+expect gun broken
+wait 15
+go store
+expect store burning
+search store
+expect came grain 12
+reload
+search store
+expect came grain 12
+wait 7
+expect told The fire takes a sack of grain
+wait 12
+expect told The fire takes a sack of grain
+wait 12
+expect told The fire takes a sack of grain
+expect told The fire in the store is out
+expect store burnt
+search store
+expect came grain 9
+rest 60
+expect told The clerk counts what is in the store: 9
+wait 5
+rest 60
+expect board written
+go board
+read board
+expect told In the store: 9 grain
+go hill
+search gun
+expect came nothing

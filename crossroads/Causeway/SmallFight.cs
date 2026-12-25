@@ -11,7 +11,8 @@ namespace Crossroads.Causeway;
 
 /// <summary>What is otherwise than usual when the causeway begins.</summary>
 /// <param name="Gun">Whether there is a gun on the hill.</param>
-internal sealed record CausewayStart(bool Gun = true);
+/// <param name="Loads">How many updates ground takes to load that comes near. None, and it is there at once.</param>
+internal sealed record CausewayStart(bool Gun = true, int Loads = 0);
 
 /// <summary>The gun is to fire then, at that.</summary>
 internal readonly record struct Order(double At, string Target);
@@ -109,7 +110,7 @@ internal sealed class SmallFight(WagonGame game, CausewayStart start, FightSave?
     internal Timed Blow => new Due("the gunner's blow", () => Now.BlowFalls, at =>
     {
         Now = Now with { BlowFalls = null };
-        if (IsUp(Gunner) && game.Ledger.FateOf(game.Player) == Fate.Alive && FromGunner() <= Reaches) game.Harm.Hurt(game.Player, new Blow(double.PositiveInfinity, "a rammer", game.Of(Gunner)));
+        if (IsUp(Gunner) && game.Ledger.FateOf(game.Player) == Fate.Alive && FromGunner() <= Reaches) game.Harm.Hurt(game.Player, new Blow(double.PositiveInfinity, "rammer", game.Of(Gunner)));
     });
 
     internal Timed Checkpoint => new Due("the checkpoint opens", () => Now.CheckpointOpens, at =>
@@ -127,7 +128,7 @@ internal sealed class SmallFight(WagonGame game, CausewayStart start, FightSave?
         if (!IsUp(Gunner) || Now.Broken || InTheGun == 0) return;
         game.Contents.Change(CausewayMap.Gun, (edit, its) => edit.Use(its, WagonGoods.Shot.Id, 1));
         Now = Now with { Fired = Now.Fired + 1, InTheAir = [.. Now.InTheAir, new(order.Target, at, at + Flies)] };
-        game.Tell("fires", CausewayMap.Gun, at: at);
+        game.Tell("fires", CausewayMap.Gun, at: at, heard: ("a gun fire", CausewayMap.Muzzle));
     });
 
     internal Timed Shells => new Due("a shot comes down", () => Now.InTheAir is [Shell first, ..] ? first.Lands : null, at =>
@@ -135,7 +136,7 @@ internal sealed class SmallFight(WagonGame game, CausewayStart start, FightSave?
         // They all fly equally long, so the first that left is the first to land.
         string on = Now.InTheAir[0].Target;
         Now = Now with { InTheAir = [.. Now.InTheAir.Skip(1)], Hit = [.. Now.Hit, on] };
-        game.Tell("struck", on, at: at);
+        game.Tell("struck", on, at: at, heard: ("something heavy come down and break", CausewayMap.AimedAt(on)));
         if (on == WagonMap.Store) Now = Now with { Fire = new(at + EachGrain, Grains) };
     });
 

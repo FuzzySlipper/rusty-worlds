@@ -38,6 +38,14 @@ public sealed class ScriptTests
     [InlineData("parish-far")]
     public void The_parishs_crossings_go_as_their_scripts_expect(string script) => Play(Script(script), marks: false);
 
+    /// <summary>The second of the two games that decide whether a small fight can go on without the player. The first is the causeway's own script.</summary>
+    [Fact]
+    public void A_shot_that_comes_down_far_away_goes_as_its_script_expects() => Play(Script("causeway-far"), marks: false);
+
+    /// <summary>Whoever has the yard's wall before them hears the gun, and is told of no gun that they saw.</summary>
+    [Fact]
+    public void A_gun_that_nobody_sees_is_heard() => Play(["start causeway", "go yard", "wait 30", "wait news", "expect told You hear a gun fire", "expect not told flashes"], marks: false);
+
     /// <summary>Another key by typing, where nothing is drawn.</summary>
     [Fact]
     public void Keys_change_as_their_script_expects() => Play(Script("keys"), marks: false);

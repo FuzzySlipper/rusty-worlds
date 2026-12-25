@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Causeway;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
@@ -21,31 +22,34 @@ namespace Crossroads.Wagon;
 /// <summary>
 /// The road to walk about on while a wagon goes along it. Take from it, stand in its way, put a log there, shove it, shut the gate
 /// before it, shoot its driver, or walk off and lie down for a while: what it has when it arrives is what was left.
+/// <para>As the causeway it is the same road with a small fight beside it (docs/far-fights.md).</para>
 /// </summary>
 internal sealed class WagonScene : IScene
 {
     private const double LiesDownFor = 30;
     private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
-    private static readonly Color Skin = new(.80f, .62f, .48f, 1), Drives = new(.62f, .45f, .20f, 1), Guards = new(.25f, .32f, .62f, 1), Dead = new(.22f, .20f, .20f, 1), Arrow = new(.85f, .80f, .65f, 1);
+    private static readonly Color Skin = new(.80f, .62f, .48f, 1), Drives = new(.62f, .45f, .20f, 1), Guards = new(.25f, .32f, .62f, 1), Gunner = new(.62f, .20f, .18f, 1), Clerk = new(.35f, .28f, .42f, 1), Dead = new(.22f, .20f, .20f, 1), Arrow = new(.85f, .80f, .65f, 1);
 
     private readonly BoxWorld world;
     private readonly RosterThings everyone;
     private readonly double pace;
     private readonly int guards;
+    private readonly CausewayStart? causeway;
     private CharacterObstacle[] solid = [];
     private (ulong Doors, Placed? Wagon) solidAt;
     private Vector3 looking = -Vector3.UnitZ;
     private Hotbar? hotbar;
 
-    internal WagonScene(IEngineContext engine, PlayTime play, WagonSave? saved = null, double pace = 1, int guards = 2, GateTimes gate = default)
+    internal WagonScene(IEngineContext engine, PlayTime play, WagonSave? saved = null, double pace = 1, int guards = 2, GateTimes gate = default, CausewayStart? causeway = null)
     {
-        (this.pace, this.guards) = (pace, guards);
-        world = new BoxWorld(engine, WagonMap.Boxes);
-        Game = new WagonGame(engine, Session, play, saved, pace, guards, gate);
+        (this.pace, this.guards, this.causeway) = (pace, guards, causeway);
+        world = new BoxWorld(engine, causeway is null ? WagonMap.Boxes : CausewayMap.Boxes);
+        Game = new WagonGame(engine, Session, play, saved, pace, guards, gate, causeway);
         everyone = new RosterThings(Game.Ledger, Game.Roster, Game.Player, WagonGame.Lying, (who, _) => new Thing(Game.NameOf(who), ThingKind.Someone, default, default));
         Hotbar = saved?.Hotbar ?? new([new("rest", Much: LiesDownFor), new("shoot")]);
         play.Takes("your attack", () => Game.Attacking);
         play.Takes("your arrow", () => Game.ArrowFlies, canAct: true);
+        play.Holds("ground that is loading", () => Loads);
         Spot start = Game.Roster.Where(Game.Player)!.Value;
         (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
     }
@@ -62,6 +66,10 @@ internal sealed class WagonScene : IScene
     public void Opens(Search search) => Game.Search = search;
     public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
     public void Opens(Hotbar hotbar) => this.hotbar = hotbar;
+    public bool Loads => Game.WaitsForGround;
+    public void Meanwhile() => Game.Meanwhile();
+    public void MovesPlayer(Action<Vector3> withOrigin, Action<Vector3, float> to) => Game.MovesPlayer = to;
+    public string? Held => Game.Ledger.FateOf(Game.Player) == Fate.Down ? "You are down, and can only look. Rest, and you will wake at the depot days later." : null;
     private WagonSave Save() => Game.Save() with { Hotbar = Hotbar };
 
     /// <summary>What the player's body meets beside the walls: the gate while it is shut, and the wagon.</summary>
@@ -87,8 +95,8 @@ internal sealed class WagonScene : IScene
         Landing.Under(Ground, body, eyes, Stage.Deepest, steepest) is var at && at.Stop == LandingStop.None && !Game.IsFree(Game.Player, at.Feet, body.Radius) ? at with { Stop = LandingStop.NoRoom } : at;
 
     public string Notice(Func<InputAction, string, string> key) =>
-        $"{WagonWords.Of(Game)} The gate is {(Game.GateShut ? "shut" : "open")}. You carry {Game.Carries}. {(Game.Happenings is [.., Happening last] ? Say(last) : "")}\n"
-        + $"{key(Scenes.Keys.Use, " uses what you point at: the wagon, a log, the lever by the gate, the store. ")}{key(Scenes.Keys.Pack, " shows what you carry. ")}{key(Scenes.Keys.Rest, " lies down for half a minute. ")}{key(Scenes.Keys.Strike, " strikes. ")}{key(Scenes.Keys.Shoot, " shoots.")} The guards don't mind anything you do.";
+        $"{(Game.Fight is null ? "" : $"{CausewayWords.Of(Game)}\n")}{WagonWords.Of(Game)} The gate is {(Game.GateShut ? "shut" : "open")}. You carry {Game.Carries}. {(Game.Happenings is [.., Happening last] ? Say(last) : "")}\n"
+        + $"{key(Scenes.Keys.Use, " uses what you point at: the wagon, a log, the lever by the gate, the store. ")}{key(Scenes.Keys.Pack, " shows what you carry. ")}{key(Scenes.Keys.Rest, " lies down for half a minute. ")}{key(Scenes.Keys.Strike, " strikes. ")}{key(Scenes.Keys.Shoot, " shoots.")} {(Game.Fight is null ? "The guards don't mind anything you do." : "The guards don't mind anything you do. The gunner does.")}";
 
     public void Look(Vector3 forward) => looking = forward;
     public void Reshape(BodySize player) => Game.Reshape(player);
@@ -104,7 +112,8 @@ internal sealed class WagonScene : IScene
         actions.Add(new("rest", "Lies down for so many seconds, which pass at once. Without a number it is half a minute.", asked => Game.Rest(asked.Much ?? LiesDownFor))
         {
             Much = new("seconds", 1, 600),
-            Refuses = _ => Game.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : StillAtIt,
+            // An arrow in the air would wait for a step of play, and the hours wouldn't.
+            Refuses = _ => Game.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : Game.ArrowFlies ? new(RefusalKind.NotReady, "Your arrow is still in the air.") : StillAtIt,
         });
 
         PlayerAction Attack(string deed, string says, Attack with) => new(deed, says, asked => Game.Attack(deed, asked.Id is string id ? Game.Called(id) : null))
@@ -114,7 +123,7 @@ internal sealed class WagonScene : IScene
             Unfit = thing => thing.Kind == ThingKind.Someone ? $"{thing.Name} is dead already." : null,
             Reach = with.Reach,
             Takes = "your attack",
-            Refuses = _ => StillAtIt ?? (Game.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : null),
+            Refuses = _ => Held is string down ? new(RefusalKind.AgainstTheRules, down) : StillAtIt ?? (Game.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : null),
         };
     }
 
@@ -123,19 +132,33 @@ internal sealed class WagonScene : IScene
     public void About(List<Thing> things)
     {
         things.AddRange(WagonWords.Places);
+        if (Game.Fight is not null) CausewayWords.About(Game, things);
         Game.Things.About(things);
         everyone.About(things);
     }
 
-    public void Describe(string id, List<Fact> facts) => Game.Things.Describe(id, facts);
+    public void Describe(string id, List<Fact> facts)
+    {
+        Game.Things.Describe(id, facts);
+        if (Game.Fight is SmallFight fight) CausewayWords.Describe(fight, id, facts);
+    }
 
     public void Here(List<Fact> facts)
     {
         facts.Add(new Fact("carries", Game.Carries, $"you carry {Game.Carries}"));
-        facts.Add(new Fact("wagon", (int)(Game.Way?.At(Game.Clock.Now) ?? -1), WagonWords.Of(Game).TrimEnd('.')));
+        if (Game.Fight is null) facts.Add(new Fact("wagon", (int)(Game.Way?.At(Game.Clock.Now) ?? -1), WagonWords.Of(Game).TrimEnd('.')));
+        // Of what is far away the player knows only what they see.
+        else CausewayWords.Here(Game, facts);
+        if (Held is not null) facts.Add(new Fact("down", true, "you are down"));
     }
 
-    public void HappenedSince(long number, List<Happening> happenings) => Game.HappenedSince(number, happenings);
+    public void HappenedSince(long number, List<Happening> happenings)
+    {
+        Game.HappenedSince(number, happenings);
+        // Each keeps its number, and is nothing that anybody notices.
+        for (int i = 0; i < happenings.Count; i++)
+            if (Game.Missed(happenings[i])) happenings[i] = new(happenings[i].Number, happenings[i].At, "missed") { Who = "" };
+    }
     public string Say(Happening known) => WagonWords.Say(known);
     public long Happened => Game.Happened;
 
@@ -147,9 +170,13 @@ internal sealed class WagonScene : IScene
         world.Draw(id++, WagonMap.Bracket);
         world.Draw(id++, WagonMap.HandleAt(Game.GateShut));
         Load(WagonMap.Bin.Centre with { Y = WagonMap.Bin.Centre.Y + WagonMap.Bin.Size.Y / 2 }, 0, WagonMap.Bin.Size, Game.InTheStore);
-        if (Game.Things.TryGet(WagonMap.Wagon, out Usable wagon))
+        if (Game.Fight is not null) CausewayLook.Draw(Game, (box, turned) => world.Draw(id++, box, turned));
+        if (Game.Things.TryGet(WagonMap.Wagon, out Usable wagon)) DrawWagon(wagon.Placed.At, wagon.Placed.Turn);
+        // From the ridge the wagon is seen far away too, where it is only on its road.
+        else if (Game.Fight is not null && Game.WagonFarAway is { } far) DrawWagon(far.Feet with { Y = 0 }, far.Yaw);
+
+        void DrawWagon(Vector3 at, float yaw)
         {
-            (Vector3 at, float yaw) = (wagon.Placed.At, wagon.Placed.Turn);
             Vector3 ahead = Facing.Forward(yaw), aside = new(-ahead.Z, 0, ahead.X), size = WagonMap.CartSize;
             Draw(new Vector3(0, .65f, 0), new(size.X, .5f, size.Z), WagonMap.Timber);
             Draw(new Vector3(0, .55f, size.Z / 2 + .4f), new(.08f, .08f, .8f), WagonMap.Pale);
@@ -170,7 +197,8 @@ internal sealed class WagonScene : IScene
         {
             if (who == Game.Player) continue;
             Standing one = Game.Roster.StandingOf(who);
-            Color color = Game.NameOf(who) == WagonGame.Driver.Name ? Drives : Guards;
+            string name = Game.NameOf(who);
+            Color color = name == WagonGame.Driver.Name ? Drives : name == SmallFight.Gunner.Name ? Gunner : name == CausewayMap.Clerk ? Clerk : Guards;
             (float wide, float tall) = (one.Body.Radius * 1.5f, one.Body.Height);
             if (one.Fate != Fate.Alive)
             {
@@ -205,6 +233,7 @@ internal sealed class WagonScene : IScene
                 ["metres"] = Math.Round(way.At(Game.Clock.Now), 3), ["inPlay"] = way.InPlay, ["held"] = way.Held is { } held ? $"{held.Kind} {held.By}" : null, ["next"] = way.Next,
                 ["people"] = new JsonArray([.. way.People.Select(who => (JsonNode)Game.NameOf(who))]),
             },
+            ["fight"] = Game.Fight is null ? null : JsonSerializer.SerializeToNode(Game.Fight.Now),
             ["onTheWagon"] = Game.OnTheWagon,
             ["inTheStore"] = Game.InTheStore,
             ["gate"] = Game.GateShut ? "shut" : "open",
@@ -222,7 +251,7 @@ internal sealed class WagonScene : IScene
     public Func<IEngineContext, PlayTime, IScene> Kept()
     {
         string text = JsonSerializer.Serialize(Save(), Plain);
-        return (engine, play) => new WagonScene(engine, play, JsonSerializer.Deserialize<WagonSave>(text, Plain), pace, guards);
+        return (engine, play) => new WagonScene(engine, play, JsonSerializer.Deserialize<WagonSave>(text, Plain), pace, guards, causeway: causeway);
     }
 
     public void Dispose() => world.Dispose();

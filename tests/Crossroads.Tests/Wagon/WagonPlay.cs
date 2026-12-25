@@ -56,6 +56,8 @@ internal sealed class WagonPlay : IDisposable
     /// <summary>Where the player is, or where they go by where the wagon is.</summary>
     internal Vector3 Feet { get; set; } = WagonMap.PlayerStart;
     internal Func<WagonPlay, Vector3>? Goes { get; set; }
+    /// <summary>Whether they never lie down near anything, because the play is about what happens before their eyes.</summary>
+    internal bool StaysUp { get; set; }
     internal Vector3 Looking { get; set; } = -Vector3.UnitZ;
     internal double Now => Game.Clock.Now;
     internal double Metres => Game.Way!.At(Now);
@@ -80,21 +82,22 @@ internal sealed class WagonPlay : IDisposable
 
     /// <summary>
     /// The same for the causeway: once with whatever passes far from the player in one go, and then cut at random. The same has to have
-    /// happened at the same moments in each, and the first line that differs is named.
+    /// happened at the same moments in each, and the first line that differs is named. In the second cut every ground that comes near
+    /// also takes its time to load (<see cref="Loading"/>).
     /// </summary>
-    /// <param name="as">What has to have happened, if another play of it has said so already.</param>
+    /// <param name="as">What has to have happened, if another play of it has said so already. Then it is only played cut.</param>
     /// <param name="cuts">In how many ways it is cut. One is enough where the player looks on for long, because each step is played there.</param>
     /// <param name="compares">Not where a body that stops before another decides when something happens: that is seen from step to step.</param>
     /// <returns>What happened when. The player begins far from everything.</returns>
     internal static string[] OnTheCauseway(Action<WagonPlay> play, bool gun = true, string[]? @as = null, int cuts = 2, bool compares = true)
     {
         string[]? whole = @as;
-        foreach (int? seed in (int?[])[null, .. Enumerable.Range(1, cuts)])
+        foreach (int? seed in (int?[])[.. @as is null ? [null] : (int?[])[], .. Enumerable.Range(1, cuts)])
         {
             using EngineTestHost host = EngineTestHost.Create();
             host.Call(engine =>
             {
-                using WagonPlay one = new(engine, 1, 2, default, seed is int cut ? new Random(cut) : null, new CausewayStart(gun)) { Feet = Far };
+                using WagonPlay one = new(engine, 1, 2, default, seed is int cut ? new Random(cut) : null, new CausewayStart(gun, seed == 2 ? Loading : 0)) { Feet = Far };
                 play(one);
                 string[] all = one.Trace();
                 whole ??= all;
@@ -123,9 +126,30 @@ internal sealed class WagonPlay : IDisposable
     internal void Step(double seconds = Seconds)
     {
         if (Goes is not null) Feet = Goes(this);
+        Game.Meanwhile();
+        double before = Now;
         Game.Step((float)seconds, Feet, Looking);
+        if (Game.WaitsForGround)
+        {
+            // The world waits for the ground beneath the player, however long that takes.
+            for (int i = 0; Game.WaitsForGround; i++)
+            {
+                Assert.True(i < Loading && Now == before, "The ground never comes, or the world didn't wait for it.");
+                Check();
+                Game.Meanwhile();
+            }
+            Waited++;
+            Game.Step((float)seconds, Feet, Looking);
+        }
         Check();
     }
+
+    /// <summary>How often the world had to wait for the ground beneath the player, and whether ground takes its time at all in this play.</summary>
+    internal int Waited { get; private set; }
+    internal bool GroundIsSlow => causeway?.Loads > 0;
+
+    /// <summary>How many updates ground takes to load where it takes its time: a second and a half.</summary>
+    private const int Loading = 90;
 
     /// <summary>Plays on to a moment of the road's time.</summary>
     internal void PlayTo(double moment)
@@ -141,7 +165,8 @@ internal sealed class WagonPlay : IDisposable
             else if (dice is null) Step(Math.Min(Seconds, left));
             // What the player is in the middle of has no place in a save, and nor has their arrow.
             else if (!Busy && dice.Next(120) == 0) SaveAndLoad(whole: false);
-            else if (!Busy && dice.Next(20) == 0 && (Goes?.Invoke(this) ?? Feet) == Far)
+            // On the causeway they lie down wherever they are, also in the middle of it all.
+            else if (!Busy && dice.Next(20) == 0 && (causeway is not null && !StaysUp || (Goes?.Invoke(this) ?? Feet) == Far))
             {
                 Step(Math.Min(.001, left));
                 if (Now < moment - 1e-6) RestTo(Math.Min(moment, Now + dice.NextDouble() * (causeway is null ? 8 : 40) * pace));

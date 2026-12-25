@@ -1,4 +1,5 @@
 using System.Globalization;
+using Crossroads.Causeway;
 using RustyWorlds.Playing;
 using RustyWorlds.Roads;
 
@@ -26,7 +27,7 @@ internal static class WagonWords
         {
             // At a gate that has just been opened it goes through in the next step.
             null => one.Next <= now || one.At(now) < one.At(now + .01 * game.Pace) ? "rolls" : "waits for whoever takes the reins",
-            { Kind: Halt.Gate } => "waits at the gate",
+            { Kind: Halt.Gate, By: string at } => $"waits at the {at}",
             { Kind: Halt.InTheWay, By: Player } => "waits, because you are in its way",
             { Kind: Halt.InTheWay, By: string by } => $"waits, because {The(by)} is in its way",
             _ => "waits, because it finds no way back to the road",
@@ -42,7 +43,7 @@ internal static class WagonWords
         string whom = one.Who switch { Player => "you", null or Sight.Someone => "someone", string name => The(name) }, who = char.ToUpperInvariant(whom[0]) + whom[1..];
         return one.What switch
         {
-            "stops" => $"The wagon stops: {(one.By == Player ? "you are in its way" : one.By == WagonMap.Gate ? "the gate is shut" : one.By is null or Sight.Someone ? "something is in its way" : $"{The(one.By)} is in its way")}.",
+            "stops" => $"The wagon stops: {(one.By == Player ? "you are in its way" : one.By == WagonMap.Gate ? "the gate is shut" : one.By == CausewayMap.Checkpoint ? "it isn't let through at the checkpoint" : one.By is null or Sight.Someone ? "something is in its way" : $"{The(one.By)} is in its way")}.",
             "goes on" => "The wagon goes on.",
             "arrived" => one.Much < one.Of ? $"The wagon is at the store. {one.Much} of its {one.Of} grain fit in, and the rest stays on it." : $"The wagon is at the store, and its {one.Of} grain is in there.",
             "ended" => "Nobody leads the wagon any more. It stays where it is.",
@@ -52,6 +53,10 @@ internal static class WagonWords
             "hit" => $"{by} hit{s} {whom} with {(one.With == WagonGame.Bow.Name ? "an arrow. They won't live long with that" : $"a {one.With}")}.",
             "miss" => $"{by} hit{s} nobody.",
             "death" => one.By is null ? $"{who} dies of {one.With}." : $"{by} kill{s} {whom}.",
+            "down" => $"{(one.Who == Player ? "You are" : $"{who} is")} knocked down{(one.By is null ? "" : $" by {(one.By == Sight.Someone ? "someone" : The(one.By))}")}.",
+            "up" => $"{(one.Who == Player ? "You wake at the depot, three days later" : $"{who} gets up")}.",
+            "done" when one.With == "read" => $"{by} read{s} {whom}. {one.Why}",
+            _ when CausewayWords.Say(one) is string said => said,
             "failed" => $"Nothing comes of it: {one.Why}",
             _ => $"{by} {Does()}.",
         };
@@ -65,6 +70,7 @@ internal static class WagonWords
             "shove" => $"shove{s} the wagon off its road",
             "shut" => $"shut{s} the gate",
             "open" => $"open{s} the gate",
+            "disable" => $"put{s} the gun out of action",
             _ => $"{one.With}{es} {whom}",
         };
     }

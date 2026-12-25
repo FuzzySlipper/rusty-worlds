@@ -1,6 +1,6 @@
 # A fight that goes on without you
 
-Patch chose this trial on 2026-12-25 (#12740). It shows whether his new game, Chaos and Opportunity, can be built on the idea. The planner drew it up as the last part of the draft that the [wagon](journeys.md) came from, and [below](#what-differs-from-the-draft) is where this page differs from it. Its rules are in Crossroads, with a test for every account [below](#what-crossroads-has-to-show). What there is to see, by key and in words, comes next.
+Patch chose this trial on 2026-12-25 (#12740). It was to show whether his new game, Chaos and Opportunity, can be built on the idea. **It can, as far as this trial goes,** and [the last part](#what-it-shows-for-the-new-game) says how far that is. The planner drew it up as the last part of the draft that the [wagon](journeys.md) came from, and [below](#what-differs-from-the-draft) is where this page differs from it. The scene is `causeway` in Crossroads. The code is in `crossroads/Causeway`, and the wagon's in `crossroads/Wagon`.
 
 **The idea:** a small fight has its own short list of what happens when. It goes through that list whether or not you are there. You can walk into it halfway, change something and leave, and it goes on from what you did.
 
@@ -46,7 +46,7 @@ The draft lets the scene before you fire the gun while you are near, and the dis
 
 **What you do near the gun still counts at once.** What you have finished in one step of play holds from the next one on. If the order is due in the very step in which you finish, the gun has fired, even if a clock on the wall would show the same second for both. At 09:22:51 you are too late in any case, and the shot is in the air.
 
-**This works because nothing here has finer rules near you than far away.** The gun fires in the same way for everyone. In a fight between soldiers that isn't so: near you they swing and miss, and far away somebody counts. [Below](#what-it-should-tell-us-for-the-new-game) is what follows from that.
+**This works because nothing here has finer rules near you than far away.** The gun fires in the same way for everyone. In a fight between soldiers that isn't so: near you they swing and miss, and far away somebody counts. [Below](#what-it-shows-for-the-new-game) is what follows from that.
 
 ### What happens at the same moment
 
@@ -60,7 +60,7 @@ In this order: people live on, wounds kill, the gunner's blow falls, the gate an
 
 ## What is Worlds' and what stays in the scene
 
-**Worlds gets nothing new, as far as we can tell before building.** What it has already carries this:
+**Worlds got nothing new.** What it has already carries this:
 
 | Already there | What it does here |
 | --- | --- |
@@ -129,20 +129,46 @@ What becomes of the store and the grain has to be the same as in 1, line for lin
 
 - in one go, in pieces cut at random, and with a save in the middle, always with the same list of what happened when. A test names the first line that differs;
 - with nobody near, with you on the hill, at the gate and at the store when each shot leaves and comes down;
-- with the hill come near twice, and with ground that takes its time;
+- with the hill come near twice, and with ground that takes a second and a half to load wherever you go;
+- with you lying down for a while wherever you happen to be, also beside the gun or the burning store;
 - with the gun put out of action in the very step in which the order is due, once;
 - at every step, the grain comes to fourteen. The shots that were ever fired, those in the gun and those in your pack come to what the gun had at the beginning.
 
-You can do all of it by key and in words, and a script plays each of the two decisive ones. Only what you see and hear is told in play. A page for whoever works on the scene shows the rest: the hour, what comes next, where the grain is, and which order each shot came from. All of it runs in the normal check.
+You can do all of it by key and in words, and a script plays each of the two decisive ones: `causeway` the third and `causeway-far` the twelfth. Only what you see and hear is told in play. A page for whoever works on the scene shows the rest: the hour, what comes next, where the grain is, and which order each shot came from. All of it runs in the normal check.
 
-## What it should tell us for the new game
+## What it shows for the new game
 
-This part is finished when the trial is. What we expect, so that it can turn out wrong:
+All twelve accounts come out, the two decisive ones first, however the time is cut and wherever you stand. So whatever goes on by itself far away can be built like this in Chaos: orders, guns, fires, supplies, news. Soldiers who fight each other are another matter, and [still have to be tried](#what-it-doesnt-show).
 
-- **Holds:** one record for each thing, one moment for each consequence, near and far alike. Leaving, sleeping for days and saving need no rules of their own.
-- **Isn't shown here: a fight between people.** Near you a soldier has a body that swings, and far away only a rule. Those are two ways to the same result. The roster says for each person which of them counts, but nobody has tried what becomes of a fight that is half near and half far. That is the first thing the new game has to try.
-- **Isn't shown here: a fire that spreads by itself** through real wood near you. That would be finer near than far as well, and it has nobody whom the roster could be asked about. Then its ground has to say who decides, and what is left has to be written down when you go.
-- **Stays in the scene until something else needs it:** the shot in the air, which is a consequence on its way with a moment of its own. A telegram would be the same. The order that asks its questions when it is due. The list of what happened, for comparing two runs.
+### What held
+
+- **One record for each thing, and one moment for each consequence, near and far alike.** Leaving, coming back, sleeping for three days, saving and slow ground needed no rules of their own. A shot that left before your eyes comes down where nobody is, once.
+- **Nothing new in Worlds.** The orders, the gun, the shot, the fire, the count and the blow are about 200 lines in the scene.
+- **The accounts notice mistakes.** We broke four rules on purpose: the gun didn't ask whether it was broken, the shot wasn't saved, the store didn't catch fire, and the fire burned faster near you. Each time one of the two decisive accounts failed.
+- **What you see from afar comes from the same records.** The gun, the store, the note and the wagon are drawn and told of without being there, so the ridge shows no other fight than the hill does.
+
+### What didn't, or cost more than we thought
+
+- **"What is before you never decides anything" is true of the gun, and not quite of people.** Whoever walks has a body near you and a line far away, and the two faults we found lay between those two. The clerk walked through the gate as it closed, because the gate is asked about a little before they reach it. And the wagon showed a wrong load when you took some and were gone in the same step, because a copy of it was kept. A gun, a shot and a fire have no such border. **So give a line on the clock to whatever can do with one, and a body only to what has to have one.**
+- **The gunner's blow couldn't stay a swinging arm.** We had meant it to be one, like any blow near you. Then a save or a night's sleep in the middle of it would have lost it. Now it is a moment on the list: two seconds after you touch the gun it falls on you, if you are still within reach. That holds, but it is coarse. You can step away from it and not block it. **A real fight near you has many such arms,** and Chaos has to choose for them: they become moments like this one, or nobody can save and sleep in the middle of a blow.
+- **Whoever needs a person has to have them looked at first.** The gunner may have died of an arrow a minute ago, and nobody has noticed. The order asks the roster to catch up with him and only then whether he is alive. If one line forgets that, a dead man fires. It is easy to forget, and account 9 is there for it.
+- **The order on the list is made by hand.** Which of two things comes first at the same moment is a decision each time. With the eleven lines here one can still think it through.
+
+### What it doesn't show
+
+- **A fight between people.** Near you a soldier has a body that swings, and far away only a rule. Those are two ways to one result. The roster says for each person which of them counts, but nobody has tried what becomes of a fight that is half near and half far. **That is the first thing Chaos has to try, before it has distant battles between soldiers.** A bombardment, a burning depot, a mined bridge or a late convoy don't have to wait for it.
+- **A fire that spreads by itself** through real wood near you. That would be finer near than far as well, and it has nobody whom the roster could be asked about. Then its ground has to say who decides, and what is left has to be written down when you go.
+- **Many at once.** This is one hill with one gun. A hundred fights mustn't be a hundred sets of lines on the clock's list. They can be one line that knows the earliest moment of any of them, as all [journeys](journeys.md) are. That is known to work for journeys and hasn't been tried for fights. We haven't measured what a fight costs either.
+
+### What a second use would have to ask Worlds for
+
+Nothing moves before something else needs it. If Chaos does, it would be these, the likeliest first:
+
+1. **Something on its way with a moment of its own:** the shot in the air. A telegram, a fuse and a fire that takes its next piece are the same: what, since when, until when, and what then.
+2. **One line for all fights** together, as journeys have.
+3. **A quick way to ask how a thing is that is far away,** such as whether a gun is broken.
+4. **An order that asks its questions when it is due,** and not when it is given.
+5. **For tests: the list of what happened when,** and the first line that differs between two runs.
 
 ## What differs from the draft
 

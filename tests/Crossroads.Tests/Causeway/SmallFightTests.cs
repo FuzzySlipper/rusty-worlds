@@ -80,6 +80,8 @@ public sealed class SmallFightTests
         Assert.Equal((At(9, 24), At(9, 25)), (play.When("burnt out"), play.When("counts")));
         Assert.Equal([CausewayMap.Gatehouse, WagonMap.Store], play.Game.Fight.Now.Hit);
         Assert.Equal([12d, 24, 36, 48, 60], play.Game.Happenings.Where(one => one.What == "burns").Select(one => one.At - At(9, 23)));
+        // To the gun and to the store, if the ground took its time.
+        Assert.Equal(play.GroundIsSlow, play.Waited >= 2);
     });
 
     /// <summary>It is the same fight, to the last line, wherever they stand and look on.</summary>
@@ -101,7 +103,7 @@ public sealed class SmallFightTests
                 play.PlayTo(At(9, 26, .01));
                 Assert.Equal((0ul, 0ul, 9ul, 5ul, 2), play.Account);
                 Assert.Equal((9ul, 2), (play.Game.Fight!.Now.OnTheBoard, play.Game.Fight.Now.Hit.Count));
-            }, @as: fight, cuts: 1);
+            }, @as: fight);
         Assert.Equal(
         [
             "09:14:58 fires gun", "09:15:08 struck gatehouse", "09:19:30 lets through checkpoint", "09:20:00 arrived wagon", "09:22:50 fires gun", "09:23:00 struck store",
@@ -271,6 +273,7 @@ public sealed class SmallFightTests
     [Fact]
     public void The_gate_waits_for_a_clerk_who_was_let_through() => WagonPlay.OnTheCauseway(play =>
     {
+        play.StaysUp = true;
         play.PlayTo(At(9, 25, 10));
         play.Go(ByTheGate);
         play.PlayTo(At(9, 25, 17.1));
@@ -288,6 +291,7 @@ public sealed class SmallFightTests
     [Fact]
     public void Whoever_comes_to_the_shut_gate_sees_the_clerk_behind_it() => WagonPlay.OnTheCauseway(play =>
     {
+        play.StaysUp = true;
         ActorId clerk = play.Game.Of(SmallFight.Clerk);
         play.PlayTo(At(9, 25, 17.1));
         play.Game.SetGate(shut: true);
@@ -304,6 +308,7 @@ public sealed class SmallFightTests
     [Fact]
     public void Whoever_stands_in_the_clerks_way_makes_the_note_late() => WagonPlay.OnTheCauseway(play =>
     {
+        play.StaysUp = true;
         ActorId clerk = play.Game.Of(SmallFight.Clerk);
         play.PlayTo(At(9, 24, 50));
         play.Goes = one => one.Now < At(9, 25, 35) ? new(29.7f, 0, -14) : new(26, 0, -14);

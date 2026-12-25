@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Causeway;
 using Crossroads.Parish;
 using Crossroads.Player;
 using Crossroads.Scenes;
@@ -417,7 +418,7 @@ public sealed class KeysAndWordsTests
                 // Whether the world waits is what the rest is measured by, and another scene begins in the air.
                 "world" or "pause" or "start" or "restart" or "reload" or "island" => default,
                 "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
-                "drop" or "put" when scene == "wagon" => new(action.Name, "beans"),
+                "drop" or "put" when scene is "wagon" or "causeway" => new(action.Name, "beans"),
                 PackPlaces.Name => new(action.Name, Much: 1),
                 "apply" => new(action.Name, "bandage"),
                 "smear" => new(action.Name, "venom"),
@@ -426,7 +427,7 @@ public sealed class KeysAndWordsTests
             };
             // Under the rules in which anyone can die nobody lies there beaten.
             if (asked == default || scene == "village-mortal" && action.Name == "aid") continue;
-            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene == "wagon" ? OnTheRoad(action.Name) : action.Name switch { "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
+            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene is "wagon" or "causeway" ? OnTheRoad(action.Name) : action.Name switch { "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -532,7 +533,12 @@ public sealed class KeysAndWordsTests
         string? OnTheRoad(string verb)
         {
             // By then the wagon would have arrived, and nobody shoves it any more.
-            if (verb == "shove") Assert.Null(stage.Ask(new("restart")));
+            // On the causeway the gunner may have knocked them down.
+            if (verb == "shove" || scene == "causeway")
+            {
+                Assert.Null(stage.Ask(new("restart")));
+                Settle();
+            }
             WagonGame game = ((WagonScene)stage.Scene).Game;
             game.SetGate(shut: verb == "open");
             // They may have put theirs down before.
@@ -549,9 +555,11 @@ public sealed class KeysAndWordsTests
                 "search" or "put" or "deal" => ("store", new(57, 0, -26)),
                 "shut" or "open" => ("lever", new(28, 0, -26)),
                 "shove" => ("wagon", WagonMap.PlayerStart),
+                "disable" => (CausewayMap.Gun, CausewayMap.Hill),
+                "read" => (CausewayMap.Board, CausewayMap.Depot.Feet with { Z = 4 }),
                 _ => ((string?)null, default),
             };
-            if (by is not null) stage.Player.Place(near with { Y = .05f }, 0);
+            if (by is not null) stage.Player.Place(near with { Y = near.Y + .05f }, 0);
             return by;
         }
 

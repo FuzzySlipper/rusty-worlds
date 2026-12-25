@@ -1,0 +1,46 @@
+# A small fight that goes on without you, and a shot that must not be fired. The gun on the hill has fired once when it is put
+# out of action, and the man who serves it knocks you down for that. It is saved with the shot in the air. Three days later you
+# wake at the depot, and find what came of it: one hole, one note, and all fourteen grain in a store that never burnt.
+start causeway
+expect board empty
+expect checkpoint shut
+go hill
+wait news
+expect told it isn't let through at the checkpoint
+wait news
+expect told The gun on the hill flashes
+expect gatehouse holes 0
+# The first shot is in the air, and will be for ten seconds.
+wait 2
+disable gun
+expect told You put the gun out of action
+wait news
+expect told You are knocked down by the gunner
+expect down
+reload
+expect down
+expect gun broken
+expect gatehouse holes 0
+rest
+expect told You wake at the depot, three days later
+expect day 4
+expect not down
+expect gatehouse holes 1
+expect gun broken
+expect board written
+go board
+read board
+expect told In the store: 14 grain
+go checkpoint
+expect checkpoint open
+go yard
+go store
+expect store whole
+expect driver
+expect wagon
+search store
+expect came grain 14
+# Its second shot is still in it.
+go hill
+search gun
+expect came shot 1

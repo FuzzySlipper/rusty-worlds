@@ -105,9 +105,9 @@ internal static class Keys
     internal static readonly InputAction[] Numbers =
         [.. Enumerable.Range(1, Places).Select(place => new InputAction($"place-{place}", $"Place {place}", KeyboardControl.Digit1 + (uint)(place - 1)) { Group = "Hotbar", Sets = things })];
 
-    /// <summary>The scenes in their order, on the number keys while <see cref="Scenes"/> is held. The 0 comes after the 9, for the tenth, and the minus after that.</summary>
+    /// <summary>The scenes in their order, on the number keys while <see cref="Scenes"/> is held. The 0 comes after the 9, for the tenth, and the two keys after it.</summary>
     internal static readonly InputAction[] Starts =
-        [.. SceneList.All.Select((scene, i) => new InputAction($"start-{scene.Name}", $"Start {scene.Name}", i == 10 ? KeyboardControl.Minus : KeyboardControl.Digit0 + (uint)((i + 1) % 10)) { Group = "Scenes", Sets = [Choosing] })];
+        [.. SceneList.All.Select((scene, i) => new InputAction($"start-{scene.Name}", $"Start {scene.Name}", i switch { 10 => KeyboardControl.Minus, 11 => KeyboardControl.Equal, _ => KeyboardControl.Digit0 + (uint)((i + 1) % 10) }) { Group = "Scenes", Sets = [Choosing] })];
 
     /// <summary>All of them, in the order in which the menu has them.</summary>
     internal static readonly InputAction[] All =
@@ -173,7 +173,7 @@ internal static class Keys
     /// <summary>Every action with a key that asks for nothing on the list, and why. A test finds any that is missing here.</summary>
     internal static readonly (string Name, string Why)[] NoWord =
     [
-        (Scenes.Name, "It does nothing by itself. While it is held, the numbers and the minus start the scenes."),
+        (Scenes.Name, "It does nothing by itself. While it is held, the numbers and the two keys after them start the scenes."),
         (PreviousPlace.Name, "It chooses a place on the hotbar. In words you say what lies there."),
         (NextPlace.Name, "It chooses a place on the hotbar. In words you say what lies there."),
         .. ((InputAction[])[Choose, LineUp, LineDown, Fewer, More, AnotherUse, OtherSide, Close]).Select(one => (one.Name, "It is for what is open. In words you say what you want of it.")),

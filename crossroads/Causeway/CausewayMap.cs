@@ -34,7 +34,7 @@ internal static class CausewayMap
     // The hill has three steps, each low enough to walk up, and the ridge two.
     private const float Step = .25f;
     private static readonly Vector3 HillAt = new(-6, 0, -36);
-    internal static readonly Vector3 Ridge = new(4, 2 * Step, -10);
+    internal static readonly Vector3 Ridge = new(4, 2 * Step, -10), Hill = new(-6, 3 * Step, -34.6f);
 
     /// <summary>Where the player comes to when they lie down hurt and wake again days later.</summary>
     internal static readonly Spot Depot = new(WagonMap.Place, new(1, 0, 4.5f));
@@ -49,6 +49,12 @@ internal static class CausewayMap
 
     /// <summary>What the first shot breaks out of the gatehouse. It is above everybody's head and only drawn.</summary>
     internal static readonly Box Parapet = Solid(new(29.1f, 2.8f, -28.9f), new(29.9f, 3.6f, -27.1f), WagonMap.Stone);
+    internal static readonly Box[] ParapetEnds = [Solid(new(29.1f, 2.8f, -30.5f), new(29.9f, 3.6f, -28.9f), WagonMap.Stone), Solid(new(29.1f, 2.8f, -27.1f), new(29.9f, 3.6f, -25.5f), WagonMap.Stone)];
+    internal static readonly Box Barrel = Solid(new(-6.6f, 3 * Step + .9f, -36.2f), new(-4.7f, 3 * Step + 1.3f, -35.8f), WagonMap.Iron), BarrelDown = Barrel with { Centre = new(-5.2f, 3 * Step + .2f, -37.1f) };
+    internal static Box Paper(Color color) => Solid(new(-1.2f, 1, 2.75f), new(-.8f, 1.5f, 2.78f), color);
+
+    /// <summary>The bar across the road while nobody is let through, and once they are.</summary>
+    internal static readonly Box BarUp = Solid(new(26.9f, .9f, -14.85f), new(27, 3.1f, -14.75f), WagonMap.Pale);
     internal static readonly Box Bar = Solid(new(26.9f, .95f, -14.85f), new(29.1f, 1.05f, -14.75f), WagonMap.Pale);
 
     /// <summary>Where a shot comes down that was meant for one of these.</summary>
