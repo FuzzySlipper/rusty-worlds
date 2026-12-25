@@ -44,6 +44,8 @@ public sealed class BodiesTests
         Assert.Equal(whole.LifeOf("player"), cut.LifeOf("player"), 1e-6);
         Assert.Equal(whole.StrengthOf("player"), cut.StrengthOf("player"));
         foreach ((string cause, double lost) in whole.Lost) Assert.Equal(lost, cut.Lost[cause], 1e-6);
+        // The one that is still on them knows what it has cost them, also after a save.
+        Assert.All((Ward[])[whole, cut], static ward => Assert.Equal(ward.Lost["player by fever"], ward.On("player", "fever")!.Taken, 1e-6));
 
         static Ward Sick()
         {
@@ -175,8 +177,9 @@ public sealed class BodiesTests
         Ward ward = new([Venom]);
         ward.Admit("deer", "guard", "player");
         foreach (string who in (string[])["deer", "guard", "player"]) ward.Give(who, Venom, lasts: 200);
-        ward.Sleep(150);
-        ward.Play(100);
+        ward.Sleep(150.5);
+        foreach (string who in (string[])["deer", "guard", "player"]) Assert.Equal(15, ward.On(who, "poison")!.Taken, 1e-9);
+        ward.Play(99.5);
         foreach (string who in (string[])["deer", "guard", "player"])
         {
             Assert.Equal(20, ward.Lost[$"{who} by venom"], 1e-9);

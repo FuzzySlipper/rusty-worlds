@@ -290,6 +290,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
             case Effect.Phase.Acts:
                 long time = effect!.Times++;
                 double takes = health is null ? 0 : Takes(who, actor, health, effect, time, health.Current);
+                effect.Taken += Math.Max(0, takes);
                 if (takes > 0) harm.Hurt(who, new Blow(takes, effect.Kind.Name, effect.By));
                 else if (takes < 0) harm.Heal(who, -takes, effect.Kind.Name, effect.By);
                 // The harm may have ended it.
@@ -315,16 +316,30 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
         double? up = fate == Fate.Down && mends > 0 ? rules.UpWith(who, actor, health!) : null;
         foreach (Effect each in condition.List)
         {
-            (each.Ahead, each.May) = (each.Times, null);
+            (each.Ahead, each.May, each.Lost) = (each.Times, null, 0);
             each.Look(each.Times);
         }
         (double At, Effect? Effect, Effect.Phase What) found = (double.PositiveInfinity, null, Effect.Phase.Nothing);
         for (int acted = 0; ;)
         {
+            double others = double.PositiveInfinity;
             (double At, Effect? Effect, Effect.Phase What) next = (double.PositiveInfinity, null, Effect.Phase.Nothing);
             foreach (Effect each in condition.List)
-                if (each.NextAt < next.At || each.NextAt == next.At && each.NextIs < next.What) next = (each.NextAt, each, each.NextIs);
-            if (up is double enough && time + Math.Max(0, enough - now) / mends is double gets && gets < next.At) next = (gets, null, Effect.Phase.GetsUp);
+            {
+                if (each.NextAt < next.At || each.NextAt == next.At && each.NextIs < next.What)
+                {
+                    others = next.At;
+                    next = (each.NextAt, each, each.NextIs);
+                }
+                else others = Math.Min(others, each.NextAt);
+            }
+            if (up is double enough)
+            {
+                double gets = time + Math.Max(0, enough - now) / mends;
+                if (gets < next.At) next = (gets, null, Effect.Phase.GetsUp);
+                // Every harm puts it off.
+                others = double.NegativeInfinity;
+            }
             bool within = next.What != Effect.Phase.Nothing && (next.At < to || through && next.At <= to);
             if (!within && double.IsInfinity(to)) break;
             double until = Math.Max(within ? next.At : to, time);
@@ -336,31 +351,42 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
                 found = next;
                 break;
             }
-            double takes = health is null || fate == Fate.Dead ? 0 : Takes(who, actor, health, next.Effect, next.Effect.Ahead, now);
-            if (takes > 0 && fate == Fate.Alive && now - takes <= health!.Minimum)
+            // As long as nothing else comes between, one that acts every minute goes on by itself.
+            Effect acts = next.Effect;
+            bool falls;
+            for (;;)
             {
-                found = next;
+                double takes = health is null || fate == Fate.Dead ? 0 : Takes(who, actor, health, acts, acts.Ahead, now);
+                falls = takes > 0 && fate == Fate.Alive && now - takes <= least;
+                if (falls || ahead && ++acted > LooksAhead) break;
+                now = Math.Clamp(now - takes, least, most);
+                if (takes > 0) acts.Lost += takes;
+                acts.Look(++acts.Ahead);
+                double at = acts.NextAt;
+                if (acts.NextIs != Effect.Phase.Acts || !(at < others) || !(at < to || through && at <= to)) break;
+                if (at <= time) continue;
+                if (now < most) now = Math.Min(most, now + mends * (at - time));
+                time = at;
+            }
+            if (falls)
+            {
+                found = (time, acts, Effect.Phase.Acts);
                 break;
             }
-            now = Math.Clamp(now - takes, least, most);
-            next.Effect.Look(++next.Effect.Ahead);
-            if (!ahead)
-            {
-                next.Effect.Times++;
-                next.Effect.Lost += Math.Max(0, takes);
-            }
-            else if (++acted == LooksAhead) return (time, null, Effect.Phase.Nothing);
+            if (acted > LooksAhead) return (time, null, Effect.Phase.Nothing);
         }
         if (ahead) return found;
         condition.Reached = time;
         if (health is not null && now != health.Current) health.SetCurrent(now);
         // Told once for the whole stretch.
+        foreach (Effect each in condition.List) each.Times = each.Ahead;
         for (int i = 0; i < condition.List.Count; i++)
         {
             Effect each = condition.List[i];
             if (each.Lost <= 0) continue;
             double lost = each.Lost;
             each.Lost = 0;
+            each.Taken += lost;
             harm.Wore(who, actor, new Blow(lost, each.Kind.Name, each.By));
         }
         return found;

@@ -35,6 +35,7 @@ public sealed record EffectState(string Kind, long Number, double Strength, doub
     public ActorId? By { get; init; }
     public string? From { get; init; }
     public double? WaitsSince { get; init; }
+    public double Taken { get; init; }
 }
 
 /// <summary>One effect on one person.</summary>
@@ -69,6 +70,9 @@ public sealed class Effect
     /// <summary>How often it has acted.</summary>
     public long Times { get; internal set; }
     public bool Begun { get; internal set; }
+
+    /// <summary>How much health it has really taken so far.</summary>
+    public double Taken { get; internal set; }
 
     /// <summary>Since when it has stood still, if it does.</summary>
     public double? WaitsSince { get; internal set; }
@@ -118,11 +122,11 @@ public sealed class Effect
         changed.Clear();
     }
 
-    internal EffectState Read() => new(Kind.Name, Number, Strength, First, Begins, Lasts, Times, Begun) { By = By, From = From, WaitsSince = WaitsSince };
+    internal EffectState Read() => new(Kind.Name, Number, Strength, First, Begins, Lasts, Times, Begun) { By = By, From = From, WaitsSince = WaitsSince, Taken = Taken };
 
     internal static Effect Restored(EffectState saved, EffectKind kind) => new(kind, saved.Number)
     {
-        Strength = saved.Strength, First = saved.First, By = saved.By, From = saved.From, Begins = saved.Begins, Lasts = saved.Lasts, Times = saved.Times, Begun = saved.Begun, WaitsSince = saved.WaitsSince,
+        Strength = saved.Strength, First = saved.First, By = saved.By, From = saved.From, Begins = saved.Begins, Lasts = saved.Lasts, Times = saved.Times, Begun = saved.Begun, WaitsSince = saved.WaitsSince, Taken = saved.Taken,
     };
 
     public override string ToString() => $"{Kind.Name} {Number}";
