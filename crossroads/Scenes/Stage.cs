@@ -159,6 +159,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// Takes in what the player did, at every update and whether or not the world goes on. What goes down for one thing can open
     /// another, which has keys of its own. So an update is given in pieces, each of which ends with a key, a button or the wheel, and
     /// after each comes what they did with their actions (<see cref="PlayerControls.Happened"/>), through <see cref="Press"/>.
+    /// <see cref="PlayerControls.OnEdge"/> doesn't do instead: when it tells of a key, all the update's sticks have been taken in,
+    /// also those pushed after it, and it says neither which key it was nor of one that means nothing here.
     /// </summary>
     /// <param name="seconds">How long the update is, given with its last piece.</param>
     internal FpsInputFrame Read(ReadOnlySpan<ProductInputEvent> events, float seconds)
