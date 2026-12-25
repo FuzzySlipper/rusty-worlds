@@ -1,0 +1,407 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Numerics;
+using RustyWorlds.Actors;
+using RustyWorlds.Roads;
+using RustyWorlds.Tests.Actors;
+using RustyWorlds.Time;
+
+namespace RustyWorlds.Tests.Roads;
+
+/// <summary>A wagon goes on whether or not anybody watches, and comes to every stop at the same moment either way.</summary>
+public sealed class JourneyTests
+{
+    /// <summary>Who watches: nobody, somebody all the way, or somebody in the middle third.</summary>
+    private static Func<double, Spot, bool> Watched(string how, double pace) => how switch
+    {
+        "never" => (_, _) => false,
+        "always" => (_, _) => true,
+        _ => (now, _) => now / pace is >= 20 and < 45,
+    };
+
+    public static TheoryData<string, double, int> Ways()
+    {
+        TheoryData<string, double, int> ways = [];
+        foreach (string how in (string[])["never", "always", "in the middle"])
+            foreach (double pace in (double[])[1, 30])
+                for (int seed = 0; seed < 4; seed++) ways.Add(how, pace, seed);
+        return ways;
+    }
+
+    /// <summary>
+    /// The gate never shuts, shuts at the very moment the wagon comes to it and opens later, or shuts just after. The time is cut
+    /// into steps of a sixtieth, or at random with a save now and then.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Ways))]
+    public void It_comes_to_the_gate_and_the_store_at_the_same_moments_whoever_watches(string how, double pace, int seed)
+    {
+        double gate = 40 * pace, store = 60 * pace;
+        foreach ((double? shuts, double? opens, string[] told) in new (double?, double?, string[])[]
+        {
+            (null, null, [$"{gate}: passes the gate", $"{store}: arrives with driver, guard-1, guard-2"]),
+            (gate, gate + 60 * pace, [$"{gate}: waits for the gate", $"{gate + 60 * pace}: passes the gate", $"{store + 60 * pace}: arrives with driver, guard-1, guard-2"]),
+            (gate + .001 * pace, null, [$"{gate}: passes the gate", $"{store}: arrives with driver, guard-1, guard-2"]),
+        })
+        {
+            Carters game = new Carters { ShutsAt = shuts, OpensAt = opens, Watches = Watched(how, pace) }.SetOut(speed: Carters.Speed / pace);
+            Random dice = new(seed);
+            for (double until = 130 * pace; game.Clock.Now < until - 1e-6;)
+            {
+                game.Play(seed == 0 ? until : Math.Min(until, game.Clock.Now + dice.NextDouble() * 20 * pace), pace, seed == 0 ? null : () => dice.NextDouble() * .1);
+                if (seed > 0) game = game.SaveAndLoad();
+            }
+            Assert.Equal(told, game.Told);
+        }
+    }
+
+    [Fact]
+    public void Its_moments_are_the_same_to_the_last_digit_however_often_it_is_seen()
+    {
+        Carters seen = new Carters { Watches = (now, _) => (int)(now * 3) % 2 == 0 }.SetOut();
+        Assert.Equal((40d, false), (seen.One!.Next, seen.One.InPlay));
+        int came = 0;
+        bool was = false;
+        while (seen.Clock.Now < 39.9)
+        {
+            seen.Step(1 / 60d);
+            if (seen.One!.InPlay && !was) came++;
+            was = seen.One.InPlay;
+            Assert.Equal(40d, seen.One.Next);
+            Assert.Equal(seen.Clock.Now * Carters.Speed, seen.One.At(seen.Clock.Now), 9);
+            if (was) Assert.Equal(seen.One.At(seen.Clock.Now), seen.One.Body, 9);
+        }
+        Assert.True(came > 40, $"It came into play {came} times.");
+    }
+
+    [Fact]
+    public void Its_people_are_with_it_near_and_far_and_never_in_two_places()
+    {
+        Carters game = new Carters { Watches = (now, _) => now is >= 10 and < 20 }.SetOut();
+        ActorId driver = game.Know(Carters.Driver), guard = game.Know(Carters.Second);
+        game.Play(9);
+        Assert.Equal((Presence.Away, game.Roster.Where(guard)), (game.Roster.PresenceOf(driver), game.Roster.Where(driver)));
+        Assert.Equal(12.6f, game.Roster.Where(guard)!.Value.Feet.X, .001f);
+        game.Play(15);
+        Assert.Equal((Presence.Awake, Presence.Awake), (game.Roster.PresenceOf(driver), game.Roster.PresenceOf(guard)));
+        Assert.Equal(21, game.Roster.Where(driver)!.Value.Feet.X, .001f);
+        // While they are seen each has a body of their own: this one has stopped to look at something.
+        Assert.Equal(14, game.Roster.Where(guard)!.Value.Feet.X, .1f);
+        game.Play(25);
+        Assert.Equal((Presence.Away, Presence.Away), (game.Roster.PresenceOf(driver), game.Roster.PresenceOf(guard)));
+        Assert.Equal(game.Roster.Where(driver), game.Roster.Where(guard));
+        Assert.Equal(-7, game.Roster.Where(driver)!.Value.Feet.Z, .001f);
+        Assert.Empty(game.Roster.Here);
+    }
+
+    [Fact]
+    public void What_stands_in_its_way_holds_it_up_for_as_long_as_it_stands_there_even_if_all_it_lacks_is_a_centimetre()
+    {
+        Carters game = new Carters { Watches = (_, _) => true }.SetOut();
+        game.Play(38);
+        game.InTheWay = ("a barrel", 55.99);
+        game.Play(45);
+        Assert.Equal((null, new Held(Halt.InTheWay, "a barrel"), 55.99), (game.One!.Next, game.One.Held, game.One.Body));
+        Assert.Empty(game.Told);
+        game.InTheWay = null;
+        game.Play(70);
+        Assert.Equal(["45.007: passes the gate", "65.007: arrives with driver, guard-1, guard-2"], game.Told);
+    }
+
+    [Theory]
+    [InlineData(false, 60 + 5)]
+    [InlineData(true, 60 + 30)]
+    public void Whoever_stood_in_its_way_is_gone_when_nobody_is_near_and_a_tree_is_not(bool tree, double arrives)
+    {
+        // Stopped at 14 metres from the tenth second on. The player goes away after 15 seconds, and the tree is cleared after 40.
+        Carters game = new Carters { Watches = (now, _) => now < 15, InTheWay = ("something", 14), Stays = _ => tree }.SetOut();
+        game.Play(30);
+        Assert.Equal((false, tree ? new Held(Halt.InTheWay, "something", Stays: true) : null), (game.One!.InPlay, game.One.Held));
+        game = game.SaveAndLoad();
+        game.InTheWay = null;
+        game.Play(40);
+        game.Journeys.TryAgain("something");
+        game.Play(100);
+        Assert.Equal(arrives, double.Parse(game.Told[^1].Split(':')[0]), .02);
+    }
+
+    [Fact]
+    public void A_save_in_front_of_whoever_stands_in_its_way_does_not_leave_it_waiting_for_someone_who_has_gone()
+    {
+        Carters game = new Carters { Watches = (now, _) => now < 15, InTheWay = ("you", 14) }.SetOut();
+        game.Play(14.99);
+        game = game.SaveAndLoad();
+        Assert.Equal(new Held(Halt.InTheWay, "you"), game.One!.Held);
+        game.Watches = (_, _) => false;
+        game.Play(100);
+        Assert.Equal(64.99, double.Parse(game.Told[^1].Split(':')[0]), .02);
+    }
+
+    /// <summary>Pushed off its leg, and round the first bend. It is saved halfway back.</summary>
+    [Theory]
+    [InlineData(50, 38, -22, 94)]
+    [InlineData(30, 26, 0, 88)]
+    public void Pushed_off_its_road_it_goes_back_to_it_first_and_never_round_the_gate(double had, float x, float z, double metres)
+    {
+        foreach (bool watched in (bool[])[false, true])
+        {
+            Carters game = new Carters { Watches = (_, _) => watched }.SetOut();
+            game.Play(had / Carters.Speed);
+            game.Journeys.Pushed(game.One!, new Vector3(x, 0, z));
+            Assert.Equal(new Vector3(x, 0, z), game.One!.SpotAt(game.One.At(game.Clock.Now)).Feet);
+            game.Play(had / Carters.Speed + 3.5);
+            game = game.SaveAndLoad();
+            game.Play(100);
+            Assert.Equal([$"{Math.Round((metres - 28) / Carters.Speed, 3)}: passes the gate", $"{Math.Round(metres / Carters.Speed, 3)}: arrives with driver, guard-1, guard-2"], game.Told);
+        }
+    }
+
+    [Fact]
+    public void Where_there_is_no_way_back_it_waits_and_never_strikes_out_across_country()
+    {
+        Carters game = new Carters { Back = () => null }.SetOut();
+        game.Play(10);
+        game.Journeys.Pushed(game.One!, new Vector3(14, 0, 5));
+        game = game.SaveAndLoad();
+        game.Play(200);
+        Assert.Equal((Halt.NoWayBack, new Vector3(14, 0, 5), 0), (game.One!.Held!.Kind, game.Roster.Where(game.Know(Carters.Driver))!.Value.Feet, game.Told.Count));
+        // Somebody pulls it a little further along, from where a way of ten metres leads back.
+        game.Back = () => [new Vector3(14, 0, 7), new Vector3(10, 0, 7)];
+        game.Journeys.Pushed(game.One, new Vector3(14, 0, 6));
+        game.Play(300);
+        Assert.Equal(200 + (1 + 4 + Math.Sqrt(16 + 49) + 70) / Carters.Speed, double.Parse(game.Told[^1].Split(':')[0]), .001);
+    }
+
+    [Fact]
+    public void Without_room_it_comes_a_little_later_and_has_lost_nothing()
+    {
+        Carters game = new Carters { Watches = (_, _) => true, Room = spot => spot.Feet.X is < 5 or > 12 }.SetOut();
+        game.Room = spot => spot.Feet.X > 12;
+        game.Play(8);
+        Assert.False(game.One!.InPlay);
+        game.Play(10);
+        Assert.True(game.One.InPlay);
+        game.Play(70);
+        Assert.Equal(["40: passes the gate", "60: arrives with driver, guard-1, guard-2"], game.Told);
+    }
+
+    [Fact]
+    public void A_guard_who_finds_no_room_comes_as_soon_as_there_is_some()
+    {
+        Carters game = new Carters { Watches = (_, _) => true }.SetOut();
+        ActorId guard = game.Know(Carters.Second);
+        game.Game.FindsRoom = (who, near, _) => who == guard && near.Feet.X < 10 ? null : near;
+        game.Play(5);
+        Assert.Equal((true, Presence.Away), (game.One!.InPlay, game.Roster.PresenceOf(guard)));
+        Assert.Equal(game.Roster.Where(game.Know(Carters.Driver)), game.Roster.Where(guard));
+        game.Play(9);
+        Assert.Equal(Presence.Awake, game.Roster.PresenceOf(guard));
+        game.Play(70);
+        Assert.Equal("60: arrives with driver, guard-1, guard-2", game.Told[^1]);
+    }
+
+    /// <summary>The driver dies of a wound after twenty seconds, and nobody may have seen it. Then a guard dies too.</summary>
+    [Theory]
+    [InlineData(2, false, "50: passes the gate", "70: arrives with guard-1, guard-2")]
+    [InlineData(2, true, "60: passes the gate", "80: arrives with guard-2")]
+    [InlineData(1, true, "35: stands at 28, 7")]
+    [InlineData(0, false, "20: stands at 28, 0")]
+    public void When_the_driver_dies_the_next_one_takes_the_reins_from_that_moment_and_the_dead_lie_where_it_was(int guards, bool guardToo, params string[] told)
+    {
+        foreach (string how in (string[])["never", "always", "in the middle", "asleep"])
+        {
+            Carters game = new Carters { Watches = Watched(how, 1) }.SetOut(guards);
+            game.Wound(Carters.Driver, 20);
+            // Five seconds after they took the reins, when it has come seven metres further.
+            if (guardToo) game.Wound(Carters.First, 35);
+            if (how == "asleep") game.Rest(90);
+            else game.Play(45);
+            game = game.SaveAndLoad();
+            game.Play(90);
+            Assert.Equal(told, game.Told);
+            Lies(game, Carters.Driver, new Vector3(28, 0, 0));
+            if (guardToo) Lies(game, Carters.First, new Vector3(28, .5f, -7), within: how == "never" ? .001f : 8);
+        }
+
+        static void Lies(Carters game, ActorOrigin who, Vector3 feet, float within = .1f)
+        {
+            ActorId dead = game.Know(who);
+            Assert.Equal(Fate.Dead, game.Game.Ledger.FateOf(dead));
+            Assert.True(Vector3.Distance(feet, game.Roster.Where(dead)!.Value.Feet) <= within, $"{who.Name} lies at {game.Roster.Where(dead)!.Value.Feet} and not at {feet}.");
+        }
+    }
+
+    [Fact]
+    public void A_gate_that_opens_before_the_reins_are_taken_again_is_asked_about_once_they_are()
+    {
+        Carters game = new Carters { ShutsAt = 40, OpensAt = 55 }.SetOut();
+        game.Wound(Carters.Driver, 50);
+        game.Play(100);
+        Assert.Equal(["40: waits for the gate", "60: passes the gate", "80: arrives with guard-1, guard-2"], game.Told);
+    }
+
+    [Fact]
+    public void Someone_the_game_sends_elsewhere_travels_no_further_with_it()
+    {
+        Carters game = new Carters { Watches = (now, _) => now > 20 }.SetOut();
+        ActorId driver = game.Know(Carters.Driver), guard = game.Know(Carters.First);
+        game.Play(10);
+        game.Roster.Send(guard, Whereabouts.Nowhere("hired"));
+        game.Play(30);
+        game.Roster.Send(driver, Whereabouts.Nowhere("in a cell"));
+        game.Play(100);
+        Assert.Equal(["50: passes the gate", "70: arrives with guard-2"], game.Told);
+        Assert.Equal((null, "in a cell"), (game.Roster.Where(guard), game.Game.Ledger.WhereaboutsOf(driver)!.Why));
+    }
+
+    /// <summary>The player lies down beside it. Nobody is awake to see it, and it is there again when they get up.</summary>
+    [Fact]
+    public void While_hours_pass_at_once_it_goes_on_and_is_there_when_the_player_wakes()
+    {
+        Carters game = new Carters { Watches = (_, _) => true, ShutsAt = 40, OpensAt = 50 }.SetOut();
+        game.Play(12);
+        Assert.True(game.One!.InPlay);
+        game.Rest(33);
+        Assert.Equal((true, 56d, new Held(Halt.Gate, "gate")), (game.One.InPlay, game.One.Body, game.One.Held));
+        game.Rest(12);
+        Assert.Equal((true, 65.8), (game.One.InPlay, Math.Round(game.One.Body, 6)));
+        game.Rest(20);
+        Assert.Equal(["40: waits for the gate", "50: passes the gate", "70: arrives with driver, guard-1, guard-2"], game.Told);
+    }
+
+    [Fact]
+    public void At_another_speed_it_goes_on_from_where_it_is_and_the_same_speed_again_changes_nothing()
+    {
+        Carters game = new Carters().SetOut();
+        game.Play(10);
+        game.Journeys.SetSpeed(game.One!, Carters.Speed);
+        Assert.Equal(40, game.One!.Next);
+        game.Journeys.SetSpeed(game.One, 0);
+        game.Play(20);
+        Assert.Equal((null, 14d), (game.One.Next, Math.Round(game.One.At(20), 9)));
+        game.Journeys.SetSpeed(game.One, 2.8);
+        game.Play(100);
+        Assert.Equal(["35: passes the gate", "45: arrives with driver, guard-1, guard-2"], game.Told);
+    }
+
+    [Fact]
+    public void All_that_are_due_at_one_moment_are_settled_in_the_order_in_which_they_set_out()
+    {
+        Carters game = new Carters().SetOut();
+        game.Journeys.SetOut("cart", RoadTests.Bent, Carters.Speed, game.Know(ActorOrigin.Seeded(Hamlet.Gate, "guard")));
+        game.Play(39);
+        Assert.Equal(40, game.Journeys.NextAt);
+        game.Clock.Begin(Carters.Sleep, 22);
+        Assert.Equal(Passing.Over, game.Clock.Pass());
+        Assert.Equal(["40: passes the gate", "40: passes the gate", "60: arrives with driver, guard-1, guard-2", "60: arrives with guard"], game.Told);
+        Assert.Equal((null, 0), (game.Journeys.NextAt, game.Journeys.All.Count));
+    }
+
+    /// <summary>
+    /// Its road leads over a bridge, round, and back beneath it. While nobody is near, where it is can be told without any ground.
+    /// Then the scene's origin moves, and it comes into play on the real floor below the bridge, which lies a little higher than its
+    /// line says.
+    /// </summary>
+    [Fact]
+    public void Beneath_a_bridge_of_its_own_road_it_comes_into_play_on_the_floor_below()
+    {
+        Road looped = new("loop", "heath", [new(0, 5, 0), new(40, 5, 0), new(40, 0, 20), new(20, 0, 20), new(20, 0, -20)]);
+        double beneath = 100 / Carters.Speed;
+        Carters game = new(road: looped);
+        game.Game.FindsRoom = (_, _, _) => throw new InvalidOperationException("Nobody is near, so no ground is there to be asked.");
+        game.SetOut();
+        ActorId driver = game.Know(Carters.Driver);
+        game.Play(20 / Carters.Speed);
+        Assert.Equal(new Vector3(20, 5, 0), Rounded(game.Roster.Where(driver)!.Value.Feet));
+        game.Play(beneath);
+        Assert.Equal(new Vector3(20, 0, 0), Rounded(game.Roster.Where(driver)!.Value.Feet));
+
+        // Floors at the bridge's height and a little above the ground: whoever comes gets the one by their feet.
+        game.Game.Offset = new Vector3(-4000, 0, 1000);
+        game.Floor = near => near.Y > 2.5f ? 5 : .2f;
+        game.Game.FindsRoom = (_, near, _) => near with { Feet = near.Feet with { Y = game.Floor(near.Feet) } };
+        game.Watches = (_, _) => true;
+        game.Step(1 / 60d);
+        Assert.True(game.One!.InPlay);
+        Assert.Equal((.2f, "heath"), (MathF.Round(game.Roster.Where(driver)!.Value.Feet.Y, 3), game.Roster.Where(driver)!.Value.Place));
+        Assert.Equal(new Vector3(-3980, .2f, 1000), Rounded(game.Roster.StandingOf(driver).Feet));
+        game.Play(200);
+        Assert.Equal([$"{Math.Round(120 / Carters.Speed, 3)}: arrives with driver, guard-1, guard-2"], game.Told);
+
+        static Vector3 Rounded(Vector3 at) => new(MathF.Round(at.X, 1) + 0f, MathF.Round(at.Y, 1) + 0f, MathF.Round(at.Z, 1) + 0f);
+    }
+
+    /// <summary>A thousand on the road, fifty of them in play: a step in which none is due takes no new memory.</summary>
+    [Fact]
+    public void A_step_with_a_thousand_on_the_road_takes_no_new_memory()
+    {
+        Carters game = Thousand();
+        game.Play(8);
+        Assert.Equal((1000, 50), (game.Journeys.All.Count, game.Journeys.All.Count(one => one.InPlay)));
+        int rolls = game.Rolls;
+        Assert.Equal(0, Memory.Least(5, () => game.Journeys.Step(0, 1)));
+        Assert.Equal(0, Memory.Least(5, () => game.Journeys.Step(1 / 6000d, 1)));
+        Assert.True(game.Rolls - rolls >= 50, "Nobody rolled.");
+    }
+
+    /// <summary>
+    /// How long a step takes with a thousand on the road. By default it only sees that this runs. To time it, on a machine that does
+    /// nothing else, give RUSTY_WORLDS_TIMING the full path of a file for the figures and run this one test with -c Release.
+    /// </summary>
+    [Fact]
+    public void The_time_of_a_step_with_a_thousand_on_the_road_can_be_measured()
+    {
+        string? file = Environment.GetEnvironmentVariable("RUSTY_WORLDS_TIMING");
+        int steps = file is null ? 5 : 1200;
+        List<string> lines = [];
+        foreach (bool near in (bool[])[false, true])
+        {
+            Carters game = Thousand();
+            if (!near) game.Watches = (_, _) => false;
+            game.Play(8);
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"{game.Journeys.All.Count} on the road, {game.Journeys.All.Count(one => one.InPlay)} in play: journeys {Median(() => game.Journeys.Step(1e-6, 1)):0.0} µs, the clock's question {Median(() => _ = game.Journeys.NextAt):0.00} µs"));
+        }
+        Assert.Equal(2, lines.Count);
+        if (file is not null) File.WriteAllLines(file, lines);
+
+        double Median(Action what)
+        {
+            double[] took = new double[steps];
+            for (int i = 0; i < steps; i++)
+            {
+                long from = Stopwatch.GetTimestamp();
+                what();
+                took[i] = Stopwatch.GetElapsedTime(from).TotalMicroseconds;
+            }
+            Array.Sort(took);
+            return took[steps / 2];
+        }
+    }
+
+    /// <summary>A thousand carts, each with a driver, that set out one after the other. The player watches the last fifty.</summary>
+    private static Carters Thousand()
+    {
+        Carters game = new() { Watches = (_, spot) => spot.Feet.Z > 1 };
+        game.Game.Kinds["carter"] = (10, new Body(Hamlet.Person));
+        game.Game.Ledger.KnowHerd("carter", 1000);
+        for (int i = 0; i < 1000; i++)
+        {
+            float side = i < 950 ? 0 : i;
+            Road own = new($"road {i}", "heath", [new(0, 0, side), new(1000, 0, side)]);
+            game.Journeys.SetOut($"cart {i}", own, 1 + i * .001, game.Know(ActorOrigin.Born("carter", (ulong)i)));
+        }
+        return game;
+    }
+
+    [Fact]
+    public void A_journey_that_cannot_be_is_refused()
+    {
+        Carters game = new Carters().SetOut();
+        ActorId driver = game.Know(Carters.Driver), guard = game.Know(ActorOrigin.Seeded(Hamlet.Gate, "guard"));
+        Assert.Throws<ArgumentException>(() => game.Journeys.SetOut(Carters.Wagon, RoadTests.Bent, 1, guard));
+        Assert.Throws<ArgumentException>(() => game.Journeys.SetOut("cart", RoadTests.Bent, 1, driver));
+        Assert.Throws<ArgumentException>(() => game.Journeys.SetOut("cart", RoadTests.Bent, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => game.Journeys.SetOut("cart", RoadTests.Bent, double.NaN, guard));
+        Assert.Throws<InvalidOperationException>(() => game.Journeys.Restore([], _ => RoadTests.Bent));
+    }
+}
