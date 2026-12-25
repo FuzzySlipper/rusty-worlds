@@ -211,6 +211,39 @@ public sealed class IslandTests
         float Off(Vector3 at) => Vector2.Distance(new(at.X, at.Z), new(stage.Player.Feet.X, stage.Player.Feet.Z));
     }
 
+    /// <summary>On this island water too deep to wade lies before the nearest river, 260 m off, and the way round to it is four times as long.</summary>
+    [Fact]
+    public void They_walk_all_the_way_round_deep_water_to_the_far_shore()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        Stage stage = Loaded.Begin(host, "island");
+        stage.Play.Waits = true;
+        host.Call(_ => Assert.Null(stage.Ask(new("island", Much: 31))));
+        Loaded.Wait(host, () => stage);
+        IslandScene scene = (IslandScene)stage.Scene;
+        IslandLand land = scene.Land!;
+        Assert.Equal(31ul, land.Seed);
+        Vector3 begun = stage.Player.Feet, river = Assert.NotNull(IslandPlaces.Nearest(land.Places.Rivers, begun));
+        Assert.Contains(Enumerable.Range(0, 100), n => Deep(Vector3.Lerp(begun, river, n / 100f)));
+        host.Call(_ => Assert.Null(stage.Ask(new("go", "river"))));
+        Going going = ((ITypedGame)stage).Going!;
+        for (int seconds = 0; going.UnderWay; seconds++)
+        {
+            Assert.True(seconds < 900, "They never get there.");
+            Loaded.Wait(host, () => stage);
+            host.Call(_ =>
+            {
+                for (int n = 0; n < 60 && stage.Step(Step); n++) Assert.False(Deep(stage.Player.Feet), $"They are out of their depth at {stage.Player.Feet}.");
+            });
+        }
+        Assert.Equal(GoingState.There, going.State);
+        Assert.InRange(Vector2.Distance(new(stage.Player.Feet.X, stage.Player.Feet.Z), new(river.X, river.Z)), 0, .5f);
+        Assert.InRange(going.Walked, 800, 1300);
+        host.Call(_ => stage.Dispose());
+
+        bool Deep(Vector3 at) => land.Depth(at.X, at.Z) > IslandLand.Wades;
+    }
+
     /// <summary>They walk about by the stick, and what was the nearest shore when they set out is far behind them.</summary>
     [Fact]
     public void Wherever_they_walk_the_nearest_water_is_what_they_are_told_of_and_go_to()
