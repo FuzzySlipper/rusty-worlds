@@ -2,9 +2,12 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using RustyWorlds.Actors;
+using RustyWorlds.Between;
 using RustyWorlds.Roads;
 using RustyWorlds.Tests.Actors;
+using RustyWorlds.Tests.Walking;
 using RustyWorlds.Time;
+using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Roads;
 
@@ -346,39 +349,86 @@ public sealed class JourneyTests
         Assert.Equal((null, 0), (game.Journeys.NextAt, game.Journeys.All.Count));
     }
 
-    /// <summary>
-    /// Its road leads over a bridge, round, and back beneath it. While nobody is near, where it is can be told without any ground.
-    /// Then the scene's origin moves, and it comes into play on the real floor below the bridge, which lies a little higher than its
-    /// line says.
-    /// </summary>
+    /// <summary>Its road leads over a bridge, round, and back beneath it. While nobody is near, where it is can be told without any ground.</summary>
     [Fact]
-    public void Beneath_a_bridge_of_its_own_road_it_comes_into_play_on_the_floor_below()
+    public void Far_away_a_road_that_crosses_itself_needs_no_ground()
     {
-        Road looped = new("loop", "heath", [new(0, 5, 0), new(40, 5, 0), new(40, 0, 20), new(20, 0, 20), new(20, 0, -20)]);
-        double beneath = 100 / Carters.Speed;
-        Carters game = new(road: looped);
+        Carters game = new(road: Looped);
         game.Game.FindsRoom = (_, _, _) => throw new InvalidOperationException("Nobody is near, so no ground is there to be asked.");
         game.SetOut();
         ActorId driver = game.Know(Carters.Driver);
-        game.Play(20 / Carters.Speed);
+        game.Play(OnTheBridge);
         Assert.Equal(new Vector3(20, 5, 0), Rounded(game.Roster.Where(driver)!.Value.Feet));
-        game.Play(beneath);
+        game.Play(BeneathTheBridge);
         Assert.Equal(new Vector3(20, 0, 0), Rounded(game.Roster.Where(driver)!.Value.Feet));
-
-        // Floors at the bridge's height and a little above the ground: whoever comes gets the one by their feet.
-        game.Game.Offset = new Vector3(-4000, 0, 1000);
-        game.Floor = near => near.Y > 2.5f ? 5 : .2f;
-        game.Game.FindsRoom = (_, near, _) => near with { Feet = near.Feet with { Y = game.Floor(near.Feet) } };
-        game.Watches = (_, _) => true;
-        game.Step(1 / 60d);
-        Assert.True(game.One!.InPlay);
-        Assert.Equal((.2f, "heath"), (MathF.Round(game.Roster.Where(driver)!.Value.Feet.Y, 3), game.Roster.Where(driver)!.Value.Place));
-        Assert.Equal(new Vector3(-3980, .2f, 1000), Rounded(game.Roster.StandingOf(driver).Feet));
         game.Play(200);
-        Assert.Equal([$"{Math.Round(120 / Carters.Speed, 3)}: arrives with driver, guard-1, guard-2"], game.Told);
-
-        static Vector3 Rounded(Vector3 at) => new(MathF.Round(at.X, 1) + 0f, MathF.Round(at.Y, 1) + 0f, MathF.Round(at.Z, 1) + 0f);
+        Assert.Equal(LoopedArrival, game.Told);
     }
+
+    /// <summary>
+    /// The same road on real ground: a bridge with its top at 5.1 m, and a floor at .2 m beneath it. Somebody sees the wagon on the
+    /// bridge, then nobody does, the Engine moves the scene's origin, and somebody sees it again below. Each time it stands on the
+    /// floor of its own stretch before it has rolled at all, goes on along that, and arrives when it would have anyway.
+    /// </summary>
+    [Fact]
+    public void Where_its_road_crosses_itself_it_comes_into_play_on_the_real_floor_of_its_own_stretch() => Bed.Run([], bed =>
+    {
+        bed.Lay(new Solid(new(-10, -1, -30), new(50, .2f, 30)), new Solid(new(-10, 4.6f, -2), new(50, 5.1f, 2)));
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+        Carters game = new(road: Looped);
+        // Only the Engine says which floor there is. It is asked in the scene's coordinates, from a little over the road's line.
+        float FloorBy(Vector3 at) => ground.FloorUnder(game.Roster.InScene("heath", at), .5f, 1) is float floor ? floor - game.Game.Offset.Y : throw new InvalidOperationException($"There is no floor by {at}.");
+        game.Floor = FloorBy;
+        game.Game.FindsRoom = (_, near, _) => near with { Feet = near.Feet with { Y = FloorBy(near.Feet) } };
+        game.SetOut(guards: 0);
+        ActorId driver = game.Know(Carters.Driver);
+
+        game.Play(OnTheBridge);
+        ComesIntoPlayAt(new(20, 5.1f, 0));
+        RollsOnAt(5.1f);
+
+        game.Watches = (_, _) => false;
+        game.Step(0);
+        Assert.False(game.One!.InPlay);
+        Vector3 by = new(-4000, 64, 1000);
+        bed.MoveOrigin(by);
+        game.Game.Offset = by;
+
+        game.Play(BeneathTheBridge);
+        ComesIntoPlayAt(new(20, .2f, 0));
+        RollsOnAt(.2f);
+        game.Play(200);
+        Assert.Equal(["85.714: arrives with driver"], game.Told);
+
+        void ComesIntoPlayAt(Vector3 at)
+        {
+            int rolled = game.Rolls;
+            game.Watches = (_, _) => true;
+            game.Step(0);
+            Assert.True(game.One!.InPlay);
+            Assert.Equal(rolled, game.Rolls);
+            Assert.Equal(at, Rounded(game.Roster.Where(driver)!.Value.Feet));
+            Assert.Equal(at + game.Game.Offset, Rounded(game.Roster.StandingOf(driver).Feet));
+        }
+
+        void RollsOnAt(float floor)
+        {
+            double along = game.One!.At(game.Clock.Now);
+            game.Play(game.Clock.Now + 1);
+            Assert.Equal(along + Carters.Speed, game.One!.At(game.Clock.Now), 6);
+            Vector3 stands = game.Roster.Where(driver)!.Value.Feet;
+            Assert.Equal(floor, stands.Y, 2);
+            Assert.Equal(Looped.At(along + Carters.Speed).Feet with { Y = 0 }, stands with { Y = 0 }, (one, other) => Vector3.Distance(one, other) < .01f);
+        }
+    });
+
+    /// <summary>Forty metres over a bridge, down and round, and back beneath it.</summary>
+    private static readonly Road Looped = new("loop", "heath", [new(0, 5, 0), new(40, 5, 0), new(40, 0, 20), new(20, 0, 20), new(20, 0, -20)]);
+    private const double OnTheBridge = 20 / Carters.Speed;
+
+    private static double BeneathTheBridge => (Looped.Length - 20) / Carters.Speed;
+    private static string[] LoopedArrival => [$"{Math.Round(Looped.Length / Carters.Speed, 3)}: arrives with driver, guard-1, guard-2"];
+    private static Vector3 Rounded(Vector3 at) => new(MathF.Round(at.X, 1) + 0f, MathF.Round(at.Y, 1) + 0f, MathF.Round(at.Z, 1) + 0f);
 
     /// <summary>A thousand on the road, fifty of them in play: a step in which none is due takes no new memory.</summary>
     [Fact]

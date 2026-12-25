@@ -439,8 +439,8 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
 
     private static Vector3 Flat(Vector3 way) => way with { Y = 0 };
 
-    /// <summary>The same point on the floor that is really there, to the millimetre, so that it is the same again after a load.</summary>
-    private Vector3 OnTheFloor(Vector3 feet) => feet with { Y = MathF.Round(Walkable.FloorUnder(feet with { Y = 0 }, .5f, 1) ?? 0, 3) };
+    /// <summary>The same point on the floor that is really there by its height, to the millimetre, so that it is the same again after a load.</summary>
+    private Vector3 OnTheFloor(Vector3 feet) => feet with { Y = MathF.Round(Walkable.FloorUnder(feet, .5f, 1) ?? feet.Y, 3) };
 
     /// <summary>Whoever died on the way without anybody near lies where the road's line had them, and that is under the floor.</summary>
     void IRosterRules.Came(ActorId who, Actor actor)
