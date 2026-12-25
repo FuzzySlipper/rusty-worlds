@@ -24,9 +24,9 @@ public sealed record WaterSettings
     /// </summary>
     public double BanksRunOut { get; init; } = 1;
     /// <summary>
-    /// A river comes down to the level of the lake or the sea that it runs into, where the land beside it stands less than this many metres
-    /// above that. With 0 it stays as high as it came until it is out in it, and its water ends in a step. That is for a game whose land was
-    /// made so and has to stay as it is.
+    /// A river comes down to the level of the lake or the sea that it runs into, where the land it runs through stands less than this many
+    /// metres above that. With 0 it stays as high as it came until it is out in it, and its water ends in a step. That is for a game whose
+    /// land was made so and has to stay as it is.
     /// </summary>
     public double LevelsOut { get; init; } = 1;
     /// <summary>For this many banks beyond the river, small unevenness keeps off its shore.</summary>

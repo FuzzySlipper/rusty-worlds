@@ -98,9 +98,30 @@ public sealed class LandMap
     /// <summary>The land at a point. One outside gets what is at the border.</summary>
     public Ground At(double x, double z)
     {
-        double radius = Fields.Grid.Radius;
         Ground land = WithoutRivers(x, z);
-        return Rivers.Nearest(Math.Clamp(x, -radius, radius), Math.Clamp(z, -radius, radius)) is NearRiver river ? Cut(land, river) : land;
+        return RiverAt(x, z) is NearRiver river ? Cut(land, river) : land;
+    }
+
+    /// <summary>
+    /// The river whose channel, banks or quiet ground a point is in, if any. Near a lake or the sea its water has come down to theirs
+    /// (<see cref="WaterSettings.LevelsOut"/>), which <see cref="Rivers"/> by itself doesn't know of.
+    /// </summary>
+    public NearRiver? RiverAt(double x, double z)
+    {
+        double radius = Fields.Grid.Radius;
+        return Rivers.Nearest(Math.Clamp(x, -radius, radius), Math.Clamp(z, -radius, radius)) is not NearRiver river ? null
+            : Water.LevelsOut > 0 ? Levelled(river, WithoutRivers(river.MiddleX, river.MiddleZ)) : river;
+    }
+
+    /// <summary>
+    /// A river with its water brought down to that of the lake or the sea it runs into. That goes by the land at its middle line. By the
+    /// land at each point its water would lean where a steep shore runs slantwise.
+    /// </summary>
+    internal NearRiver Levelled(in NearRiver river, in Ground middle)
+    {
+        double still = Math.Max(Heights.WaterLevel, middle.LakeSurface);
+        return river.Surface <= still || middle.Elevation >= still + Water.LevelsOut ? river
+            : river with { Surface = still + (river.Surface - still) * LandNoise.Ease(0, Water.LevelsOut, middle.Elevation - still) };
     }
 
     /// <summary>The land at a point as it would be if no river had cut into it.</summary>
@@ -192,9 +213,6 @@ public sealed class LandMap
     /// </summary>
     public Ground Cut(Ground land, NearRiver river)
     {
-        double still = Math.Max(Heights.WaterLevel, land.LakeSurface);
-        if (Water.LevelsOut > 0 && river.Surface > still && land.Elevation < still + Water.LevelsOut)
-            river = river with { Surface = still + (river.Surface - still) * LandNoise.Ease(0, Water.LevelsOut, land.Elevation - still) };
         if (river.InChannel)
         {
             double across = river.Distance / river.HalfWidth;
@@ -213,7 +231,7 @@ public sealed class LandMap
         if (height < river.Surface && land.Elevation >= Heights.WaterLevel && double.IsNegativeInfinity(land.LakeSurface))
             height += (river.Surface - height) * (1 - quiet);
         // Its banks run out where it has come into a lake or the sea. They don't go on through the water.
-        double under = still - land.Elevation;
+        double under = Math.Max(Heights.WaterLevel, land.LakeSurface) - land.Elevation;
         if (Water.BanksRunOut > 0 && under > 0 && height > land.Elevation) height -= (height - land.Elevation) * LandNoise.Ease(0, Water.BanksRunOut, under);
         return land with { Elevation = height, Rock = land.Rock * bank, Uneven = land.Uneven * quiet };
     }

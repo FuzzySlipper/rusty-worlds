@@ -79,7 +79,7 @@ public class OwnRecipeTests(ITestOutputHelper output)
     public void A_river_meets_a_lake_and_the_sea_at_their_level(ulong seed)
     {
         LandMap island = CrescentIsland.Make(seed), left = new(island.Fields, island.Seed, island.Heights, island.Water with { LevelsOut = 0 }, new());
-        (int mouths, double highest, double steepest) = (0, 0, 0);
+        (int mouths, double highest, double steepest, double leans) = (0, 0, 0, 0);
         foreach (RiverPoint[] reach in island.Rivers.Reaches)
         {
             (double before, bool wasOut) = (double.NaN, true);
@@ -99,12 +99,21 @@ public class OwnRecipeTests(ITestOutputHelper output)
                     Assert.True(Math.Max(still, here.RiverSurface) > here.Elevation + .2, $"The river runs dry at {x:F0}, {z:F0}.");
                     double away = Math.Sqrt(Math.Pow(reach[k].X - reach[k - 1].X, 2) + Math.Pow(reach[k].Z - reach[k - 1].Z, 2)) * .02;
                     if (away > .05 && !double.IsNaN(before)) steepest = Math.Max(steepest, (here.RiverSurface - before) / away);
+                    if (away > .001)
+                    {
+                        // Its water lies level across the bed, also where the shore is steep and runs slantwise.
+                        double half = .9 * Math.Min(reach[k - 1].HalfWidth, reach[k].HalfWidth);
+                        (double toX, double toZ) = ((reach[k].Z - reach[k - 1].Z) * .02 / away * half, (reach[k - 1].X - reach[k].X) * .02 / away * half);
+                        double lean = Math.Abs(island.At(x + toX, z + toZ).RiverSurface - island.At(x - toX, z - toZ).RiverSurface);
+                        if (lean < double.PositiveInfinity) leans = Math.Max(leans, lean);
+                    }
                     (before, wasOut) = (here.RiverSurface, isOut);
                 }
         }
-        output.WriteLine($"{mouths} mouths, at the highest {highest:F2} m before, climbs {steepest:F4} at most");
+        output.WriteLine($"{mouths} mouths, at the highest {highest:F2} m before, climbs {steepest:F4} at most, leans {leans:F3} m at most");
         Assert.True(mouths > 3 && highest > .2, $"{mouths} mouths, and none was more than {highest:F2} m too high before.");
         Assert.InRange(steepest, 0, .02);
+        Assert.InRange(leans, 0, .15);
     }
 
     /// <summary>

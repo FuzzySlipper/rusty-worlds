@@ -78,19 +78,26 @@ public sealed class LandPieces
         return RiverAt(x, z) is NearRiver river ? map.Cut(land, river) : land;
     }
 
-    /// <summary>The river whose channel, banks or quiet ground a point is in, if any.</summary>
+    /// <summary>
+    /// The river whose channel, banks or quiet ground a point is in, if any. Near a lake or the sea its water has come down to theirs
+    /// (<see cref="WaterSettings.LevelsOut"/>).
+    /// </summary>
     public NearRiver? RiverAt(double x, double z)
     {
         (int px, int pz) = Owner(x, z);
-        return Piece(px, pz).Rivers.Nearest(x, z);
+        return Piece(px, pz).Rivers.Nearest(x, z) is not NearRiver river ? null
+            : map.Water.LevelsOut > 0 ? map.Levelled(river, Blended(river.MiddleX, river.MiddleZ, x, z)) : river;
     }
 
     /// <summary>The land at a point as it would be if no river had cut its channel. Its valley is there.</summary>
-    public Ground WithoutRivers(double x, double z)
+    public Ground WithoutRivers(double x, double z) => Blended(x, z, x, z);
+
+    // The land at a point, from the pieces that have a share in another one near it. So a river's middle asks for no piece that its bank doesn't.
+    private Ground Blended(double x, double z, double nearX, double nearZ)
     {
         Span<(int, int, double)> parts = stackalloc (int, int, double)[4];
         double height = 0, temperature = 0, moisture = 0, rock = 0, uneven = 0;
-        foreach ((int px, int pz, double w) in parts[..Parts(x, z, parts)])
+        foreach ((int px, int pz, double w) in parts[..Parts(nearX, nearZ, parts)])
         {
             LandPiece piece = Piece(px, pz);
             Ground land = piece.Land.Smooth(x - piece.MiddleX, z - piece.MiddleZ);

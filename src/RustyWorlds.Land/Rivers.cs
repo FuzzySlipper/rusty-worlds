@@ -12,6 +12,10 @@ public readonly record struct RiverPoint(double X, double Z, double Surface, dou
 /// <param name="Full">How much of the bed's depth the water fills, 0 to 1.</param>
 public readonly record struct NearRiver(int Reach, double Distance, double Surface, double HalfWidth, double Depth, double Bank, double DownX, double DownZ, double Full = 1)
 {
+    /// <summary>The point of its middle line that is nearest.</summary>
+    public double MiddleX { get; init; }
+    public double MiddleZ { get; init; }
+
     public bool InChannel => Distance < HalfWidth;
     /// <summary>How high the water stands, for a bed that isn't dry.</summary>
     public double WaterSurface => Surface - Depth * (1 - Full);
@@ -131,7 +135,7 @@ public sealed class Rivers
             double way = b.Surface > a.Surface ? -1 : 1;
             (double downX, double downZ) = length > 0 ? (way * (b.X - a.X) / length, way * (b.Z - a.Z) / length) : (0, 0);
             best = new(numbers is null ? r : numbers[r], distance, a.Surface + (b.Surface - a.Surface) * t, halfWidth, a.Depth + (b.Depth - a.Depth) * t, bank, downX, downZ,
-                Full(a.Wet + (b.Wet - a.Wet) * t));
+                Full(a.Wet + (b.Wet - a.Wet) * t)) { MiddleX = a.X + (b.X - a.X) * t, MiddleZ = a.Z + (b.Z - a.Z) * t };
         }
         return best;
     }

@@ -1,7 +1,9 @@
+using Xunit.Abstractions;
+
 namespace RustyWorlds.Land.Tests;
 
 /// <summary>Land to walk on, made piece by piece from a large map and its rivers.</summary>
-public class LandPiecesTests
+public class LandPiecesTests(ITestOutputHelper output)
 {
     private static readonly LandMap Map = HighRange.Make(1, size: 128_000);
     private static readonly RiverNetwork Network = HighRange.Rivers(Map, HighRange.FineInSmallPieces);
@@ -71,6 +73,38 @@ public class LandPiecesTests
             }
         Assert.True(crossed.Count >= 2, "It stays in one piece.");
         Assert.True(dams <= places / 100, $"It runs on a dam at {dams} of {places} places.");
+    }
+
+    /// <summary>The network's lines know nothing of the pieces' own ground, so a river finds its level only when it is asked for.</summary>
+    [Fact]
+    public void A_river_meets_a_lake_and_the_sea_at_their_level_in_pieces_too()
+    {
+        double Still(double x, double z) => Math.Max(Map.Heights.WaterLevel, Land.WithoutRivers(x, z).LakeSurface);
+        int mouths = 0;
+        double highest = 0, leans = 0;
+        // The piece where most rivers come to their end in a lake or the sea.
+        bool Ends(int node) => Map.WithoutRivers(Network.Grid.X(node), Network.Grid.Z(node)) is Ground end && end.Elevation < Math.Max(Map.Heights.WaterLevel, end.LakeSurface);
+        foreach (int reach in Enumerable.Range(0, Network.Paths.Count).Where(r => Ends(Network.Paths[r][^1]))
+            .GroupBy(r => Land.Owner(Network.Grid.X(Network.Paths[r][^1]), Network.Grid.Z(Network.Paths[r][^1]))).OrderByDescending(at => at.Count()).First())
+        {
+            RiverPoint[] line = [.. Network.Line(reach).TakeLast(200)];
+            bool wasOut = true;
+            foreach (RiverPoint p in line)
+            {
+                (double still, NearRiver near) = (Still(p.X, p.Z), Land.RiverAt(p.X, p.Z)!.Value);
+                bool isOut = Land.WithoutRivers(p.X, p.Z).Elevation <= still;
+                if (isOut) Assert.True(near.Surface <= Math.Max(still, p.Surface) && Land.At(p.X, p.Z).RiverSurface <= still + 1e-9, $"The river stands {near.Surface - still:F2} m above the water it has come to at {p.X:F0}, {p.Z:F0}.");
+                if (isOut && !wasOut) (mouths, highest) = (mouths + 1, Math.Max(highest, p.Surface - still));
+                wasOut = isOut;
+                double half = .9 * p.HalfWidth;
+                // Where another river joins it, its two sides may belong to different ones.
+                if (Land.RiverAt(p.X - near.DownZ * half, p.Z + near.DownX * half) is NearRiver left && Land.RiverAt(p.X + near.DownZ * half, p.Z - near.DownX * half) is NearRiver right
+                    && left.Reach == right.Reach) leans = Math.Max(leans, isOut ? Math.Abs(left.Surface - right.Surface) : 0);
+            }
+        }
+        output.WriteLine($"{mouths} mouths, at the highest {highest:F2} m before, leans {leans:F3} m at most");
+        Assert.True(mouths > 0 && highest > .1, $"{mouths} mouths, and none was more than {highest:F2} m too high before.");
+        Assert.InRange(leans, 0, .15);
     }
 
     [Fact]
