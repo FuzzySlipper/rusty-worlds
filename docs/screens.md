@@ -14,7 +14,7 @@ Then every screen can be worked with the mouse alone, with the keys alone, with 
 - **Little of the hotbar and nothing of the ring is yours to arrange.** In Wandering "Assign" puts a thing on the first free place, and an action can't be moved to another. In both games what is on the ring is fixed.
 - **Some reasons only show to a mouse.** In both games the keys and the controller step over whatever can't be pressed. So where the reason is a note on the button itself, as for Wandering's sled, they never get to read it.
 - **Dragging works in the pack only.** In Dagger, chests, shops and storage have buttons instead.
-- **Little helps those who see or move less well.** The whole interface can be made larger, but not the text alone. Neither game has anything for contrast, and only Dagger can calm the camera.
+- **Little helps those who see or move less well.** The whole interface can be made larger, but not the text alone. Both games can calm the camera, and neither has anything for contrast.
 - **Hardly any screen can be read in words.** Crossroads can do it for containers, talking and trading.
 
 ## The options menu
@@ -57,7 +57,7 @@ There are two kinds of screen. What tells them apart is who knows which line you
 - **Why the second kind has fixed ones:** somebody who has given every key away by mistake can still get to the options and put that right.
 - **The rules above hold for both,** and the arrows, the cross and the stick begin the same in both. So you notice no difference until you change a key.
 - **For a pack with places the game also says how many stand in a row,** so that down leads to the one beneath.
-- **One of the two has the keys at any time, and never both.** Where they share a window, as Wandering's pack does with its other tabs, the tab you are on decides. The keys that go to the next tab are the same everywhere.
+- **One of the two has the keys at any time, and never both.** Where they share a window, as Wandering's pack does with its other tabs, the tab you are on decides. The keys that go to the next tab are the same everywhere. The one that opens the pack or the journal from play is yours to change, whichever kind of screen it opens.
 - **A stick does what the cross does:** one line for each push, and on and on while you hold it. It counts as pushed at six tenths of the way and has come back at about a third, as in the Engine's part. Today Crossroads does that by hand, and without the going on. It moves to Worlds, so that no game writes it.
 
 ## A screen and the world
@@ -289,7 +289,7 @@ A screen that is closed does no work. One that is open is drawn again only when 
 
 ## Questions for Patch
 
-1. **Should the world go on behind Wandering's pack, crafting and journal?** Today it does when you open them while you play. Opened from the pause, they hold it. In Dagger nothing moves behind any screen. Suggested: leave both games as they are, since looking into a pack with a wolf about suits Wandering. Whoever wants peace can pause first, or let the world wait, and then it stands still behind every screen.
+1. **Should the world go on behind Wandering's pack, crafting and journal?** Today it does when you open them while you play. Opened from the pause, they hold it. In Dagger nothing moves behind any screen. Suggested: leave both games as they are, since looking into a pack with a wolf about suits Wandering. Whoever wants peace can pause first, or let the world wait, and then it stands still behind every screen. That is no way to cheat in a fight: a bandage put on during the pause still takes its two seconds when you go on.
 2. **Should Wandering have a map of its caves that draws itself?** Its caves are far easier to get lost in than Dagger's halls, and getting lost may be the point. Suggested: yes, showing only what you have seen. The game can still ask for something in return, such as paper to draw on.
 3. **What goes into the journal by itself?** Suggested: every letter, notice and book you have read, in both games, so that a clue can't be lost because you put the letter down. Who has the book itself doesn't change.
 4. **Which help for seeing and reading comes first?** Suggested: larger text, less movement, and never colour alone. Stronger contrast comes after that, because each game's look has to be made for it.
@@ -308,8 +308,8 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 | Dragging | `drag.ts` | `drag.ts` | None |
 | The pack's places | `src/WorldRpg.Kit/Inventory/InventoryGridLayout.cs`, `inventory.ts` | `src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs`, `slots.ts` | `src/RustyWorlds/Containers/` |
 | Two sides | `transfer.ts`, `loot.ts` | `transfer.ts` | `src/RustyWorlds/Handling/Search.cs` |
-| Hotbar | None | `hotbar.ts`, `slots.ts` | `src/RustyWorlds/Hotbars/Hotbar.cs` |
-| Ring | `radial.ts` | `command-radial.ts` | None |
+| Hotbar | None | `hotbar.ts`, `slots.ts`; `src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs`, `src/CraftSurvive.Game/Modules/Actions/HotbarCodec.cs` | `src/RustyWorlds/Hotbars/Hotbar.cs` |
+| Ring | `radial.ts` | `command-radial.ts`, and `radial.ts` for formulas | None |
 | Compass | `hud.ts` | `compass.ts` | None |
 | Maps | `maps.ts`, `atlas.ts`, `world-map.ts`; `src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonDiscovery.cs` | `map.ts`, `world.ts` | `src/RustyWorlds/Playing/SeenGround.cs` |
 | Loading | `loading.ts`; `src/WorldRpg.Kit/Presentation/LoadingScreen.cs` | `loading.ts` | None |
