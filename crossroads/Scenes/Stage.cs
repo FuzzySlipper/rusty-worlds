@@ -198,7 +198,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     }
 
     /// <summary>What the player calls the key for something and then what it does, or nothing when they have taken every key from it.</summary>
-    internal string Says(InputAction action, string does) => Controls.Label(action) is { Length: > 0 } key ? key + does : "";
+    internal string Says(InputAction action, string does) => KeyHelp.Name(Controls, action) is { Length: > 0 } key ? key + does : "";
 
     /// <summary>What the scene has to say, and why what was asked for last wasn't done. That they are still busy the player can see, and hears often enough.</summary>
     internal string Notice => Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{Scene.Notice(Says)}\n{why}" : Scene.Notice(Says);
@@ -231,7 +231,8 @@ internal sealed class Stage : ITypedGame, IDisposable
             HotbarPlace place = places[i - 1];
             if (place.Asks is null && !place.Chosen) continue;
             string text = place.Lot is Lot lot ? Scene.Say(lot) : place.Asks is { Do: PackPlaces.Name } asks ? $"place {asks.Much} of your pack" : place.Asks is Asked other ? InWords(other) : "";
-            yield return (Says(Scenes.Keys.Numbers[i - 1], " ") + text, place.WhyNot?.Why ?? "", place.Chosen);
+            // The number is what the place is called, also for whoever has a controller in hand.
+            yield return ($"{Controls.Label(Scenes.Keys.Numbers[i - 1])} {text}".Trim(), place.WhyNot?.Why ?? "", place.Chosen);
         }
     }
 

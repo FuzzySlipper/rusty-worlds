@@ -49,7 +49,7 @@ public sealed class OtherKeysTests
         Assert.StartsWith("M strikes", stage.Notice.Split('\n')[1]);
         Assert.Contains("F3 pauses", stage.KeysHelp.Keys);
         Assert.Contains("F6 village-mortal", stage.KeysHelp.Scenes);
-        Assert.Contains("Hold F8 and press the number", stage.KeysHelp.Scenes);
+        Assert.Contains("Hold F8 and press what stands before its name. R starts this one again.", stage.KeysHelp.Scenes);
         Assert.StartsWith("F1 strike hard", stage.OnHotbar().First().Text);
         Assert.Equal(["m", "j", "button-7"], Typed("help strike").Commands!.Single().Keys);
         Assert.Equal(["f3", "button-12"], Typed("help pause").Commands!.Single().Keys);
@@ -76,6 +76,54 @@ public sealed class OtherKeysTests
         Assert.Null(Typed("help pause").Commands!.Single().Keys);
 
         Answer Typed(string line) => typist.Do(line, () => throw new InvalidOperationException("It takes no time."));
+    });
+
+    /// <summary>What has a button is named by it, and what is only on the keyboard says so, for a controller has an X and a Y too.</summary>
+    [Fact]
+    public void With_a_controller_every_name_is_a_button_or_says_that_it_is_on_the_keyboard() => InTheWindow("village", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(60);
+        stage.Player.Place(new(6, .02f, 14.5f), 0);
+        window.Update(60);
+        TakeUp();
+        Assert.StartsWith("Scenes on the keyboard: 1 ", stage.KeysHelp.Scenes);
+        Assert.EndsWith(" Hold Y on the keyboard and press what stands before its name. R on the keyboard starts this one again.", stage.KeysHelp.Scenes);
+        Assert.DoesNotContain("lets one step pass", stage.KeysHelp.Keys);
+        Assert.EndsWith("X: do it. D-pad up, D-pad down: another. B: close.", List());
+
+        foreach ((string action, string button) in ((string, string)[])[("restart", "button-10"), ("choose", "button-10"), ("scenes", "button-11"), ("start-raid", "button-0"), ("one-step", "button-4")])
+            Assert.True(stage.Controls.TryBind(action, button, PlayerBindingClash.Take, out _), action);
+        Assert.True(stage.Controls.TryUnbind("line-down", "button-13", out _));
+        window.Send();
+        string restart = stage.Controls.Label(Keys.Restart, true), scenes = stage.Controls.Label(Keys.Scenes, true), raid = stage.Controls.Label(Keys.Starts[Array.FindIndex(SceneList.All, scene => scene.Name == "raid")], true);
+        Assert.StartsWith($"Scenes: {raid} raid. On the keyboard: 1 ", stage.KeysHelp.Scenes);
+        Assert.EndsWith($" Hold {scenes} and press what stands before its name. {restart} starts this one again.", stage.KeysHelp.Scenes);
+        Assert.Contains($"{stage.Controls.Label(Keys.OneStep, true)} lets one step pass", stage.KeysHelp.Keys);
+        Assert.EndsWith($"X or {restart}: do it. D-pad up, Down on the keyboard: another. B: close.", List());
+
+        // What is only on the controller says so to whoever has the keyboard.
+        Assert.True(stage.Controls.TryUnbind("restart", "key-r", out _) && stage.Controls.TryUnbind("start-raid", stage.Controls.All.ToArray().Single(one => one.Name == "start-raid").Controls.Split('\n')[0], out _));
+        window.Send(new ProductInputEvent { Kind = InputEventKind.PointerDelta, X = 1 });
+        Assert.EndsWith($" On the controller: {raid} raid. Hold Y and press what stands before its name. {restart} on the controller starts this one again.", stage.KeysHelp.Scenes);
+
+        // The button that takes the controller in hand closes what is open.
+        void TakeUp()
+        {
+            window.Send(Window.Edge(ControllerButton.Button1, InputEdge.Pressed), Window.Edge(ControllerButton.Button1, InputEdge.Released));
+            window.Send();
+            Assert.True(stage.Controls.OnController);
+        }
+
+        string List()
+        {
+            Assert.Null(stage.Ask(new("deal", "keeper")));
+            window.Update(5);
+            string shown = stage.Hands!.Shown;
+            TakeUp();
+            Assert.False(stage.Hands.IsOpen);
+            return shown;
+        }
     });
 
     /// <summary>What goes on with a held key ends when that key is given to something else. Nobody walks on, and no blow falls.</summary>

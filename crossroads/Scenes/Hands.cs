@@ -141,10 +141,18 @@ internal sealed class Hands
     }
 
     /// <summary>What the player calls the key for it, on what they have in their hands.</summary>
-    private string Name(InputAction action) => controls.Label(action) is { Length: > 0 } key ? key : "no key";
+    private string Name(InputAction action) => KeyHelp.Name(controls, action) is { Length: > 0 } key ? key : "no key";
 
-    /// <summary>The key for things does what is chosen, and so does a click for whoever has a mouse.</summary>
-    private string DoesIt => controls.OnController || controls.Label(Keys.Choose, false) is not { Length: > 0 } click ? Name(Keys.Use) : $"{Name(Keys.Use)} or {click}";
+    /// <summary>What does the chosen line: the key for things, and the one that is only for this, which is a click at first.</summary>
+    private string DoesIt
+    {
+        get
+        {
+            string use = controls.Label(Keys.Use, controls.OnController), choose = controls.Label(Keys.Choose, controls.OnController);
+            if (use.Length > 0 && choose.Length > 0) return $"{use} or {choose}";
+            return use.Length + choose.Length > 0 ? use + choose : Name(controls.Label(Keys.Use).Length > 0 ? Keys.Use : Keys.Choose);
+        }
+    }
 
     /// <summary>What they have open, line by line, and what the key would do with the chosen one.</summary>
     private string Lists(Search search)

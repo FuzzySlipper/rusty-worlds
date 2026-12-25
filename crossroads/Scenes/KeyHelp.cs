@@ -18,7 +18,8 @@ internal static class KeyHelp
                 [$"The {(sticksSwapped ? "right" : "left")} stick walks and the other one looks"],
                 [Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), Does(Keys.Use, "uses"), Does(Keys.Pack, "opens your pack"), Does(Keys.Strike, "strikes"), Does(Keys.Shoot, "shoots"), Does(Keys.Rest, "rests")],
                 [Does(Keys.PreviousPlace, "and", Keys.NextPlace, "choose on the hotbar"), Does(Keys.UseChosen, "does what is chosen")],
-                [Does(Keys.HalfSecond, "lets half a second pass"), Does(Keys.Pause, "pauses"), Does(Keys.World, "has the world wait for you or run")],
+                [Does(Keys.OneStep, "lets one step pass"), Does(Keys.HalfSecond, "lets half a second pass"), Does(Keys.UntilReady, "until you can act again"), Does(Keys.UntilNews, "until something happens")],
+                [Does(Keys.Pause, "pauses"), Does(Keys.World, "has the world wait for you or run"), Does(Keys.Type, "lets you play by typing")],
                 ["Menu opens the options, where you can change every button"]);
         return Say(
             ["Click to look around"],
@@ -45,21 +46,45 @@ internal static class KeyHelp
     /// <summary>How to begin another scene.</summary>
     internal static string OfScenes(PlayerControls controls, string now)
     {
-        string scenes = string.Join(", ", SceneList.All.Select((scene, i) => $"{controls.Label(Keys.Starts[i], false)} {scene.Name}{(scene.Name == now ? " (now)" : "")}".Trim()));
-        string hold = controls.Label(Keys.Scenes, false), again = controls.Label(Keys.Restart, false);
-        string? starts = again.Length == 0 ? null : $"{again} starts this one again";
-        if (hold.Length == 0) return Say([$"Scenes: {scenes}"], [starts]);
-        // A controller has an X and a Y too.
-        return controls.OnController ? Say([$"Scenes: {scenes}"], [$"On the keyboard, hold {hold} and press the number", starts]) : Say([$"Scenes: {scenes}"], [$"Hold {hold} and press the number"], [starts]);
+        bool pad = controls.OnController;
+        List<string> here = [], there = [];
+        for (int i = 0; i < Keys.Starts.Length; i++)
+        {
+            string name = SceneList.All[i].Name, key = controls.Label(Keys.Starts[i], pad), other = key.Length > 0 ? "" : controls.Label(Keys.Starts[i], !pad);
+            (other.Length > 0 ? there : here).Add($"{key}{other} {name}{(name == now ? " (now)" : "")}".Trim());
+        }
+        string elsewhere = pad ? "n the keyboard" : "n the controller", hold = Name(controls, Keys.Scenes), again = Name(controls, Keys.Restart);
+        return Say(
+            [here.Count == 0 ? null : $"Scenes: {string.Join(", ", here)}"],
+            [there.Count == 0 ? null : $"{(here.Count == 0 ? "Scenes o" : "O")}{elsewhere}: {string.Join(", ", there)}"],
+            [hold.Length == 0 ? null : $"Hold {hold} and press what stands before its name"],
+            [again.Length == 0 ? null : $"{again} starts this one again"]);
+    }
+
+    /// <summary>
+    /// What the player calls the key for it on what they have in their hands. One that is only on the other says where it is, for a
+    /// controller has an X and a Y too. Nothing when they have taken every key from it.
+    /// </summary>
+    internal static string Name(PlayerControls controls, InputAction action)
+    {
+        bool pad = controls.OnController;
+        if (controls.Label(action, pad) is { Length: > 0 } here) return here;
+        if (controls.Label(action, !pad) is not { Length: > 0 } there) return "";
+        if (!pad) return $"{there} on the controller";
+        // Of the mouse its own name says so.
+        return Array.Find(Of(controls, action.Name), key => !key.StartsWith("button-")) is string first && (first.StartsWith("mouse-") || first.StartsWith("wheel-")) ? there : $"{there} on the keyboard";
     }
 
     /// <summary>The keys an action has now in the words in which a browser names them, without the mouse and the controller.</summary>
-    internal static string[] Codes(PlayerControls controls, string action)
+    internal static string[] Codes(PlayerControls controls, string action) =>
+        [.. Of(controls, action).Where(key => !key.StartsWith("mouse-") && !key.StartsWith("wheel-") && !key.StartsWith("button-"))
+            .Select(key => string.Concat(key.Split('-').Select(part => char.ToUpperInvariant(part[0]) + part[1..])))];
+
+    /// <summary>All the keys an action has now, as the Engine writes them.</summary>
+    private static string[] Of(PlayerControls controls, string action)
     {
         foreach (PlayerActionEntry one in controls.All.Span)
-            if (one.Name == action)
-                return [.. one.Controls.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(key => !key.StartsWith("mouse-") && !key.StartsWith("wheel-") && !key.StartsWith("button-"))
-                    .Select(key => string.Concat(key.Split('-').Select(part => char.ToUpperInvariant(part[0]) + part[1..])))];
+            if (one.Name == action) return one.Controls.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         return [];
     }
 
