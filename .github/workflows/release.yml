@@ -81,6 +81,8 @@ jobs:
           <WorldsSha256>$SHA256</WorldsSha256>
           \`\`\`
 
+          Everything below counts from this version on, compared with ${LAST#v}. A game that comes from an older one also needs what the pages in between say.
+
           NOTES
           cat for-a-game.md >> notes.md
           gh release create "v$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "RustyWorlds $VERSION" --notes-file notes.md
