@@ -24,6 +24,23 @@ public class OwnRecipeTests
     }
 
     [Fact]
+    public void A_picture_of_it_can_be_drawn_from_its_grid()
+    {
+        LandGrid grid = Island.Fields.Grid;
+        Ground[] nodes = [.. Enumerable.Range(0, grid.Count).Select(Island.AtNode)];
+        Assert.Equal(Island.Fields.Elevation.Select(v => (double)v), nodes.Select(land => land.Elevation));
+        Assert.Contains(nodes, land => land.InLake);
+        // As the land between them, which is smoothed: at a node it is close to it.
+        Assert.All(Enumerable.Range(0, grid.Count).Where(i => Math.Abs(grid.X(i)) < 3000 && Math.Abs(grid.Z(i)) < 3000), i =>
+        {
+            Ground smooth = Island.WithoutRivers(grid.X(i), grid.Z(i));
+            Assert.True(Math.Abs(smooth.Rock - nodes[i].Rock) < 0.6 && Math.Abs(smooth.Uneven - nodes[i].Uneven) < 0.7, $"{smooth} at a node, and {nodes[i]} in the picture.");
+            // A lake reaches the places beside its hollow too, where its shore runs.
+            Assert.True(smooth.LakeSurface >= nodes[i].LakeSurface);
+        });
+    }
+
+    [Fact]
     public void Rivers_never_climb()
     {
         Assert.NotEmpty(Island.Rivers.Reaches);

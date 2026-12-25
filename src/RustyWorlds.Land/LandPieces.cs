@@ -25,8 +25,8 @@ public sealed class LandPieces
     private readonly Func<double, double, NearRiver?, bool>? gorge;
     private readonly Func<double, double, bool>? stays;
     private readonly Action<LandPiece, TimeSpan>? made;
-    private readonly int keep;
-    // Whoever reads or changes these two holds the lock. Nobody holds it while a piece is made.
+    private int keep;
+    // Whoever reads or changes these holds the lock. Nobody holds it while a piece is made.
     private readonly Lock asking = new();
     private readonly Dictionary<(int X, int Z), Place> places = [];
     // The same pieces, the one asked for last first.
@@ -52,9 +52,23 @@ public sealed class LandPieces
     public LandPieces(RiverNetwork network, int keep = 16, Func<double, double, NearRiver?, bool>? gorge = null, Func<double, double, bool>? stays = null,
         Action<LandPiece, TimeSpan>? made = null)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(keep, 1);
         (this.network, map, settings) = (network, network.Map, network.Settings);
-        (this.keep, this.gorge, this.stays, this.made) = (keep, gorge, stays, made);
+        (Keep, this.gorge, this.stays, this.made) = (keep, gorge, stays, made);
+    }
+
+    /// <summary>How many pieces are kept. A tool that walks the whole map can keep more than a game does.</summary>
+    public int Keep
+    {
+        get { lock (asking) return keep; }
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            lock (asking)
+            {
+                keep = value;
+                LetGo();
+            }
+        }
     }
 
     /// <summary>The land at a point. If its piece isn't there yet, it is made first, which takes a moment: see <see cref="Prepare"/>.</summary>

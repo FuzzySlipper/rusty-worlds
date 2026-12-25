@@ -22,6 +22,39 @@ public class OwnStepsTests
     }
 
     [Fact]
+    public void A_hollow_fills_to_its_rim_and_all_rain_leaves_the_land()
+    {
+        // A valley with a hollow in its middle, open in the west only.
+        double[] height = [.. Nodes(Grid).Select(i => 10 + Math.Abs(Grid.X(i)) / 100 - 5 * Math.Exp(-(Grid.X(i) * Grid.X(i) + Grid.Z(i) * Grid.Z(i)) / 20_000))];
+        bool[] outlet = [.. Nodes(Grid).Select(i => i % Grid.Side == 0)];
+        Flow flow = Flow.Route(Grid, height, outlet, [.. Enumerable.Repeat(1.0, Grid.Count)]);
+        Assert.All(Nodes(Grid), i => Assert.True(outlet[i] || height[flow.Receiver[i]] < height[i], $"Water stops at {Grid.X(i)}, {Grid.Z(i)}."));
+        Assert.Equal(Grid.Count, Nodes(Grid).Where(i => outlet[i]).Sum(i => flow.Discharge[i]), 1e-6);
+    }
+
+    [Fact]
+    public void A_salt_lake_takes_in_all_the_water_that_stops_in_its_basin()
+    {
+        // A wide bowl with a high rim, and two places in it where much water stops.
+        LandGrid grid = LandGrid.For(size: 16_000, spacing: 1000);
+        float[] elevation = [.. Nodes(grid).Select(i => grid.IsEdge(i) ? 0 : (float)(50 + 450 * Math.Min(1, (grid.X(i) * grid.X(i) + grid.Z(i) * grid.Z(i)) / 36e6)))];
+        float[] discharge = [.. Enumerable.Repeat(1f, grid.Count)], hot = [.. discharge];
+        bool[] sinks = new bool[grid.Count], one = new bool[grid.Count];
+        int west = grid.Nearest(-1000, 0), east = grid.Nearest(1000, 0);
+        discharge[west] = discharge[east] = 10;
+        sinks[west] = sinks[east] = one[west] = true;
+        WaterSettings water = new();
+        Lake Find(bool[] at) => Assert.Single(Lakes.Find(grid, elevation, discharge, hot, at, waterLevel: 2, water));
+        (Lake both, Lake half) = (Find(sinks), Find(one));
+        Assert.True(both.Closed);
+        Assert.Equal((water.FlowFrom(20), water.FlowFrom(10)), (both.Inflow, half.Inflow));
+        // It stands where it loses as much as it gets, as nearly as whole nodes allow.
+        double Lost(double area) => both.DryingUp * area * 1e6 / (365.25 * 24 * 3600);
+        Assert.InRange(both.Inflow, Lost(both.Area - 1), Lost(both.Area + 1));
+        Assert.True(both.Area > half.Area);
+    }
+
+    [Fact]
     public void The_finer_grid_can_have_a_coast_of_its_own()
     {
         LandGrid fine = LandGrid.For(size: 6400, spacing: 50);

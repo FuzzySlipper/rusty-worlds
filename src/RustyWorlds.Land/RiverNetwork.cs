@@ -192,9 +192,16 @@ public sealed class RiverNetwork
         return found;
     }
 
+    /// <summary>
+    /// What the bends of a network's lines come from, together with each reach's number. A tool that has kept a reach's points can draw its
+    /// line with <see cref="RiverLine.Wind"/> without the network.
+    /// </summary>
+    /// <param name="seed">The seed of the <see cref="LandMap"/>.</param>
+    public static ulong BendSeed(ulong seed) => seed ^ BendSalt;
+
     /// <summary>A reach as the winding line it runs along. It is worked out anew each time, and always the same.</summary>
     public RiverPoint[] Line(int reach) =>
-        RiverLine.Wind(Grid.Spacing, Rivers.Points(Grid, paths[reach], Elevation, Discharge, map.Heights.WaterLevel, water, dry), water, map.Seed ^ BendSalt, reach);
+        RiverLine.Wind(Grid.Spacing, Rivers.Points(Grid, paths[reach], Elevation, Discharge, map.Heights.WaterLevel, water, dry), water, BendSeed(map.Seed), reach);
 
     /// <summary>The rivers that may come into a rectangle. Their reaches keep the network's numbers.</summary>
     public Rivers Within(double west, double north, double east, double south)

@@ -108,7 +108,7 @@ Ground here = land.At(x, z);
 
 **No seams.** Neighbours overlap and blend over a kilometre. A piece is the same whenever and in whatever order it is made, so a game never saves one.
 
-**Waiting.** `At` makes a piece that isn't there, and the thread that asked waits for it. `Prepare` makes pieces on other threads ahead of a walker, and `Ready` says whether they are there. The 16 asked for last are kept.
+**Waiting.** `At` makes a piece that isn't there, and the thread that asked waits for it. `Prepare` makes pieces on other threads ahead of a walker, and `Ready` says whether they are there. The 16 asked for last are kept, or as many as `Keep` says.
 
 **What a recipe can decide here:**
 
@@ -141,6 +141,8 @@ The whole process never took more than 1.2 GB. The rivers need most of that whil
 `map.At(x, z)` says how high the ground is, how warm, how damp and how rocky, and which river or lake is there. `Biomes.Of` turns that into a kind of country, and `Rock.Kind` names the rock. Several threads may ask at once.
 
 A game may have a value of its own for each point of the grid, such as dampness round a town or ground nobody may build on. `map.Between(yours, x, z)` gives it for any place, as smooth as the land itself.
+
+A picture of the whole map needs only the grid's points. `map.AtNode(i)` gives the land at one of them as it is, and costs much less than `At`.
 
 ## A lake that isn't there
 

@@ -130,6 +130,21 @@ public class LandPiecesTests
     }
 
     [Fact]
+    public void How_many_are_kept_can_change()
+    {
+        int made = 0;
+        LandPieces land = new(Network, keep: 1, made: (_, _) => made++);
+        land.Keep = 2;
+        land.Piece(West, 0);
+        land.Piece(West + 1, 0);
+        land.Piece(West, 0);
+        Assert.Equal(2, made);
+        land.Keep = 1;
+        Assert.Equal((true, false), (land.IsMade(West, 0), land.IsMade(West + 1, 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => land.Keep = 0);
+    }
+
+    [Fact]
     public async Task What_is_made_ahead_takes_no_place_from_the_rest_of_it()
     {
         List<(int, int)> made = [];

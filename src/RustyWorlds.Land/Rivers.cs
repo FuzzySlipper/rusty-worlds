@@ -25,8 +25,11 @@ public sealed class Rivers
 {
     // Squares of this many metres that say which stretches of river come near them.
     private const double Square = 32;
-    // A river dwindles between a node where it runs and one where it is dry: full down to the first, and nothing from the second on.
-    private const double StillFull = 0.9, RunsOut = 0.5;
+    /// <summary>
+    /// A river dwindles between a node where it runs and one where it is dry. It fills its bed down to the first <see cref="RiverPoint.Wet"/>,
+    /// and from the second on nothing is left.
+    /// </summary>
+    public const double StillFull = 0.9, RunsOut = 0.5;
     private readonly RiverPoint[][] reaches;
     private readonly int[]? numbers;
     private readonly WaterSettings water;

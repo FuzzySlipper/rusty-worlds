@@ -106,6 +106,10 @@ public sealed class LandMap
     /// <summary>The land at a point as it would be if no river had cut into it.</summary>
     public Ground WithoutRivers(double x, double z) => Smooth(x, z) with { LakeSurface = LakeAt(x, z)?.Level ?? double.NegativeInfinity };
 
+    /// <summary>One node's land as it is, where <see cref="At"/> smooths it with its neighbours'. Rivers aren't in it. It is for a picture of the whole map.</summary>
+    public Ground AtNode(int node) => new(Fields.Elevation[node], Fields.Temperature[node], Fields.Moisture[node], rock[node], uneven[node],
+        LakeSurface: lakeAt.GetValueOrDefault(node)?.Level ?? double.NegativeInfinity);
+
     /// <summary>
     /// A game's own field with one value for each node, at a point: as smooth as the land itself. So a game can have, say, damper
     /// country about a town, or ground that stays as it is around a gate, without this knowing of either.

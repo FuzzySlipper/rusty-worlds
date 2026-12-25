@@ -66,6 +66,22 @@ public class RiverNetworkTests
     }
 
     [Fact]
+    public void A_river_that_crosses_a_lake_is_one_reach_before_it_one_in_it_and_one_after_it()
+    {
+        int LakeOf(int node) => Map.Lakes.FirstOrDefault(lake => lake.Nodes.Contains(Map.Fields.Grid.Nearest(Grid.X(node), Grid.Z(node))))?.Id ?? -1;
+        int entered = 0, left = 0;
+        foreach (int[] path in Network.Paths)
+        {
+            int[] lakes = [.. path.Select(LakeOf)];
+            // Only an end may be somewhere else than the rest, and the reach before or after shares that node.
+            Assert.True(lakes[1..^1].Distinct().Count() < 2, $"A reach goes on across a shore near {Place(path[0])}.");
+            if (lakes[^1] >= 0 && lakes[0] < 0) entered++;
+            if (lakes[0] >= 0 && lakes[^1] < 0) left++;
+        }
+        Assert.True(entered > 0 && left > 0, $"{entered} reaches enter a lake and {left} leave one.");
+    }
+
+    [Fact]
     public void A_great_river_lies_in_a_valley_and_not_in_a_slot()
     {
         double steepest = HighRange.Fine.Valleys.SteepestSide;
@@ -94,6 +110,14 @@ public class RiverNetworkTests
         // Nothing but that river has changed.
         HashSet<int> river = [.. Onward(reach).SelectMany(r => Network.Paths[r])];
         Assert.All(Enumerable.Range(0, Grid.Count).Where(i => lowered.Elevation[i] != Network.Elevation[i]), i => Assert.Contains(i, river));
+    }
+
+    [Fact]
+    public void A_tool_can_draw_a_reach_from_its_points_alone()
+    {
+        for (int reach = 0; reach < 20; reach++)
+            Assert.Equal(Network.Line(reach),
+                RiverLine.Wind(Grid.Spacing, Rivers.Points(Grid, Network.Paths[reach], Network.Elevation, Network.Discharge, Map.Heights.WaterLevel, Map.Water), Map.Water, RiverNetwork.BendSeed(Map.Seed), reach));
     }
 
     [Fact]
