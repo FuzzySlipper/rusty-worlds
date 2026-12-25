@@ -120,7 +120,7 @@ A thing in your pack is a [thing you can use](things.md), like a door. It says w
 
 ## Who owns what
 
-- **The Engine:** hearing keys, buttons and sticks, the round centre and the curve of a stick, and the help with aiming. All of this exists. It is building the rest of the way to a name: the player's choices with their rules and their page, holding or switching, and the player's own key for words on the screen. A game or Worlds then hears by name what was pressed, held and let go, in the order in which it came.
+- **The Engine:** hearing keys, buttons and sticks, the round centre and the curve of a stick, and the help with aiming. All of this exists. It is building what lies between a key and the name of an action: the player's choices with their rules and their page, holding or switching, and the player's own key for words on the screen. A game or Worlds then hears by name what was pressed, held and let go, in the order in which it came.
 - **Worlds:** the list, with its checks and reasons, telling a tap from a hold, keeping a press for the right moment, the hotbar, and using things from the pack.
 - **Each game:** which actions there are, their words, which keys and buttons they begin with, what the player is doing now and so which set holds, how long a press is kept, how long each action takes, which reasons are shown, and how all of it looks.
 
