@@ -108,6 +108,33 @@ public sealed class GoingTests
         Assert.Equal(0, game.Feet.Y);
     });
 
+    /// <summary>
+    /// They stand almost under it from the start. Near across the floor isn't beside it: not when it is too high, nor when it lies on the
+    /// roof over them. A place on the roof isn't where they are either.
+    /// </summary>
+    [Theory]
+    [InlineData(2.2f, false, ThingKind.Something, GoingState.There)]
+    [InlineData(3.4f, false, ThingKind.Something, GoingState.NoWay)]
+    [InlineData(2.5f, true, ThingKind.Something, GoingState.NoWay)]
+    [InlineData(2.2f, false, ThingKind.Place, GoingState.There)]
+    [InlineData(3.4f, false, ThingKind.Place, GoingState.NoWay)]
+    [InlineData(2.5f, true, ThingKind.Place, GoingState.NoWay)]
+    public void Under_it_is_beside_it_only_within_reach(float high, bool roof, ThingKind kind, GoingState ends) =>
+        YardGame.Play(roof ? [.. Yard.Walls, new(new(1, 2.3f, .3f), new(8, 2.5f, 8))] : Yard.Walls, new(kind == ThingKind.Place ? 3.8f : 3.5f, 0, 5), game =>
+        {
+            Thing lamp = new("lamp", kind, new(4, high, 5), new(.15f, .3f)) { OnMap = kind == ThingKind.Place };
+            game.Yard.Things.Add(lamp);
+            // What lies on the roof isn't seen from below, but somebody may still walk to that point.
+            if (roof && kind == ThingKind.Something) game.Going.Begin(lamp.Feet, game.Feet);
+            else game.Type("go lamp");
+            for (int i = 0; game.Going.UnderWay; i++)
+            {
+                Assert.True(i < 3000);
+                game.Step();
+            }
+            Assert.Equal((ends, 0f), (game.Going.State, game.Feet.Y));
+        });
+
     private static Solid[] Under(float high, float half) => half == 0 ? Yard.Walls : [.. Yard.Walls, new(new(4 - half, 0, 5 - half), new(4 + half, high, 5 + half))];
 
     [Fact]

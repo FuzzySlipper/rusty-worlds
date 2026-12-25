@@ -66,6 +66,9 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     /// </summary>
     private const float Beside = 1.5f, OverHead = 1, AStep = .5f;
 
+    /// <summary>What begins no more than this above or below their feet is at their own height.</summary>
+    private const float Level = 1;
+
     /// <summary>A hand reaching for something keeps so far off the floor and off what the thing stands on.</summary>
     private const float Off = .15f;
 
@@ -165,7 +168,8 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         if (To is not null && sight.Knows(To, out Sighting there)) (thing, seen, goal) = (there.Thing, there.InView, there.Thing.OnMap ? goal : there.Thing.Feet);
         Vector3 across = Across(goal - feet);
         Left = across.Length();
-        if (thing is Thing other && other.Kind != ThingKind.Place ? seen && Left <= other.Body.Radius + body.Radius + (other.Kind == ThingKind.Someone ? Before : Near) : Left <= (thing is null ? AtTheEnd : OnIt)) return End(GoingState.There);
+        bool near = thing is Thing other && other.Kind != ThingKind.Place ? seen && Left <= other.Body.Radius + body.Radius + (other.Kind == ThingKind.Someone ? Before : Near) : Left <= (thing is null ? AtTheEnd : OnIt);
+        if (near && Reaches(feet, goal, thing?.Body.Radius ?? 0)) return End(GoingState.There);
         if (!seen && thing?.Kind == ThingKind.Someone && Left < 1) return End(GoingState.Gone);
 
         Vector3 next = Next(feet);
@@ -227,7 +231,7 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     private Vector3 StandFor(Vector3 goal, Vector3 feet, float wide)
     {
         if (!sight.Ground.Admits(grid.Id, goal))
-            return grid.StandIn(goal, new StandInSearch(8, 1), (grid, feet), static (from, at) => from.grid.Joined(from.feet, at, MostVisited)) ?? Below(goal, feet, wide) ?? goal;
+            return grid.StandIn(goal, new StandInSearch(8, Level), (grid, feet), static (from, at) => from.grid.Joined(from.feet, at, MostVisited)) ?? Below(goal, feet, wide) ?? goal;
         return grid.Joined(feet, goal, MostVisited) ? goal : Below(goal, feet, wide) ?? goal;
     }
 
@@ -238,14 +242,23 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     private Vector3? Below(Vector3 goal, Vector3 feet, float wide)
     {
         float most = body.Height + OverHead;
-        return grid.StandIn(goal - Vector3.UnitY * ((most + AStep) / 2), new StandInSearch(8, (most - AStep) / 2), (sight.Ground, grid, goal, feet, wide, body.Radius), static (from, at) =>
-        {
-            float across = Across(from.goal - at).Length();
-            if (across > from.wide + from.Radius + Beside) return false;
-            Vector3 off = Vector3.UnitY * Off, hand = from.goal with { X = at.X, Z = at.Z } + off;
-            return !from.Ground.Barriers.Stops(Reaching.Hand, at + off, hand) && from.Ground.Barriers.Clear(Reaching.Hand, hand, from.goal + off) >= across - from.wide - Off
-                && from.grid.Joined(from.feet, at, MostVisited);
-        });
+        return grid.StandIn(goal - Vector3.UnitY * ((most + AStep) / 2), new StandInSearch(8, (most - AStep) / 2), (Walk: this, grid, goal, feet, wide, Most: wide + body.Radius + Beside), static (from, at) =>
+            Across(from.goal - at).Length() <= from.Most && from.Walk.HandGets(at, from.goal, from.wide) && from.grid.Joined(from.feet, at, MostVisited));
+    }
+
+    /// <summary>Whether whoever is as near to something as that across the floor is beside it, and not below or above it out of reach.</summary>
+    private bool Reaches(Vector3 feet, Vector3 goal, float wide)
+    {
+        float up = goal.Y - feet.Y;
+        return MathF.Abs(up) <= Level || up > 0 && up <= body.Height + OverHead && HandGets(feet, goal, wide);
+    }
+
+    /// <summary>Whether nothing stops a hand that goes straight up from here and then across to something.</summary>
+    private bool HandGets(Vector3 feet, Vector3 goal, float wide)
+    {
+        Barriers barriers = sight.Ground.Barriers;
+        Vector3 off = Vector3.UnitY * Off, hand = goal with { X = feet.X, Z = feet.Z } + off;
+        return !barriers.Stops(Reaching.Hand, feet + off, hand) && barriers.Clear(Reaching.Hand, hand, goal + off) >= Across(goal - feet).Length() - wide - Off;
     }
 
     private Vector3 End(GoingState how)
