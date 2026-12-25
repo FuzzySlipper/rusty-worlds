@@ -267,6 +267,39 @@ public sealed class SmallFightTests
         Assert.Equal(At(9, 25, 30), Math.Round(play.When("death"), 3));
     });
 
+    /// <summary>The gate is shut when the clerk has been let through and isn't past it yet. It stays open for them, and falls shut behind them.</summary>
+    [Fact]
+    public void The_gate_waits_for_a_clerk_who_was_let_through() => WagonPlay.OnTheCauseway(play =>
+    {
+        play.PlayTo(At(9, 25, 10));
+        play.Go(ByTheGate);
+        play.PlayTo(At(9, 25, 17.1));
+        Assert.Equal((1, true), (play.Game.Clerk!.Passed, play.Game.Clerk.InPlay));
+        play.Game.SetGate(shut: true, byHand: true);
+        play.PlayTo(At(9, 25, 18.5));
+        Assert.True(play.Game.GateFar > 0);
+        play.PlayTo(At(9, 25, 22));
+        Assert.Equal(0, play.Game.GateFar);
+        play.PlayTo(At(9, 26, 1));
+        Assert.Equal((14ul, At(9, 26)), (play.Game.Fight!.Now.OnTheBoard, Math.Round(play.When("on the board"), 3)));
+    }, gun: false);
+
+    /// <summary>The same with nobody near, and the player comes while the clerk is being let through. They see the clerk once the clerk is through, and not in the leaf.</summary>
+    [Fact]
+    public void Whoever_comes_to_the_shut_gate_sees_the_clerk_behind_it() => WagonPlay.OnTheCauseway(play =>
+    {
+        ActorId clerk = play.Game.Of(SmallFight.Clerk);
+        play.PlayTo(At(9, 25, 17.1));
+        play.Game.SetGate(shut: true);
+        play.PlayTo(At(9, 25, 17.3));
+        play.Go(ByTheGate);
+        Assert.Equal(Presence.Away, play.Game.Roster.PresenceOf(clerk));
+        play.PlayTo(At(9, 25, 19.5));
+        Assert.Equal((0, Presence.Awake), (play.Game.GateFar, play.Game.Roster.PresenceOf(clerk)));
+        play.PlayTo(At(9, 26, 1));
+        Assert.Equal((14ul, At(9, 26)), (play.Game.Fight!.Now.OnTheBoard, Math.Round(play.When("on the board"), 3)));
+    }, gun: false);
+
     /// <summary>The clerk walks from the store to the depot before the player's eyes, waits for whoever stands in the way, and is late by just that.</summary>
     [Fact]
     public void Whoever_stands_in_the_clerks_way_makes_the_note_late() => WagonPlay.OnTheCauseway(play =>

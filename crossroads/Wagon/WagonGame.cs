@@ -453,7 +453,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     {
         // Whoever is here is where they are.
         if (who == Player || Roster.PresenceOf(who) != Presence.Away) return near;
-        if (Clerk?.People[0] == who) return IsTaken(who, near.Feet, body.Radius) || !IsOpen && IsInTheGateway(near.Feet) ? null : near with { Feet = OnTheFloor(near.Feet) };
+        if (Clerk?.People[0] == who) return IsTaken(who, near.Feet, body.Radius) || !IsOpen && IsBeingLetThrough(Clerk, near.Feet) ? null : near with { Feet = OnTheFloor(near.Feet) };
         if (Way is Journey one && Place(one, who) is >= 0 and int place)
         {
             double along = one.At(Roster.Now);
@@ -470,7 +470,12 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         && Behind(one, along, one.People.Count > 1 ? FirstGuard + (one.People.Count - 2) * NextGuard : Trace + WagonMap.CartSize.Z / 2).Feet.X < WagonMap.GateX + .5f;
 
     private bool IsOpen => Leaf.State is Opened.Open or Opened.Opening;
-    private static bool IsInTheGateway(Vector3 at) => MathF.Abs(at.X - WagonMap.GateX) < .5f && at.Z < -24;
+
+    /// <summary>
+    /// Whether the clerk may pass the gate already and isn't past it yet. They are asked for a little before the leaf, so where they
+    /// are alone doesn't say it, and their way comes back to this side of the gate further on.
+    /// </summary>
+    private static bool IsBeingLetThrough(Journey clerk, Vector3 at) => clerk.Passed > 0 && at.X > WagonMap.GateX - .5f && at.Z < -24;
 
     private static int Place(Journey one, ActorId who)
     {
@@ -742,7 +747,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
 
         bool StillPasses()
         {
-            if (Clerk is { InPlay: true, Passed: > 0 } clerk && IsInTheGateway(clerk.SpotAt(clerk.Body).Feet)) return true;
+            if (Clerk is { InPlay: true } clerk && IsBeingLetThrough(clerk, clerk.SpotAt(clerk.Body).Feet)) return true;
             if (Way is not { InPlay: true } one || one.Passed <= gateway) return false;
             if (Behind(one, one.Body, Trace).Feet.X < WagonMap.GateX + WagonMap.CartSize.Z / 2 + .1f) return true;
             foreach (ActorId who in one.People)
