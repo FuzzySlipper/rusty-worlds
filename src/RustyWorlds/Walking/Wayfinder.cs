@@ -504,8 +504,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         }
         return HeldOff(body.Least, floor, to, request.Stride);
 
-        // The floor is where the route's own step finds it.
-        Vector3 OnWay(Vector3 step) => step with { Y = to.Y };
+        // The route's own step may go aside on a slope where this one goes on, so the floor is looked for under this one.
+        Vector3 OnWay(Vector3 step) => step with { Y = ground.FloorUnder(step with { Y = to.Y }, FloorAbove, FloorAbove) ?? to.Y };
     }
 
     /// <summary>
