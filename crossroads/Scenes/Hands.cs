@@ -117,6 +117,20 @@ internal sealed class Hands
         Key.LetGo();
     }
 
+    /// <summary>How far they push the stick to go one line on, and how far back it comes before it can go another. A menu of the Engine takes as much.</summary>
+    private const float Pushed = .6f, AtRest = .35f;
+    // Whether the stick has done its one thing and has yet to come back. It may still be pushed from walking when something opens.
+    private bool pushed;
+
+    /// <summary>The stick for walking does with what is open what the cross does at first, once each time they push it.</summary>
+    internal void Push(Vector2 by)
+    {
+        float far = MathF.Max(MathF.Abs(by.X), MathF.Abs(by.Y));
+        bool again = !pushed && far >= Pushed;
+        pushed = far >= (pushed ? AtRest : Pushed);
+        if (again && IsOpen) Moves(MathF.Abs(by.X) > MathF.Abs(by.Y) ? by.X < 0 ? Keys.Fewer : Keys.More : by.Y < 0 ? Keys.LineDown : Keys.LineUp);
+    }
+
     /// <summary>What the other keys do with what is open. False for one that means nothing there.</summary>
     private bool Moves(InputAction action)
     {

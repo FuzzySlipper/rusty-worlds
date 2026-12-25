@@ -154,6 +154,7 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// <summary>What the player holds down now, and where they look.</summary>
     internal void Hold(FpsInputFrame frame)
     {
+        Hands?.Push(frame.Movement);
         // Nobody walks with the keys of what they have open.
         if (opened) frame = default;
         held = frame;
@@ -280,7 +281,8 @@ internal sealed class Stage : ITypedGame, IDisposable
             return;
         }
         opened = !opened;
-        Player.LetGoOfSticks();
+        // A stick that is still pushed from walking does nothing in what has opened, and is read on to see it come back.
+        if (!opened) Player.LetGoOfSticks();
         held = default;
         Belong();
     }

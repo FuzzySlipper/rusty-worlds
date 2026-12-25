@@ -3,8 +3,10 @@ using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using Crossroads.Village;
 using Rusty.Engine;
+using Rusty.Engine.Mechanics;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
+using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 
 namespace Crossroads.Tests.Playing;
@@ -139,6 +141,85 @@ public sealed class ControllerTests
             return end;
         }
     }
+
+    /// <summary>
+    /// The stick for walking goes through what is open as the cross does, once each time it is pushed. One that is still pushed from
+    /// walking when it opens does nothing, and nobody walks.
+    /// </summary>
+    [Fact]
+    public void The_stick_goes_through_what_is_open_as_the_cross_does() => InTheWindow("street", "sixty", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        Controller hands = new(window);
+        var street = ((Crossroads.Street.StreetScene)stage.Scene).Street;
+        foreach (ItemDefinition item in (ItemDefinition[])[Crossroads.Containers.Goods.Apple, Crossroads.Street.StreetGoods.Bread])
+            Assert.True(street.Contents.Change(street.Player, (edit, pack) => street.Goods.Put(edit, pack, item, 4)));
+        for (int i = 0; i < 60; i++) hands.Send();
+        hands.Walk(0, 1);
+        for (int i = 0; i < 10; i++) hands.Send();
+        Assert.Null(stage.Ask(new("pack")));
+        // They come to a halt with the stick still pushed.
+        for (int i = 0; i < 20; i++) hands.Send();
+        Search search = stage.Hands!.Search!;
+        Vector3 stood = stage.Player.Feet;
+        Assert.True(search.IsOpen && search.Own.Count > 1);
+        Assert.Equal(0, search.Chosen);
+        // Still pushed, and never quite in one place.
+        hands.Walk(.02f, .97f);
+        hands.Send();
+        hands.Walk(0, -.2f);
+        hands.Send();
+        Assert.Equal(0, search.Chosen);
+
+        Same(() => Pushed(0, -1), ControllerButton.Button13);
+        Same(() => Pushed(.3f, -.9f), ControllerButton.Button13);
+        Same(() => Pushed(0, 1), ControllerButton.Button12);
+        Same(() => Pushed(-1, 0), ControllerButton.Button14);
+        Same(() => Pushed(-1, 0), ControllerButton.Button14);
+        Same(() => Pushed(1, 0), ControllerButton.Button15);
+        Assert.Equal(stood, stage.Player.Feet);
+        hands.Tap(ControllerButton.Button1);
+        hands.Send();
+        hands.Send();
+        Assert.False(search.IsOpen);
+
+        // However long it is pushed, and however little it comes back. The cross goes back to where it was, and then does the same.
+        void Same(Action push, ControllerButton cross)
+        {
+            (int, ulong) before = (search.Chosen, search.Many);
+            push();
+            (int, ulong) after = (search.Chosen, search.Many);
+            Assert.NotEqual(before, after);
+            Press(Other(cross));
+            Assert.Equal(before, (search.Chosen, search.Many));
+            Press(cross);
+            Assert.Equal(after, (search.Chosen, search.Many));
+        }
+
+        void Pushed(float right, float forward)
+        {
+            foreach (float far in (float[])[.4f, 1, 1, .5f, 1, 0])
+            {
+                hands.Walk(right * far, forward * far);
+                hands.Send();
+            }
+        }
+
+        void Press(ControllerButton button)
+        {
+            hands.Tap(button);
+            hands.Send();
+            hands.Send();
+        }
+
+        static ControllerButton Other(ControllerButton button) => button switch
+        {
+            ControllerButton.Button12 => ControllerButton.Button13,
+            ControllerButton.Button13 => ControllerButton.Button12,
+            ControllerButton.Button14 => ControllerButton.Button15,
+            _ => ControllerButton.Button14,
+        };
+    });
 
     /// <summary>Between these there is room to run, along the walls of the village.</summary>
     private static readonly Vector3[] Corners = [new(-14.5f, 0, 21), new(14, 0, 21), new(14, 0, 4), new(-14.5f, 0, 4)];
