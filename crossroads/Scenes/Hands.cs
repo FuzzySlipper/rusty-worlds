@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using Crossroads.Player;
 using Rusty.Engine;
@@ -23,14 +24,17 @@ internal sealed class Hands
     private readonly ActorId who;
     private readonly Sight sight;
     private readonly IScene scene;
+    private readonly PlayTime play;
+    private readonly ViewHelp view;
     // Whether the mouse's button is down for the list or for the chest, and not since before that was open.
     private bool clicked;
 
     internal Hands(Uses uses, ActorId who, IScene scene, Actions actions, Sight sight, PlayTime play, Func<Asked, Refusal?> ask)
     {
-        (this.uses, this.who, this.sight, this.scene) = (uses, who, sight, scene);
+        (this.uses, this.who, this.sight, this.scene, this.play) = (uses, who, sight, scene, play);
         if (scene.Contents is Contents contents) scene.Opens(Search = new Search(uses, contents, who, ask));
         Pointing = new Pointing(uses, who);
+        view = new ViewHelp(Pointing) { Foes = scene.Foes };
         Key = new UseKey(uses, Pointing, who, ask) { Search = Search };
         Words = new UseActions(actions, sight, uses, Key, who, Search) { Held = () => HeldBy(Looking, null), HeldFromPack = () => HeldBy(Looking, Stage.PauseKey) };
 
@@ -60,6 +64,16 @@ internal sealed class Hands
         bool open = Search is { IsOpen: true };
         Search?.Close();
         return open;
+    }
+
+    /// <summary>
+    /// How far the view turns when the player turned it so far, with as much help as their device gets, or as they asked for. Only
+    /// while they turn or walk, or it would wander off by itself, and not while something is open or holds the world.
+    /// </summary>
+    internal Vector2 Turn(PlayerBody player, PointingTuning? asked, Vector2 by, float seconds, bool walks)
+    {
+        Pointing.Tuning = asked ?? (player.OnStick ? PointingFor.Stick : PointingFor.Mouse);
+        return view.Turn(player.Gaze, by, seconds, (walks || by != Vector2.Zero) && play.HeldBy is null && Key.Showing is null && Search is not { IsOpen: true });
     }
 
     /// <summary>What the player calls whatever they point at when they look this way, or null when they point at nothing they know.</summary>

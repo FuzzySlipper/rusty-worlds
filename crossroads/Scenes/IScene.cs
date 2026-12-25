@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Rusty.Engine;
+using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
@@ -99,6 +100,9 @@ internal interface IScene : ISightRules, IDisposable
 
     /// <summary>Whether someone is in the middle of an attack, which no save keeps.</summary>
     bool Strikes(string id) => false;
+
+    /// <summary>Adds whoever the player fights and could strike or shoot from where they are, for the help with the view (<see cref="ViewHelp.Foes"/>).</summary>
+    void Foes(Gaze from, float beside, List<InteractionCandidate> into) { }
 
     /// <summary>Makes the scene again from what its own save has of it, or null when it has none.</summary>
     Func<IEngineContext, PlayTime, IScene>? Kept() => null;

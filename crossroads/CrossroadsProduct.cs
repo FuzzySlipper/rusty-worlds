@@ -100,6 +100,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new PlaytestDebugModule(Observe, Action, ["forward", "back", "left", "right", "jump", "crouch", "reset", "take", "stow", "strike", "shoot", "wait", "pause", "one-step", "half-second", "until-ready", "until-news", "use", "uses", "next-use", "pack", "fewer", "more", "another-use", "other-side", "close"], LookBy));
         registrar.Register(new SceneDebugModule(() => stage, Observe));
         registrar.Register(new TimeDebugModule(() => stage, Observe));
+        registrar.Register(new PointingDebugModule(() => stage));
         registrar.Register(new ConsoleDebugModule(console));
     }
 

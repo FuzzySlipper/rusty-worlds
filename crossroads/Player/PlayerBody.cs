@@ -93,11 +93,25 @@ internal sealed class PlayerBody : IDisposable
         }
     }
 
+    /// <summary>Whether they last turned the view with a controller's stick, and not with the mouse.</summary>
+    internal bool OnStick { get; private set; }
+
+    /// <summary>
+    /// What helps them keep the view on something, or null: given how far they turned it, to the right and up in radians, how long
+    /// the update is and whether they walk, it says how far the view turns.
+    /// </summary>
+    internal Func<Vector2, float, bool, Vector2>? Helped { get; set; }
+
     /// <summary>Takes this update's input and turns the view. Call it every update, whether or not the world steps.</summary>
     internal FpsInputFrame ReadInput(ReadOnlySpan<ProductInputEvent> events, float hostSeconds)
     {
         FpsInputFrame frame = input.Consume(events, hostSeconds);
-        look = input.IntegrateLook(look, frame).After;
+        if (frame.ControllerLookRadians != Vector2.Zero) OnStick = true;
+        else if (frame.PointerDelta != Vector2.Zero) OnStick = false;
+        LookState turned = input.IntegrateLook(look, frame).After;
+        Vector2 by = new(MathF.IEEERemainder(turned.YawRadians - look.YawRadians, MathF.Tau), turned.PitchRadians - look.PitchRadians);
+        if (Helped?.Invoke(by, hostSeconds, frame.Movement != Vector2.Zero) is Vector2 helped && helped != by) TurnBy(helped);
+        else look = turned;
         return frame;
     }
 
@@ -143,9 +157,11 @@ internal sealed class PlayerBody : IDisposable
         cut = true;
     }
 
-    internal void LookBy(double yawDegrees, double pitchDegrees) =>
-        look = Look.IntegrateClamped(new LookRequest(look,
-            new Vector2((float)(yawDegrees * Math.PI / 180), (float)(pitchDegrees * Math.PI / 180)),
+    internal void LookBy(double yawDegrees, double pitchDegrees) => TurnBy(new Vector2((float)(yawDegrees * Math.PI / 180), (float)(pitchDegrees * Math.PI / 180)));
+
+    /// <summary>Turns the view so far to the right and up, in radians.</summary>
+    private void TurnBy(Vector2 radians) =>
+        look = Look.IntegrateClamped(new LookRequest(look, radians,
             input.Config.PointerLookConfig with { HorizontalRadiansPerUnit = 1, VerticalRadiansPerUnit = 1, InvertVertical = false })).After;
 
     /// <summary>Turns the view to a point.</summary>

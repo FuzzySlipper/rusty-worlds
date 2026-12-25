@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine;
+using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
@@ -48,6 +49,7 @@ internal sealed class VillageScene : IScene
     }
 
     internal Village Village { get; }
+    private Func<ActorId, bool>? enemy;
 
     public SpatialSession Session => world.Session;
     public WalkGround Ground => Village.Walkable;
@@ -138,6 +140,7 @@ internal sealed class VillageScene : IScene
 
     public void Describe(string id, List<Fact> facts) => VillageWords.Describe(Village, id, facts);
     public void Here(List<Fact> facts) => VillageWords.Here(Village, facts);
+    public void Foes(Gaze from, float beside, List<InteractionCandidate> into) => Village.Strikes.InReach(Village.Driven, Village.Bow, from.Eyes, from.Forward, beside, enemy ??= Village.IsEnemy, into);
     public bool Strikes(string id) => Village.Called(id) is ActorId who && Village.Roster.TryGet(who, out Rusty.Engine.Entities.Actor? actor) && actor.Get<Doing>().Attack is not null;
     public void HappenedSince(long number, List<Happening> happenings) => Village.HappenedSince(number, happenings);
     public string Say(Happening known) => VillageWords.Say(known);

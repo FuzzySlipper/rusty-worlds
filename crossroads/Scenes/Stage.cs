@@ -70,6 +70,9 @@ internal sealed class Stage : ITypedGame, IDisposable
     /// <summary>Whether the player has paused. Time can still be let pass by hand.</summary>
     internal bool Paused { get; set; }
 
+    /// <summary>How much the player is helped with pointing, or null for as much as the device they use gets.</summary>
+    internal PointingTuning? Help { get; set; }
+
     /// <summary>Leaves the scene now playing and starts this one as it always starts.</summary>
     internal void Start(string name)
     {
@@ -310,6 +313,7 @@ internal sealed class Stage : ITypedGame, IDisposable
         }
         Hands hands = new(usable.Uses, usable.Player, scene, actions, sight, play, Ask);
         play.Takes(Verb.AtIt, () => usable.Uses.Busy(usable.Player));
+        player.Helped = (by, seconds, walks) => hands.Turn(player, Help, by, seconds, walks);
         return (name, scene, player, play, sight, actions, hands, [.. Scenes.Keys.Everywhere, .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? (Key[])[] : [Scenes.Keys.ForPack(hands)]]);
     }
 
