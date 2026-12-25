@@ -24,10 +24,10 @@ What this page asks of it:
 
 - **It is a screen like any other.** Everything under [what every screen does](#what-every-screen-does) holds for it too, and it doesn't stop the world itself. The game says that, as for the others.
 - **You reach it from the title, from the pause and from a map,** and Back returns you to where you were.
-- **What helps you see and read is chosen there:** the size of the interface and of the text, less movement and stronger contrast. Every other screen follows it, also those from Worlds.
+- **What helps you see and read is chosen there.** The size of the interface and the camera's movement are in it from the start. Larger text and stronger contrast follow once Patch has said [which comes first](#questions-for-patch). Every other screen goes by what is chosen there, also those from Worlds.
 - **Every line of it can be read and changed in words,** with the same limits and the same reasons.
 
-**Moving round a screen should be written once.** The Engine's menu needs it, and so does every screen here. Suggested: the Engine makes it a small part of its own, and the screens from Worlds use the same one. The Engine has been asked. Until it answers, this page still counts moving round among what Worlds does.
+**Moving round a screen is written once, by the Engine.** Its menu needs that, and so does every screen here. It becomes a small part of its own that begins with what both games have learned. The Engine's menu, the screens from Worlds and each game's own all use it, so no arrow key is ever answered twice.
 
 ## What every screen does
 
@@ -149,7 +149,7 @@ These are lines in [the options menu](#the-options-menu), and every screen follo
 
 ## Who owns what
 
-- **The Engine:** drawing a page over the game, passing pictures of the game's state to it and choices back, who has the pointer, and the size of a page. All of this exists. It is building [the options menu](#the-options-menu).
+- **The Engine:** drawing a page over the game, passing pictures of the game's state to it and choices back, who has the pointer, and the size of a page. All of this exists. It is building [the options menu](#the-options-menu) and moving round a screen. We have asked it to go by the first six rules under [what every screen does](#what-every-screen-does). The fifth is new to both games.
 - **Worlds:** everything above that isn't marked as the Engine's or a game's. It comes as small parts, and a game can use one without the others. Each part says what is what, and the game gives it its look.
 - **Each game:** its screens and what is on them, every word, every picture, which of them hold the world, and how it passes its state to them.
 
@@ -157,13 +157,13 @@ Character, spells, talking, shops, crafting, the journal's contents, the title, 
 
 ## What each game would change
 
-- **Dagger is the starting point** for moving round, dragging, the pack, loading, maps, and books and notes. Its place that names sixteen screens becomes sixteen lines, each beside its screen. Chests, shops and storage can be dragged to and from. The compass gets quest goals and places, if Patch wants them there.
+- **Dagger is the starting point** for moving round, which the Engine takes on, and for dragging, the pack, loading, maps, and books and notes. Its place that names sixteen screens becomes sixteen lines, each beside its screen. Chests, shops and storage can be dragged to and from. The compass gets quest goals and places, if Patch wants them there.
 - **In both, the Engine's options menu takes the place of their own.** Dagger's has pages for game, input and video, and Wandering's for game, video, lighting and controls. What only one game has, such as Dagger's covered figures or Wandering's weather, stays as a line that the game adds.
 - **Wandering is the starting point** for the compass, half a pile, and the ring, where a controller can also hold, point and let go. It gains sorting, typing by controller, moving about a map by controller, and books. The three checks for pause, talking and the map go away. Its store at an outpost and its caches can use the two-sided view from the first day.
 
 ## Fixes that must not be lost
 
-Each becomes a test in Worlds before any game switches. Those in [things](things.md#fixes-that-must-not-be-lost) and [actions](actions.md#fixes-that-must-not-be-lost) aren't repeated.
+Each becomes a test in Worlds before any game switches. Those in [things](things.md#fixes-that-must-not-be-lost) and [actions](actions.md#fixes-that-must-not-be-lost) aren't repeated. Those about moving round a screen go to the Engine with it.
 
 | What was fixed | Where |
 | --- | --- |
@@ -262,7 +262,7 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 | | Dagger | Wandering | Worlds and Crossroads |
 | --- | --- | --- | --- |
 | Who has the keys | `interaction.ts`, `input-claims.ts` | `interaction.ts`, `layers.ts` | `src/ui/words-console.ts` |
-| Moving round a screen | `navigation.ts`, `redraw.ts`, `select-list.ts`, `letter-picker.ts` | `navigation.ts`, `redraw.ts`, `select-list.ts` | None |
+| Moving round a screen | `navigation.ts`, `redraw.ts`, `select-list.ts`, `letter-picker.ts` | `navigation.ts`, `redraw.ts`, `select-list.ts` | None. Engine: `@rusty-engine/screen-navigation`, to come |
 | What holds the world | `src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallOpenInteractions.cs` | `src/CraftSurvive.Game/CraftSurviveProduct.cs`, `GameMenu.cs` | `src/RustyWorlds/Time/PlayTime.cs` |
 | Options | `settings.ts`, `controls.ts`, `video.ts` | `options.ts`; `src/CraftSurvive.Game/Modules/Options/GameOptions.cs` | None. Engine: `render/packages/video-options` |
 | Dragging | `drag.ts` | `drag.ts` | None |

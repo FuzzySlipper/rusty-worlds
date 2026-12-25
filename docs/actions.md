@@ -73,11 +73,11 @@ The Engine hears the key. The player's own choice of keys says which action that
 
 ## Changing keys and buttons
 
-The Engine is building this now, as part of an options menu for every game (rusty-engine #12620), and the rules below are what we ask of it.
+The Engine is building this now, as part of [an options menu](screens.md#the-options-menu) for every game (rusty-engine #12620), and it has taken on the rules below. Worlds builds none of it.
 
-- **Every action can have keys or mouse buttons, and controller buttons.** The game says which it begins with. The player can change all of them but one: Escape and the controller's menu button always open the menu, so nobody can lock themselves out.
-- **When a key is taken, you are told by what,** and can swap the two. Nothing changes hands in silence.
-- **The same key can mean different things where you are doing different things:** on foot, swimming, levitating, climbing, riding, in a boat, while building. Each has a set of its own, and only one of them holds at a time. A set can also last just as long as you hold a key: while you carry something in Dagger, the attack key throws it. On the page for the keys an action still has one line, however many sets it is in. What is in every set, such as jump or the menu, clashes in all of them. Without that a controller has too few buttons.
+- **Every action can have up to two keys, mouse buttons or turns of the wheel, and one controller button.** Walking with a controller stays on a stick, and you can swap the two sticks. The game says what each action begins with. The player can change all of them but one: Escape and the controller's menu button always open the menu, so nobody can lock themselves out.
+- **When a key is taken, you are told by what,** and can swap the two, or take it. If that leaves the other action with no key, you read that as well.
+- **The same key can mean different things where you are doing different things:** on foot, swimming, levitating, climbing, riding, in a boat, while building. Each has a set of its own, and only one of them holds at a time. A set can also last just as long as you hold a key: while you carry something in Dagger, the attack key throws it. On the page for the keys an action still has one line, however many sets it is in. Crouching on foot and diving are two actions, each with its own line, which begin on the same key. What is in every set, such as jump or the menu, clashes in all of them. Without that a controller has too few buttons.
 - **A new version keeps your choices.** An action that is new gets the key it begins with if that is still free. If it isn't, the action has none, and the page for the keys says so. If one line of your choices can't be read, only that line goes back to its beginning.
 - **Your choices are kept apart by kind:** keys, sound, picture, and whatever else a game has, such as the waiting world, the camera's movement and the size of the interface. A line that can't be read costs you only that line.
 - **Words on the screen always name your key,** for the device you touched last. That goes for prompts, for the help and for the list of keys. None of them is written by hand.
@@ -120,20 +120,20 @@ A thing in your pack is a [thing you can use](things.md), like a door. It says w
 
 ## Who owns what
 
-- **The Engine:** hearing keys, buttons and sticks, the round centre and the curve of a stick, the help with aiming, and changing which key means what while the game runs. All of this exists.
-- **Worlds:** the list, the player's choices and their rules, keeping a press for the right moment, the hotbar, and using things from the pack.
-- **Each game:** which actions there are, their words, which keys and buttons they begin with, how long a press is kept, how long each action takes, which reasons are shown, and how all of it looks.
+- **The Engine:** hearing keys, buttons and sticks, the round centre and the curve of a stick, and the help with aiming. All of this exists. It is building the rest of the way to a name: the player's choices with their rules and their page, holding or switching, and the player's own key for words on the screen. A game or Worlds then hears by name what was pressed, held and let go, in the order in which it came.
+- **Worlds:** the list, with its checks and reasons, telling a tap from a hold, keeping a press for the right moment, the hotbar, and using things from the pack.
+- **Each game:** which actions there are, their words, which keys and buttons they begin with, what the player is doing now and so which set holds, how long a press is kept, how long each action takes, which reasons are shown, and how all of it looks.
 
 ## What each game would change
 
-- **Dagger's list of 29 actions is the starting point,** with its rules for changing keys. Running, jumping and crouching get buttons; seven of the sixteen are free. Its enemies' blows and yours keep their order, and its presses that come too early wait as they do now. The reasons it notes for developers can be shown to the player as well.
+- **Dagger's list of 29 actions is the starting point.** Its page for changing keys gives way to the Engine's, whose rules began with Dagger's. Running, jumping and crouching get buttons; seven of the sixteen are free. Its enemies' blows and yours keep their order, and its presses that come too early wait as they do now. The reasons it notes for developers can be shown to the player as well.
 - **In Dagger two presses at the same moment would both count.** Today they are done in a fixed order, and the use key or a shortcut drops a blow or a kick that was pressed with it. Then the first is done first, and the other waits for it. You would notice that a blow no longer vanishes because you reached for a door in the same moment.
 - **Wandering's keys come together in one list,** where they are read in several places today. That is best done together with its use key (#11308), which moves three keys anyway. You can change them all, the speed of the mouse too. Its controller gets buttons for striking, drawing and aiming, and X no longer means two things. Its stick and its hotbar are the starting point for both games.
 - **Dagger doesn't get a hotbar now.** It keeps its command ring, whose lines become requests from the list, and can show a hotbar whenever Patch wants one. Quick saving and loading lie on 9 and 0 there, so a hotbar on the numbers would need other keys for those.
 
 ## Fixes that must not be lost
 
-Each becomes a test in Worlds before any game switches. Those about using, reaching and refusing are in [things](things.md#fixes-that-must-not-be-lost) already and aren't repeated.
+Each becomes a test in Worlds before any game switches. Those about using, reaching and refusing are in [things](things.md#fixes-that-must-not-be-lost) already and aren't repeated. Those about changing keys go to the Engine with the rules, and it has been asked to test them there.
 
 | What was fixed | Where |
 | --- | --- |
@@ -240,7 +240,7 @@ Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/` and Wandering's at `
 | A tap, a hold and letting go | `Combat/DaggerfallPlayerAttackClock.cs`, `Combat/DaggerfallContactGuard.cs` | None | `src/RustyWorlds/Handling/UseKey.cs` |
 | The list of actions | `UiProjection/DaggerfallUiDispatch.cs`, `Character/DaggerfallPlayerActs.cs` | `Actions/PlayerActionModule.cs` | `src/RustyWorlds/Playing/Actions.cs`, `PlayerAction.cs` |
 | From a key to an action | `src/WorldRpg.Kit/Controls/PlayerInputSystem.cs`, `Character/DaggerfallInput.cs` | `Player/PlayerInputState.cs` | `crossroads/Scenes/Keys.cs` |
-| Changing keys | `Character/DaggerfallControlSettings.cs`, `src/ui/controls.ts` | None. The list is in `src/ui/options.ts` | Engine: `ReplacePhysicalMappings` |
+| Changing keys | `Character/DaggerfallControlSettings.cs`, `src/ui/controls.ts` | None. The list is in `src/ui/options.ts` | Engine: `ReplacePhysicalMappings` today, `PlayerControls` to come |
 | Sticks and help with aiming | `src/WorldRpg.Kit/Controls/PlayerInputSystem.cs` | `Player/PlayerInputState.cs` | Engine: `RadialDeadzone`, `AimAssist`, `docs/controller-interaction.md` |
 | Reasons | `Character/DaggerfallInputRefusals.cs` | `Actions/PlayerActionModule.cs` | `src/RustyWorlds/Playing/` |
 | The world that waits | `Time/DaggerfallPlayerTime.cs` | None | `src/RustyWorlds/Time/PlayTime.cs` |
