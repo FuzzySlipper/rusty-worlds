@@ -39,7 +39,6 @@ public sealed partial class StreetTests
     /// <summary>The same thing by the key, by a controller's button, by a typed word and by one of the townspeople.</summary>
     [Theory]
     [InlineData("lever", "pull")]
-    [InlineData("chest", "open")]
     [InlineData("barrel", "open")]
     [InlineData("well", "draw")]
     [InlineData("bed", "lie")]
@@ -59,19 +58,15 @@ public sealed partial class StreetTests
             if (by != "keeper") stage.Player.LookAt(Middle(street, thing));
             window.Update(1);
             string stood = State(street, who);
-            // What is painted on the chest is for the player, and once.
-            for (int again = thing == "chest" && by != "keeper" ? 2 : 1; again > 0; again--)
+            switch (by)
             {
-                switch (by)
-                {
-                    case "key": window.Tap(KeyboardControl.KeyE); break;
-                    case "controller": window.Send(Pad(ControllerButton.Button2, InputEdge.Pressed)); window.Send(Pad(ControllerButton.Button2, InputEdge.Released)); break;
-                    case "word": Assert.Null(stage.Ask(new(verb, thing))); break;
-                    case "use": Assert.Null(stage.Ask(new("use", thing))); break;
-                    default: Assert.Null(street.Uses.Begin(who, thing)); break;
-                }
-                window.Update(2);
+                case "key": window.Tap(KeyboardControl.KeyE); break;
+                case "controller": window.Send(Pad(ControllerButton.Button2, InputEdge.Pressed)); window.Send(Pad(ControllerButton.Button2, InputEdge.Released)); break;
+                case "word": Assert.Null(stage.Ask(new(verb, thing))); break;
+                case "use": Assert.Null(stage.Ask(new("use", thing))); break;
+                default: Assert.Null(street.Uses.Begin(who, thing)); break;
             }
+            window.Update(2);
             Assert.True(stage.Refused is null, $"{by}: {stage.Refused?.Why}");
             window.Update(200);
             came[by] = State(street, who);
@@ -415,7 +410,7 @@ public sealed partial class StreetTests
 
         Open();
         Press(with switch { "keys" => Key(KeyboardControl.ArrowDown, InputEdge.Pressed), "mouse" => Mouse(PointerButton.Secondary, InputEdge.Pressed), _ => Pad(ControllerButton.Button13, InputEdge.Pressed) });
-        Assert.StartsWith("   Open\n> Kick it (somebody would mind)\n", product.Stage.Hands.Shown);
+        Assert.StartsWith("   Open\n> Kick it (the shop's), which somebody would mind\n", product.Stage.Hands.Shown);
         Press(with == "mouse" ? Mouse(PointerButton.Primary, InputEdge.Pressed) : use);
         Assert.Null(product.Stage.Hands.Key.Showing);
         Assert.Equal("You kick the barrel.", street.Outcome);
@@ -459,9 +454,13 @@ public sealed partial class StreetTests
         product.Console.Close();
         window.Update(2);
         Assert.True(IsOpen(street, "barrel"));
-        // With the keys back, E takes what is chosen in it.
+        // With the keys back, E takes what is chosen in it. The shop would mind, so not by a tap.
         window.Tap(KeyboardControl.KeyE);
         window.Update(1);
+        Assert.Equal(("nothing", "Somebody would mind that. Hold the key if you mean it."), (street.Carries(street.Player), product.Stage.Refused?.Why));
+        window.Send(Key(KeyboardControl.KeyE, InputEdge.Pressed));
+        window.Update(30);
+        window.Send(Key(KeyboardControl.KeyE, InputEdge.Released));
         Assert.Equal("10 apple", street.Carries(street.Player));
     });
 
@@ -475,7 +474,7 @@ public sealed partial class StreetTests
         Stand(stage, "barrel");
         string stood = stage.Scene.Everything();
         Assert.Null(stage.Ask(new("deal", "barrel")));
-        Assert.Equal([new("open barrel", "Open"), new("kick barrel", "Kick it")], game.Offered!);
+        Assert.Equal([new("open barrel", "Open"), new("kick barrel", "Kick it (the shop's)")], game.Offered!);
         Assert.Null(stage.Ask(new("deal", "bag")));
         Offer far = game.Offered![0];
         Assert.Equal(["take bag", "search bag"], game.Offered.Select(offer => offer.Line));
@@ -627,6 +626,13 @@ public sealed partial class StreetTests
     {
         Refusal? down = hands.Key.Update(true, Step), up = hands.Key.Update(false, Step);
         return down ?? up;
+    }
+
+    /// <summary>Holds the key down for as long as it takes to mean it.</summary>
+    private static Refusal? Hold(Hands hands)
+    {
+        Refusal? down = hands.Key.Update(true, Step), held = hands.Key.Update(true, hands.Key.HoldFor), up = hands.Key.Update(false, Step);
+        return down ?? held ?? up;
     }
 
     private static bool IsOpen(Crossroads.Street.Street street, string thing) => street.Things.TryGet(thing, out Actor? its) && !its.Get<Openable>().Shut;

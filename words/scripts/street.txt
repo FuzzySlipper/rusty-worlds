@@ -1,6 +1,7 @@
 # The street, and everything that can be done in it: a gate that only a lever moves, a bag that a fox wants too, something
 # hidden at the inn, a chest with a warning on it, a well that takes its time, doors with locks and a bar, and somebody dead
-# outside the wall. What is in things is looked into, taken by the piece, put back, put down and eaten.
+# outside the wall. What is in things is looked into, taken by the piece, put back, put down and eaten. And everything is
+# somebody's: a ring is taken, known, sold and found again, and a key is lent.
 start street
 expect gate shut
 expect bag
@@ -58,7 +59,7 @@ go barrel
 open barrel
 wait 1
 search barrel
-expect came apple 10, apple-2 10
+expect came apple 10 (the shop's), apple-2 10 (the shop's)
 take apple 3
 expect told You take 3 apple from the barrel
 pack
@@ -77,7 +78,14 @@ expect came kick, which somebody would mind
 kick barrel
 expect told You kick the barrel
 # The house stands open or not, as the neighbour left it. The spare key on the well turns its lock, and its bar is inside.
+deal key
+expect came take, which somebody would mind
+go neighbour
+ask neighbour
+expect told Take it, and bring it back
 go key
+deal key
+expect came take.
 take key
 go house-door
 shut house-door
@@ -92,10 +100,25 @@ unbar house-door
 expect not house-door barred
 go chest
 use chest
+expect came open, which somebody would mind
+open chest
 expect told Hands off
-use chest
+open chest
 expect chest open
+# On the table lies a ring that is the neighbour's too, and stays so wherever it goes.
+go ring
+deal ring
+expect came take, which somebody would mind
+take ring
+expect told You take the ring (1 ring)
+pack
+expect came ring (1 not yours)
+# The neighbour comes home and knows it.
+wait 8
+expect told That ring is not yours
+reload
 go house-door
+wait 1
 lock house-door
 deal house-door
 expect came unlock
@@ -112,7 +135,7 @@ expect postern open
 go traveller
 expect told You take the coins (3 coin)
 search traveller
-expect came coin 14, ring
+expect came coin 14 (the traveller's), ring
 take coin 4
 expect told You take 4 coin from the traveller
 drop coin 2
@@ -124,7 +147,22 @@ expect postern open
 expect has-key true
 expect bag
 search traveller
-expect came coin 10, ring
+expect came coin 10 (the traveller's), ring
 take bag
 expect told You take the bag-1 (2 coin)
 expect not bag
+# The keeper buys it, once back behind the counter. It lies on the shelf then, and is still the neighbour's.
+go lever
+wait 20
+go shutter
+sell keeper
+expect told You sell 1 ring to the keeper
+buy keeper
+expect told You buy 1 bread from the keeper
+reload
+go shelf
+search shelf
+expect came ring (the neighbour's)
+go neighbour
+give neighbour
+expect told You give 1 house-key back to the neighbour

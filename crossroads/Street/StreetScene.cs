@@ -43,7 +43,7 @@ internal sealed class StreetScene : IScene
     public (Uses, ActorId)? Usable => (Street.Uses, Street.Player);
     public Contents? Contents => Street.Contents;
     public void Opens(Search search) => Street.Search = search;
-    public string Say(in Lot lot) => Street.Goods.Say(lot);
+    public string Say(in Lot lot) => Street.Say(lot);
     public string Notice => $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}. {Street.ForThePlayer}{Street.Waiting}\nE uses what you point at. Hold it to see everything you can do. I shows what you carry.";
 
     /// <summary>What the player's body meets beside the walls: every door that is shut.</summary>
@@ -101,6 +101,7 @@ internal sealed class StreetScene : IScene
         Draw(StreetMap.Board);
         Draw(StreetMap.Lever, Street.Things.TryGet("lever", out Actor? lever) && lever.Get<Switch>().On ? new(0, -.35f, 0) : default);
         if (Street.Things.TryGet("key", out Usable _)) Draw(StreetMap.Key);
+        if (Street.Things.TryGet("ring", out Usable _)) Draw(StreetMap.Ring);
         if (Street.Things.TryGet("bag", out Usable bag)) Draw(StreetMap.Bag with { Centre = bag.Placed.At });
         foreach (string lying in Street.Things.Lying) if (Street.Things.TryGet(lying, out Usable one)) Draw(StreetMap.Bag with { Centre = one.Placed.At });
         if (Street.Things.TryGet("coins", out Usable coins)) Draw(StreetMap.Coins with { Centre = coins.Placed.At });

@@ -1,6 +1,7 @@
 using System.Numerics;
 using Crossroads.Scenes;
 using Rusty.Engine;
+using RustyWorlds.Containers;
 using RustyWorlds.Handling;
 
 namespace Crossroads.Street;
@@ -24,7 +25,7 @@ internal readonly record struct Leaf(Box Box, Vector3 Hinge, bool Right)
 }
 
 /// <summary>A house that somebody can be in, the door they go in at, and where they stand on either side of it.</summary>
-internal readonly record struct Room(string Door, Vector3 Min, Vector3 Max, Vector3 Out, Vector3 In)
+internal readonly record struct Room(string Door, Owner Whose, Vector3 Min, Vector3 Max, Vector3 Out, Vector3 In)
 {
     internal bool Has(Vector3 at) => at.X > Min.X && at.X < Max.X && at.Z > Min.Z && at.Z < Max.Z;
 }
@@ -48,12 +49,13 @@ internal static class StreetMap
 
     // What is used and doesn't move is solid.
     internal static readonly Box Chest = Solid(new(9.4f, 0, -4.2f), new(10.4f, .55f, -3.6f), Timber), Barrel = Solid(new(-5.2f, 0, 1.7f), new(-4.5f, .9f, 2.4f), Timber),
-        Well = Solid(new(1.6f, 0, .9f), new(2.8f, .8f, 2.1f), Stone), Bed = Solid(new(-10.6f, 0, 4.4f), new(-8.6f, .5f, 5.4f), Linen);
+        Well = Solid(new(1.6f, 0, .9f), new(2.8f, .8f, 2.1f), Stone), Bed = Solid(new(-10.6f, 0, 4.4f), new(-8.6f, .5f, 5.4f), Linen), Table = Solid(new(6.4f, 0, .5f), new(7.2f, .8f, 1.1f), Timber);
 
     // And what isn't.
     internal static readonly Box Board = Solid(new(-2.6f, 1, -5.7f), new(-1.6f, 1.8f, -5.64f), Paper), Lever = Solid(new(1.5f, 1, -5.7f), new(1.7f, 1.5f, -5.5f), Iron),
         Bag = Solid(new(-1.8f, 0, 3.3f), new(-1.4f, .35f, 3.7f), Sack), Hatch = Solid(new(-10.7f, .2f, 7), new(-10.64f, .9f, 7.8f), Timber),
         Key = Solid(new(2.35f, .8f, 1.75f), new(2.6f, .86f, 1.85f), Iron),
+        Ring = Solid(new(6.76f, .8f, .74f), new(6.84f, .84f, .82f), Brass),
         Shelf = Solid(new(-6.2f, 1, -3), new(-5.85f, 1.25f, -2.3f), Linen), Coins = Solid(new(-2.6f, 0, -8.7f), new(-2.4f, .06f, -8.5f), Brass);
 
     /// <summary>The gate as it fills its opening when it is down.</summary>
@@ -77,9 +79,9 @@ internal static class StreetMap
     /// <summary>The houses with a door, for whoever goes in and out of them.</summary>
     internal static readonly Room[] Rooms =
     [
-        new("shop-door", new(-11, 0, -4.5f), new(-5.65f, High, 1.5f), Out: new(-4.9f, 0, .7f), In: new(-6.5f, 0, .7f)),
-        new("house-door", new(5.65f, 0, -4.5f), new(11, High, 1.5f), Out: new(4.8f, 0, -1.35f), In: new(6.5f, 0, -1.35f)),
-        new("inn-door", new(-11, 0, 4), new(-5.65f, High, 9.5f), Out: new(-4.8f, 0, 6.65f), In: new(-6.5f, 0, 6.65f)),
+        new("shop-door", StreetOwners.Shop, new(-11, 0, -4.5f), new(-5.65f, High, 1.5f), Out: new(-4.9f, 0, .7f), In: new(-6.5f, 0, .7f)),
+        new("house-door", StreetOwners.House, new(5.65f, 0, -4.5f), new(11, High, 1.5f), Out: new(4.8f, 0, -1.35f), In: new(6.5f, 0, -1.35f)),
+        new("inn-door", StreetOwners.Inn, new(-11, 0, 4), new(-5.65f, High, 9.5f), Out: new(-4.8f, 0, 6.65f), In: new(-6.5f, 0, 6.65f)),
     ];
 
     internal static readonly Box[] Boxes =
@@ -111,7 +113,7 @@ internal static class StreetMap
         Solid(new(-5.8f, 0, 4), new(-5.5f, High, 6), Plaster),
         Solid(new(-5.8f, 0, 7.3f), new(-5.5f, High, 9.5f), Plaster),
         Solid(new(-5.8f, GateHigh, 6), new(-5.5f, High, 7.3f), Plaster),
-        Chest, Barrel, Well, Bed,
+        Chest, Barrel, Well, Bed, Table,
     ];
 
     /// <summary>The three walls of a house that have no opening: its back, and those either side.</summary>

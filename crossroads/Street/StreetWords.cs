@@ -10,6 +10,9 @@ internal static class StreetWords
 {
     private const string Player = "player";
 
+    /// <summary>That somebody saw what somebody else would mind.</summary>
+    internal const string Noticed = "noticed";
+
     /// <summary>The houses, each where one stands before it.</summary>
     internal static readonly Thing[] Places =
     [
@@ -41,6 +44,7 @@ internal static class StreetWords
             "began" => $"{by} begin{s} to {Does("")}.",
             "done" => $"{by} {Does(s)}.{(one.Why?.Split('|') is [_, string stays] ? $" The rest stays: {stays}" : "")}",
             "failed" => $"Nothing comes of it: {one.Why}",
+            Noticed => $"{by} see{s} {(one.Who == Player ? "you" : "it")}.",
             _ => $"{by} meant to {Does("")}, and nothing has come of it. {one.Why}",
         };
 
@@ -52,6 +56,10 @@ internal static class StreetWords
             "eat" when one.What == "done" && one.Much is not null => $"eat{s} {goods}",
             "search" when one.Who is not "bed" => one.Who is "traveller" or "keeper" or "cousin" or "neighbour" ? $"search{(s.Length > 0 ? "es" : "")} {thing}" : $"look{s} into {thing}",
             "talk" => $"talk{s} to {thing}",
+            "buy" when one.What == "done" => $"buy{s} {goods} from {thing}",
+            "sell" when one.What == "done" => $"sell{s} {goods} to {thing}",
+            "give" when one.What == "done" => $"give{s} {goods} back to {thing}",
+            "ask" => $"ask{s} {thing} for something",
             "draw" => $"draw{s} water at {thing}",
             "knock" => $"knock{s} at {thing}",
             "pick" => $"pick{s} the lock of {thing}",

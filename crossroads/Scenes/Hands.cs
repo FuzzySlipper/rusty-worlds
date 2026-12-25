@@ -13,7 +13,7 @@ namespace Crossroads.Scenes;
 /// the list is open, the arrow keys go through it, E or a click does the line, a right click goes to the next one and Q closes
 /// it. On a controller the use button (Button2) does it, the cross goes through it and Button1 closes it.
 /// <para>With a chest open it is the same: E or a click does what is chosen, Up, Down or a right click goes to another line, Q
-/// closes it. Left and Right are for fewer and more, F or the middle button has the key do something else, such as take
+/// closes it. What somebody would mind is done by holding E or the button, and not by a tap. Left and Right are for fewer and more, F or the middle button has the key do something else, such as take
 /// everything, and X goes over to their own pack. On a controller those are the cross, Button3 and Button5. I or Button8 opens
 /// their pack anywhere.</para>
 /// </summary>
@@ -23,6 +23,8 @@ internal sealed class Hands
     private readonly ActorId who;
     private readonly Sight sight;
     private readonly IScene scene;
+    // Whether the mouse's button is down for the list or for the chest, and not since before that was open.
+    private bool clicked;
 
     internal Hands(Uses uses, ActorId who, IScene scene, Actions actions, Sight sight, PlayTime play, Func<Asked, Refusal?> ask)
     {
@@ -84,7 +86,8 @@ internal sealed class Hands
             if (player.Pressed(KeyboardControl.KeyX) || player.Pressed(ControllerButton.Button5)) search.Turn();
             if (player.Pressed(KeyboardControl.KeyQ) || player.Pressed(ControllerButton.Button1)) search.Close();
         }
-        refused = Key.Update(held || open && player.Pressed(PointerButton.Primary), seconds);
+        clicked = open && (player.Pressed(PointerButton.Primary) || clicked && player.Holds(PointerButton.Primary));
+        refused = Key.Update(held || clicked, seconds);
         return open;
     }
 
@@ -97,8 +100,11 @@ internal sealed class Hands
         if (search.Offered.Count > 0)
         {
             Use use = search.Offered[search.Doing];
-            all.Append("E or click: ").Append(use.Words);
+            // How many goes before whose they are: "Take 6 (the neighbour's)".
+            int whose = use.Whose.IsNobody ? -1 : use.Words.LastIndexOf(" (", StringComparison.Ordinal);
+            all.Append(use is { Minded: true, WhyNot: null } ? "Hold E or click: " : "E or click: ").Append(whose < 0 ? use.Words : use.Words[..whose]);
             if (search.Many > 1 && !search.MeansAll) all.Append(' ').Append(search.Many);
+            if (whose >= 0) all.Append(use.Words[whose..]);
             if (use.WhyNot is string why) all.Append(": ").Append(why);
             all.Append('\n');
             if (search.Offered.Count > 1) all.Append("F: ").Append(search.Offered[(search.Doing + 1) % search.Offered.Count].Words).Append(" instead. ");
@@ -124,7 +130,7 @@ internal sealed class Hands
                 {
                     Use use = Key.Shown[i];
                     all.Append(i == Key.Chosen ? "> " : "   ").Append(use.Words);
-                    if (use.Minded) all.Append(" (somebody would mind)");
+                    if (use.Minded) all.Append(", which somebody would mind");
                     if (Words.WouldRefuse(thing, use.Verb.Name) is Refusal no) all.Append(": ").Append(no.Why);
                     all.Append('\n');
                 }

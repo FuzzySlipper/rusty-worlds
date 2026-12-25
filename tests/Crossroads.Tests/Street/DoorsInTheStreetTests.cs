@@ -80,7 +80,7 @@ public sealed partial class StreetTests
         Assert.Equal("Open: Locked. They open at eight.", hands.Shown);
         Assert.Equal("Locked. They open at eight.", Tap(hands)?.Why);
         Assert.Null(stage.Ask(new("deal", "shop-door")));
-        Assert.Equal(["Open", "Knock", "Pick the lock", "Break it down"], hands.Key.Shown.Select(use => use.Words));
+        Assert.Equal(["Open", "Knock", "Pick the lock (the shop's)", "Break it down (the shop's)"], hands.Key.Shown.Select(use => use.Words));
         Assert.Equal([false, false, true, true], hands.Key.Shown.Select(use => use.Minded));
         hands.Key.Close();
         Assert.Null(stage.Ask(new("knock", "shop-door")));

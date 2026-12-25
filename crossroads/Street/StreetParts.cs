@@ -53,10 +53,10 @@ internal sealed class Lockpicks(int learned) : IBringsUses
     public void Bring(in Asking asking, List<Use> uses)
     {
         if (!asking.Of.Actor.TryGet(out KeyLock? its) || !its.Locked || asking.Of.Actor.TryGet(out Openable? door) && !door.Shut) return;
-        Use pick = new(Picks, "Pick the lock") { Takes = 2, Carries = 3, Minded = true, WhyNot = its.IsWorthTrying(asking.Who, Picks, Learned) ? null : "You have tried, and have learned nothing since." };
+        Use pick = new(Picks, "Pick the lock") { Takes = 2, Carries = 3, WhyNot = its.IsWorthTrying(asking.Who, Picks, Learned) ? null : "You have tried, and have learned nothing since." };
         // Before the breaking of it, which comes last.
-        int last = uses.Count > 0 && uses[^1].Minded ? uses.Count - 1 : uses.Count;
-        uses.Insert(last, pick);
+        int last = uses.FindIndex(use => use.Verb.Name == "break");
+        uses.Insert(last < 0 ? uses.Count : last, pick);
     }
 
     public string? Do(in Asking asking, Verb verb)
@@ -139,10 +139,10 @@ internal sealed class Provisions(Contents contents) : IBringsUses
     public string? Do(in Asking asking, Verb verb)
     {
         Portion? what = asking.What;
-        // They eat of the stack that they have chosen, and feed whichever bread there is.
+        // They eat of what they have chosen, their own first, and feed whichever bread there is.
         bool gone = contents.Change(asking.Who, (edit, pack) =>
         {
-            if (what is { Of: Lot lot } some) edit.UseStack(pack, lot.Stack!, some.Many);
+            if (what is { Of: not null } some) contents.UseUp(edit, some);
             else edit.Use(pack, StreetGoods.Bread.Id, 1);
         });
         if (!gone) return "There isn't enough of it.";

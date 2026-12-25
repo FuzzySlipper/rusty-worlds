@@ -26,12 +26,21 @@ public sealed partial class StreetTests
         Crossroads.Street.Street street = Fresh(product.Stage);
         Search search = product.Stage.Hands!.Search!;
         Look(StreetMap.AtChest, StreetMap.Chest.Centre);
-        // The first press reads what is painted on it.
+        // The first press shows that the neighbour would mind. Whoever goes on reads what is painted on it, and after that it opens.
         Use();
+        Use();
+        Assert.Contains("Hands off", product.Stage.Scene.Notice);
+        Assert.Null(product.Stage.Hands!.Key.Showing);
+        Use();
+        Assert.StartsWith("> Open (the neighbour's), which somebody would mind\n", product.Stage.Hands!.Shown);
+        Assert.Null(search.Showing);
         Use();
         Assert.Equal(("chest", "apple 6, bread 2, coin 8"), (search.Showing, Lines(search.Inside)));
-        Assert.StartsWith("In the chest:\n> apple 6, the neighbour's\n   bread 2, the neighbour's\n   coin 8, the neighbour's\nYou carry: nothing\nE or click: Take 6\nF: Take everything instead.", product.Stage.Hands.Shown);
+        Assert.StartsWith("In the chest:\n> apple 6 (the neighbour's)\n   bread 2 (the neighbour's)\n   coin 8 (the neighbour's)\nYou carry: nothing\nHold E or click: Take 6 (the neighbour's)\nF: Take everything (the neighbour's) instead.", product.Stage.Hands.Shown);
         Next();
+        // A tap takes nothing that somebody would mind.
+        Do(held: false);
+        Assert.Equal(("nothing", "Somebody would mind that. Hold the key if you mean it."), (street.Carries(street.Player), product.Stage.Refused?.Why));
         Do();
         Assert.Equal("2 bread", street.Carries(street.Player));
         if (with != "mouse")
@@ -39,13 +48,13 @@ public sealed partial class StreetTests
             // Back at the apples, and four of them.
             Press(with == "keys" ? Key(KeyboardControl.ArrowUp, default) : Pad(ControllerButton.Button12, default));
             for (int i = 0; i < 2; i++) Press(with == "keys" ? Key(KeyboardControl.ArrowLeft, default) : Pad(ControllerButton.Button14, default));
-            Assert.Contains("E or click: Take 4\n", product.Stage.Hands.Shown);
+            Assert.Contains("E or click: Take 4 (the neighbour's)\n", product.Stage.Hands.Shown);
             Do();
             Assert.Equal("4 apple, 2 bread", street.Carries(street.Player));
         }
         // Everything that is left, with one press more.
         Press(with switch { "keys" => Key(KeyboardControl.KeyF, default), "mouse" => Mouse(PointerButton.Middle, default), _ => Pad(ControllerButton.Button3, default) });
-        Assert.Contains("E or click: Take everything\n", product.Stage.Hands.Shown);
+        Assert.Contains("E or click: Take everything (the neighbour's)\n", product.Stage.Hands.Shown);
         Do();
         Assert.Equal(("6 apple, 2 bread, 8 coin", ""), (street.Carries(street.Player), Lines(search.Inside)));
         // Once too often puts nothing back.
@@ -77,12 +86,13 @@ public sealed partial class StreetTests
         }
 
         void Use() => Press(with == "controller" ? Pad(ControllerButton.Button2, default) : Key(KeyboardControl.KeyE, default));
-        void Do() => Press(with switch { "keys" => Key(KeyboardControl.KeyE, default), "mouse" => Mouse(PointerButton.Primary, default), _ => Pad(ControllerButton.Button2, default) });
+        void Do(bool held = true) => Press(with switch { "keys" => Key(KeyboardControl.KeyE, default), "mouse" => Mouse(PointerButton.Primary, default), _ => Pad(ControllerButton.Button2, default) }, held ? 30 : 0);
         void Next() => Press(with switch { "keys" => Key(KeyboardControl.ArrowDown, default), "mouse" => Mouse(PointerButton.Secondary, default), _ => Pad(ControllerButton.Button13, default) });
 
-        void Press(ProductInputEvent key)
+        void Press(ProductInputEvent key, int updates = 0)
         {
             window.Send(key with { Edge = InputEdge.Pressed });
+            window.Update(updates);
             window.Send(key with { Edge = InputEdge.Released });
             window.Update(1);
         }
@@ -111,7 +121,7 @@ public sealed partial class StreetTests
                 Assert.False(stage.Hands!.Search!.IsOpen);
                 Assert.Null(stage.Ask(new("search", "chest")));
                 stage.Hands.Search.More(-5);
-                Assert.Null(by == "key" ? Tap(stage.Hands) : stage.Ask(Asked.Read("take apple 1")!.Value));
+                Assert.Null(by == "key" ? Hold(stage.Hands) : stage.Ask(Asked.Read("take apple 1")!.Value));
             }
             Assert.StartsWith("1 apple", street.Carries(who));
             left.Add(InIt(street, "chest"));
@@ -130,17 +140,17 @@ public sealed partial class StreetTests
         for (int i = 0; i < 2; i++) Assert.Null(stage.Ask(new("search", "chest")));
         Hands hands = stage.Hands!;
         stage.Look();
-        Assert.Contains("> apple 6, the neighbour's\n", hands.Shown);
+        Assert.Contains("> apple 6 (the neighbour's)\n", hands.Shown);
         street.Roster.Walk(neighbour, StreetMap.AtChest + new Vector3(.6f, 0, 0), 0);
         Assert.Null(street.Uses.Begin(neighbour, "chest", "take", new Portion(LotIn(street, "chest", "apple"))));
-        Assert.Equal("It isn't there any more.", Tap(hands)?.Why);
+        Assert.Equal("It isn't there any more.", Hold(hands)?.Why);
         Assert.Equal("nothing", street.Carries(street.Player));
         Assert.Null(street.Uses.Begin(neighbour, "chest", "take", Portion.Everything));
         stage.Look();
         Assert.Contains("In the chest: nothing\n", hands.Shown);
         // Whoever looks again reads that before they press.
         hands.Search!.Close();
-        Assert.Equal("E: Look inside (empty) (hold for more)", Point(stage).Shown);
+        Assert.Equal("E: Look inside (empty) (the neighbour's) (hold for more)", Point(stage).Shown);
 
         // The traveller is searched where he lies, and somebody carries him away.
         stage.Player.Place(AtTraveller with { Y = .02f }, 0);
@@ -171,7 +181,7 @@ public sealed partial class StreetTests
         window.Tap(KeyboardControl.KeyE);
         Search search = product.Stage.Hands!.Search!;
         Assert.Equal("traveller", search.Showing);
-        Assert.StartsWith("On the traveller:\n> coin 14, the traveller's\n   ring, the traveller's\n", product.Stage.Hands.Shown);
+        Assert.StartsWith("On the traveller:\n> coin 14 (the traveller's)\n   ring (the traveller's)\n", product.Stage.Hands.Shown);
         product.Stage.Player.LookBy(170, 20);
         window.Update(30);
         Assert.Equal("traveller", search.Showing);
@@ -219,22 +229,21 @@ public sealed partial class StreetTests
         Assert.Equal("apple 10, apple 10", InIt(street, "barrel"));
         Assert.Null(stage.Ask(Asked.Read("take apple 10")!.Value));
         Assert.Equal("You take 9 apple from the barrel. The rest stays: You can't carry any more.", street.Outcome);
-        Assert.Equal(["apple 3", "apple 9, the shop's"], Pack(street));
+        Assert.Equal(["apple 3", "apple 9 (9 not yours)"], Pack(street));
         Assert.Equal("You can't carry any more.", stage.Ask(Asked.Read("take all")!.Value)?.Why);
         stage.Hands!.Search!.Close();
 
-        // Their own apples are eaten, and then two of the others.
+        // They are on one line, and their own are eaten before two of the others.
         Assert.Null(stage.Ask(new("pack")));
-        Assert.Equal(["apple", "apple-2"], stage.Hands.Search.Own.Select(line => line.Name));
-        Assert.Null(stage.Ask(Asked.Read("eat apple-2 2")!.Value));
-        Assert.Equal("You eat 2 apple.", street.Outcome);
-        Assert.Equal("There are only 7 left.", stage.Ask(Asked.Read("eat apple-2 8")!.Value)?.Why);
-        Assert.Null(stage.Ask(Asked.Read("eat apple")!.Value));
-        Assert.Equal(["apple 7, the shop's"], Pack(street));
+        Assert.Equal(["apple 12 (9 not yours)"], stage.Hands.Search.Own.Select(line => street.Say(line.Lot)));
+        Assert.Equal("There are only 12 left.", stage.Ask(Asked.Read("eat apple 13")!.Value)?.Why);
+        Assert.Null(stage.Ask(Asked.Read("eat apple 5")!.Value));
+        Assert.Equal("You eat 5 apple.", street.Outcome);
+        Assert.Equal(["apple 7 (7 not yours)"], Pack(street));
 
         stage.Reload();
         street = Still(stage);
-        Assert.Equal(["apple 7, the shop's"], Pack(street));
+        Assert.Equal(["apple 7 (7 not yours)"], Pack(street));
         Assert.Equal("apple 1, apple 10", InIt(street, "barrel"));
         Assert.Equal("apple 6, bread 2, coin 8", InIt(street, "chest"));
         Assert.Empty(street.Warned);
@@ -367,7 +376,7 @@ public sealed partial class StreetTests
     private static string Lines(IReadOnlyList<SearchLine> lines) => string.Join(", ", lines.Select(line => $"{line.Name} {line.Lot.Count}"));
     private static string InIt(Crossroads.Street.Street street, string thing) => street.Contents.TryGet(thing, out HoldsThings? its) ? string.Join(", ", its.Lots.Select(lot => $"{lot.Item.Value} {lot.Count}")) : "nothing there";
     private static Lot LotIn(Crossroads.Street.Street street, string thing, string item) => street.Contents.TryGet(thing, out HoldsThings? its) ? its.Lots.First(lot => lot.Item.Value == item) : throw new InvalidOperationException($"There is no {thing}.");
-    private static IEnumerable<string> Pack(Crossroads.Street.Street street) => street.Roster.TryGet(street.Player, out Actor? you) ? Contents.PackOf(you)!.Lots.Select(lot => street.Goods.Say(lot)).Order(StringComparer.Ordinal) : [];
+    private static IEnumerable<string> Pack(Crossroads.Street.Street street) => street.Roster.TryGet(street.Player, out Actor? you) ? Contents.PackOf(you)!.Lots.Select(lot => street.Say(lot)).Order(StringComparer.Ordinal) : [];
 
     private static List<string> Told(Crossroads.Street.Street street)
     {

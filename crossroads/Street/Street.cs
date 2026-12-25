@@ -19,15 +19,20 @@ namespace Crossroads.Street;
 /// <param name="Learned">How many locks they have picked.</param>
 internal sealed record Kept(string? Pack = null, bool Fed = false, int Learned = 0);
 
+/// <summary>What somebody of the street has to do with the player.</summary>
+/// <param name="Lends">Whether they have said that the key may be taken.</param>
+/// <param name="Knows">Whether they have seen that the player has something of theirs, and have said so.</param>
+internal sealed record Notes(bool Lends = false, bool Knows = false);
+
 /// <summary>Everything a save has of the street, as plain values: only what isn't as it was to begin with.</summary>
-internal sealed record StreetSave(LedgerState<Kept, string> People, ThingsState Things, double Played, long Happened, IReadOnlyList<Happening> Happenings, IReadOnlyList<string> Left);
+internal sealed record StreetSave(LedgerState<Kept, Notes> People, ThingsState Things, double Played, long Happened, IReadOnlyList<Happening> Happenings, IReadOnlyList<string> Left);
 
 /// <summary>
 /// A small game made of things to use: a gate that a lever moves, houses with doors, a shop that opens and shuts, a chest, a
 /// barrel, a well, a bed, a board, a bag, and something hidden. Things lie in them to be taken, and a dead traveller outside
 /// the wall has some too. The player, a shopkeeper, a neighbour and a fox all use them the same way.
 /// </summary>
-internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRules, IUseRules
+internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRules, IUseRules
 {
     private const ulong GridId = 1;
     private static readonly ulong[] Grids = [GridId];
@@ -46,6 +51,7 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     private readonly Nearby about = new();
     private readonly Happenings happenings = new(kept: 60);
     private double played;
+    private readonly List<Lot> claimed = [];
     // Whether the use that is being done has told the player something itself.
     private bool said;
     private ulong step;
@@ -66,8 +72,7 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
 
         Store.Register(EngineComponentTypes.Transform);
         Things = new Things(Store, this, Warned.Add) { Floor = Ground, Makes = MakeLying };
-        Goods = new StreetGoods(Store, Warned.Add);
-        Ledger = new Ledger<Kept, string>(this);
+        Ledger = new Ledger<Kept, Notes>(this);
         // Somebody lies dead outside the wall before anything has happened.
         if (saved is null) Ledger.Restore(new(0, [new(Of("traveller"), Ledger.OriginOf(Of("traveller"))) { Fate = Fate.Dead }]));
         else
@@ -77,11 +82,14 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
             happenings.Restore(saved.Happened, saved.Happenings);
             played = saved.Played;
         }
+        ItemMarks marks = new();
+        Whose = new Ownership(Things, Ledger, marks, new StreetOwners(Ledger, () => Hours!.HouseHours, () => HasLent(Of("neighbour"))));
+        Goods = new StreetGoods(Store, Whose, marks, Warned.Add);
         Roster = new Roster(Store, Ledger, this, played);
-        Contents = new Contents(Things, Ledger, Roster, Goods.Containers, Goods) { JoinsWithin = .6f };
+        Contents = new Contents(Things, Ledger, Roster, Goods.Containers, Goods) { JoinsWithin = .6f, Ownership = Whose };
         Minds = new Minds(Ledger, Roster, this);
         People people = new(Roster, Lying, NameOf);
-        Uses = new Uses(Ledger, Roster, Ground.Barriers, this, Things, people);
+        Uses = new Uses(Ledger, Roster, Ground.Barriers, this, Things, people) { Ownership = Whose };
         Doorways = new Doorways(closed, Things, people, Ground.Barriers, StreetMap.Street);
         Hours = new StreetLocks(() => ShopKeeper, Of("neighbour"), () => StreetLocks.Begins + played / StreetLocks.SecondsAnHour);
         locks = new Locks(Things, () => StreetLocks.Begins + played / StreetLocks.SecondsAnHour, Hours) { Turns = (new(new("lock", "Locks it."), "Lock"), new(new("unlock", "Unlocks it."), "Unlock")) };
@@ -113,31 +121,31 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
         Way(StreetLocks.Shop, StreetMap.ShopDoor.Box, Door(StreetMap.ShopDoor), door => Locked(door, StreetLocks.Shop));
         // The shutter is as good as a door of the shop, and has the same lock.
         Way("shutter", StreetMap.Shutter, new Openable(Doorways, ToOpen with { Carries = 10 }, ToShut with { Carries = 10 }) { Takes = 1.5f, Begins = true, WhenOpen = StreetMap.RolledUpShape },
-            shutter => shutter.Give(locks.Of(StreetLocks.Shop)));
+            shutter => shutter.Give(locks.Of(StreetLocks.Shop)).Give(new Belongs(Whose, StreetOwners.Shop)));
         Put("board", StreetMap.Board, thing => thing.Give(new NoticeBoard(Say, "\"Keep the gate down. There is a fox about.\"", "\"Whoever left a bag in the street, please come for it.\"")), Vector3.UnitZ);
-        Put("chest", StreetMap.Chest, thing => thing.Give(Holding((StreetGoods.Bread, 2, "neighbour"), (Wares.Apple, 6, "neighbour"), (Wares.Coin, 8, "neighbour"))).Give(Lid()).Give(new Writing("Painted on the lid is \"Mine. Hands off.\"", Player)));
-        Put("barrel", StreetMap.Barrel, thing => thing.Give(Selling((Wares.Apple, 20))).Give(Lid()).Give(new OneUse(new(Kick, "Kick it") { Minded = true, Carries = 14 }, _ => null)));
+        Put("chest", StreetMap.Chest, thing => thing.Give(Holding((StreetGoods.Bread, 2), (Wares.Apple, 6), (Wares.Coin, 8))).Give(Lid()).Give(new Writing("Painted on the lid is \"Mine. Hands off.\"", Player)));
+        Put("barrel", StreetMap.Barrel, thing => thing.Give(Selling((Wares.Apple, 20))).Give(Lid()).Give(new OneUse(new(Kick, "Kick it") { Carries = 14 }, _ => null)).Give(new Belongs(Whose, StreetOwners.Shop)));
         Put("well", StreetMap.Well, thing => thing.Give(new OneUse(new(Draw, "Draw water") { Takes = 2, Carries = 10 }, _ => null)));
         Put("bed", StreetMap.Bed, thing => thing.Give(new Bed(() => Things.TryGet("hatch", out Actor? hatch) && hatch.Has<Hidden>(), by =>
         {
             Things.Find("hatch");
             Say(by, "Behind the bed there is a hatch in the wall.");
         })));
-        // How much is behind it depends on when somebody looks, and then it stays as it is.
+        // How much is behind it depends on when somebody looks, and then it stays as it is. Whoever hid it has long forgotten.
         Put("hatch", StreetMap.Hatch, thing => thing.Give(new HoldsThings(Contents)
         {
             Look = LookInside, LookEmpty = Empty, Fills = filling => Goods.Put(filling.Edit, filling.Container, Wares.Coin, 20 + (ulong)filling.Now % 10),
-        }).Give(Lid()).Give(new Hidden()), Vector3.UnitX);
+        }).Give(Lid()).Give(new Hidden()).Give(new Belongs(Whose, Owner.Nobody)), Vector3.UnitX);
         Put("shelf", StreetMap.Shelf, thing => thing.Give(Selling((StreetGoods.Bread, 5), (Wares.Apple, 8))));
-        Put("bag", StreetMap.Bag, thing => ABag(thing, (StreetGoods.Bread, 1, null)));
-        Put("key", StreetMap.Key, thing => thing.Give(new Loose()).Give(new HoldsThings(Contents)
+        Put("bag", StreetMap.Bag, thing =>
         {
-            Whole = new(Take, "Take the key"), GoesWhenEmpty = true, TakesIn = false, Fills = filling => Goods.Put(filling.Edit, filling.Container, StreetGoods.HouseKey, 1, "neighbour"),
-        }));
-        Put("coins", StreetMap.Coins, thing => thing.Give(new Loose()).Give(new HoldsThings(Contents)
-        {
-            Whole = new(Take, "Pick up the coins"), GoesWhenEmpty = true, TakesIn = false, Fills = filling => Goods.Put(filling.Edit, filling.Container, Wares.Coin, 3, "traveller"),
-        }).Add(new ComesByItself(Take.Name)));
+            ABag(thing, (StreetGoods.Bread, 1));
+            thing.Give(new Belongs(Whose, Owner.Of(Of("keeper"))));
+        });
+        Put("ring", StreetMap.Ring, thing => Alone(thing, "Take the ring", StreetGoods.Ring));
+        // The key lies on the well, and is the neighbour's all the same.
+        Put("key", StreetMap.Key, thing => Alone(thing, "Take the key", StreetGoods.HouseKey).Give(new Belongs(Whose, StreetOwners.House)));
+        Put("coins", StreetMap.Coins, thing => Alone(thing, "Pick up the coins", Wares.Coin, 3).Give(new Belongs(Whose, Owner.Of(Of("traveller")))).Add(new ComesByItself(Take.Name)));
 
         void Put(string id, Box box, Action<Actor> make, Vector3 facing = default) => Things.Add(id, new Spot(StreetMap.Street, box.Centre), box.Shape(facing), make);
         void Way(string id, Box box, Openable opens, Action<Actor>? make = null) => Put(id, box, thing =>
@@ -146,31 +154,33 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
             make?.Invoke(thing);
         });
         Openable Lid() => new(Doorways, ToOpen, ToShut);
-        HoldsThings Holding(params (ItemDefinition Item, ulong Count, string? Of)[] first) => new(Contents) { Look = LookInside, LookEmpty = Empty, Fills = filling => Fill(filling, first) };
-        // What the shop sells is the shop's, whoever stands there, and every morning there is as much of it again.
+        // Something that lies there by itself, and has gone once it is taken.
+        Actor Alone(Actor thing, string words, ItemDefinition item, ulong count = 1) => thing.Give(new Loose()).Give(new HoldsThings(Contents)
+        {
+            Whole = new(Take, words), GoesWhenEmpty = true, TakesIn = false, Fills = filling => Goods.Put(filling.Edit, filling.Container, item, count),
+        });
+        HoldsThings Holding(params (ItemDefinition Item, ulong Count)[] first) => new(Contents) { Look = LookInside, LookEmpty = Empty, Fills = filling => Fill(filling, first) };
+        // What the shop sells is the shop's, whoever stands there, and every morning there is as much of it again. What somebody
+        // else has put there, or sold to it, stays.
         HoldsThings Selling(params (ItemDefinition Item, ulong Count)[] goods) => new(Contents)
         {
             Look = LookInside, LookEmpty = Empty, FillsAgain = last => StreetLocks.Morning(last) < StreetLocks.Morning(played),
-            Fills = filling =>
-            {
-                filling.Edit.Empty(filling.Container);
-                Fill(filling, [.. goods.Select(one => (one.Item, one.Count, (string?)"shop"))]);
-            },
+            Fills = filling => Fill(filling, [.. goods.Select(one => (one.Item, one.Count - Math.Min(one.Count, Goods.Unmarked(filling.Container, one.Item))))]),
         };
         Openable Door(Leaf leaf) => new(Doorways, ToOpen with { Carries = 6 }, ToShut with { Carries = 6 }) { Takes = .8f, WhenOpen = leaf.WhenOpen };
         // Its lock, a knock for whoever is inside, and three good blows.
         Actor Locked(Actor door, string its) => door.Give(locks.Of(its))
             .Give(new OneUse(new(Knock, "Knock") { Carries = 18 }, by => Said(by, Answer(its))) { When = () => door.Get<Openable>().Shut })
-            .Give(new Breaks(Things, new(Break, "Break it down") { Takes = 1, Carries = 30, Minded = true }, _ => .34f));
+            .Give(new Breaks(Things, new(Break, "Break it down") { Takes = 1, Carries = 30 }, _ => .34f));
     }
 
-    private void Fill(in Filling filling, params (ItemDefinition Item, ulong Count, string? Of)[] with)
+    private void Fill(in Filling filling, params (ItemDefinition Item, ulong Count)[] with)
     {
-        foreach ((ItemDefinition item, ulong count, string? of) in with) Goods.Put(filling.Edit, filling.Container, item, count, of);
+        foreach ((ItemDefinition item, ulong count) in with) if (count > 0) Goods.Put(filling.Edit, filling.Container, item, count);
     }
 
     /// <summary>Makes a bag of a thing. It is there as long as there is something in it.</summary>
-    private void ABag(Actor thing, params (ItemDefinition Item, ulong Count, string? Of)[] first) => thing.Give(new Loose()).Give(new HoldsThings(Contents)
+    private void ABag(Actor thing, params (ItemDefinition Item, ulong Count)[] first) => thing.Give(new Loose()).Give(new HoldsThings(Contents)
     {
         Whole = new(Take, "Take the bag"), Look = LookInside, GoesWhenEmpty = true, Fills = first.Length == 0 ? null : filling => Fill(filling, first),
     });
@@ -199,7 +209,7 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     }
 
     internal EntityStore Store { get; } = new();
-    internal Ledger<Kept, string> Ledger { get; }
+    internal Ledger<Kept, Notes> Ledger { get; }
     internal Roster Roster { get; }
     internal Minds Minds { get; }
     internal Things Things { get; }
@@ -208,6 +218,10 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     internal StreetLocks Hours { get; }
     internal StreetGoods Goods { get; }
     internal Contents Contents { get; }
+
+    /// <summary>Whose everything here is.</summary>
+    internal Ownership Whose { get; }
+    internal HoldsThings Shelf => Contents.TryGet("shelf", out HoldsThings? its) ? its : throw new InvalidOperationException("There is no shelf.");
     internal Gathers Gathers { get; }
 
     /// <summary>What the player has open. Whoever makes it for them says so here, and then it hears of everything they use.</summary>
@@ -228,8 +242,9 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     internal void HappenedSince(long number, List<Happening> into) => happenings.Since(number, into);
 
     /// <summary>What came last of anything somebody did, and what came last to the player, by their own doing or in words.</summary>
-    internal string Outcome => happenings.Last is [.., Happening last] ? StreetWords.Say(last) : "";
-    internal string ForThePlayer => happenings.Last.LastOrDefault(one => one.What == "said" || one.By == NameOf(Player)) is Happening last ? StreetWords.Say(last) : "";
+    internal string Outcome => happenings.Last.LastOrDefault(one => one.What != StreetWords.Noticed) is Happening last ? StreetWords.Say(last) : "";
+    internal string ForThePlayer => happenings.Last.LastOrDefault(one => one.What == "said" || one.By == NameOf(Player)) is Happening last
+        ? string.Join(' ', happenings.Last.Where(one => one == last || one.Number > last.Number && one.What == StreetWords.Noticed && one.Who == NameOf(Player)).Select(StreetWords.Say)) : "";
 
     /// <summary>One of the things here that open and shut.</summary>
     internal Openable Opening(string thing) => Things.TryGet(thing, out Actor? its) ? its.Get<Openable>() : throw new InvalidOperationException($"There is no {thing}.");
@@ -248,12 +263,16 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     /// <summary>To shut a door that somebody has left open. One that is broken in stays as it is.</summary>
     private Errand LeftOpen(string door, Vector3 from) => new(from, 0, door, "shut") { Unless = () => Opening(door).State is Opened.Shut or Opened.ForGood };
 
-    internal ActorId Of(string who) => Ledger.Know(who == "player" ? PlayerOrigin : ActorOrigin.Seeded(StreetMap.Street, who));
+    internal ActorId Of(string who) => Known(Ledger, who);
+    internal static ActorId Known(Ledger ledger, string who) => ledger.Know(who == "player" ? PlayerOrigin : ActorOrigin.Seeded(StreetMap.Street, who));
     internal string NameOf(ActorId who) => Ledger.OriginOf(who).Name;
     internal bool HasBread(ActorId who) => Roster.TryGet(who, out Actor? actor) && Provisions.Has(actor, StreetGoods.Bread);
 
     /// <summary>What somebody here carries, in words, such as "2 bread, 5 coin".</summary>
     internal string Carries(ActorId who) => Roster.TryGet(who, out Actor? actor) && Contents.PackOf(actor) is HoldsThings pack ? StreetGoods.Say(pack.Lots.Select(lot => (lot.Item, lot.Count))) : "nothing";
+
+    /// <summary>One line of what the player sees or carries, such as "apple 5 (the shop's)".</summary>
+    internal string Say(in Lot lot) => Whose.Says(Player, $"{lot.Item.Value}{(lot.Unique is null ? $" {lot.Count}" : "")}", lot);
 
     internal StreetSave Save() => new(Ledger.Read(), Things.Read(), played, happenings.Count, [.. happenings.Last], Gathers.Read());
 
@@ -284,18 +303,55 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
         Uses.Step(seconds);
         Gathers.Step();
         Contents.Step();
+        foreach (string who in (ReadOnlySpan<string>)["neighbour", "keeper", "cousin"]) Knows(who);
         // Somebody of the family takes over the shop when its keeper is gone.
         if (ShopKeeper == Of("cousin") && Ledger.WhereaboutsOf(ShopKeeper) is null) Roster.Send(ShopKeeper, Whereabouts.At(new Spot(StreetMap.Street, StreetMap.AtBed)));
     }
 
+    /// <summary>Whether somebody has said that the player may borrow what is theirs, and their saying so.</summary>
+    internal bool HasLent(ActorId who) => Ledger.NotesOf(who) is { Lends: true };
+    internal string? Lend(in Asking asking, ActorId who)
+    {
+        Ledger.Note(who, (Ledger.NotesOf(who) ?? Nothing) with { Lends = true });
+        return Said(asking, "\"It lies on the well. Take it, and bring it back.\"");
+    }
+
+    /// <summary>
+    /// Somebody knows a thing like no other when they see that the player has it, if it is theirs and nobody gave it to them. They
+    /// say so once, until they have it back. An apple is like any other.
+    /// </summary>
+    private void Knows(string name)
+    {
+        ActorId who = Of(name);
+        if (Ledger.FateOf(who) != Fate.Alive || !Roster.TryGet(who, out _) || !Roster.TryGet(Player, out Actor? player) || Contents.PackOf(player) is not HoldsThings pack) return;
+        Whose.Claimed(who, pack, claimed);
+        for (int i = claimed.Count - 1; i >= 0; i--) if (claimed[i].Unique is null || Whose.MarkOf(claimed[i]).With is not (Leave.No or Leave.Found)) claimed.RemoveAt(i);
+        Notes notes = Ledger.NotesOf(who) ?? Nothing;
+        if (claimed.Count > 0 == notes.Knows || claimed.Count > 0 && !Sees(who, Player, 6)) return;
+        Ledger.Note(who, Plain(notes with { Knows = claimed.Count > 0 }));
+        if (claimed.Count > 0) Tell("said", name, $"The {name} looks at you and says: \"That {claimed[0].Item.Value} is not yours. Give it back.\"");
+    }
+
+    private static readonly Notes Nothing = new();
+    private static Notes? Plain(Notes notes) => notes == Nothing ? null : notes;
+
+    /// <summary>Whether somebody looks on: up, no further off than this, and with no wall and no shut door in between.</summary>
+    private bool Sees(ActorId who, ActorId whom, float within)
+    {
+        Standing one = Roster.StandingOf(who), other = Roster.StandingOf(whom);
+        return one.Fate == Fate.Alive && Vector3.Distance(one.Feet, other.Feet) <= within && !Ground.Barriers.Stops(Reaching.Look, Eyes(one), Eyes(other));
+
+        static Vector3 Eyes(in Standing standing) => standing.Feet + Vector3.UnitY * (standing.Body.Height * .9f);
+    }
+
     // Making people.
 
-    public void Make(ActorId who, Actor actor, ActorOrigin origin, Kept? kept, string? notes)
+    public void Make(ActorId who, Actor actor, ActorOrigin origin, Kept? kept, Notes? notes)
     {
         actor.Add(new Being(origin.Name, Hands: origin.Name != "fox"));
         actor.Add(new Body(origin.Name == "fox" ? Small : Person));
         if (origin.Name != "fox")
-            actor.Give(new HoldsThings(Contents, Goods.Open(actor.Entity, kept?.Pack ?? InPack(origin))) { Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)") }).Give(new Provisions(Contents));
+            actor.Give(new HoldsThings(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin)), who) { Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)") }).Give(new Provisions(Contents));
         if (origin == PlayerOrigin) actor.Give(new Lockpicks(kept?.Learned ?? 0));
         switch (origin.Name)
         {
@@ -306,14 +362,20 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
                     new Duty([new(shop.Out, 0, "shop-door", "unlock") { Unless = () => !locks.Of(StreetLocks.Shop).Locked }, new(StreetMap.Counter, 20, "shutter", "open") { Unless = () => !Opening("shutter").Shut }],
                         [new(StreetMap.AtBarrel, 2, "barrel", "open"), new(StreetMap.AtBarrel, 1, "barrel", "shut"), new(StreetMap.AtBoard, 1, "board", "read"), new(StreetMap.Counter, 30)]),
                     new Duty([new(StreetMap.Counter, 1, "shutter", "shut") { Unless = () => Opening("shutter").Shut }, LeftOpen("shop-door", shop.Out), new(shop.Out, 0, "shop-door", "lock") { Unless = () => locks.Of(StreetLocks.Shop).Locked }, new(StreetMap.AtBed, 0, "bed", "lie")], [])));
-                actor.Give(new OneUse(new(Talk, $"Talk to the {origin.Name}"), by => Said(by, HasBread(by.Who) ? "\"That's my bread, but keep it. The fox gets it otherwise.\"" : "\"I left my bag in the street. Mind the fox, if you raise the gate.\"")));
+                actor.Give(new OneUse(new(Talk, $"Talk to the {origin.Name}"), by => Said(by, IsGiven(by, who) || HasBread(by.Who) ? "\"That's my bread, but keep it. The fox gets it otherwise.\"" : "\"I left my bag in the street. Mind the fox, if you raise the gate.\"")))
+                    .Give(new Counter(this, who)).Give(new TakesBack(this, who));
                 break;
             case "neighbour":
                 // At night they are at home behind a barred door, whoever left it open.
                 actor.Add<IMind>(new Rounds(new Comings(Things), () => Hours.HouseHours ? 0 : 1,
-                    new Duty([], [new(StreetMap.AtWell, 2, "well", "draw"), new(StreetMap.AtCounter, 3, "keeper", "talk"), new(StreetMap.AtChest, 1, "chest", "open"), new(StreetMap.AtChest, 1, "chest", "take") { Item = Wares.Apple.Id.Value }, new(StreetMap.AtChest, 2, "chest", "shut")]),
+                    new Duty([], [new(StreetMap.AtWell, 2, "well", "draw"), new(StreetMap.AtCounter, 3, "keeper", "talk"),
+                        // What is theirs they know on the shop's shelf too.
+                        new(StreetMap.AtCounter, 1, "shelf", "take") { Item = StreetGoods.Ring.Id.Value, Unless = () => Opening("shutter").Shut || !OwnOn("shelf", who, StreetGoods.Ring) },
+                        new(StreetMap.AtChest, 1, "chest", "open"), new(StreetMap.AtChest, 1, "chest", "take") { Item = Wares.Apple.Id.Value }, new(StreetMap.AtChest, 2, "chest", "shut")]),
                     new Duty([LeftOpen(StreetLocks.House, StreetMap.Rooms[1].In), new(StreetMap.Rooms[1].In, 1, StreetLocks.House, "bar"), new(StreetMap.AtChest, 0)], [])));
-                actor.Give(new OneUse(new(Talk, "Talk to the neighbour"), by => Said(by, "\"Somebody at the inn hid something behind the bed.\"")));
+                actor.Give(new OneUse(new(Talk, "Talk to the neighbour"), by => Said(by, "\"Somebody at the inn hid something behind the bed.\"")))
+                    .Give(new Lends(this, who))
+                    .Give(new TakesBack(this, who));
                 break;
             case "fox":
                 actor.Give(new Hunger(Contents) { Fed = kept?.Fed == true });
@@ -335,7 +397,21 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
     }
 
     /// <summary>What somebody carries to begin with, as a save would have it.</summary>
-    private static string InPack(ActorOrigin who) => who.Name switch { "keeper" => "a,coin,20,keeper", "cousin" => "a,coin,2,cousin", "neighbour" => "a,coin,5,neighbour", "traveller" => "a,coin,14,traveller;*,ring,1,traveller", _ => "" };
+    private static string InPack(ActorOrigin who) => who.Name switch { "keeper" => "a,coin,20,", "cousin" => "a,coin,2,", "neighbour" => "a,coin,5,", "traveller" => "a,coin,14,;*,ring,1,", _ => "" };
+
+    /// <summary>The bread out of the bag is the keeper's until they say that it may be kept.</summary>
+    private bool IsGiven(Asking by, ActorId who)
+    {
+        if (Contents.PackOf(by.By) is not HoldsThings pack) return false;
+        Whose.Claimed(who, pack, claimed);
+        bool any = false;
+        foreach (Lot lot in claimed) if (lot.Item == StreetGoods.Bread.Id && Whose.MarkOf(lot).With == Leave.Found) any |= Contents.Becomes(lot, Mark.None);
+        return any;
+    }
+
+    /// <summary>Whether something of their own is in a thing.</summary>
+    private bool OwnOn(string thing, ActorId who, ItemDefinition item) => Own(thing, who, item.Id.Value) is not null;
+    private Lot? Own(string thing, ActorId who, string item) => Contents.TryGet(thing, out HoldsThings? its) ? its.Lots.Where(lot => lot.Item.Value == item && Whose.IsTheirs(who, Whose.Now(Whose.Of(lot)))).Select(lot => (Lot?)lot).FirstOrDefault() : null;
 
     /// <summary>What the fox is after: bread that lies about, or else what the player carries of it, once there is a way through the wall. Nothing when it has eaten.</summary>
     private (Vector3, string?)? FoodInReach() =>
@@ -355,7 +431,7 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
 
     public void Carry(ActorId who, Actor actor, in Wish wish, float seconds)
     {
-        if (wish is { Do: string verb, With: string thing }) Uses.Begin(who, thing, verb, actor.TryGet(out IMind? mind) && mind is Rounds { Item: string item } ? OneOf(thing, item) : null);
+        if (wish is { Do: string verb, With: string thing }) Uses.Begin(who, thing, verb, actor.TryGet(out IMind? mind) && mind is Rounds { Item: string item } ? new Portion(Own(thing, who, item), 1) : null);
         Walker walker = Roster.WalkerOf(who);
         Vector3 feet = walker.Feet;
         float yaw = wish.Look is Vector3 look ? Facing.Yaw(look) : Roster.StandingOf(who).Yaw;
@@ -368,20 +444,21 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
         Roster.Walk(who, feet, yaw);
     }
 
-    /// <summary>One of a kind of thing out of a chest or the like, or of nothing when there is none in it.</summary>
-    private Portion OneOf(string thing, string item) => new(Contents.TryGet(thing, out HoldsThings? its) ? its.Lots.FirstOrDefault(lot => lot.Item.Value == item) : default, 1);
-
     // Using things.
 
     public string? Unable(in Asking asking, in Use use) => asking.By.Get<Being>().Hands || use.Verb == Hunger.Eats ? null : "That takes hands.";
     public string? WhyNothing(in Asking asking) => asking.Of.Id switch { "postern" => "It stands open, and nothing shuts it any more.", "fox" => "It looks at you, and wants something to eat.", _ => null };
 
-    /// <summary>The shutter is for whoever keeps the shop to let down. And a bag is taken by a tap of the key, and looked into by holding it.</summary>
+    /// <summary>A bag is taken by a tap of the key, and looked into by holding it.</summary>
     public void Arrange(in Asking asking, List<Use> uses)
     {
         for (int i = 1; i < uses.Count; i++) if (uses[i].Verb == Take && uses[0].Verb == Look) (uses[0], uses[i]) = (uses[i], uses[0]);
-        if (asking.Of.Id != "shutter" || asking.Who == ShopKeeper) return;
-        for (int i = 0; i < uses.Count; i++) if (uses[i].Verb == Shuts) uses[i] = uses[i] with { Minded = true };
+    }
+
+    /// <summary>Whoever has hands and looks on notices it. How well anybody does is another matter.</summary>
+    public void Notice(in Asking asking, in Use use, List<ActorId> by)
+    {
+        foreach (ActorId who in Roster.Here) if (who != asking.Who && who != Player && NameOf(who) != "fox" && Sees(who, asking.Who, 12)) by.Add(who);
     }
 
     public float Order(in Usable thing) => thing.Person is null ? 0 : 1;
@@ -411,6 +488,9 @@ internal sealed class Street : IActorMaker<Kept, string>, IRosterRules, IMindRul
             Much = used is { What: not null, Hands: Handover some } ? some.Went.Sum(one => (double)one.Count) : null,
             Sound = heard ? StreetWords.SoundOf(used.Verb.Name) : null, Where = used.Where, Carries = used.Carries,
         });
+        // Each has it by themselves, so that nobody is told of somebody whom they don't see.
+        if (used.How != UsedHow.Done || used.Verb.Takes is null)
+            foreach (ActorId who in used.Noticed) happenings.Add(new Happening(0, played, StreetWords.Noticed) { Who = NameOf(used.Who), By = NameOf(who) });
     }
 
     /// <summary>Has the player read or be told something. What others read is their own affair.</summary>

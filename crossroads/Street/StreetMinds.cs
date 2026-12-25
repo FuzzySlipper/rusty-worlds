@@ -12,7 +12,7 @@ namespace Crossroads.Street;
 /// <param name="Verb">What they do with it.</param>
 internal sealed record Errand(Vector3 At, float Rest, string? Thing = null, string? Verb = null)
 {
-    /// <summary>For taking something: one of which kind of thing.</summary>
+    /// <summary>For taking something: one of which kind of thing, of those that are theirs.</summary>
     internal string? Item { get; init; }
 
     /// <summary>When there is no need for it.</summary>
