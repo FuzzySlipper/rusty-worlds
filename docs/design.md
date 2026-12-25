@@ -122,14 +122,32 @@ the game.
 
 ### Moving versions
 
-One update step writes the Engine and Worlds versions into Crossroads and every
-game together, in one commit for each repository. It pushes none of them until
-the named cases of all of them have passed. Nothing else moves the versions.
+Patch decided on 2026-12-24 that Worlds runs ahead of the games.
 
-Engine versions are chosen, not followed: many are published each day. For an
-urgent Engine fix, the last good Worlds is released again on the new Engine
-version with nothing else in it, so a problem in current Worlds work never holds
-the fix back.
+- **Worlds and Crossroads go first,** with newer Engine versions as well as with
+  features. They never wait for a game. Crossroads is where something is proven.
+- **Both games stay on one Engine version and catch up together** at set points:
+  before a big switch, or when they need something newer. In between they keep
+  their pins. A game in the middle of a switch may take a newer Worlds release
+  by itself, as long as its Engine stays the same.
+- **Every release says what a game has to change,** and what will look, behave
+  or cost differently, so that catching up is a list to work through.
+- **What the games need is tested here.** Their awkward cases are stand-in tests
+  (`tests/RustyWorlds.Tests/*/StandIns`), and a new piece gets them before any
+  game switches to it.
+- **Catching up is checked in small:** a build, the game's named cases for what
+  has changed, the recorded runs of the pieces it has switched, and one look at
+  the running game. Its whole suite isn't part of it.
+- **A game that is behind and needs a mend** gets a release made from the one it
+  is on, for the Engine it has, with nothing else in it. The mend goes on `main`
+  too. How such a release is numbered is settled when the first one is needed.
+
+Running ahead has a price: until a real game uses a piece, its shape is partly a
+guess. So at least one game is always switching to something while Worlds builds
+the next.
+
+Engine versions are chosen, not followed: many are published each day. Worlds
+takes one when it brings something that Worlds or a game needs.
 
 ### Working on Worlds and a game together
 

@@ -70,8 +70,12 @@ here. Asset Studio shows it on this project's Features page;
   automatically.
 - Before touching a game's files, check what is in flight there and agree it
   with that game's lead seat.
-- The Engine and Worlds versions in a game move together, through the update
-  step. Don't move one by hand.
+- Worlds and Crossroads take newer Engine versions first and never wait for a
+  game. Both games stay on one Engine version and catch up together, at a time
+  agreed with both lead seats. `docs/design.md` has the rules under "Moving
+  versions".
+- Write what a game has to change into the release's notes while you make the
+  change.
 
 ## Code
 
