@@ -227,7 +227,7 @@ for (int at = 0; at < bed.Length; at++)
     bed[at] = (float)(HeightOfTheGround(x, z) - map.Heights.WaterLevel);
     share[at] = OfTheSea(x, z);
 }
-engine.Ocean.SetCoast(new(ocean, corner, spacing: 8, side, side, bed, default, share));
+engine.Ocean.SetCoast(new(ocean, corner, Spacing: 8, side, side, bed, default, share));
 ```
 
 - **`bed`** is the ground as the game draws it, measured from the sea's level. The sea of a small world is only a few metres deep. If yours is to be deeper, lower the ground only where nobody can stand, or the shores move.
