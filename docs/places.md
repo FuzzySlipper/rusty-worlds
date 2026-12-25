@@ -179,6 +179,11 @@ Each is a test in Worlds now.
 | A place's lights go with it | Wandering ea676d59 |
 | A fire waits while you are in a ruin apart, and what it had already burnt stays burnt | Wandering #10384 |
 
+Two more turned up while Dagger's code was read for this page. Dagger hasn't fixed them yet, and nobody has seen them happen there. Each is a test in Worlds too:
+
+- **Whoever is arrested after a journey by map comes before the court of the town they are in,** not of the one they left (Dagger #12599). An arrival by map has no way back.
+- **When going somewhere fails, your companions still stand beside you,** also when the failure is a fault in the game itself (Dagger #12600).
+
 ## What Crossroads has to show
 
 Each of these is a test in the default check now. The scene is called the parish. `scripts/play.sh here parish` lets you walk through it by typing, and `scripts/play.sh watch` plays its scripts in an open window: `parish-doors`, `parish-remembers` and `parish-far` in `words/scripts`.

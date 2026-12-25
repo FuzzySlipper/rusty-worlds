@@ -14,8 +14,12 @@ internal sealed class Making(TripGame game, Stretch stretch) : IGetsReady
     internal Stretch Stretch { get; } = stretch;
     internal Readiness Now { get; set; } = game.AtOnce;
 
+    /// <summary>What happens first when it is looked at.</summary>
+    internal Action? Looking { get; set; }
+
     public Readiness Look()
     {
+        Looking?.Invoke();
         if (Now.IsReady) Stretch.Ready = true;
         return Now;
     }

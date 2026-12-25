@@ -357,6 +357,55 @@ public sealed class CrossingsTests
     }
 
     /// <summary>
+    /// Dagger #12600: whatever the game is asked before anyone moves may throw, and nobody has been put away for the trip by then. The
+    /// guard still stands beside the player, and both get there once the game has mended it.
+    /// </summary>
+    [Theory]
+    [InlineData("whether they may go")]
+    [InlineData("how far the place is")]
+    [InlineData("who goes along")]
+    [InlineData("where there is room")]
+    [InlineData("whether they still may")]
+    public void An_answer_that_throws_parts_nobody_from_their_company(string asked)
+    {
+        using TripGame game = new();
+        game.Begin(Street);
+        ActorId guard = game.Hire("guard", new(1, 0, 0));
+        (Spot, Spot) stood = (game.Roster.Where(game.Player)!.Value, game.Roster.Where(guard)!.Value);
+        if (asked == "whether they may go") game.Refusing = _ => throw Broken();
+        else Assert.Null(game.Crossings.Ask(game.To(Moor)));
+        switch (asked)
+        {
+            case "how far the place is": game.Makings[0].Looking = () => throw Broken(); break;
+            case "who goes along": game.Along = (_, _) => throw Broken(); break;
+            case "where there is room": game.Finds = (who, near, _) => who.Who == guard ? throw Broken() : near; break;
+            case "whether they still may": game.Refusing = _ => throw Broken(); break;
+        }
+        if (game.Makings.Count > 0) game.Makings[0].Now = Readiness.Ready;
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.Equal("broken", Assert.Throws<InvalidOperationException>(() =>
+            {
+                if (asked == "whether they may go") game.Crossings.Ask(game.To(Moor));
+                else game.Crossings.Step();
+            }).Message);
+            game.Game.Step();
+            Assert.Equal(stood, (game.Roster.Where(game.Player)!.Value, game.Roster.Where(guard)!.Value));
+            Assert.Equal((Presence.Awake, Presence.Awake), (game.Roster.PresenceOf(game.Player), game.Roster.PresenceOf(guard)));
+            Assert.Empty(game.Told);
+        }
+
+        (game.Refusing, game.Along) = (_ => null, (_, _) => { });
+        game.Finds = (_, near, taken) => near with { Feet = near.Feet + new Vector3(taken.Count, 0, 0) };
+        if (asked == "whether they may go") Assert.Null(game.Crossings.Ask(game.To(Moor)));
+        (game.Makings[0].Looking, game.Makings[0].Now) = (null, Readiness.Ready);
+        game.Crossings.Step();
+        Assert.Equal((Moor.Feet, Moor.Feet + Vector3.UnitX, "a spell: Arrived"), (game.InLand(game.Player), game.InLand(guard), game.Told[^1]));
+
+        static InvalidOperationException Broken() => new("broken");
+    }
+
+    /// <summary>
     /// A line of the list that throws is met by whoever has the game step on, as in the list of what time changes. Everyone has arrived
     /// all the same, and whoever asked is told so and doesn't wait for ever.
     /// </summary>

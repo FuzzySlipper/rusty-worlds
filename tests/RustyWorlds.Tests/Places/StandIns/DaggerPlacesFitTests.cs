@@ -197,6 +197,41 @@ public sealed class DaggerPlacesFitTests
     }
 
     /// <summary>
+    /// #12599: you travel by the map and are arrested before you have been in any house there. The court is the one of the town you are
+    /// in, for nothing remembers the town you came from. From inside the tavern it is the same one.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Whoever_is_arrested_after_a_journey_comes_before_the_court_of_the_town_they_are_in(bool inside) => Bed.Run([], bed =>
+    {
+        const string left = "Wayrest";
+        Question<string> court = new("which town's court it is", "none");
+        TownAt(atlas[Land], left, 998, 498, blocks: 8).Says(court, left);
+        atlas[Town].Says(court, Town);
+        using TripGame game = Errand.On(bed, atlas);
+        Errand errand = new(game);
+        Errand.Begin(bed, game, new(left, new(220.3f, 0, 180.6f)));
+        Assert.Equal(left, atlas.Ask(court, game.Roster.Where(game.Player)!.Value));
+
+        Go("a journey", new(Town, new(410.2f, 0, 96.4f)), 10);
+        if (inside) Go("a door", new(Tavern, new(5.2f, 0, 3.9f)), 11);
+        string held = atlas.Ask(court, game.Roster.Where(game.Player)!.Value);
+        Assert.Equal(Town, held);
+        Go("before the court", new(held, new(341.3f, 0, 207.7f)), 12);
+        Assert.Equal(Town, game.Game.PlaceOf(game.Player));
+
+        void Go(string why, Spot to, ulong floor)
+        {
+            errand.Owed = new(why, to, HoldsWorld: true);
+            errand.Update();
+            Errand.Build(bed, game, floor, to, floor: 0);
+            errand.Update();
+            Assert.Equal((null, $"{why}: Arrived", to.Place), (errand.Owed, game.Told[^1], game.Game.PlaceOf(game.Player)));
+        }
+    });
+
+    /// <summary>
     /// #9910, and guards after a thief: the one at your heels comes into the tavern a moment later, and the one down the street and
     /// the child beside you don't. You save in there. Today the game remembers how you went in and turns that round, and here nothing
     /// is remembered: you come out with your back to the door, and the guard after you.
