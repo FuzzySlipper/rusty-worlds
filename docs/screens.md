@@ -20,14 +20,14 @@ Then every screen can be worked with the mouse alone, with the keys alone, with 
 
 The Engine is building one options menu for every game (rusty-engine #12620), with tabs for the game, the picture, the sound and the controls. Changing your keys is in it, by the rules on the page about [actions](actions.md#changing-keys-and-buttons). A game adds its own options, hides what it doesn't want and gives it its look. So Worlds builds no such menu, and both games' own pages for settings go once it is there.
 
-What this page asks of it:
+What it has to do as a screen:
 
 - **It is a screen like any other.** Everything under [what every screen does](#what-every-screen-does) holds for it too, and it doesn't stop the world itself. The game says that, as for the others.
 - **You reach it from the title, from the pause and from a map,** and Back returns you to where you were.
 - **What helps you see and read is chosen there.** The size of the interface and the camera's movement are in it from the start. Larger text and stronger contrast follow once Patch has said [which comes first](#questions-for-patch). Every other screen goes by what is chosen there, also those from Worlds.
 - **Every line of it can be read and changed in words,** with the same limits and the same reasons.
 
-**Moving round a screen is written once, by the Engine.** Its menu needs that, and so does every screen here. It becomes a small part of its own that begins with what both games have learned. The Engine's menu, the screens from Worlds and each game's own all use it, so no arrow key is ever answered twice.
+**Moving round a screen is written once, by the Engine.** Its menu needs that, and so does every screen here. It becomes a small part of its own that begins with what both games have learned. The Engine's menu, the screens from Worlds and each game's own all use it, so no arrow key is ever answered twice. The first six rules below are its part.
 
 ## What every screen does
 
@@ -149,8 +149,8 @@ These are lines in [the options menu](#the-options-menu), and every screen follo
 
 ## Who owns what
 
-- **The Engine:** drawing a page over the game, passing pictures of the game's state to it and choices back, who has the pointer, and the size of a page. All of this exists. It is building [the options menu](#the-options-menu) and moving round a screen. We have asked it to go by the first six rules under [what every screen does](#what-every-screen-does). The fifth is new to both games.
-- **Worlds:** everything above that isn't marked as the Engine's or a game's. It comes as small parts, and a game can use one without the others. Each part says what is what, and the game gives it its look.
+- **The Engine:** drawing a page over the game, passing pictures of the game's state to it and choices back, who has the pointer, and the size of a page. All of this exists. It is building [the options menu](#the-options-menu) and moving round a screen, by the first six rules under [what every screen does](#what-every-screen-does). The fifth is new to both games.
+- **Worlds:** what stands on that: the view with two sides, picking up and putting down, the pack, the ring, compass and maps, loading, books and notes, and every screen in words. It comes as small parts, and a game can use one without the others. Each part says what is what, and the game gives it its look.
 - **Each game:** its screens and what is on them, every word, every picture, which of them hold the world, and how it passes its state to them.
 
 Character, spells, talking, shops, crafting, the journal's contents, the title, pause, death and help stay with the games. They use the same parts.
@@ -163,56 +163,56 @@ Character, spells, talking, shops, crafting, the journal's contents, the title, 
 
 ## Fixes that must not be lost
 
-Each becomes a test in Worlds before any game switches. Those in [things](things.md#fixes-that-must-not-be-lost) and [actions](actions.md#fixes-that-must-not-be-lost) aren't repeated. Those about moving round a screen go to the Engine with it.
+Each becomes a test before any game switches. The last column says who has it. Where it says both, the Engine tests it for its menu and for moving round, and Worlds for the screens that stand on them. Those in [things](things.md#fixes-that-must-not-be-lost) and [actions](actions.md#fixes-that-must-not-be-lost) aren't repeated.
 
-| What was fixed | Where |
-| --- | --- |
-| Escape closes only what is on top, and only one thing however long you hold it | Wandering #10532 |
-| One press of Escape in play opens the menu, and opening a map or a conversation isn't taken for one | Dagger #10206, Wandering #10532 |
-| Closing the last screen gives the game the pointer at once, whichever key closed it | Dagger #10119, #10930 |
-| A redraw leaves you where you were, and a line that goes hands you to another | Dagger #10108, #11079, Wandering #11782 |
-| A button isn't replaced while you press it, so the click counts | Dagger #9798 |
-| What you are typing stays as it is while the screen is redrawn | Dagger #10108 |
-| Whatever is open holds the world from the moment it opens, and lets it go when it closes, also when you walk away from the bank or the page breaks | Dagger #8933, #9834, #12543 |
-| Behind a screen that holds the world nobody recovers from a blow or draws back for one | Dagger #10738, #10885 |
-| When you die, what is open closes, and the fade goes on although the world is held | Dagger #11462 |
-| Going down from a wide row you come to the first button beneath it: Buy, and not Steal | Dagger #10119 |
-| What is folded away is stepped over | Dagger #10113 |
-| While you use keys, only the line you are on is lit, and not also the one under the mouse | Dagger #10113 |
-| A screen doesn't open on its own Back button | Dagger #10108 |
-| After turning a page you never press something that has scrolled out of sight | Wandering #11784 |
-| Every long page scrolls by controller, and turning pages and changing tabs have keys of their own | Wandering #11784 |
-| A click stays a click, and a drag begins only after a little way | Dagger #10109, Wandering #11784 |
-| Lists, sliders, explanations, questions and dragging are drawn by the game, because the window's own don't work there or look foreign | Dagger #9910, #10128, #10938, Wandering e58c7f12 |
-| A drag ends with the button, wherever you let go, and a redraw doesn't break it | Dagger #10116, Wandering #11784 |
-| Only places that the game will take light up, and it counts the weight too | Wandering #11784, #11804 |
-| The number you chose stays after a refusal, and never exceeds what is there | Wandering #11784 |
-| A refusal, or only a part going across, is said on the screen itself, and an old one isn't said again | Wandering #11784 |
-| The price shown is the game's, for the number you chose | Dagger #10113 |
-| A pile shows the weight and the worth of all of it | Dagger #10712 |
-| Your order in the pack is the same after a load | Dagger #10825 |
-| Throwing something away asks first | Wandering #11784 |
-| A question begins on no, and goes away with the screen that asked it | Dagger #10128, Wandering e58c7f12 |
-| What you agree to pay is what you were asked, or nothing is paid | Dagger #10113 |
-| Moving over a list of choices doesn't choose | Wandering #11785 |
-| A slider follows your hand, reaches both ends and takes a typed number | Wandering #9759, Dagger #11003 |
-| Hold, point and let go picks from the ring, and a mouse lying still doesn't interfere | Wandering #11783 |
-| What the ring offers and why not comes from the game, and is never guessed by the page | Dagger #10714, Wandering #11783 |
-| From the ring to a screen there is no moment of play in between | Wandering #11783 |
-| The whole ring can be worked with the mouse alone, and so can talking | Wandering #11784, #11785 |
-| Under the ground the compass shows no marks from above | Wandering #11783 |
-| A point on a map takes a click, although dragging moves the map | Dagger #10116 |
-| Where there is no map, the screen says why | Dagger #10930 |
-| The interface fits the window exactly, and offers only sizes that work | Dagger #10421, Wandering 699c00af |
-| The explanation beside a button goes away with the button, and shows by keys too | Dagger #10421 |
-| A click on something slow is answered in the same moment | Dagger #10224 |
-| A loading screen stays until there is ground to stand on and the scene is drawn, and that takes no time in the world | Dagger #10333, #11001 |
-| The old world can't be played while the new one is being made | Wandering #11784 |
-| A picture that was asked for during loading still comes, and until then something stands in its place | Dagger #11218 |
-| Messages stay long enough to be read, and a new one doesn't cut off the last | Wandering #11783, #11785 |
-| A map moves by keys and by controller too, and going back ends that first | Dagger #10116 |
-| Time on the travel map stands still behind the menu, another screen or a message | Dagger #10935 |
-| A note written with the world held counts as unsaved | Dagger #10938 |
+| What was fixed | Where | Tested by |
+| --- | --- | --- |
+| Escape closes only what is on top, and only one thing however long you hold it | Wandering #10532 | Engine |
+| One press of Escape in play opens the menu, and opening a map or a conversation isn't taken for one | Dagger #10206, Wandering #10532 | Both |
+| Closing the last screen gives the game the pointer at once, whichever key closed it | Dagger #10119, #10930 | Worlds |
+| A redraw leaves you where you were, and a line that goes hands you to another | Dagger #10108, #11079, Wandering #11782 | Engine |
+| A button isn't replaced while you press it, so the click counts | Dagger #9798 | Worlds |
+| What you are typing stays as it is while the screen is redrawn | Dagger #10108 | Worlds |
+| Whatever is open holds the world from the moment it opens, and lets it go when it closes, also when you walk away from the bank or the page breaks | Dagger #8933, #9834, #12543 | Worlds |
+| Behind a screen that holds the world nobody recovers from a blow or draws back for one | Dagger #10738, #10885 | Worlds |
+| When you die, what is open closes, and the fade goes on although the world is held | Dagger #11462 | Worlds |
+| Going down from a wide row you come to the first button beneath it: Buy, and not Steal | Dagger #10119 | Engine |
+| What is folded away is stepped over | Dagger #10113 | Engine |
+| While you use keys, only the line you are on is lit, and not also the one under the mouse | Dagger #10113 | Engine |
+| A screen doesn't open on its own Back button | Dagger #10108 | Engine |
+| After turning a page you never press something that has scrolled out of sight | Wandering #11784 | Engine |
+| Every long page scrolls by controller, and turning pages and changing tabs have keys of their own | Wandering #11784 | Engine |
+| A click stays a click, and a drag begins only after a little way | Dagger #10109, Wandering #11784 | Worlds |
+| Lists, sliders, explanations, questions and dragging are drawn by the game, because the window's own don't work there or look foreign | Dagger #9910, #10128, #10938, Wandering e58c7f12 | Both |
+| A drag ends with the button, wherever you let go, and a redraw doesn't break it | Dagger #10116, Wandering #11784 | Worlds |
+| Only places that the game will take light up, and it counts the weight too | Wandering #11784, #11804 | Worlds |
+| The number you chose stays after a refusal, and never exceeds what is there | Wandering #11784 | Worlds |
+| A refusal, or only a part going across, is said on the screen itself, and an old one isn't said again | Wandering #11784 | Worlds |
+| The price shown is the game's, for the number you chose | Dagger #10113 | Worlds |
+| A pile shows the weight and the worth of all of it | Dagger #10712 | Worlds |
+| Your order in the pack is the same after a load | Dagger #10825 | Worlds |
+| Throwing something away asks first | Wandering #11784 | Worlds |
+| A question begins on no, and goes away with the screen that asked it | Dagger #10128, Wandering e58c7f12 | Worlds |
+| What you agree to pay is what you were asked, or nothing is paid | Dagger #10113 | Worlds |
+| Moving over a list of choices doesn't choose | Wandering #11785 | Engine |
+| A slider follows your hand, reaches both ends and takes a typed number | Wandering #9759, Dagger #11003 | Both |
+| Hold, point and let go picks from the ring, and a mouse lying still doesn't interfere | Wandering #11783 | Worlds |
+| What the ring offers and why not comes from the game, and is never guessed by the page | Dagger #10714, Wandering #11783 | Worlds |
+| From the ring to a screen there is no moment of play in between | Wandering #11783 | Worlds |
+| The whole ring can be worked with the mouse alone, and so can talking | Wandering #11784, #11785 | Worlds |
+| Under the ground the compass shows no marks from above | Wandering #11783 | Worlds |
+| A point on a map takes a click, although dragging moves the map | Dagger #10116 | Worlds |
+| Where there is no map, the screen says why | Dagger #10930 | Worlds |
+| The interface fits the window exactly, and offers only sizes that work | Dagger #10421, Wandering 699c00af | Engine |
+| The explanation beside a button goes away with the button, and shows by keys too | Dagger #10421 | Worlds |
+| A click on something slow is answered in the same moment | Dagger #10224 | Worlds |
+| A loading screen stays until there is ground to stand on and the scene is drawn, and that takes no time in the world | Dagger #10333, #11001 | Worlds |
+| The old world can't be played while the new one is being made | Wandering #11784 | Worlds |
+| A picture that was asked for during loading still comes, and until then something stands in its place | Dagger #11218 | Worlds |
+| Messages stay long enough to be read, and a new one doesn't cut off the last | Wandering #11783, #11785 | Worlds |
+| A map moves by keys and by controller too, and going back ends that first | Dagger #10116 | Worlds |
+| Time on the travel map stands still behind the menu, another screen or a message | Dagger #10935 | Worlds |
+| A note written with the world held counts as unsaved | Dagger #10938 | Worlds |
 
 ### Left for the switch to fix
 

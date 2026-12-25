@@ -37,7 +37,7 @@ There are four ways to ask:
 | **Which way and how far** | A direction, and for a stick also how far you push it | Walking, looking |
 
 - **With hold and let go, the key only chooses between actions that have names of their own.** In Dagger a tap on the attack key strikes fast, and holding it longer strikes hard. With a bow, pressing draws and letting go shoots. So "strike", "strike hard", "draw" and "shoot" are all on the list, and the hotbar, a script and a typed line name the one they mean. How long you hold is counted in play time, and holding takes time. So a waiting world goes on while you draw back.
-- **The player chooses between holding and switching,** for each action of the second kind. For some hands holding a key for long is hard, or impossible. Each game says what it begins with.
+- **The player chooses between holding and switching,** for each action of the second kind. The Engine's options menu asks and keeps it. For some hands holding a key for long is hard, or impossible. Each game says what it begins with.
 - **That choice belongs to what the key does, and not to the key.** In Dagger the crouching key is a switch on foot, as Patch chose. Held, the same key takes you down while you swim or levitate, lets go of a climb and slows your horse. In Wandering you hold it to crouch.
 - **Whatever only one device can do gets a name too.** A stick pushed halfway walks slowly, and Dagger's enemies notice that less. No key does the same today. So walking slowly becomes an action like running.
 - **The use key and the one for the command ring** also tell a tap from a hold. With the use key a tap does the plain thing and holding it shows the list, as [things](things.md#what-can-be-done-with-it) says.
@@ -73,15 +73,16 @@ The Engine hears the key. The player's own choice of keys says which action that
 
 ## Changing keys and buttons
 
-The Engine is building this now, as part of [an options menu](screens.md#the-options-menu) for every game (rusty-engine #12620), and it has taken on the rules below. Worlds builds none of it.
+The Engine is building this, as part of [an options menu](screens.md#the-options-menu) for every game. Worlds builds none of it, and relies on these rules. They are agreed in the Engine's task (rusty-engine #12620).
 
-- **Every action can have up to two keys, mouse buttons or turns of the wheel, and one controller button.** Walking with a controller stays on a stick, and you can swap the two sticks. The game says what each action begins with. The player can change all of them but one: Escape and the controller's menu button always open the menu, so nobody can lock themselves out.
-- **When a key is taken, you are told by what,** and can swap the two, or take it. If that leaves the other action with no key, you read that as well.
-- **The same key can mean different things where you are doing different things:** on foot, swimming, levitating, climbing, riding, in a boat, while building. Each has a set of its own, and only one of them holds at a time. A set can also last just as long as you hold a key: while you carry something in Dagger, the attack key throws it. On the page for the keys an action still has one line, however many sets it is in. Crouching on foot and diving are two actions, each with its own line, which begin on the same key. What is in every set, such as jump or the menu, clashes in all of them. Without that a controller has too few buttons.
-- **A new version keeps your choices.** An action that is new gets the key it begins with if that is still free. If it isn't, the action has none, and the page for the keys says so. If one line of your choices can't be read, only that line goes back to its beginning.
-- **Your choices are kept apart by kind:** keys, sound, picture, and whatever else a game has, such as the waiting world, the camera's movement and the size of the interface. A line that can't be read costs you only that line.
-- **Words on the screen always name your key,** for the device you touched last. That goes for prompts, for the help and for the list of keys. None of them is written by hand.
-- **The same page sets how fast the mouse and the stick turn the view,** each for itself, and which way is up for each.
+- **Every key can be changed but the menu's.** An action has up to two keys, mouse buttons or turns of the wheel, and one controller button. Escape and the controller's menu button always open the menu, so nobody can lock themselves out. Walking with a controller stays on a stick.
+- **A key that is taken is named,** and you swap the two, take it or leave it. If an action is left with no key, you read that as well.
+- **The same key can mean different things where you are doing different things:** on foot, swimming, levitating, climbing, riding, in a boat, while building. Each has a set of its own, only one of them holds at a time, and keys clash only within it. A set can also last just as long as you hold a key: while you carry something in Dagger, the attack key throws it. Without that a controller has too few buttons.
+- **Crouching on foot and diving are two actions,** each with its own line in the menu. Diving follows the key for crouching until you give it one of its own.
+- **A new version keeps your choices.** An action that is new gets the key it begins with if that is still free. If it isn't, it has none, and the menu says so. A line that can't be read costs you only that line, and putting the keys back leaves sound, picture and everything else.
+- **Words on the screen always name your key,** for the device you touched last: in prompts, in the help and in the list of keys.
+- **How fast the mouse and the stick turn the view** is set there too, each for itself, and which way is up for each.
+- **All of it works with nothing drawn.** Whoever plays by typing can read and change every line by name. What somebody has chosen on a machine never reaches a test there.
 
 ## Playing with a controller
 
@@ -126,65 +127,65 @@ A thing in your pack is a [thing you can use](things.md), like a door. It says w
 
 ## What each game would change
 
-- **Dagger's list of 29 actions is the starting point.** Its page for changing keys gives way to the Engine's, whose rules began with Dagger's. Running, jumping and crouching get buttons; seven of the sixteen are free. Its enemies' blows and yours keep their order, and its presses that come too early wait as they do now. The reasons it notes for developers can be shown to the player as well.
+- **Dagger's list of 29 actions is the starting point.** Its page for changing keys gives way to the Engine's, whose rules began with Dagger's. Its settings that get lost, and the mouse buttons that don't work, are mended by that. Running, jumping and crouching get buttons; seven of the sixteen are free. Its enemies' blows and yours keep their order, and its presses that come too early wait as they do now. The reasons it notes for developers can be shown to the player as well.
 - **In Dagger two presses at the same moment would both count.** Today they are done in a fixed order, and the use key or a shortcut drops a blow or a kick that was pressed with it. Then the first is done first, and the other waits for it. You would notice that a blow no longer vanishes because you reached for a door in the same moment.
-- **Wandering's keys come together in one list,** where they are read in several places today. That is best done together with its use key (#11308), which moves three keys anyway. You can change them all, the speed of the mouse too. Its controller gets buttons for striking, drawing and aiming, and X no longer means two things. Its stick and its hotbar are the starting point for both games.
+- **Wandering's keys come together in one list,** where they are read in several places today. That is best done together with its use key (#11308), which moves three keys anyway. The Engine's menu then changes them all, and the speed of the mouse too, with nothing more to write in the game. Its controller gets buttons for striking, drawing and aiming, and X no longer means two things. Its stick and its hotbar are the starting point for both games.
 - **Dagger doesn't get a hotbar now.** It keeps its command ring, whose lines become requests from the list, and can show a hotbar whenever Patch wants one. Quick saving and loading lie on 9 and 0 there, so a hotbar on the numbers would need other keys for those.
 
 ## Fixes that must not be lost
 
-Each becomes a test in Worlds before any game switches. Those about using, reaching and refusing are in [things](things.md#fixes-that-must-not-be-lost) already and aren't repeated. Those about changing keys go to the Engine with the rules, and it has been asked to test them there.
+Each becomes a test before any game switches. The last column says who has it. Where it says both, the Engine tests what it tells us about the keys, and Worlds what comes of it in the game. Those about using, reaching and refusing are in [things](things.md#fixes-that-must-not-be-lost) already and aren't repeated.
 
-| What was fixed | Where |
-| --- | --- |
-| A press between two steps waits for the next one and counts once, however many steps follow | Dagger #10039 |
-| When the game loses the keys, what was held and what was waiting are both forgotten, the press to crouch too | Dagger #10870 |
-| Whatever opens over the game, also a loading screen or your death, nobody walks on afterwards | Dagger #10224 |
-| A blow you are drawing back for when the game loses the keys is dropped, and not let go | Dagger #10592 |
-| Changing a key while you hold it doesn't leave you walking | Dagger cc9377577 |
-| The press that starts the game, or closes a screen, does nothing in the game | Dagger c265dec70 |
-| One press strikes once, and doesn't go on striking | Wandering c2b64618 |
-| A very fast turn of the mouse turns you as far as one step may, and doesn't stop the game | Dagger #8765 |
-| You look round with the mouse and the stick while the world stands still | Dagger #10039 |
-| What you did on a screen wakes a waiting world when you come back | Dagger #10039 |
-| A guard you hold keeps a waiting world going, so that it can be raised, tire you and come down | Dagger #10081 |
-| Whatever you do while an enemy's blow lands on you comes after it, in order: a blow, a kick, the weapon, using something. Before that, an enemy who kept striking locked you out. If you fall, it doesn't come at all | Dagger #9614 |
-| A tap on guard raises it fully and keeps it up for a moment, however short the tap | Dagger #11411 |
-| A guard asked for during your own swing waits for the blow and comes up straight after it, by key and by button | Dagger #11411 |
-| No blow goes on behind a screen that opened in the same moment, and one that is dropped says so | Dagger #10931 |
-| Whatever a press doesn't do has its reason, also while a screen has the keys | Dagger #10931 |
-| Crouching is a switch. Whoever has no room to stand up stays down until the next press, and whoever crouches still does after a load or a journey | Dagger #10870 |
-| Falling slowly keeps a waiting world going until you land | Dagger #10039 |
-| A key that is taken is named, and changes hands only when you say so | Dagger #10115 |
-| The menu keeps its key and its button, and the same button ends the choosing of a new one | Dagger #10115 |
-| A new set of keys is checked as a whole, and if it can't be used the old one stays | Dagger cc9377577 |
-| Putting the keys back leaves sound and picture as they are | Dagger #10115 |
-| Loading by key asks first, just as the button does | Dagger #10115 |
-| A new save has a name suggested, so that a controller can save without typing | Dagger #10115 |
-| Each controller button means one thing in play. Talking to somebody doesn't make you crouch | Dagger #10282 |
-| A trigger pulled slowly counts once | Dagger d3f5b7592 |
-| The words on the screen change with the device, also when only the mouse or a stick has moved | Dagger #10117 |
-| The press that opens the ring never closes it again, also with a controller, and the one that closes it doesn't cost you the next press in the game | Dagger #10714, Wandering #11783 |
-| Sticks have a round centre, and move slowly just outside it. A stick turns you equally fast at any frame rate | Wandering cb277f8f, Dagger d3f5b7592 |
-| Letting go of a key doesn't end what a controller still holds, nor the other way round | Wandering cb277f8f |
-| Climb pressed just before you reach the wall takes hold | Wandering #9143 |
-| Many small scrolls make one step on the hotbar | Wandering #8605 |
-| Taking over another camera leaves no press behind | Wandering #11667 |
-| A key that could do several things does only the first that fits: a button beside you, a boat, the wall | Wandering #9879 |
-| While you aim, the buttons shoot, and neither dig nor place | Wandering c2557369 |
-| Pausing the game and pausing a journey are two actions with two names | Wandering #9916 |
-| What you ask for while the ground is still loading is done once you stand there, or dropped if you have moved on | Wandering #11390 |
-| A request that makes no sense is refused once, and doesn't stop the game | Wandering #8904 |
-| Settings can be changed in the title, in the pause and on the map | Wandering #9916 |
-| While the game is paused you can still sort, drop, wear, make, choose and use what is in your pack, and no time passes. Anything else is refused and says so | Wandering #11784 |
-| Building keys and menus build only while you are building | Wandering #9811 |
-| A thing never hides behind an action on the hotbar. It goes to a free place, or replaces the action | Wandering #11784, #11804 |
-| After starting again the hotbar shows at once what is on it now | Wandering #11785 |
-| What you use comes from the place you chose. Whatever else is spent leaves the hotbar last | Wandering #8605, #12503 |
-| A bandage at full health, and a torch that finds no place to stand, are kept | Wandering #8603 |
-| Whether a light can be placed follows the torches you carry, whichever way they came or went | Wandering #11785 |
-| Undo takes back what you built last, and isn't offered when there is nothing | Wandering #11783 |
-| Taking a drug from the pack works, and doesn't stop the game | Dagger #10809 |
+| What was fixed | Where | Tested by |
+| --- | --- | --- |
+| A press between two steps waits for the next one and counts once, however many steps follow | Dagger #10039 | Both |
+| When the game loses the keys, what was held and what was waiting are both forgotten, the press to crouch too | Dagger #10870 | Both |
+| Whatever opens over the game, also a loading screen or your death, nobody walks on afterwards | Dagger #10224 | Both |
+| A blow you are drawing back for when the game loses the keys is dropped, and not let go | Dagger #10592 | Both |
+| Changing a key while you hold it doesn't leave you walking | Dagger cc9377577 | Engine |
+| The press that starts the game, or closes a screen, does nothing in the game | Dagger c265dec70 | Engine |
+| One press strikes once, and doesn't go on striking | Wandering c2b64618 | Worlds |
+| A very fast turn of the mouse turns you as far as one step may, and doesn't stop the game | Dagger #8765 | Engine |
+| You look round with the mouse and the stick while the world stands still | Dagger #10039 | Worlds |
+| What you did on a screen wakes a waiting world when you come back | Dagger #10039 | Worlds |
+| A guard you hold keeps a waiting world going, so that it can be raised, tire you and come down | Dagger #10081 | Worlds |
+| Whatever you do while an enemy's blow lands on you comes after it, in order: a blow, a kick, the weapon, using something. Before that, an enemy who kept striking locked you out. If you fall, it doesn't come at all | Dagger #9614 | Worlds |
+| A tap on guard raises it fully and keeps it up for a moment, however short the tap | Dagger #11411 | Worlds |
+| A guard asked for during your own swing waits for the blow and comes up straight after it, by key and by button | Dagger #11411 | Worlds |
+| No blow goes on behind a screen that opened in the same moment, and one that is dropped says so | Dagger #10931 | Worlds |
+| Whatever a press doesn't do has its reason, also while a screen has the keys | Dagger #10931 | Worlds |
+| Crouching is a switch. Whoever has no room to stand up stays down until the next press, and whoever crouches still does after a load or a journey | Dagger #10870 | Both |
+| Falling slowly keeps a waiting world going until you land | Dagger #10039 | Worlds |
+| A key that is taken is named, and changes hands only when you say so | Dagger #10115 | Engine |
+| The menu keeps its key and its button, and the same button ends the choosing of a new one | Dagger #10115 | Engine |
+| A new set of keys is checked as a whole, and if it can't be used the old one stays | Dagger cc9377577 | Engine |
+| Putting the keys back leaves sound and picture as they are | Dagger #10115 | Engine |
+| Loading by key asks first, just as the button does | Dagger #10115 | Worlds |
+| A new save has a name suggested, so that a controller can save without typing | Dagger #10115 | Worlds |
+| Each controller button means one thing in play. Talking to somebody doesn't make you crouch | Dagger #10282 | Engine |
+| A trigger pulled slowly counts once | Dagger d3f5b7592 | Engine |
+| The words on the screen change with the device, also when only the mouse or a stick has moved | Dagger #10117 | Engine |
+| The press that opens the ring never closes it again, also with a controller, and the one that closes it doesn't cost you the next press in the game | Dagger #10714, Wandering #11783 | Worlds |
+| Sticks have a round centre, and move slowly just outside it. A stick turns you equally fast at any frame rate | Wandering cb277f8f, Dagger d3f5b7592 | Engine |
+| Letting go of a key doesn't end what a controller still holds, nor the other way round | Wandering cb277f8f | Engine |
+| Climb pressed just before you reach the wall takes hold | Wandering #9143 | Worlds |
+| Many small scrolls make one step on the hotbar | Wandering #8605 | Engine |
+| Taking over another camera leaves no press behind | Wandering #11667 | Worlds |
+| A key that could do several things does only the first that fits: a button beside you, a boat, the wall | Wandering #9879 | Worlds |
+| While you aim, the buttons shoot, and neither dig nor place | Wandering c2557369 | Both |
+| Pausing the game and pausing a journey are two actions with two names | Wandering #9916 | Worlds |
+| What you ask for while the ground is still loading is done once you stand there, or dropped if you have moved on | Wandering #11390 | Worlds |
+| A request that makes no sense is refused once, and doesn't stop the game | Wandering #8904 | Worlds |
+| Settings can be changed in the title, in the pause and on the map | Wandering #9916 | Engine |
+| While the game is paused you can still sort, drop, wear, make, choose and use what is in your pack, and no time passes. Anything else is refused and says so | Wandering #11784 | Worlds |
+| Building keys and menus build only while you are building | Wandering #9811 | Both |
+| A thing never hides behind an action on the hotbar. It goes to a free place, or replaces the action | Wandering #11784, #11804 | Worlds |
+| After starting again the hotbar shows at once what is on it now | Wandering #11785 | Worlds |
+| What you use comes from the place you chose. Whatever else is spent leaves the hotbar last | Wandering #8605, #12503 | Worlds |
+| A bandage at full health, and a torch that finds no place to stand, are kept | Wandering #8603 | Worlds |
+| Whether a light can be placed follows the torches you carry, whichever way they came or went | Wandering #11785 | Worlds |
+| Undo takes back what you built last, and isn't offered when there is nothing | Wandering #11783 | Worlds |
+| Taking a drug from the pack works, and doesn't stop the game | Dagger #10809 | Worlds |
 
 ### Left for the switch to fix
 
@@ -203,8 +204,7 @@ These are wrong today. They were read in the code, and nobody has tried them. A 
 - **No press is lost or doubled,** at ten frames a second, at three hundred, and at an uneven pace.
 - **Nothing sticks.** The window loses the keyboard, a screen opens, a key is changed and a script begins, each while keys and sticks are held. Afterwards nobody walks and nothing is asked for.
 - **Too early, and much too early.** A press just before the end of a swing is done, and one long before it isn't.
-- **Changing keys:** a free one, a taken one with a swap, the one for the menu, and one that means different things on foot and in a boat.
-- **Old choices** load in a version with one more action and one fewer.
+- **Changing keys in the Engine's menu reaches the list.** A changed key asks for the same action, on foot and in a boat, the prompt names it, and it is the same when nothing is drawn. The rules themselves are tested in the Engine.
 - **A hotbar with a thing, a place in the pack, an action and an empty place** is the same after a load, and says why when the thing runs out.
 - **A fight with nothing but a controller,** from the start of the raid to its end. A script plays it in the real game by pressing the buttons and pushing the sticks, so that the check can repeat it. Whether it feels right, a person has to say.
 - **A tap and a hold on the same key,** also when the world waits and when the keys are lost halfway. The same two blows by name, from the hotbar and in words.
