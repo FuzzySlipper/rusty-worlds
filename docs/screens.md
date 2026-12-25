@@ -10,7 +10,7 @@ Then every screen can be worked with the mouse alone, with the keys alone, with 
 
 - **Both games have nearly the same thing, written twice.** Wandering made its moving round, dragging, two-sided view, compass, ring and interface size after Dagger's, by hand. Since then each has learned things that the other hasn't. In Dagger a controller can type a name letter by letter. In Wandering you can drag half a pile, and the ring opens further rings.
 - **What stops the world is decided in different ways.** In Dagger every screen does, and one place knows sixteen of them by name. In Wandering the pause menu, a conversation and the map each do it by a check of their own, and the pack, crafting and journal let the world run on.
-- **In Wandering a controller doesn't reach everything.** Going by the code, it can't choose an answer in a conversation, nor press a button on the world map.
+- **In Wandering it isn't sure that a controller reaches everything.** Two readings of the code disagree on whether it can choose an answer in a conversation. The buttons on the world map are in doubt for the same reason. Nobody has tried either.
 - **Some reasons only show to a mouse.** In both games the keys and the controller step over whatever can't be pressed. So where the reason is a note on the button itself, as for Wandering's sled, they never get to read it.
 - **Dragging works in the pack only.** In Dagger, chests, shops and storage have buttons instead.
 - **Little helps those who see or move less well.** The whole interface can be made larger, but not the text alone. Neither game has anything for contrast, and only Dagger can calm the camera.
@@ -37,7 +37,7 @@ Then every screen can be worked with the mouse alone, with the keys alone, with 
 - **In a world that waits it makes no difference,** because opening, reading and choosing take no time.
 - **In a world that runs, the game chooses.** Dagger's screens all hold it. Wandering's pack doesn't, so a wolf can find you while you sort it. This is a [question](#questions-for-patch).
 - **The world can go on behind a screen, and you see it.** What the screen shows follows, without your losing your place.
-- **What takes time takes it afterwards.** What you do on a screen that holds the world is done at once, and its time passes when you come back. [Actions](actions.md#in-a-world-that-waits) says how.
+- **What takes time takes it afterwards.** What you do on a screen that holds the world is done at once. If the game says that it takes time, that passes when you come back. [Actions](actions.md#in-a-world-that-waits) says how.
 
 ## In words
 
@@ -204,7 +204,7 @@ These are wrong today. They were read in the code, and nobody has tried them. A 
 
 - **Both games:** after a drag that you broke off, the next click may do nothing. A second question takes the place of the first, unanswered. A choice made from a list while the screen beneath it is redrawn is dropped without a word. Keys and controllers can't reach what is dimmed, so they don't get its reason.
 - **Dagger:** the keys for its panels still work while a question or a list is open over them. On its two large maps a drag can go on after you let go. A note you have changed goes back to its old text when you move to the button that saves it. A new note is lost if the game refuses it. Two explanations never show.
-- **Wandering, controller:** you can't answer in a conversation or press a button on the world map. A stick held near its threshold can step several times.
+- **Wandering, controller:** try whether you can answer in a conversation and press a button on the world map, and mend it if not. A stick held near its threshold can step several times.
 - **Wandering, map:** after you press a button on it, the wheel and the map's keys do nothing until you click the map. The casting ring opens on top of it.
 - **Wandering, pack:** throwing away and moving name the place and not the thing, while the world goes on behind. So the wrong thing could go.
 
