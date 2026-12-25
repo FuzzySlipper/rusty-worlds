@@ -2,9 +2,9 @@
   <PropertyGroup>
     <!-- Crossroads' three pins, as any game has them. The first two move together: a Worlds release works with the one
          Engine version it was built for. WorldsSha256 is on the release page, with all three lines ready to paste. -->
-    <RustyEnginePackageVersion>0.1.0-dev.a165639b8c92</RustyEnginePackageVersion>
-    <WorldsVersion>0.1.11-dev</WorldsVersion>
-    <WorldsSha256>269afa2fbd11bd90a57280f20e60a8581fe6cff67c551b08242ea2a24378632d</WorldsSha256>
+    <RustyEnginePackageVersion>0.1.0-dev.ff390e7e7bef</RustyEnginePackageVersion>
+    <WorldsVersion>0.1.12-dev</WorldsVersion>
+    <WorldsSha256>236bdcf2d7356fbb483c6df3826b854e45e96dec6c67906d737c47436c07ca19</WorldsSha256>
 
     <!-- The product `rusty dev` and `rusty build` run when no project is named. -->
     <RustyEngineProject>Crossroads.csproj</RustyEngineProject>
