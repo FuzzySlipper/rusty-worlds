@@ -13,13 +13,14 @@ public sealed record ContainerContents(IReadOnlyList<InventoryStack> Stacks, IRe
 /// <param name="store">Where every container's items are.</param>
 /// <param name="definitions">The game's item for an id, the same one it grants with.</param>
 /// <param name="details">What travels with a stack beyond its kind and quantity, if the game keeps anything.</param>
-public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details = null)
+/// <param name="marks">Whose things are, in a game where they belong to anyone.</param>
+public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details = null, ItemMarks? marks = null)
 {
     /// <summary>
     /// Starts a change to any number of containers. Nothing happens until it is published, and the store must not be
     /// changed directly in between.
     /// </summary>
-    public ContainerEdit Edit() => new(store, definitions, details);
+    public ContainerEdit Edit() => new(store, definitions, details, marks);
 
     public ContainerContents Read(Container container)
     {
@@ -29,6 +30,11 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
     }
 
     internal InventoryStore Store => store;
+    internal ItemMarks? Marks => marks;
+
+    /// <summary>Whether two stacks of one kind differ in nothing but whose they are.</summary>
+    internal bool AreAlike(StackPlace one, StackPlace other) => details is null || details.CanJoin(one, other);
+
     internal ItemDefinition Define(ItemDefinitionId item) => definitions(item);
 
     /// <summary>
@@ -44,12 +50,14 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
         edit.RetireOwner(container.Owner);
         edit.Publish();
         details?.Carry([], [.. contents.Stacks.Select(stack => new StackPlace(container.Owner, stack.Id))]);
+        foreach (InventoryStack stack in contents.Stacks) marks?.Set(new StackPlace(container.Owner, stack.Id), Mark.None);
+        foreach (UniqueInventoryItem item in contents.UniqueItems) marks?.Set(item.Entity, Mark.None);
         return [.. contents.UniqueItems.Select(item => item.Entity)];
     }
 
     /// <summary>
     /// Registers a container with the contents it had. They come back even above a limit that has since been lowered, as
-    /// the Engine restores them. The game sets the details of the stacks itself.
+    /// the Engine restores them. The game sets the details of the stacks and the marks itself.
     /// </summary>
     /// <param name="container">A container whose owner isn't registered yet.</param>
     /// <param name="contents">What it held, its unique items under the entities they have now.</param>

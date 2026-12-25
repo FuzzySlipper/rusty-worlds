@@ -7,6 +7,8 @@ namespace RustyWorlds.Containers;
 /// One change to any number of containers: moves, items used up, and whatever the game adds. All of it happens on
 /// <see cref="Publish"/>, item details included, or none of it. Once any part is refused the edit won't publish, so a
 /// payment can't go through without the move it pays for.
+/// <para>What moves keeps its mark (<see cref="ItemMarks"/>). So what has none belongs to whoever has it then, as after a sale
+/// or a gift, and what isn't the seller's to sell stays whose it is. Whoever moves it for another reason says how it arrives.</para>
 /// </summary>
 /// <example><code>
 /// using ContainerEdit edit = containers.Edit();
@@ -19,16 +21,21 @@ public sealed class ContainerEdit : IDisposable
     private readonly InventoryStore store;
     private readonly Func<ItemDefinitionId, ItemDefinition> definitions;
     private readonly IItemDetails? details;
+    private readonly ItemMarks? marks;
     private readonly ulong startedAt;
     // Stacks this edit made, each with where its details come from, and stacks it used up.
     private readonly Dictionary<StackPlace, DetailsSource> made = [];
     private readonly HashSet<StackPlace> gone = [];
+    // Whose they are after it: every stack it made, and whatever it marked.
+    private readonly Dictionary<StackPlace, Mark> marked = [];
+    private readonly Dictionary<EntityId, Mark> markedItems = [];
 
-    internal ContainerEdit(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details)
+    internal ContainerEdit(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details, ItemMarks? marks)
     {
         this.store = store;
         this.definitions = definitions;
         this.details = details;
+        this.marks = marks;
         startedAt = store.Revision;
         Inventory = store.Prepare();
     }
@@ -46,36 +53,62 @@ public sealed class ContainerEdit : IDisposable
     public ContainerMove Move(Container from, Container to, ItemDefinitionId item, ulong quantity, WhenFull whenFull)
     {
         ArgumentOutOfRangeException.ThrowIfZero(quantity);
-        return Move(from, to, quantity, contents => from.EmptyOrder(contents).Where(stack => stack.Definition == item), _ => [], null, whenFull);
+        return Move(from, to, quantity, contents => from.EmptyOrder(contents).Where(stack => stack.Definition == item), _ => [], null, whenFull, null);
     }
 
     /// <summary>
     /// Moves some of one stack. With <paramref name="onto"/> it goes to that stack only, new or not, which has to be one of
-    /// the container's slots if it has any.
+    /// the container's slots if it has any. With <paramref name="mark"/> it arrives marked like that, and else as it was.
     /// </summary>
-    public ContainerMove MoveStack(Container from, Container to, InventoryStackId stack, ulong quantity, WhenFull whenFull, InventoryStackId? onto = null)
+    public ContainerMove MoveStack(Container from, Container to, InventoryStackId stack, ulong quantity, WhenFull whenFull, InventoryStackId? onto = null, Mark? mark = null)
     {
         ArgumentOutOfRangeException.ThrowIfZero(quantity);
-        return Move(from, to, quantity, contents => contents.Stacks.Where(held => held.Id == stack), _ => [], onto, whenFull);
+        NeedMarks(mark);
+        return Move(from, to, quantity, contents => contents.Stacks.Where(held => held.Id == stack), _ => [], onto, whenFull, mark);
     }
 
-    /// <summary>Moves one unique item.</summary>
-    public ContainerMove MoveUnique(Container from, Container to, EntityId item, WhenFull whenFull) =>
-        Move(from, to, 1, _ => [], contents => contents.UniqueItems.Where(held => held.Entity == item), null, whenFull);
+    /// <summary>Moves one unique item. With <paramref name="mark"/> it arrives marked like that, and else as it was.</summary>
+    public ContainerMove MoveUnique(Container from, Container to, EntityId item, WhenFull whenFull, Mark? mark = null)
+    {
+        NeedMarks(mark);
+        ContainerMove move = Move(from, to, 1, _ => [], contents => contents.UniqueItems.Where(held => held.Entity == item), null, whenFull, null);
+        if (move.Moved > 0 && mark is Mark now) markedItems[item] = now;
+        return move;
+    }
+
+    /// <summary>Says anew whose a stack is, where it lies. It stays a stack of its own. False, and the edit is refused, when it isn't there.</summary>
+    public bool SetMark(Container of, InventoryStackId stack, Mark mark)
+    {
+        ArgumentNullException.ThrowIfNull(of);
+        NeedMarks(mark);
+        if (Refusal != ContainerStop.None) return false;
+        if (Inventory.View(of.Owner).Stacks.All(held => held.Id != stack)) return Refuse(ContainerStop.SourceShort);
+        marked[new StackPlace(of.Owner, stack)] = mark;
+        return true;
+    }
+
+    /// <summary>Says whose a unique item is, also one that is new in this edit.</summary>
+    public void SetMark(EntityId item, Mark mark)
+    {
+        NeedMarks(mark);
+        markedItems[item] = mark;
+    }
 
     /// <summary>Moves everything. Under <see cref="WhenFull.MoveWhatFits"/>, what doesn't fit doesn't hold up the rest.</summary>
     public ContainerMove MoveAll(Container from, Container to, WhenFull whenFull) =>
-        Move(from, to, null, from.EmptyOrder, contents => contents.UniqueItems, null, whenFull);
+        Move(from, to, null, from.EmptyOrder, contents => contents.UniqueItems, null, whenFull, null);
 
     /// <summary>
     /// Puts new items of one stacked kind into a container, by its own <see cref="Container.FillOrder"/> and under its own
     /// limits: something found, made or bought. A new unique item goes in through <see cref="Inventory"/>, with its entity.
     /// With <paramref name="given"/> the game says what it knows about these items. The containers' <see cref="IItemDetails"/>
-    /// gets that as <see cref="DetailsSource.Given"/>, and decides by it which stacks they join.
+    /// gets that as <see cref="DetailsSource.Given"/>, and decides by it which stacks they join. With <paramref name="mark"/>
+    /// they belong to somebody else than the container does.
     /// </summary>
-    /// <exception cref="ArgumentException">Something is given, but these containers were made without item details.</exception>
-    public ContainerAddition Add(Container to, ItemDefinitionId item, ulong quantity, WhenFull whenFull, object? given = null)
+    /// <exception cref="ArgumentException">Something is given, but these containers were made without item details, or without marks.</exception>
+    public ContainerAddition Add(Container to, ItemDefinitionId item, ulong quantity, WhenFull whenFull, object? given = null, Mark? mark = null)
     {
+        NeedMarks(mark);
         ArgumentOutOfRangeException.ThrowIfZero(quantity);
         if (given is not null && details is null) throw new ArgumentException("These containers keep no item details.", nameof(given));
         if (Refusal != ContainerStop.None) return new ContainerAddition(quantity, 0, ContainerStop.EditRefused, []);
@@ -85,7 +118,7 @@ public sealed class ContainerEdit : IDisposable
         InventoryStack arriving = new(Container.NumberedStacks().First(id => held.All(stack => stack.Id != id)), item, quantity);
         List<InventoryStack> stacks = [];
         ContainerStop stop = ContainerStop.None;
-        ulong added = Place(to, arriving, quantity, new DetailsSource(null, given), null, (id, amount) =>
+        ulong added = Place(to, arriving, quantity, new DetailsSource(null, given), mark ?? Mark.None, null, (id, amount) =>
         {
             stacks.Add(new InventoryStack(id, item, amount));
             return Inventory.Grant(to.Owner, definition, id, amount).AfterQuantity;
@@ -153,7 +186,11 @@ public sealed class ContainerEdit : IDisposable
         try
         {
             foreach (InventoryStack stack in contents.Stacks) UseUp(container, stack.Id, stack.Quantity);
-            foreach (UniqueInventoryItem item in contents.UniqueItems) Inventory.DestroyUnique(item.Entity);
+            foreach (UniqueInventoryItem item in contents.UniqueItems)
+            {
+                Inventory.DestroyUnique(item.Entity);
+                if (marks is not null) markedItems[item.Entity] = Mark.None;
+            }
         }
         catch (MechanicsException refusal) when (refusal.Reason == MechanicsRefusal.Equipped)
         {
@@ -188,7 +225,16 @@ public sealed class ContainerEdit : IDisposable
         // Reading the edit's revision throws if it was published or dropped. With that and an unchanged store, publishing
         // can't fail, so the details may go first: a details class that refuses then leaves the items where they are.
         _ = Inventory.Revision;
-        if (details is not null && store.Revision == startedAt) details.Carry([.. made.Select(stack => (stack.Value, stack.Key))], gone);
+        if (store.Revision == startedAt)
+        {
+            details?.Carry([.. made.Select(stack => (stack.Value, stack.Key))], gone);
+            if (marks is not null)
+            {
+                foreach (StackPlace stack in gone) marks.Set(stack, Mark.None);
+                foreach ((StackPlace stack, Mark mark) in marked) marks.Set(stack, mark);
+                foreach ((EntityId item, Mark mark) in markedItems) marks.Set(item, mark);
+            }
+        }
         Inventory.Publish();
         return true;
     }
@@ -197,7 +243,7 @@ public sealed class ContainerEdit : IDisposable
 
     /// <summary>Moves what the source offers, up to a number wanted, or all of it when that is null.</summary>
     private ContainerMove Move(Container from, Container to, ulong? wanted, Func<InventoryView, IEnumerable<InventoryStack>> offeredStacks,
-        Func<InventoryView, IEnumerable<UniqueInventoryItem>> offeredItems, InventoryStackId? onto, WhenFull whenFull)
+        Func<InventoryView, IEnumerable<UniqueInventoryItem>> offeredItems, InventoryStackId? onto, WhenFull whenFull, Mark? mark)
     {
         if (from.Owner == to.Owner) throw new ArgumentException("A move needs two containers. Within one, use the Engine's split and merge.", nameof(to));
         if (Refusal != ContainerStop.None) return new ContainerMove(wanted ?? 0, 0, ContainerStop.EditRefused, [], []);
@@ -220,7 +266,7 @@ public sealed class ContainerEdit : IDisposable
                     continue;
                 }
                 StackPlace source = new(from.Owner, stack.Id);
-                left -= Place(to, stack, Math.Min(left, stack.Quantity), Origin(source), onto, (id, amount) =>
+                left -= Place(to, stack, Math.Min(left, stack.Quantity), Origin(source), mark ?? MarkOf(source), onto, (id, amount) =>
                 {
                     InventoryTransferReceipt receipt = Inventory.TransferFungible(from.Owner, to.Owner, stack.Id, id, amount);
                     movedStacks.Add(new StackMove(stack.Definition, stack.Id, id, amount));
@@ -261,7 +307,7 @@ public sealed class ContainerEdit : IDisposable
     /// Puts as much of a stack as fits into a container, and returns how much that was. <paramref name="put"/> puts a number
     /// into one of the container's stacks, and returns how many that then holds.
     /// </summary>
-    private ulong Place(Container to, InventoryStack stack, ulong quantity, DetailsSource source, InventoryStackId? onto,
+    private ulong Place(Container to, InventoryStack stack, ulong quantity, DetailsSource source, Mark mark, InventoryStackId? onto,
         Func<InventoryStackId, ulong, ulong> put, ref ContainerStop stop)
     {
         ItemDefinition item = definitions(stack.Definition);
@@ -283,11 +329,11 @@ public sealed class ContainerEdit : IDisposable
             StackPlace target = new(to.Owner, id);
             if (to.Slots is not null && !to.Slots.Contains(id)) continue;
             bool joins = held.TryGetValue(id, out InventoryStack there);
-            if (joins && (there.Definition != stack.Definition || there.Quantity >= stackLimit || !CanJoin(source, Origin(target)))) continue;
+            if (joins && (there.Definition != stack.Definition || there.Quantity >= stackLimit || mark != MarkOf(target) || !CanJoin(source, Origin(target)))) continue;
 
             ulong amount = Math.Min(left, stackLimit - there.Quantity);
             held[id] = new InventoryStack(id, stack.Definition, put(id, amount));
-            if (!joins) made[target] = source;
+            if (!joins) (made[target], marked[target]) = (source, mark);
             left -= amount;
             if (left == 0) break;
         }
@@ -338,10 +384,19 @@ public sealed class ContainerEdit : IDisposable
     /// <summary>Where the details come from that a stack has now.</summary>
     private DetailsSource Origin(StackPlace stack) => made.TryGetValue(stack, out DetailsSource source) ? source : stack;
 
+    /// <summary>Whose a stack is as this edit has it now.</summary>
+    private Mark MarkOf(StackPlace stack) => marked.TryGetValue(stack, out Mark mark) ? mark : marks?.Of(stack) ?? Mark.None;
+
     private void Gone(StackPlace stack)
     {
         made.Remove(stack);
+        marked.Remove(stack);
         gone.Add(stack);
+    }
+
+    private void NeedMarks(Mark? mark)
+    {
+        if (mark is not null && marks is null) throw new ArgumentException("These containers keep no marks.", nameof(mark));
     }
 
     private bool Refuse(ContainerStop why)
