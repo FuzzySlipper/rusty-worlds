@@ -2,7 +2,7 @@
   <PropertyGroup>
     <!-- The one Engine version Worlds is built, tested and packed against. Crossroads pins its own in
          crossroads/Directory.Build.props, as a game does: it must match the Worlds release it uses. -->
-    <RustyEnginePackageVersion>0.1.0-dev.6139f227603b</RustyEnginePackageVersion>
+    <RustyEnginePackageVersion>0.1.0-dev.a165639b8c92</RustyEnginePackageVersion>
     <RustyEngineCache Condition="'$(RustyEngineCache)' == ''">$(RUSTY_ENGINE_CACHE)</RustyEngineCache>
     <RustyEngineCache Condition="'$(RustyEngineCache)' == '' and '$(XDG_CACHE_HOME)' != ''">$(XDG_CACHE_HOME)/rusty-engine</RustyEngineCache>
     <RustyEngineCache Condition="'$(RustyEngineCache)' == '' and '$(HOME)' != ''">$(HOME)/.cache/rusty-engine</RustyEngineCache>
