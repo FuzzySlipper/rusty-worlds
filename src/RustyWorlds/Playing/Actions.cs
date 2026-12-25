@@ -145,7 +145,7 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
         { To: null, Id: null } when action.NeedsOne => $"Say to whom or what: {action.Form}.",
         { Much: not null } when action.Much is null => $"You can't say how much: {action.Form}.",
         { Much: null } when action.NeedsMuch => $"Say how many {action.Much!.Unit}: {action.Form}.",
-        { Much: double much } when !(much >= action.Much!.Least && much <= action.Much.Most) => $"It takes from {action.Much.Least:0.##} to {action.Much.Most:0.##} {action.Much.Unit}.",
+        { Much: double much } when !(much >= action.Much!.Least && much <= action.Much.Most) => double.IsInfinity(action.Much.Most) ? $"It takes at least {action.Much.Least:0.##}." : $"It takes from {action.Much.Least:0.##} to {action.Much.Most:0.##} {action.Much.Unit}.",
         _ => null,
     };
 

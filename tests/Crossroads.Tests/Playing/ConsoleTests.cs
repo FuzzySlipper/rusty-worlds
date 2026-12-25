@@ -295,6 +295,22 @@ public sealed class ConsoleTests
         Assert.NotEqual("open barrel", product.Console.Offers("")[0].Line);
     });
 
+    /// <summary>How many there can be of a thing has no end, so none is named, and "all" takes no number.</summary>
+    [Fact]
+    public void How_many_is_offered_where_a_number_can_be_said() => InTheWindow((product, window) =>
+    {
+        Type(product, window, "start street");
+        Type(product, window, "go bag");
+        Type(product, window, "search bag");
+        Assert.Equal("how many", Says("take bread"));
+        Assert.DoesNotContain("how many", Says("take all"));
+        Assert.Equal("seconds, from 0 to 600", Says("wait step"));
+        Assert.Equal("It takes at least 1.", Type(product, window, "take bread 0").Refused?.Why);
+        Assert.Equal("There is only one left.", Type(product, window, "take bread 1e300").Refused?.Why);
+
+        string Says(string line) => Assert.Single(product.Console.Offers(line), offer => offer.Line == line).Says;
+    });
+
     /// <summary>The dead can still look, and are told why nothing else can be done. A script rests at the first thing it can't do any more.</summary>
     [Fact]
     public void Whoever_dies_with_the_line_open_is_told_and_can_begin_again() => InTheWindow((product, window) =>

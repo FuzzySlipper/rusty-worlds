@@ -74,13 +74,14 @@ internal static class Offers
             if (much is null && double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)) much = number;
             else to.Add(word);
         }
-        string rest = string.Join('-', to), amount = action.Much is Amount of ? string.Create(CultureInfo.InvariantCulture, $"{of.Unit}, from {of.Least:0.##} to {of.Most:0.##}") : "";
+        string rest = string.Join('-', to), amount = action.Much is not Amount of ? "" : double.IsInfinity(of.Most) ? of.Unit : string.Create(CultureInfo.InvariantCulture, $"{of.Unit}, from {of.Least:0.##} to {of.Most:0.##}");
         List<Offer> offers = [];
         if (action.On is ActsOn.WhatIsSeen or ActsOn.WhatIsKnown)
             foreach (Sighting one in Known(game, rest))
                 if (action.Fits?.Invoke(one.Thing) != false && offers.Count < 2 * Most) offers.Add(Of(one.Thing.Name, one.InView ? Where(game, one.Thing) : string.Create(CultureInfo.InvariantCulture, $"last seen {game.Played - one.SeenAt:0} s ago")));
         foreach (string choice in action.Choices?.Invoke() ?? [])
-            if (Fits(choice, rest) && offers.Count < 2 * Most) offers.Add(Of(choice, amount));
+            // "Everything" is a choice too, and takes no number.
+            if (Fits(choice, rest) && offers.Count < 2 * Most) offers.Add(Of(choice, action.Much is Amount many && game.Actions.WouldRefuse(new(action.Name, choice, many.Least)) is null ? amount : action.Says));
         if (offers.Count == 0 && rest.Length == 0) offers.Add(Of(null, amount.Length > 0 ? amount : action.Says));
         return offers.Where(offer => offer.Refused is null).Concat(offers.Where(offer => offer.Refused is not null));
 

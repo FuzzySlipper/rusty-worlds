@@ -133,7 +133,7 @@ public sealed class UseActions
         : new(verb.Name, verb.Says, asked => Begin(asked, verb, search))
         {
             On = ActsOn.WhatIsSeen, Nearest = true, Takes = verb.Takes, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb, search),
-            Choices = () => search.Names(verb), Much = new Amount("how many", 1, uint.MaxValue),
+            Choices = () => search.Names(verb), Much = new("how many", 1),
         };
 
     /// <summary>A name without an identity is one of what they have open or carry.</summary>

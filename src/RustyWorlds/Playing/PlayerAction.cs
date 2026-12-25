@@ -55,8 +55,8 @@ public enum ActsOn
     AChoice,
 }
 
-/// <summary>How much of something an action takes: its unit, and the least and the most of it.</summary>
-public sealed record Amount(string Unit, double Least, double Most);
+/// <summary>How much of something an action takes: its unit, the least of it, and the most, if there is any.</summary>
+public sealed record Amount(string Unit, double Least, double Most = double.PositiveInfinity);
 
 /// <summary>One thing the player can do, once for everything that can ask for it.</summary>
 /// <param name="name">Its name in one word, as the game's screens have it.</param>
