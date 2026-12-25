@@ -63,7 +63,10 @@ public static class Lakes
     /// sill the lake spills over.
     /// </summary>
     /// <param name="flow">Where the water went before anything was dug.</param>
-    /// <param name="lowest">No ground is dug lower than this.</param>
+    /// <param name="lowest">
+    /// No ground is dug lower than this. Ground below the sea's level counts as sea and holds no lake, so near a coast this is best
+    /// that level.
+    /// </param>
     /// <param name="taken">The nodes where lakes are already, which these keep away from. The new ones are added.</param>
     public static void DrownValleys(LandGrid grid, double[] height, bool[] sea, double[] hardness, Flow flow, LakeSettings s, double lowest, List<int> taken)
     {

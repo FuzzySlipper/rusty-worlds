@@ -1,17 +1,5 @@
 namespace RustyWorlds.Land;
 
-/// <summary>
-/// Finished land: all that has to be saved of it, with one value for each node of the grid. Everything else follows from these and
-/// the seed. They are rounded to single precision when they are made, so land that was saved and restored is the same land.
-/// </summary>
-/// <param name="Elevation">Metres. Lakes are hollows in it.</param>
-/// <param name="Temperature">From 0 in the ice to 1 in the tropics.</param>
-/// <param name="Moisture">From 0, the driest, to 1.</param>
-/// <param name="Hardness">Of the rock, 0 to 1.</param>
-/// <param name="Discharge">The rain of all the land that drains through a node: how many nodes with rain 1 would give as much.</param>
-/// <param name="Sinks">The nodes of closed lakes, where water ends.</param>
-public sealed record LandFields(LandGrid Grid, float[] Elevation, float[] Temperature, float[] Moisture, float[] Hardness, float[] Discharge, bool[] Sinks);
-
 /// <summary>What <see cref="LandMap"/> makes of the ground between the nodes.</summary>
 public sealed record GroundSettings
 {

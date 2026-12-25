@@ -1,0 +1,34 @@
+namespace RustyWorlds.Land.Tests;
+
+/// <summary>A game can draw its own land with the same steps, and gets rivers and lakes that go with the drawing.</summary>
+public class OwnRecipeTests
+{
+    private static readonly LandMap Island = CrescentIsland.Make(5);
+
+    [Fact]
+    public void The_land_is_where_it_was_drawn()
+    {
+        LandGrid grid = Island.Fields.Grid;
+        Assert.All(Enumerable.Range(0, grid.Count).Where(grid.IsEdge), i => Assert.True(Island.Fields.Elevation[i] < 2, $"Land at the border, {grid.X(i)}, {grid.Z(i)}."));
+        Assert.True(Island.At(-1500, 1500).Elevation < 2, "No sea in the bay.");
+        Assert.True(Island.At(1000, 1500).Elevation > 60, $"No mountains beside the bay, only {Island.At(1000, 1500).Elevation:F0} m.");
+    }
+
+    [Fact]
+    public void The_lake_that_was_asked_for_is_there()
+    {
+        Ground lake = Island.At(CrescentIsland.LakeX, CrescentIsland.LakeZ);
+        Assert.True(lake.InLake);
+        Assert.True(lake.LakeSurface - lake.Elevation > 10, $"Only {lake.LakeSurface - lake.Elevation:F1} m deep.");
+        Assert.True(Island.Lakes.Count > 1, "No valley was drowned.");
+    }
+
+    [Fact]
+    public void Rivers_never_climb()
+    {
+        Assert.NotEmpty(Island.Rivers.Reaches);
+        foreach (RiverPoint[] reach in Island.Rivers.Reaches)
+            for (int k = 1; k < reach.Length; k++)
+                Assert.True(reach[k].Surface <= reach[k - 1].Surface + 1e-6, $"Climbs at {reach[k].X:F0}, {reach[k].Z:F0}: {reach[k - 1].Surface} to {reach[k].Surface}.");
+    }
+}

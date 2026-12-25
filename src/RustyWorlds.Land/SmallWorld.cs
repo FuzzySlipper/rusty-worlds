@@ -58,17 +58,7 @@ public static class SmallWorld
             Lakes.DrownValleys(grid, height, sea, relief.Hardness, before, lakes, s.Heights.Lowest, taken);
             Lakes.SinkBasins(grid, height, sea, rain, before, lakes, s.Heights.Lowest, seed, taken);
         }
-        double[] dug = (double[])height.Clone();
-        Flow.Fill(grid, height, Flow.Outlets(grid, height, s.Heights.WaterLevel));
-        if (s.Lakes is not null) Lakes.KeepHollows(grid, dug, height, s.Water);
-
-        // From here on with the heights as they are saved, so that whoever restores them gets the same rivers.
-        float[] elevation = Lakes.Rounded(height);
-        double[] temperature = [.. height.Select((h, i) => climate.Temperature(grid.X(i), grid.Z(i), grid.Radius, h, s.Heights.RealPeak))];
-        (double[] discharge, bool[] sinks) = Lakes.Settle(grid, elevation, rain, Lakes.Rounded(temperature), s.Heights.WaterLevel, s.Water);
-        double[] moisture = climate.Moisture(rain, sea, temperature);
-        climate.DampenBanks(moisture, sea, discharge);
-        return new(grid, elevation, Lakes.Rounded(temperature), Lakes.Rounded(moisture), Lakes.Rounded(relief.Hardness), Lakes.Rounded(discharge), sinks);
+        return LandFields.Finish(relief, height, rain, climate, s.Heights, s.Water, lakes: s.Lakes is not null);
     }
 
     /// <summary>The same land, to be asked about any point. Fields that were saved give the same map as fresh ones.</summary>
