@@ -27,6 +27,8 @@ public sealed record Reach(int Id, int[] Nodes, int Downstream, bool Mouth, doub
 {
     public int Source => Nodes[0];
     public int Outlet => Nodes[^1];
+    /// <summary>The last node on land. At a mouth that is the one before the sea.</summary>
+    public int Shore => Mouth && Nodes.Length > 1 ? Nodes[^2] : Outlet;
 
     /// <summary>
     /// How fast the water goes for a swimmer or a boat, in metres a second. It is never faster than the river's flow can fill its bed, or a
@@ -111,6 +113,26 @@ public sealed class Waterways
     /// <param name="k">Which of its nodes, by their order.</param>
     public bool CanFord(Reach reach, int k) => k >= 1 && k + 1 < reach.Nodes.Length
         && (rivers.Elevation[reach.Nodes[k - 1]] - rivers.Elevation[reach.Nodes[k + 1]]) / (2 * Grid.Spacing) <= Settings.FordGradient;
+
+    /// <summary>Nodes of a reach where it can be waded, looking at one in so many.</summary>
+    public IEnumerable<int> Fords(Reach reach, int every)
+    {
+        for (int k = every / 2; k + 1 < reach.Nodes.Length; k += every)
+            if (CanFord(reach, k)) yield return reach.Nodes[k];
+    }
+
+    /// <summary>Whether a stream that nobody can travel on joins a river there that a canoe can use.</summary>
+    public bool StreamJoins(Confluence confluence) =>
+        Reaches[confluence.Outflow].Class >= Navigability.Canoe && confluence.Inflows.Any(reach => Reaches[reach].Class == Navigability.None);
+
+    /// <summary>The first node of a lake's outflow below the lake, or -1 if it has none.</summary>
+    public int Below(LakeOnTheWay lake)
+    {
+        if (lake.Outflow < 0) return -1;
+        int[] course = Reaches[lake.Outflow].Nodes;
+        int last = Array.FindLastIndex(course, new HashSet<int>(lake.Nodes).Contains);
+        return last >= 0 && last + 1 < course.Length ? course[last + 1] : -1;
+    }
 
     private static Reach Measure(RiverNetwork rivers, Flow flow, WaterwaySettings s, Func<double, double, double> moisture, int r, int[] nodes)
     {

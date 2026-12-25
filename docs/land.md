@@ -171,6 +171,43 @@ Where there is no way, `Link` gives `null` and `LinkToNearest` gives `false`, an
 
 **How far it is worked out.** Trails go from one point of the river network to the next, 250 m apart, and their slope is measured between those points. A steep bank in between is not seen.
 
+## Where people live
+
+`PlaceFinder` chooses where a game's places stand. The game says what kinds there are and what each of them wants, and it makes its own object of every place that is found. It works on any grid. The other two parts of this section read the rivers of a large land.
+
+```csharp
+LivingLand land = new(water, new());
+Pockets pockets = new(seed);
+PlaceFinder<Town> finder = new(water.Grid, seed, town => (town.X, town.Z));
+
+finder.Choose(new()
+{
+    Most = 12,
+    Good = node => land.At(node) * pockets.At(water.Grid.X(node) / 40_000, water.Grid.Z(node) / 40_000),
+    LeastGood = 0.3,
+    Apart = other => 20_000,
+}, water.Confluences.Select(meet => new PlaceCandidate(meet.Node, Weight: 1, Within: 8)), found => new Town(NextName(), found.X, found.Z));
+```
+
+**A candidate is somewhere to look,** such as a ford, a crossroads or a point on a ring about a town. The place stands on the nearest node that will do, no further away than `Within`. The best are taken first: how good the land is, times the candidate's `Weight`. One that has come too close to another by then is left out, so there can be fewer places than `Most`.
+
+**Choose the largest kind first.** Each kind keeps its distance from all that are there (`Apart`), and a small one can ask for a large one near it (`Near`, `NearLeast`, `NearMost`). Places that the game sets itself go into `finder.Places` before that.
+
+**`LivingLand` says how good land is to live on,** from 0 to 1: dry, level, not too high, neither parched nor frozen, and better near a river that a canoe can use. A kind that wants something else, such as a mine, gives another `Good`. `Shelter` says how well a harbour is protected from the open sea, and `FlatShare` how much level ground is about it.
+
+**`Pockets` makes settled country lie together,** with emptier country between.
+
+| Where to look | How |
+| --- | --- |
+| Where rivers meet, or a stream joins one | `water.Confluences`, `water.StreamJoins` |
+| Where a river can be waded | `water.Fords(reach, every)` |
+| At a mouth, or below a lake | `reach.Shore`, `water.Below(lake)` |
+| Where boats have to stop | `water.BoatHeads`, `water.CanoeHeads` |
+| Beside a trail, or where trails meet | `router.Network.Nodes`, `router.Network.Crossroads()` |
+| About a place | `finder.Rings(…)` |
+
+Trails and places can take turns: first the towns, then the trails between them, then inns along those, and at last farms with a path to the nearest trail. `HighRange.Settle` in the tests does that for a land of harbours and mines.
+
 ## Asking about a place
 
 `map.At(x, z)` says how high the ground is, how warm, how damp and how rocky, and which river or lake is there. `Biomes.Of` turns that into a kind of country, and `Rock.Kind` names the rock. Several threads may ask at once.
@@ -197,7 +234,7 @@ On a slope a dug basin gets a steep edge uphill, because all of it lies below th
 ## What stays with a game
 
 - **The drawing,** and every rule about it: which countries touch, where the passes are, what may not be under water.
-- **Names, towns, ruins,** and whatever people did to the land. Trails between a game's places can be laid here.
+- **What people did to the land:** which kinds of places there are, their names, how they are built, their fields and their ruins. Where they stand and how trails run between them can be worked out here.
 - **Drawing it and walking on it.** `LandMap` gives numbers. Turning them into ground, water and grass is the game's, with the Engine. The scene `island` in Crossroads shows one way to do it: its own recipe, ground and water to walk on, and long walks over land wider than one grid.
 - **Small bumps.** Points are 32 m apart in a world of up to 16 km, and the ground between them is smooth. `Ground.Uneven` says how rough a place should be; the game adds the roughness.
 - **Saving.** Worlds writes no files. `LandFields` holds what to save.
@@ -225,7 +262,7 @@ So a game whose players share a world, or that keeps one for years, saves `LandF
 - **Small lakes in large land.** Only lakes that the map's points can show are there, so none is less than some kilometres long.
 - **Deltas and fans.** Rivers only cut. What they carry off is gone.
 - **Rivers that split.** Each point drains to one neighbour, so there are no islands in a river and no two mouths.
-- **Lakes with Wandering's own numbers in a small world.** Those are a continent's: its lakes lie 15 to 30 km from the sea. The numbers in `LakeSettings` were made for 4 to 16 km here.
+- **Lakes with a continent's numbers in a small world.** Such lakes lie 15 to 30 km from the sea. The numbers in `LakeSettings` were made for 4 to 16 km here.
 
 ## Changing a step
 

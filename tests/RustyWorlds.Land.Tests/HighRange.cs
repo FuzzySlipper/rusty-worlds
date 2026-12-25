@@ -65,4 +65,57 @@ public static class HighRange
         (RiverNetwork rivers, Flow flow) = Traced(map);
         return new(rivers, flow, new() { BoatFlow = 10, GreatFlow = 20 });
     }
+
+    /// <param name="By">What it was built for: a farm's harbour or inn.</param>
+    public sealed record Home(string Kind, string Name, double X, double Z, int Node, double Good, Home? By = null);
+
+    /// <summary>
+    /// The people of this land came for its ore. They have harbours on both seas and mines up in the bare rock. Inns stand a day's walk apart on
+    /// the ways between them, and the farms feed those who live there.
+    /// </summary>
+    public static (IReadOnlyList<Home> Homes, TrailRouter Trails) Settle(Waterways water)
+    {
+        (LandGrid grid, LandMap map) = (water.Grid, water.Rivers.Map);
+        LivingLand land = new(water, new() { Highest = 900, NearRiver = 6_000 });
+        Pockets pockets = new(map.Seed + 1);
+        PlaceFinder<Home> homes = new(grid, map.Seed, home => (home.X, home.Z));
+        Func<PlaceFound<Home>, Home> Make(string kind)
+        {
+            int made = 0;
+            return found => new(kind, $"{kind} {++made}", found.X, found.Z, found.Node, found.Good, found.Near);
+        }
+        TrailPlace Of(Home home) => new(home.Name, home.X, home.Z);
+
+        // The better a bay is sheltered and the more level ground a town has, the sooner a ship calls there. No river has to be large.
+        Dictionary<int, double> bays = water.Mouths.GroupBy(mouth => mouth.Shore).ToDictionary(at => at.Key, at => at.Max(mouth => land.Shelter(mouth.SeaNode, 10_000)));
+        IReadOnlyList<Home> harbours = homes.Choose(new() { Most = 6, Good = node => land.FlatShare(node, within: 4), LeastGood = 0.2, Fits = land.IsDry, Apart = _ => 25_000 },
+            bays.Select(bay => new PlaceCandidate(bay.Key, bay.Value, Within: 6)), Make("harbour"));
+
+        // A mine asks for rock and not for good land, and one is looked for every four kilometres.
+        IReadOnlyList<Home> mines = homes.Choose(new()
+        {
+            Most = 8, Good = node => map.WithoutRivers(grid.X(node), grid.Z(node)).Rock, LeastGood = 0.3, Chance = 0.3, Draw = 1, Apart = other => other.Kind == "mine" ? 9_000 : 15_000,
+            Fits = node => land.IsDry(node) && water.Rivers.Elevation[node] > 700 && land.Gradient(node) < 0.25,
+        }, Enumerable.Range(0, grid.Count).Where(node => node % grid.Side % 16 == 8 && node / grid.Side % 16 == 8).Select(node => new PlaceCandidate(node, 1, Within: 4)), Make("mine"));
+
+        TrailSettings rules = new() { Steepest = 0.6 };
+        TrailRouter trails = new(TrailGround.Of(water, rules, [.. harbours.Select(home => (home.X, home.Z))]), rules);
+        trails.LinkAll([.. harbours.Select(Of)], nearest: 1);
+        foreach (Home mine in mines) trails.Link(Of(mine), Of(harbours.MinBy(home => Math.Pow(home.X - mine.X, 2) + Math.Pow(home.Z - mine.Z, 2))!));
+
+        // An inn stands on a trail, the sooner the more ways meet there.
+        homes.Choose(new() { Most = 20, Good = node => trails.Network.Arms(node), Fits = node => trails.Ground.Crossing[node] == TrailCrossing.None, Apart = _ => 12_000 },
+            trails.Network.Nodes.Order().Select(node => new PlaceCandidate(node, 1, Within: 0)), Make("inn"));
+        foreach (Home inn in homes.Places.Where(home => home.Kind == "inn")) trails.BeginAt(Of(inn));
+
+        bool[] reachable = trails.Reachable();
+        IReadOnlyList<Home> farms = homes.Choose(new()
+        {
+            Most = 60, Good = node => land.At(node) * pockets.At(grid.X(node) / 30_000, grid.Z(node) / 30_000), LeastGood = 0.3, Chance = 0.5, Draw = 2,
+            Fits = node => reachable[node], Apart = other => other.Kind == "farm" ? 1_500 : 1_000, Near = other => other.Kind is "harbour" or "inn", NearMost = 8_000,
+        }, homes.Places.Where(home => home.Kind is "harbour" or "inn").ToArray().SelectMany(home => homes.Rings(home.X, home.Z, 1_500, 8_000, rings: 3, bearings: 9, turn: home.Node)
+            .Select(node => new PlaceCandidate(node, 1, Within: 3))), Make("farm"));
+        foreach (Home farm in farms) trails.LinkToNearest(Of(farm));
+        return (homes.Places, trails);
+    }
 }
