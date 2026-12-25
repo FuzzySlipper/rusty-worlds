@@ -73,6 +73,8 @@ The Engine hears the key. The player's own choice of keys says which action that
 
 ## Changing keys and buttons
 
+The Engine is building this now, as part of an options menu for every game (rusty-engine #12620), and the rules below are what we ask of it.
+
 - **Every action can have keys or mouse buttons, and controller buttons.** The game says which it begins with. The player can change all of them but one: Escape and the controller's menu button always open the menu, so nobody can lock themselves out.
 - **When a key is taken, you are told by what,** and can swap the two. Nothing changes hands in silence.
 - **The same key can mean different things where you are doing different things:** on foot, swimming, levitating, climbing, riding, in a boat, while building. Each has a set of its own, and only one of them holds at a time. A set can also last just as long as you hold a key: while you carry something in Dagger, the attack key throws it. On the page for the keys an action still has one line, however many sets it is in. What is in every set, such as jump or the menu, clashes in all of them. Without that a controller has too few buttons.
@@ -87,7 +89,7 @@ The Engine hears the key. The player's own choice of keys says which action that
 - **A small push turns the view slowly, and more than in proportion.** Both games follow the stick in a straight line today, which makes small corrections hard. The Engine has such a curve.
 - **The game can help you aim a little.** The view slows down as it crosses somebody hostile, and follows them gently. The Engine has that too, and neither game uses it. This is a [question](#questions-for-patch).
 - **Sixteen buttons aren't enough for everything,** and needn't be. What has no button is reached through the command ring, through the list that the use key shows, or on a screen.
-- **A test goes through the whole list,** in each game. Each action has a key, a button and a word. In place of a button it can have a line in the ring or on a screen that a controller can reach. What lacks one of the three stands on a short written list with the reason, such as the volume, which nobody needs to type. In Crossroads that test exists for keys and words. This adds the controller.
+- **A test goes through the whole list,** in each game. Each action has a key, a button and a word. In place of a button it can have a line in the ring or on a screen that a controller can reach. What lacks one of the three stands on a short written list with the reason. Choosing a place on the hotbar is one: it needs no word, because you can type what lies there. In Crossroads that test exists for keys and words. This adds the controller.
 
 ## The hotbar
 

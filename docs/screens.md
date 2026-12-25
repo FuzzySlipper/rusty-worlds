@@ -16,6 +16,19 @@ Then every screen can be worked with the mouse alone, with the keys alone, with 
 - **Little helps those who see or move less well.** The whole interface can be made larger, but not the text alone. Neither game has anything for contrast, and only Dagger can calm the camera.
 - **Hardly any screen can be read in words.** Crossroads can do it for containers, talking and trading.
 
+## The options menu
+
+The Engine is building one options menu for every game (rusty-engine #12620), with tabs for the game, the picture, the sound and the controls. Changing your keys is in it, by the rules on the page about [actions](actions.md#changing-keys-and-buttons). A game adds its own options, hides what it doesn't want and gives it its look. So Worlds builds no such menu, and both games' own pages for settings go once it is there.
+
+What this page asks of it:
+
+- **It is a screen like any other.** Everything under [what every screen does](#what-every-screen-does) holds for it too, and it doesn't stop the world itself. The game says that, as for the others.
+- **You reach it from the title, from the pause and from a map,** and Back returns you to where you were.
+- **What helps you see and read is chosen there:** the size of the interface and of the text, less movement and stronger contrast. Every other screen follows it, also those from Worlds.
+- **Every line of it can be read and changed in words,** with the same limits and the same reasons.
+
+**Moving round a screen should be written once.** The Engine's menu needs it, and so does every screen here. Suggested: the Engine makes it a small part of its own, and the screens from Worlds use the same one. The Engine has been asked. Until it answers, this page still counts moving round among what Worlds does.
+
 ## What every screen does
 
 1. **The one on top has all the keys.** Nothing beneath it hears one, and neither does the world. The [line you type in](playing-in-words.md#the-line-in-the-window) counts as a screen here. When the last one closes, the game has the keys at once, without a click. What you held meanwhile is let go, as [actions](actions.md#from-a-press-to-a-deed) says.
@@ -54,7 +67,7 @@ A screen gives out the same things in words that it draws: its title, its tabs, 
 | Books, letters, notes | Read it, next page, write a note, change it, take it out |
 | Questions | The question and its answers. Until one is given, you can only look |
 | Loading | That it is loading, and what. No time passes, and what you typed goes on afterwards |
-| Text size, contrast, the size of the interface | Left out. Words have no size, so nothing is missing |
+| Options | Every line of the options menu, what it is set to and what else it can be. The size of the text too, although words have none |
 
 A screen that only a game has, such as Dagger's spell maker, follows the same rule. If it can't be done in words yet, it stands on the written list of what is left out, with the reason.
 
@@ -117,6 +130,8 @@ Patch asked for one plain way to handle longer text, since Wandering will have b
 
 ## Easier to see and to read
 
+These are lines in [the options menu](#the-options-menu), and every screen follows them.
+
 - **The whole interface** fits the window by itself, or is set from half to three times the size, as in both games now.
 - **Text alone** can be made larger. Then lines break and lists scroll, and nothing is cut off.
 - **Less movement** is one setting for everything that sways, slides or flashes, from the camera to the bars.
@@ -134,8 +149,8 @@ Patch asked for one plain way to handle longer text, since Wandering will have b
 
 ## Who owns what
 
-- **The Engine:** drawing a page over the game, passing pictures of the game's state to it and choices back, who has the pointer, and the size of a page. All of this exists.
-- **Worlds:** everything above that isn't marked as a game's. It comes as small parts, and a game can use one without the others. Each part says what is what, and the game gives it its look.
+- **The Engine:** drawing a page over the game, passing pictures of the game's state to it and choices back, who has the pointer, and the size of a page. All of this exists. It is building [the options menu](#the-options-menu).
+- **Worlds:** everything above that isn't marked as the Engine's or a game's. It comes as small parts, and a game can use one without the others. Each part says what is what, and the game gives it its look.
 - **Each game:** its screens and what is on them, every word, every picture, which of them hold the world, and how it passes its state to them.
 
 Character, spells, talking, shops, crafting, the journal's contents, the title, pause, death and help stay with the games. They use the same parts.
@@ -143,6 +158,7 @@ Character, spells, talking, shops, crafting, the journal's contents, the title, 
 ## What each game would change
 
 - **Dagger is the starting point** for moving round, dragging, the pack, loading, maps, and books and notes. Its place that names sixteen screens becomes sixteen lines, each beside its screen. Chests, shops and storage can be dragged to and from. The compass gets quest goals and places, if Patch wants them there.
+- **In both, the Engine's options menu takes the place of their own.** Dagger's has pages for game, input and video, and Wandering's for game, video, lighting and controls. What only one game has, such as Dagger's covered figures or Wandering's weather, stays as a line that the game adds.
 - **Wandering is the starting point** for the compass, half a pile, and the ring, where a controller can also hold, point and let go. It gains sorting, typing by controller, moving about a map by controller, and books. The three checks for pause, talking and the map go away. Its store at an outpost and its caches can use the two-sided view from the first day.
 
 ## Fixes that must not be lost
@@ -167,7 +183,7 @@ Each becomes a test in Worlds before any game switches. Those in [things](things
 | After turning a page you never press something that has scrolled out of sight | Wandering #11784 |
 | Every long page scrolls by controller, and turning pages and changing tabs have keys of their own | Wandering #11784 |
 | A click stays a click, and a drag begins only after a little way | Dagger #10109, Wandering #11784 |
-| Lists, sliders, explanations, questions and dragging are drawn by the game, because the window's own don't work there | Dagger #9910, #10128, #10938, Wandering e58c7f12 |
+| Lists, sliders, explanations, questions and dragging are drawn by the game, because the window's own don't work there or look foreign | Dagger #9910, #10128, #10938, Wandering e58c7f12 |
 | A drag ends with the button, wherever you let go, and a redraw doesn't break it | Dagger #10116, Wandering #11784 |
 | Only places that the game will take light up, and it counts the weight too | Wandering #11784, #11804 |
 | The number you chose stays after a refusal, and never exceeds what is there | Wandering #11784 |
@@ -210,12 +226,12 @@ These are wrong today. They were read in the code, and nobody has tried them. A 
 
 ## What Crossroads has to show
 
-Its look stays plain on purpose. It has a pack, a chest and a shop already. It would gain a ring, a compass, a map of the parish and its cellar, a notice on a board, a book in the inn, notes, and a loading screen between scenes.
+Its look stays plain on purpose. It has a pack, a chest and a shop already. It would gain a ring, a compass, a map of the parish and its cellar, a notice on a board, a book in the inn, notes, a loading screen between scenes, and the Engine's options menu with a line of its own.
 
 - **Each screen four times:** with the mouse alone, the keys alone, a controller alone, and in words. The same comes of it.
 - **Nothing gets lost.** While you are on a line, the list is redrawn, the line disappears, another screen opens on top and closes again.
 - **The world and the screens.** Each one in a world that runs and in one that waits, held and not held, with a fight going on behind it. The time that passes is what time's list says, to the step.
-- **At half and at three times the size,** and with large text in the smallest window, nothing is cut off and everything can be reached.
+- **At half and at three times the size,** chosen in the options menu while another screen is open beneath it, and with large text in the smallest window, nothing is cut off and everything can be reached.
 - **A pack with places and a pack with weight** beside one chest, and more things than there are places.
 - **A load that fails** at each of its steps.
 - **A game's own look,** which changes every colour and picture without a change in Worlds.
@@ -245,9 +261,10 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 
 | | Dagger | Wandering | Worlds and Crossroads |
 | --- | --- | --- | --- |
-| Who has the keys | `interaction.ts`, `input-claims.ts` | `interaction.ts`, `layers.ts` | `src/ui/words-console.ts`, on the branch for the line you type in |
+| Who has the keys | `interaction.ts`, `input-claims.ts` | `interaction.ts`, `layers.ts` | `src/ui/words-console.ts` |
 | Moving round a screen | `navigation.ts`, `redraw.ts`, `select-list.ts`, `letter-picker.ts` | `navigation.ts`, `redraw.ts`, `select-list.ts` | None |
 | What holds the world | `src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallOpenInteractions.cs` | `src/CraftSurvive.Game/CraftSurviveProduct.cs`, `GameMenu.cs` | `src/RustyWorlds/Time/PlayTime.cs` |
+| Options | `settings.ts`, `controls.ts`, `video.ts` | `options.ts`; `src/CraftSurvive.Game/Modules/Options/GameOptions.cs` | None. Engine: `render/packages/video-options` |
 | Dragging | `drag.ts` | `drag.ts` | None |
 | The pack's places | `src/WorldRpg.Kit/Inventory/InventoryGridLayout.cs`, `inventory.ts` | `src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs`, `slots.ts` | `src/RustyWorlds/Containers/` |
 | Two sides | `transfer.ts`, `loot.ts` | `transfer.ts` | `src/RustyWorlds/Handling/Search.cs` |
