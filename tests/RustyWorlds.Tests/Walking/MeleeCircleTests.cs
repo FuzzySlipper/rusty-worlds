@@ -124,6 +124,22 @@ public sealed class MeleeCircleTests
         Assert.NotEqual(MeleeTurnKind.Slot, Claim(circle, At(101, -14f, 2f), 601).Kind);
     }
 
+    [Theory]
+    [InlineData(0, 1, 2)]
+    [InlineData(0, 2, 1)]
+    [InlineData(1, 0, 2)]
+    [InlineData(2, 1, 0)]
+    public void Nobody_strikes_through_one_that_strikes_from_a_doorway_whoever_came_first(int one, int two, int three)
+    {
+        // The middle one stands nearest its target, a little before the last, and beside the first.
+        MeleeCircle circle = new(Tuning, (_, _, _) => false);
+        MeleeBody[] bodies = [At(100, 0f, 1.48f), At(101, 35f, .78f), At(102, 57f, 1.49f)];
+        MeleeTurnKind[] turns = new MeleeTurnKind[3];
+        for (ulong step = 1; step <= 60; step++)
+            foreach (int i in new[] { one, two, three }) turns[i] = Claim(circle, bodies[i], step, inReach: true).Kind;
+        Assert.Equal([MeleeTurnKind.Slot, MeleeTurnKind.Slot, MeleeTurnKind.Wait], turns);
+    }
+
     [Fact]
     public void One_with_a_wall_all_along_its_side_comes_round_it_and_takes_its_slot_once_it_is_past()
     {

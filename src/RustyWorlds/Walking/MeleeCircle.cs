@@ -155,7 +155,8 @@ public sealed class MeleeCircle : IMeleeTurns
 
     /// <summary>
     /// A holder: its arc, when it last claimed and how long it has gone without its target in reach, where it stood
-    /// from its target then and how wide it is, and whether it has its slot only because it strikes from there, with no arc of its own on the circle.
+    /// from its target then and how wide it is, and whether it has its slot only because it strikes from there, though its
+    /// arc may be another's too.
     /// </summary>
     private readonly record struct Hold(Arc Arc, ulong Step, float Unreached, Vector3 Offset, float Radius, bool Squeezed);
 
@@ -245,7 +246,7 @@ public sealed class MeleeCircle : IMeleeTurns
         {
             // It reaches its target and has nowhere to wait, as in a doorway. Without a turn it would only stand in the way
             // of the rest, so it strikes from there, though the arc is another's who may strike from elsewhere.
-            ring.Holders[attacker.Id] = new(new(bearing, 0f), step, 0f, offset, attacker.Radius, true);
+            ring.Holders[attacker.Id] = new(new(bearing, halfWidth), step, 0f, offset, attacker.Radius, true);
             return new(MeleeTurnKind.Slot, attacker.Feet);
         }
         // Past the last band it has no place kept: it waits where it stands.
@@ -347,17 +348,23 @@ public sealed class MeleeCircle : IMeleeTurns
         foreach (Hold hold in ring.Holders.Values) taken[count++] = hold.Arc;
         if (FreeArc(taken, claim.Target, bearing, radius, halfWidth, claim.Attacker.Radius, ref ground) is float angle) return (angle, OnRing(claim.Target, angle, radius));
         // The ring before it is no ground to stand on, so its place is not there.
-        return claim.InReach && !Taken(taken, bearing, halfWidth) ? (bearing, claim.Attacker.Feet) : null;
+        return claim.InReach && !Taken(taken, bearing, halfWidth) && !Behind(ring, claim.Attacker.Feet - claim.Target.Feet, squeezed: true)
+            ? (bearing, claim.Attacker.Feet) : null;
     }
 
-    /// <summary>Whether a holder's body stands between the target and one that stands so far from it.</summary>
-    private static bool Behind(Ring ring, Vector3 offset)
+    /// <summary>
+    /// Whether a holder's body stands between the target and one that stands so far from it: any holder's, or only that of
+    /// one squeezed in.
+    /// </summary>
+    private static bool Behind(Ring ring, Vector3 offset, bool squeezed = false)
     {
+        offset.Y = 0f;
         float length = offset.Length();
         if (length <= .0001f) return false;
         Vector3 way = offset / length;
         foreach (Hold hold in ring.Holders.Values)
         {
+            if (squeezed && !hold.Squeezed) continue;
             float along = Vector3.Dot(hold.Offset, way);
             if (along > 0f && along < length && (hold.Offset - way * along).Length() < hold.Radius) return true;
         }
