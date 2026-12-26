@@ -359,5 +359,9 @@ internal sealed class WagonScene : IScene
         return making => new WagonScene(making, saved, causeway: causeway);
     }
 
-    public void Dispose() => world.Dispose();
+    public void Dispose()
+    {
+        sky?.Dispose();
+        world.Dispose();
+    }
 }
