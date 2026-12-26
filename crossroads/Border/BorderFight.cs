@@ -13,7 +13,7 @@ namespace Crossroads.Border;
 /// <param name="Name">What they are called. Whatever has to come in some order goes by it, and never by who was asked first.</param>
 /// <param name="Side">Whom they are with. They spare each other.</param>
 /// <param name="Attack">The one thing they do, by its name in <see cref="BorderFight.Attacks"/>, or null for somebody who only stands there.</param>
-/// <param name="Against">Whom they go for.</param>
+/// <param name="Against">Whom they go for. "you" is the player, for whom nobody goes who doesn't say so.</param>
 /// <param name="Begins">When they first may, in seconds of play.</param>
 internal sealed record Fighter(string Name, string Side, float X, float Z, string? Attack = null, string? Against = null, double Begins = 0);
 
@@ -33,9 +33,10 @@ internal sealed record BorderRules
 /// <summary>A blow under way, from when it begins until the blade has come to rest. It is one line, whoever decides whom it meets.</summary>
 /// <param name="At">Whom it is meant for.</param>
 /// <param name="Aim">Which way it goes, since it began.</param>
+/// <param name="Where">Where the one it is meant for stood when it began. A shot goes there.</param>
 /// <param name="Falls">The moment at which it falls.</param>
 /// <param name="Rests">The moment at which the blade has come to rest.</param>
-internal sealed record Stroke(ActorId At, Vector3 Aim, double Falls, double Rests)
+internal sealed record Stroke(ActorId At, Vector3 Aim, Vector3 Where, double Falls, double Rests)
 {
     /// <summary>Who decides whom it meets: the blade, or a rule. Null until it falls.</summary>
     public bool? Blade { get; init; }
@@ -94,7 +95,8 @@ internal sealed class BorderFight : IActorMaker<Wounds, string>, IRosterRules, I
     private readonly List<Ball> balls;
     private readonly List<Fact> facts;
     private readonly HashSet<ActorId> comes = [];
-    private readonly List<ActorId> come = [], leave = [];
+    // Whoever is to be near and isn't yet, those of them who can come now, and those who are to leave. And whoever comes back with a save.
+    private readonly List<ActorId> due = [], come = [], leave = [], back = [];
     private Vector3 centre, loads;
     private int loaded;
 
@@ -137,8 +139,10 @@ internal sealed class BorderFight : IActorMaker<Wounds, string>, IRosterRules, I
         comes.Add(Player);
         if (saved is null) foreach (Fighter one in cast) Put(Of(one.Name), new(one.X, 0, one.Z));
         Put(Player, player);
-        foreach (ActorId who in saved?.Near ?? []) Come(who);
+        back.AddRange(saved?.Near ?? []);
+        foreach (ActorId who in back) Come(who);
         Roster.Step(Roster.Now);
+        back.Clear();
         if (saved is null) See();
         Roster.Step(Roster.Now);
     }
@@ -174,7 +178,7 @@ internal sealed class BorderFight : IActorMaker<Wounds, string>, IRosterRules, I
         get
         {
             Share();
-            return come.Exists(who => GroundAt(SpotOf(who)) != Ground.Ready) ? "the ground" : null;
+            return due.Exists(who => GroundAt(SpotOf(who)) != Ground.Ready) ? "the ground" : null;
         }
     }
 
@@ -293,13 +297,15 @@ internal sealed class BorderFight : IActorMaker<Wounds, string>, IRosterRules, I
         Attack attack = Attacks[bout.Attack];
         Tell(now, "begins", bout.Who, at);
         double falls = now + attack.WindUp * Pace;
-        return bout with { Against = at, Ready = now + attack.Whole * Pace, Stroke = new(at, Vector3.Normalize(FeetOf(at) - FeetOf(bout.Who)), falls, falls + attack.Lasts * Pace) };
+        return bout with { Against = at, Ready = now + attack.Whole * Pace, Stroke = new(at, Vector3.Normalize(FeetOf(at) - FeetOf(bout.Who)), FeetOf(at), falls, falls + attack.Lasts * Pace) };
     }
 
     /// <summary>Whom somebody strikes at: the one they go for, or somebody else within reach, always on their own side of the border. A shot may cross it.</summary>
     private ActorId? Opponent(Bout bout)
     {
         Attack attack = Attacks[bout.Attack];
+        // The player is always near, so no rule may ever have to say what a blow does to them.
+        if (bout.Against == Player) return Clock.Doing is null && IsUp(Player) && Apart(bout.Who, Player) <= attack.Reach && (attack.Speed > 0 || IsNear(bout.Who)) ? Player : null;
         return cast.Values.Where(one => one.Side != cast[NameOf(bout.Who)].Side).Select(one => Of(one.Name))
             .Where(one => IsUp(one) && Apart(bout.Who, one) <= attack.Reach && (attack.Speed > 0 || IsNear(one) == IsNear(bout.Who)))
             .OrderBy(one => one == bout.Against ? 0 : 1).ThenBy(one => Apart(bout.Who, one)).ThenBy(NameOf, StringComparer.Ordinal).Cast<ActorId?>().FirstOrDefault();
@@ -318,8 +324,8 @@ internal sealed class BorderFight : IActorMaker<Wounds, string>, IRosterRules, I
 
     private void Loose(Bout bout, Attack gun, double now)
     {
-        Vector3 from = FeetOf(bout.Who) + Vector3.UnitY, to = FeetOf(bout.Stroke!.At) + Vector3.UnitY;
-        balls.Add(new(bout.Who, bout.Attack, bout.Stroke.At, from, to, now, now + Vector3.Distance(from, to) / gun.Speed * Pace, now));
+        Vector3 from = FeetOf(bout.Who) + Vector3.UnitY, to = bout.Stroke!.Where + Vector3.UnitY;
+        balls.Add(new(bout.Who, bout.Attack, bout.Stroke!.At, from, to, now, now + Vector3.Distance(from, to) / gun.Speed * Pace, now));
     }
 
     private void Fly()
@@ -372,20 +378,27 @@ internal sealed class BorderFight : IActorMaker<Wounds, string>, IRosterRules, I
     /// <summary>
     /// Shares out what room there is: who is to come near now, and who is to leave. Whoever is bound to one another crosses together or
     /// not at all, and nobody does while a blade of theirs is on its way. The nearest come first, and keep their room while they wait.
+    /// <para>The player is always near. So whoever is near and has a blow under way at them stays until it is over, however far away the
+    /// player has gone. A shot is over for whoever fired it once it has left, because it belongs to nobody then.</para>
     /// </summary>
     private void Share()
     {
+        due.Clear();
         come.Clear();
         leave.Clear();
         int left = rules.Room;
         foreach (List<ActorId> group in Groups().OrderBy(group => group.Min(FarFrom)).ThenBy(group => group.Select(NameOf).Min(StringComparer.Ordinal), StringComparer.Ordinal))
         {
-            bool waits = bouts.Exists(bout => group.Contains(bout.Who) && bout.Stroke?.Blade is not null), near = group.Exists(who => FarFrom(who) <= Near) && group.Count <= left;
-            if (near || waits && group.Exists(IsNear)) left -= group.Count;
-            if (waits) continue;
+            bool here = group.Exists(IsNear), waits = bouts.Exists(bout => group.Contains(bout.Who) && (bout.Stroke?.Blade is not null || here && bout.Stroke?.At == Player));
+            bool near = group.Exists(who => FarFrom(who) <= Near) && group.Count <= left;
+            if (near || waits && here) left -= group.Count;
             foreach (ActorId who in group)
-                if (near && !IsNear(who)) come.Add(who);
-                else if (!near && IsNear(who)) leave.Add(who);
+                if (near && !IsNear(who))
+                {
+                    due.Add(who);
+                    if (!waits) come.Add(who);
+                }
+                else if (!near && !waits && IsNear(who)) leave.Add(who);
         }
     }
 
@@ -404,7 +417,7 @@ internal sealed class BorderFight : IActorMaker<Wounds, string>, IRosterRules, I
         foreach (Bout bout in bouts)
         {
             if (!IsUp(bout.Who) || Attacks[bout.Attack].Speed > 0) continue;
-            if (bout.Stroke is Stroke stroke) Bind(bout.Who, stroke.At);
+            if (bout.Stroke is Stroke stroke && stroke.At != Player) Bind(bout.Who, stroke.At);
             if (bout.Against is ActorId other && IsUp(other) && bouts.Exists(one => one.Who == other && one.Against == bout.Who)) Bind(bout.Who, other);
         }
         return groups;
@@ -440,15 +453,17 @@ internal sealed class BorderFight : IActorMaker<Wounds, string>, IRosterRules, I
 
     // The roster.
 
-    /// <summary>The ground beneath a blade that is on its way stays until it has come to rest, wherever the player is by then, and is there again after loading.</summary>
-    private bool Stays(Vector3 feet)
+    /// <summary>
+    /// Whoever comes back with a save finds their ground there, also where the player is far away by now and they only stay for a blow.
+    /// The roster doesn't ask again about ground on which somebody stands already. A game has to keep it beneath them until they go.
+    /// </summary>
+    public Ground GroundAt(in Spot spot) => ComesBack(spot.Feet) ? Ground.Ready : Vector3.Distance(spot.Feet, centre) <= Sight ? Ground.Ready : Vector3.Distance(spot.Feet, loads) <= Sight ? Ground.Loading : Ground.Elsewhere;
+
+    private bool ComesBack(Vector3 feet)
     {
-        foreach (Bout bout in bouts)
-            if (bout.Stroke is { Blade: true } stroke && (FeetOf(bout.Who) == feet || FeetOf(stroke.At) == feet)) return true;
+        foreach (ActorId who in back) if (FeetOf(who) == feet) return true;
         return false;
     }
-
-    public Ground GroundAt(in Spot spot) => Stays(spot.Feet) ? Ground.Ready : Vector3.Distance(spot.Feet, centre) <= Sight ? Ground.Ready : Vector3.Distance(spot.Feet, loads) <= Sight ? Ground.Loading : Ground.Elsewhere;
 
     /// <summary>Nobody comes by themselves. Whoever is bound to somebody comes with them, or not at all.</summary>
     public Spot? Room(ActorId who, in Spot near, BodySize body) => comes.Contains(who) ? near : null;

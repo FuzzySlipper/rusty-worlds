@@ -196,6 +196,91 @@ public sealed class BorderTests
             }
     }
 
+    // No rule is ever asked about the player.
+    private static readonly BorderRules NeverYou = new() { Counts = (_, at) => at != "you" ? true : throw new InvalidOperationException("A rule was asked about the player.") };
+
+    /// <summary>
+    /// Somebody's blow at the player is under way, and at every step of it they ride away. He stays near until it is over and then goes
+    /// far. It falls at its moment, and hits them only if they are there while the blade is on its way, which is from 0.5 to 0.65 seconds.
+    /// </summary>
+    [Fact]
+    public void A_blow_at_the_player_falls_at_its_moment_and_misses_whoever_has_ridden_away()
+    {
+        Vector3 before = new(0, 0, 1.5f);
+        for (int step = 4; step < 24; step++)
+            foreach (int gone in (int[])[100, 5])
+            {
+                bool there = false;
+                string[] all = BorderPlay.Run([Red with { X = 0, Against = "you", Begins = .1 }], NeverYou, play =>
+                {
+                    while (play.Now < .85)
+                    {
+                        play.Feet = play.Steps >= step && play.Steps < step + gone ? BorderPlay.Away : before;
+                        play.Step();
+                        bool over = play.Fight.Bouts[0].Stroke is null;
+                        there |= play.Feet == before && play.Fight.Bouts[0].Stroke?.Blade is not null;
+                        if (play.Steps > step) Assert.True(play.Fight.IsNear(play.Fight.Of("Red")) == (!over || play.Feet == before), $"Gone at {step} for {gone}, at {play.Now}.");
+                    }
+                });
+                if (step <= 14 && step + gone > 21) Assert.False(there);
+                if (step > 16 || step + gone <= 14) Assert.True(there);
+                Assert.Equal(there ? 1 : 0, all.Count(one => one.EndsWith("Red hits you", StringComparison.Ordinal)));
+                Assert.Contains("0.5000 Red falls you", all);
+            }
+    }
+
+    /// <summary>The same with a shot, from beside the player and from far away. It goes where they stood when he aimed, and whoever has ridden away isn't there.</summary>
+    [Theory]
+    [InlineData(-8, true)]
+    [InlineData(-8, false)]
+    [InlineData(-40, true)]
+    [InlineData(-40, false)]
+    public void A_shot_at_the_player_goes_where_they_stood(float x, bool rides)
+    {
+        string[] all = BorderPlay.Run([new("Gunner", "red", x, 0, "gun", "you", .1)], NeverYou, play =>
+        {
+            play.Feet = new(0, 0, 0);
+            play.To(.3);
+            if (rides) play.Feet = BorderPlay.Away;
+            Assert.Equal(x == -8, play.Fight.IsNear(play.Fight.Of("Gunner")));
+            play.To(.55);
+            Assert.Equal(x == -8, play.Fight.IsNear(play.Fight.Of("Gunner")));
+            play.To(3);
+            Assert.Equal(x == -8 && !rides, play.Fight.IsNear(play.Fight.Of("Gunner")));
+        });
+        Assert.EndsWith(rides ? "Gunner goes wide" : "Gunner hits you", all[^1]);
+    }
+
+    /// <summary>Red strikes at the player and Blue at Red, when the player rides away. Blue is bound to Red and stays as long as he does.</summary>
+    [Fact]
+    public void Whoever_strikes_at_the_players_opponent_stays_with_him()
+    {
+        for (int step = 2; step < 40; step++)
+            BorderPlay.Run([Red with { Against = "you", Attack = "maul" }, Blue], NeverYou, play =>
+            {
+                while (play.Now < 3)
+                {
+                    play.Feet = play.Steps >= step ? BorderPlay.Away : new(-.8f, 0, 1.5f);
+                    play.Step();
+                }
+            }, ways: step % 3 == 0 ? Way.All : [new(), new(true, true, true)]);
+    }
+
+    /// <summary>Hours pass beside somebody who goes for the player. What is under way at them ends before that, nothing begins at them meanwhile, and no rule is asked.</summary>
+    [Fact]
+    public void While_hours_pass_nobody_strikes_at_the_player()
+    {
+        string[] all = BorderPlay.Run([Red with { Against = "you", Begins = .1 }, new("Gunner", "red", -40, 0, "gun", "you", .1)], NeverYou, play =>
+        {
+            play.Feet = new(-.8f, 0, 1.5f);
+            play.To(.2);
+            play.Rest(20, 3.3);
+            play.Step();
+        });
+        Assert.Equal(2, all.Count(one => one.Contains("begins you") && double.Parse(one[..6], System.Globalization.CultureInfo.InvariantCulture) < 3));
+        Assert.Equal(2, all.Count(one => one.Contains("hits you")));
+    }
+
     /// <summary>Two blows at one moment both fall, near and far.</summary>
     [Theory]
     [InlineData(true)]
