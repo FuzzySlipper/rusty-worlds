@@ -81,7 +81,7 @@ public sealed class LoadingTests
                 if (shows)
                 {
                     Assert.Null(stage.Ask(new("load", Saves.ByHand)));
-                    while (stage.Loads([])) { }
+                    while (stage.Loads([], 1d / 60)) { }
                     Assert.Contains("you are still in the room", stage.Refused!.Why);
                 }
                 // Without anybody who looks there is no screen, and whoever asked hears of it.
@@ -206,6 +206,53 @@ public sealed class LoadingTests
         Assert.Equal(("street", true), (stage.Name, stage.Refused is not null));
         Assert.Same(stage.Notebook.View, product.OnPage.Journal);
     });
+
+    /// <summary>
+    /// An Engine that never counts the new scene as drawn locks nobody out of it. They can play on in it, and the fault is in the log and in the
+    /// console. One that is slow but gets on is waited for, and nothing is said.
+    /// </summary>
+    [Fact]
+    public void It_goes_without_the_Engines_word_and_says_so()
+    {
+        ulong drawn = 514;
+        List<string> log = [];
+        Loaded.InTheWindow("room", (product, window) =>
+        {
+            Stage stage = product.Stage;
+            product.Log = log.Add;
+            Go(window);
+            double seconds = UntilGone(stage, window) / 60d;
+            Assert.InRange(seconds, Stage.Patience, Stage.Patience + 1);
+            Assert.Equal("village", stage.Name);
+            string said = Assert.Single(log);
+            Assert.StartsWith("The loading screen of 'village' went without the Engine's word that the scene is drawn: its count stood at 514 of 631 for 8.0 s", said);
+            Assert.Equal(said, Assert.Single(product.Console.Since(0).Entries, one => one.Wrong == true).Says);
+            Assert.Null(stage.Refused);
+            stage.Play.Waits = false;
+            double played = stage.Played;
+            window.Update(20);
+            Assert.True(stage.Played > played);
+
+            // What fails by the game's own doing is still a failure, and no fault of the Engine's.
+            stage.FailsAt = Stage.FailsOnGround;
+            Assert.Null(stage.Ask(new("start", "street")));
+            Assert.InRange(UntilGone(stage, window), 1, 4);
+            Assert.Contains("you are still in the village", stage.Refused!.Why);
+            Assert.Single(log);
+
+            // It gets on by one every seven seconds.
+            drawn = 625;
+            Assert.Null(stage.Ask(new("start", "street")));
+            for (; drawn < 631; drawn++)
+            {
+                window.Update(7 * 60);
+                Assert.True(stage.Loading!.IsOpen);
+            }
+            Assert.InRange(UntilGone(stage, window), 1, 20);
+            Assert.Equal("street", stage.Name);
+            Assert.Single(log);
+        }, () => new(drawn, 631, 0, 0));
+    }
 
     /// <summary>The Engine's own way of beginning anew doesn't wait for a scene that was on its way in.</summary>
     [Fact]

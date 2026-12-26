@@ -157,6 +157,7 @@ What a place on it can hold is on the page about [actions](actions.md#the-hotbar
 - **A click is answered at once.** The screen changes first, and the work begins after that.
 - **It says what is happening,** with a bar where that can be measured and one that just moves where it can't.
 - **It goes when the first picture is ready,** and not before.
+- **It locks nobody out.** If the Engine stops getting on and never says that the picture is ready, the screen goes all the same, after a time that the game sets. In Crossroads that is 8 seconds in which nothing moved. A line in the log and in the console says so, because it is a fault. It is so only for this last step: work of the game's own that fails still leaves you where you were.
 - **If something fails, you are where you were,** and you are told why.
 - **It works with both ways of loading:** in steps between two pictures, as in Dagger, and in the background, as in Wandering.
 - **Nothing beneath it stays on the page.** What was open comes back if the loading fails, and what a page still lacks it asks for again.

@@ -181,6 +181,16 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
     }
 
     /// <summary>
+    /// Writes down a fault that the game noticed itself and went on in spite of, for whoever opens the console, now or later. It opens nothing
+    /// and ends nothing that goes on.
+    /// </summary>
+    public void Warn(string says)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(says);
+        Add(EntryKind.Told, says, true);
+    }
+
+    /// <summary>
     /// Plays a script from its first line, beginning with the next update. It begins with a world that waits, and leaves the world
     /// running only if the script itself has it run.
     /// </summary>

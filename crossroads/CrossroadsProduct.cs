@@ -43,17 +43,25 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
 
     public CrossroadsProduct(ProductCreateContext context) : this(context.Engine) { }
 
-    internal CrossroadsProduct(IEngineContext engine)
+    internal CrossroadsProduct(IEngineContext engine, Func<ResourcePreparationReadout>? drawn = null)
     {
         this.engine = engine;
-        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine)) { Loading = new() };
+        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine), drawn) { Loading = new() };
         console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
+        stage.Warns = says =>
+        {
+            Log(says);
+            console.Warn(says);
+        };
         pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new CompassPage(), new MapPage(), new JournalPage());
         overlays = new Overlays(engine.Graphics);
         step = () => stage.Step(stepSeconds);
         stream = engine.Ui.OpenStream(new UiStreamRequest("crossroads", "crossroads.room.v1"));
         projection = new UiProjectionPublisher(engine.Ui, stream);
     }
+
+    /// <summary>Where a line for whoever looks after the game goes: the log of the program that runs it.</summary>
+    internal Action<string> Log { get; set; } = System.Console.Error.WriteLine;
 
     internal Stage Stage => stage;
     internal PlayConsole Console => console;
@@ -72,7 +80,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         broken = true;
         ProductUpdateFacts facts = update.Facts;
         // The way to another scene has the update to itself.
-        bool loads = stage.Loads(update.Input), began = loads || Keys(update.Input, (float)facts.HostElapsedSeconds);
+        bool loads = stage.Loads(update.Input, facts.HostElapsedSeconds), began = loads || Keys(update.Input, (float)facts.HostElapsedSeconds);
         // A scene chosen now starts on the next update, with no keys held.
         stepSeconds = (float)facts.FixedDeltaSeconds;
         // A script that is played has a speed of its own.

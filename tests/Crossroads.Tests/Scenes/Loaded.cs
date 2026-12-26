@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Crossroads.Player;
 using Crossroads.Scenes;
+using Rusty.Engine;
 using Rusty.Engine.Testing;
 
 namespace Crossroads.Tests.Scenes;
@@ -38,10 +39,13 @@ internal static class Loaded
         return stage;
     }
 
-    internal static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play)
+    /// <param name="scene">Where it begins.</param>
+    /// <param name="play">What is played there.</param>
+    /// <param name="drawn">What the Engine says of how much it has drawn, for a test that chooses it.</param>
+    internal static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play, Func<ResourcePreparationReadout>? drawn = null)
     {
         using EngineTestHost host = Host();
-        (CrossroadsProduct product, Window window) = Open(host, scene);
+        (CrossroadsProduct product, Window window) = Open(host, scene, drawn);
         host.Call(_ =>
         {
             window.GoOn();
@@ -50,11 +54,11 @@ internal static class Loaded
     }
 
     /// <summary>A window with a scene in it that waits for the player.</summary>
-    internal static (CrossroadsProduct, Window) Open(EngineTestHost host, string scene)
+    internal static (CrossroadsProduct, Window) Open(EngineTestHost host, string scene, Func<ResourcePreparationReadout>? drawn = null)
     {
         (CrossroadsProduct Product, Window Window) open = host.Call(engine =>
         {
-            CrossroadsProduct product = new(engine);
+            CrossroadsProduct product = new(engine, drawn);
             Window window = new(engine, product, atOnce: 1);
             product.Start();
             product.Stage.Play.Waits = true;

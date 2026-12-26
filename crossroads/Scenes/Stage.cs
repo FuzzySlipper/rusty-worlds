@@ -63,9 +63,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <param name="tuning">How the player moves.</param>
     /// <param name="first">The scene to begin with.</param>
     /// <param name="saves">Where saved games are kept, or null for only as long as this lasts.</param>
-    internal Stage(IEngineContext engine, PlayerTuning tuning, string first, ISaveStore? saves = null)
+    /// <param name="drawn">What the Engine says of how much it has drawn, or null for the Engine's own word.</param>
+    internal Stage(IEngineContext engine, PlayerTuning tuning, string first, ISaveStore? saves = null, Func<ResourcePreparationReadout>? drawn = null)
     {
         this.engine = engine;
+        picture = new(drawn ?? (() => engine.Graphics.ReadResourcePreparation()), Patience, missing => Warns?.Invoke(missing.InWords(Name)), PicturesBehind);
         this.tuning = tuning;
         // They are the player's and not a scene's, so they stay as they are from one to the next.
         input = new FpsInput(engine, PlayerBody.Reads(tuning, Scenes.Keys.Afoot), Scenes.Keys.All);
@@ -210,10 +212,19 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private Set now;
     private Set? coming;
 
-    // The last of what it brought to be drawn, how many updates have asked for it, and how many since it was drawn.
-    private ulong? brought;
-    private int looked, shown;
+    // Until it is drawn. What is said on the page is there some pictures sooner than the picture it was said with, up to six on den-agents, so
+    // the screen stays a little longer than that. The Engine doesn't tell a page which picture it shows.
+    private readonly FirstPicture picture;
     private const int PicturesBehind = 8;
+
+    // How long the Engine's count may stand still before they go on without it. A slow machine that gets on isn't cut short by it.
+    internal const double Patience = 8;
+
+    // How long the update is that the loading screen has to itself.
+    private double passes;
+
+    /// <summary>Told when the player had to go on without the Engine's word that the scene is drawn. That is a fault, and nobody should miss it.</summary>
+    internal Action<string>? Warns { get; set; }
 
     /// <summary>Shows another scene, at once or by way of the loading screen. The one now playing is left only when the other stands, and not at all if that fails.</summary>
     /// <param name="then">What there is to say and to put back once the player is in it.</param>
@@ -251,7 +262,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
                 Enter(next, then, same);
             }),
             // Until then the picture is still that of the scene they came from.
-            Step(null, "The first picture is drawn", () => (brought, looked, shown) = (null, 0, 0), () => !IsDrawn()),
+            Step(null, "The first picture is drawn", picture.Begin, () => picture.Waits(passes)),
         ], failure =>
         {
             GiveUp();
@@ -271,21 +282,6 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
                 Fail(fails);
             }, () => loads?.Invoke() == true ? LoadingShare.Unknown : left-- > 0 ? LoadingShare.Of(1 - (double)left / SlowFor) : LoadingShare.Over);
         }
-    }
-
-    /// <summary>
-    /// Whether the renderer has drawn everything the scene had brought when it was entered. The Engine numbers that by the call that brought it,
-    /// and ground and plants are counted only from the call after, so the number is taken then, and once: a scene that brings
-    /// something new every update would never be drawn otherwise. What is said on the page is there some pictures sooner than the picture it was
-    /// said with, up to six on den-agents, so the screen stays a little longer than that. The Engine doesn't tell a page which picture it shows.
-    /// </summary>
-    private bool IsDrawn()
-    {
-        if (looked++ == 0) return false;
-        ResourcePreparationReadout prepared = engine.Graphics.ReadResourcePreparation();
-        brought ??= prepared.LastBatch;
-        if (prepared.CompletedBatch >= brought) shown++;
-        return shown > PicturesBehind;
     }
 
     private void Fail(string? at)
@@ -308,9 +304,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// One update of the loading screen. True when it was one, and then the update has nothing else to do: no key means anything, nothing is
     /// saved and no time passes. What the player pressed meanwhile is over with it.
     /// </summary>
-    internal bool Loads(ReadOnlySpan<ProductInputEvent> meanwhile)
+    /// <param name="meanwhile">What the player pressed.</param>
+    /// <param name="seconds">How long it is since the last update by the clock on the wall.</param>
+    internal bool Loads(ReadOnlySpan<ProductInputEvent> meanwhile, double seconds)
     {
         if (Loading is not { IsOpen: true }) return false;
+        passes = seconds;
         bool loads = Loading.Update();
         if (!loads) Belong();
         else input.Consume(meanwhile, 0);
