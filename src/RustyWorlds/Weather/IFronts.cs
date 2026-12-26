@@ -15,7 +15,7 @@ public interface IFronts
     /// <summary>Changes whenever fronts that were there already have become others.</summary>
     int Revision => 0;
 
-    /// <summary>The hours, in order, at which somebody had other weather at once (<see cref="PushedFronts.Have"/>). It holds from just then, and not from the next fixed moment on.</summary>
+    /// <summary>The hours, in order, at which somebody had other weather at once (<see cref="PushedFronts.Have"/>), and at which that was over. What there is then holds from just then, and not from the next fixed moment on.</summary>
     IReadOnlyList<double> Sudden => [];
 
     /// <summary>What was earlier than this hour isn't known any more.</summary>

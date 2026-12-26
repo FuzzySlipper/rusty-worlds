@@ -287,6 +287,28 @@ public sealed class SkiesTests
         float[] Rains() => [.. Enumerable.Range(0, 60).Select(i => now - .001 - i * 10).Select(at => skies.At(0, 0, at).Air.Rain)];
     });
 
+    /// <summary>It ends as exactly as it began, for the rules, for what falls and for whoever waits for it, and one that another has replaced ends nothing any more.</summary>
+    [Fact]
+    public void Weather_that_a_developer_has_is_over_when_its_time_is() => With(engine =>
+    {
+        PushedFronts fronts = new(new FrontsByHand(), Kinds.Rain, Kinds.Downpour);
+        Skies skies = new(engine, fronts, Hour, 10) { Measured = 60 };
+        double begins = 100 * Hour + 1, ends = begins + 24 * Hour;
+        fronts.Have(Kinds.Downpour, 0, 0, begins / Hour, 24, 60_000);
+        Assert.Equal(12, skies.At(0, 0, ends - .01).Air.Rain, .01);
+        Outside after = skies.At(0, 0, ends + .01);
+        Assert.Equal((0f, null), (after.Air.Rain, after.Kind));
+        Assert.Equal(ends, skies.When(0, 0, begins, ends + Hour, air => air.Air.Rain < 1)!.Value, 1e-6);
+        Assert.Equal(12 * 24, skies.Fell(0, 0, begins - Hour, ends + Hour)!.Value, 1e-3);
+        Assert.Equal(12 * 5 / Hour, skies.Fell(0, 0, ends - 5, ends + 59)!.Value, 1e-6);
+        Assert.Equal(0, skies.Fell(0, 0, ends, ends + 59)!.Value, 1e-9);
+
+        double other = begins + 33.3;
+        fronts.Have(Kinds.Rain, 0, 0, other / Hour, 24, 60_000);
+        Assert.Equal([begins, other, other + 24 * Hour], fronts.Sudden.Select(hours => hours * Hour), (one, two) => Math.Abs(one - two) < 1e-6);
+        Assert.Equal((12 * 33.3 + 3 * (24 * Hour)) / Hour, skies.Fell(0, 0, begins - Hour, other + 25 * Hour)!.Value, 1e-3);
+    });
+
     [Fact]
     public void Showing_the_same_weather_again_costs_the_Engine_nothing() => With(engine =>
     {

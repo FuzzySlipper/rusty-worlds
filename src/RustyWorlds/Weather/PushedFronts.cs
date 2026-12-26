@@ -201,7 +201,8 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
 
     private void Look()
     {
-        Sudden = [.. called.Where(one => one.AtOnce).Select(one => one.Born).Concat(pushes.Where(push => push.Ends).Select(push => push.From)).Distinct().Order()];
+        // One that is replaced ends when it is replaced, and not when it would have.
+        Sudden = [.. called.Where(one => one.AtOnce).SelectMany(one => changed.TryGetValue(one.Id, out Front? front) ? (double[])[front.Born, front.Ends] : []).Concat(pushes.Where(push => push.Ends).Select(push => push.From)).Distinct().Order()];
         Revision++;
     }
 

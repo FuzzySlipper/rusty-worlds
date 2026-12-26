@@ -64,7 +64,7 @@ public sealed class Skies
     public int Given => given.Count;
     public long Handed { get; private set; }
 
-    /// <summary>The moment whose weather holds at a time: the last fixed one, or a later one at which somebody had other weather at once.</summary>
+    /// <summary>The moment whose weather holds at a time: the last fixed one, or a later one at which weather that somebody had at once began or ended.</summary>
     public double Moment(double at) => MomentOf(at).At;
 
     private (double At, double Hours) MomentOf(double at)
