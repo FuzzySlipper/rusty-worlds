@@ -98,6 +98,25 @@ public sealed class BorderTests
         }
     }
 
+    /// <summary>
+    /// The same three, with room for two. The player walks round them, so that now the pair is nearest and now the third, also while a
+    /// blade of the pair is on its way and they can't leave. Then the third has to wait, however near he is.
+    /// </summary>
+    [Fact]
+    public void Whoever_comes_nearest_waits_while_those_who_are_near_cannot_leave()
+    {
+        Fighter[] three = [Red, Blue, new("Green", "blue", -.8f, 2.2f, "thrust", "Red")];
+        for (int step = 9; step < 40; step++)
+            BorderPlay.Run(three, new() { Room = 2 }, play =>
+            {
+                while (play.Now < 2.2)
+                {
+                    play.Feet = play.Steps < 9 ? BorderPlay.Away : play.Steps < step ? new(0, 0, -3) : BorderPlay.There;
+                    play.Step();
+                }
+            }, ways: step % 5 == 1 ? Way.All : [new(), new(true, true, true)]);
+    }
+
     /// <summary>3. A blow has missed far away, and the player comes while the blade would still be on its way. It gets no second chance.</summary>
     [Fact]
     public void A_blow_that_has_missed_far_away_stays_a_miss()

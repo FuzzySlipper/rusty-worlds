@@ -183,14 +183,14 @@ This is a second trial (#12806), of what the first left open: people who fight e
 3. **A miss that stays a miss,** though you come while the blade would still be sweeping, and save right then. A maul that has met one of two, and a save before the second.
 4. **A shot from far away whose shooter is killed.** Whoever steps into its way in time is hit, and whoever comes too late isn't.
 
-Each was also played with a save after every step, with ground that takes a second and a half, with everybody asked in the opposite order, and with all three together. The same had to happen at the same moments. Chance had no part in it. We broke twelve rules on purpose, one at a time, and each time a test failed.
+Each was also played with a save after every step, with ground that takes a second and a half, with everybody asked in the opposite order, and with all three together. The same had to happen at the same moments. Chance had no part in it. We broke thirteen rules on purpose, one at a time, and each time a test failed.
 
 ### The rules that came of it
 
 - **Slow ground holds the world as soon as somebody should come near.** This is the rule that was changed. At first a pair without ground stayed far, and the world was held only once you could already step in. In between, how fast the ground loaded decided who was asked. The same blow hit on fast ground and missed on slow ground. Now only missing room keeps a pair far. So a game has to ask for ground well before people come near on it, or play stops often.
 - **Whoever has a blow under way at you stays near until it is over,** however far you have gone. It falls at its moment and misses, because you aren't there. If you are back while the blade is still on its way, it can hit you. No rule is ever asked about you. A shot flies to where you stood when he aimed, and once it has left, whoever fired it can go far. A blow in the trial takes 0.8 seconds at most, and he and whoever is bound to him keep their bodies for what is left of that.
 - **The ground beneath him has to stay for as long,** and has to be there again after loading. The roster doesn't notice if it goes, so the game has to see to it. In the trial the field is always there, so what that costs in a real world isn't known.
-- **A pair that waits keeps its room.** Otherwise somebody farther off takes one of the two places, and the pair never comes.
+- **A pair that waits keeps its room.** Otherwise somebody farther off takes one of the two places, and the pair never comes. A pair that can't leave yet keeps its room too, also when somebody else is nearer by now.
 - **A shot binds nobody.** Two who shoot at each other over sixty metres don't have to be near together.
 - **A save says who is near.** That doesn't follow from where people stand, because some wait for room or for a blade.
 - **Before hours pass,** blows and shots under way come to their end in ordinary steps, once, and nobody begins anything. During the hours nobody strikes at you.

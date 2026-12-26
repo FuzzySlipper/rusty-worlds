@@ -377,7 +377,8 @@ internal sealed class BorderFight : IActorMaker<Wounds, string>, IRosterRules, I
 
     /// <summary>
     /// Shares out what room there is: who is to come near now, and who is to leave. Whoever is bound to one another crosses together or
-    /// not at all, and nobody does while a blade of theirs is on its way. The nearest come first, and keep their room while they wait.
+    /// not at all, and nobody does while a blade of theirs is on its way. The nearest come first, and keep their room while they wait,
+    /// but nobody gets the room of those who can't leave yet.
     /// <para>The player is always near. So whoever is near and has a blow under way at them stays until it is over, however far away the
     /// player has gone. A shot is over for whoever fired it once it has left, because it belongs to nobody then.</para>
     /// </summary>
@@ -386,21 +387,25 @@ internal sealed class BorderFight : IActorMaker<Wounds, string>, IRosterRules, I
         due.Clear();
         come.Clear();
         leave.Clear();
-        int left = rules.Room;
-        foreach (List<ActorId> group in Groups().OrderBy(group => group.Min(FarFrom)).ThenBy(group => group.Select(NameOf).Min(StringComparer.Ordinal), StringComparer.Ordinal))
+        List<List<ActorId>> groups = Groups();
+        // Whoever is near and can't leave yet has their room before anybody else, however near those are.
+        int left = rules.Room - groups.Where(MustStay).Sum(group => group.Count);
+        foreach (List<ActorId> group in groups.Where(group => !MustStay(group)).OrderBy(group => group.Min(FarFrom)).ThenBy(group => group.Select(NameOf).Min(StringComparer.Ordinal), StringComparer.Ordinal))
         {
-            bool here = group.Exists(IsNear), waits = bouts.Exists(bout => group.Contains(bout.Who) && (bout.Stroke?.Blade is not null || here && bout.Stroke?.At == Player));
-            bool near = group.Exists(who => FarFrom(who) <= Near) && group.Count <= left;
-            if (near || waits && here) left -= group.Count;
+            bool waits = HasABladeOut(group), near = group.Exists(who => FarFrom(who) <= Near) && group.Count <= left;
+            if (near) left -= group.Count;
             foreach (ActorId who in group)
                 if (near && !IsNear(who))
                 {
                     due.Add(who);
                     if (!waits) come.Add(who);
                 }
-                else if (!near && !waits && IsNear(who)) leave.Add(who);
+                else if (!near && IsNear(who)) leave.Add(who);
         }
     }
+
+    private bool HasABladeOut(List<ActorId> group) => bouts.Exists(bout => bout.Stroke?.Blade is not null && group.Contains(bout.Who));
+    private bool MustStay(List<ActorId> group) => group.Exists(IsNear) && (HasABladeOut(group) || bouts.Exists(bout => bout.Stroke?.At == Player && group.Contains(bout.Who)));
 
     private void Come(ActorId who)
     {

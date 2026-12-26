@@ -115,6 +115,7 @@ internal sealed class BorderPlay
     private void Check()
     {
         foreach (ActorId who in Fight.Roster.Here) Assert.True(Fight.Roster.PresenceOf(who) == Presence.Awake || !Fight.IsUp(who), $"{Fight.NameOf(who)} is here and asleep.");
+        Assert.True(Fight.Roster.Here.Count(who => who != Fight.Player) <= rules.Room, $"There are more here than there is room for, at {Now}: {string.Join(", ", Fight.Roster.Here.Select(Fight.NameOf))}.");
         foreach (Bout bout in Fight.Bouts)
         {
             if (!Fight.IsUp(bout.Who) || BorderFight.Attacks[bout.Attack].Speed > 0) continue;
