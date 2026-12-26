@@ -20,8 +20,8 @@ internal static class RingPanel
             // Everything that happened has a number, and the page sounds what it hasn't yet.
             ["happened"] = sounded,
             ["events"] = new JsonArray([.. events.Select(what => (JsonNode)what)]),
-            // Where one draws back whom you don't see, in degrees to your right, or null.
-            ["unseen"] = unseen.Length > 0 ? int.Parse(unseen, System.Globalization.CultureInfo.InvariantCulture) : null,
+            // Where each draws back whom you don't see, in degrees to your right.
+            ["unseen"] = unseen,
             // What each of them is doing, how much of it is over, and where that is written in the picture.
             ["states"] = states,
             // What you are at, how much of it is over, your breath in percent, whether you are out of it, how tired your guard is, and what keeps your guard down.
@@ -42,6 +42,10 @@ internal static class RingPanel
         ["moments"] = new JsonArray([.. blow.Moments.Select(one => (JsonNode)new JsonArray(Math.Round(one.At, 3), Round(one.Foe.X), Round(one.Foe.Y), Round(one.Yaw), Round(one.Reaches),
             Round(one.Hand.X), Round(one.Hand.Y), Round(one.Tip.X), Round(one.Tip.Y), Round(one.You.X), Round(one.You.Y), Round(one.Looks),
             Round(one.Far.X), Round(one.Far.Y), Round(one.Front.X), Round(one.Front.Y), Round(one.Guard), one.Counts ? 1 : 0, one.Tired is float tired ? Round(tired) : null))]),
+        // Whether you knew about him at each moment, how long no shot might hit you yet, and the others: where, whether you knew about them, and whether they had a blow under way.
+        ["around"] = new JsonArray([.. blow.Moments.Select(one => (JsonNode)new JsonArray([one.Knows ? 1 : 0, Round(one.Pause), .. one.Around.SelectMany(other => (JsonNode[])[Round(other.At.X), Round(other.At.Y), other.Knows ? 1 : 0, other.Strikes ? 1 : 0])]))]),
+        // A shot: where it is aimed, and whether it is meant to hit you.
+        ["aimed"] = blow.Shot is { } shot ? new JsonArray(Round(shot.Aim.X), Round(shot.Aim.Z), shot.Spared is null ? 1 : 0) : null,
         // Your guard: when you asked for it and when it counted, how far it covers, what kept it down, and every moment of the key.
         ["guard"] = new JsonObject
         {

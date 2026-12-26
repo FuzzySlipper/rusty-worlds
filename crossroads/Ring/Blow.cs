@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Crossroads.Ring;
 
 /// <summary>The kinds of blow there are in the ring, an enemy's and your own.</summary>
-internal enum Blow { Above, FromRight, FromLeft, Thrust, Bite }
+internal enum Blow { Above, FromRight, FromLeft, Thrust, Bite, Shot }
 
 /// <summary>What they are called.</summary>
 internal static class Words
@@ -14,6 +14,7 @@ internal static class Words
         Blow.FromRight => ("side", "From the side"),
         Blow.FromLeft => ("left", "From the left"),
         Blow.Bite => ("bite", "Bite"),
+        Blow.Shot => ("shot", "Shot"),
         _ => ("thrust", "Thrust"),
     };
 }
@@ -146,6 +147,10 @@ internal sealed class Form(Swing.Arm atRest, IReadOnlyDictionary<Blow, Path> pat
         [Blow.FromLeft] = new(new(-.55f, 1.38f, .05f), new(-.04f, 1.42f, .62f), -80, 0),
         [Blow.Thrust] = new(new(.22f, 1.28f, -.02f), new(.05f, 1.44f, .7f), 0, 0),
     });
+
+    /// <summary>With a bow the left hand is out, and with a gun both are nearer. They aim along the way in which the shot goes, and hold it there.</summary>
+    internal static readonly Form Archer = new(Swing.Posed(new(-.1f, 1.1f, .34f), 20, -25), new Dictionary<Blow, Path> { [Blow.Shot] = new(new(-.02f, 1.42f, .62f), new(-.02f, 1.42f, .62f), 0, 0) });
+    internal static readonly Form Gunner = new(Swing.Posed(new(.1f, 1.1f, .3f), -35, 35), new Dictionary<Blow, Path> { [Blow.Shot] = new(new(.05f, 1.42f, .4f), new(.05f, 1.42f, .4f), 0, 0) });
 
     /// <summary>A man on guard: the weapon across in front of him, from his right hip to over his left shoulder.</summary>
     internal static readonly Swing.Arm OnGuard = Swing.Posed(new(.24f, 1.18f, .46f), -58, 38);

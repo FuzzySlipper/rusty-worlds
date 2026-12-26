@@ -49,6 +49,9 @@ internal enum Counts { Curve, ComesIn, ReachesFurther, AimedAtYou }
 /// <param name="Blows">Which blows it has.</param>
 internal sealed record Kind(string Name, string Says, BodySize Body, float Weight, int Bears, float Pace, float Leaps, Form Form, Held Holds, Blow[] Blows)
 {
+    /// <summary>Whether it hurts from afar, with something that flies.</summary>
+    internal bool Shoots => Holds is Held.Bow or Held.Gun;
+
     /// <summary>Whether it can show a guard, and so may have one.</summary>
     internal bool Guards => Form == Form.Man || Form == Form.Fists;
 
@@ -59,6 +62,8 @@ internal sealed record Kind(string Name, string Says, BodySize Body, float Weigh
         new(RingValues.Fists, "A man with bare hands", new(.3f, 1.8f), 1, 6, 2.4f, 0, Form.Fists, Held.Nothing, [Blow.Thrust, Blow.FromRight, Blow.FromLeft]),
         new(RingValues.Rat, "A rat", new(.2f, .45f), .15f, 2, 3.2f, 1.1f, Form.Rat, Held.Teeth, [Blow.Bite]),
         new(RingValues.Giant, "A giant", new(.6f, 4.2f), 6, 20, 2, 0, Form.Giant, Held.Club, [Blow.Above, Blow.FromRight]),
+        new(RingValues.Archer, "An archer", new(.3f, 1.8f), 1, 4, 2, 0, Form.Archer, Held.Bow, [Blow.Shot]),
+        new(RingValues.Gunner, "A man with a gun", new(.3f, 1.8f), 1, 4, 1.8f, 0, Form.Gunner, Held.Gun, [Blow.Shot]),
     }.ToDictionary(kind => kind.Name);
 }
 
@@ -102,6 +107,12 @@ internal sealed record FoeValues
     /// <summary>What it costs you to stop each of his blows with your guard, in breath.</summary>
     internal required IReadOnlyDictionary<Blow, float> Costs { get; init; }
     internal FoeGuard Guard { get; init; }
+
+    /// <summary>What share of your health a hit of his takes. It is only there for the pause that you get after it.</summary>
+    internal float Takes { get; init; }
+
+    /// <summary>How fast his arrow or his ball goes, in metres a second, for one who shoots.</summary>
+    internal float Flies { get; init; }
 
     /// <summary>When he commits himself, counted from the start of the warning.</summary>
     internal float CommitsAt => Turning.Until * Warning;
@@ -156,8 +167,11 @@ internal sealed record Dial(string Owner, string Name, string Group, string Says
 /// </summary>
 internal sealed class RingValues
 {
-    internal const string Sword = "sword", Axe = "axe", Fists = "fists", Rat = "rat", Giant = "giant", You = "you", Ring = "ring";
+    internal const string Sword = "sword", Axe = "axe", Fists = "fists", Rat = "rat", Giant = "giant", Archer = "archer", Gunner = "gunner", You = "you", Ring = "ring";
     internal static readonly string[] Enemies = [Sword, Axe, Fists, Rat, Giant];
+
+    /// <summary>With those who shoot.</summary>
+    internal static readonly string[] Everybody = [.. Enemies, Archer, Gunner];
 
     /// <summary>Where a second one of the same kind stands, or that there is none.</summary>
     internal const string Alone = "none", InFront = "in-front", Behind = "behind";
@@ -165,14 +179,14 @@ internal sealed class RingValues
 
     /// <summary>What the second one is, if not one of the enemies by name.</summary>
     internal const string Same = "the same";
-    internal static readonly string[] Others = [Same, .. Enemies];
+    internal static readonly string[] Others = [Same, .. Everybody];
 
     /// <summary>What you have in your hands.</summary>
     internal const string WithSword = "sword", Empty = "empty";
     internal static readonly string[] InHand = [WithSword, Empty];
     internal static readonly IReadOnlyDictionary<string, Counts> Ways = new Dictionary<string, Counts> { ["as-the-page"] = Counts.Curve, ["only-comes-in"] = Counts.ComesIn, ["only-reaches"] = Counts.ReachesFurther, ["dark-messiah"] = Counts.AimedAtYou };
 
-    internal static readonly Dial[] All = [.. Of(Sword, .5f, .25f, .12f, .55f, 1.2f), .. Of(Axe, .75f, .3f, .14f, .8f, 1.6f), .. Of(Fists, .4f, .2f, .1f, .45f, 1), .. Of(Rat, .4f, .2f, .16f, .7f, 1.2f), .. Of(Giant, 1, .35f, .2f, 1.2f, 1.8f), .. OfYou, .. OfYourGuard, .. OfDagger, .. OfTheRing];
+    internal static readonly Dial[] All = [.. Of(Sword, .5f, .25f, .12f, .55f, 1.2f), .. Of(Axe, .75f, .3f, .14f, .8f, 1.6f), .. Of(Fists, .4f, .2f, .1f, .45f, 1), .. Of(Rat, .4f, .2f, .16f, .7f, 1.2f), .. Of(Giant, 1, .35f, .2f, 1.2f, 1.8f), .. OfAShooter(Archer, .9f, .75f, 1.4f, 35, 10), .. OfAShooter(Gunner, 1.1f, 1, 5, 200, 30), .. OfYou, .. OfYourGuard, .. OfDagger, .. OfTheRing];
 
     /// <summary>Whose guard you have: as the page has it, the same with the flat cost it had before, or as Dagger's is today in everything.</summary>
     internal const string AsThePage = "as-the-page", AsBefore = "as-before", AsDagger = "as-dagger-today";
@@ -229,7 +243,28 @@ internal sealed class RingValues
             yield return new(who, "guard.costsHard", Guard, "The whole cost of a hard one, breath", 18, 0, 60, 1);
         }
         yield return new(who, "aimsAhead", Rest, "Aims ahead of you, share of the way", 0, 0, 1, .05f);
+        yield return new(who, "takes", Rest, "A hit takes of your health, percent", who switch { Axe => 15, Fists => 4, Rat => 3, Giant => 30, _ => 10 }, 1, 100, 1);
         yield return new(who, "flinchStops", Rest, "A light hit has him flinch and lose his blow", 0, 0, 1, 1);
+    }
+
+    private static IEnumerable<Dial> OfAShooter(string who, float warning, float recovery, float waits, float flies, float takes)
+    {
+        const string Shot = "His shot", Times = "Times", Turns = "How he turns";
+        yield return new(who, "threatens", Shot, "He shoots from, m", 8, 2, 14, .5f);
+        yield return new(who, "flies", Shot, "It flies, m a second", flies, 5, 400, 5);
+        yield return new(who, "aimsAhead", Shot, "Aims ahead of you, share of the way", 1, 0, 1, .05f);
+        yield return new(who, "takes", Shot, "A hit takes of your health, percent", takes, 1, 100, 1);
+        yield return new(who, "warning", Times, "Raises it and aims, s", warning, .1f, 4, .05f);
+        yield return new(who, "hold", Times, "Holds it still, s", .05f, 0, 1, .01f);
+        yield return new(who, "strike", Times, "Lets go, s", .04f, .04f, .5f, .01f);
+        yield return new(who, "recovery", Times, "Lowers it again, s", recovery, .1f, 3, .05f);
+        yield return new(who, "leaves", Times, "Settles where it goes at least this long before it leaves, s", .4f, .1f, 1, .01f);
+        yield return new(who, "waits", Times, "Loads and waits, s", waits, 0, 20, .1f);
+        yield return new(who, "waitsLonger", Times, "and by chance up to this much longer, s", .8f, 0, 5, .1f);
+        yield return new(who, "turnsInWarning", Turns, "While he aims, degrees a second", 120, 0, 720, 10);
+        yield return new(who, "turnsUntil", Turns, "Until when, share of that time", .6f, 0, 1, .05f);
+        yield return new(who, "turnsBetween", Turns, "Between shots, degrees a second", Turning.Calm.Between, 10, 900, 10);
+        yield return new(who, "turnsSmoothly", Turns, "Until he turns that fast, s", .15f, 0, .6f, .01f);
     }
 
     private static Dial[] OfYou =>
@@ -284,9 +319,17 @@ internal sealed class RingValues
     /// <summary>The five switches of the comparison. The chance is none of them.</summary>
     private static readonly string[] daggers = ["dagger.dice", "dagger.falseCatch", "dagger.swingHolds", "dagger.flickers", "dagger.gap"];
 
+    private const string Much = "How much comes at you";
     private static Dial[] OfTheRing =>
     [
         new(Ring, "apart", "The ring", "Two hit points on you are at least this far apart, s", .3f, 0, 2, .05f),
+        new(Ring, "pause", Much, "After a hit no shot may hit you for, s for each tenth of your health", 2, 0, 6, .1f),
+        new(Ring, "atOnce", Much, "Blows under way at you at once", 2, 1, 4, 1),
+        new(Ring, "knows", Much, "You know about somebody for, s", 5, 0, 30, .5f),
+        new(Ring, "unknownLast", Much, "Whoever you don't know about goes last", 1, 0, 1, 1),
+        new(Ring, "firstMisses", Much, "The first shot of each of them misses", 1, 0, 1, 1),
+        new(Ring, "near", Much, "Nobody misses on purpose from nearer than, m", 5, 0, 14, .5f),
+        new(Ring, "marks", Much, "A mark shows where somebody draws back whom you don't see", 1, 0, 1, 1),
         new(Ring, "fromBehind", "The ring", "A warning from behind takes so many times as long", 1.5f, 1, 3, .1f),
         new(Ring, "varies", "The ring", "Changes reach and width a little from blow to blow, without a word", 0, 0, 1, 1),
         new(Ring, "holds", "The ring", "Hold the world after each of his blows", 0, 0, 1, 1),
@@ -310,12 +353,17 @@ internal sealed class RingValues
     private BreathValues? breathNow;
     private AsInDagger? daggerNow;
     private TiringValues? tiresNow;
+    private PressureValues? pressureNow;
 
     internal string Who { get; private set; } = Sword;
     internal string Second { get; private set; } = Alone;
 
     /// <summary>What the second one is: the name of an enemy, or the same as the first.</summary>
     internal string Other { get; private set; } = Same;
+
+    /// <summary>The same of a third one.</summary>
+    internal string Third { get; private set; } = Alone;
+    internal string ThirdIs { get; private set; } = Same;
     internal string Hands { get; private set; } = WithSword;
     internal string Way { get; private set; } = Ways.First().Key;
     internal string Camera { get; private set; } = Cameras.First().Key;
@@ -324,9 +372,28 @@ internal sealed class RingValues
     internal int Revision { get; private set; }
     internal FoeValues Foe { get => field ??= Read(Who); private set; }
     private FoeValues Another { get => field ??= Read(Other); set; }
+    private FoeValues Another3 { get => field ??= Read(ThirdIs); set; }
 
-    /// <summary>The values of the first of them or of the second.</summary>
-    internal FoeValues FoeOf(int number) => number > 1 && Other != Same ? Another : Foe;
+    /// <summary>The values of the first of them, the second or the third.</summary>
+    internal FoeValues FoeOf(int number) => number == 2 && Other != Same ? Another : number == 3 && ThirdIs != Same ? Another3 : Foe;
+
+    /// <summary>Where the second or the third stands, or that there is none.</summary>
+    internal string PlaceOf(int number) => number == 2 ? Second : Third;
+
+    internal PressureValues Pressure => pressureNow ??= new(this[Ring, "pause"], (int)MathF.Round(this[Ring, "atOnce"]), this[Ring, "knows"], Is("unknownLast", Ring), Is("firstMisses", Ring), this[Ring, "near"]);
+    internal bool Marks => Is("marks", Ring);
+
+    /// <summary>The two sets of those that there are, by name, from loose to tight.</summary>
+    internal static readonly IReadOnlyDictionary<string, PressureValues> Pressures = new Dictionary<string, PressureValues> { ["adventurous"] = new(2, 2, 5, true, true, 5), ["tactical"] = new(.5f, 4, 2, false, false, 5) };
+    internal string PressureLike => Pressures.FirstOrDefault(one => one.Value == Pressure).Key ?? "own";
+
+    internal void Press(PressureValues like)
+    {
+        foreach ((string name, float value) in ((string, float)[])[("pause", like.Pause), ("atOnce", like.AtOnce), ("knows", like.Knows), ("unknownLast", like.UnknownLast ? 1 : 0), ("firstMisses", like.FirstMisses ? 1 : 0), ("near", like.Near)])
+            now[$"{Ring}.{name}"] = value;
+        Changed();
+    }
+
     internal YourValues Yours => yoursNow ??= new(this[You, Hands == Empty ? "reachEmpty" : "reach"], this[You, "thick"], this[You, "width"], this[You, "warning"], this[You, "recovery"], this[You, "push"], this[You, "leans"], Is("shows", You), this[You, "costs"], this[You, "costsHard"]);
     internal GuardValues Guard => guardNow ??= new(this[You, "guard.rises"], this[You, "guard.falls"], this[You, "guard.countsFrom"], this[You, "guard.least"], this[You, "guard.covers"], this[You, "guard.holds"],
         Is("guard.breaksOff", You), this[You, "guard.commitsAt"], Is("guard.cutsRecovery", You), Is("guard.callsOff", You));
@@ -379,7 +446,7 @@ internal sealed class RingValues
 
     internal bool Choose(string who)
     {
-        if (!Enemies.Contains(who)) return false;
+        if (!Everybody.Contains(who)) return false;
         Who = who;
         Changed();
         return true;
@@ -398,6 +465,23 @@ internal sealed class RingValues
     {
         if (!Others.Contains(other)) return false;
         Other = other;
+        Changed();
+        return true;
+    }
+
+    /// <summary>Where a third one stands, and what he is.</summary>
+    internal bool Thirds(string place)
+    {
+        if (!Seconds.Contains(place)) return false;
+        Third = place;
+        Changed();
+        return true;
+    }
+
+    internal bool ThirdBy(string other)
+    {
+        if (!Others.Contains(other)) return false;
+        ThirdIs = other;
         Changed();
         return true;
     }
@@ -450,12 +534,13 @@ internal sealed class RingValues
     private void Changed()
     {
         Revision++;
-        (Foe, Another) = (null!, null!);
-        (yoursNow, guardNow, breathNow, daggerNow, tiresNow) = (null, null, null, null, null);
+        (Foe, Another, Another3) = (null!, null!, null!);
+        (yoursNow, guardNow, breathNow, daggerNow, tiresNow, pressureNow) = (null, null, null, null, null, null);
     }
 
     private FoeValues Read(string who)
     {
+        if (Kind.All[who].Shoots) return Shooter(who);
         FoeValues his = Plain(who);
         float drawn = his.Curves.Values.Min(curve => curve.Drawn);
         return Ways[Way] switch
@@ -469,6 +554,15 @@ internal sealed class RingValues
         };
     }
 
+    // What the curve of a blow says there isn't in a shot, but how long the weapon is drawn.
+    private FoeValues Shooter(string who) => new()
+    {
+        Name = who, Curves = new Dictionary<Blow, Curve> { [Blow.Shot] = new(who == Gunner ? 1.35f : 1, 0, 0, 0, 1) }, Costs = new Dictionary<Blow, float> { [Blow.Shot] = 0 },
+        Threatens = this[who, "threatens"], Warning = this[who, "warning"], Hold = this[who, "hold"], Strike = this[who, "strike"], Recovery = this[who, "recovery"], GrowsFrom = 1, Leaves = this[who, "leaves"],
+        Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"], AimsAhead = this[who, "aimsAhead"], FlinchStops = true, Flies = this[who, "flies"], Takes = this[who, "takes"] / 100,
+        Turning = new(this[who, "turnsInWarning"], this[who, "turnsUntil"], this[who, "turnsBetween"], this[who, "turnsSmoothly"]),
+    };
+
     private FoeValues Plain(string who) => new()
     {
         Name = who,
@@ -480,14 +574,14 @@ internal sealed class RingValues
         Threatens = this[who, "threatens"], ComesTo = this[who, "comesTo"], ComesAtMost = this[who, "comesAtMost"],
         Warning = this[who, "warning"], Hold = this[who, "hold"], Strike = this[who, "strike"], Recovery = this[who, "recovery"],
         GrowsFrom = this[who, "growsFrom"], Leaves = this[who, "leaves"], Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"],
-        AimsAhead = this[who, "aimsAhead"], FlinchStops = Is("flinchStops", who),
+        AimsAhead = this[who, "aimsAhead"], FlinchStops = Is("flinchStops", who), Takes = this[who, "takes"] / 100,
         Turning = new(this[who, "turnsInWarning"], this[who, "turnsUntil"], this[who, "turnsBetween"], this[who, "turnsSmoothly"]),
     };
 
     /// <summary>All of them as text, with everything under its owner's name, for a file and for a game to take over.</summary>
     internal JsonObject Write()
     {
-        JsonObject all = new() { ["enemy"] = Who, ["second"] = Second, ["other"] = Other, ["hands"] = Hands, ["counts"] = Way, ["camera"] = Camera };
+        JsonObject all = new() { ["enemy"] = Who, ["second"] = Second, ["other"] = Other, ["third"] = Third, ["thirdIs"] = ThirdIs, ["hands"] = Hands, ["counts"] = Way, ["camera"] = Camera };
         foreach (string owner in All.Select(dial => dial.Owner).Distinct()) all[owner] = WriteOf(owner);
         return all;
     }
@@ -509,9 +603,11 @@ internal sealed class RingValues
             if (value.GetValueKind() is JsonValueKind.True or JsonValueKind.False) now[dial.Id] = value.GetValue<bool>() ? 1 : 0;
             else if (value.GetValueKind() == JsonValueKind.Number) now[dial.Id] = Math.Clamp((float)value.GetValue<double>(), dial.Least, dial.Most);
         }
-        if (all["enemy"]?.GetValue<string>() is string who && Enemies.Contains(who)) Who = who;
+        if (all["enemy"]?.GetValue<string>() is string who && Everybody.Contains(who)) Who = who;
         if (all["second"]?.GetValue<string>() is string second && Seconds.Contains(second)) Second = second;
         if (all["other"]?.GetValue<string>() is string other && Others.Contains(other)) Other = other;
+        if (all["third"]?.GetValue<string>() is string third && Seconds.Contains(third)) Third = third;
+        if (all["thirdIs"]?.GetValue<string>() is string thirdIs && Others.Contains(thirdIs)) ThirdIs = thirdIs;
         if (all["hands"]?.GetValue<string>() is string hands && InHand.Contains(hands)) Hands = hands;
         if (all["counts"]?.GetValue<string>() is string way && Ways.ContainsKey(way)) Way = way;
         if (all["camera"]?.GetValue<string>() is string camera && Cameras.ContainsKey(camera)) Camera = camera;

@@ -44,6 +44,10 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
 
     // How long he is open after his weapon was turned aside, in seconds, or 0.
     private float opens;
+
+    // How much longer he drew back for somebody who didn't see him, and which way his shot goes.
+    private float longer;
+    private Vector3 shoots;
     private float flinch, sinceFlinch = 100, blending;
     private Swing.Arm was;
 
@@ -74,6 +78,18 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal Vector3 Thrown { get; private set; }
     internal float SinceStruck { get; private set; } = 100;
     internal bool Stands => Does != Doing.Fallen;
+
+    /// <summary>How long ago you last saw or heard him or were struck by him, in seconds. You begin knowing nothing.</summary>
+    internal float SinceKnown { get; set; } = 1000;
+
+    /// <summary>Whether he has shot at you before in this fight.</summary>
+    internal bool HasShot { get; private set; }
+
+    /// <summary>Whether he stands where he could strike, and only waits for his turn.</summary>
+    internal bool WantsTurn { get; private set; }
+
+    /// <summary>In how long his blow would hurt you, or his shot if it is meant to, or null. For a shot it is known from when he has settled where it goes.</summary>
+    internal float? HurtsIn => now is null ? null : !Kind.Shoots ? HitsIn : now.Shot is { Spared: null } aimed ? HitsIn + Vector3.Distance(aimed.Aim, Muzzle) / Values.Flies : null;
 
     /// <summary>What he is at in a word, and how much of it is over, from 0 to 1.</summary>
     internal (string Is, float Over) State => Does switch
@@ -119,6 +135,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
 
     internal void Step(float seconds)
     {
+        if (Does != Doing.Ready) WantsTurn = false;
         SinceStruck += seconds;
         sinceFlinch += seconds;
         blending = MathF.Max(0, blending - seconds);
@@ -140,6 +157,8 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
                 break;
             case Doing.Warning or Doing.Hold:
                 Draws(seconds);
+                // He may have given up a shot.
+                if (now is null) break;
                 Notes(0);
                 if (over) Now(Does == Doing.Warning ? Values.Holds > 0 ? Doing.Hold : Doing.Strike : Doing.Strike);
                 break;
@@ -147,9 +166,10 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
                 Draws(seconds);
                 float into = over ? 1 : Math.Clamp(Into / Values.Strike, 0, 1), reaches = Swing.Reaches(now!.Curve, Values.GrowsFrom, into);
                 Notes(reaches);
-                if (now.Came == Came.UnderWay) Meets(into, reaches);
+                if (now.Came == Came.UnderWay && !Kind.Shoots) Meets(into, reaches);
                 if (!over) break;
-                if (now.Came == Came.UnderWay) Misses();
+                if (Kind.Shoots) fight.Looses(this, now, Muzzle, shoots);
+                else if (now.Came == Came.UnderWay) Misses();
                 if (opens > 0) (was, blending) = (ArmDrawn(), fight.Values.Blends);
                 now = null;
                 Now(Doing.Recovery);
@@ -178,7 +198,9 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     /// <summary>How long he will wait for his next blow, now that one is over. It only counts down while he is free.</summary>
     private void Waits()
     {
-        wait = Mine.Waits + Mine.WaitsLonger * Dice();
+        // What he drew back longer comes off it, so that no fewer blows fall.
+        wait = MathF.Max(0, Mine.Waits + Mine.WaitsLonger * Dice() - longer);
+        longer = 0;
         // And whether he raises his guard in it, and when.
         raisesAt = Kind.Guards && Dice() < Mine.Guard.Often ? wait * (.3f + .6f * Dice()) : -1;
     }
@@ -280,11 +302,23 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         // Round what is in his way he goes to the side, and so he does round you to your back, and away from another of them.
         if (!sees && Vector3.DistanceSquared(at, Feet) < 1e-8f) Move(beside * pace);
         else if (Aside(way, beside) is not 0 and float side) Move(beside * (side * pace));
+        WantsTurn = false;
         if (wait > 0 || !sees || wants > .3f || MathF.Abs(off) > Faces) return;
         bool unseen = fight.Unseen(this);
         FoeValues his = Mine;
         if (unseen) his = his with { Warning = his.Warning * fight.Values.FromBehind };
-        if (!fight.HasTurn(this, his.HitsAt)) return;
+        if (Kind.Shoots && fight.InLine(this))
+        {
+            // Another of them stands in the way, so he goes to the side.
+            Move(beside * pace);
+            return;
+        }
+        if (!Kind.Shoots && !fight.Pressure.HasTurn(this, his.HitsAt, -wait))
+        {
+            WantsTurn = true;
+            return;
+        }
+        longer = his.Warning - Mine.Warning;
         Blow blow = fight.Only is { } only && Kind.Blows.Contains(only) ? only : Kind.Blows[Math.Min(Kind.Blows.Length - 1, (int)(Dice() * Kind.Blows.Length))];
         if (fight.Values.Varies)
         {
@@ -319,8 +353,9 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (now!.Committed is null)
         {
             Vector3 aim = fight.You + fight.Going * (Values.AimsAhead * MathF.Max(0, Values.HitsAt - (float)at));
-            Turn(Facing.Yaw((aim - Feet) with { Y = 0 }, Yaw), Values.Turning.InWarning, seconds, Values.CommitsAt - (float)at);
+            Turn(Facing.Yaw((aim - Feet) with { Y = 0 }, Yaw), Values.Turning.InWarning, seconds, Kind.Shoots ? float.PositiveInfinity : Values.CommitsAt - (float)at);
             if (at < Values.CommitsAt - 1e-6) return;
+            if (Kind.Shoots && !Aims()) return;
             now.Committed = at;
             Where(out _, out float aside);
             now.Began = aside;
@@ -335,6 +370,57 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         float goes = comes * far - Vector3.Dot(Feet - from, Ahead);
         // Somebody who pushes him away takes that off his way in, and he doesn't make up for it.
         if (goes > 0 && pushLeft <= 0) Move(Ahead * MathF.Min(goes, 9 * seconds));
+    }
+
+    /// <summary>
+    /// He settles where his shot goes, and whether it is meant to hit you. From near a miss would look silly, so there he goes on aiming until
+    /// he may hit. Returns whether he has settled it.
+    /// </summary>
+    private bool Aims()
+    {
+        Vector3 muzzle = Muzzle, to = (fight.You - Feet) with { Y = 0 };
+        float leaves = Values.HitsAt - (float)BlowInto, comes = leaves + to.Length() / Values.Flies;
+        string? spared = fight.Pressure.Spares(this, comes);
+        bool inLine = fight.InLine(this);
+        // How long he has aimed beyond the time he needs.
+        double aims = fight.Clock - now!.Started - Values.CommitsAt;
+        if (to.Length() < fight.Values.Pressure.Near && spared == Pressure.First && aims >= Values.CommitsAt) spared = null;
+        if (inLine || spared is not null && to.Length() < fight.Values.Pressure.Near)
+        {
+            if (inLine && aims > 1)
+            {
+                Over(Came.Lowered, 0, 0);
+                Waits();
+                now = null;
+                Now(Doing.Ready);
+                return false;
+            }
+            // He goes on aiming and turns with you, and asks again after a piece of a step.
+            Into -= 1f / 120;
+            return false;
+        }
+        Vector3 going = fight.You + fight.Going * (Values.AimsAhead * comes), aim = going + Vector3.UnitY * 1.15f;
+        if (spared is not null)
+        {
+            // Beside you where you see it: into the ground ahead of you, or past your ear. And on the side that you are going away from.
+            Vector3 ahead = Vector3.Normalize(to), right = new(-ahead.Z, 0, ahead.X);
+            float goes = Vector3.Dot(fight.Going, right), side = goes > .3f ? -1 : goes < -.3f ? 1 : Dice() < .5f ? -1 : 1;
+            aim = !fight.Unseen(this) && Dice() < .5f ? going - ahead * 1.3f + right * (side * .4f) : going + right * (side * (RingFight.Body.Radius + .35f)) + Vector3.UnitY * 1.5f;
+        }
+        shoots = Vector3.Normalize(aim - muzzle);
+        now.Shot = new(aim, spared, going);
+        HasShot = true;
+        return true;
+    }
+
+    /// <summary>Where his shot begins. It is his hand and not the end of the barrel, which is past you when you stand close.</summary>
+    private Vector3 Muzzle => InTheRing(Kind.Form.Back(Blow.Shot).Hand);
+
+    /// <summary>His shot on its way, for the look from above.</summary>
+    internal void Follows(Seen seen, Vector3 at, Vector3 way)
+    {
+        Vector2 tip = Flat(at), hand = Flat(at - way * .7f);
+        seen.Moments.Add(new(fight.Clock - seen.Started, Flat(Feet), Yaw, 0, hand, tip, Flat(fight.You), Facing.Yaw(fight.Looks), hand, hand, fight.Yours.Height, fight.Yours.Counts, fight.Yours.Tired) { Around = fight.Around(this), Knows = fight.Pressure.Knows(this), Pause = fight.Pressure.Left });
     }
 
     /// <summary>Turns him toward a yaw, no faster than that, and so that he stands still again in the time that is left. Returns how far off he still is.</summary>
@@ -364,7 +450,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         Swing.Arm arm = ArmNow();
         (Vector3 hand, Vector3 tip) = Weapon(arm);
         Smear smear = reaches > 0 && Sweeps ? Smears(arm, reaches) : new(new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z));
-        now.Moments.Add(new(at, Flat(Feet), Yaw, reaches, Flat(hand), Flat(tip), Flat(fight.You), Facing.Yaw(fight.Looks), Flat(InTheRing(new(smear.Far.X, 0, smear.Far.Y))), Flat(InTheRing(new(smear.Front.X, 0, smear.Front.Y))), fight.Yours.Height, fight.Yours.Counts, fight.Yours.Tired));
+        now.Moments.Add(new(at, Flat(Feet), Yaw, reaches, Flat(hand), Flat(tip), Flat(fight.You), Facing.Yaw(fight.Looks), Flat(InTheRing(new(smear.Far.X, 0, smear.Far.Y))), Flat(InTheRing(new(smear.Front.X, 0, smear.Front.Y))), fight.Yours.Height, fight.Yours.Counts, fight.Yours.Tired) { Around = fight.Around(this), Knows = fight.Pressure.Knows(this), Pause = fight.Pressure.Left });
     }
 
     /// <summary>Whether his blow comes round from the side, and counts where the blade is.</summary>
@@ -524,7 +610,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private Vector3 InTheRing(Vector3 his) => Feet + Vector3.UnitY * Rise + Swing.Turned(his, Yaw);
 
     // A blow of something low goes over no wall that is higher than a man's belt, and a giant's over none that a man couldn't look over.
-    private Vector3 Middle => Feet + Vector3.UnitY * Math.Clamp(Kind.Body.Height / 2, .3f, 1);
+    internal Vector3 Middle => Feet + Vector3.UnitY * Math.Clamp(Kind.Body.Height / 2, .3f, 1);
     private static Vector2 Flat(Vector3 at) => new(at.X, at.Z);
 
     /// <summary>The next throw of the dice, from 0 to 1.</summary>
@@ -534,5 +620,5 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         return (dice >> 8) / (float)(1 << 24);
     }
 
-    internal string Everything => $"{Feet} {Rise:R} {Yaw:R} {spin:R} {Does} {Into:R} {wait:R} {Bore} {pushLeft:R} {flinch:R} {MathF.Min(sinceFlinch, FlinchesAgain):R} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {dice}";
+    internal string Everything => $"{MathF.Min(SinceKnown, 1000):R} {HasShot} {WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {spin:R} {Does} {Into:R} {wait:R} {Bore} {pushLeft:R} {flinch:R} {MathF.Min(sinceFlinch, FlinchesAgain):R} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {dice}";
 }

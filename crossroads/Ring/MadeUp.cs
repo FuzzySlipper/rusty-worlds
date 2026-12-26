@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Walking;
 
 namespace Crossroads.Ring;
 
@@ -116,6 +117,84 @@ internal static class MadeUp
         }
         return new(fight.Foes.Count, way, fight.Stopped, fight.Struck, broke, first, least);
     }
+
+    /// <summary>How somebody fares who looks somewhere for a while.</summary>
+    /// <param name="Looks">Where it looks.</param>
+    /// <param name="Moves">How it moves, which is the same wherever it looks.</param>
+    /// <param name="Came">How many blows and shots came to their end.</param>
+    /// <param name="Took">How much of its health they took a minute, in percent.</param>
+    /// <param name="Dealt">How many blows of its own met somebody.</param>
+    internal readonly record struct Faring(string Looks, string Moves, int Came, int Struck, float Took, int Dealt);
+
+    /// <summary>Where it can look: at whoever strikes, away from all of them, at the floor before whoever strikes, or round and round.</summary>
+    internal static readonly string[] Eyes = ["facing", "away", "floor", "spinning"];
+
+    /// <summary>
+    /// What it can do: only stand, take one step out of a blow a quarter of a second after it has noticed it, raise its guard then and strike
+    /// back in between, or run from everybody who draws back. It notices a blow when it sees that he commits himself, or else when it hears him draw back.
+    /// </summary>
+    internal static readonly string[] Does = ["stand", "step", "fight", "run"];
+
+    /// <summary>One step, in metres.</summary>
+    private const float AStep = 1;
+
+    /// <summary>The same enemies, once for each way to look, and how much they take.</summary>
+    internal static List<Faring> Looking(RingValues values, string moves, float seconds = 180) => [.. Eyes.Select(eyes => Looking(values, eyes, moves, seconds))];
+
+    private static Faring Looking(RingValues values, string eyes, string moves, float seconds)
+    {
+        RingValues own = new();
+        own.Take(values.Write());
+        RingFight fight = new(own, null, 1) { Rules = EmptyHands.Rules };
+        const float step = 1f / 60;
+        // How fast it turns to somebody, in radians a second.
+        const float turns = 2 * MathF.PI;
+        float speed = RingValues.Cameras[own.Camera].Speed, took = 0;
+        Vector3 you = default;
+        fight.Begin(new(0, 0, -own.Foe.Threatens), you);
+        float yaw = 0;
+        // What it has noticed of each blow, and when: that he commits himself, if it sees that, and else that he draws back, which it hears.
+        Dictionary<int, (double At, bool Saw, float Went)> noticed = [];
+        for (int i = 0; i * step < seconds; i++)
+        {
+            // It turns to the next blow, and to a shot only if there is none. Between them it turns to whoever is nearest.
+            Fighter next = fight.Foes.OrderBy(foe => foe.UnderWay is null ? 2 : foe.Kind.Shoots ? 1 : 0).ThenBy(foe => foe.HitsIn ?? Vector3.Distance(foe.Feet, you)).First();
+            Vector3 middle = fight.Foes.Aggregate(default(Vector3), (sum, foe) => sum + Vector3.Normalize((foe.Feet - you) with { Y = 0 }));
+            if (middle.LengthSquared() < 1e-4f) middle = -Vector3.UnitZ;
+            float to = eyes switch { "spinning" => yaw + 1, "away" => Facing.Yaw(-middle), _ => Facing.Yaw(next.Feet - you) };
+            yaw += Math.Clamp(MathF.IEEERemainder(to - yaw, MathF.Tau), -turns * step, turns * step);
+            Vector3 way = Facing.Forward(yaw), goes = default;
+            bool guards = false;
+            foreach (Fighter foe in fight.Foes)
+            {
+                if (foe.UnderWay is not { } blow) continue;
+                // At the floor it sees nobody, although he counts as being in its picture.
+                bool sees = eyes != "floor" && !fight.Pressure.Unseen(foe, way);
+                bool commits = sees && blow.Committed is not null;
+                // One that it only heard it can still see, and then it steps again.
+                if (!noticed.TryGetValue(blow.Number, out var it) ? commits || !sees || moves == "run" : commits && !it.Saw && moves == "step") noticed[blow.Number] = it = (fight.Clock, commits, 0);
+                if (moves == "stand" || it.At == 0 || fight.Clock < it.At + Reacts || moves == "step" && it.Went >= AStep) continue;
+                if (moves == "fight")
+                {
+                    guards = true;
+                    continue;
+                }
+                Vector3 away = Vector3.Normalize((you - foe.Feet) with { Y = 0 }), right = Vector3.Cross(away, Vector3.UnitY);
+                noticed[blow.Number] = it with { Went = it.Went + speed * step };
+                goes += moves == "run" ? away : blow.Blow == Blow.FromRight ? -right : right;
+            }
+            if (goes.LengthSquared() > 1e-4f) you += Vector3.Normalize(goes) * (speed * step);
+            Vector3 from = you + Vector3.UnitY * 1.6f, looks = eyes == "floor" ? Vector3.Normalize(way - Vector3.UnitY * 6) : way;
+            if (guards != fight.Yours.Holds) fight.Yours.Asks(guards);
+            if (moves == "fight" && !fight.Foes.Any(foe => foe.UnderWay is not null && !foe.Kind.Shoots) && fight.Reached(from, looks).Count > 0) fight.Strike(hard: false);
+            fight.Step(step, you, from, looks);
+            foreach (Told told in fight.Happened) if (told.What == "hit") took += own.FoeOf(told.Foe).Takes;
+        }
+        return new(eyes, moves, fight.Struck + fight.Missed + fight.Stopped, fight.Struck, took * 100 * 60 / seconds, fight.YouStruck);
+    }
+
+    internal static string Say(IReadOnlyList<Faring> all) => string.Join('\n', all.GroupBy(one => one.Moves).Select(some =>
+        $"{some.Key switch { "stand" => "Standing still", "step" => "Stepping out of a blow", "fight" => "Guarding and striking back", _ => "Running away" }}: {string.Join(", ", some.Select(one => $"{one.Looks} {one.Took:0} percent a minute ({one.Struck} of {one.Came} hit{(one.Dealt > 0 ? $", and it hit {one.Dealt} times" : "")})"))}"));
 
     internal static string Say(IReadOnlyList<Guarding> all) => string.Join('\n', all.Select(one =>
         $"Guard {one.Does}, {(one.Foes == 1 ? "one enemy" : "two enemies")}: stopped {one.Stopped}, hit {one.Struck} times, broke {one.Broke} times{(one.First is float first ? $", first after {first:0} s" : "")}, never less than {one.Least:0} breath"));

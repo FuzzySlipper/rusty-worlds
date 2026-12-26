@@ -46,6 +46,10 @@ interface Blow {
   readonly committed: number | null;
   readonly ended: number;
   readonly moments: readonly Moment[];
+  /** At each moment: whether you knew about him, how long no shot might hit you yet, and four numbers for each of the others: where, whether you knew about them, and whether they had a blow under way. */
+  readonly around: readonly (readonly number[])[];
+  /** Where a shot is aimed, and 1 if it is meant to hit you. */
+  readonly aimed: readonly [number, number, number] | null;
   readonly guard: Guard;
 }
 
@@ -74,8 +78,8 @@ interface RingFacts {
   readonly sounds: boolean;
   readonly happened: number;
   readonly events: readonly string[];
-  /** Where one draws back whom you don't see, in degrees to your right. */
-  readonly unseen: number | null;
+  /** Where each draws back whom you don't see, in degrees to your right, with a space between. */
+  readonly unseen: string;
   /** For each of them a word, how much of it is over in percent, and where it goes: from the middle to the right and up, in half heights. */
   readonly states: string;
   /** What you are at, how much of it is over and your breath in percent, whether you are out of it, how tired your guard is, and what keeps it down. */
@@ -111,8 +115,8 @@ const STYLE = `
   .ring__above input { width: 100%; }
   .ring__above p { margin: 4px 0 0; }
   .ring__flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 35%, rgb(190 30 20 / 75%) 100%); }
-  .ring__unseen { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-  .ring__unseen::before { content: ''; position: absolute; left: -44px; top: -41vh; width: 88px; height: 16px; border-radius: 50% 50% 0 0; background: #e8542f; }
+  .ring__unseen i { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+  .ring__unseen i::before { content: ''; position: absolute; left: -44px; top: -41vh; width: 88px; height: 16px; border-radius: 50% 50% 0 0; background: #e8542f; }
   .ring__state { position: absolute; transform: translate(-50%, -100%); min-width: 76px; padding: 1px 8px 3px; text-align: center; font-size: 15px; background: rgb(20 22 26 / 80%); border-radius: 4px; }
   .ring__state i { display: block; height: 3px; background: #d8a657; transform-origin: left; }
   .ring__you { position: absolute; left: 50%; bottom: 34%; transform: translateX(-50%); width: 170px; margin: 0; text-align: center; font-size: 14px; text-shadow: 0 1px 2px #000; }
@@ -149,7 +153,6 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
   you.append(breath, doing);
   you.hidden = true;
   const unseen = make('div', 'ring__unseen');
-  unseen.hidden = true;
 
   // The sliders.
   const side = make('div', 'ring__side away');
@@ -323,7 +326,7 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
       const r = blow.climax * 100, x = r * Math.sin((72 * Math.PI) / 180), y = -r * Math.cos((72 * Math.PI) / 180);
       const last = blow.moments[blow.moments.length - 1] === at;
       shapes.push(`<path d="M0 0 L${-x} ${y} A${r} ${r} 0 0 1 ${x} ${y} Z" fill="#c8402a" fill-opacity="${last ? 0.45 : 0}" stroke="#d8a657" stroke-dasharray="4 4"/>`);
-    } else if (!blow.swings) shapes.push(`<rect x="${-wide / 2}" y="${-blow.climax * 100}" width="${wide}" height="${blow.climax * 100}" fill="none" stroke="#d8a657" stroke-dasharray="4 4"/>`);
+    } else if (blow.kind !== 'Shot' && !blow.swings) shapes.push(`<rect x="${-wide / 2}" y="${-blow.climax * 100}" width="${wide}" height="${blow.climax * 100}" fill="none" stroke="#d8a657" stroke-dasharray="4 4"/>`);
     let side = wide / 2;
     if (blow.swings && blow.counts !== 'AimedAtYou') {
       // Where it has counted and will, faintly, and where it counts now. It goes round with the blade, and its front runs ahead.
@@ -362,15 +365,36 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     const [lx, ly] = spot(youX + Math.sin(looks) * 0.45, youZ - Math.cos(looks) * 0.45);
     shapes.push(`<line x1="${yx}" y1="${yy}" x2="${lx}" y2="${ly}" stroke="#7fb4d8" stroke-width="3"/>`);
     shapes.push(`<circle cx="${yx}" cy="${yy}" r="30" fill="#40738f" fill-opacity=".6" stroke="#7fb4d8"/><circle cx="${yx}" cy="${yy}" r="4" fill="#fff"/>`);
-    // As far back as it takes to have both in it.
-    const far = Math.max(blow.climax * 100, -yy, 200) + 45, half = Math.max(side, Math.abs(yx), 150) + 45, low = Math.max(50, yy + 45);
+    // The others, and whom you know about: a full circle for one you do, and a dashed one for one you don't. A bright rim has a blow under way.
+    const [knew = 1, pause = 0, ...others] = blow.around[Number(scrub.value)] ?? [];
+    const spots: [number, number][] = [[yx, yy]];
+    for (let i = 0; i + 3 < others.length; i += 4) {
+      const [ox, oy] = spot(others[i] ?? 0, others[i + 1] ?? 0), known = others[i + 2] === 1;
+      spots.push([ox, oy]);
+      shapes.push(`<circle cx="${ox}" cy="${oy}" r="30" fill="#6b332a" fill-opacity="${known ? 0.9 : 0.15}" stroke="${others[i + 3] === 1 ? '#fadb73' : '#d8a657'}" stroke-width="${others[i + 3] === 1 ? 7 : 2}"${known ? '' : ' stroke-dasharray="6 5"'}/>`);
+    }
+    if (knew !== 1) shapes.push(`<circle r="${wideness + 9}" fill="none" stroke="#d8a657" stroke-width="3" stroke-dasharray="6 5"/>`);
+    // A shot, from where it leaves to where it is aimed: red if it is meant to hit you, and pale and dashed if it is meant to miss.
+    if (blow.aimed !== null && blow.committed !== null && time >= blow.committed - 0.0005) {
+      const [ax, ay] = spot(blow.aimed[0], blow.aimed[1]), meant = blow.aimed[2] === 1;
+      spots.push([ax, ay]);
+      shapes.push(`<line x1="0" y1="0" x2="${ax}" y2="${ay}" stroke="${meant ? '#e8542f' : '#dcd6c8'}" stroke-width="4"${meant ? '' : ' stroke-dasharray="12 10"'}/><circle cx="${ax}" cy="${ay}" r="9" fill="none" stroke="${meant ? '#e8542f' : '#dcd6c8'}" stroke-width="4"/>`);
+    }
+    // As far back as it takes to have all of them in it.
+    const far = Math.max(blow.climax * 100, 200, ...spots.map((one) => -one[1])) + 45, half = Math.max(side, 150, ...spots.map((one) => Math.abs(one[0]))) + 45, low = Math.max(50, ...spots.map((one) => one[1] + 45));
     picture.setAttribute('viewBox', `${-half} ${-far} ${half * 2} ${far + low}`);
     picture.style.maxHeight = '36vh';
     picture.innerHTML = shapes.join('');
     const left = blow.hitsAt - time;
+    if (blow.kind === 'Shot') {
+      const settled = blow.committed !== null && time >= blow.committed - 0.0005 && blow.aimed !== null;
+      when.textContent = `${left > 0.0005 ? `${left.toFixed(2)} s before it leaves` : 'It flies'}: ${!settled ? 'he still aims' : blow.aimed?.[2] === 1 ? 'it is meant to hit you' : 'it is meant to miss you'}.${ofTurns(knew, pause)}`;
+      return;
+    }
     const phase = blow.committed === null || time < blow.committed ? 'he still turns with you' : reaches > 0 ? `it counts ${reaches.toFixed(2)} m far` : 'he has committed himself';
-    when.textContent = `${left > 0.0005 ? `${left.toFixed(2)} s before the hit point` : 'The hit point'}: ${phase}${height > 0 ? `. Your guard ${counts ? 'counts' : 'is on its way'}${howTired(tired)}` : ''}`;
+    when.textContent = `${left > 0.0005 ? `${left.toFixed(2)} s before the hit point` : 'The hit point'}: ${phase}${height > 0 ? `. Your guard ${counts ? 'counts' : 'is on its way'}${howTired(tired)}` : ''}.${ofTurns(knew, pause)}`;
   };
+  const ofTurns = (knew: number, pause: number): string => `${knew === 1 ? '' : ' You didn\'t know about him.'}${pause > 0 ? ` No shot may hit you for another ${pause.toFixed(1)} s.` : ''}`;
   const howTired = (tired: number | null): string => (tired === null ? ', at the flat cost' : tired <= 0 ? ', and is fresh' : `, ${Math.max(1, Math.round(tired * 100))} percent tired`);
   // When you pressed, from when it counted, how fresh it was, and what was in the way.
   const ofGuard = (blow: Blow): string => {
@@ -419,6 +443,12 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     'draws back': () => noise(0.25, 180, 320, 0.5),
     // One behind you is only heard, so it is louder.
     'draws back behind': () => noise(0.4, 140, 420, 1.6),
+    // A string and what it sends, and a shot that is mostly noise.
+    looses: () => noise(0.14, 420, 900, 0.9),
+    fires: () => {
+      noise(0.08, 2400, 500, 3);
+      noise(0.6, 240, 45, 3);
+    },
     hit: () => noise(0.18, 300, 60, 2.5),
     missed: () => noise(0.22, 700, 2200, 0.5),
     'you hit': () => noise(0.12, 500, 120, 1.6),
@@ -505,10 +535,16 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
       last = panel;
       facts = panel === '' ? null : (JSON.parse(panel) as RingFacts);
       ring.hidden = facts === null;
-      unseen.hidden = facts?.unseen == null;
+      const marks = (facts?.unseen ?? '').split(' ').filter((one) => one !== '');
+      unseen.replaceChildren(
+        ...marks.map((degrees) => {
+          const mark = document.createElement('i');
+          mark.style.transform = `rotate(${degrees}deg)`;
+          return mark;
+        }),
+      );
       showStates(facts?.states ?? '');
       showYou(facts?.you ?? '');
-      if (facts?.unseen != null) unseen.style.transform = `rotate(${facts.unseen}deg)`;
       aim.style.boxShadow = facts?.reach ? '0 0 0 5px rgb(216 166 87 / 85%)' : '';
       if (facts === null) {
         if (withMouse) giveMouse(false);
@@ -546,7 +582,7 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
         drawn = `${blow.number} ${blow.moments.length} ${blow.says}`;
         scrub.max = String(blow.moments.length - 1);
         // It opens at the moment it met you, and a miss at the hit point.
-        const met = ['Blade', 'Smear', 'Stopped', 'Broke'].includes(blow.came) ? blow.moments.findIndex((one) => one[0] >= blow.ended - 0.0005) : -1;
+        const met = ['Blade', 'Smear', 'Stopped', 'Broke', 'Shot'].includes(blow.came) ? blow.moments.findIndex((one) => one[0] >= blow.ended - 0.0005) : -1;
         scrub.value = met < 0 ? scrub.max : String(met);
         says.textContent = `${blow.kind}. ${blow.says}`;
         guarded.textContent = ofGuard(blow);

@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace Crossroads.Ring;
 
 /// <summary>What became of a blow.</summary>
-internal enum Came { UnderWay, Blade, Smear, Missed, WallBetween, BrokenOff, Stopped, Broke }
+internal enum Came { UnderWay, Blade, Smear, Missed, WallBetween, BrokenOff, Stopped, Broke, Shot, AnotherOne, Lowered }
 
 /// <summary>One moment of a blow, seen from above.</summary>
 /// <param name="At">When, in seconds from the start of the warning.</param>
@@ -20,7 +20,20 @@ internal enum Came { UnderWay, Blade, Smear, Missed, WallBetween, BrokenOff, Sto
 /// <param name="Guard">How far up your guard is, from 0 to 1.</param>
 /// <param name="Counts">Whether it would stop a blow then.</param>
 /// <param name="Tired">How tired it is, from 0, fresh, to 1, or null if it is one that doesn't tire.</param>
-internal readonly record struct Moment(double At, Vector2 Foe, float Yaw, float Reaches, Vector2 Hand, Vector2 Tip, Vector2 You, float Looks, Vector2 Far, Vector2 Front, float Guard, bool Counts, float? Tired);
+internal readonly record struct Moment(double At, Vector2 Foe, float Yaw, float Reaches, Vector2 Hand, Vector2 Tip, Vector2 You, float Looks, Vector2 Far, Vector2 Front, float Guard, bool Counts, float? Tired)
+{
+    /// <summary>The others at that moment.</summary>
+    internal IReadOnlyList<Other> Around { get; init; } = [];
+
+    /// <summary>Whether you know about him, and how long no shot may hit you yet, in seconds.</summary>
+    internal bool Knows { get; init; }
+    internal float Pause { get; init; }
+}
+
+/// <summary>Another of them, as he is seen from above.</summary>
+/// <param name="Knows">Whether you know about him.</param>
+/// <param name="Strikes">Whether he has a blow or a shot under way.</param>
+internal readonly record struct Other(Vector2 At, bool Knows, bool Strikes);
 
 /// <summary>One blow of an enemy from its warning to its hit point, with all that decided it. It is what the look from above shows.</summary>
 internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObject values)
@@ -79,6 +92,9 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
     internal float Took { get; set; }
     internal string? Why { get; set; }
 
+    /// <summary>For a shot, where it is aimed and whether it is meant to hit you, from when he has settled that.</summary>
+    internal Aimed? Shot { get; set; }
+
     /// <summary>When it ceased to count again, or null.</summary>
     internal double? Down { get; set; }
     internal bool GuardIsUp => Counted is not null && Down is null;
@@ -115,7 +131,7 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
     {
         get
         {
-            if (Came is not (Came.Blade or Came.Smear)) return "";
+            if (Came is not (Came.Blade or Came.Smear) && (Came != Came.Shot || Guard != Guarded.Through)) return "";
             if (Guard == Guarded.Aside) return $"Your guard was up, but he stood {MathF.Abs(GuardOff):0} degrees to your {(GuardOff < 0 ? "left" : "right")}, and it covers {Covers:0}.";
             if (Guard == Guarded.Dice) return "Your guard was up, but the dice went against it.";
             if (Guard == Guarded.Through) return $"{(Took > 0 ? $"Your guard took {Took * 100:0} percent of it." : Why is null ? "Your guard was up, but it doesn't stop that." : "")}{(Why is string wrong ? $"{(Took > 0 ? " " : "")}You had your {wrong}." : "")}";
@@ -132,6 +148,7 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
     {
         get
         {
+            if (blow == Blow.Shot && Came is not (Came.UnderWay or Came.BrokenOff or Came.Stopped or Came.Broke)) return OfAShot;
             string side = Aside < 0 ? "left" : "right";
             float beside = MathF.Abs(Aside) - Curve.ToSide, beyond = Ahead - Curve.Climax;
             if (Foe.Counts == Counts.AimedAtYou && Came is (Came.Smear or Came.Missed))
@@ -154,6 +171,25 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
                 _ when beside > 0 && beyond > 0 => $"Missed. You were {Centimetres(beside)} too far to his {side}, and {Centimetres(beyond)} too far away.",
                 _ when beside > 0 => $"Missed. You were {Centimetres(beside)} too far to his {side}.",
                 _ => $"Missed. You were {Centimetres(beyond)} too far away.",
+            };
+        }
+    }
+
+    /// <summary>What became of a shot.</summary>
+    private string OfAShot
+    {
+        get
+        {
+            string what = foe.Kind.Holds == Held.Gun ? "ball" : "arrow";
+            return Came switch
+            {
+                Came.Shot when Shot!.Spared is string why => $"Hit. The {what} was meant to miss, because {why}, but you ran into it.",
+                Came.Shot => $"Hit by the {what}. It was aimed where you would be.",
+                Came.AnotherOne => $"The {what} hit another of them.",
+                Came.Lowered => "He lowered it again, because somebody stood in the way.",
+                Came.WallBetween => "Missed. Something solid stood between him and you.",
+                _ when Shot!.Spared is string why => $"It was meant to miss, because {why}. It came no nearer to you than {Centimetres(Gap)}.",
+                _ => $"Missed. It was meant to hit you, and you got out of its way by {Centimetres(Gap)}.",
             };
         }
     }
