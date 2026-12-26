@@ -1,6 +1,6 @@
 # A fight that goes on without you
 
-Patch chose this trial on 2026-12-25 (#12740). It was to show whether his new game, Chaos and Opportunity, can be built on the idea. **It can, as far as this trial goes,** and [the last part](#what-it-shows-for-the-new-game) says how far that is. The planner drew it up as the last part of the draft that the [wagon](journeys.md) came from, and [below](#what-differs-from-the-draft) is where this page differs from it. The scene is `causeway` in Crossroads. The code is in `crossroads/Causeway`, and the wagon's in `crossroads/Wagon`.
+Patch chose this trial on 2026-12-25 (#12740). It was to show whether his new game, Chaos and Opportunity, can be built on the idea. **It can, as far as this trial goes,** and [what it shows](#what-it-shows-for-the-new-game) says how far that is. The planner drew it up as the last part of the draft that the [wagon](journeys.md) came from, and [below](#what-differs-from-the-draft) is where this page differs from it. The scene is `causeway` in Crossroads. The code is in `crossroads/Causeway`, and the wagon's in `crossroads/Wagon`.
 
 **The idea:** a small fight has its own short list of what happens when. It goes through that list whether or not you are there. You can walk into it halfway, change something and leave, and it goes on from what you did.
 
@@ -138,7 +138,7 @@ You can do all of it by key and in words, and a script plays each of the two dec
 
 ## What it shows for the new game
 
-All twelve accounts come out, the two decisive ones first, however the time is cut and wherever you stand. So whatever goes on by itself far away can be built like this in Chaos: orders, guns, fires, supplies, news. Soldiers who fight each other are another matter, and [still have to be tried](#what-it-doesnt-show).
+All twelve accounts come out, the two decisive ones first, however the time is cut and wherever you stand. So whatever goes on by itself far away can be built like this in Chaos: orders, guns, fires, supplies, news. Soldiers who fight each other are another matter, and [had a trial of their own](#a-fight-half-near-and-half-far).
 
 ### What held
 
@@ -150,15 +150,15 @@ All twelve accounts come out, the two decisive ones first, however the time is c
 ### What didn't, or cost more than we thought
 
 - **"What is before you never decides anything" is true of the gun, and not quite of people.** Whoever walks has a body near you and a line far away, and all three faults we found lay between those two. The clerk walked through the gate as it closed, because the gate is asked about a little before they reach it. The wagon showed a wrong load when you took some and were gone in the same step, because a copy of it was kept. And seen from the hill the wagon vanished as it arrived: its line had told where it was, and the line was over. A gun, a shot and a fire have no such border. **So give a line on the clock to whatever can do with one, and a body only to what has to have one.**
-- **The gunner's blow couldn't stay a swinging arm.** We had meant it to be one, like any blow near you. Then a save or a night's sleep in the middle of it would have lost it. Now it is a moment on the list: two seconds after you touch the gun it falls on you, if you are still within reach. That holds, but it is coarse. You can step away from it and not block it. **A real fight near you has many such arms,** and Chaos has to choose for them: they become moments like this one, or nobody can save and sleep in the middle of a blow.
+- **The gunner's blow couldn't stay a swinging arm.** We had meant it to be one, like any blow near you. Then a save or a night's sleep in the middle of it would have lost it. Now it is a moment on the list: two seconds after you touch the gun it falls on you, if you are still within reach. That holds, but it is coarse. You can step away from it and not block it. **A real fight near you has many such arms.** They can become moments like this one, as the [trial of the border](#a-fight-half-near-and-half-far) shows.
 - **Whoever needs a person has to have them looked at first.** The gunner may have died of an arrow a minute ago, and nobody has noticed. The order asks the roster to catch up with him and only then whether he is alive. If one line forgets that, a dead man fires. It is easy to forget, and account 9 is there for it.
 - **The order on the list is made by hand.** Which of two things comes first at the same moment is a decision each time. With the eleven lines here one can still think it through.
 
 ### What it doesn't show
 
-- **A fight between people.** Near you a soldier has a body that swings, and far away only a rule. Those are two ways to one result. The roster says for each person which of them counts, but nobody has tried what becomes of a fight that is half near and half far. **That is the first thing Chaos has to try, before it has distant battles between soldiers.** A bombardment, a burning depot, a mined bridge or a late convoy don't have to wait for it.
+- **A fight between people.** Near you a soldier has a body that swings, and far away only a rule. Those are two ways to one result. [The next part](#a-fight-half-near-and-half-far) is a trial of its own for that, with two or three people. A battle hasn't been tried. A bombardment, a burning depot, a mined bridge or a late convoy don't have to wait for it.
 - **A fire that spreads by itself** through real wood near you. That would be finer near than far as well, and it has nobody whom the roster could be asked about. Then its ground has to say who decides, and what is left has to be written down when you go.
-- **Many at once.** This is one hill with one gun. A hundred fights mustn't be a hundred sets of lines on the clock's list. They can be one line that knows the earliest moment of any of them, as all [journeys](journeys.md) are. That is known to work for journeys and hasn't been tried for fights. We haven't measured what a fight costs either.
+- **Many at once.** This is one hill with one gun. A hundred fights mustn't be a hundred sets of lines on the clock's list. They can be one line that knows the earliest moment of any of them, as all [journeys](journeys.md) are. That is known to work for journeys, and for fights with three people. We haven't measured what a fight costs either.
 
 ### What a second use would have to ask Worlds for
 
@@ -169,6 +169,43 @@ Nothing moves before something else needs it. If Chaos does, it would be these, 
 3. **A quick way to ask how a thing is that is far away,** such as whether a gun is broken.
 4. **An order that asks its questions when it is due,** and not when it is given.
 5. **For tests: the list of what happened when,** and the first line that differs between two runs.
+
+## A fight half near and half far
+
+This is a second trial (#12806), of what the first left open: people who fight each other while you come and go. **The border between near and far holds in four small cases, after one rule was changed.** The code is in `crossroads/Border` and its tests, and there is no scene to walk into. It uses the blows that Worlds has today.
+
+**What the war project may rely on:** a blow can be one line on the clock's list, near and far, with the moment at which it falls. Nobody takes it over when you come or leave. Only one question goes to two places, which is whom the blow meets: near you the blade is asked, and far away a rule. With two or three people, every blow falls once and at its moment, nobody strikes before he may, and every shot comes to something. That goes for coming and leaving at any step, for saving at any step, for slow ground, and for hours that pass at once. It may not rely on battles yet, nor on near and far being equally fair. And the blows of a real game don't work this way yet, because [Worlds' own](#what-worlds-doesnt-do-yet) still keep their time themselves.
+
+### The cases
+
+1. **One pair,** while you step over the border and back at every step of a swing, while you walk up to them, and while hours pass.
+2. **Two who fight, and a third** whose thrust at one of them is under way as they come near, with room for only two. They came within a second.
+3. **A miss that stays a miss,** though you come while the blade would still be sweeping, and save right then. A maul that has met one of two, and a save before the second.
+4. **A shot from far away whose shooter is killed.** Whoever steps into its way in time is hit, and whoever comes too late isn't.
+
+Each was also played with a save after every step, with ground that takes a second and a half, with everybody asked in the opposite order, and with all three together. The same had to happen at the same moments. Chance had no part in it. We broke twelve rules on purpose, one at a time, and each time a test failed.
+
+### The rules that came of it
+
+- **Slow ground holds the world as soon as somebody should come near.** This is the rule that was changed. At first a pair without ground stayed far, and the world was held only once you could already step in. In between, how fast the ground loaded decided who was asked. The same blow hit on fast ground and missed on slow ground. Now only missing room keeps a pair far. So a game has to ask for ground well before people come near on it, or play stops often.
+- **Whoever has a blow under way at you stays near until it is over,** however far you have gone. It falls at its moment and misses, because you aren't there. If you are back while the blade is still on its way, it can hit you. No rule is ever asked about you. A shot flies to where you stood when he aimed, and once it has left, whoever fired it can go far. A blow in the trial takes 0.8 seconds at most, and he and whoever is bound to him keep their bodies for what is left of that.
+- **The ground beneath him has to stay for as long,** and has to be there again after loading. The roster doesn't notice if it goes, so the game has to see to it. In the trial the field is always there, so what that costs in a real world isn't known.
+- **A pair that waits keeps its room.** Otherwise somebody farther off takes one of the two places, and the pair never comes.
+- **A shot binds nobody.** Two who shoot at each other over sixty metres don't have to be near together.
+- **A save says who is near.** That doesn't follow from where people stand, because some wait for room or for a blade.
+- **Before hours pass,** blows and shots under way come to their end in ordinary steps, once, and nobody begins anything. During the hours nobody strikes at you.
+
+### What Worlds doesn't do yet
+
+`Strikes` runs its own time in steps. It hurts whoever is met at once, in the order in which people are asked. So of two blows at the same moment only one falls. At thirty steps a second it can also be the wrong one: of two that were due 15 milliseconds apart, the later one killed the other striker first. For the trial Worlds got `Strikes.Meets`, which says whom a blow or a shot meets and harms nobody. A game that keeps its moments on the clock can use that. Worlds' own blows would have to take their moments from there as well.
+
+### Not tried
+
+- **More than three people.** Nobody changes sides while a blade of theirs is on its way. With many who strike at one pair, there may always be one, and then the pair would never cross. So whoever only helps probably has to stop beginning new blows at a pair that waits.
+- **Whoever has nobody left on his side,** and walks to where the fight is.
+- **People who move while they fight,** and you fighting along.
+- **Whether near and far are equally fair,** and what any of it costs.
+- **A shot near you is asked about once a step,** after the blows of that step.
 
 ## What differs from the draft
 
