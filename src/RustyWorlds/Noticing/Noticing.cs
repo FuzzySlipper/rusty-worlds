@@ -292,9 +292,9 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
             }
             Awareness was = aware.How;
             aware.Look(at, brings, by);
-            // Where it went they still know for a moment after they have lost it.
-            if (brings > 0 || aware.How == Awareness.Knows) aware.Where = subject.Thing.Feet;
-            if (aware.How == Awareness.Knows && was == Awareness.Knows) knowledge.Keeps(watcher.Id, aware.Number, at, rules.SpotOf(subject.Thing));
+            // A look that doesn't find it says nothing of where it is, even while they are still sure of it.
+            if (brings > 0) aware.Where = subject.Thing.Feet;
+            if (aware.How == Awareness.Knows && was == Awareness.Knows && brings > 0) knowledge.Keeps(watcher.Id, aware.Number, at, rules.SpotOf(subject.Thing));
             else if (aware.How != was) Changed(watcher, subject, aware, was, metres, brings, at);
         }
         Lose(mind, watcher.Id, at, by);
@@ -387,7 +387,8 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
             if (!mind.Of.TryGetValue(sound.By, out Aware? aware)) aware = Begins(mind, sound.By, at, by);
             Awareness was = aware.How;
             bool enough = aware.Take(at, piece);
-            if (was != Awareness.Knows) aware.Where = sound.Where;
+            // Whoever has it before their eyes goes by those.
+            if (was != Awareness.Knows || aware.Brought <= 0) aware.Where = sound.Where;
             if (aware.How != was)
             {
                 aware.Why = new(How.Heard, metres, piece, (float)aware.Enough, [.. influences.Each]);

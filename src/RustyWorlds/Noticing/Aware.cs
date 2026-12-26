@@ -24,7 +24,7 @@ public readonly record struct Taking()
     /// <summary>For how long somebody is uneasy at least before they know, in seconds.</summary>
     public float Warns { get; init; } = .5f;
 
-    /// <summary>For how long they still know where somebody went whom they have just lost, in seconds.</summary>
+    /// <summary>For how long they are still sure of somebody whom they have just lost sight of, in seconds. Where that one went meanwhile they don't know.</summary>
     public float Follows { get; init; } = 1.5f;
 
     /// <summary>By how much more or less than usual can be enough for them. With 0 it is always the same.</summary>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using RustyWorlds.Actors;
+using RustyWorlds.Between;
 using RustyWorlds.Handling;
 using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
@@ -324,6 +325,10 @@ internal sealed class Night : INoticingRules, IKnowingRules
 
     /// <summary>From now on the watchman looks out for somebody, for so long.</summary>
     internal void IsWary(double until) => wary = Math.Max(wary, until);
+
+    /// <summary>Whether the watchman could take the player by the arm: they really are within his reach, wherever he thinks they are, and nothing stands in between.</summary>
+    internal bool CanCatch() => Standing(Guard) is Standing guard && Standing(Player) is Standing you && Vector3.Distance(guard.Feet, you.Feet) <= 1.1f
+        && !street.Ground.Barriers.Stops(Reaching.Hand, guard.Middle, you.Middle);
 
     /// <summary>The watchman has the player by the arm.</summary>
     internal void Catches()

@@ -73,7 +73,11 @@ internal sealed class Watchman(Night night) : IMind
             if (does != Doing.Chases) night.Says(Night.Guard, "\"Stop! Stand where you are!\"");
             (does, spot) = (Doing.Chases, upset.Where);
             night.IsWary(now + 60);
-            if (Across(here, spot) > 1.1f) return new Wish(Way.To, spot, Look: spot - here);
+            if (!night.CanCatch())
+            {
+                // He runs to where he sees them, or saw them last, and there he looks on the way he came until he isn't sure any more.
+                return Across(here, spot) > .3f ? new Wish(Way.To, spot, Look: spot - here) : new Wish();
+            }
             night.Catches();
             (does, next) = (Doing.Round, Nearest(here));
             return new Wish();

@@ -260,6 +260,27 @@ public sealed class NightTests
         Assert.Equal((first.X, then), (told[0].Account.Where!.Value.Feet.X, told[^1].Account.Where!.Value.Feet));
     });
 
+    /// <summary>He runs to where he saw them last, and there he has nobody by the arm: they have slipped through a door. Then he looks about.</summary>
+    [Fact]
+    public void Whoever_slips_away_unseen_is_looked_for_where_they_were_and_not_caught_there() => OnANight(scene =>
+    {
+        (Crossroads.Street.Street street, Night night) = (scene.Street, scene.Street.Night!);
+        Vector3 first = new(2.8f, 0, 4.5f), indoors = new(8, 0, -2);
+        for (int i = 0; i < 3000 && !night.HasSeen(Night.Guard, Night.Player); i++) scene.Step(Step, first);
+        Assert.True(night.HasSeen(Night.Guard, Night.Player));
+        bool came = false, searched = false;
+        for (int i = 0; i < 600 && !searched; i++)
+        {
+            scene.Step(Step, indoors);
+            if (night.Notices.Of(Night.Guard, Night.Player) is Aware aware) Assert.Equal(first, aware.Where);
+            Assert.Equal(first, night.Knows.GoesBy(Night.Guard, Night.Prowler, night.Now).Goes!.Account.Where!.Value.Feet);
+            came |= Vector3.Distance(street.Roster.StandingOf(street.Of(Night.Guard)).Feet, first) < 1.4f;
+            searched = night.Watch.Does == Watch.Doing.Searches;
+        }
+        Assert.True(came && searched, $"{came} {night.Watch}");
+        Assert.Equal(0, night.Caught);
+    });
+
     /// <summary>A game that is saved in the middle of it goes on as if it hadn't been: with a watchman who is on his way to look.</summary>
     [Fact]
     public void It_goes_on_from_a_save_to_the_same_end()

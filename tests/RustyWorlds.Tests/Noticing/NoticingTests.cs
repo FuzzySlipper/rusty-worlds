@@ -272,6 +272,30 @@ public sealed class NoticingTests
         Assert.NotEqual(Awareness.Knows, watch.Notices.HowMuch(Watch.Guard, Watch.Thief));
     });
 
+    /// <summary>He is still sure of them for a moment, but knows nothing of where they went behind the wall, and neither does anybody he tells.</summary>
+    [Fact]
+    public void Whoever_slips_behind_a_wall_was_last_seen_in_the_doorway() => Watch.Run(watch =>
+    {
+        watch.At(InIt);
+        watch.Until(Awareness.Knows);
+        watch.Step(1);
+        double seen = watch.Notices.Of(Watch.Guard, Watch.Thief)!.Seen;
+        foreach (double later in (double[])[.25, 1, 2])
+        {
+            watch.At(BesideIt + new Vector3((float)later, 0, 0));
+            watch.Step(later);
+            Aware aware = watch.Notices.Of(Watch.Guard, Watch.Thief)!;
+            Account his = watch.Knows.Of(Watch.Guard, watch.Now)[0].Account;
+            Assert.Equal((InIt, InIt, seen), (aware.Where, his.Where!.Value.Feet, his.At));
+            if (later == .25) Assert.Equal(Awareness.Knows, aware.How);
+        }
+        Assert.Equal(Awareness.Uneasy, watch.Notices.HowMuch(Watch.Guard, Watch.Thief));
+        Assert.Equal((InIt, seen), watch.Knows.Hears("dog", Watch.Guard, watch.Knows.Of(Watch.Guard, watch.Now)[0].Account, How.Told, watch.Now)!.Account is var told ? (told.Where!.Value.Feet, told.At) : default);
+        // A step behind the wall does give them away.
+        watch.Notices.Sounds(new(Watch.Thief, BesideIt, 40, new("steps", "steps") { At = watch.Now }), watch.Now);
+        Assert.Equal(BesideIt, watch.Notices.Of(Watch.Guard, Watch.Thief)!.Where);
+    }, Doorway);
+
     [Fact]
     public void Where_somebody_was_last_seen_is_as_new_in_the_record_as_when() => Watch.Run(watch =>
     {
