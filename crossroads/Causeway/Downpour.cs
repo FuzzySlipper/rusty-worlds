@@ -80,6 +80,9 @@ internal sealed class Downpour
     /// <summary>What the factor sees coming, and what of a front they count as one.</summary>
     private const double Foresees = 3 * DownpourSkies.Hour, Counts = .5;
 
+    /// <summary>So much of a front over a place, and the first drops fall there.</summary>
+    private const double Drops = .03;
+
     private static readonly Spot Nowhere = new(WagonMap.Place, new(0, 0, 500));
 
     private readonly WagonGame game;
@@ -91,6 +94,7 @@ internal sealed class Downpour
     private readonly List<(Trace Trace, float Left)> marks = [];
     private (double At, int Revision) marksAt = (double.NaN, 0);
     private (Vector2 Where, double At, int Revision, Outside? Air) here;
+    private (Outside? Of, (double From, double Until)? Is) rain;
 
     internal Downpour(WagonGame game, IWeatherService engine, Storm storm, RainSave? saved)
     {
@@ -116,7 +120,15 @@ internal sealed class Downpour
     internal Knowledge Knowledge { get; } = new(new DownpourWords());
     internal Storm Storm => now.Storm;
     internal ScoutFound? Scouted => now.Found;
-    internal RainSave Now => now with { Pushed = fronts.Read(), Traces = Traces.Read(), Knows = Knowledge.Read(game.Clock.Now) };
+    internal RainSave Now
+    {
+        get
+        {
+            // The marks that are washed away go when somebody looks. A save looks too, or it would say whether the page has shown them.
+            Traces.Find(game.Clock.Now, []);
+            return now with { Pushed = fronts.Read(), Traces = Traces.Read(), Knows = Knowledge.Read(game.Clock.Now) };
+        }
+    }
 
     /// <summary>Everyone is where they begin.</summary>
     internal void Begin()
@@ -141,6 +153,24 @@ internal sealed class Downpour
             double at = Skies.Moment(game.Clock.Now);
             if (here.Air is null || here.Where != where || here.At != at || here.Revision != fronts.Revision) here = (where, at, fronts.Revision, Skies.At(where.X, where.Y, at));
             return here.Air!;
+        }
+    }
+
+    /// <summary>
+    /// The rain where the player is, as it will come if nobody meddles any further: the one that falls there now, or else the next, or else the last that there
+    /// was. Null when none comes there at all.
+    /// </summary>
+    internal (double From, double Until)? TheRain
+    {
+        get
+        {
+            Outside where = Here;
+            if (ReferenceEquals(rain.Of, where)) return rain.Is;
+            double now = Skies.Moment(game.Clock.Now);
+            Stay[] all = [.. Skies.Coming(here.Where.X, here.Where.Y, DownpourMap.Plan.Begins, now + Foresees, Drops).Where(one => one.Front.Kind.Brings.Rain > 0)];
+            Stay? next = all.Where(one => one.Until > now).Cast<Stay?>().FirstOrDefault() ?? all.Cast<Stay?>().LastOrDefault();
+            rain = (where, next is { } comes ? (comes.From, comes.Until) : null);
+            return rain.Is;
         }
     }
 
@@ -176,17 +206,15 @@ internal sealed class Downpour
         return "Somebody pushes the storm away to the north. Watch it turn.";
     }
 
-    /// <summary>When it is five minutes until the rain is at the depot, or why there is no such time to come.</summary>
+    /// <summary>When it is five minutes until the rain gets to the player, or why there is no such time to come.</summary>
     internal (double? At, string? WhyNot) BeforeTheRain
     {
         get
         {
             const double Before = 300;
-            if (AtTheDepot.Air.Rain >= Over) return (null, "It rains at the depot already.");
-            Vector3 depot = CausewayMap.Depot.Feet;
             double now = game.Clock.Now;
-            return Skies.When(depot.X, depot.Z, now, now + Foresees, air => air.Air.Rain >= Over) is not double comes ? (null, "No rain is coming to the depot.")
-                : comes - Before <= now ? (null, "It is about to rain.") : (comes - Before, null);
+            return TheRain is not { } falls ? (null, "No rain comes here.") : falls.Until <= now ? (null, "The rain is over.") : falls.From <= now ? (null, "It rains already.")
+                : falls.From - Before <= now ? (null, "It is about to rain.") : (falls.From - Before, null);
         }
     }
 

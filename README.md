@@ -100,9 +100,12 @@ is the full path of a checkout. It is never committed, and a check refuses it.
 scripts/check.sh
 ```
 
-runs everything GitHub runs on a push. There its two halves,
-`scripts/check.sh worlds` and `scripts/check.sh crossroads`, run on two machines
-at once. For one case at a time:
+runs everything GitHub runs on a push. There its three parts, `worlds`,
+`crossroads` and `playing`, run on three machines at once. With one of these
+words it runs only that part. `playing` is Crossroads' tests in the folder
+`Playing`, most of which go through every scene. A new test is in one of the
+parts by the folder it lies in, and `crossroads` fails if one is in none. For
+one case at a time:
 
 ```bash
 dotnet test tests/RustyWorlds.Tests --filter <name>
