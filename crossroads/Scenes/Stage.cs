@@ -381,7 +381,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             (ulong, bool, string, string?, bool) now = (engine.PlayerOptions.Read().Revision, Controls.OnController, Name, keysOf, View.IsUp);
             if (helpFor == now) return help;
             helpFor = now;
-            return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped, View.IsUp), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name));
+            return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped, Quick is not null, View.IsUp), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name));
         }
     }
 

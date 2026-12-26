@@ -30,6 +30,31 @@ public sealed class OtherKeysTests
         Assert.Equal(["sword"], Blows(stage));
     });
 
+    /// <summary>The help names the keys of the hotbar and the ring of commands only in a scene that has them, on the keyboard and on a controller.</summary>
+    [Theory]
+    [InlineData("room")]
+    [InlineData("ring")]
+    [InlineData("village")]
+    public void The_help_names_the_ring_only_where_its_key_opens_one(string scene) => InTheWindow(scene, (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(60);
+        window.Tap(KeyboardControl.KeyQ);
+        bool opens = stage.Quick is { IsOpen: true };
+        Assert.Equal(scene == "village", opens);
+        Says();
+        window.Tap(KeyboardControl.Backspace);
+        window.Send(new() { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button9, Edge = InputEdge.Pressed }, new() { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button9, Edge = InputEdge.Released });
+        Assert.True(stage.Controls.OnController);
+        Says();
+
+        void Says()
+        {
+            Assert.Equal(opens, stage.KeysHelp.Keys.Contains("opens your commands"));
+            Assert.Equal(opens, stage.KeysHelp.Keys.Contains("the hotbar"));
+        }
+    });
+
     /// <summary>In the help, under the mark, in the list of a thing, on the hotbar, in what the scene says and in the typed list.</summary>
     [Fact]
     public void Whatever_names_a_key_names_the_new_one() => InTheWindow("village", (product, window) =>
