@@ -72,6 +72,9 @@ internal interface IScene : ISightRules, IDisposable
     IReadOnlyList<Key> Keys => [];
     string Place { get; }
 
+    /// <summary>What there is to try out here and nowhere else, as pages of the developer menu. It needs no key of its own.</summary>
+    IReadOnlyList<DeveloperPage> Pages => [];
+
     /// <summary>Gives the scene what lies between the keys and its actions, for something that depends on a key that is held, such as a guard that calls off a blow.</summary>
     void Hears(Presses presses) { }
 

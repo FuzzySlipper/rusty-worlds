@@ -83,7 +83,7 @@ internal sealed class WalkingScene : IScene
     public Vector3 PlayerFeet => new(0, 0, 9);
     public float PlayerYawDegrees => 0;
     public string Notice(Func<InputAction, string, string> key) =>
-        $"{key(Scenes.Keys.Door, $": {(door.Shut ? "open" : "shut")} the door. ")}{key(Scenes.Keys.Flood, $": {(flood.Risen ? "drain" : "flood")} the corridor. ")}Struck {Strikes} times.";
+        $"{key(Scenes.Keys.Door, $": {(door.Shut ? "open" : "shut")} the door. ")}Struck {Strikes} times.";
     public string Place => Scenes.Keys.Walking;
 
     internal IReadOnlyList<Creature> Pack => pack;
@@ -130,7 +130,9 @@ internal sealed class WalkingScene : IScene
         }
     }
 
-    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Door, new Asked("door")), Key.Of(Scenes.Keys.Flood, new Asked("flood"))];
+    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Door, new Asked("door"))];
+    public IReadOnlyList<DeveloperPage> Pages => pages ??= [new("hall", "The hall", page => page.Switch("The corridor is flooded", flood.Risen, "words.do flood", "words.do flood"))];
+    private DeveloperPage[]? pages;
 
     public void Offer(Actions actions)
     {

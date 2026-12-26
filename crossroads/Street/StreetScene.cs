@@ -49,8 +49,8 @@ internal sealed class StreetScene : IScene
         Spot start = Street.Roster.Where(Street.Player)!.Value;
         (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
         feet = PlayerFeet;
-        Keys = night ? [Key.Of(Scenes.Keys.Heads, new Asked("heads")), Key.Of(Scenes.Keys.Why, new Asked("why")), Key.Of(Scenes.Keys.Follow, new Asked("follow")), Key.Of(Scenes.Keys.Marks, new Asked("marks")), Key.Of(Scenes.Keys.Rain, new Asked("rain")), Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction))]
-            : [Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction))];
+        Keys = [Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction))];
+        Pages = Night is Night tonight ? [NightPage(tonight)] : [];
     }
 
     internal Street Street { get; }
@@ -62,7 +62,7 @@ internal sealed class StreetScene : IScene
     public void Draws(Overlays drawn) => overlays = drawn;
     private Overlays? overlays;
 
-    /// <summary>The overlay that shows what each has taken in. The night has a key for it, because it is there to be tried with that.</summary>
+    /// <summary>The overlay that shows what each has taken in. The night has it on its own page as well, because it is there to be tried with that.</summary>
     private const string Taken = "noticing";
     private bool Heads => overlays?.On.Contains(Taken) == true;
     public Inspector? Inspector => Street.Inspector;
@@ -85,6 +85,7 @@ internal sealed class StreetScene : IScene
     private Hotbar? own;
     public bool PackHasPlaces => true;
     public IReadOnlyList<Key> Keys { get; }
+    public IReadOnlyList<DeveloperPage> Pages { get; }
 
     private Night? Night => Street.Night;
 
@@ -97,14 +98,28 @@ internal sealed class StreetScene : IScene
     public string Say(in Lot lot) => Street.Say(lot);
     public string About(in Lot lot) => Street.About(lot);
     public string Holds(bool own) => own ? Street.HowFull : "";
-    public string Notice(Func<InputAction, string, string> key) => Night is not null ? NightNotice(Night, key) : $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}. {Street.ForThePlayer}{Street.Waiting}\n{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")}";
-    private string NightNotice(Night night, Func<InputAction, string, string> key) => string.Concat(
+    public string Notice(Func<InputAction, string, string> key) => Night is not null ? NightNotice(Night) : $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}. {Street.ForThePlayer}{Street.Waiting}\n{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")}";
+    private string NightNotice(Night night) => string.Concat(
         $"{StreetWords.Time(Street.Hours.Hour)}{(night.Rain ? ", and it rains" : "")}. ",
         !night.IsNight ? "It is morning. " : $"The bell has rung, and nobody may be out. {(Street.HasBread(Street.Player) ? "You have a loaf: back to your straw with it, and sleep. " : "Get a loaf from the shelf in the shop, over the counter behind the shutter, and back to your straw. ")}",
         night.Caught > 0 ? $"You were caught {(night.Caught == 1 ? "once" : $"{night.Caught} times")}. " : "",
-        $"\n{Street.LastSaid}",
-        $"\n{key(Scenes.Keys.Heads, Heads ? " hides how much each has taken in. " : " shows over each head how much they have taken in. ")}{key(Scenes.Keys.Why, panel.Why ? " hides why. " : " says why. ")}{key(Scenes.Keys.Follow, panel.Follows ? " hides who knows what. " : " says who knows what by now. ")}",
-        $"\n{key(Scenes.Keys.Marks, night.Marks ? " takes the mark away at the edge of the picture. " : " puts the mark back at the edge of the picture. ")}{key(Scenes.Keys.Rain, night.Rain ? " stops the rain." : " has it rain, which drowns steps.")}");
+        Street.LastSaid is { Length: > 0 } said ? $"\n{said}" : "");
+
+    /// <summary>What there is to try out at night, in the developer menu.</summary>
+    private DeveloperPage NightPage(Night night) => new("night", "The night", page =>
+    {
+        page.Switch("What each has taken in", Heads, "words.do heads", "words.do heads", "Over each head, how much of you.");
+        page.Switch("A mark at the edge of the picture", night.Marks, "words.do marks", "words.do marks", "It shows from which side somebody gets uneasy.");
+        page.Switch("Rain", night.Rain, "words.do rain", "words.do rain", "It drowns steps.");
+        page.Switch("Say why on the picture", panel.Why, "words.do why", "words.do why");
+        page.Switch("Say who knows what on the picture", panel.Follows, "words.do follow", "words.do follow");
+        page.Under("Why somebody noticed you");
+        page.Says(night.LastWhy);
+        page.Under("How it stands with each of them now");
+        foreach (string who in Night.People) page.Says(night.WhyNot(who));
+        page.Under("Who knows what by now");
+        page.Says(night.Followed());
+    });
 
     public string Panel => Night is null || flown ? "" : panel.Write(Night, Eyes, looking);
     private Vector3 Eyes => feet + Vector3.UnitY * ((size?.Height ?? AtNight.Height) - AtNight.EyeBelowTop);

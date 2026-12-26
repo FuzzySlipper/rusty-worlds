@@ -29,8 +29,8 @@ public sealed class EveryKeyInTurnTests
     }
 
     /// <summary>
-    /// Each key in turn in the window, and what it stands for in words beside it, in a world that waits. The keys that start
-    /// scenes are the same everywhere, so one scene tries them for all. The same once the player has given everything another key.
+    /// Each key in turn in the window, and what it stands for in words beside it, in a world that waits.
+    /// The same once the player has given everything another key.
     /// </summary>
     [Theory]
     [MemberData(nameof(NamesTwice))]
@@ -60,17 +60,14 @@ public sealed class EveryKeyInTurnTests
             });
             Both(way.Name, [], null);
         }
-        foreach ((string name, ActionControl control) in stage.Keys.OrderBy(key => key.Actions is ["start"]).SelectMany(key => Of(key.Action).Select(control => (key.Name, control))).ToArray())
+        foreach ((string name, ActionControl control) in stage.Keys.SelectMany(key => Of(key.Action).Select(control => (key.Name, control))).ToArray())
         {
             // The key as the scene now playing has it, since one of them began the scene again.
             Key key = Array.Find(stage.Keys, key => key.Name == name)!;
-            bool starts = key.Actions is ["start"];
-            if (starts && scene != "room") continue;
             // One that can also be held does nothing until it is let go.
             ProductInputEvent[] tap = [Edge(control, InputEdge.Pressed), Edge(control, InputEdge.Released)];
-            if (starts) tap = [Edge(Of(Keys.Scenes).First(), InputEdge.Pressed), .. tap, Edge(Of(Keys.Scenes).First(), InputEdge.Released)];
             // A guard is up for as long as its key is held, and a tap of it is the plain word.
-            Both(key.Name, tap, key.Actions is ["guard"] ? new Asked("guard") : words.Call(_ => key.Asks()), late: key.Actions.Count > 1 && key.Stands is not null, ahead: starts ? 1 : 0);
+            Both(key.Name, tap, key.Actions is ["guard"] ? new Asked("guard") : words.Call(_ => key.Asks()), late: key.Actions.Count > 1 && key.Stands is not null);
             // On the morning of the note nothing happens for so long that they would still be waiting while the next keys are tried.
             if (key.Name == Keys.UntilNews.Name && scene == "note")
             {
@@ -106,7 +103,7 @@ public sealed class EveryKeyInTurnTests
         // What they have given it, and then its other keys as they were.
         IEnumerable<ActionControl> Of(InputAction action) => given.TryGetValue(action.Name, out ActionControl other) ? [other] : Window.Of(action);
 
-        void Both(string what, ProductInputEvent[] taps, Asked? asked, bool late = false, int ahead = 0)
+        void Both(string what, ProductInputEvent[] taps, Asked? asked, bool late = false)
         {
             int sent = 0;
             bool begins = false;
@@ -130,15 +127,14 @@ public sealed class EveryKeyInTurnTests
             });
             words.Call(_ =>
             {
-                if (late) ahead++;
-                Live(ahead);
+                Live(late ? 1 : 0);
                 Update(asked);
             });
             // In words the next scene is there at once, and its ground comes after it.
             if (begins) Loaded.Wait(words, () => stage);
             string inWords = words.Call(_ =>
             {
-                Live(89 - ahead);
+                Live(late ? 88 : 89);
                 return All(stage);
             });
             Assert.True(byKey == inWords, $"{what}: by key\n{byKey}\nand by '{asked}'\n{inWords}");

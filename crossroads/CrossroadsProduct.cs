@@ -162,7 +162,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             EveryGamesPages.People(() => stage.Scene.Inspector),
             EveryGamesPages.JumpingAbout(() => jumps, stage.View),
         ];
-        registrar.Register(new MenuDebugModule(() => menu));
+        registrar.Register(new MenuDebugModule(() => [menu[0], .. stage.Scene.Pages, .. menu[1..]]));
         RingDebugModule ring = new(() => stage);
         registrar.Register(ring);
         registrar.Register(new TunablesDebugModule(engine.ContentSource, ring.Sliders, ring.Choose));

@@ -731,7 +731,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     }
 
     /// <summary>Which of the player's actions mean something now (<see cref="Scenes.Keys"/>), or null when something else has the keys.</summary>
-    private string? Place => keysOf is not null ? null : Loading is { IsOpen: true } ? Loading.Facts!.Trouble is null ? null : Scenes.Keys.Stands : Notebook?.Place ?? (Map is { IsOpen: true } ? Scenes.Keys.OnMap : null) ?? Quick?.Place ?? Hands?.Place ?? (Controls.Held(Scenes.Keys.Scenes) ? Scenes.Keys.Choosing : View.IsUp ? Scenes.Keys.InFlight : Scene.Place);
+    private string? Place => keysOf is not null ? null : Loading is { IsOpen: true } ? Loading.Facts!.Trouble is null ? null : Scenes.Keys.Stands : Notebook?.Place ?? (Map is { IsOpen: true } ? Scenes.Keys.OnMap : null) ?? Quick?.Place ?? Hands?.Place ?? (View.IsUp ? Scenes.Keys.InFlight : Scene.Place);
 
     private void Used(Refusal? refused, bool wasOpen)
     {

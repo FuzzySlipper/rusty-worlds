@@ -28,7 +28,7 @@ Every command that does something also says whether it was done.
 
 ## The menu
 
-**The key left of the 1 opens it,** at the right of the game, and closes it. Escape closes it too. In Crossroads you can give it another key in the options. The game has to run with `rusty dev --live-debug`, and otherwise the key tells you so.
+**The key left of the 1 opens it,** at the right of the game, and closes it. Escape closes it too. With the mouse alone, click "Developer" at the top right, which is there while the mouse is free. After a click on Close it stays free until you click into the game. In Crossroads you can give it another key in the options. The game has to run with `rusty dev --live-debug`, and otherwise the key tells you so.
 
 | Tab | What is in it |
 | --- | --- |
@@ -44,6 +44,18 @@ Every command that does something also says whether it was done.
 | Overlays | Tick what is to be drawn |
 | People | Inspect somebody, follow them, go to them or bring them |
 | Jump | Go to a person, a thing, a spot or an hour, or have the view fly without you |
+
+Some scenes have a page of their own, for what there is to try out in them:
+
+| Scene | What is on its page |
+| --- | --- |
+| The downpour | Just before the rain, any later hour, time 16 times as fast for everybody but you, and somebody who pushes the storm away |
+| The night | The rain, the marks, what each has taken in, why somebody noticed you, and who knows what by now |
+| The parish | Fainting, and every place to visit |
+| The island | Another island, any island by its number, and without plants |
+| The walking hall | The flood in the corridor |
+
+So these things have no keys any more, and neither have the scenes. The ring keeps its sliders beside the fight, because you look at what counted while you turn them.
 
 **You can play on beside it.** Click into the game and the keys are yours again, while the menu stays open. The key left of the 1 brings you back to it. While the menu has the keys, the game gets none of them.
 
@@ -66,7 +78,9 @@ new DeveloperPage("wells", "The wells", page =>
 })
 ```
 
-It is written anew about once a second while somebody looks at it, and after every click. So it always shows how things are. There is also a line to type in (`Ask`), and a row with a name and several buttons (`Row`), for lists of people or places.
+A scene gives its pages by `IScene.Pages` in Crossroads. They are listed after the scenes, and go with it.
+
+A page is written anew about once a second while somebody looks at it, and after every click. So it always shows how things are. There is also a line to type in (`Ask`), and a row with a name and several buttons (`Row`), for lists of people or places.
 
 ### What a game does for it
 
@@ -96,7 +110,7 @@ What is on stays on when another scene begins, if that scene has it too. While t
 | `doors` | Every door, open or shut, and whether walkers have a way through it. Red words are a door where the two don't agree: shut with a way through, or open without one |
 | `grid` | Where walkers can stand about you. A red cross is closed to them, for example by water. A red line is where the grid would lead somebody through a wall |
 | `ways` | The way everyone is on, where to, and how the search for it went |
-| `noticing` | Which way everybody looks, how much they have taken in of what, and where they think it is. Orange is uneasy, red knows, grey has their eyes shut. Only where a scene uses [noticing](noticing.md), so far `night`, where a key switches it too |
+| `noticing` | Which way everybody looks, how much they have taken in of what, and where they think it is. Orange is uneasy, red knows, grey has their eyes shut. Only where a scene uses [noticing](noticing.md), so far `night`, whose page in the menu has it too |
 
 You don't see yourself in `people` and `bodies` unless the view flies, because it would only be in your way. The village has one of its own, `days`: where everybody would be at this hour, by their day.
 

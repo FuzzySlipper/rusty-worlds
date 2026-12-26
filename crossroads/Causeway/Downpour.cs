@@ -206,6 +206,18 @@ internal sealed class Downpour
         return "Somebody pushes the storm away to the north. Watch it turn.";
     }
 
+    /// <summary>When it is five minutes until the rain gets to the player, or why there is no such time to come.</summary>
+    internal (double? At, string? WhyNot) BeforeTheRain
+    {
+        get
+        {
+            const double Before = 300;
+            double now = game.Clock.Now;
+            return TheRain is not { } falls ? (null, "No rain comes here.") : falls.Until <= now ? (null, "The rain is over.") : falls.From <= now ? (null, "It rains already.")
+                : falls.From - Before <= now ? (null, "It is about to rain.") : (falls.From - Before, null);
+        }
+    }
+
     /// <summary>Why it can't be pushed now, or null.</summary>
     internal string? CantPush => TheStorm is null ? "There is no storm to push." : null;
 

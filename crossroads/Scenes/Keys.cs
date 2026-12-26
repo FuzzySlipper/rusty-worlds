@@ -39,11 +39,11 @@ internal static class Keys
 {
     // The places. Each scene says which it is (IScene.Place), and the others are what the player has open or is about to choose.
     internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island", Wagon = "wagon", Note = "note", Ring = "ring", Night = "night", Downpour = "downpour";
-    internal const string List = "list", Open = "open", Ringed = "commands", Filling = "filling", Choosing = "choosing", OnMap = "map", OnJournal = "journal", Lettering = "letters", InFlight = "in flight", Stands = "stands";
+    internal const string List = "list", Open = "open", Ringed = "commands", Filling = "filling", OnMap = "map", OnJournal = "journal", Lettering = "letters", InFlight = "in flight", Stands = "stands";
 
-    /// <summary>Wherever the player walks about, and while they choose a scene: they needn't stop for that. A view that flies about goes by the same keys.</summary>
-    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Note, Ring, Night, Downpour, InFlight, Choosing];
-    private static readonly string[] scenes = [.. Afoot[..^1]], walked = [.. Afoot[..^2]], things = [Village, Street, Parish, Wagon, Note, Night, Downpour], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling, OnMap, OnJournal, Lettering];
+    /// <summary>Wherever the player walks about. A view that flies about goes by the same keys.</summary>
+    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Note, Ring, Night, Downpour, InFlight];
+    private static readonly string[] scenes = Afoot, walked = [.. Afoot[..^1]], things = [Village, Street, Parish, Wagon, Note, Night, Downpour], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling, OnMap, OnJournal, Lettering];
 
     /// <summary>How many places the hotbar has.</summary>
     internal const int Places = 9;
@@ -104,29 +104,18 @@ internal static class Keys
         Take = new("take", "Take") { Follows = Use, Group = "Containers", Sets = [Containers] },
         Stow = new("stow", "Put something in", KeyboardControl.KeyF, ControllerButton.Button3) { Group = "Containers", Sets = [Containers] },
         Door = new("door", "Open or shut the door") { Follows = Use, Group = "Walking hall", Sets = [Walking] },
-        Flood = new("flood", "Flood or drain the corridor", KeyboardControl.KeyF, ControllerButton.Button3) { Group = "Walking hall", Sets = [Walking] },
 
         Recall = new("recall", "Recall", KeyboardControl.KeyX) { Group = "Parish", Sets = [Parish] },
         Anchor = new("anchor", "Set the anchor", KeyboardControl.KeyZ) { Group = "Parish", Sets = [Parish] },
         Journey = new("journey", "Set out on a journey", KeyboardControl.KeyO) { Group = "Parish", Sets = [Parish] },
-        Visit = new("visit", "Visit the next place", KeyboardControl.KeyV) { Group = "Parish", Sets = [Parish] },
         Unstick = new("unstick", "Get unstuck", KeyboardControl.KeyU) { Group = "Parish", Sets = [Parish] },
-        Faint = new("faint", "Faint", KeyboardControl.KeyL) { Group = "Parish", Sets = [Parish] },
         PutDown = new("put-down", "Put something down", KeyboardControl.Comma) { Group = "Parish", Sets = [Parish] },
 
-        AnotherIsland = new("island", "Another island", KeyboardControl.KeyM, ControllerButton.Button2) { Group = "Island", Sets = [Island] },
 
         WhatCounted = new("what-counted", "Look at what counted, or go on", KeyboardControl.KeyV, ControllerButton.Button3) { Group = "Ring", Sets = [Ring] },
         ThatWasWrong = new("wrong", "That was wrong", KeyboardControl.KeyX, ControllerButton.Button5) { Group = "Ring", Sets = [Ring] },
 
-        Heads = new("heads", "How much each has taken in", KeyboardControl.KeyV, ControllerButton.Button5) { Group = "Night", Sets = [Night] },
-        Why = new("why", "Why somebody noticed you", KeyboardControl.KeyX, ControllerButton.Button7) { Group = "Night", Sets = [Night] },
-        Follow = new("follow", "Who knows what by now", KeyboardControl.KeyO) { Group = "Night", Sets = [Night] },
-        Marks = new("marks", "The mark at the edge of the picture", KeyboardControl.KeyU) { Group = "Night", Sets = [Night] },
-        Rain = new("rain", "Rain, or not", KeyboardControl.KeyL) { Group = "Night", Sets = [Night] },
 
-        Hurry = new("hurry", "Time goes faster, or as it does", KeyboardControl.KeyV) { Group = "Downpour", Sets = [Downpour] },
-        PushStorm = new("push", "Push the storm away, or stop", KeyboardControl.KeyL) { Group = "Downpour", Sets = [Downpour] },
 
         Fly = new("fly", "The view flies off, or comes back", KeyboardControl.Tab, ControllerButton.Button11) { Group = "Flying view", Sets = scenes },
         FlyFaster = new("fly-faster", "Faster", WheelDirection.Up, ControllerButton.Button7) { Group = "Flying view", Sets = [InFlight] },
@@ -135,7 +124,6 @@ internal static class Keys
         SetDown = new("set-down", "Stand under the view", KeyboardControl.KeyE, ControllerButton.Button2) { Group = "Flying view", Sets = [InFlight] },
 
         Restart = new("restart", "Start again", KeyboardControl.KeyR) { Group = "Scenes", Sets = scenes },
-        Scenes = new("scenes", "Another scene (hold it)", KeyboardControl.KeyY) { Group = "Scenes", Sets = Afoot },
         Type = new("type", "Play by typing", KeyboardControl.Slash) { Group = "Scenes" },
         Developer = new("developer", "Developer menu", KeyboardControl.Backquote) { Group = "Scenes" };
 
@@ -143,9 +131,6 @@ internal static class Keys
     internal static readonly InputAction[] Numbers =
         [.. Enumerable.Range(1, Places).Select(place => new InputAction($"place-{place}", $"Place {place}", KeyboardControl.Digit1 + (uint)(place - 1)) { Group = "Hotbar", Sets = things })];
 
-    /// <summary>The scenes in their order, on the number keys while <see cref="Scenes"/> is held. The 0 comes after the 9, for the tenth, and the keys after it.</summary>
-    internal static readonly InputAction[] Starts =
-        [.. SceneList.All.Select((scene, i) => new InputAction($"start-{scene.Name}", $"Start {scene.Name}", i switch { 10 => KeyboardControl.Minus, 11 => KeyboardControl.Equal, 12 => KeyboardControl.BracketLeft, 13 => KeyboardControl.BracketRight, 14 => KeyboardControl.Backslash, 15 => KeyboardControl.Semicolon, 16 => KeyboardControl.Quote, 17 => KeyboardControl.Comma, 18 => KeyboardControl.Period, _ => KeyboardControl.Digit0 + (uint)((i + 1) % 10) }) { Group = "Scenes", Sets = [Choosing] })];
 
     /// <summary>All of them, in the order in which the menu has them.</summary>
     internal static readonly InputAction[] All =
@@ -155,20 +140,16 @@ internal static class Keys
         World, Pause, OneStep, HalfSecond, UntilReady, UntilNews,
         Choose, LineUp, LineDown, ToLeft, ToRight, PickUp, PickHalf, Fewer, More, AnotherUse, OtherSide, SortPack, Close, ToHotbar, TakeOff, MapAway,
         NewNote, ChangeNote, KeepNote, LetterBack, LetterSpace, JournalAway,
-        Take, Stow, Door, Flood,
-        Recall, Anchor, Journey, Visit, Unstick, Faint, PutDown,
-        AnotherIsland,
+        Take, Stow, Door,
+        Recall, Anchor, Journey, Unstick, PutDown,
         WhatCounted, ThatWasWrong,
-        Heads, Why, Follow, Marks, Rain,
-        Hurry, PushStorm,
         Fly, FlyFaster, FlySlower, FlyLevel, SetDown,
-        Restart, Scenes, .. Starts, Type, Developer,
+        Restart, Type, Developer,
     ];
 
     /// <summary>What they ask for in every scene.</summary>
     internal static IEnumerable<Key> Everywhere(FpsInput input) =>
     [
-        .. SceneList.All.Select((scene, i) => Key.Of(Starts[i], new Asked("start", scene.Name))),
         Key.Of(input.Jump!, new Asked("jump")),
         Key.Of(input.Crouch!, new Asked("crouch")) with { Holding = PlayerKey.While(new Asked("crouch", "down"), new Asked("crouch", "up")) },
         Key.Of(Restart, new Asked("restart")),
@@ -208,17 +189,13 @@ internal static class Keys
     /// <summary>Everything on the list that has a key and no button on a controller, and why. A test finds any that is missing here.</summary>
     internal static readonly (string Name, string Why)[] NoButton =
     [
-        ("start", "It is for trying things out. The ring has it."),
         ("restart", "It is for trying things out. The ring has it."),
         (Notebook.OpenAction, "No button is free wherever there is a journal. The ring has it."),
-        .. ((string[])["follow", "marks", "rain"]).Select(one => (one, "It is for finding out how the night should be, at a keyboard.")),
-        .. ((string[])["hurry", "push"]).Select(one => (one, "It is for finding out how the weather should be, at a keyboard.")),
     ];
 
     /// <summary>Every action with a key that asks for nothing on the list, and why. A test finds any that is missing here.</summary>
     internal static readonly (string Name, string Why)[] NoWord =
     [
-        (Scenes.Name, "It does nothing by itself. While it is held, the numbers and the keys after them start the scenes."),
         (PreviousPlace.Name, "It chooses a place on the hotbar. In words you say what lies there."),
         (NextPlace.Name, "It chooses a place on the hotbar. In words you say what lies there."),
         (Commands.Name, "It shows the ring. In words you type what stands on it."),
@@ -254,6 +231,7 @@ internal static class Keys
         ("mark", "It is typed in the console."),
         ("within", "With keys you stop when you like."),
         ("expect", "It is for scripts."),
-        .. ((string[])["knows", "why-not"]).Select(one => (one, "The key that says who knows what, and the one that says why, show it for everybody at once.")),
+        .. ((string[])["start", "heads", "why", "follow", "marks", "rain", "hurry", "push", "flood", "island"]).Select(one => (one, "It is for trying things out. The developer menu has it.")),
+        .. ((string[])["knows", "why-not"]).Select(one => (one, "The developer menu shows it for everybody at once.")),
     ];
 }

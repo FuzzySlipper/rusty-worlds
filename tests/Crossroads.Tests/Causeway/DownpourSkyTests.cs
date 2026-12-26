@@ -24,21 +24,24 @@ public sealed class DownpourSkyTests
     [InlineData(4)]
     public void Whatever_was_pressed_the_rain_is_back_after_a_new_start(int seed) => InTheWindow("downpour", (product, window, told) =>
     {
-        KeyboardControl[] keys = [KeyboardControl.KeyV, KeyboardControl.KeyL, KeyboardControl.KeyF, KeyboardControl.KeyF, KeyboardControl.KeyF, KeyboardControl.KeyR, KeyboardControl.KeyP, KeyboardControl.KeyT, KeyboardControl.KeyB, KeyboardControl.Tab];
+        // What has no key is done as the menu does it.
+        string[] words = ["hurry", "push"];
+        KeyboardControl[] keys = [KeyboardControl.KeyF, KeyboardControl.KeyF, KeyboardControl.KeyF, KeyboardControl.KeyR, KeyboardControl.KeyP, KeyboardControl.KeyT, KeyboardControl.KeyB, KeyboardControl.Tab];
         Random random = new(seed);
         List<string> did = [];
         for (int round = 0; round < 6; round++)
         {
             for (int i = 0; i < 12; i++)
             {
-                int which = random.Next(keys.Length + 3);
-                did.Add(which < keys.Length ? $"{keys[which]}" : which == keys.Length ? "another scene and back" : which == keys.Length + 1 ? "a save and back to it" : "saved, begun again and loaded");
-                if (which < keys.Length) window.Tap(keys[which]);
+                int which = random.Next(words.Length + keys.Length + 3) - words.Length;
+                did.Add(which < 0 ? words[^-which] : which < keys.Length ? $"{keys[which]}" : which == keys.Length ? "another scene and back" : which == keys.Length + 1 ? "a save and back to it" : "saved, begun again and loaded");
+                if (which < 0) product.Console.Do(words[^-which]);
+                else if (which < keys.Length) window.Tap(keys[which]);
                 else if (which == keys.Length)
                 {
-                    window.Start(KeyboardControl.Minus);
+                    window.Start("wagon");
                     window.Update(3);
-                    window.Start(KeyboardControl.Semicolon);
+                    window.Start("downpour");
                 }
                 else if (which == keys.Length + 1) product.Stage.Ask(new("reload"));
                 else
@@ -55,7 +58,7 @@ public sealed class DownpourSkyTests
             // The ways to begin again, and none of them depends on what was before it.
             did.Add($"begins again, way {round % 3}");
             if (round % 3 == 0) window.Tap(KeyboardControl.KeyR);
-            else window.Start(round % 3 == 1 ? KeyboardControl.Semicolon : KeyboardControl.Period);
+            else window.Start(round % 3 == 1 ? "downpour" : "downpour-near");
             Arrive(product, window);
             Assert.Equal(round % 3 == 2 || round % 3 == 0 && product.Stage.Name == "downpour-near" ? At(9, 34) : At(9, 14), RainOf(product).Clock.Now, .1);
             Agree(product, told, did);
@@ -92,7 +95,7 @@ public sealed class DownpourSkyTests
     public void Pushed_away_it_says_that_no_rain_comes_and_a_new_start_has_it_come_again() => InTheWindow("downpour", (product, window, _) =>
     {
         Assert.StartsWith("The rain gets here at 09:35, in 21 minutes.", Due());
-        window.Tap(KeyboardControl.KeyL);
+        Assert.True(product.Console.Do("push").Done);
         window.Update(2);
         Assert.Contains("no rain comes here", Due(), StringComparison.OrdinalIgnoreCase);
         window.Tap(KeyboardControl.KeyR);
