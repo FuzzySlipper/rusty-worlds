@@ -27,8 +27,13 @@
   },
   "compare": "Dagger writes the whole game at once, so its saves always agree with themselves but take longer. Wandering writes little and often, so parts can disagree. Shared parts must work with both, which is why they hand back plain values.",
   "worlds": {
-    "plan": "stays",
-    "reason": "When to save, and what may be lost, is part of how strict a game is. Dagger could add an autosave with a timer and one more slot, using what it has. Wandering's saves many small parts, which only works because it was built that way. There is no common piece between a timer and that.",
-    "notes": "Dagger having no autosave at all is worth a decision from Patch. A save on arriving at a new place would cost little."
+    "plan": "planned",
+    "reason": "Patch asked for autosave that a game can switch on. When to save, and what may be lost, stays each game's choice. What both would otherwise write anew is the same: which reasons ask for a save, which moments are bad ones, how long to wait between two, and which slot is next. Worlds decides those and the game writes, in its own format.",
+    "startFrom": "neither",
+    "notes": "Dagger has slots and writes a whole game at once, so it can take all of it. Wandering keeps its own way of saving. It can take the good moments, so that parts that belong together are written together, and leave out the slots.",
+    "design": "docs/saving.md",
+    "tasks": [
+      12805
+    ]
   }
 }

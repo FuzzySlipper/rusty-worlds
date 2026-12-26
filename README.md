@@ -26,6 +26,7 @@ seen, played and tested without loading any of them.
 - [docs/journeys.md](docs/journeys.md): a wagon that travels on whether or not anybody watches, on trial in Crossroads.
 - [docs/far-fights.md](docs/far-fights.md): a small fight that goes on without you, on trial in Crossroads, and what that shows for a game with distant battles.
 - [docs/effects.md](docs/effects.md): how effects wear off, and what hours that pass do to a body, on trial in Crossroads.
+- [docs/saving.md](docs/saving.md): when a game saves by itself, and in which slot, on trial in Crossroads.
 - [planning/](planning/README.md): every feature of both games, and which are meant
   to move here.
 - [AGENTS.md](AGENTS.md): how to work in this repository.
