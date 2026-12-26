@@ -10,15 +10,27 @@ namespace Crossroads.Street;
 /// <summary>What the street is made of that things and people have in common: who has which name, and who has hands.</summary>
 internal sealed record Being(string Name, bool Hands);
 
-/// <summary>What the hours are in the street, and who has the key to what. The street's day takes eight minutes.</summary>
+/// <summary>When it is in the street once so much has been played.</summary>
+/// <param name="Begins">The hour at which the game begins.</param>
+/// <param name="SecondsAnHour">How long an hour takes.</param>
+internal sealed record StreetTime(double Begins, double SecondsAnHour)
+{
+    /// <summary>A day takes eight minutes, and the night that somebody has to get past is slower.</summary>
+    internal static readonly StreetTime Day = new(StreetLocks.Begins, StreetLocks.SecondsAnHour), Night = new(23, 45);
+
+    internal double At(double played) => Begins + played / SecondsAnHour;
+
+    /// <summary>How many mornings there had been when so much had been played, in seconds. A shop's shelves are filled before it opens.</summary>
+    internal double Morning(double played) => Math.Floor((At(played) - StreetLocks.ShopOpens) / 24);
+}
+
+/// <summary>What the hours are in the street, and who has the key to what.</summary>
 internal sealed class StreetLocks(Func<ActorId> keeper, ActorId neighbour, Func<double> now) : ILockRules
 {
     internal const string Shop = "shop-door", House = "house-door";
     internal const double SecondsAnHour = 20, Begins = 9, ShopOpens = 8, ShopShuts = 20, HouseOpens = 7, HouseShuts = 21;
 
     internal double Hour => now() % 24;
-    /// <summary>How many mornings there had been when so much had been played, in seconds. A shop's shelves are filled before it opens.</summary>
-    internal static double Morning(double played) => Math.Floor((Begins + played / SecondsAnHour - ShopOpens) / 24);
     internal bool ShopHours => Hour is >= ShopOpens and < ShopShuts;
     internal bool HouseHours => Hour is >= HouseOpens and < HouseShuts;
 

@@ -167,7 +167,7 @@ internal sealed class Scavenger(Vector3 home, Func<(Vector3 At, string? Thing)?>
 
 internal static class Going
 {
-    /// <summary>The wish to go to a point, or null once they are near enough.</summary>
+    /// <summary>The wish to go to a point, or null once they are near enough. On the floor above it they aren't.</summary>
     internal static Wish? To(Knowing knowing, Vector3 spot, float near) =>
-        Vector2.Distance(new(spot.X, spot.Z), new(knowing.Here.Feet.X, knowing.Here.Feet.Z)) <= near ? null : new Wish(Way.To, spot);
+        MathF.Abs(spot.Y - knowing.Here.Feet.Y) < 1.5f && Vector2.Distance(new(spot.X, spot.Z), new(knowing.Here.Feet.X, knowing.Here.Feet.Z)) <= near ? null : new Wish(Way.To, spot);
 }

@@ -12,6 +12,7 @@ public sealed class OverlayTests
     [Theory]
     [InlineData("raid", "people, bodies, things, grid, ways, days")]
     [InlineData("street", "people, bodies, things, doors, grid, ways")]
+    [InlineData("night", "people, bodies, things, doors, grid, ways")]
     [InlineData("parish", "people, bodies, things, doors, grid, ways")]
     [InlineData("wagon", "people, bodies, things, doors, grid, ways")]
     [InlineData("walking", "doors, grid, ways")]

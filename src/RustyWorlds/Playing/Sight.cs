@@ -71,6 +71,16 @@ public readonly record struct Sighting(Thing Thing, bool InView, double SeenAt)
     public bool Elsewhere { get; init; }
 }
 
+/// <summary>How much of a thing can be seen from somewhere.</summary>
+internal enum Showing
+{
+    Nothing,
+
+    /// <summary>Its top, such as the head of somebody behind a low wall.</summary>
+    Top,
+    Whole,
+}
+
 /// <summary>What the player has seen, here and elsewhere, and how much of what happened they have been told, as plain values for a save.</summary>
 public sealed record SightState(IReadOnlyList<Sighting> Known, long Read, long Noticed);
 
@@ -298,14 +308,22 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
 
     /// <summary>Whether the player sees a thing from where they are: its middle, or its top for one who looks over a low wall.</summary>
     private bool Shows(in Thing thing) => Vector3.Distance(Eyes, thing.Middle) - thing.Body.Radius <= rules.Farthest
-        && (thing.Stands is Placed stands ? stands.OpenTo(ground.Barriers, Reaching.Look, Eyes) : Reaches(thing.Middle, thing.Body.Radius) || Reaches(thing.Feet + Vector3.UnitY * (thing.Body.Height * .95f), thing.Body.Radius)) && !rules.Hides(From, thing);
+        && Shown(ground.Barriers, Eyes, thing) != Showing.Nothing && !rules.Hides(From, thing);
 
-    /// <summary>A look ends at the outside of a thing: what is solid itself, or stands in a wall, would otherwise hide itself.</summary>
-    private bool Reaches(Vector3 point, float radius)
+    /// <summary>How much of a thing somebody could see from a point with nothing but walls and shut doors in the way. It is the same for the player and for anybody else.</summary>
+    internal static Showing Shown(Barriers barriers, Vector3 eyes, in Thing thing)
     {
-        Vector3 way = point - Eyes;
-        float length = way.Length(), far = length - radius;
-        return far <= 0 || ground.Barriers.Clear(Reaching.Look, Eyes, Eyes + way * (far / length)) >= far - 1e-4f;
+        if (thing.Stands is Placed stands) return stands.OpenTo(barriers, Reaching.Look, eyes) ? Showing.Whole : Showing.Nothing;
+        float radius = thing.Body.Radius;
+        return Reaches(thing.Middle) ? Showing.Whole : Reaches(thing.Feet + Vector3.UnitY * (thing.Body.Height * .95f)) ? Showing.Top : Showing.Nothing;
+
+        // A look ends at the outside of a thing: what is solid itself, or stands in a wall, would otherwise hide itself.
+        bool Reaches(Vector3 point)
+        {
+            Vector3 way = point - eyes;
+            float length = way.Length(), far = length - radius;
+            return far <= 0 || barriers.Clear(Reaching.Look, eyes, eyes + way * (far / length)) >= far - 1e-4f;
+        }
     }
 
     /// <summary>What stands between deadens it, so it isn't heard as far. What is told of at someone's feet is heard from a little above the floor.</summary>

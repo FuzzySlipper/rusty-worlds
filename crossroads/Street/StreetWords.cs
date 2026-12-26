@@ -35,6 +35,7 @@ internal static class StreetWords
     internal static string Say(Happening one)
     {
         if (one.What == "said") return one.Why!;
+        if (one.What is "barks" or "cries") return one.By is null or Sight.Someone ? "" : $"The {one.By} {(one.What == "barks" ? "barks" : "cries out")}.";
         (string by, string s) = one.By switch { Player => ("You", ""), null or Sight.Someone => ("Someone", "s"), string name => ($"The {name}", "s") };
         // What changed hands. Of a thing taken whole it is said what was in it.
         string goods = one.Why?.Split('|')[0] ?? "";
@@ -65,6 +66,7 @@ internal static class StreetWords
             "pick" => $"pick{s} the lock of {thing}",
             "break" => $"go{(s.Length > 0 ? "es" : "")} at {thing} with a shoulder",
             "unbar" => $"take{s} the bar off {thing}",
+            "sleep" => $"lie{s} down on {thing} and sleep{s}",
             "lie" => $"lie{s} down on {thing} for a while",
             "search" => $"look{s} behind {thing}",
             _ => $"{one.With}{s} {thing}",
