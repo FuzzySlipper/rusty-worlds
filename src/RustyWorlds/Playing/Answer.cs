@@ -36,6 +36,9 @@ public sealed record Answer(string Asked, Now Now)
     /// <summary>The ground seen so far, for "map".</summary>
     public Map? Map { get; init; }
 
+    /// <summary>What there is to point to on a map, the nearest first, for "map" and "compass" in a game with maps.</summary>
+    public IReadOnlyList<Pointed>? Points { get; init; }
+
     /// <summary>Everything that can be typed, for "help".</summary>
     public IReadOnlyList<Command>? Commands { get; init; }
 
@@ -100,6 +103,18 @@ public sealed record Told(long Number, double At, string What, string Said)
 
     /// <summary>For something only heard: which way and how far off.</summary>
     public Bearing? Heard { get; init; }
+}
+
+/// <summary>Something on the player's map.</summary>
+/// <param name="Name">What one types for it: "chapel", "mark-2".</param>
+/// <param name="Kind">Of what kind it is, in the game's word.</param>
+public sealed record Pointed(string Name, string Kind)
+{
+    /// <summary>What it is called there, when that is something else: what is written on a mark.</summary>
+    public string? Called { get; init; }
+
+    /// <summary>Which way it lies, or null on a map that they aren't on.</summary>
+    public Bearing? At { get; init; }
 }
 
 /// <summary>Which way something lies from the player, and how far.</summary>

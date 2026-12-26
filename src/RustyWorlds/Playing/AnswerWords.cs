@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using RustyWorlds.Maps;
 
 namespace RustyWorlds.Playing;
 
@@ -34,8 +35,10 @@ public static class AnswerWords
             foreach (Command command in commands) text.Append("  ").Append(command.Form).Append(": ").Append(command.Says).AppendLine(command.Keys is { Count: > 0 } keys ? $" ({string.Join(", ", keys)})" : "");
         if (answer.About is Shown about) text.AppendLine(Line(about));
         if (answer.Map is Map map) Draw(map, text);
+        if (answer.Points is { } points)
+            foreach (Pointed one in points) text.Append("  ").Append(one.Name).Append(one.Called is string called ? $" '{called}'" : "").AppendLine(one.At is Bearing at ? $": {(at.Far < 1 ? "here" : $"{Distance.Say(at.Far)}, {at.Way}, {at.Wind}")}" : "");
         // What was only asked for needs no more said, and after a refusal nothing has changed.
-        if (answer.Refused is null && answer.Commands is null && answer.About is null && answer.Map is null && answer.Holds is null) Stand(answer, text);
+        if (answer.Refused is null && answer.Commands is null && answer.About is null && answer.Map is null && answer.Points is null && answer.Holds is null) Stand(answer, text);
         if (answer.Print is string print) text.Append("The world's mark is ").Append(print).AppendLine(".");
         return text.ToString().TrimEnd();
     }
@@ -46,7 +49,7 @@ public static class AnswerWords
     /// </summary>
     public static string Brief(Answer answer)
     {
-        if (answer.Asked is "look" || answer is not { Commands: null, About: null, Map: null }) return Of(answer);
+        if (answer.Asked is "look" || answer is not { Commands: null, About: null, Map: null, Points: null }) return Of(answer);
         StringBuilder text = new();
         Refused(answer, text);
         if (answer.Came is string came) text.AppendLine(came);

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Rusty.Engine.Input;
 using RustyWorlds.Hotbars;
+using RustyWorlds.Maps;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -70,6 +71,9 @@ public interface ITypedGame
     /// <summary>What the player has laid ready, in a game that has a hotbar, and the ring of commands of their own. Whoever types can read and fill both.</summary>
     Hotbar? Hotbar => null;
     Hotbar? OwnCommands => null;
+
+    /// <summary>The player's maps, or null in a game without. Whoever types can read them, and put marks on them.</summary>
+    MapBook? Maps => null;
 }
 
 /// <summary>
@@ -156,7 +160,8 @@ public sealed class Typist
 
     /// <summary>
     /// What can be typed besides the game's actions. None of it takes time or changes anything. In a game with
-    /// <see cref="ITypedGame.Controls"/> there is "keys" as well, and in one with a hotbar "hotbar" and "commands".
+    /// <see cref="ITypedGame.Controls"/> there is "keys" as well, in one with a hotbar "hotbar" and "commands", and in
+    /// one with <see cref="ITypedGame.Maps"/> "compass" and more to "map".
     /// </summary>
     public static IReadOnlyList<Command> Asides { get; } =
     [
@@ -171,9 +176,9 @@ public sealed class Typist
 
     // The first words of them, which no action may have.
     private static readonly HashSet<string> asides = new(Asides.Select(aside => aside.Form.Split(' ')[0]), StringComparer.Ordinal);
-    internal static bool IsAside(string name) => name == KeyWords.Name || HotbarWords.Has(name) || asides.Contains(name);
+    internal static bool IsAside(string name) => name == KeyWords.Name || HotbarWords.Has(name) || name == MapWords.Compass || asides.Contains(name);
 
-    internal static IReadOnlyList<Command> AsidesOf(ITypedGame game) => [.. Asides, .. game.Controls is null ? (Command[])[] : [KeyWords.Command], .. HotbarWords.For(game)];
+    internal static IReadOnlyList<Command> AsidesOf(ITypedGame game) => [.. Asides, .. game.Controls is null ? (Command[])[] : [KeyWords.Command], .. HotbarWords.For(game), .. MapWords.For(game)];
 
     /// <summary>Does what a line asks, with as many steps as that takes.</summary>
     /// <param name="line">What was typed.</param>
@@ -234,7 +239,7 @@ public sealed class Typist
     internal Answer? Read(string line)
     {
         string[] words = Words(line);
-        return words.Length > 0 && words[0].ToLowerInvariant() is "look" or "map" or "help" ? Aside(new Answer(line.Trim(), Stand()), words) : null;
+        return words.Length > 0 && words[0].ToLowerInvariant() is "look" or MapWords.Map or MapWords.Compass or "help" && !MapWords.Changes(words) ? Aside(new Answer(line.Trim(), Stand()), words) : null;
     }
 
     /// <summary>
@@ -301,10 +306,10 @@ public sealed class Typist
             answer = aside;
             // This one changes something, though not in the world, and a script may want to know that it did.
             string first = words[0].ToLowerInvariant();
-            if (first == KeyWords.Name || HotbarWords.Has(first)) came = aside.Came ?? aside.Refused?.Why ?? "";
+            if (first == KeyWords.Name || HotbarWords.Has(first) || MapWords.Changes(words)) came = aside.Came ?? aside.Refused?.Why ?? "";
             // To look changes nothing, and the world's marks are written afresh as this game goes.
-            // What lies on the hotbar goes into a save, and a pile of the pack may have moved for it.
-            if (first is "note" or "mark" or "expect" or "!" || HotbarWords.Has(first) && words.Length > 2) script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
+            // What lies on the hotbar goes into a save, and a pile of the pack may have moved for it. So do marks on a map.
+            if (first is "note" or "mark" or "expect" or "!" || HotbarWords.Has(first) && words.Length > 2 || MapWords.Changes(words)) script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
             return;
         }
         asked = game.Actions.Read(typed)!.Value;
@@ -577,7 +582,9 @@ public sealed class Typist
                 return answer;
             case "look":
                 return Meant(string.Join('-', Asked.Named(words)), out string name) is Refusal unknown ? answer with { Refused = unknown } : answer with { About = About(name) };
-            case "map" when rest.Length == 0:
+            case MapWords.Map or MapWords.Compass when game.Maps is not null:
+                return MapWords.Do(answer, game, words, ground?.Draw(game.Feet));
+            case MapWords.Map when rest.Length == 0:
                 return answer with { Map = ground?.Draw(game.Feet) };
             case "help":
                 Command[] all = [.. game.Actions.All.Select(Of), .. AsidesOf(game)], meant = rest.Length == 0 ? all : Array.FindAll(all, one => one.Form.Split(' ')[0].Equals(words[1], StringComparison.OrdinalIgnoreCase));
