@@ -1,0 +1,188 @@
+using System.Numerics;
+using Rusty.Engine;
+using Rusty.Engine.Testing;
+using RustyWorlds.Weather;
+
+namespace RustyWorlds.Tests.Weather;
+
+/// <summary>What the weather is, asked of the real Engine. The clock counts seconds, as many games' do.</summary>
+public sealed class SkiesTests
+{
+    private const double Hour = 3600;
+    private static readonly WeatherOdds Row = new((Kinds.Fine, 40), (Kinds.Cloud, 20), (Kinds.Rain, 30), (Kinds.Downpour, 10));
+
+    private static void With(Action<IWeatherService> does)
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            engine.Weather.SetFair(WeatherFair.Mild);
+            does(engine.Weather);
+        });
+    }
+
+    private static FrontsByOdds Passing(ulong seed = 4) => new(seed, new(2400, 700), 60_000, (_, _, _) => Row);
+
+    [Fact]
+    public void The_Engine_has_as_much_of_a_front_over_a_place_as_is_worked_out_here() => With(engine =>
+    {
+        // Over flat land, what falls is the front's own rain times how much of it covers the place.
+        LandWeather<int> rain = new(Kinds.Rain, _ => 1, _ => .8) { Radius = 12_000, MetresAnHour = 1500, Lasts = 36, Square = 40_000, Slot = 12, Chance = .35 };
+        PushedFronts fronts = new(new FrontsByLand<int>(5, (_, _) => 0, (_, _) => Vector2.UnitX, [rain]));
+        Skies skies = new(engine, fronts, Hour, 60);
+        Front one = fronts.Near(0, 0, 0, 100, 200)[0];
+        fronts.Push(one.Id, one.Born + 9.3, new(0, 800), -.02, "mast");
+        fronts.Stop("mast", one.Born + 15.1);
+        int wet = 0;
+        for (int i = 0; i < 600; i++)
+        {
+            double x = i % 7 * 5000 - 15_000, z = i % 5 * 4000 - 8000, at = (100 + i / 4.0) * Hour;
+            Outside there = skies.At(x, z, at);
+            float most = there.Fronts.Count > 0 ? (float)there.Fronts[0].Much : 0;
+            Assert.Equal(3 * most, there.Air.Rain, .02);
+            if (most > .1) wet++;
+        }
+        Assert.InRange(wet, 50, 550);
+    });
+
+    [Fact]
+    public void A_thousand_forecasts_come_true() => With(engine =>
+    {
+        Skies skies = new(engine, Passing(), Hour, 60);
+        int told = 0, near = 0;
+        for (int i = 0; told < 1000; i++)
+        {
+            double x = i * 3100 % 90_000, z = i * 7300 % 70_000, now = i * 5.1 * Hour, until = now + 72 * Hour;
+            foreach (Passing passing in skies.Coming(x, z, now, until))
+            {
+                told++;
+                // Whoever goes there finds it there from the moment that was said, and not before.
+                if (passing.From > now)
+                {
+                    Assert.True(Much(passing.From + 120) >= .3, $"{passing} hasn't come.");
+                    Assert.True(Much(passing.From - 120) < .3, $"{passing} was there before.");
+                    near++;
+                }
+                Assert.True(Much((Math.Max(now, passing.From) + passing.Until) / 2) >= .3 - 1e-9);
+                Assert.True(Much(passing.Until + 120) < .3, $"{passing} is still there.");
+                double Much(double at) => skies.At(x, z, at).Fronts.FirstOrDefault(one => one.Front.Id == passing.Front.Id).Much;
+            }
+        }
+        Assert.True(near > 500);
+    });
+
+    [Fact]
+    public void As_much_has_fallen_however_the_hours_are_cut_and_whenever_somebody_asks() => With(engine =>
+    {
+        Skies skies = new(engine, Passing(), Hour, 10) { Measured = 900 }, later = new(engine, Passing(), Hour, 10) { Measured = 900 };
+        double from = 1000 * Hour + 77, to = 1090 * Hour + 1234;
+        double all = skies.Fell(0, 0, from, to)!.Value, cut = 0;
+        Assert.True(all > 5);
+        double[] edges = [from, from + 1, 1003 * Hour, 1033.3 * Hour, 1033.31 * Hour, 1060 * Hour, to];
+        for (int i = 0; i + 1 < edges.Length; i++) cut += skies.Fell(0, 0, edges[i], edges[i + 1])!.Value;
+        Assert.Equal(all, cut, 3);
+        // Weeks later, after asking about other places and other times.
+        for (int i = 0; i < 50; i++) later.At(i * 9000, -i * 4000, (1500 + i * 9) * Hour);
+        Assert.Equal(all, later.Fell(0, 0, from, to)!.Value, 6);
+        Assert.Equal(0, skies.Fell(0, 0, to, from));
+    });
+
+    [Fact]
+    public void What_fell_before_a_forgotten_push_isnt_known_and_not_dry() => With(engine =>
+    {
+        PushedFronts fronts = new(new FrontsByHand(Kinds.Straight("storm", Kinds.Rain, -20_000, 0, 10_000, 0, 100, 10, 8000)));
+        Skies skies = new(engine, fronts, Hour, 60);
+        fronts.Push("storm", 101, new(0, 100));
+        Assert.True(skies.Fell(0, 0, 100 * Hour, 110 * Hour) > 1);
+        fronts.Forget(300, 48);
+        Assert.Null(skies.Fell(0, 0, 100 * Hour, 200 * Hour));
+        Assert.Equal(0, skies.Fell(0, 0, 111 * Hour, 200 * Hour));
+    });
+
+    [Fact]
+    public void A_turned_storm_is_another_from_then_on_also_for_the_Engine() => With(engine =>
+    {
+        PushedFronts fronts = new(new FrontsByHand(Kinds.Straight("storm", Kinds.Rain, -50_000, 0, 10_000, 0, 100, 12, 8000)));
+        Skies skies = new(engine, fronts, Hour, 60);
+        skies.Show(0, 0, 100_000, 101 * Hour, 12 * Hour);
+        Assert.Equal(3, skies.At(0, 0, 105 * Hour).Air.Rain, 2);
+        IReadOnlyList<Passing> said = skies.Coming(0, 0, 101 * Hour, 112 * Hour);
+        fronts.Push("storm", 102, new(0, 6000), by: "mast");
+        Assert.Equal(0, skies.At(0, 0, 105 * Hour).Air.Rain, 2);
+        Assert.Equal(3, skies.At(0, 18_000, 105 * Hour).Air.Rain, 2);
+        // What was said stays as it was said. Whoever asks again hears something else.
+        Assert.Equal(103.9, Assert.Single(said).From / Hour, .5);
+        Assert.Empty(skies.Coming(0, 0, 102 * Hour, 112 * Hour));
+    });
+
+    [Fact]
+    public void The_first_moment_of_hard_rain_and_the_first_dry_one_are_found_before_they_come() => With(engine =>
+    {
+        Skies skies = new(engine, new FrontsByHand(Kinds.Straight("storm", Kinds.Rain, -50_000, 0, 20_000, 0, 9, 6, 4000)), Hour, 10);
+        double begins = skies.When(0, 0, 9 * Hour, 24 * Hour, at => at.Air.Rain >= 2)!.Value;
+        Assert.Equal(0, begins % 10);
+        Assert.True(skies.At(0, 0, begins).Air.Rain >= 2);
+        Assert.True(skies.At(0, 0, begins - 10).Air.Rain < 2);
+        double over = skies.When(0, 0, begins, 24 * Hour, at => at.Air.Rain < .05f)!.Value;
+        Assert.InRange(over - begins, 300, 1500);
+        Assert.Null(skies.When(0, 0, over, 24 * Hour, at => at.Air.Rain >= 2));
+        // What holds between two moments is what held at the first.
+        Assert.Equal(skies.At(0, 0, begins).Air, skies.At(0, 0, begins + 9.99).Air);
+    });
+
+    [Fact]
+    public void A_shower_too_short_to_count_is_passed_over_from_the_start() => With(engine =>
+    {
+        Skies skies = new(engine, new FrontsByHand(
+            new Front("cloud", Kinds.Cloud, 0, 24, [new(-100_000, 0, .8), new(140_000, 0, .8)], 90_000), Kinds.Straight("shower", Kinds.Downpour, -100_000, 0, 20_000, 0, 5, 12, 5000)), Hour, 60);
+        double over = 10 * Hour;
+        Assert.Equal("shower", skies.Strongest(0, 0, over)!.Value.Front.Id);
+        Assert.Equal("cloud", skies.Strongest(0, 0, over, least: 2 * Hour)!.Value.Front.Id);
+        // You still get wet.
+        Assert.True(skies.At(0, 0, over).Air.Rain > 5);
+    });
+
+    [Fact]
+    public void Whoever_is_on_their_way_meets_the_fronts_that_are_where_they_will_be() => With(engine =>
+    {
+        Skies skies = new(engine, new FrontsByHand(Kinds.Straight("storm", Kinds.Rain, -30_000, 0, 10_000, 0, 0, 24, 8000)), Hour, 60);
+        // One stays and is caught, and the other walks on before it.
+        Assert.Equal("storm", Assert.Single(skies.Met(Enumerable.Range(0, 11).Select(hour => new Waypoint(0, 0, hour * Hour)))).Front.Id);
+        Assert.Empty(skies.Met(Enumerable.Range(0, 11).Select(hour => new Waypoint(hour * 11_000, 0, hour * Hour))));
+    });
+
+    [Fact]
+    public void By_the_day_two_climates_side_by_side_each_have_their_own() => With(engine =>
+    {
+        Skies skies = new(engine, new FrontsByDay((x, _) => x < 0 ? "woods" : "desert", (climate, day) => climate == "woods" && day % 2 == 0 ? Kinds.Rain : Kinds.Fine), Hour, 600);
+        for (int turn = 0; turn < 2; turn++)
+        {
+            for (int day = 2; day < 8; day++)
+            {
+                Assert.Equal(day % 2 == 0 ? 3 : 0, skies.At(-1000, 0, (day * 24 + 12) * Hour).Air.Rain, 2);
+                Assert.Equal(0, skies.At(1000, 0, (day * 24 + 12) * Hour).Air.Rain, 2);
+                Assert.Equal(day % 2 == 0 ? 3 : 0, skies.At(-1000, 0, day * 24 * Hour).Air.Rain, 2);
+            }
+            // And the same while the weather of one of them is drawn.
+            skies.Show(1000, 0, 50_000, 60 * Hour, 12 * Hour);
+        }
+    });
+
+    [Fact]
+    public void Showing_the_same_weather_again_costs_the_Engine_nothing() => With(engine =>
+    {
+        PushedFronts fronts = new(Passing(), Kinds.Rain);
+        Skies skies = new(engine, fronts, Hour, 60) { Most = 40 };
+        skies.Show(0, 0, 100_000, 500 * Hour, 6 * Hour);
+        long handed = skies.Handed;
+        for (int minute = 0; minute < 30; minute++) skies.Show(0, 0, 100_000, 500 * Hour + minute, 6 * Hour);
+        Assert.Equal(handed, skies.Handed);
+        // Asking all over the world and its past never makes the Engine keep more than the game allows, beside what is drawn.
+        int drawn = skies.Given;
+        for (int i = 0; i < 300; i++) skies.At(i * 40_000, 0, (100 + i) * Hour);
+        Assert.InRange(skies.Given, drawn, drawn + 40);
+        fronts.Call(Kinds.Rain, 0, 0, new(1000, 0), 500, 10, 9000);
+        skies.Show(0, 0, 100_000, 500 * Hour, 6 * Hour);
+        Assert.Equal(drawn + 1, skies.Given);
+    });
+}
