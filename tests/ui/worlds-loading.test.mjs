@@ -56,10 +56,15 @@ test('when it does not get on it says so, and there is a button to go on', () =>
 test('it stays until the player sees the picture that belongs to what the game said', async () => {
   const { root, document } = page();
   const loading = mountLoading(root, nothing), facts = { title: 'To the parish', says: 'The first picture is drawn', share: null, trouble: null, key: '' };
+  // Whether the game hears nothing of a key, nor of the button of a pointer that it holds, which presses on the game's own picture.
   const stopped = (target = document.createElement('canvas')) => {
-    let so = false;
-    document.listeners.keydown({ key: 'w', target, stopPropagation: () => { so = true; } });
-    return so;
+    const so = ['keydown', 'pointerdown', 'wheel'].map((type) => {
+      let kept = false;
+      document.listeners[type]({ type, target, stopPropagation: () => { kept = true; } });
+      return kept;
+    });
+    assert.ok(so.every((one) => one === so[0]), so.join());
+    return so[0];
   };
   const pictures = [], shown = () => new Promise((done) => pictures.push(done));
   const settled = () => new Promise(setImmediate);
@@ -73,6 +78,8 @@ test('it stays until the player sees the picture that belongs to what the game s
   const line = document.createElement('input');
   line.setAttribute('data-rusty-ui-interactive', '');
   assert.deepEqual([stopped(), stopped(line)], [true, false]);
+  // Whoever let go of a button that the game knows of has let go.
+  assert.equal(document.listeners.pointerup, undefined);
   // Another scene begins to load meanwhile. The picture of the one before takes nothing away.
   loading.show({ ...facts, title: 'To the island' });
   pictures[0]();
@@ -90,6 +97,7 @@ test('it stays until the player sees the picture that belongs to what the game s
   await settled();
   assert.equal(loading.element.hidden, true);
   loading.dispose();
+  assert.deepEqual(document.listeners, {});
 });
 
 test('nobody is locked out when that picture never comes', (context) => {

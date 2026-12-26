@@ -41,9 +41,9 @@ const PATIENCE = 30;
 
 /**
  * The screen between two scenes. It covers the whole page, and no click on it reaches what lies beneath, which may be the old scene, the
- * new one half made, or a menu. The keys are the game's to keep back,
- * and while only the last picture is waited for this does it: the game goes on by then. Whoever has the page read to them hears what is being done.
- * Only when it doesn't get on is there a button to press. That takes no focus, for the game's own key does the same.
+ * new one half made, or a menu. The keys, and the clicks of a pointer that the game holds, are the game's to keep back while it loads.
+ * While only the last picture is waited for this does it, because the game goes on by then. Whoever has the page read to them hears what is
+ * being done. Only when it doesn't get on is there a button to press. That takes no focus, for the game's own key does the same.
  *
  * The game styles these classes: `worlds-loading`, `panel`, `title`, `says`, `bar` with `moving` while nobody can tell how far it is, and
  * `done`, which is as wide as what is done of it, and `trouble` with `go-on`, its button. The background has to hide everything behind it.
@@ -88,11 +88,16 @@ export function mountLoading(root: HTMLElement, options: LoadingOptions): Mounte
     event.preventDefault();
   };
   for (const kind of kept) element.addEventListener(kind, keep, { passive: false });
-  // What is typed into a line over it is no key of the game.
-  const onKeyDown = (event: KeyboardEvent): void => {
-    if (awaited && (event.target as Element | null)?.closest?.('[data-rusty-ui-interactive]') == null) event.stopPropagation();
+  // A pointer that the game holds presses on the game's own picture, wherever the screen lies, and a key goes to the page. So both are met
+  // before anything else hears of them. Letting go is never kept back: the game may know of the press. What lies over the screen gets its own.
+  const pressed = ['keydown', 'pointerdown', 'click', 'dblclick', 'wheel'];
+  const onPressed = (event: Event): void => {
+    const target = event.target as Element | null;
+    if (!awaited || target?.closest?.('[data-rusty-ui-interactive]') != null || target !== null && element.contains(target) && event.type !== 'keydown') return;
+    // What the browser itself does with it stays, such as reloading the page with a key.
+    event.stopPropagation();
   };
-  document.addEventListener('keydown', onKeyDown, true);
+  for (const kind of pressed) document.addEventListener(kind, onPressed, { capture: true, passive: true });
 
   function isStuck(words: string | null): void {
     if (stands !== (words !== null)) {
@@ -165,7 +170,7 @@ export function mountLoading(root: HTMLElement, options: LoadingOptions): Mounte
     },
     dispose() {
       goes();
-      document.removeEventListener('keydown', onKeyDown, true);
+      for (const kind of pressed) document.removeEventListener(kind, onPressed, { capture: true });
       goOn.removeEventListener('click', goesOn);
       for (const kind of kept) element.removeEventListener(kind, keep);
       element.remove();
