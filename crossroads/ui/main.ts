@@ -17,6 +17,8 @@ const STYLE = `
   .crossroads .foot[hidden] { display: none; }
   .crossroads .foot p { margin: 0; }
   .crossroads .notice { position: absolute; top: calc(24px + var(--down, 0em) + 3.2em); left: 28px; margin: 0; white-space: pre-line; }
+  /* The ring has its sliders at the right, and what it says goes on below instead of under them. */
+  .crossroads:has(~ .ring:not([hidden])) .notice { right: calc(min(430px, 45vw) + 32px); }
   .crossroads .time { position: absolute; top: calc(24px + var(--down, 0em)); right: 28px; margin: 0; }
   .crossroads .saving { position: absolute; top: calc(24px + var(--down, 0em) + 1.8em); right: 28px; margin: 0; color: #d8a657; }
   .crossroads .use { position: absolute; top: calc(50% + 28px); left: 50%; transform: translateX(-50%); margin: 0; white-space: pre; }

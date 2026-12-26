@@ -55,6 +55,24 @@ public sealed class OtherKeysTests
         }
     });
 
+    /// <summary>M is the map's in the parish and the sliders' in the ring. So the help names a key only where it means that.</summary>
+    [Theory]
+    [InlineData("ring", false, false)]
+    [InlineData("village", false, true)]
+    [InlineData("parish", true, true)]
+    public void The_help_names_the_map_and_the_pack_only_where_they_are(string scene, bool map, bool pack) => InTheWindow(scene, (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(5);
+        Assert.Equal(map, stage.KeysHelp.Keys.Contains("opens your map"));
+        Assert.Contains("P pauses", stage.KeysHelp.Keys);
+        window.Send(Window.Edge(ControllerButton.Button9, InputEdge.Pressed), Window.Edge(ControllerButton.Button9, InputEdge.Released));
+        Assert.True(stage.Controls.OnController);
+        Assert.Equal(map, stage.KeysHelp.Keys.Contains("opens your map"));
+        Assert.Equal(pack, stage.KeysHelp.Keys.Contains("opens your pack"));
+        Assert.Contains("pauses", stage.KeysHelp.Keys);
+    });
+
     /// <summary>In the help, under the mark, in the list of a thing, on the hotbar, in what the scene says and in the typed list.</summary>
     [Fact]
     public void Whatever_names_a_key_names_the_new_one() => InTheWindow("village", (product, window) =>
