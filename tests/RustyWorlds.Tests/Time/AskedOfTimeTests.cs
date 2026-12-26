@@ -34,6 +34,7 @@ public sealed partial class AskedOfTimeTests
         ("crossroads/Village/Hours.cs", "string? ITimeRules.HeldBy => village.Play.HeldBy;", "hands it to the clock"),
         ("crossroads/Village/Hours.cs", "if (village.Play.HeldBy is string held) return $\"Not while {held} holds the world.\";", "refuses a rest"),
         ("crossroads/Wagon/WagonGame.cs", "string? ITimeRules.HeldBy => Play.HeldBy;", "hands it to the clock"),
+        ("crossroads/Border/BorderFight.cs", "string? ITimeRules.HeldBy", "tells the clock that the ground isn't ready, in a trial without play time of its own"),
     ];
 
     [Fact]

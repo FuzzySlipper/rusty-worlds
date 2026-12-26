@@ -1,0 +1,417 @@
+/** What `RustyWorlds.Presentation.PackPage` publishes of one side. */
+export interface PackSideFacts {
+  readonly title: string;
+  readonly holds: string;
+  readonly columns: number;
+  readonly hasPlaces: boolean;
+  readonly places: readonly (PackPlaceFacts | null)[];
+  /** While something is carried: why each place won't take it, or ''. */
+  readonly whyNot: readonly string[];
+}
+
+export interface PackPlaceFacts {
+  readonly key: string;
+  readonly text: string;
+  /** How many there are of it, or 0 for a single thing. */
+  readonly count: number;
+  readonly about: string;
+}
+
+/** What lies on the two sides. Nothing is open beside their own pack when `open` is null. */
+export interface PackSidesFacts {
+  readonly open: PackSideFacts | null;
+  readonly own: PackSideFacts;
+}
+
+/** What `RustyWorlds.Presentation.PackPage` publishes, or null while nothing is open. */
+export interface PackFacts {
+  /** The number of what lies on the two sides now. It comes in `sides` until the page has said that it has it, and is null after that. */
+  readonly revision: number;
+  readonly sides: PackSidesFacts | null;
+  readonly onOwn: boolean;
+  readonly chosen: number;
+  readonly many: number;
+  readonly carried: { readonly own: boolean; readonly key: string; readonly words: string } | null;
+  readonly uses: readonly { readonly verb: string; readonly words: string; readonly whyNot: string; readonly minded: boolean }[];
+  readonly doing: number;
+  readonly said: string;
+  readonly keys: string;
+}
+
+/** What is asked of the game. It says which thing the player saw in the place they mean, and what they carried. */
+export interface PackRequest {
+  readonly act: 'choose' | 'pick' | 'put' | 'use' | 'more' | 'let-go' | 'sort' | 'close' | 'have' | 'want';
+  readonly own?: boolean;
+  readonly place?: number;
+  readonly key?: string | null;
+  readonly many?: number;
+  readonly half?: boolean;
+  readonly verb?: string;
+  readonly words?: string;
+  readonly held?: boolean;
+  readonly carries?: string | null;
+  readonly revision?: number;
+}
+
+export interface PackOptions {
+  /** Asks the game: `(data) => context.intents.claim(PACK_INTENT, { kind: 'product-payload', contract: PACK_CONTRACT, data })`. */
+  readonly ask: (request: PackRequest) => void;
+  /** Told when the page opens and closes, for the pointer: it is free while the page is there. */
+  readonly opened?: (open: boolean) => void;
+  readonly labels?: Partial<PackLabels>;
+}
+
+export interface PackLabels {
+  readonly sort: string;
+  readonly close: string;
+  readonly nothing: string;
+}
+
+export const PACK_INTENT = 'worlds.pack';
+export const PACK_CONTRACT = 'worlds.pack.v1';
+
+/** How far the pointer goes with the button down before it is a drag, in pixels. */
+const DRAGS_AFTER = 6;
+/** How long a button is held for what somebody would mind, in milliseconds, as with the key. */
+const HELD_AFTER = 350;
+/** Within how long a second click on the same thing does what is offered, in milliseconds. */
+const SECOND_WITHIN = 400;
+
+interface Spot {
+  readonly own: boolean;
+  readonly place: number;
+  readonly key: string | null;
+}
+
+interface Pressed {
+  readonly pointer: number;
+  readonly on: HTMLElement;
+  readonly at: Spot;
+  readonly x: number;
+  readonly y: number;
+  drags: boolean;
+}
+
+interface Side {
+  readonly own: boolean;
+  readonly element: HTMLElement;
+  readonly title: HTMLElement;
+  readonly holds: HTMLElement;
+  readonly places: HTMLElement;
+  readonly sort: HTMLElement;
+  readonly cells: Cell[];
+  facts: PackSideFacts | null;
+}
+
+/** The facts together with the two sides, wherever those came from. */
+type Shown = PackFacts & PackSidesFacts;
+
+/** A button for a use that is held down, and what it said when it went down. */
+interface Holding {
+  readonly button: HTMLElement;
+  readonly index: number;
+  readonly meant: string;
+  readonly since: number;
+  /** It says something else since then, or has said it for a moment, and nobody meant that. */
+  spoiled: boolean;
+}
+
+interface Cell {
+  readonly element: HTMLElement;
+  readonly text: HTMLElement;
+  readonly count: HTMLElement;
+  readonly about: HTMLElement;
+}
+
+/**
+ * Draws what the player has open, two sides beside each other, and passes on what they do with the pointer. The game knows
+ * everything: which place is chosen, what can be done there, and what is carried. So nothing is done here but asked for, and an
+ * element stays the same one while its place is there, which keeps a press that has begun.
+ *
+ * It has no look of its own beyond where things stand. The game styles these classes: `worlds-pack`, `side`, `list`, `places`,
+ * `place` with `chosen`, `carried`, `takes` and `cannot`, `uses`, `use` with `doing`, `cannot` and `minded`, `said`, `keys`, `in-hand`.
+ *
+ * No element takes the focus. The Engine gives a page's focused button the controller, and the game's own keys work this page.
+ */
+export function mountPack(root: HTMLElement, options: PackOptions): { readonly element: HTMLElement; show(facts: PackFacts | null): void; dispose(): void } {
+  const document = root.ownerDocument;
+  const view = document.defaultView;
+  const labels: PackLabels = { sort: 'Sort', close: 'Close', nothing: 'Nothing', ...options.labels };
+  const make = (kind: string, className: string, parent?: HTMLElement): HTMLElement => {
+    const element = document.createElement(kind);
+    element.className = className;
+    parent?.append(element);
+    return element;
+  };
+
+  // It covers the window, so that a click beside the pack isn't one in the game.
+  const element = make('div', 'worlds-pack');
+  element.setAttribute('data-rusty-ui-interactive', '');
+  element.setAttribute('role', 'dialog');
+  element.hidden = true;
+  Object.assign(element.style, { position: 'fixed', inset: '0', pointerEvents: 'auto', touchAction: 'none', userSelect: 'none' });
+  const sides = make('div', 'sides', element);
+  let facts: Shown | null = null;
+  let has: { readonly revision: number; readonly sides: PackSidesFacts } | null = null;
+  let holding: Holding | null = null;
+  let pressed: Pressed | null = null;
+  let heldTimer = 0;
+  let clicked: { readonly at: Spot; readonly when: number } | null = null;
+
+  const button = (className: string, parent: HTMLElement, act: () => void): HTMLElement => {
+    const made = make('div', className, parent);
+    made.setAttribute('role', 'button');
+    made.addEventListener('click', act);
+    return made;
+  };
+  const side = (own: boolean): Side => {
+    const whole = make('section', own ? 'side own' : 'side open', sides);
+    const head = make('header', 'head', whole);
+    const title = make('h2', 'title', head);
+    const holds = make('span', 'holds', head);
+    const sort = button('sort', head, () => options.ask({ act: 'sort', own }));
+    sort.textContent = labels.sort;
+    const places = make('div', 'places', whole);
+    places.setAttribute('role', 'listbox');
+    return { own, element: whole, title, holds, places, sort, cells: [], facts: null };
+  };
+  const open = side(false);
+  const own = side(true);
+  const foot = make('div', 'foot', element);
+  const said = make('p', 'said', foot);
+  said.setAttribute('role', 'status');
+  const amount = make('div', 'amount', foot);
+  const fewer = button('fewer', amount, () => options.ask({ act: 'more', many: -1 }));
+  fewer.textContent = '−';
+  const many = make('span', 'many', amount);
+  const more = button('more', amount, () => options.ask({ act: 'more', many: 1 }));
+  more.textContent = '+';
+  const uses = make('div', 'uses', foot);
+  const useButtons: HTMLElement[] = [];
+  const close = button('close', foot, () => options.ask({ act: 'close' }));
+  close.textContent = labels.close;
+  const keys = make('p', 'keys', foot);
+  const inHand = make('div', 'in-hand', element);
+  inHand.hidden = true;
+  Object.assign(inHand.style, { position: 'fixed', pointerEvents: 'none' });
+  root.append(element);
+
+  const cellOf = (target: EventTarget | null): { side: Side; place: number; cell: Cell | null } | null => {
+    for (let one = target as HTMLElement | null; one && one !== element; one = one.parentElement) {
+      for (const its of [open, own]) {
+        const place = its.cells.findIndex((cell) => cell.element === one);
+        if (place >= 0) return { side: its, place, cell: its.cells[place]! };
+        // Beside the lines of a list, or in one with nothing in it, the list is meant.
+        if (one === its.element && !its.facts?.hasPlaces) return { side: its, place: its.cells.length > 0 ? 0 : -1, cell: null };
+      }
+    }
+    return null;
+  };
+  const spotOf = (target: EventTarget | null): Spot | null => {
+    const found = cellOf(target);
+    return found && { own: found.side.own, place: found.place, key: found.side.facts?.places[found.place]?.key ?? null };
+  };
+  /** One of the uses at the chosen place, as the page shows it now. */
+  const useOf = (index: number): PackRequest | null => {
+    const use = facts?.uses[index];
+    if (!facts || !use) return null;
+    const its = facts.onOwn ? facts.own : facts.open;
+    return { act: 'use', own: facts.onOwn, place: facts.chosen, key: its?.places[facts.chosen]?.key ?? null, verb: use.verb, words: use.words, carries: facts.carried?.key ?? null };
+  };
+  const doUse = (index: number, held: boolean): void => {
+    const use = useOf(index);
+    if (use) options.ask({ ...use, held });
+  };
+
+  const follow = (event: PointerEvent): void => {
+    inHand.style.left = `${event.clientX}px`;
+    inHand.style.top = `${event.clientY}px`;
+  };
+  const release = (): Pressed | null => {
+    const was = pressed;
+    pressed = null;
+    inHand.hidden = true;
+    if (was?.on.hasPointerCapture?.(was.pointer)) was.on.releasePointerCapture(was.pointer);
+    return was;
+  };
+  /** The drag has come to nothing: another window, a pointer that was taken away, or a page that closes. */
+  const cancel = (): void => {
+    if (release()?.drags) options.ask({ act: 'let-go' });
+  };
+
+  const onDown = (event: PointerEvent): void => {
+    // Nothing here takes the focus from the game.
+    event.preventDefault();
+    if (pressed || (event.button !== 0 && event.button !== 2)) return;
+    const at = spotOf(event.target);
+    const cell = cellOf(event.target)?.cell;
+    // Beside the lines something can only be put down.
+    if (!at || (!cell && !facts?.carried)) return;
+    if (event.button === 2) {
+      options.ask(facts?.carried ? { act: 'let-go' } : { act: 'pick', ...at, half: true });
+      return;
+    }
+    const on = cell?.element ?? element;
+    pressed = { pointer: event.pointerId, on, at, x: event.clientX, y: event.clientY, drags: false };
+    on.setPointerCapture?.(event.pointerId);
+  };
+  const onMove = (event: PointerEvent): void => {
+    if (!pressed || event.pointerId !== pressed.pointer) return;
+    // The button came up where nobody could hear of it.
+    if ((event.buttons & 1) === 0) {
+      cancel();
+      return;
+    }
+    if (!pressed.drags) {
+      if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < DRAGS_AFTER || pressed.at.key === null || facts?.carried) return;
+      pressed.drags = true;
+      options.ask({ act: 'pick', ...pressed.at });
+    }
+    inHand.hidden = false;
+    follow(event);
+  };
+  const onUp = (event: PointerEvent): void => {
+    if (!pressed || event.pointerId !== pressed.pointer || event.button !== 0) return;
+    const { at, drags } = release()!;
+    const before = clicked;
+    clicked = null;
+    if (!drags) {
+      const again = before !== null && before.at.own === at.own && before.at.place === at.place && before.at.key === at.key && event.timeStamp - before.when <= SECOND_WITHIN;
+      if (facts?.carried) options.ask({ act: 'put', ...at, carries: facts.carried.key });
+      // The first click has chosen it. Until the game has said so, its uses are those of something else.
+      else if (again && at.key !== null && facts?.onOwn === at.own && facts.chosen === at.place) doUse(facts.doing, false);
+      else {
+        clicked = { at, when: event.timeStamp };
+        options.ask({ act: 'choose', ...at });
+      }
+      return;
+    }
+    const to = spotOf(document.elementFromPoint(event.clientX, event.clientY));
+    options.ask(to ? { act: 'put', ...to, carries: at.key } : { act: 'let-go' });
+  };
+  const onMenu = (event: Event): void => event.preventDefault();
+  element.addEventListener('pointerdown', onDown);
+  element.addEventListener('mousedown', onMenu);
+  element.addEventListener('pointermove', onMove);
+  element.addEventListener('pointerup', onUp);
+  element.addEventListener('pointercancel', cancel);
+  element.addEventListener('lostpointercapture', (event) => {
+    if (pressed && (event as PointerEvent).pointerId === pressed.pointer) cancel();
+  });
+  element.addEventListener('contextmenu', onMenu);
+  view?.addEventListener('blur', cancel);
+
+  const set = (part: HTMLElement, text: string): void => {
+    if (part.textContent !== text) part.textContent = text;
+  };
+  const showSide = (its: Side, now: PackSideFacts | null, all: Shown): void => {
+    its.facts = now;
+    its.element.hidden = now === null;
+    if (!now) return;
+    set(its.title, now.title);
+    set(its.holds, now.holds);
+    its.sort.hidden = !now.hasPlaces;
+    its.element.classList.toggle('list', !now.hasPlaces);
+    its.places.style.gridTemplateColumns = `repeat(${now.columns}, minmax(0, 1fr))`;
+    while (its.cells.length > now.places.length) its.cells.pop()!.element.remove();
+    now.places.forEach((there, place) => {
+      let cell = its.cells[place];
+      if (!cell) {
+        const whole = make('div', 'place', its.places);
+        whole.setAttribute('role', 'option');
+        cell = { element: whole, text: make('span', 'text', whole), count: make('span', 'count', whole), about: make('span', 'about', whole) };
+        its.cells.push(cell);
+      }
+      set(cell.text, there?.text ?? '');
+      set(cell.count, there && there.count > 0 ? String(there.count) : '');
+      set(cell.about, there?.about ?? '');
+      const chosen = all.onOwn === its.own && all.chosen === place;
+      const whyNot = now.whyNot[place];
+      const carried = all.carried !== null && all.carried.own === its.own && all.carried.key === there?.key;
+      if (chosen && !cell.element.classList.contains('chosen')) cell.element.scrollIntoView?.({ block: 'nearest' });
+      cell.element.classList.toggle('chosen', chosen);
+      cell.element.classList.toggle('empty', there === null);
+      cell.element.classList.toggle('carried', carried);
+      cell.element.classList.toggle('takes', whyNot === '' && !carried);
+      cell.element.classList.toggle('cannot', whyNot !== undefined && whyNot !== '');
+      cell.element.setAttribute('aria-selected', String(chosen));
+      cell.element.title = whyNot ?? '';
+    });
+    its.element.classList.toggle('chosen', all.onOwn === its.own);
+    its.places.setAttribute('data-nothing', now.places.length === 0 ? labels.nothing : '');
+  };
+  const useButton = (index: number): HTMLElement => {
+    // A press on it has begun when it goes down, and what somebody would mind has to be held. The button may say something else by
+    // the time it comes up, and then nothing is done.
+    const made = button('use', uses, () => {
+      const was = holding?.button === made ? holding : null;
+      holding = null;
+      if (!was?.spoiled) doUse(index, was !== null && (view?.performance.now() ?? 0) - was.since >= HELD_AFTER);
+    });
+    made.addEventListener('pointerdown', () => {
+      holding = { button: made, index, meant: JSON.stringify(useOf(index)), since: view?.performance.now() ?? 0, spoiled: false };
+      made.classList.toggle('holding', facts?.uses[index]?.minded === true);
+      view?.clearTimeout(heldTimer);
+      heldTimer = view?.setTimeout(() => made.classList.remove('holding'), HELD_AFTER) ?? 0;
+    });
+    return made;
+  };
+
+  return {
+    element,
+    show(sent) {
+      const was = facts !== null;
+      if (!sent) {
+        facts = has = holding = null;
+        if (was) {
+          // The game has let go of it already.
+          release();
+          element.hidden = true;
+          options.opened?.(false);
+        }
+        return;
+      }
+      if (sent.sides) {
+        has = { revision: sent.revision, sides: sent.sides };
+        options.ask({ act: 'have', revision: sent.revision });
+      } else if (has?.revision !== sent.revision) {
+        // It was told to another page, or to this one before it was loaded again.
+        options.ask({ act: 'want' });
+        return;
+      }
+      const now: Shown = { ...sent, ...has!.sides };
+      facts = now;
+      if (holding && JSON.stringify(useOf(holding.index)) !== holding.meant) {
+        holding.spoiled = true;
+        holding.button.classList.remove('holding');
+      }
+      showSide(open, now.open, now);
+      showSide(own, now.own, now);
+      set(said, now.said);
+      // Picked up with the keys it isn't at the pointer, so what it is stands here.
+      set(many, now.carried ? `${now.many} ${now.carried.words}` : String(now.many));
+      amount.hidden = now.many < 1 || (now.carried === null && (now.onOwn ? now.own : now.open)?.places[now.chosen]?.count === 0);
+      while (useButtons.length < now.uses.length) useButtons.push(useButton(useButtons.length));
+      useButtons.forEach((one, index) => {
+        const use = now.uses[index];
+        one.hidden = use === undefined;
+        if (!use) return;
+        set(one, use.whyNot === '' ? use.words : `${use.words}: ${use.whyNot}`);
+        one.classList.toggle('doing', index === now.doing);
+        one.classList.toggle('cannot', use.whyNot !== '');
+        one.classList.toggle('minded', use.minded);
+      });
+      set(keys, now.keys);
+      set(inHand, now.carried ? `${now.carried.words}${now.many > 1 ? ` ${now.many}` : ''}` : '');
+      if (!was) {
+        element.hidden = false;
+        options.opened?.(true);
+      }
+    },
+    dispose() {
+      release();
+      view?.removeEventListener('blur', cancel);
+      element.remove();
+    },
+  };
+}

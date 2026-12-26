@@ -107,6 +107,45 @@ public sealed class BesideTheWagonTests
         Assert.True(beside > 20, $"They were beside it for {beside} steps, and {nearest} m from the middle of the road.");
     });
 
+    /// <summary>A pack that only counts the weight, beside the store: things have places there too, with another row when one is full, and a save keeps them.</summary>
+    [Fact]
+    public void A_pack_that_goes_by_weight_has_places_beside_the_store() => Loaded.Play("wagon", stage =>
+    {
+        WagonGame game = ((WagonScene)stage.Scene).Game;
+        stage.Player.Place(game.Things.WhereIs(WagonMap.Store)!.Value.Feet with { Y = .05f } + new Vector3(-1.2f, 0, 0), 0);
+        stage.Step(default, 1 / 60f);
+        Assert.Null(stage.Ask(new("pack")));
+        Search search = stage.Hands!.Search!;
+        Assert.Equal(("beans 11 | - | - | -", "weighs 11 of 34", "weighs 11"), (Laid(search.Mine), stage.Scene.Holds(own: true), stage.Scene.About(search.Mine.Places[0]!.Value.Lot)));
+        foreach (int some in (int[])[2, 3, 4]) Assert.Null(stage.Ask(new("split", "beans", some)));
+        Assert.Equal("beans 2 | beans 2 | beans 3 | beans 4 | - | - | - | -", Laid(search.Mine));
+        // By the keys: the last pile goes into the new row.
+        search.Choose(ofOwn: true, 3);
+        Assert.Null(search.PickUp());
+        search.Go(0, 1);
+        Assert.Null(search.PutDown());
+        Assert.Equal("beans 2 | beans 2 | beans 3 | - | - | - | - | beans 4", Laid(search.Mine));
+        search.Close();
+        stage.Reload();
+        Assert.Null(stage.Ask(new("search", "store")));
+        search = stage.Hands!.Search!;
+        Assert.Equal(("store", "beans 2 | beans 2 | beans 3 | - | - | - | - | beans 4"), (search.Showing, Laid(search.Mine)));
+        // Over to the store and back into another place.
+        search.Choose(ofOwn: true, 7);
+        Assert.Null(search.PickUp());
+        search.Turn();
+        Assert.Null(search.PutDown());
+        Assert.Equal((4ul, "beans 2 | beans 2 | beans 3 | -"), (search.Inside.Single().Lot.Count, Laid(search.Mine)));
+        search.Choose(ofOwn: false, 0);
+        Assert.Null(search.PickUp());
+        search.Choose(ofOwn: true, 3);
+        Assert.Null(search.PutDown());
+        Assert.Null(stage.Ask(new("sort")));
+        Assert.Equal("beans 11 | - | - | -", Laid(search.Mine));
+
+        static string Laid(SearchSide side) => string.Join(" | ", side.Places.Select(there => there is SearchLine line ? $"{line.Name} {line.Lot.Count}" : "-"));
+    });
+
     /// <summary>Whether somebody's body is in the wagon, or this near to it.</summary>
     private static bool Within(WagonGame game, Vector3 feet, float near)
     {

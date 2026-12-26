@@ -14,8 +14,10 @@ public readonly record struct SearchLine(string Name, Lot Lot);
 /// screen shows it, the keys go through it, and whoever plays in words names what is in it.
 /// <para>It opens by itself when they look into something, by whichever way they asked for that, and closes when that has gone
 /// or they have left it. Turning away doesn't close it. Whatever they take is asked for like everything else.</para>
-/// <para>One line is chosen, on one of the two sides, and one of the things they can do with it. That is what the key does
+/// <para>One line or place is chosen, on one of the two sides, and one of the things they can do with it. That is what the key does
 /// (<see cref="UseKey.Search"/>).</para>
+/// <para>They can pick up what is there, some of it or all, go to another place and put it down (<see cref="PickUp"/>). Until then
+/// it lies where it was. On the other side that is a use like any other, and on the same side it only tidies up.</para>
 /// </summary>
 /// <param name="uses">What there is to use.</param>
 /// <param name="contents">What it holds.</param>
@@ -23,7 +25,7 @@ public readonly record struct SearchLine(string Name, Lot Lot);
 /// <param name="ask">The game's one way to ask for anything, as <see cref="UseKey"/> has it.</param>
 public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked, Refusal?> ask)
 {
-    private readonly List<SearchLine> inside = [], own = [];
+    private readonly SearchSide inside = new(), own = new();
     private readonly List<Use> offered = [], asked = [], single = [];
     // For each of what is offered, what it would be asked for with, and what they were told it is.
     private readonly List<(Asked Asked, Named Told)> asks = [];
@@ -34,8 +36,15 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     // Which lot the chosen line is, and whether somebody else has taken it from under their hand.
     private Lot? meant;
     private bool lost;
-    // While the key asks for a line by its name, which the other side may have too.
-    private bool ownFirst;
+    // While the key asks for a line by its name, which the other side may have too, and another place of the same side.
+    private Named? pointed;
+    // What would hand over what they carry, wherever on the other side they put it.
+    private Use? across;
+    // What they have picked up, how many of it, and from which side.
+    private (Lot Lot, ulong Many, bool OfOwn)? carried;
+
+    /// <summary>What they are told when they put something down as somebody would mind (<see cref="PutDown"/>).</summary>
+    public string HoldForIt { get; init; } = "Somebody would mind that. Hold the key for using things if you mean it.";
 
     /// <summary>How far off what they have open may be, in metres. A little more than they reach, so that half a step back doesn't close it.</summary>
     public float Far { get; init; } = 3.5f;
@@ -47,8 +56,12 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     public bool IsOpen { get; private set; }
 
     /// <summary>What is in it, and what they carry themselves. The same lists are filled again whenever something has changed.</summary>
-    public IReadOnlyList<SearchLine> Inside => inside;
-    public IReadOnlyList<SearchLine> Own => own;
+    public IReadOnlyList<SearchLine> Inside => inside.Lines;
+    public IReadOnlyList<SearchLine> Own => own.Lines;
+
+    /// <summary>The same two as they are shown: what is open, and their own pack.</summary>
+    public SearchSide Open => inside;
+    public SearchSide Mine => own;
 
     /// <summary>
     /// Whether the chosen line is one of their own pack. Taking the last thing out of a chest doesn't go over to it, or pressing
@@ -56,20 +69,45 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// </summary>
     public bool OnOwn => wantsOwn || Showing is null;
 
-    /// <summary>Which line is chosen, on the side it is on. None, -1, when there is no line, or when somebody else took the one they had chosen.</summary>
-    public int Chosen => lost || !IsOpen ? -1 : Math.Min(chosen, Side.Count - 1);
-    private List<SearchLine> Side => OnOwn ? own : inside;
-    private SearchLine? Line => Chosen < 0 ? null : Side[Chosen];
+    /// <summary>
+    /// Which line is chosen, or which place (<see cref="SearchSide.Places"/>), on the side it is on. None, -1, when there is no
+    /// line, or when somebody else took the one they had chosen.
+    /// </summary>
+    public int Chosen => lost || !IsOpen ? -1 : Math.Min(chosen, Side.Places.Count - 1);
+    private SearchSide Side => OnOwn ? own : inside;
+    private SearchLine? Line => Chosen < 0 ? null : Side.Places[Chosen];
 
-    /// <summary>How many of the chosen line they mean: until they say so, all of it, or one if the key would use it up (<see cref="Verb.OneAtATime"/>).</summary>
-    public ulong Many => Line is SearchLine line ? many ?? (Doing < offered.Count && offered[Doing].Verb.OneAtATime ? 1 : line.Lot.Count) : 0;
+    /// <summary>What didn't go along the last time and why, in a sentence, or null when all of it did. It is said until they go on to something else.</summary>
+    public string? Stayed { get; private set; }
 
-    /// <summary>What they can do with so many of the chosen line, and last with everything on its side, and which of it the key does.</summary>
+    /// <summary>What they have picked up and carry, or null. It still lies where it was.</summary>
+    public Lot? Carried => carried?.Lot;
+
+    /// <summary>Whether that is from their own pack.</summary>
+    public bool CarriesOwn => carried?.OfOwn == true;
+
+    /// <summary>How many of the chosen line they mean, or of what they carry: until they say so, all of it, or one if the key would use it up (<see cref="Verb.OneAtATime"/>).</summary>
+    public ulong Many => carried is { } up ? up.Many : Line is SearchLine line ? many ?? (Doing < offered.Count && offered[Doing].Verb.OneAtATime ? 1 : line.Lot.Count) : 0;
+
+    /// <summary>
+    /// What they can do with so many of the chosen line, and last with everything on its side, and which of it the key does. While
+    /// they carry something it is what they can do with that where they are.
+    /// </summary>
     public IReadOnlyList<Use> Offered => offered;
     public int Doing => Math.Clamp(way, 0, Math.Max(0, offered.Count - 1));
 
+    /// <summary>One of <see cref="Offered"/> as it is put to the player, with how many go: "Take 6 (the neighbour's)".</summary>
+    public string Says(int use)
+    {
+        string words = offered[use].Words;
+        if (Many < 2 || asks[use].Asked is { To: All, Much: null }) return words;
+        // How many goes before whose they are, or what they cost.
+        int whose = words.EndsWith(')') ? words.LastIndexOf(" (", StringComparison.Ordinal) : -1;
+        return whose < 0 ? $"{words} {Many}" : $"{words[..whose]} {Many}{words[whose..]}";
+    }
+
     /// <summary>What the key does now, or null when nothing is offered.</summary>
-    internal (Lot? Lot, Asked Asked, Use Use)? Meant => Doing < offered.Count ? (Line?.Lot, asks[Doing].Asked, offered[Doing]) : null;
+    internal (Lot? Lot, int? Onto, Asked Asked, Use Use)? Meant => Doing < offered.Count ? (carried?.Lot ?? Line?.Lot, asks[Doing].Told.What?.Onto, asks[Doing].Asked, offered[Doing]) : null;
 
     /// <summary>Whether the key does it with everything on that side, and not with so many (<see cref="Many"/>) of the chosen line.</summary>
     public bool MeansAll => Doing < asks.Count && asks[Doing].Asked is { To: All, Much: null };
@@ -89,6 +127,8 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
             {
                 // They have what they meant. Of the rest they mean all again.
                 many = null;
+                Stayed = used.Hands is { Stayed: > 0 } hands ? $"{hands.Stayed} stayed where they were. {hands.WhyStayed}" : null;
+                if (carried is { } up && used.What is { Of: Lot lot } && lot.Is(up.Lot)) carried = null;
                 Read(byThem: true);
             }
         }
@@ -116,11 +156,18 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
 
     public void Close()
     {
-        (Showing, IsOpen, wantsOwn, chosen, way, many, meant, lost) = (null, false, false, 0, 0, null, null, false);
+        (Showing, IsOpen, wantsOwn, chosen, way, many, meant, lost, carried, Stayed) = (null, false, false, 0, 0, null, null, false, null, null);
         inside.Clear();
         own.Clear();
         offered.Clear();
         asks.Clear();
+    }
+
+    /// <summary>One step back: they let go of what they carry, or close what is open.</summary>
+    public void Back()
+    {
+        if (carried is null) Close();
+        else LetGo();
     }
 
     /// <summary>
@@ -154,10 +201,47 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>Chooses another line of the same side, and goes round at its ends.</summary>
     public void Move(int by)
     {
-        if (Side.Count == 0) return;
-        // From where somebody took a line away it goes on with the next.
-        int from = lost ? chosen - (by > 0 ? 1 : 0) : Chosen;
-        Choose(OnOwn, ((from + by) % Side.Count + Side.Count) % Side.Count);
+        int count = Side.Places.Count;
+        if (count == 0) return;
+        // From where somebody took a line away it goes on with the next. In a place there is still the place.
+        int from = lost && !Side.HasPlaces ? chosen - (by > 0 ? 1 : 0) : Math.Min(chosen, count - 1);
+        Choose(OnOwn, ((from + by) % count + count) % count);
+    }
+
+    /// <summary>
+    /// Goes one further to the right or left, or down or up, as an arrow key says it. Up and down goes through a list or a column and
+    /// round at its ends. To the side it goes along the row, and from its end over to the other side: what is open lies to the left of
+    /// their own pack.
+    /// </summary>
+    /// <param name="right">1 to the right, -1 to the left.</param>
+    /// <param name="down">1 down, -1 up.</param>
+    /// <param name="goesOn">Whether they still hold the key. Then it stops at the ends.</param>
+    public void Go(int right, int down, bool goesOn = false)
+    {
+        if (!IsOpen) return;
+        SearchSide side = Side;
+        int columns = side.Columns, count = side.Places.Count, at = Math.Clamp(chosen, 0, Math.Max(0, count - 1)), column = at % columns, row = at / columns;
+        if (right != 0)
+        {
+            int next = column + Math.Sign(right);
+            if (next >= 0 && next < columns && row * columns + next < count) Choose(OnOwn, row * columns + next);
+            else if (Showing is not null && right > 0 != OnOwn && !goesOn) Choose(!OnOwn, Beside(right > 0 ? own : inside, row, right > 0));
+        }
+        else if (down != 0 && count > 0)
+        {
+            if (columns == 1)
+            {
+                if (!goesOn || (down > 0 ? at < count - 1 : at > 0)) Move(Math.Sign(down));
+                return;
+            }
+            int next = at + Math.Sign(down) * columns;
+            if (next >= 0 && next < count) Choose(OnOwn, next);
+            else if (!goesOn) Choose(OnOwn, down > 0 ? column : column + (count - 1 - column) / columns * columns);
+        }
+
+        // As far down as they are, or the last row there is.
+        static int Beside(SearchSide to, int row, bool first) => first ? Math.Clamp(row * to.Columns, 0, Math.Max(0, (to.Places.Count - 1) / to.Columns * to.Columns))
+            : Math.Clamp(row * to.Columns + to.Columns - 1, 0, Math.Max(0, to.Places.Count - 1));
     }
 
     /// <summary>Goes over to the other side: from what is open to their own pack, or back.</summary>
@@ -166,22 +250,121 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         if (Showing is not null) Choose(!OnOwn, 0);
     }
 
-    /// <summary>Chooses one line, as a pointer does.</summary>
+    /// <summary>Chooses one line, or one place.</summary>
     public void Choose(bool ofOwn, int line)
     {
-        (wantsOwn, chosen, many, way, lost) = (ofOwn, Math.Max(0, line), null, 0, false);
+        (wantsOwn, chosen, many, way, lost, Stayed) = (ofOwn, Math.Max(0, line), null, 0, false, null);
         meant = Line?.Lot;
         Offer();
     }
 
-    /// <summary>More of the chosen line, or fewer: at least one, and at most all.</summary>
+    /// <summary>
+    /// Chooses one line or place as a pointer does, which says what it saw there. When something else is there by now nothing is
+    /// chosen, and they are told. On what is chosen already it changes nothing.
+    /// </summary>
+    /// <param name="ofOwn">Whether it is one of their own pack.</param>
+    /// <param name="place">Which one, counted from 0. Of a list without any line, -1 means the list.</param>
+    /// <param name="key">What was shown there (<see cref="Lot.Key"/>), or null for a free place.</param>
+    public Refusal? Point(bool ofOwn, int place, string? key)
+    {
+        if (!IsOpen) return new(RefusalKind.Changed, "It is closed already.");
+        Read(byThem: false);
+        SearchSide side = ofOwn ? own : inside;
+        if (!ofOwn && Showing is null || place < -1 || place >= side.Places.Count || (place < 0 ? null : side.Places[place]?.Lot.Key) != key) return new(RefusalKind.Changed, "It isn't there any more.");
+        if (ofOwn != OnOwn || Math.Max(0, place) != chosen || lost) Choose(ofOwn, place);
+        return null;
+    }
+
+    /// <summary>More of the chosen line or of what they carry, or fewer: at least one, and at most all.</summary>
     public void More(int by)
     {
+        if (carried is { } up)
+        {
+            carried = up with { Many = (ulong)Math.Clamp((long)up.Many + by, 1, (long)up.Lot.Count) };
+            Offer();
+            return;
+        }
         if (Line is not SearchLine line) return;
         many = (ulong)Math.Clamp((long)Math.Min(Many, line.Lot.Count) + by, 1, (long)line.Lot.Count);
         // All of it stays all of it, also when there is more of it later.
         if (many == line.Lot.Count && !(Doing < offered.Count && offered[Doing].Verb.OneAtATime)) many = null;
         Offer();
+    }
+
+    /// <summary>
+    /// Picks up the chosen line, as many of it as they have said, or half of that and the odd one too. With something in their hand
+    /// already it puts that down.
+    /// </summary>
+    public Refusal? PickUp(bool half = false)
+    {
+        if (carried is not null) return PutDown();
+        if (lost) return Do();
+        if (Line is not SearchLine line) return new(RefusalKind.AgainstTheRules, "There is nothing there to pick up.");
+        ulong all = Math.Min(many ?? line.Lot.Count, line.Lot.Count);
+        carried = (line.Lot, half ? (all + 1) / 2 : all, OnOwn);
+        way = 0;
+        Offer();
+        return null;
+    }
+
+    /// <summary>
+    /// Puts down what they carry where they are. On the side it is from it lies there from now on, and a list, which has an order of
+    /// its own, has it back. On the other side it is taken, put in, bought or whatever is offered (<see cref="Offered"/>). When that
+    /// can't be done they go on carrying it.
+    /// <para>What somebody would mind isn't done by putting it down, or a hasty drag would be a theft. They go on carrying it there,
+    /// and the key for using things does it once it is held (<see cref="UseKey"/>), as everywhere.</para>
+    /// </summary>
+    public Refusal? PutDown()
+    {
+        if (carried is not { } up) return new(RefusalKind.AgainstTheRules, "You have picked nothing up.");
+        if (up.OfOwn != OnOwn)
+        {
+            if (offered.Count == 0) return new(RefusalKind.AgainstTheRules, contents.IsNoPlace);
+            return offered[Doing] is { Minded: true, WhyNot: null } ? new(RefusalKind.AgainstTheRules, HoldForIt) : Do();
+        }
+        if (Side.HasPlaces && Side.Places.Count > 0)
+        {
+            if (contents.Arrange(up.Lot, up.Many, Math.Clamp(chosen, 0, Side.Places.Count - 1)) is string why) return new(RefusalKind.AgainstTheRules, why);
+        }
+        LetGo();
+        Read(byThem: true);
+        return null;
+    }
+
+    /// <summary>Lets go of what they carry. It lies where it was.</summary>
+    public void LetGo()
+    {
+        if (carried is null) return;
+        (carried, way, many) = (null, 0, null);
+        Offer();
+    }
+
+    /// <summary>
+    /// Why a place wouldn't take what they carry, or null when it would, or when they carry nothing. A screen marks every place by it.
+    /// The one they are on may have more against it, which its use says (<see cref="Use.WhyNot"/>).
+    /// </summary>
+    public string? WhyNotThere(bool ofOwn, int place)
+    {
+        if (carried is not { } up) return null;
+        SearchSide side = ofOwn ? own : inside;
+        if (up.OfOwn == ofOwn) return side.HasPlaces ? contents.WhyNotThere(up.Lot, up.Many, place) : null;
+        if (across is not { } over) return contents.IsNoPlace;
+        if (over.WhyNot is not null || !side.HasPlaces || side.Its is not HoldsThings to) return over.WhyNot;
+        return Showing is string about && uses.TryGet(about, out Usable usable) && uses.AskingOf(who, usable) is Asking asking ? contents.WhyNotThere(asking, over.Verb, up.Lot, up.Many, to, place) : contents.IsNoPlace;
+    }
+
+    /// <summary>
+    /// Sorts the side they are on, in the game's order. Whoever carries something lets go of it first. A list has an order already.
+    /// </summary>
+    public Refusal? Sort()
+    {
+        if (!IsOpen || !Side.HasPlaces) return new(RefusalKind.AgainstTheRules, "There are no places here to sort.");
+        LetGo();
+        contents.Sort(Side.Its!);
+        // They stay where they are, and what lies there now is what they mean.
+        meant = null;
+        Read(byThem: true);
+        return null;
     }
 
     /// <summary>Has the key do another of the things that are offered.</summary>
@@ -197,7 +380,8 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// </summary>
     public Refusal? Do(int? use = null)
     {
-        if (lost)
+        if (carried is { } up && up.OfOwn == OnOwn) return PutDown();
+        if (lost && carried is null)
         {
             Choose(OnOwn, chosen);
             return new(RefusalKind.Changed, "It isn't there any more.");
@@ -207,16 +391,16 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         // They get what they were shown. If there is less of it now, they are told.
         (Asked shown, Named told) = asks[at];
         Read(byThem: false);
-        if (lost) return Do();
+        if (lost && carried is null) return Do();
         if (uses.Changed(who, told) is Refusal changed) return changed;
-        ownFirst = OnOwn;
+        pointed = told;
         try
         {
             return ask(shown);
         }
         finally
         {
-            ownFirst = false;
+            pointed = null;
         }
     }
 
@@ -229,7 +413,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     {
         Refresh();
         bool any = false;
-        foreach (SearchLine line in inside.Concat(own).ToArray())
+        foreach (SearchLine line in inside.Lines.Concat(own.Lines).ToArray())
             if (Find(verb, line.Name, null) is not null)
             {
                 any = true;
@@ -241,21 +425,25 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>What somebody means who says a verb, a name and a number, as it stands now. Null when that can't be done with any such thing here.</summary>
     internal Named? Find(Verb verb, string name, double? much)
     {
+        // Whoever has it before them means that one, and where they put it.
+        if (pointed is Named told && told.Verb.Name == verb.Name && told.What is Portion shown)
+            return shown.Of is not Lot was ? Offers(told.Thing, shown) : Now(was) is Lot now ? Offers(told.Thing, shown with { Of = now }) : null;
         // The same name may be on both sides, and what they say they would do with it tells which one they mean.
-        return (ownFirst ? OfOwn() ?? OfInside() : OfInside() ?? OfOwn()) ?? (much is null && IsAll(name) ? Offers(Showing, Portion.Everything) : null);
+        return (OfInside() ?? OfOwn()) ?? (much is null && IsAll(name) ? Offers(Showing, Portion.Everything) : null);
 
         Named? OfInside()
         {
-            foreach (SearchLine line in inside) if (Same(line) && Offers(Showing, Some(line)) is Named found) return found;
+            foreach (SearchLine line in inside.Lines) if (Same(line) && Offers(Showing, Some(line)) is Named found) return found;
             return null;
         }
 
         Named? OfOwn()
         {
-            foreach (SearchLine line in own) if (Same(line) && (Offers(Showing, Some(line)) ?? Offers(Self, Some(line))) is Named found) return found;
+            foreach (SearchLine line in own.Lines) if (Same(line) && (Offers(Showing, Some(line)) ?? Offers(Self, Some(line))) is Named found) return found;
             return null;
         }
 
+        Lot? Now(in Lot was) => own.Find(was) is >= 0 and int mine ? own.Places[mine]?.Lot : inside.Find(was) is >= 0 and int there ? inside.Places[there]?.Lot : null;
         bool Same(in SearchLine line) => line.Name.Equals(name, StringComparison.OrdinalIgnoreCase);
         Portion Some(in SearchLine line) => new(line.Lot, much is double number ? (ulong)number : verb.OneAtATime ? 1 : line.Lot.Count);
         Named? Offers(string? about, in Portion some)
@@ -268,10 +456,10 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     }
 
     /// <summary>What there is, in words, for whoever can't see it.</summary>
-    internal string Says(string about) => Says(about, inside);
-    internal string SaysPack() => Says("You carry", own);
+    internal string Says(string about) => Says(about, inside.Lines);
+    internal string SaysPack() => Says("You carry", own.Lines);
 
-    private string Says(string about, List<SearchLine> lines)
+    private string Says(string about, IReadOnlyList<SearchLine> lines)
     {
         return $"{about}: {(lines.Count == 0 ? "nothing" : string.Join(", ", lines.Select(Says)))}.";
 
@@ -287,8 +475,8 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     {
         Refresh();
         List<Offer> lines = [];
-        foreach (SearchLine line in inside) Add(line, Showing);
-        foreach (SearchLine line in own)
+        foreach (SearchLine line in inside.Lines) Add(line, Showing);
+        foreach (SearchLine line in own.Lines)
         {
             Add(line, Showing);
             Add(line, Self);
@@ -303,6 +491,44 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         }
     }
 
+    /// <summary>For whoever types: the pile of that name in their own pack that lies first, or in what is open when they have no such thing. It opens nothing.</summary>
+    internal Lot? Pile(string name)
+    {
+        Refresh();
+        foreach (SearchSide side in (SearchSide[])[own, inside])
+            if (side.HasPlaces) foreach (SearchLine? there in side.Places) if (there is SearchLine line && line.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return line.Lot;
+        return null;
+    }
+
+    /// <summary>The names of everything that lies in a place.</summary>
+    internal IEnumerable<string> Piles()
+    {
+        Refresh();
+        return own.Places.Concat(inside.Places).Where(there => there is SearchLine { Lot.Its.Layout: not null }).Select(there => there!.Value.Name).Distinct().ToArray();
+    }
+
+    /// <summary>Whether they carry a pack in which things lie in places.</summary>
+    internal bool PackHasPlaces => Pack?.Layout is not null;
+
+    /// <summary>Tidies up their own pack, whether or not it is open.</summary>
+    internal void SortPack()
+    {
+        LetGo();
+        contents.Sort(Pack!);
+        if (!IsOpen) return;
+        if (OnOwn) meant = null;
+        Read(byThem: OnOwn);
+    }
+
+    /// <summary>What lies in each place where that is, or in their pack, for whoever can't see it: "1 bread 3, 4 apple 2".</summary>
+    internal string SaysPlaces(Lot? about)
+    {
+        Refresh();
+        bool other = about is Lot one && own.Its?.Container.Owner != one.In;
+        string there = string.Join(", ", (other ? inside : own).Places.Select((line, place) => line is SearchLine its ? $"{place + 1} {its.Name}{(its.Lot.Unique is null ? $" {its.Lot.Count}" : "")}" : null).OfType<string>());
+        return $"{(other ? "There" : "In your pack")}, by place: {(there.Length == 0 ? "nothing" : there)}.";
+    }
+
     private string? Self => uses.IdOf(who);
     private HoldsThings? Pack => uses.Asks(who) is Actor self ? Contents.PackOf(self) : null;
 
@@ -310,18 +536,28 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     private void Refresh()
     {
         if (IsOpen) Read(byThem: false);
-        else Read(Pack, own);
+        else own.Read(Pack, merged: true, contents.Rules);
     }
 
-    /// <summary>Reads both sides again, and keeps to the line that was chosen, wherever that is now.</summary>
+    /// <summary>
+    /// Reads both sides again, and keeps to the line that was chosen, wherever that is now. Whoever is on a place stays there when
+    /// they have done something with it themselves, whatever lies in it then.
+    /// </summary>
     /// <param name="byThem">Whether they have just done something with it themselves. Then the next line is chosen when that one has gone.</param>
     private void Read(bool byThem)
     {
-        Read(Showing is string thing && uses.TryGet(thing, out Usable usable) && usable.Actor.TryGet(out HoldsThings? its) ? its : null, inside);
-        Read(Pack, own);
-        if (meant is Lot was && !lost)
+        inside.Read(Showing is string thing && uses.TryGet(thing, out Usable usable) && usable.Actor.TryGet(out HoldsThings? its) ? its : null, merged: false, contents.Rules);
+        own.Read(Pack, merged: true, contents.Rules);
+        if (carried is { } up)
         {
-            int now = Side.FindIndex(line => line.Lot.Is(was));
+            // It is what they carry as long as it lies there.
+            SearchSide from = up.OfOwn ? own : inside;
+            carried = from.Find(up.Lot) is >= 0 and int at && from.Places[at] is SearchLine there ? (there.Lot, Math.Min(up.Many, there.Lot.Count), up.OfOwn) : null;
+            if (carried is null) way = 0;
+        }
+        if (meant is Lot was && !lost && !(byThem && Side.HasPlaces))
+        {
+            int now = Side.Find(was);
             if (now >= 0) chosen = now;
             else (many, way, lost) = (null, 0, !byThem);
         }
@@ -335,42 +571,53 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         Offer();
     }
 
-    private void Read(HoldsThings? its, List<SearchLine> into)
-    {
-        if (its is null)
-        {
-            into.Clear();
-            return;
-        }
-        IReadOnlyList<Lot> lots = its.Person == who ? its.Lines : its.Lots;
-        bool same = lots.Count == into.Count;
-        for (int i = 0; same && i < lots.Count; i++) same = lots[i] == into[i].Lot;
-        if (same) return;
-        // Two of one name are told apart by a number. What was there before keeps its name, also when the first of them has gone:
-        // else a line said twice would do something to another the second time.
-        SearchLine[] before = [.. into];
-        into.Clear();
-        foreach (Lot lot in lots) into.Add(new(before.FirstOrDefault(line => line.Name is not null && line.Lot.Is(lot)).Name ?? "", lot));
-        for (int i = 0; i < into.Count; i++)
-        {
-            if (into[i].Name.Length > 0) continue;
-            string called = contents.Rules.Call(into[i].Lot), name = called;
-            for (int number = 2; into.Exists(line => line.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); number++) name = $"{called}-{number}";
-            into[i] = into[i] with { Name = name };
-        }
-    }
-
     private void Offer()
     {
         offered.Clear();
         asks.Clear();
+        across = null;
+        if (carried is { } up)
+        {
+            Across(up.Lot, up.Many, up.OfOwn);
+            return;
+        }
         if (Line is not SearchLine line) return;
         Add(Showing, line);
         if (OnOwn) Add(Self, line);
-        if (Side.Count < 2 || Showing is not string about || !uses.TryGet(about, out Usable open)) return;
+        if (Side.Lines.Count < 2 || Showing is not string about || !uses.TryGet(about, out Usable open)) return;
         uses.Of(who, open, asked, Portion.Everything);
         foreach (Use use in asked) if (use.Verb.Name == (OnOwn ? contents.Put : contents.Take).Verb.Name) Add(about, open, use, Portion.Everything, All, null);
     }
+
+    /// <summary>What can be done with what they carry once it is over on the other side: first what nobody minds.</summary>
+    private void Across(in Lot lot, ulong some, bool ofOwn)
+    {
+        if (Showing is not string about || !uses.TryGet(about, out Usable open)) return;
+        // Whether it can be carried over at all is the same for every place, and is known before they are there.
+        bool there = ofOwn != OnOwn;
+        Portion what = new(lot, some);
+        uses.Of(who, open, asked, what);
+        across = First(asked);
+        if (!there) return;
+        if (Side.HasPlaces && Chosen >= 0)
+        {
+            what = what with { Onto = Chosen };
+            uses.Of(who, open, asked, what);
+        }
+        Lot carries = lot;
+        string name = (ofOwn ? own : inside).Lines.FirstOrDefault(line => line.Lot.Is(carries)).Name ?? "";
+        for (int minded = 0; minded < 2; minded++)
+            foreach (Use use in asked) if (GoesOver(use) && use.Minded == (minded == 1)) Add(about, open, use, what, name, some);
+    }
+
+    private Use? First(List<Use> all)
+    {
+        Use? first = null;
+        foreach (Use use in all) if (GoesOver(use) && (first is not Use one || one.Minded && !use.Minded)) first = use;
+        return first;
+    }
+
+    private bool GoesOver(in Use use) => use.Verb.HandsOver || use.Verb.Name == contents.Take.Verb.Name || use.Verb.Name == contents.Put.Verb.Name;
 
     private void Add(string? about, in SearchLine line)
     {

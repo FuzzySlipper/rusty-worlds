@@ -10,11 +10,13 @@ namespace RustyWorlds.Tests.Walking;
 /// </summary>
 public sealed class SlopeTests
 {
-    /// <summary>A stair is of steps so high and so deep: small ones, as in a cellar, and some higher than the Engine's own drop. A ramp is as steep as it is high.</summary>
+    /// <summary>A stair is of steps so high and so deep: small ones, as in a cellar, ordinary ones less deep than the body is wide, and some higher than the Engine's own drop. A ramp is as steep as it is high.</summary>
     [Theory]
     [InlineData(.4f, .25f, .25f, .5f)]
     [InlineData(.4f, .5f, .25f, .5f)]
     [InlineData(.4f, .8f, .2f, .4f)]
+    [InlineData(.4f, .25f, .18f, .28f)]
+    [InlineData(.4f, .5f, .2f, .3f)]
     [InlineData(.75f, .5f, .45f, .8f)]
     [InlineData(.75f, .8f, .45f, .8f)]
     [InlineData(.4f, .25f, 0, 1)]
@@ -34,18 +36,17 @@ public sealed class SlopeTests
 
     /// <summary>
     /// The floor falls away before the ramp, and the ramp begins again as high as the floor, a hand's breadth on. A body walks over that and
-    /// up. The grid leads only down, which is a fault of the Engine's (rusty-engine #12794). When this fails because the way up is
-    /// Reached, the fault is mended: expect that then.
+    /// up, so the grid leads there too.
     /// </summary>
     [Fact]
-    public void Over_a_groove_and_up_a_ramp_a_body_walks_and_the_grid_does_not_lead() => Bed.Run([], bed =>
+    public void Over_a_groove_and_up_a_ramp_the_grid_leads_where_a_body_walks() => Bed.Run([], bed =>
     {
         Lay(bed, [(9, 0), (.4f, 0), (-.4f, -.8f)], [(-.6f, 0), (-3.6f, 3), (-12, 3)]);
         CharacterControllerConfig body = Steps(bed, .75f, .25f);
         Vector3 below = new(.1f, 0, 6), above = new(.1f, 3, -10);
         Assert.Equal((true, true), (Walks(bed, body, below, above), Walks(bed, body, above, below)));
         Grid(bed, body, .25f, below, above);
-        Assert.Equal((NavigationPathOutcome.NoPath, NavigationPathOutcome.Reached), (Route(bed, below, above), Route(bed, above, below)));
+        Assert.Equal((NavigationPathOutcome.Reached, NavigationPathOutcome.Reached), (Route(bed, below, above), Route(bed, above, below)));
     });
 
     /// <summary>The Engine's own drop is 0.4 m and stays so, whatever the body steps up.</summary>

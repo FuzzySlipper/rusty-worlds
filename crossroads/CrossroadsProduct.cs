@@ -9,6 +9,7 @@ using Rusty.Engine.Debugging;
 using Rusty.Engine.Input;
 using RustyWorlds;
 using RustyWorlds.Flying;
+using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 using RustyWorlds.Presentation;
 
@@ -26,6 +27,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly UiProjectionPublisher projection;
     private readonly UiValueBuilder values = new();
     private readonly PlayConsole console;
+    private readonly PackPage pack;
     private readonly Func<bool> step;
     private float stepSeconds;
     private bool running, disposed, typing;
@@ -37,6 +39,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         this.engine = engine;
         stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name);
         console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
+        pack = new PackPage(new PackWords(stage));
         step = () => stage.Step(stepSeconds);
         stream = engine.Ui.OpenStream(new UiStreamRequest("crossroads", "crossroads.room.v1"));
         projection = new UiProjectionPublisher(engine.Ui, stream);
@@ -131,6 +134,11 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             while (to < input.Length && !IsPress(input[to].Kind)) to++;
             bool isLast = to == input.Length;
             if (!isLast) to++;
+            if (!isLast && stage.Point(pack, input[to - 1]))
+            {
+                console.Touched();
+                continue;
+            }
             FpsInputFrame frame = stage.Read(input[from..to], isLast ? hostSeconds : 0);
             if (frame.Movement != Vector2.Zero || yaw != stage.Player.YawDegrees || pitch != stage.Player.PitchDegrees) console.Touched();
             if (!isLast && input[to - 1] is { Kind: InputEventKind.Clear } lost)
@@ -138,7 +146,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
                 stage.LoseKeys(lost.ClearReason == InputClearReason.FocusLoss ? "another window" : "the window");
                 stage.RegainKeys();
             }
-            bool heard = isLast || input[to - 1] is not { Kind: not InputEventKind.Wheel, Edge: InputEdge.Pressed };
+            // Escape is the Engine's, which opens its menu with it.
+            bool heard = isLast || input[to - 1] is not { Kind: not InputEventKind.Wheel, Edge: InputEdge.Pressed } || input[to - 1] is { Kind: InputEventKind.Key, Keyboard: KeyboardControl.Escape };
             foreach (ActionEvent one in stage.Controls.Happened)
             {
                 heard |= one.Edge == ActionEdge.Pressed;
@@ -175,7 +184,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         return typing;
     }
 
-    private static bool IsPress(InputEventKind kind) => kind is InputEventKind.Key or InputEventKind.PointerButton or InputEventKind.ControllerButton or InputEventKind.Wheel or InputEventKind.Clear;
+    private static bool IsPress(InputEventKind kind) => kind is InputEventKind.Key or InputEventKind.PointerButton or InputEventKind.ControllerButton or InputEventKind.Wheel or InputEventKind.Clear
+        // What is asked for on a page comes in its order among the keys.
+        or InputEventKind.DirectProductPayload or InputEventKind.MappedProductPayload;
 
     private void Publish(double worldSeconds)
     {
@@ -184,13 +195,16 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         stage.Player.Publish(worldSeconds, stage.View);
         stage.Scene.Publish();
         values.Clear();
+        Search? open = !console.IsOpen && stage.Hands is { Key.Showing: null, Search: { IsOpen: true } search } ? search : null;
         projection.Publish(values, values.Object(
             ("worlds", SampleNotice.Write(values)),
             ("scene", values.String(stage.Name)),
             ("time", values.String(stage.TimeInWords)),
             ("notice", values.String(stage.Notice)),
             ("panel", values.String(stage.View.IsUp ? "" : stage.Scene.Panel)),
-            ("use", values.String(stage.View.IsUp ? "" : stage.Hands?.Shown ?? "")),
+            // The page draws what is open, and the words under the mark are for the rest.
+            ("use", values.String(stage.View.IsUp || open is not null ? "" : stage.Hands?.Shown ?? "")),
+            ("pack", pack.Write(values, open, stage.Refused?.Why ?? open?.Stayed ?? stage.Hands?.AtIt ?? "", open is null ? "" : stage.Hands!.DoesWhat(open))),
             ("open", values.Boolean(stage.Hands is { IsOpen: true })),
             ("hotbar", values.Array(console.IsOpen || stage.View.IsUp ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
             ("help", values.String(stage.KeysHelp.Keys)),

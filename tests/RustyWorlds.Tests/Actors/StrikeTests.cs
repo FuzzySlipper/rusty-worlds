@@ -246,6 +246,28 @@ public sealed class StrikeTests
         Assert.Equal((17, 20), (game.LifeOf(far), game.LifeOf(met)));
     }
 
+    /// <summary>For a game that keeps the moments of its blows itself: whom one meets is only a question, and the answer is the one a blow here would have.</summary>
+    [Fact]
+    public void Whom_a_blow_or_a_shot_meets_can_be_asked_without_harming_anybody()
+    {
+        Hamlet game = Field();
+        ActorId guard = Put(game, "guard", 0), near = Put(game, "deer", 1), far = Put(game, "deer", 1.8f), behind = Put(game, "deer", -1);
+        Attack sweep = game.Attacks["sweep"], bow = game.Attacks["shoot"];
+        List<ActorId> met = [];
+        game.Strikes.Meets(guard, sweep, -Vector3.UnitZ, far, met);
+        Assert.Equal([far, near], met);
+        // Whom it has met it doesn't meet again.
+        game.Strikes.Meets(guard, sweep, -Vector3.UnitZ, far, met);
+        Assert.Equal([far, near], met);
+        Shot shot = new(guard, bow, Hamlet.Gate, new(0, .9f, 0), -Vector3.UnitZ, 0);
+        Assert.Null(game.Strikes.Meets(shot, .5f));
+        Assert.Equal(near, game.Strikes.Meets(shot, 5)?.Who);
+        Assert.All([near, far, behind], who => Assert.Equal(6, game.LifeOf(who)));
+        Assert.Equal(0, game.Strikes.Shots.Length);
+        Strike(game, guard, "sweep");
+        Assert.Equal((3, 3, 6), (game.LifeOf(near), game.LifeOf(far), game.LifeOf(behind)));
+    }
+
     private static Hamlet Field() => new() { Kinds = { ["deer"] = (6, new Body(new(.4f, 1.2f))) } };
 
     /// <summary>Someone this far ahead of the first, who looks toward -Z.</summary>

@@ -29,6 +29,14 @@ public sealed record Verb(string Name, string Says)
     /// </summary>
     public bool OneAtATime { get; init; }
 
+    /// <summary>
+    /// Whether it hands what they mean over from one side to the other, all of it or nothing, as buying and selling do
+    /// (<see cref="Contents.Give"/>). Whoever carries something across and puts it down there does this with it
+    /// (<see cref="Search.PutDown"/>). <see cref="Contents.Take"/> and <see cref="Contents.Put"/> do that in any case, and those move
+    /// as much as fits.
+    /// </summary>
+    public bool HandsOver { get; init; }
+
     /// <summary>For a use with a time of its own. The game says so to its <see cref="Time.PlayTime"/>: <c>play.Takes(Verb.AtIt, () => uses.Busy(player))</c>.</summary>
     public const string AtIt = "what your hands are at";
 }

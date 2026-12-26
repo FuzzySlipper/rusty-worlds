@@ -174,9 +174,9 @@ public sealed class ControllerTests
         Same(() => Pushed(0, -1), ControllerButton.Button13);
         Same(() => Pushed(.3f, -.9f), ControllerButton.Button13);
         Same(() => Pushed(0, 1), ControllerButton.Button12);
-        Same(() => Pushed(-1, 0), ControllerButton.Button14);
-        Same(() => Pushed(-1, 0), ControllerButton.Button14);
         Same(() => Pushed(1, 0), ControllerButton.Button15);
+        Same(() => Pushed(1, 0), ControllerButton.Button15);
+        Same(() => Pushed(-1, 0), ControllerButton.Button14);
         Assert.Equal(stood, stage.Player.Feet);
         hands.Tap(ControllerButton.Button1);
         hands.Send();

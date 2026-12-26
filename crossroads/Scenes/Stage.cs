@@ -7,6 +7,7 @@ using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
+using RustyWorlds.Presentation;
 using RustyWorlds.Pressing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
@@ -199,6 +200,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         bool open = Hands is { IsOpen: true }, down = one.Edge == ActionEdge.Pressed;
         if (Hands is not null && Hands.Press(one, out Refusal? refused))
         {
+            // Whoever goes on to something else in what is open isn't told again why the last thing didn't work.
+            if (down && open && refused is null) Refused = null;
             Used(refused, open);
             return true;
         }
@@ -293,6 +296,17 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     }
 
     private static readonly string[] Numbers = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+
+    /// <summary>What the player asks for on the page of the pack, with the pointer. False when the input is something else.</summary>
+    internal bool Point(PackPage page, in ProductInputEvent input)
+    {
+        bool open = Hands is { IsOpen: true };
+        if (!page.Do(keysOf is null ? Hands?.Search : null, input, out Refusal? refused)) return false;
+        if (refused is null) Refused = null;
+        if (Hands is not null) Used(refused, open);
+        HandOver();
+        return true;
+    }
 
     /// <summary>Chooses another place on the hotbar, as the wheel does.</summary>
     internal void GoAlong(int by)

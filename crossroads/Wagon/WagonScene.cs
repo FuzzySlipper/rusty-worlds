@@ -64,6 +64,9 @@ internal sealed class WagonScene : IScene
     public (Uses, ActorId)? Usable => (Game.Uses, Game.Player);
     public Contents? Contents => Game.Contents;
     public void Opens(Search search) => Game.Search = search;
+    public bool PackIsLaidOut => true;
+    public string About(in Lot lot) => $"weighs {WagonGoods.Weighs(lot.Item) * lot.Count}";
+    public string Holds(bool own) => own ? Game.HowFull : "";
     public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
     public void Opens(Hotbar hotbar) => this.hotbar = hotbar;
     public bool Loads => Game.WaitsForGround;
@@ -237,6 +240,8 @@ internal sealed class WagonScene : IScene
             ["onTheWagon"] = Game.OnTheWagon,
             ["inTheStore"] = Game.InTheStore,
             ["gate"] = Game.GateShut ? "shut" : "open",
+            // What lies in each place of the pack.
+            ["pack"] = Game.InPlaces,
             ["things"] = JsonSerializer.SerializeToNode(Game.Things.Read()),
             ["people"] = new JsonArray([.. Game.Now().Select(one => (JsonNode)one)]),
             ["happened"] = Game.Happened,
