@@ -447,6 +447,10 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         static Vector3 Eyes(in Standing standing) => standing.Feet + Vector3.UnitY * (standing.Body.Height * .9f);
     }
 
+    /// <summary>How much room somebody takes, here or away.</summary>
+    internal static BodySize BodyOf(ActorOrigin origin) => IsAnimal(origin) ? Small : Person;
+    private static bool IsAnimal(ActorOrigin origin) => origin.Name is "fox" or Night.Dog;
+
     /// <summary>How many loaves lie on the shelf when none is missing, and whether they all do.</summary>
     private const int Loaves = 5;
     internal bool ShelfIsFull => Shelf.Lots.Where(lot => lot.Item == StreetGoods.Bread.Id).Sum(lot => (long)lot.Count) >= Loaves;
@@ -472,10 +476,9 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
 
     public void Make(ActorId who, Actor actor, ActorOrigin origin, Kept? kept, Notes? notes)
     {
-        bool animal = origin.Name is "fox" or Night.Dog;
-        actor.Add(new Being(origin.Name, Hands: !animal));
-        actor.Add(new Body(animal ? Small : Person));
-        if (!animal)
+        actor.Add(new Being(origin.Name, Hands: !IsAnimal(origin)));
+        actor.Add(new Body(BodyOf(origin)));
+        if (!IsAnimal(origin))
         {
             HoldsThings pack = new(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin), who == Player ? StreetGoods.Places : 0, who == Player ? place => Hotbar?.AsksFor(place) == true : null, who == Player ? place => Hotbar?.IsTaken(place) == true : null), who)
             {

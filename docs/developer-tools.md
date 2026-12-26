@@ -2,16 +2,28 @@
 
 Patch asked for this on 2026-12-26: the most useful developer tools of both games, in Worlds, so that every game has them. Crossroads tries them first, and neither game changes yet.
 
-There are four, and a game can take each by itself. Overlays and inspecting are built, and the other two aren't yet.
+There are four, and a game can take each by itself.
 
 | | What it is for |
 | --- | --- |
 | [Overlays](#overlays) | Drawing what is normally hidden over the game |
-| Jumping about | Going to a person or a place, and putting somebody somewhere |
+| [Jumping about](#jumping-about) | Going to a person or a place, and putting somebody somewhere |
 | [Inspecting anyone](#inspecting-anyone) | One answer to who this is, what they are doing and why |
-| Time speeds | The world at up to sixty times its pace, and one step at a time |
+| [Time speeds](#time-speeds) | The world at up to sixty times its pace, and one step at a time |
 
 All of them are developer commands. You type them in [the line in the window](playing-in-words.md#the-line-in-the-window), or a tool sends them. A script in which one was used says so, and whoever plays blind doesn't get them.
+
+**A tool gets the same answers as data,** through the Engine's `rusty-live-debug`:
+
+| A tool sends | What it gets |
+| --- | --- |
+| `overlays.data` | Every overlay here, what it shows, and whether it is on |
+| `people.data guard` | One of them, or everybody with `all`: name, number, place, where they stand, and each line of `people.inspect` with what it answers |
+| `jump.data` | Where the player is, and everything here with a name, the nearest first |
+| `jump.fits 4 0 -12 true` | Whether a body fits there, why not, and how high the floor is |
+| `time.data` | The speed asked for and the one reached, whether the world goes, and what holds it |
+
+Every command that does something also says whether it was done.
 
 ## Overlays
 
@@ -75,6 +87,44 @@ In Crossroads all of that is about twenty lines.
 
 A game can only have the overlay of a part that it uses. Until Dagger's doors are Worlds' doors, for example, it draws its own.
 
+## Jumping about
+
+| You type | What it does |
+| --- | --- |
+| `jump.where` | Says where you are, which way you face, and the five nearest things with a name |
+| `jump.find door` | Names everybody and everything with "door" in the name, the nearest first, whether or not you have seen them |
+| `jump.to keeper` | Stands you beside a person, a door or a thing, facing it, on a side from which you can reach it |
+| `jump.fits 4 0 -12 false` | Says whether you would fit there and where the floor is, and moves nothing. `true` gives it as data |
+| `jump.at 4 0 -12` | Stands you at a spot, on the floor there |
+| `jump.on 10` | Stands you ten metres further on, through whatever is in between |
+| `jump.bring guard` | Puts somebody before you, from however far away |
+| `jump.put guard 4 0 -12` | Puts somebody at a spot |
+| `jump.hour 22` | Has the time pass until it is ten in the evening |
+
+**Nobody is put where they don't fit.** It is refused with the reason: something solid is in the way, it is too steep, the water is too deep, or there is no ground, perhaps because it isn't loaded. Then nothing has changed.
+
+**Whoever is put somewhere goes on from there as they would.** Somebody with work to do walks back to it, and a raider goes after whoever is nearest.
+
+**The hour comes by the game's own rules.** In Crossroads it is as if you had rested until then, so you get hungry, and a wolf may come in the night. If something keeps you from getting there, such as falling down on the way, you are told what, and what time it is now. In a scene without hours that can pass at once, such as the street, it is refused.
+
+**A game you have jumped in no longer saves itself.** So a test can't damage a world you care about. You are told once, the first time. Saving by hand still works, for then you mean it. A game that wants to be stricter can refuse that as well, as Wandering does today. It saves itself again once you start or load a game. Only asking, as with `jump.where`, doesn't count.
+
+The weather joins these with #12850.
+
+### What a game does for it
+
+It says where the player is and how to move them, what there is with a name, how big somebody is who is away, and how its hours pass. That is `IJumpRules`, and in Crossroads it is about twenty lines. It registers `JumpDebugModule`, and gives the same `Meddling` to its autosave:
+
+```csharp
+Autosave autosave = new(60, () => settings.Autosave && !meddling.Happened);
+```
+
+### What each game would delete
+
+**Dagger:** `world.teleport`, `world.move`, `world.forward`, `world.goto`, `world.where` and `world.hour`, with their part of `DaggerfallDeveloperPlacement.cs`. `spatial.clearance` is the Engine's, and `jump.fits` asks by the game's own rules. It keeps what belongs to its world: travelling to a place on the map, entering a building, finding a service, the seasons and open ground of a kind. It also keeps `world.spawn`, which makes somebody new, and `world.teleport-force`, which puts you where you don't fit.
+
+**Wandering:** `craft.player.teleport` and most of `craft.player.where`. It keeps `craft.player.goto` with its grid squares, and its towns, caves and wildlife. Its ground loads for a jump, so its own rules have to wait for that, as the island in Crossroads does.
+
 ## Inspecting anyone
 
 | You type | What it does |
@@ -120,3 +170,30 @@ A game makes one `Inspector` for its people and registers `InspectDebugModule`. 
 **Dagger:** `actor.inspect` and `actor.trace`, with the parts of `DaggerfallActorInspection.cs` that write who somebody is, their numbers, effects and target. Its lines about attacks, spells, guard duty and social standing stay, as lines of its own. Its answer is JSON today and this one is text, so whatever reads that has to change. The commands that change somebody, such as `actor.passive`, `actor.kill` and `ai.freeze`, stay as they are.
 
 **Wandering:** the lines of `craft.people.inspect` and `craft.people.live` that say where somebody is and what they do. `craft.creatures.why` stays: it says why a creature finds no way, which is another question.
+
+## Time speeds
+
+| You type | What it does |
+| --- | --- |
+| `time.speed 10` | Has the world go ten times as fast. It takes anything from 0 to 60, so `0.25` is a quarter as fast, and `1` is its own pace |
+| `time.speed 0` | Stops it |
+| `time.step 1` | Stops it, but for one step. A second has sixty |
+| `time.now` | Says how fast it goes, and what holds it if something does |
+
+**Faster is more steps, and never longer ones.** So the same things happen as at the world's own pace, down to the last digit: a raid that takes a minute is over in a second and ends the same way. You go faster too, so let go of the keys.
+
+**A full scene may not reach sixty.** At most sixty steps are taken for one picture, so that there is time left to draw. `time.now` then says how fast it really goes.
+
+**What holds the world still holds it.** A menu does, and so does the line in the window in a game that waits for you. Close it, and the world goes at the speed you asked for. A script that is played has its own speed.
+
+**A game that went faster no longer saves itself,** as after a jump, because hours of it have passed that nobody played. Slower, stopping and single steps don't count. The next game you start or load goes at its own pace again.
+
+### What a game does for it
+
+It makes one `Pace`, gives it each `PlayTime` it makes, and registers `PaceDebugModule`. In its update it takes as many steps as `Pace.Steps` says, instead of as many as there was time for. That is five lines in Crossroads.
+
+### What each game would delete
+
+**Wandering:** `SimulationTimeControl.cs` and `TimeDebugModule.cs`, about 350 lines without the weather, which keeps its own command until #12850. Its faster time isn't the same as this. It takes steps of up to a quarter of a second, so that what happens can differ from ordinary play. With ordinary steps its towns may not reach sixty times on a slow machine, and that has to be measured there first.
+
+**Dagger:** nothing, for it has no such command.

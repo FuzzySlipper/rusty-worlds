@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Developing;
 using RustyWorlds.Actors;
 using RustyWorlds.Living;
 using RustyWorlds.Time;
@@ -276,6 +277,25 @@ internal sealed class Hours : ITimeRules
         village.Tell("cell", village.Player, why: "begins", much: lasts);
         Clock.Begin(Cell, lasts);
         return Pass(piece);
+    }
+
+    /// <summary>
+    /// Has the time pass until an hour comes next, as if the player had rested until then. Whatever breaks a rest off happens, and it goes
+    /// on after that, unless they can't rest any more.
+    /// </summary>
+    internal HourCame PassTo(double hour)
+    {
+        if (WhyNoRest(Rests) is string why) return HourCame.Refused(why);
+        double until = Now + ((hour - VillageMap.HourOf(Now)) % 24 + 24) % 24 * Hour;
+        while (until - Now > 1e-3)
+        {
+            double before = Now;
+            if (LieDown(Rests, until - Now) == Passing.Over) break;
+            // What breaks it off lets some time pass before it. If none did, it would do so for ever.
+            if ((WhyNoRest(Rests) ?? (Now > before ? null : "Something keeps you from it.")) is string stopped) return HourCame.BrokenOff($"{stopped} It is {VillageFacts.TimeOf(Now)} now.");
+        }
+        GiveUp();
+        return HourCame.Done;
     }
 
     /// <summary>Goes back to what was broken off.</summary>

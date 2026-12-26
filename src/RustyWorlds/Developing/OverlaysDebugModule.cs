@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Rusty.Engine.Debugging;
 
 namespace RustyWorlds.Developing;
@@ -8,6 +9,9 @@ public sealed class OverlaysDebugModule(Overlays overlays) : IDebugCommandModule
     [DebugCommand("overlays.list", Description = "Name every overlay there is here, what it shows, and whether it is on.")]
     public DebugCommandResult List() => DebugCommandResult.Success(overlays.Here.Count == 0 ? "There are no overlays here."
         : string.Join('\n', overlays.Here.Select(one => $"{one.Name} ({(overlays.On.Contains(one.Name) ? "on" : "off")}): {one.Shows}")));
+
+    [DebugCommand("overlays.data", Description = "The same as data for a tool.")]
+    public DebugCommandResult Data() => DebugCommandResult.Success(new JsonArray([.. overlays.Here.Select(one => new JsonObject { ["name"] = one.Name, ["shows"] = one.Shows, ["on"] = overlays.On.Contains(one.Name) })]).ToJsonString());
 
     [DebugCommand("overlays.on", Description = "Draw an overlay over the game, by its name in overlays.list, or 'all'. It stays on from scene to scene.")]
     public DebugCommandResult On(string name) => Switch(name, true);

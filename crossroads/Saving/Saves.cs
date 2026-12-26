@@ -111,7 +111,7 @@ internal sealed class Saves : IDisposable
     private Autosave Make()
     {
         string scene = stage.Name;
-        Autosave autosave = new(LeastApart, () => IsOn && SceneList.IsSaved(scene));
+        Autosave autosave = new(LeastApart, () => IsOn && !stage.Meddling.Happened && SceneList.IsSaved(scene));
         foreach (string reason in new[] { Arriving, InOrOut, Resting, SettingOut, Quitting }) autosave.For(reason);
         autosave.Every(Playing, () => Often);
         autosave.NotWhile("a jump or a fall", () => stage.Player.InTheAir);
@@ -163,7 +163,7 @@ internal sealed class Saves : IDisposable
         // The Engine writes what is under way before it writes this.
         if (writing is { } before) Ended(!Fails && store.Write(before.Game.Slot, before.Game.Bytes));
         // Whoever has switched it off, or ends in a scene that is never saved, misses nothing.
-        if (IsOn && SceneList.IsSaved(stage.Name))
+        if (IsOn && !stage.Meddling.Happened && SceneList.IsSaved(stage.Name))
         {
             if (Autosave.Now(Quitting, evenSoSoon: true) is not { } reasons) return;
             SavedGame game = Take(slots.Next(Used), reasons) with { Number = ++number };
