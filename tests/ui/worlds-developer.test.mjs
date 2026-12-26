@@ -29,7 +29,7 @@ function menu(more = {}) {
   const it = mountDeveloperMenu(around.root, {
     link: more.link ?? link,
     mountConsole: async () => ({ dispose() {} }),
-    focusGame: () => keys.push('game'),
+    focusGame: (clicked) => keys.push(clicked ? 'game, by a click' : 'game'),
     leaveGame: () => keys.push('page'),
     mountShell(host, options) {
       let mounted = null;
@@ -135,7 +135,7 @@ test('it opens on the page it had, and with its scene a page goes', async () => 
   assert.equal(all('says')[0].textContent, 'It is nine.');
   // Whoever clicks into the game plays on beside it, and the key brings them back before it closes it.
   document.listeners.pointerdown({ target: document.createElement('canvas') });
-  assert.deepEqual([keys.splice(0), it.hasKeys(), shells[0].isOpen], [['page', 'game'], false, true]);
+  assert.deepEqual([keys.splice(0), it.hasKeys(), shells[0].isOpen], [['page', 'game, by a click'], false, true]);
   await it.toggle();
   assert.deepEqual([keys.splice(0), it.hasKeys(), shells[0].isOpen], [['page'], true, true]);
   game.pages = game.pages.slice(0, 1);
@@ -166,4 +166,24 @@ test('the console offers what fits, by name first', () => {
   const commands = ['jump.to', 'people.list', 'time.speed'].map((name) => ({ name, description: name === 'time.speed' ? 'How fast people go.' : '', parameters: [] }));
   const names = (line) => fitting(commands, line).map(({ name }) => name);
   assert.deepEqual([names(''), names('peo'), names('LIST'), names('jump.to inn'), names('jump. x')], [[], ['people.list', 'time.speed'], ['people.list'], ['jump.to'], []]);
+});
+
+test('it has the cursor back when another screen over it closes, and only while the keys are its own', async () => {
+  const { it, keys, shells, document } = menu();
+  assert.equal(it.takesBack(), false);
+  await it.toggle();
+  await settled();
+  const host = shells[0].slot.parentElement, line = document.createElement('input');
+  line.setAttribute('data-rusty-ui-interactive', '');
+  // The line to type in was opened over it. Its key brings them back before it closes it.
+  host.focused = false;
+  document.activeElement = line;
+  await it.toggle();
+  assert.deepEqual([host.focused, shells[0].isOpen, keys.splice(0)], [true, true, ['page']]);
+  host.focused = false;
+  assert.deepEqual([it.takesBack(), host.focused, it.hasKeys(), keys], [true, true, true, []]);
+  document.activeElement = host;
+  document.listeners.pointerdown({ target: document.createElement('canvas') });
+  assert.deepEqual([it.takesBack(), it.hasKeys(), keys.splice(0)], [false, false, ['game, by a click']]);
+  it.dispose();
 });

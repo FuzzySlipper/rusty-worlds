@@ -272,10 +272,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const typing = mountWordsConsole(root, {
     mountPanel: mountLiveDebugPanel,
     link: createLiveDebugHttpTransport(),
-    focusGame: () => {
-      if (!context.ui.active()) return;
+    focusGame: (clicked) => {
+      if (!context.ui.active() || !clicked && developer.takesBack()) return;
       context.ui.setInteractionMode('gameplay');
-      context.ui.focusGameplay();
+      if (!clicked) context.ui.focusGameplay();
     },
     leaveGame: () => context.ui.setInteractionMode('interface'),
     time: {
@@ -365,10 +365,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     mountConsole: mountLiveDebugPanel,
     link: createLiveDebugHttpTransport(),
     panels: [{ kind: 'view', title: 'View', options: { viewport: context.viewport } }, { kind: 'scene', title: 'Objects' }, { kind: 'metrics', title: 'Drawing' }],
-    focusGame: () => {
+    focusGame: (clicked) => {
       if (!context.ui.active()) return;
       context.ui.setInteractionMode('gameplay');
-      context.ui.focusGameplay();
+      if (!clicked) context.ui.focusGameplay();
     },
     leaveGame: () => context.ui.setInteractionMode('interface'),
   });

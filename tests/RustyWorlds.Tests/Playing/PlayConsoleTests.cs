@@ -289,6 +289,10 @@ public sealed class PlayConsoleTests
     {
         console.Developer("yard.give sword");
         Assert.False(console.IsOpen);
+        string[] shut = [.. console.Script];
+        Assert.Equal(["! developer yard.give sword"], shut.Where(line => line[0] != '#'));
+        console.Open();
+        Assert.Equal(shut, console.Script);
         console.Type("wait 0.1");
         Go(game, console);
         console.Close();

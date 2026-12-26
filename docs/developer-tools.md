@@ -70,7 +70,7 @@ It is written anew about once a second while somebody looks at it, and after eve
 
 ### What a game does for it
 
-It registers `MenuDebugModule` with its pages. Those above are in `EveryGamesPages`, and each takes the part that it is for. On its page in the browser it calls `mountDeveloperMenu`, and gives it the Engine's shell and console. In Crossroads that is about forty lines, with the key.
+It registers `MenuDebugModule` with its pages. Those above are in `EveryGamesPages`, and each takes the part that it is for. On its page in the browser it calls `mountDeveloperMenu`, and gives it the Engine's shell and console. In Crossroads that is about forty lines, with the key. A game with the line to type in too asks `takesBack` when that closes, before it takes the keys back.
 
 ### What each game would delete
 

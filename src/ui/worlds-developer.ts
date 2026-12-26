@@ -34,8 +34,12 @@ export interface DeveloperMenuOptions<Panel> {
   readonly link: CommandLink;
   /** What the game has beside this in the shell: panels of its own, or more of the Engine's. */
   readonly panels?: readonly Panel[];
-  /** Gives the keys back to the game: `context.ui.setInteractionMode('gameplay')`, then `context.ui.focusGameplay()`. */
-  readonly focusGame: () => void;
+  /**
+   * Gives the keys back to the game: `context.ui.setInteractionMode('gameplay')`, then `context.ui.focusGameplay()`. After a click into the
+   * game leave out the second, for the Engine does that for the click. Asked for twice, the pointer is let go for a moment, and the
+   * options menu opens as if by Escape.
+   */
+  readonly focusGame: (clicked: boolean) => void;
   /** Takes the keys from the game while the mouse is in the menu: `context.ui.setInteractionMode('interface')`. */
   readonly leaveGame: () => void;
 }
@@ -48,6 +52,11 @@ export interface DeveloperMenu {
   toggle(): Promise<void>;
   /** Whether the keys belong to it, and the game gets none. */
   hasKeys(): boolean;
+  /**
+   * For another screen that opened over it and closes now, such as the line to type in: brings the cursor back to the menu when the keys
+   * are the menu's. Otherwise it is false, and they go back to the game.
+   */
+  takesBack(): boolean;
   dispose(): void;
 }
 
@@ -454,25 +463,26 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
     options.leaveGame();
   }
 
-  function giveBackKeys(): void {
+  function giveBackKeys(clicked: boolean): void {
     if (!keys) return;
     keys = false;
-    options.focusGame();
+    options.focusGame(clicked);
   }
 
   const isIn = (what: EventTarget | null): boolean => host.contains(what as Node | null);
   const isOnScreen = (what: EventTarget | null): boolean => (what as Element | null)?.closest('[data-rusty-ui-interactive]') != null;
+  /** Whether that is part of another screen over the game, such as the options menu or the line to type in. */
+  const isElsewhere = (what: EventTarget | null): boolean => !isIn(what) && isOnScreen(what);
   // While the page has the keys the game doesn't take a click. It gets them before it hears of the click, and takes the pointer with it.
   const onPointerDown = (event: Event): void => {
     if (shell?.isOpen !== true) return;
     if (isIn(event.target)) takeKeys();
-    // Another screen over the game, such as the options menu, isn't the game.
-    else if (!isOnScreen(event.target)) giveBackKeys();
+    else if (!isOnScreen(event.target)) giveBackKeys(true);
   };
   document.addEventListener('pointerdown', onPointerDown, true);
   // The page may have the cursor nowhere, such as after a click on something that went away. Its Escape is the menu's all the same.
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape' || !keys || shell?.isOpen !== true || !isIn(event.target) && isOnScreen(event.target)) return;
+    if (event.key !== 'Escape' || !keys || shell?.isOpen !== true || isElsewhere(event.target)) return;
     event.preventDefault();
     event.stopPropagation();
     shell.close();
@@ -495,7 +505,7 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
       side: 'right',
       onClose: () => {
         host.hidden = true;
-        giveBackKeys();
+        giveBackKeys(false);
       },
       panels: [
         { kind: 'product', title: 'Menu', mount: mountPages },
@@ -515,7 +525,7 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
   return {
     toggle() {
       if (shell?.isOpen === true) {
-        if (keys) shell.close();
+        if (keys && !isElsewhere(document.activeElement)) shell.close();
         else {
           takeKeys();
           host.focus();
@@ -525,6 +535,11 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
       return deciding ??= open().finally(() => { deciding = null; });
     },
     hasKeys: () => keys,
+    takesBack() {
+      if (!keys || shell?.isOpen !== true) return false;
+      host.focus();
+      return true;
+    },
     dispose() {
       disposed = true;
       document.removeEventListener('pointerdown', onPointerDown, true);

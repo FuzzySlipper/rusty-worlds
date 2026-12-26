@@ -16,8 +16,12 @@ export interface WordsConsoleOptions {
   readonly mountPanel: MountPanel;
   /** `createLiveDebugHttpTransport()` of the same. */
   readonly link: CommandLink;
-  /** Gives the keys back to the game: `context.ui.setInteractionMode('gameplay')`, then `context.ui.focusGameplay()`. */
-  readonly focusGame: () => void;
+  /**
+   * Gives the keys back to the game: `context.ui.setInteractionMode('gameplay')`, then `context.ui.focusGameplay()`. After a click into the
+   * game leave out the second, for the Engine does that for the click. Asked for twice, the pointer is let go for a moment, and the
+   * options menu opens as if by Escape.
+   */
+  readonly focusGame: (clicked: boolean) => void;
   /**
    * Takes the keys from the game while the cursor is in the line: `context.ui.setInteractionMode('interface')`. A game with the
    * Engine's options menu needs it. That menu opens when the game loses the pointer, unless the page has the keys.
@@ -118,7 +122,9 @@ export function mountWordsConsole(root: HTMLElement, options: WordsConsoleOption
   section.addEventListener('focusout', () => setTimeout(() => {
     if (!shown || !document.hasFocus() || section.contains(document.activeElement)) return;
     atTheLine(false);
-    if (!isOnScreen(document.activeElement)) giveBackKeys();
+    if (!isOnScreen(document.activeElement)) giveBackKeys(false);
+    // The other screen has them now, and gives them back itself. Whoever comes back here takes them anew.
+    else tookKeys = false;
   }));
   // While the page has the keys the game doesn't take a click. It gets them before it hears of the click, and takes the pointer
   // with it.
@@ -132,7 +138,7 @@ export function mountWordsConsole(root: HTMLElement, options: WordsConsoleOption
   });
 
   function onPointerDown(event: Event): void {
-    if (!isOnScreen(event.target as Element | null)) giveBackKeys();
+    if (!isOnScreen(event.target as Element | null)) giveBackKeys(true);
   }
 
   function takeKeys(): void {
@@ -141,10 +147,10 @@ export function mountWordsConsole(root: HTMLElement, options: WordsConsoleOption
     options.leaveGame();
   }
 
-  function giveBackKeys(): void {
+  function giveBackKeys(clicked: boolean): void {
     if (!tookKeys) return;
     tookKeys = false;
-    options.focusGame();
+    options.focusGame(clicked);
   }
 
   /** Whether that is part of this or of another screen over the game, such as the options menu, and not the game itself. */
@@ -228,7 +234,7 @@ export function mountWordsConsole(root: HTMLElement, options: WordsConsoleOption
     section.hidden = true;
     clearTimeout(timer);
     // Nobody else gives them back, whoever closed it.
-    if (keys) options.focusGame();
+    if (keys) options.focusGame(false);
   }
 
   async function look(): Promise<void> {
