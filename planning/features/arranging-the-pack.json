@@ -40,9 +40,11 @@
       "moving-items-between-containers"
     ],
     "tasks": [
-      12790
+      12790,
+      12824
     ],
     "design": "docs/screens.md",
-    "release": "0.1.38-dev"
+    "release": "0.1.38-dev",
+    "notes": "Since 0.1.42-dev every place takes a pile and a single thing alike, and a chest or a body has places too, which are saved."
   }
 }

@@ -44,9 +44,10 @@
       "dragging-items-on-screen"
     ],
     "tasks": [
-      12790
+      12790,
+      12824
     ],
     "design": "docs/screens.md",
-    "notes": "Worlds has the two-sided view since 0.1.38-dev, with Crossroads as the example. What is worn isn't in it yet."
+    "notes": "Worlds has the two-sided view since 0.1.38-dev, with Crossroads as the example, and since 0.1.42-dev both sides have places. What is worn isn't in it yet."
   }
 }
