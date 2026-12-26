@@ -75,6 +75,26 @@ public sealed class PagesTests
         });
     }
 
+    /// <summary>The same request lies on both rows, and only the one they have picked up is said to be in their hand.</summary>
+    [Fact]
+    public void Of_two_places_with_the_same_request_one_is_carried()
+    {
+        bar.Put(1, Pack);
+        own.Put(2, Pack);
+        Assert.Equal(0, Yes());
+        Assert.Null(OnHotbar(new { act = "pick", row = 1, place = 2, key = arranging.KeyOf(1, 2) }));
+        // That it is open, and the one place.
+        Assert.Equal(2, Yes());
+
+        int Yes()
+        {
+            UiValueBuilder values = new();
+            hotbars.Write(values, arranging, true, (_, _) => "");
+            // Each field stands there twice, as a value and under its name.
+            return values.Nodes.ToArray().Count(node => node.Kind == StructuredValueKind.Bool && node.BoolValue == 1) / 2;
+        }
+    }
+
     /// <summary>The page says what it showed. When something else lies there by now nothing is done, and it says so.</summary>
     [Fact]
     public void A_click_on_what_has_changed_since_does_nothing()
