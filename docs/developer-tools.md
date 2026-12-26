@@ -2,12 +2,12 @@
 
 Patch asked for this on 2026-12-26: the most useful developer tools of both games, in Worlds, so that every game has them. Crossroads tries them first, and neither game changes yet.
 
-There are four, and a game can take each by itself. Overlays and inspecting are built, and the other two aren't yet.
+There are four, and a game can take each by itself. Three are built, and the time speeds aren't yet.
 
 | | What it is for |
 | --- | --- |
 | [Overlays](#overlays) | Drawing what is normally hidden over the game |
-| Jumping about | Going to a person or a place, and putting somebody somewhere |
+| [Jumping about](#jumping-about) | Going to a person or a place, and putting somebody somewhere |
 | [Inspecting anyone](#inspecting-anyone) | One answer to who this is, what they are doing and why |
 | Time speeds | The world at up to sixty times its pace, and one step at a time |
 
@@ -74,6 +74,43 @@ In Crossroads all of that is about twenty lines.
 - Its panel keeps its tick boxes too.
 
 A game can only have the overlay of a part that it uses. Until Dagger's doors are Worlds' doors, for example, it draws its own.
+
+## Jumping about
+
+| You type | What it does |
+| --- | --- |
+| `jump.where` | Says where you are, which way you face, and the five nearest things with a name |
+| `jump.find door` | Names everybody and everything with "door" in the name, the nearest first, whether or not you have seen them |
+| `jump.to keeper` | Stands you beside a person, a door or a thing, facing it, on a side from which you can reach it |
+| `jump.at 4 0 -12` | Stands you at a spot, on the floor there |
+| `jump.on 10` | Stands you ten metres further on, through whatever is in between |
+| `jump.bring guard` | Puts somebody before you, from however far away |
+| `jump.put guard 4 0 -12` | Puts somebody at a spot |
+| `jump.hour 22` | Has the time pass until it is ten in the evening |
+
+**Nobody is put where they don't fit.** It is refused with the reason: something solid is in the way, it is too steep, the water is too deep, or there is no ground, perhaps because it isn't loaded. Then nothing has changed.
+
+**Whoever is put somewhere goes on from there as they would.** Somebody with work to do walks back to it, and a raider goes after whoever is nearest.
+
+**The hour comes by the game's own rules.** In Crossroads it is as if you had rested until then, so you get hungry, and a wolf may come in the night. In a scene without hours that can pass at once, such as the street, it is refused.
+
+**A game you have jumped in no longer saves itself.** So a test can't damage a world you care about. You are told once, the first time. Saving by hand still works, for then you mean it. It saves itself again once you start or load a game. Asking `jump.where` or `jump.find` doesn't count.
+
+The weather joins these with #12850.
+
+### What a game does for it
+
+It says where the player is and how to move them, what there is with a name, and how its hours pass. That is `IJumpRules`, and in Crossroads it is about fifteen lines. It registers `JumpDebugModule`, and gives the same `Meddling` to its autosave:
+
+```csharp
+Autosave autosave = new(60, () => settings.Autosave && !meddling.Happened);
+```
+
+### What each game would delete
+
+**Dagger:** `world.teleport`, `world.move`, `world.forward`, `world.goto`, `world.where` and `world.hour`, with their part of `DaggerfallDeveloperPlacement.cs`. It keeps what belongs to its world: travelling to a place on the map, entering a building, finding a service, the seasons and open ground of a kind. It also keeps `world.spawn`, which makes somebody new, and `world.teleport-force`, which puts you where you don't fit.
+
+**Wandering:** `craft.player.teleport` and most of `craft.player.where`. It keeps `craft.player.goto` with its grid squares, and its towns, caves and wildlife. Its ground loads for a jump, so its own rules have to wait for that, as the island in Crossroads does.
 
 ## Inspecting anyone
 

@@ -101,6 +101,11 @@ public sealed class JumpsTests : IJumpRules
         Assert.StartsWith("guard is at 0.0 0.0 -2.0", commands.Bring("guard").Message);
         game.Roster.Step(3);
         Assert.Equal((Presence.Awake, new Vector3(0, 0, -2)), (game.Roster.PresenceOf(guard), game.Roster.StandingOf(guard).Feet));
+        // Before the wall they stand nearer, and never behind it.
+        Player = (new(3, 0, 0), MathF.PI / 2, Hamlet.Person);
+        Assert.StartsWith("guard is at 4.2 0.0 0.0", commands.Bring("guard").Message);
+        Player = (new(4.5f, 0, 0), MathF.PI / 2, Hamlet.Person);
+        Assert.StartsWith("guard is at 4.6 0.0 ", commands.Bring("guard").Message);
         Assert.Equal("That is the player. Jump there yourself.", commands.Bring("child").Message);
     }
 

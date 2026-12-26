@@ -30,7 +30,7 @@ public interface IJumpRules
     /// <summary>Has the player stand there. Null when they do, or will as soon as the ground is loaded, and otherwise why they can't now.</summary>
     string? Stand(Vector3 feet, float yaw);
 
-    /// <summary>Has the game's time pass until this hour comes next, by the game's own rules. Null when it is that hour, and otherwise why not.</summary>
+    /// <summary>Has the game's time pass until this hour comes next, by the game's own rules and whatever holds the world (<see cref="Time.PlayTime.Unheld"/>). Null when it is that hour, and otherwise why not.</summary>
     string? PassTo(double hour) => "The hour can't be set here.";
 }
 
@@ -50,8 +50,8 @@ public sealed class Jumps(IJumpRules rules)
     /// <summary>How high above the floor a spot is looked down on from, so that it is found on a slope or a step and under a roof, and how far off that floor may be, in metres.</summary>
     private const float Above = 1, OtherLevel = 1.2f;
 
-    /// <summary>How far before the player somebody is put, in metres.</summary>
-    private const float Before = 2;
+    /// <summary>Where before the player somebody is put: how far off, in metres, and how far to the side, in radians. The first that has room.</summary>
+    private static readonly (float Off, float Side)[] Before = [(2, 0), (1.2f, 0), (2, .7f), (2, -.7f), (1.2f, .7f), (1.2f, -.7f), (1.2f, 1.5f), (1.2f, -1.5f)];
 
     private readonly List<Thing> things = [];
 
@@ -123,11 +123,25 @@ public sealed class Jumps(IJumpRules rules)
         if (who == people.Player) return new(false, "That is the player. Jump there yourself.");
         (Vector3 own, float yaw, BodySize usual) = rules.Player;
         BodySize body = people.Roster.PresenceOf(who) == Presence.Away ? usual : people.Roster.StandingOf(who).Body;
-        Landing at = rules.Under((spot ?? own + Facing.Forward(yaw) * Before) + Vector3.UnitY * Above, body);
+        Landing at = spot is Vector3 said ? rules.Under(said + Vector3.UnitY * Above, body) : InSight();
         if (at.Stop != LandingStop.None) return new(false, $"{people.NameOf(who)} can't stand {(spot is Vector3 there ? $"at {Point(there)}" : "before you")}. {Why(at.Stop)}");
         string place = rules.PlaceAt(at.Feet);
         people.Roster.Send(who, Whereabouts.At(new Spot(place, people.Roster.InPlace(place, at.Feet), Facing.Yaw((own - at.Feet) with { Y = 0 }))));
         return new(true, $"{people.NameOf(who)} is at {Point(at.Feet)} from the next step on.");
+
+        Landing InSight()
+        {
+            Landing? first = null;
+            foreach ((float off, float side) in Before)
+            {
+                Vector3 eyes = own + Facing.Forward(yaw + side) * off + Vector3.UnitY * Above;
+                Landing found = rules.Under(eyes, body);
+                if (found.Stop == LandingStop.None && !rules.Clear(own + Vector3.UnitY * Above, eyes)) found = found with { Stop = LandingStop.NoRoom };
+                if (found.Stop == LandingStop.None) return found;
+                first ??= found;
+            }
+            return first!.Value;
+        }
     }
 
     public Jumped Hour(double hour)

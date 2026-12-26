@@ -58,11 +58,30 @@ public sealed class JumpingTests
         Assert.Equal(22, VillageMap.HourOf(village.Hours.Now), .01);
         Assert.InRange(village.Hours.Now - before, 1, VillageMap.Day);
         Assert.Null(village.Hours.Clock.Passage);
+        // The world is held while a developer types in a game that waits, and that doesn't hold them up.
+        product.Stage.Paused = true;
+        Assert.NotNull(product.Stage.Play.HeldBy);
+        Assert.StartsWith("It is 23:00.", jump.Hour(23).Message);
+        Assert.NotNull(product.Stage.Play.HeldBy);
+        product.Stage.Paused = false;
         double evening = village.Hours.Now;
         DebugCommandResult came = jump.Hour(7);
         if (came.Status == DebugCommandStatus.Success) Assert.Equal(7, VillageMap.HourOf(village.Hours.Now), .01);
         else Assert.Contains(" now.", came.Message);
         Assert.True(village.Hours.Now > evening);
+    });
+
+    [Theory]
+    [InlineData("wagon")]
+    [InlineData("note")]
+    public void On_the_road_the_hour_is_set_the_same_way(string scene) => Loaded.InTheWindow(scene, (product, _) =>
+    {
+        Crossroads.Wagon.WagonGame game = ((Crossroads.Wagon.WagonScene)product.Stage.Scene).Game;
+        double before = game.Clock.Now;
+        Assert.StartsWith("It is 12:30.", Jumps(product.Stage).Hour(12.5).Message);
+        Assert.Equal(12.5 * 3600, game.Clock.Now % (24 * 3600), 1.0);
+        Assert.True(game.Clock.Now > before);
+        Assert.Null(game.Clock.Passage);
     });
 
     [Fact]

@@ -48,6 +48,8 @@ public sealed class PlayTime
     private double byHand;
     // The screen that is left out while something is asked.
     private string? left;
+    // Whether a developer's word is being carried out, whatever holds the world.
+    private bool unheld;
     // What they began in a pause, which lets its time pass.
     private Taking? began;
 
@@ -70,6 +72,7 @@ public sealed class PlayTime
     {
         get
         {
+            if (unheld) return null;
             bool passes = ByHand || PassesFor is not null;
             foreach (Hold hold in holds) if ((hold.AlsoByHand || !passes) && hold.IsSo()) return hold.Name;
             return Open(Behind.Held);
@@ -81,6 +84,7 @@ public sealed class PlayTime
     {
         get
         {
+            if (unheld) return null;
             foreach (Hold hold in holds) if (hold.AlsoByHand && hold.IsSo()) return hold.Name;
             return Open(Behind.Held);
         }
@@ -108,6 +112,19 @@ public sealed class PlayTime
         left = screen;
         try { return ask(); }
         finally { left = before; }
+    }
+
+    /// <summary>
+    /// Has a developer's command carried out although something holds the world, such as the console it was typed in or a menu: whatever
+    /// asks meanwhile finds it free. No step is taken for it, so it is for what passes in one call, such as hours of a <see cref="Clock"/>.
+    /// </summary>
+    public T Unheld<T>(Func<T> does)
+    {
+        ArgumentNullException.ThrowIfNull(does);
+        bool before = unheld;
+        unheld = true;
+        try { return does(); }
+        finally { unheld = before; }
     }
 
     /// <summary>What the player did that is still under way and takes time, or null when nothing is.</summary>
