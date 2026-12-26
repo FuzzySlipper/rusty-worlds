@@ -15,6 +15,7 @@ public sealed class PaceTests
     [InlineData("night")]
     [InlineData("parish")]
     [InlineData("wagon")]
+    [InlineData("downpour")]
     [InlineData("note")]
     public void The_same_happens_sixty_times_as_fast(string scene)
     {
