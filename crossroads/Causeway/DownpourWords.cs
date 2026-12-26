@@ -91,7 +91,11 @@ internal sealed class DownpourWords : IKnowingRules
     /// <summary>When the rain comes or how long it lasts where the player is, or that there is none any more: whoever begins again begins long before it.</summary>
     internal static (string Is, string Says) Due(Downpour rain, double now)
     {
-        if (rain.TheRain is not { } falls) return ("none", rain.TheStorm is null ? "No rain comes here any more." : "The storm passes by. No rain comes here unless you begin again.");
+        if (rain.TheRain is not { } falls)
+        {
+            // Whoever lets go soon enough still gets it.
+            return ("none", rain.TheStorm is null ? "No rain comes here any more." : rain.Pushed ? "No rain comes here while somebody pushes the storm away." : "The storm passes by. No rain comes here unless you begin again.");
+        }
         if (falls.Until <= now) return ("over", $"The rain is over. It was here from {Minute(falls.From)} to {Minute(falls.Until)}, and comes again when you begin again.");
         if (falls.From <= now) return ("here", falls.Until - now > 3 * 60 * 60 ? "It rains all day." : $"The rain lasts until {Minute(falls.Until)}.");
         int minutes = Math.Max(1, (int)Math.Round((falls.From - now) / 60));

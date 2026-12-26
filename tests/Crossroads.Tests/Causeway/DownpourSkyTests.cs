@@ -97,7 +97,17 @@ public sealed class DownpourSkyTests
         Assert.StartsWith("The rain gets here at 09:35, in 21 minutes.", Due());
         Assert.True(product.Console.Do("push").Done);
         window.Update(2);
-        Assert.Contains("no rain comes here", Due(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("No rain comes here while somebody pushes the storm away.", Due());
+        // Let go soon it still comes, and let go late it doesn't.
+        Assert.True(product.Console.Do("push").Done);
+        window.Update(2);
+        Assert.StartsWith("The rain gets here at 09:3", Due());
+        Assert.True(product.Console.Do("push").Done);
+        RainOf(product).Rest(900);
+        Assert.Equal("No rain comes here while somebody pushes the storm away.", Due());
+        Assert.True(product.Console.Do("push").Done);
+        window.Update(2);
+        Assert.Equal("The storm passes by. No rain comes here unless you begin again.", Due());
         window.Tap(KeyboardControl.KeyR);
         Arrive(product, window);
         Assert.StartsWith("The rain gets here at 09:35", Due());
