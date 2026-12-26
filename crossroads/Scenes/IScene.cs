@@ -9,6 +9,7 @@ using RustyWorlds.Flying;
 using RustyWorlds.Commands;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
+using RustyWorlds.Maps;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
 using RustyWorlds.Saving;
@@ -82,6 +83,9 @@ internal interface IScene : ISightRules, IDisposable
     HotbarState? Hotbar => null;
     HotbarState? OwnCommands => null;
     void Opens(Hotbar hotbar, Hotbar ownCommands) { }
+
+    /// <summary>The player's maps, in a scene that has any.</summary>
+    MapBook? Maps => null;
 
     /// <summary>How many places of the hotbar are the first of the pack. The others, and with 0 all of them, only hold requests.</summary>
     int OfThePack => 0;

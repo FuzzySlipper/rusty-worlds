@@ -8,6 +8,7 @@ using Rusty.Engine.Input;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
+using RustyWorlds.Maps;
 using RustyWorlds.Playing;
 using RustyWorlds.Presentation;
 using RustyWorlds.Pressing;
@@ -67,6 +68,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         View = new FlyingView(this);
         (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Quick, Keys) = Make(first, MakerOf(first), waits: false);
         BeginView();
+        OpenMaps();
         Belong();
         Saves = new Saves(this, saves ?? new InMemory());
     }
@@ -107,8 +109,15 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>The ring of commands, and what fills that and the hotbar, or null in a scene that has no hotbar.</summary>
     internal Quick? Quick { get; private set; }
 
+    /// <summary>The map the player can open and the compass, or null in a scene that has neither.</summary>
+    internal MapView? Map { get; private set; }
+    internal Compass? Compass { get; private set; }
+
+    /// <summary>The map as time has it (<see cref="BehindMap"/>), and as the player is told what has the keys. The action opens it, or puts it away.</summary>
+    internal const string TheMap = "your map", MapAction = "open-map";
+
     /// <summary>What the player has open that has all the keys, by its name, the one on top, or null.</summary>
-    private string? Opened => Quick?.Name ?? (Hands is { IsOpen: true } ? Hands.Looking : null);
+    private string? Opened => Map is { IsOpen: true } ? TheMap : Quick?.Name ?? (Hands is { IsOpen: true } ? Hands.Looking : null);
 
     /// <summary>What the player uses things with, or null in a scene that has nothing to use.</summary>
     internal Hands? Hands { get; private set; }
@@ -177,6 +186,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         (held, holding, going, listens, opened, kept, Paused) = (default, null, null, false, null, false, false);
         (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Quick, Keys) = Make(name, make, Play.Waits);
         BeginView();
+        OpenMaps();
         Belong();
         Saves.Begin();
     }
@@ -188,6 +198,20 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         View.Choose(Scene.DrawnTo / 150);
         View.Level = false;
         comesDown = null;
+    }
+
+    /// <summary>Every scene begins with the map put away.</summary>
+    private void OpenMaps()
+    {
+        (Map, Compass) = Scene.Maps is MapBook book ? (new MapView(book), new Compass(book)) : (null, null);
+        if (Map is not MapView map) return;
+        Play.Screen(TheMap, () => map.IsOpen, () => BehindMap);
+        Actions.Add(new(MapAction, "Shows your map, or puts it away. In words 'map' tells you what is on it, and 'compass' what lies which way.", _ =>
+        {
+            if (map.IsOpen) map.Close();
+            else map.Open();
+            outcome = map.IsOpen ? "You look at your map." : "You put your map away.";
+        }) { Plain = true, WhileHeld = true, Refuses = _ => map.IsOpen || map.Book.Sheet(map.Book.Rules.Here.Map) is not null ? null : new(RefusalKind.AgainstTheRules, map.Book.Rules.WhyNone) });
     }
 
     /// <summary>Starts the scene now playing again.</summary>
@@ -229,6 +253,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         var line = Line;
         Hands?.Push(frame.Movement, Quick is { IsOpen: true });
         Quick?.Push(frame.Movement);
+        Map?.Push(frame.Movement);
         Moved(line);
         // Nobody walks with the keys of what they have open.
         if (opened is not null) frame = default;
@@ -245,6 +270,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     internal bool Press(ActionEvent one)
     {
         bool open = Opened is not null, down = one.Edge == ActionEdge.Pressed;
+        if (OnMap(one, down)) return true;
         if (Quick is not null && Quick.Press(one, out Refusal? no))
         {
             if (down && no is null && (open || Quick.IsOpen)) Refused = null;
@@ -290,6 +316,48 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         }
         else if (key.Now(Controls) is PlayerKey stands) Presses.Take(stands, one.Edge);
         return true;
+    }
+
+    /// <summary>What the keys do with the map that is open. While they write on a mark, those to the side turn to other words, and the one that puts a mark is done with it.</summary>
+    private bool OnMap(ActionEvent one, bool down)
+    {
+        if (Map is not MapView map) return false;
+        if (Hands.WayOf(one.Action) is (int right, int below))
+        {
+            map.Press(right, below, down);
+            if (!map.IsOpen || !down) return false;
+            Refused = null;
+            return true;
+        }
+        if (!map.IsOpen || !down) return false;
+        Refusal? no = null;
+        if (one.Action == Scenes.Keys.PickUp) no = map.Mark();
+        else if (one.Action == Scenes.Keys.TakeOff) no = map.TakeOut();
+        else if (one.Action == Scenes.Keys.OtherSide) no = map.Other(1);
+        else if (one.Action == Scenes.Keys.More) map.Zoom(1);
+        else if (one.Action == Scenes.Keys.Fewer) map.Zoom(-1);
+        else if (one.Action == Scenes.Keys.Close) map.Back();
+        else if (one.Action == Scenes.Keys.MapAway) map.Close();
+        else return false;
+        (outcome, asked, Refused) = (null, null, no);
+        return true;
+    }
+
+    /// <summary>What the keys do with the map, by the names they have now.</summary>
+    internal string MapKeysHelp
+    {
+        get
+        {
+            if (Map is not { IsOpen: true } map) return "";
+            string way = Controls.OnController ? "The stick" : $"{Key(Scenes.Keys.ToLeft)}, {Key(Scenes.Keys.ToRight)}, {Key(Scenes.Keys.LineUp)}, {Key(Scenes.Keys.LineDown)}";
+            // On a keyboard they type it on the page, and there those two keys are always the same.
+            if (map.IsWriting && !Controls.OnController) return "Type what shall stand there, or take one of the words with Up and Down. Enter: write that. Esc: never mind.";
+            if (map.IsWriting) return $"{Key(Scenes.Keys.ToLeft)}, {Key(Scenes.Keys.ToRight)}: other words. {Key(Scenes.Keys.PickUp)}: write that. {Key(Scenes.Keys.Close)}: never mind.";
+            return $"{way}: move. {Key(Scenes.Keys.More)}, {Key(Scenes.Keys.Fewer)}: nearer, further off. {Key(Scenes.Keys.PickUp)}: {(map.Chosen?.Mark is null ? "put a mark" : "write something else on it")}. "
+                + $"{(map.Chosen?.Mark is null ? "" : $"{Key(Scenes.Keys.TakeOff)}: take it out. ")}{(map.Book.Rules.Maps.Count > 1 ? $"{Key(Scenes.Keys.OtherSide)}: another map. " : "")}{Key(Scenes.Keys.Close)}: put it away.";
+
+            string Key(InputAction action) => KeyHelp.Name(Controls, action) is { Length: > 0 } key ? key : "no key";
+        }
     }
 
     /// <summary>A key or a button went down that means nothing here. While something is open they are told that it has the keys.</summary>
@@ -358,7 +426,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         bool open = Opened is not null, heard = keysOf is null;
         if (!pages.Pack.Do(heard ? Hands?.Search : null, input, out Refusal? refused) && !pages.Commands.Do(heard ? Quick?.Commands : null, Quick?.Fills, input, out refused)
-            && !pages.Hotbar.Do(heard ? Quick?.Fills : null, input, out refused)) return false;
+            && !pages.Hotbar.Do(heard ? Quick?.Fills : null, input, out refused) && !pages.Map.Do(heard ? Map : null, input, out refused)) return false;
         if (refused is null) Refused = null;
         if (Hands is not null) Used(refused, open);
         HandOver();
@@ -386,6 +454,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     internal bool Use(float seconds)
     {
         HandOver();
+        Map?.Step(seconds);
         if (Hands is null) return false;
         bool open = Opened is not null;
         var line = Line;
@@ -418,6 +487,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         held = default;
         // The pack beneath the ring hears no key any more, nor that one came up, whichever way the ring opened.
         if (Quick is { IsOpen: true }) Hands?.LetGo();
+        Map?.LetGo();
         Belong();
     }
 
@@ -429,7 +499,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     }
 
     /// <summary>Which of the player's actions mean something now (<see cref="Scenes.Keys"/>), or null when something else has the keys.</summary>
-    private string? Place => keysOf is not null ? null : Quick?.Place ?? Hands?.Place ?? (Controls.Held(Scenes.Keys.Scenes) ? Scenes.Keys.Choosing : View.IsUp ? Scenes.Keys.InFlight : Scene.Place);
+    private string? Place => keysOf is not null ? null : (Map is { IsOpen: true } ? Scenes.Keys.OnMap : null) ?? Quick?.Place ?? Hands?.Place ?? (Controls.Held(Scenes.Keys.Scenes) ? Scenes.Keys.Choosing : View.IsUp ? Scenes.Keys.InFlight : Scene.Place);
 
     private void Used(Refusal? refused, bool wasOpen)
     {
@@ -444,6 +514,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         Hands?.LetGo();
         Quick?.LetGo();
+        Map?.LetGo();
         keysOf = to;
         Belong();
     }
@@ -458,6 +529,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>What they point at and what they have open, as it is now. Given at every update after everything has moved, and before it is shown.</summary>
     internal void Look()
     {
+        if (Scene.Held is not null && !kept) Map?.Close();
+        Map?.Look();
+        Compass?.Look();
         if (Hands is null) return;
         Hands.Pointing.Look(Player.Gaze);
         // Whoever falls sees what became of them, and not a ring in front of it. They can open it again and look.
@@ -497,6 +571,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         if (Player.Size != size) Scene.Reshape(Player.Size);
         float went = Vector3.Distance(was, Player.Feet);
         Scene.Step(seconds, Player.Feet);
+        Scene.Maps?.Look(Scene.Ground.Barriers, Player.Gaze, Player.Feet);
         Played += seconds;
         Saves.Autosave.Passed(seconds);
         if (holding is { } on)
@@ -574,6 +649,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     PlayTime ITypedGame.Time => Play;
     Hotbar? ITypedGame.Hotbar => Hotbar;
     Hotbar? ITypedGame.OwnCommands => Quick?.Own;
+    MapBook? ITypedGame.Maps => Scene.Maps;
     Going? ITypedGame.Going => going;
     WalkGrid? ITypedGame.Grid => Scene.Grid;
     Vector3 ITypedGame.Feet => Player.Feet;
@@ -621,6 +697,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     /// <summary>What the world does while they look into their pack or a chest. This is the one place where Crossroads says so.</summary>
     internal Behind BehindLooking { get; set; } = Behind.GoesOn;
+
+    /// <summary>The same for the map.</summary>
+    internal Behind BehindMap { get; set; } = Behind.GoesOn;
 
     /// <summary>The same for the ring of commands and for filling the hotbar.</summary>
     internal Behind BehindCommands { get; set; } = Behind.GoesOn;

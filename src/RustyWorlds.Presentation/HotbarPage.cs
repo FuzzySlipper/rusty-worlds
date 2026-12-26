@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Rusty.Engine;
+using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
 
@@ -40,6 +41,8 @@ public sealed class HotbarPage
                     ("label", values.String(label(row, i + 1))),
                     ("key", arranging.KeyOf(row, i + 1) is string key ? values.String(key) : values.Null()),
                     ("text", values.String(arranging.Says(row, i + 1))),
+                    // The same request can lie on two places, and only one of them is in their hand.
+                    ("carried", values.Boolean(inHand is not null && (inHand.From is (int, int) from ? from == (row, i + 1) : inHand.Lot is Lot lot && arranging.Rows[row].Row.Pile(i + 1)?.Key == lot.Key))),
                     ("whyNot", values.String(inHand is null ? "" : arranging.WhyNot(inHand, row, i + 1) ?? "")),
                     // What lies there now is named before they let go.
                     ("becomes", values.String(inHand is null ? "" : arranging.Becomes(inHand, row, i + 1))));

@@ -1,6 +1,6 @@
 /** As much of a browser's page as the parts of Worlds touch, which goes on to the element around it until somebody stops it. */
 export class Part {
-  hidden = false; textContent = ''; title = ''; children = []; parentElement = null; listeners = {}; attributes = {}; style = {}; captured = null; box = { left: 0, top: 0, width: 0, height: 0 };
+  hidden = false; textContent = ''; title = ''; value = ''; focused = false; children = []; parentElement = null; listeners = {}; attributes = {}; style = {}; captured = null; box = { left: 0, top: 0, width: 0, height: 0 };
   constructor(document) {
     this.ownerDocument = document;
     const names = new Set();
@@ -9,7 +9,10 @@ export class Part {
   }
   append(...parts) { for (const part of parts) { part.parentElement = this; this.children.push(part); } }
   remove() { this.parentElement.children = this.parentElement.children.filter((one) => one !== this); this.parentElement = null; }
-  setAttribute(name, value) { this.attributes[name] = value; }
+  setAttribute(name, value) { this.attributes[name] = value; if (name === 'class') this.className = value; }
+  get lastChild() { return this.children.at(-1) ?? null; }
+  focus() { this.focused = true; }
+  blur() { this.focused = false; }
   addEventListener(name, act) { (this.listeners[name] ??= []).push(act); }
   getBoundingClientRect() { return this.box; }
   setPointerCapture(id) { this.captured = id; }
@@ -26,7 +29,7 @@ export class Part {
 /** An empty page. What reaches the element around it is what the game's own page would hear, which then takes every held key back. */
 export function page() {
   const window = { listeners: {}, addEventListener: (name, act) => { window.listeners[name] = act; }, removeEventListener: (name) => { delete window.listeners[name]; } };
-  const document = { defaultView: window, under: null, createElement: () => new Part(document), elementFromPoint: () => document.under };
+  const document = { defaultView: window, under: null, createElement: () => new Part(document), createElementNS: () => new Part(document), elementFromPoint: () => document.under };
   const root = new Part(document), heard = [];
   for (const name of ['pointerdown', 'pointermove', 'pointerup']) root.addEventListener(name, (event) => heard.push(`${name} ${event.button}`));
   return { window, document, root, heard: () => heard.splice(0) };

@@ -16,6 +16,8 @@ export interface HotbarPlaceFacts {
   /** What lies there, or null for nothing. */
   readonly key: string | null;
   readonly text: string;
+  /** Whether this is what is carried. */
+  readonly carried: boolean;
   /** While something is carried: why it can't lie there, or ''. */
   readonly whyNot: string;
   /** While something is carried: what would become of what lies there, or ''. */
@@ -263,11 +265,10 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
             set(cell.label, place.label);
             set(cell.text, place.text);
             const chosen = now.open && now.row === index && now.place === i + 1;
-            const carried = now.carried !== null && place.key === now.carried.key;
             cell.element.classList.toggle('chosen', chosen);
             cell.element.classList.toggle('empty', place.key === null);
-            cell.element.classList.toggle('carried', carried);
-            cell.element.classList.toggle('takes', now.carried !== null && place.whyNot === '' && !carried);
+            cell.element.classList.toggle('carried', place.carried);
+            cell.element.classList.toggle('takes', now.carried !== null && place.whyNot === '' && !place.carried);
             cell.element.classList.toggle('cannot', place.whyNot !== '');
             cell.element.setAttribute('aria-selected', String(chosen));
           });
@@ -280,11 +281,19 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
       if (open !== was) options.opened?.(open);
     },
     over(x, y) {
-      over(at(x, y)?.cell ?? null);
+      const on = document.elementFromPoint(x, y);
+      over((facts && find(on)?.cell) ?? null);
+      // The other page shows what they drag as well, but the rows lie above that.
+      let here = on as HTMLElement | null;
+      while (here && here !== panel) here = here.parentElement;
+      inHand.hidden = !here || !facts?.carried;
+      inHand.style.left = `${x}px`;
+      inHand.style.top = `${y}px`;
     },
     drop(x, y, carries) {
       const to = at(x, y)?.at;
       over(null);
+      inHand.hidden = true;
       if (!to) return false;
       options.ask({ act: 'put', ...to, carries });
       return true;

@@ -12,6 +12,7 @@ using RustyWorlds.Between;
 using RustyWorlds.Commands;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
+using RustyWorlds.Maps;
 using RustyWorlds.Places;
 using RustyWorlds.Playing;
 using RustyWorlds.Saving;
@@ -28,6 +29,9 @@ internal sealed record ParishSave(LedgerState<object, object> People, double Pla
 
     /// <summary>What lies on the ring of the player's own.</summary>
     public HotbarState? OwnCommands { get; init; }
+
+    /// <summary>The player's marks on their maps, and what those have drawn themselves.</summary>
+    public MapBookState? Maps { get; init; }
 }
 
 /// <summary>
@@ -124,6 +128,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
             OpenGround = at => Atlas.Ask(ParishMap.Open, at) ? 0 : null,
             Accepts = (_, at) => !ground.InABox(at),
         };
+        Maps = new MapBook(new ParishMaps(() => Loads ? null : Roster.Where(Player), at => Atlas.In(ParishMap.Heath, at).Feet, () => yaw, saved?.Maps?.Seen.Keys ?? []), saved?.Maps);
         Trips = new ParishTrips(Player, Atlas, ground, Roster, spots, () => now, why => happenings.Add(new Happening(0, now, "stay") { Why = why }));
         Trips.Crossings = new Crossings(Player, Atlas, Roster, edges, Trips, origin) { OriginWithin = OriginWithin };
         Trips.Doors = doors = new ParishDoors(store, ledger, Roster, this, Ground, closed, Atlas, Trips, () => now, saved);
@@ -155,6 +160,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         Roster.Send(Dog, Whereabouts.InCompanyOf(Player));
     }
 
+    public MapBook Maps { get; }
     internal Atlas Atlas { get; } = ParishMap.Places();
     internal Roster Roster { get; }
     internal ParishTrips Trips { get; }
@@ -300,6 +306,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         Key.Of(Scenes.Keys.Unstick, new Asked(ParishTrips.Unstick)),
         Key.Of(Scenes.Keys.Faint, new Asked(ParishTrips.Faint)),
         Key.Of(Scenes.Keys.PutDown, new Asked("put-down")),
+        Key.Of(Scenes.Keys.Map, new Asked(Stage.MapAction)),
         Key.Of(Scenes.Keys.Rest, new Asked("rest", "week")),
         Key.Of(Scenes.Keys.Shoot, new Asked("shoot")),
     ];
@@ -309,7 +316,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
     public HotbarState? OwnCommands { get => own?.Save() ?? field; }
     public void Opens(Hotbar hotbar, Hotbar ownCommands) => (this.hotbar, own) = (hotbar, ownCommands);
-    public IReadOnlyList<RingLine> OnTheRing => [new("Recall", new(ParishTrips.Recall)), new("Set out on a journey", new(ParishTrips.Journey))];
+    public IReadOnlyList<RingLine> OnTheRing => [new("Recall", new(ParishTrips.Recall)), new("Your map", new(Stage.MapAction))];
 
     /// <summary>The parish from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<IEngineContext, PlayTime, IScene> Kept()
@@ -318,7 +325,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         return (engine, play) => new ParishScene(engine, play, JsonSerializer.Deserialize<ParishSave>(text, Plain));
     }
 
-    public string Written() => JsonSerializer.Serialize(new ParishSave(ledger.Read(), now, PlayerCrouches, Trips.Anchor, Trips.Charges, Trips.Owed, doors.Things.Read(), doors.Hammers, doors.Memory.Read(), happenings.Count, [.. happenings.Last]) { Hotbar = Hotbar, OwnCommands = OwnCommands }, Plain);
+    public string Written() => JsonSerializer.Serialize(new ParishSave(ledger.Read(), now, PlayerCrouches, Trips.Anchor, Trips.Charges, Trips.Owed, doors.Things.Read(), doors.Hammers, doors.Memory.Read(), happenings.Count, [.. happenings.Last]) { Hotbar = Hotbar, OwnCommands = OwnCommands, Maps = Maps.Save() }, Plain);
 
     internal static Func<IEngineContext, PlayTime, IScene> From(string text)
     {
@@ -391,6 +398,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         foreach ((string name, ThingKind kind, Vector3 at, BodySize size) in here.Part.Things) things.Add(new Thing(name, kind, zero + at, size) { Place = here.Part.Zero.Place });
         doors.Things.About(things, here.Part.Zero.Place);
         others.About(things);
+        if (Maps.Rules.Here is { Map: string } on) Maps.About(things, Roster.StandingOf(Player).Feet - on.Feet, here.Part.Zero.Place);
     }
 
     /// <summary>What the player saw on other ground they know again when they are back there.</summary>

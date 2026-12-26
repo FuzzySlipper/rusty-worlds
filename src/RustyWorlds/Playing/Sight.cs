@@ -102,6 +102,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     private readonly List<Happening> happened = [];
     private readonly List<Noticed> noticed = [];
     private long read, count;
+    private double when;
 
     public ISightRules Rules => rules;
     public WalkGround Ground => ground;
@@ -129,7 +130,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     public bool Knows(string name, out Sighting sighting) => known.TryGetValue(name, out sighting) && !sighting.Elsewhere;
 
     /// <summary>Whether they see the spot where they last saw something, and it isn't there any more.</summary>
-    public bool Missing(in Sighting last) => last is { InView: false, Elsewhere: false } && Shows(last.Thing);
+    public bool Missing(in Sighting last) => last is { InView: false, Elsewhere: false, Thing.OnMapOnly: false } && Shows(last.Thing);
 
     /// <summary>
     /// Looks about and listens. While someone plays in words it is called after every step, because what is behind a wall in the
@@ -139,7 +140,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     /// <param name="at">The time, however the caller counts it, that what is seen now is marked with.</param>
     public void Look(in Gaze from, double at)
     {
-        From = from;
+        (From, when) = (from, at);
         about.Clear();
         stood.Clear();
         foreach (ref readonly Thing one in CollectionsMarshal.AsSpan(view)) if (one.Stands is not null) stood.Add(one.Name);
@@ -153,7 +154,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
         rules.About(about);
         foreach (ref readonly Thing one in CollectionsMarshal.AsSpan(about))
         {
-            bool shows = Shows(one);
+            bool shows = !one.OnMapOnly && Shows(one);
             if (!shows && !one.OnMap) continue;
             Thing thing = one with { Name = NameFor(one) };
             if (shows)
@@ -161,8 +162,9 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
                 if (!now.Add(thing.Name)) throw new InvalidOperationException($"Two things here are '{thing.Id}' or called '{thing.Name}'. Each needs an identity and a name of its own.");
                 view.Add(thing);
             }
-            known[thing.Name] = new Sighting(thing with { Stands = null }, shows, at) { At = thing.Place is string place && rules.BeginningOf(place) is Vector3 begins ? new Spot(place, thing.Feet - begins) : null };
+            Know(thing, shows);
         }
+        TakeOffMap();
         foreach (string gone in before)
             if (!now.Contains(gone) && known.TryGetValue(gone, out Sighting last)) known[gone] = last with { InView = false };
         Listen();
@@ -170,6 +172,31 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
         foreach (string gone in stood)
             if (!now.Contains(gone) && known.TryGetValue(gone, out Sighting last) && Missing(last) && !IsAbout(last.Thing.Id)) Forget(last.Thing);
     }
+
+    private void Know(in Thing thing, bool shows) =>
+        known[thing.Name] = new Sighting(thing with { Stands = null }, shows, when) { At = thing.Place is string place && rules.BeginningOf(place) is Vector3 begins ? new Spot(place, thing.Feet - begins) : null };
+
+    /// <summary>
+    /// The player has changed their map. They know at once what is on it and what no longer is, also while no time passes. They neither
+    /// look about nor listen by that.
+    /// </summary>
+    public void TakeMap()
+    {
+        about.Clear();
+        rules.About(about);
+        foreach (ref readonly Thing one in CollectionsMarshal.AsSpan(about)) if (one.OnMapOnly) Know(one with { Name = NameFor(one) }, false);
+        TakeOffMap();
+    }
+
+    /// <summary>They no longer know of what was only on their map and has been taken off it.</summary>
+    private void TakeOffMap()
+    {
+        taken.Clear();
+        foreach (Sighting one in known.Values) if (one is { Elsewhere: false, Thing.OnMapOnly: true } && !IsAbout(one.Thing.Id)) taken.Add(one.Thing);
+        foreach (Thing thing in taken) Forget(thing);
+    }
+
+    private readonly List<Thing> taken = [];
 
     /// <summary>Whether it is still somewhere here, such as behind the player's back in a scene where they don't see all round them.</summary>
     private bool IsAbout(string id)

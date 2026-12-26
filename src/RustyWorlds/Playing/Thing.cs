@@ -56,7 +56,14 @@ public readonly record struct Thing(string Id, ThingKind Kind, Vector3 Feet, Bod
     /// name, and are told of it as of something they have seen before. A game may give it anew after each step, as the river that is the
     /// nearest from there. A walk goes to where it was when it began.
     /// </summary>
-    public bool OnMap { get; init; }
+    public bool OnMap { get => onMap || OnMapOnly; init => onMap = value; }
+    private readonly bool onMap;
+
+    /// <summary>
+    /// Whether it is on the player's map and nowhere else, such as a mark of their own. Nobody sees it, and they know of it for as long as
+    /// the game gives it.
+    /// </summary>
+    public bool OnMapOnly { get; init; }
 
     /// <summary>Whether they are up and would harm the player.</summary>
     public bool Hostile { get; init; }
