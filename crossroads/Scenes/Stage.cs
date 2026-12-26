@@ -203,6 +203,10 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private Set now;
     private Set? coming;
 
+    // The last of what it brought to be drawn, and how many updates have asked for it.
+    private ulong? brought;
+    private int looked;
+
     /// <summary>Shows another scene, at once or by way of the loading screen. The one now playing is left only when the other stands, and not at all if that fails.</summary>
     /// <param name="then">What there is to say and to put back once the player is in it.</param>
     private void Go(string name, Func<Making, IScene> make, string title, bool shows, Action then)
@@ -237,6 +241,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
                 coming = null;
                 Enter(next, then);
             }),
+            // Until then the picture is still that of the scene they came from.
+            Step(null, "The first picture is drawn", () => (brought, looked) = (null, 0), () => !IsDrawn()),
         ], failure =>
         {
             GiveUp();
@@ -256,6 +262,19 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
                 Fail(fails);
             }, () => loads?.Invoke() == true ? LoadingShare.Unknown : left-- > 0 ? LoadingShare.Of(1 - (double)left / SlowFor) : LoadingShare.Over);
         }
+    }
+
+    /// <summary>
+    /// Whether the renderer has drawn everything the scene had brought when it was entered. The Engine numbers that by the call that brought it,
+    /// and ground and plants are counted only from the call after, so the number is taken then, and once: a scene that brings
+    /// something new every update would never be drawn otherwise.
+    /// </summary>
+    private bool IsDrawn()
+    {
+        if (looked++ == 0) return false;
+        ResourcePreparationReadout prepared = engine.Graphics.ReadResourcePreparation();
+        brought ??= prepared.LastBatch;
+        return prepared.CompletedBatch >= brought;
     }
 
     private void Fail(string? at)
