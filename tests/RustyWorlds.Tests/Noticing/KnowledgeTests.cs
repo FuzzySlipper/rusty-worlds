@@ -57,6 +57,18 @@ public sealed class KnowledgeTests
     }
 
     [Fact]
+    public void Who_goes_on_seeing_something_saw_it_from_then_on_and_not_before_it_happened()
+    {
+        Learned saw = knows.Learns("keeper", new("prowler", "somebody is out") { At = 600 }, How.Saw, 600);
+        Assert.Equal("00:10:00  prowler: somebody is out. Saw it. Certain.", knows.Say(saw));
+        knows.Keeps("keeper", saw.Account.Number, 1320);
+        Assert.Equal("00:22:00  prowler: somebody is out. Saw it from 00:10:00 on. Certain.", knows.Tell("keeper", 1320)[0]);
+        // Whoever has it from her was told once.
+        knows.Hears("guard", "keeper", knows.Of("keeper", 1320)[0].Account, How.Told, 1330);
+        Assert.Equal("00:22:00  prowler: somebody is out. Told by the keeper, 00:22:10. Fairly sure.", knows.Tell("guard", 1330)[0]);
+    }
+
+    [Fact]
     public void Without_the_bells_they_go_by_the_best_they_have()
     {
         TheClerksNote(rope: false);
