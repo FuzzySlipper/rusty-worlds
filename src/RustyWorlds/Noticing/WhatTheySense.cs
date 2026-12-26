@@ -22,16 +22,22 @@ public sealed class WhatTheySense(Noticing noticing, Func<ActorId, string?> watc
             string since = one.How == Awareness.Uneasy ? $" since {of.Time(one.Since)}" : "", why = one.Why is Reason came ? $". It was {(came.How == How.Felt ? "felt" : came.How == How.Heard ? "heard" : "seen")} from {came}" : "";
             of.Add(About.Senses, $"{one.Of}: {HowFar(one)}{since}, last at {Point(one.Where)}{why}");
         }
-        if (player is null || who == player || noticing.HowMuch(who, player) == Awareness.Knows) return;
+        if (player is null || who == player) return;
+        string so = $"{player} as things are now: ";
         if (noticing.Explain(who, player) is not Reason now)
         {
-            if (of.Actor is not null) of.Add(About.Senses, $"{player} as things are now: nothing that they mind");
+            if (of.Actor is not null) of.Add(About.Senses, $"{so}nothing that they mind");
             return;
         }
-        Taking by = noticing.TakingOf(who);
-        double each = now.Comes - by.Fades, left = now.Enough - (noticing.Of(who, player)?.Sum ?? 0);
+        // Whoever knows may have lost sight of them a moment ago.
+        if (noticing.HowMuch(who, player) == Awareness.Knows)
+        {
+            of.Add(About.Senses, $"{so}{now}. {(now.Comes > 0 ? "They see them" : "They don't see them")}");
+            return;
+        }
+        double comes = noticing.KnowsIn(who, player, now);
         of.Add(About.Senses, string.Create(CultureInfo.InvariantCulture,
-            $"{player} as things are now: {now}. That is {now.Comes:0.###} a second and {by.Fades:0.###} fades, so {(each <= 0 ? "they never know" : $"they know in {Math.Max(by.Warns, left / each):0.0} s")}"));
+            $"{so}{now}. That is {now.Comes:0.###} a second and {noticing.TakingOf(who).Fades:0.###} fades, so {(double.IsPositiveInfinity(comes) ? "they never know" : $"they know in {comes:0.0} s")}"));
     }
 
     /// <summary>How far somebody has got with a thing, in a few words.</summary>

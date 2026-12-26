@@ -513,6 +513,23 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
         return new(How.Saw, metres, Math.Min(brings, influences.All), (float)(Of(watcher, thing)?.Enough ?? 1), [.. influences.Each]);
     }
 
+    /// <summary>
+    /// In how many seconds somebody will know of something if everything stays as <see cref="Explain"/> says it is: 0 when they do already, and endless
+    /// when it never comes to that. It is right to about an eighth of a second, because they only know at one of their looks.
+    /// </summary>
+    public double KnowsIn(string watcher, string thing, Reason now)
+    {
+        ArgumentNullException.ThrowIfNull(now);
+        Aware? aware = Of(watcher, thing);
+        if (aware?.How == Awareness.Knows) return 0;
+        Taking by = rules.By(watcher);
+        double each = (double)now.Comes - by.Fades, left = now.Enough - (aware?.Sum ?? 0);
+        if (each <= 0) return double.PositiveInfinity;
+        // They are uneasy for a while first. How much of that is over goes by the look from which the sum is.
+        double warned = aware is { How: Awareness.Uneasy } ? aware.Since - aware.Looked : Math.Max(0, Math.Min(left - now.Enough / 2, left - each) / each);
+        return Math.Max(0, Math.Max(left / each, warned + by.Warns));
+    }
+
     /// <summary>Somebody notices nothing any more, and what they had begun to take in is gone: they are dead, or have left for good.</summary>
     public void Forget(string watcher) => minds.Remove(watcher);
 

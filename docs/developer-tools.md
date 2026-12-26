@@ -150,7 +150,7 @@ is     alive
        health 90 of 90
 ```
 
-Three more kinds of line come where there is something to say. `senses` is what somebody has taken in and what gave it away, and whether they would notice you as things are now. This is the watchman of the scene `night`:
+Three more kinds of line come where there is something to say. `senses` is what somebody has taken in and what gave it away, and how it is right now: whether they see you, or in how many seconds they would know of you. Two lines from the watchman of the scene `night`:
 
 ```
 senses player: knows, last at 0.0 0.0 2.0. It was seen from 3 m, distance × 27.57, still × 0.5, lamplight × 0.65

@@ -162,7 +162,8 @@ public sealed class NoticingTests
         seen.Draw();
         Assert.Equal(["guard: you, knows"], seen.Words("noticing"));
         Assert.NotEmpty(seen.Of("noticing", Ink.Refused));
-        Assert.Single(Told());
+        Assert.Equal(2, Told().Length);
+        Assert.EndsWith(". They see them", Told()[^1]);
 
         // Behind them they are noticed no more, however long they stand there.
         watch.Put(-20);
@@ -176,6 +177,50 @@ public sealed class NoticingTests
 
         string[] Told() => [.. inspector.Of(guard).Lines.Where(line => line.About == About.Senses).Select(line => line.Line)];
     });
+
+    /// <summary>The guard holds on to somebody for a while whom he has lost sight of. Whether he still sees them is another question.</summary>
+    [Fact]
+    public void Whoever_has_just_slipped_behind_a_wall_is_known_and_not_seen() => Watch.Run(watch =>
+    {
+        Func<string> told = Sensing(watch);
+        watch.Put(5);
+        watch.Until(Awareness.Knows);
+        Assert.EndsWith(". They see them", told());
+        watch.Put(-5);
+        watch.Step(.5);
+        Assert.Equal(Awareness.Knows, watch.Notices.HowMuch(Watch.Guard, Watch.Thief));
+        Assert.Contains("behind their back × 0", told());
+        Assert.EndsWith(". They don't see them", told());
+    });
+
+    /// <summary>However much of it is over, and at whatever distance.</summary>
+    [Theory]
+    [InlineData(3)]
+    [InlineData(15)]
+    [InlineData(25)]
+    public void How_long_it_will_take_is_right_at_every_moment_before_they_know(float metres) => Watch.Run(watch =>
+    {
+        watch.Put(metres);
+        List<(double At, double Said)> all = [];
+        while (watch.Notices.HowMuch(Watch.Guard, Watch.Thief) != Awareness.Knows)
+        {
+            all.Add((watch.Now, watch.Notices.KnowsIn(Watch.Guard, Watch.Thief, watch.Notices.Explain(Watch.Guard, Watch.Thief)!)));
+            watch.Step(.05);
+        }
+        Assert.True(all.Count > 20);
+        // Before their first look they are up to half a second late.
+        foreach ((double at, double said) in all) Assert.InRange(watch.Now - at - said, -.2, watch.Notices.Of(Watch.Guard, Watch.Thief)!.Since > at ? .7 : .3);
+        Assert.Equal(0, watch.Notices.KnowsIn(Watch.Guard, Watch.Thief, watch.Notices.Explain(Watch.Guard, Watch.Thief)!));
+    }, by: new Taking { Chance = 0, Warns = 1.2f });
+
+    private static Func<string> Sensing(Watch watch)
+    {
+        Hamlet hamlet = new();
+        ActorId guard = hamlet.Roster.Make(ActorOrigin.Made("guard"), new Spot(Hamlet.Gate, default));
+        hamlet.Roster.Step(hamlet.Roster.Now);
+        Inspector inspector = new(hamlet.Roster, hamlet.Ledger, _ => "guard", at => $"{at:0}", () => guard, new WhatTheySense(watch.Notices, _ => Watch.Guard, Watch.Thief));
+        return () => inspector.Of(guard).Lines.Last(line => line.About == About.Senses).Line;
+    }
 
     [Fact]
     public void Nothing_counts_from_behind_and_a_third_from_the_side() => Watch.Run(watch =>
