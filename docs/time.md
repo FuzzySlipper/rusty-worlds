@@ -26,19 +26,31 @@ No rule of the game reads your time, and none counts steps. How often it saves o
 
 ## Does the world move?
 
-**One place answers that, and nobody else asks.** Nothing in the game checks whether the pack is open or the game is paused. It is told how much time has passed, or it isn't told anything.
+**One place answers that, and nobody else asks.** Nothing in the game checks whether the pack is open or the game is paused. It is told how much time has passed, or it isn't told anything. Whoever refuses something because the world is held asks that one place for the reason, and never does the thing in another way instead.
 
 The answer comes from three short lists. Each part of the game adds its own line once:
 
 | List | Lines on it | What it means |
 | --- | --- | --- |
-| Holds the world | A menu, a conversation, ground still loading, the pause key, [the line you type in](playing-in-words.md#the-line-in-the-window) | The world stands still, whatever else is going on |
+| Holds the world | A question, ground still loading, the pause key, [the line you type in](playing-in-words.md#the-line-in-the-window) | The world stands still, whatever else is going on |
 | Takes time | Walking, a swing until you can act again, a fall, your arrow until it lands, a door opening | Something you did is under way, until it says it is done |
 | Changes the speed | The slowed instant of a heavy blow | Play time goes slower than your own |
 
 **A line that takes time also says whether you can do something else meanwhile.** You can while you walk, fall or have an arrow in the air. You can't in the middle of a swing. A waiting world goes on for both, but "until you can act again" waits only for the second kind.
 
 **Running the world fast isn't on the list.** It is several ordinary steps where there would be one, never longer ones. Then everything still happens step by step and people really walk.
+
+**A screen has one line of its own, with one of three values.** The game chooses it in one place, and nothing else changes with it:
+
+| While the screen is open | What it means | For example |
+| --- | --- | --- |
+| The world goes on | As it would without the screen | A pack with a wolf about |
+| It waits | It stands still while you look, sort and read. What takes time lets that time pass, behind the open screen, and then it waits again | A pack in peace |
+| It is held | No time passes at all, and what takes time is refused with the reason | The options menu, the title |
+
+With two screens open the stricter one counts.
+
+**A deed is the same wherever you ask for it.** A bandage put on in play, from an open pack or in a pause begins the same way, takes as long, and is broken off by the same things. A blow that was already coming can land meanwhile. So there is nothing to gain by stopping the world first.
 
 **The world either runs or waits.** That is one setting, and a player may choose it too.
 
@@ -49,6 +61,7 @@ It works the same in both:
 
 - **You can always look.** The view turns, screens open and you can read, while a wolf hangs in mid-leap.
 - **You can let time pass by hand:** one step, half a second, until you can act again, or until something happens. That works while paused too, but not behind a menu or while ground is loading.
+- **A pause goes by the same idea.** What the game still allows in it, such as eating from your pack, lets its own time pass, and then it is paused again. What you were at before the pause stays where it was. The pause key pressed meanwhile stops that as well.
 - **An action says once how long it takes,** beside its name. Taking none is an answer too.
 - **What can't be taken back runs to its end.** A swing that has begun is finished, even if you are hit halfway. Walking can stop at any moment.
 - **Only what you do keeps a waiting world going.** An enemy's swing doesn't, or a fight would never wait.
