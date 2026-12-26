@@ -119,6 +119,7 @@ Words can't tell whether a screen looks right or whether a button is in the righ
 - **One press still takes everything.** Whoever takes one thing after the other goes on to the next by themselves.
 - **Each side says how full it is.** With a pile you choose how many, and a price is the game's for that many. What can't go across stays where it is and says why, at the place itself or beside what you drag. Who minds is said beforehand, as in [things](things.md#whose-it-is).
 - **The figure in its clothes, the tabs and what a click does first** stay each game's.
+- **You can try it in Crossroads,** in the street, which you choose in the [developer menu](developer-tools.md#the-menu). Point at the barrel and press E, and it opens beside your pack. With the mouse you drag. With the keys the arrows move, Space picks up and puts down, H picks up half, X goes to the other side, Z sorts, and Backspace lets go and then closes. On a controller those are the cross, A, the left shoulder button, the right one, pushing in the left stick, and B.
 
 ## The hotbar
 
@@ -226,7 +227,7 @@ When Wandering's keys moved to the shared list, some things were left for its sw
 
 ## In what order it is built
 
-It is built in Crossroads first, in four pieces. Patch can play each by itself before the next begins, and neither game changes until he agrees to that too.
+It came in four pieces, each of which Patch can play in Crossroads by itself. All four are there since 0.1.44-dev. Neither game changes until he agrees to that too.
 
 1. **The pack with two sides:** moving round it, picking up and putting down, dividing a pile, and a chest and a shop beside it.
 2. **The hotbar and the command ring:** filling, swapping and emptying the one, and pointing with the other.
