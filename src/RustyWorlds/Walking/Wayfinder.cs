@@ -17,7 +17,8 @@ public enum NoRoute
 /// <param name="Stride">The furthest it may go this step, in metres.</param>
 /// <param name="Seconds">How long the step is.</param>
 /// <param name="Grids">
-/// The grids it may walk on, in the order to try them: the first that takes its start and reaches its goal carries it. None
+/// The grids it may walk on, in the order to try them: the first that takes its start and reaches its goal carries it. The one
+/// that knows the walls best goes first: when it holds both and has no way between them, there is none. None
 /// at all, it always goes straight on to its goal, a flyer to its height over it (<see cref="WalkKind.Straight"/>), and
 /// counts as joined to it. Nothing is asked about the ground, so it is for a game whose body finds its own way.
 /// </param>
@@ -281,8 +282,9 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             ulong grid = request.Grids[i];
             route = Search(walker.Id, request, grid, floor, request.Goal);
             if (route.Outcome is NavigationPathOutcome.StartNotWalkable or NavigationPathOutcome.ProjectionUnavailable) continue;
-            // It holds both ends, and nothing joins them there. Another grid may still have a way.
-            if (route.Outcome is NavigationPathOutcome.NoPath)
+            // The first that holds both ends is believed when nothing joins them there: a later one may know nothing of the wall or
+            // the gate between. After one that lacks only the goal, it may be a cell cut off from all others that says so.
+            if (route.Outcome is NavigationPathOutcome.NoPath && holding is not null)
             {
                 if (closing is null) (closed, closing) = (route, grid);
                 continue;
@@ -292,7 +294,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             carrying = grid;
             break;
         }
-        if ((holding ?? closing) is not ulong start) return OffEveryGrid(walker, request, floor, route.Outcome);
+        if (holding is not ulong start) return OffEveryGrid(walker, request, floor, route.Outcome);
 
         Vector3 goal = request.Goal;
         RouteEnd end = RouteEnd.Goal;
@@ -300,9 +302,9 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         {
             // A goal no grid holds is answered by the first grid that took the start.
             (route, carrier) = (first, start);
-            // No one grid holds both ends, or has a way between them: the one that took the start carries the walker to where it
-            // overlaps one that has, from where that one takes it on.
-            if (holding is not null && request.Grids.Count > 1 && crossings.Find(walker.Id, floor, goal, start, request.Grids, request.MostVisited, request.Step) is Vector3 crossing)
+            // No one grid has a way: the one that took the start carries the walker to where it overlaps one that holds the goal,
+            // from where that one takes it on.
+            if (request.Grids.Count > 1 && crossings.Find(walker.Id, floor, goal, start, request.Grids, request.MostVisited, request.Step) is Vector3 crossing)
                 (route, goal, end) = (Search(walker.Id, request, start, floor, crossing), crossing, RouteEnd.Crossing);
             else if (closing is ulong none) (route, carrier) = (closed, none);
             else if (rules.Footing?.StandIn(new(start, walker, goal, goal, FootingFor.Goal)) is Vector3 beside)

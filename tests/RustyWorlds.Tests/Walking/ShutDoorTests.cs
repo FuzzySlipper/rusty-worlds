@@ -60,6 +60,49 @@ public sealed class ShutDoorTests
             }
     });
 
+    /// <summary>
+    /// A gate shuts on whoever is on their way through its house: a wall now, whose cells the first grid closes at once. The second
+    /// still has the way through, until it is derived again. They walk out on their own side, and don't stand at the gate.
+    /// </summary>
+    [Theory]
+    [InlineData(.5, false)]
+    [InlineData(1, false)]
+    [InlineData(.5, true)]
+    [InlineData(1, true)]
+    public void Someone_a_gate_shuts_on_walks_out_on_their_own_side_though_a_later_grid_still_has_the_way_through(double cell, bool pushed) => Bed.Run([], bed =>
+    {
+        Solid[] house = [new(new(-20, 0, -4), new(-1.6f, 3, 4)), new(new(1.6f, 0, -4), new(20, 3, 4))];
+        for (float at = -3.6f; at <= 3.6f; at += .4f)
+        {
+            if (MathF.Abs(at) < .7f) continue;
+            TestDoors doors = new(new Door(7, new(-1.6f, 0, -.3f), new(1.6f, 3, .3f), Shut: false));
+            bed.Lay([Floor, .. house]);
+            WalkGrid first = bed.Grid(1, Min, Max, cell, new ShutDoors(doors));
+            bed.Grid(2, Min, Max, 1);
+            Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { Backoff = new(8, 64) });
+            Figure figure = new(1, new(.2f, 0, at), Bed.Person);
+            doors.Set(7, shut: true);
+            bed.Lay([Floor, .. house, new(new(-1.6f, 0, -.3f), new(1.6f, 3, .3f))]);
+            first.Update();
+            ulong step = 0;
+            // First they want through it, and then back.
+            foreach (float side in new[] { -MathF.Sign(at), MathF.Sign(at) })
+            {
+                WalkStep next = default;
+                for (int i = 0; i < 400; i++)
+                {
+                    next = ways.Step(figure.Walker, new WalkRequest(new(0, 0, side * 7), Stride, Seconds, [1, 2], 4096, ++step));
+                    if (pushed) figure.Push(bed, next, Seconds);
+                    else figure.Place(next);
+                    Assert.True(figure.Feet.Z * at > 0, $"From {at} it went through the gate to {figure.Feet}.");
+                }
+                bool through = side * at < 0;
+                Assert.Equal(through ? NavigationPathOutcome.NoPath : NavigationPathOutcome.Reached, next.Route);
+                Assert.True(through || MathF.Abs(figure.Feet.Z - side * 7) < .3f, $"From {at} it got no further than {figure.Feet}.");
+            }
+        }
+    });
+
     /// <summary>What a door closes never cuts off a passage as narrow as 1 m with the door in its side.</summary>
     [Theory]
     [InlineData(.5)]

@@ -257,6 +257,49 @@ public sealed class RoutingTests
         (Vector3 Min, Vector3 Max) Box(Vector3 one, Vector3 other) => (Vector3.Min(Turned(one), Turned(other)), Vector3.Max(Turned(one), Turned(other)));
     });
 
+    /// <summary>
+    /// The first grid knows of a wall, or of a shut door, and the second was made from the floor alone. Someone runs away from the
+    /// middle of the room into its corner, always for a spot a little further on. Where that lies behind the wall there is no way,
+    /// whatever the second grid says: they hear so, and don't walk against the wall.
+    /// </summary>
+    [Theory]
+    [InlineData(false, 3)]
+    [InlineData(true, 3)]
+    [InlineData(false, 6)]
+    [InlineData(true, 6)]
+    public void Someone_who_flees_into_a_corner_hears_that_there_is_no_way_on_whatever_a_later_grid_says(bool door, float on) => Bed.Run([], bed =>
+    {
+        Solid floor = new(new(-20, -1, -20), new(20, 0, 20));
+        // A room 6 m square, and a doorway in the middle of its north side.
+        Solid[] room = [new(new(-3.1f, 0, -3.1f), new(-3, 3, 3.1f)), new(new(3, 0, -3.1f), new(3.1f, 3, 3.1f)), new(new(-3.1f, 0, 3), new(3.1f, 3, 3.1f)),
+            new(new(-3.1f, 0, -3.1f), new(-.7f, 3, -3)), new(new(.7f, 0, -3.1f), new(3.1f, 3, -3))];
+        ShutDoors shut = new(new TestDoors(new Door(7, new(-.7f, 0, -3.1f), new(.7f, 2.5f, -3), Shut: true)));
+        bed.Lay(floor);
+        bed.Grid(2, new(-12, -2, -12), new(12, 4, 12), 1);
+        bed.Lay([floor, .. room]);
+        bed.Grid(1, new(-10, -2, -10), new(10, 4, 10), .5, shut);
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session, shut));
+        for (int way = 0; way < (door ? 1 : 16); way++)
+        {
+            float turn = door ? 0 : way * MathF.Tau / 16;
+            Vector3 along = new(MathF.Sin(turn), 0, -MathF.Cos(turn));
+            Wayfinder ways = new(ground, new WalkRules { Backoff = new(8, 64) });
+            Figure figure = new(1, along * .5f, Bed.Person);
+            int none = 0;
+            for (ulong step = 1; step <= 400; step++)
+            {
+                Vector3 to = figure.Feet + along * on;
+                WalkStep next = ways.Step(figure.Walker, new WalkRequest(to, .05f, 1f / 60, [1, 2], 8192, step));
+                figure.Place(next);
+                bool within = MathF.Max(MathF.Abs(to.X), MathF.Abs(to.Z)) < 3;
+                Assert.True(within || next.Route != NavigationPathOutcome.Reached, $"At {figure.Feet} it hears of a way to {to}, by grid {next.Grid}.");
+                if (next.Route == NavigationPathOutcome.NoPath) none++;
+                Assert.True(MathF.Max(MathF.Abs(figure.Feet.X), MathF.Abs(figure.Feet.Z)) < 2.75f, $"It is in the wall at {figure.Feet}.");
+            }
+            Assert.True(none > 300, $"Only {none} times it heard that there is no way.");
+        }
+    });
+
     [Fact]
     public void A_crossing_is_sought_again_once_cells_close_on_it() => Bed.Run([], bed =>
     {
