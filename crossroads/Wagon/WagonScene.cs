@@ -10,6 +10,7 @@ using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Commands;
 using RustyWorlds.Flying;
+using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
@@ -63,6 +64,8 @@ internal sealed class WagonScene : IScene
     public SpatialSession Session => world.Session;
     public WalkGround Ground => Game.Walkable;
     public WalkGrid Grid => Game.Grid;
+    public IEnumerable<IOverlay> Overlays(IEngineContext engine) => Game.Overlays(engine);
+    public string PlayersPlace => Game.Roster.StandingOf(Game.Player).Place;
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }
     public (Uses, ActorId)? Usable => (Game.Uses, Game.Player);

@@ -10,6 +10,7 @@ import { type CompassFacts, mountCompass } from './worlds/worlds-compass.js';
 import { MAP_CONTRACT, MAP_INTENT, type MapFacts, mountMap } from './worlds/worlds-map.js';
 import { type LoadingFacts, mountLoading } from './worlds/worlds-loading.js';
 import { type JournalFacts, JOURNAL_CONTRACT, JOURNAL_INTENT, mountJournal } from './worlds/worlds-journal.js';
+import { followOverlays } from './worlds/worlds-overlays.js';
 import { worldsNotice, type WorldsNoticeFacts } from './worlds/worlds-notice.js';
 
 const STYLE = `
@@ -227,6 +228,8 @@ interface CrossroadsFacts {
   /** The keys that open the line in which one plays by typing. */
   readonly typingKeys: readonly string[];
   readonly typing: boolean;
+  /** Which overlays a developer has switched on. */
+  readonly overlays: readonly string[];
 }
 
 export const mountProductUi: RustyApplicationUiMount = (root, context) => {
@@ -330,6 +333,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   });
   // It lies over all of these, and the line in which one types over it.
   const loading = mountLoading(root);
+  const showOverlays = followOverlays(createLiveDebugHttpTransport());
   const menu = addOptionsMenu(root, { context });
   const ring = mountRing(root, {
     mountSliders: mountTunablesPanel,
@@ -384,6 +388,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     map.show(facts.map);
     journal.show(facts.journal);
     loading.show(facts.loading);
+    showOverlays(facts.overlays);
     // Said once for all of them, so that from the ring to the pack the pointer stays as it is.
     follow();
     aim.hidden = free;

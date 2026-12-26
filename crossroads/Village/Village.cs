@@ -8,6 +8,7 @@ using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Containers;
+using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Living;
 using RustyWorlds.Hotbars;
@@ -236,6 +237,28 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     /// <summary>What stands between two points here, and where one can stand.</summary>
     internal WalkGround Walkable => ground;
     internal WalkGrid WalkedOn => grid;
+
+    /// <summary>What a developer can have drawn over the village.</summary>
+    internal IEnumerable<IOverlay> Overlays(IEngineContext engine) =>
+    [
+        new PeopleOverlay(Roster, NameOf), new BodiesOverlay(Roster, Strikes), new ThingsOverlay(Uses, () => Player),
+        new GridOverlay(() => grid, ground.Barriers), new WaysOverlay(() => [(ways, grid)], engine.Spatial, who => NameOf(new ActorId(who))),
+        new Overlay("days", "Where everyone of the village would be at this hour, by their day, and how far they are from it.", DrawDays),
+    ];
+
+    private void DrawDays(Drawing on)
+    {
+        foreach (string who in (string[])[.. People, "cousin"])
+        {
+            ActorId one = Ledger.Know(who == "cousin" ? Cousin : ActorOrigin.Seeded(VillageMap.Village, who));
+            if (Roster.PresenceOf(one) == Presence.Away) continue;
+            (Spot spot, bool indoors) = VillageMap.DayOf(who, Roster.Now);
+            Vector3 there = Roster.InScene(spot.Place, spot.Feet), feet = Roster.StandingOf(one).Feet;
+            on.Mark(there, .5f, Ink.Asked);
+            on.Line(feet, there, Ink.Asked);
+            on.Words(there + Vector3.UnitY * .4f, $"{who}{(indoors ? ", indoors" : "")}, {Vector3.Distance(feet, there):0} m off", Ink.Asked);
+        }
+    }
 
     internal ActorId Of(string who) => Ledger.Know(ActorOrigin.Seeded(who.StartsWith("wolf") ? VillageMap.Moor : VillageMap.Village, who));
 

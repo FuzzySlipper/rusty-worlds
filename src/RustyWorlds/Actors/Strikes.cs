@@ -105,6 +105,9 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, Barriers ba
     private readonly List<Shot> shots = [];
     private ulong step;
 
+    /// <summary>Adds whatever could be struck about a point that is nobody.</summary>
+    internal void Breakables(string place, Vector3 at, float reach, List<Breakable> into) => rules.Breakables(place, at, reach, into);
+
     /// <summary>Every shot in the air.</summary>
     public ReadOnlySpan<Shot> Shots => CollectionsMarshal.AsSpan(shots);
 
@@ -393,7 +396,7 @@ public sealed class Strikes(Ledger ledger, Roster roster, Harm harm, Barriers ba
     }
 
     private Standing StandingOf(ActorId who) => roster.StandingOf(who);
-    private static Vector3 StartOf(Attack attack, in Standing own) => own.Feet + Vector3.UnitY * (own.Body.Height * attack.Starts);
+    internal static Vector3 StartOf(Attack attack, in Standing own) => own.Feet + Vector3.UnitY * (own.Body.Height * attack.Starts);
 
     /// <summary>How far along a line it enters a box, from 0 to 1, or null when it goes by.</summary>
     private static float? Enters(Vector3 from, Vector3 to, Vector3 min, Vector3 max)

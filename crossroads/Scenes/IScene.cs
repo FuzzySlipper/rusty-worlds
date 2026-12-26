@@ -7,6 +7,7 @@ using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Flying;
 using RustyWorlds.Commands;
+using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Maps;
@@ -188,6 +189,10 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Words the page shows for the scene, or none. Every scene has to say so itself, or one that is written wrongly would be silent.</summary>
     /// <param name="key">What the player calls the key for something and then what it does, or nothing when it has no key.</param>
     string Notice(Func<InputAction, string, string> key);
+
+    /// <summary>What a developer can have drawn over the scene, and the place the player is in, whose people and things that shows.</summary>
+    IEnumerable<IOverlay> Overlays(IEngineContext engine) => [new GridOverlay(() => Grid, Ground.Barriers), .. Usable is var (uses, player) ? [new ThingsOverlay(uses, () => player)] : Array.Empty<IOverlay>()];
+    string PlayersPlace => "";
 
     /// <summary>What a tool reads of the scene, or null when there is nothing to say.</summary>
     JsonObject? Observe();

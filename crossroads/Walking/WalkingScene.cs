@@ -6,6 +6,7 @@ using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Playing;
 using RustyWorlds.Between;
+using RustyWorlds.Developing;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Walking;
@@ -75,6 +76,10 @@ internal sealed class WalkingScene : IScene
     public SpatialSession Session => world.Session;
     public WalkGround Ground => ways.Ground;
     public WalkGrid Grid => grid;
+    public IEnumerable<IOverlay> Overlays(IEngineContext engine) =>
+    [
+        new DoorsOverlay(door, () => grid), new GridOverlay(() => grid, Ground.Barriers), new WaysOverlay(() => [(ways, grid)], engine.Spatial, who => Array.Find(pack, one => one.Id == who)?.Name ?? $"{who}"),
+    ];
     public Vector3 PlayerFeet => new(0, 0, 9);
     public float PlayerYawDegrees => 0;
     public string Notice(Func<InputAction, string, string> key) =>

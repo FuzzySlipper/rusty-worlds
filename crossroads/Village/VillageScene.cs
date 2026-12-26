@@ -7,6 +7,7 @@ using Rusty.Engine.Input;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Commands;
+using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
@@ -60,6 +61,8 @@ internal sealed class VillageScene : IScene
     public SpatialSession Session => world.Session;
     public WalkGround Ground => Village.Walkable;
     public WalkGrid Grid => Village.WalkedOn;
+    public IEnumerable<IOverlay> Overlays(IEngineContext engine) => Village.Overlays(engine);
+    public string PlayersPlace => Village.Roster.StandingOf(Village.Player).Place;
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }
     public string? Held => Village.WhyNot;

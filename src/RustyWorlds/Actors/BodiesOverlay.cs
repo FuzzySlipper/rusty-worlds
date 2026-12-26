@@ -1,0 +1,65 @@
+using System.Numerics;
+using Rusty.Engine;
+using Rusty.Engine.Entities;
+using RustyWorlds.Developing;
+using RustyWorlds.Walking;
+
+namespace RustyWorlds.Actors;
+
+/// <summary>
+/// The room that everybody takes, which is what a blow meets, and every blow and shot: how far it reaches and to either side, orange while
+/// it is coming, red while it meets anyone, and grey once it is over. What else could be struck near by is a blue box.
+/// </summary>
+/// <param name="roster">Who is here.</param>
+/// <param name="strikes">Who strikes and shoots, in a game where anyone does.</param>
+/// <param name="reach">How far off anything is drawn, in metres.</param>
+public sealed class BodiesOverlay(Roster roster, Strikes? strikes = null, float reach = 40) : IOverlay
+{
+    /// <summary>For how long a blow that falls at once is drawn as falling, in seconds, so that it can be seen.</summary>
+    private const float Glimpse = .15f;
+
+    private readonly Nearby near = new();
+    private readonly List<Breakable> breakables = [];
+
+    public string Name => "bodies";
+    public string Shows => "The room everybody takes, and how far each blow and shot reaches.";
+
+    public void Draw(Drawing on)
+    {
+        roster.Near(on.Place, on.At, reach, near);
+        foreach (ref readonly Standing one in near.All)
+        {
+            // Their own blows they do see.
+            if (!on.IsOwn(one.Feet, one.Body)) on.Body(one.Feet, one.Body, one.Fate == Fate.Alive ? Ink.Room : Ink.Quiet);
+            if (roster.TryGet(one.Who, out Actor? actor) && actor.TryGet(out Doing? doing) && doing.Attack is Attack attack) Draw(on, one, doing, attack);
+        }
+        if (strikes is null) return;
+        foreach (ref readonly Shot shot in strikes.Shots)
+        {
+            Vector3 at = roster.InScene(shot.Place, shot.At);
+            if (!on.IsNear(at, reach) || !roster.SameGround(on.Place, shot.Place)) continue;
+            on.Ball(at, MathF.Max(shot.Attack.Girth, .03f), Ink.Refused);
+            on.Line(at, at + shot.Way * MathF.Min(1, shot.Attack.Reach - shot.Gone), Ink.Refused);
+            on.Words(at + Vector3.UnitY * .3f, $"{shot.Attack.Name}, {shot.Gone:0} of {shot.Attack.Reach:0} m", Ink.Refused);
+        }
+        breakables.Clear();
+        strikes.Breakables(on.Place, on.At, reach, breakables);
+        foreach (Breakable thing in breakables) on.Box(thing.Min, thing.Max, Ink.Room);
+    }
+
+    private static void Draw(Drawing on, in Standing one, Doing doing, Attack attack)
+    {
+        Vector3 from = Strikes.StartOf(attack, one), way = doing.Aim;
+        Color ink = doing.Into < attack.WindUp ? Ink.Coming : doing.Into < attack.WindUp + MathF.Max(attack.Lasts, Glimpse) ? Ink.Refused : Ink.Quiet;
+        if (attack.Speed > 0)
+        {
+            on.Line(from, from + way * attack.Reach, ink);
+            return;
+        }
+        float yaw = Facing.Yaw(way, one.Yaw);
+        on.Circle(from, attack.Reach, ink, yaw, attack.HalfArc);
+        if (attack.HalfArc >= MathF.PI) return;
+        on.Line(from, from + Facing.Forward(yaw - attack.HalfArc) * attack.Reach, ink);
+        on.Line(from, from + Facing.Forward(yaw + attack.HalfArc) * attack.Reach, ink);
+    }
+}

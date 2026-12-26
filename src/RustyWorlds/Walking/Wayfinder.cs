@@ -132,6 +132,9 @@ public sealed record WalkRules
     public WalkBackoff? Backoff { get; init; }
 }
 
+/// <summary>A step somebody was told to take, for whoever watches, and how many steps ago.</summary>
+internal readonly record struct Walked(Walker Walker, WalkRequest Request, WalkStep Step, int Age);
+
 /// <summary>
 /// Says where a walker's next step goes. The Engine owns the grids and the search; this tries the walker's grids in
 /// turn, crosses from one to another where they overlap, goes as near as it can to a goal behind a shut door, keeps
@@ -186,6 +189,16 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
 
     /// <summary>The next step of a walker on its way to a goal.</summary>
     public WalkStep Step(in Walker walker, in WalkRequest request)
+    {
+        WalkStep step = Taken(walker, request);
+        if (Watched is not null) Watched[walker.Id] = new Walked(walker, request, step, 0);
+        return step;
+    }
+
+    /// <summary>The last steps of everyone who goes anywhere, while an overlay watches them; none, nobody does and nothing is kept.</summary>
+    internal Dictionary<ulong, Walked>? Watched { get; set; }
+
+    private WalkStep Taken(in Walker walker, in WalkRequest request)
     {
         WalkStep step = Chosen(walker, request);
         // A flyer still rises or sinks to its height.

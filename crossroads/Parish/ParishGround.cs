@@ -27,6 +27,9 @@ internal sealed class ParishGround(BoxWorld world, Grounds grounds, Atlas atlas,
     /// <summary>In how many updates a piece is loaded: half a second's worth, as if it came from a disk.</summary>
     internal int LoadsIn { get; set; } = 30;
 
+    /// <summary>The ways about every piece that is there.</summary>
+    internal IEnumerable<(Wayfinder, WalkGrid)> Ways => pieces.Where(piece => piece.Stretch.Ready).Select(piece => (piece.Ways, piece.Grid));
+
     /// <summary>Begins to load a piece, if it isn't loaded or loading already. Whoever needed it lets it go again.</summary>
     internal Piece Need(Part part)
     {

@@ -9,6 +9,7 @@ using Rusty.Engine;
 using Rusty.Engine.Debugging;
 using Rusty.Engine.Input;
 using RustyWorlds;
+using RustyWorlds.Developing;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Maps;
@@ -30,9 +31,12 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly UiProjectionPublisher projection;
     private readonly UiValueBuilder values = new();
     private readonly PlayConsole console;
+    private readonly Overlays overlays;
     private readonly Pages pages;
     private readonly Func<bool> step;
     private float stepSeconds;
+    // The scene whose overlays there are.
+    private IScene? drawnOver;
     private bool running, disposed, typing;
     // From the beginning of an update to its end, and for good once one has thrown.
     private bool broken;
@@ -45,6 +49,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine)) { Loading = new() };
         console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
         pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new CompassPage(), new MapPage(), new JournalPage());
+        overlays = new Overlays(engine.Graphics);
         step = () => stage.Step(stepSeconds);
         stream = engine.Ui.OpenStream(new UiStreamRequest("crossroads", "crossroads.room.v1"));
         projection = new UiProjectionPublisher(engine.Ui, stream);
@@ -52,12 +57,13 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
 
     internal Stage Stage => stage;
     internal PlayConsole Console => console;
+    internal Overlays Overlays => overlays;
 
     public void Start()
     {
         running = true;
         engine.GameplayTime.SetRate(stage.Play.Rate);
-        Publish(0);
+        Publish(0, 0);
     }
 
     public ProductUpdateResult Update(ProductUpdate update)
@@ -76,7 +82,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         double rate = stage.Play.Rate;
         if (rate != facts.GameplayRate) engine.GameplayTime.SetRate(rate);
         stage.Saves.Shown(facts.HostElapsedSeconds);
-        Publish((facts.SimulationStep + facts.AdmittedStepCount) * facts.FixedDeltaSeconds);
+        Publish((facts.SimulationStep + facts.AdmittedStepCount) * facts.FixedDeltaSeconds, (int)facts.AdmittedStepCount);
         broken = false;
         return ProductUpdateResult.None;
     }
@@ -126,6 +132,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new FlyingDebugModule(stage.View));
         registrar.Register(new PlantsDebugModule(() => stage));
         registrar.Register(new ConsoleDebugModule(console));
+        registrar.Register(new OverlaysDebugModule(overlays));
         RingDebugModule ring = new(() => stage);
         registrar.Register(ring);
         registrar.Register(new TunablesDebugModule(engine.ContentSource, ring.Sliders, ring.Choose));
@@ -210,12 +217,13 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal (Search? Open, Quick? Quick, MapView? Map, JournalView? Journal) OnPage => console.IsOpen || stage.Loading is { IsOpen: true } ? default
         : (stage.Hands is { Key.Showing: null, Search: { IsOpen: true } search } ? search : null, stage.Quick, stage.Map is { IsOpen: true } map ? map : null, stage.Notebook is { IsOpen: true } book ? book.View : null);
 
-    private void Publish(double worldSeconds)
+    private void Publish(double worldSeconds, int steps)
     {
         // Where they point is worked out last, so that the key does what the words on the screen say.
         stage.Look();
         stage.Player.Publish(worldSeconds, stage.View);
         stage.Scene.Publish();
+        DrawOver(steps);
         values.Clear();
         (Search? open, Quick? quick, MapView? map, JournalView? journal) = OnPage;
         // What is on top says why nothing came of the last thing they did.
@@ -245,8 +253,19 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("help", values.String(stage.KeysHelp.Keys)),
             ("scenesHelp", values.String(stage.KeysHelp.Scenes)),
             ("typingKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Typing, values.String))),
+            ("overlays", values.Array([.. overlays.On.Select(values.String)])),
             // Somebody may have opened the console from outside, and the page shows it then.
             ("typing", values.Boolean(console.IsOpen))));
+    }
+
+    /// <summary>Draws what a developer has switched on, about the player, or about the ground under the view while that flies.</summary>
+    private void DrawOver(int steps)
+    {
+        IScene scene = stage.Scene;
+        if (drawnOver != scene) overlays.Are((drawnOver = scene).Overlays(engine));
+        if (overlays.On.Count == 0) return;
+        Vector3 eyes = stage.View.Eyes;
+        overlays.Draw(scene.PlayersPlace, stage.View.IsUp ? eyes with { Y = scene.GroundUnder(eyes) ?? eyes.Y } : stage.Player.Feet, steps, fromWithin: !stage.View.IsUp);
     }
 
     /// <summary>What the page has of its own for the pointer.</summary>

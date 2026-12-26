@@ -164,7 +164,7 @@ What happens to it when the game does something else:
 
 **Whoever types from outside gets no developer commands,** unless whoever opened the window for them asked for it with `--developer`. In a script that is played they are only told, never given.
 
-Developer commands stay out of a blind game, above all the ones that put you somewhere. They can make trouble that play never could.
+Developer commands stay out of a blind game, above all the ones that put you somewhere. They can make trouble that play never could. The ones for every game are on [their own page](developer-tools.md), beginning with overlays.
 
 ## Keys in words
 

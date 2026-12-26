@@ -396,6 +396,13 @@ public sealed class WalkGrid
     public bool Joined(Vector3 from, Vector3 to, uint mostVisited) =>
         spatial.EvaluateNavigationWaypoint(new NavigationStepRequest(Session, from, to, 1f, mostVisited, Id)).Outcome == NavigationPathOutcome.Reached;
 
+    /// <summary>Whether a route runs from one point to another over no more than so many cells, so not round by another door.</summary>
+    internal bool Leads(Vector3 from, Vector3 to, int cells, uint mostVisited)
+    {
+        NavigationStepResult found = spatial.EvaluateNavigationStep(new NavigationStepRequest(Session, from, to, 1f, mostVisited, Id));
+        return found.Outcome == NavigationPathOutcome.Reached && found.Path.Length <= cells;
+    }
+
     /// <summary>
     /// Whether a place is open floor rather than a pocket at the foot of a wall: routes from it reach at least a share of
     /// the farthest ground about it.

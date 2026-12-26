@@ -7,6 +7,7 @@ using Rusty.Engine.Input;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Commands;
+using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
@@ -44,6 +45,8 @@ internal sealed class StreetScene : IScene
     public SpatialSession Session => world.Session;
     public WalkGround Ground => Street.Ground;
     public WalkGrid Grid => Street.Grid;
+    public IEnumerable<IOverlay> Overlays(IEngineContext engine) => Street.Overlays(engine);
+    public string PlayersPlace => Street.Roster.StandingOf(Street.Player).Place;
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }
     public (Uses, ActorId)? Usable => (Street.Uses, Street.Player);

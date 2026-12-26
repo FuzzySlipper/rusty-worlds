@@ -10,6 +10,7 @@ using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Commands;
+using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Maps;
@@ -196,6 +197,12 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public SpatialSession Session => world.Session;
     public WalkGround Ground { get; }
     public WalkGrid? Grid => ground.Here?.Grid;
+    public string PlayersPlace => Loads ? "" : Roster.StandingOf(Player).Place;
+    public IEnumerable<IOverlay> Overlays(IEngineContext engine) =>
+    [
+        new PeopleOverlay(Roster, who => ledger.OriginOf(who).Name), new BodiesOverlay(Roster, bow.Strikes), new ThingsOverlay(doors.Uses, () => Player),
+        new DoorsOverlay(closed, () => Grid), new GridOverlay(() => Grid, Ground.Barriers), new WaysOverlay(() => ground.Ways, engine.Spatial, who => ledger.OriginOf(new ActorId(who)).Name),
+    ];
     public Vector3 PlayerFeet => Loads ? default : Roster.StandingOf(Player).Feet;
     public float PlayerYawDegrees => Loads ? 0 : 150;
     public bool PlayerCrouches { get; private set; }

@@ -7,6 +7,7 @@ using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Containers;
+using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
@@ -290,6 +291,13 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
 
     internal ActorId Of(string who) => Known(Ledger, who);
     internal static ActorId Known(Ledger ledger, string who) => ledger.Know(who == "player" ? PlayerOrigin : ActorOrigin.Seeded(StreetMap.Street, who));
+    /// <summary>What a developer can have drawn over the street.</summary>
+    internal IEnumerable<IOverlay> Overlays(IEngineContext engine) =>
+    [
+        new PeopleOverlay(Roster, NameOf), new BodiesOverlay(Roster), new ThingsOverlay(Uses, () => Player),
+        new DoorsOverlay(closed, () => grid), new GridOverlay(() => grid, Ground.Barriers), new WaysOverlay(() => [(ways, grid)], engine.Spatial, who => NameOf(new ActorId(who))),
+    ];
+
     internal string NameOf(ActorId who) => Ledger.OriginOf(who).Name;
     internal bool HasBread(ActorId who) => Roster.TryGet(who, out Actor? actor) && Provisions.Has(actor, StreetGoods.Bread);
 

@@ -736,7 +736,7 @@ public sealed class Roster
     /// <summary>Whether somebody here is on the same ground as someone else, or that one isn't here at all.</summary>
     internal bool OnOneGround(ActorId who, ActorId other) => !here.TryGetValue(other, out Stay? stay) || SameGround(here[who].Place, stay.Place);
 
-    private bool SameGround(string place, string other) => place == other || rules.Together(place, other);
+    internal bool SameGround(string place, string other) => place == other || rules.Together(place, other);
 
     private bool OnGroundOf(string place, string around) => rules.OnGroundOf(place, around);
 
