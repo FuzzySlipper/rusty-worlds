@@ -81,7 +81,7 @@ export interface MapRequest {
 export interface MapOptions {
   /** Asks the game: `(data) => context.intents.claim(MAP_INTENT, { kind: 'product-payload', contract: MAP_CONTRACT, data })`. */
   readonly ask: (request: MapRequest) => void;
-  /** Told when a map opens and when it closes, for the pointer. */
+  /** Told when a map opens and when it closes, for the pointer and the keys, as with the pack. */
   readonly opened?: (open: boolean) => void;
   /** Told when the player begins to type on a mark and when they are done, since the keyboard belongs to the page meanwhile. */
   readonly types?: (typing: boolean) => void;

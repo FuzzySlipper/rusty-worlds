@@ -12,13 +12,13 @@ import { worldsNotice, type WorldsNoticeFacts } from './worlds/worlds-notice.js'
 
 const STYLE = `
   .crossroads { position: fixed; inset: 0; pointer-events: none; color: #f2eee4; font: max(15px, 1.4vh)/1.5 system-ui, sans-serif; text-shadow: 0 1px 3px #000; }
-  .crossroads .worlds-notice { position: absolute; top: 24px; left: 28px; padding-left: 12px; border-left: 3px solid #d8a657; }
+  .crossroads .worlds-notice { position: absolute; top: calc(24px + var(--down, 0em)); left: 28px; padding-left: 12px; border-left: 3px solid #d8a657; }
   .crossroads .foot { position: absolute; bottom: 24px; left: 28px; right: 28px; display: flex; flex-direction: column; }
   .crossroads .foot[hidden] { display: none; }
   .crossroads .foot p { margin: 0; }
-  .crossroads .notice { position: absolute; top: calc(24px + 3.2em); left: 28px; margin: 0; white-space: pre-line; }
-  .crossroads .time { position: absolute; top: 24px; right: 28px; margin: 0; }
-  .crossroads .saving { position: absolute; top: calc(24px + 1.8em); right: 28px; margin: 0; color: #d8a657; }
+  .crossroads .notice { position: absolute; top: calc(24px + var(--down, 0em) + 3.2em); left: 28px; margin: 0; white-space: pre-line; }
+  .crossroads .time { position: absolute; top: calc(24px + var(--down, 0em)); right: 28px; margin: 0; }
+  .crossroads .saving { position: absolute; top: calc(24px + var(--down, 0em) + 1.8em); right: 28px; margin: 0; color: #d8a657; }
   .crossroads .use { position: absolute; top: calc(50% + 28px); left: 50%; transform: translateX(-50%); margin: 0; white-space: pre; }
   .crossroads .hotbar { align-self: flex-end; max-width: 28em; margin: 0 0 12px; padding: 6px 4px; list-style: none; text-align: right; background: rgb(16 22 28 / .6); border-radius: 4px; }
   .crossroads .hotbar:empty, .crossroads .hotbar[hidden] { display: none; }
@@ -84,6 +84,10 @@ const STYLE = `
   .worlds-hotbar .keys { grid-column: 1 / -1; margin: 0; color: #a9a69d; font-size: .85em; }
   .worlds-hotbar:not(.open) [role=button], .worlds-hotbar:not(.open) .keys { display: none; }
   .worlds-hotbar [role=button] { padding: 3px 10px; background: #2f3942; border: 1px solid #4a545d; border-radius: 4px; cursor: pointer; }
+  /* Where the band would lie on the lines at the top, they begin below it. */
+  @media (max-width: 1260px) {
+    .crossroads:has(> .worlds-compass:not([hidden])) { --down: 4.2em; }
+  }
   .crossroads .worlds-compass { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); width: min(34em, 40vw); }
   .worlds-compass[hidden], .worlds-compass [hidden] { display: none !important; }
   .worlds-compass .band { height: 3.6em; border-top: 1px solid rgb(242 238 228 / .5); -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
@@ -233,8 +237,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     if (free === shown.size > 0) return;
     free = shown.size > 0;
     context.ui.setCursorMode(free ? 'unlocked' : 'pointer-lock');
+    // The game gets keys only while the picture has the focus, and what is open covers it. A page that is loaded while something is
+    // open has never been clicked, so this gives it the keys too. With the pointer free nothing takes hold of it.
     // Whoever types or is in the menu has the keyboard there, and gets the game back when they leave it.
-    if (!free && context.ui.interactionMode() === 'gameplay' && context.ui.active()) context.ui.focusGameplay();
+    if (context.ui.interactionMode() === 'gameplay' && context.ui.active()) context.ui.focusGameplay();
   };
   const opened = (name: string) => (open: boolean): void => {
     if (open) shown.add(name);

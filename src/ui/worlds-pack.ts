@@ -62,7 +62,10 @@ export interface PackRequest {
 export interface PackOptions {
   /** Asks the game: `(data) => context.intents.claim(PACK_INTENT, { kind: 'product-payload', contract: PACK_CONTRACT, data })`. */
   readonly ask: (request: PackRequest) => void;
-  /** Told when the page opens and closes, for the pointer: it is free while the page is there. */
+  /**
+   * Told when the page opens and closes, for the pointer: it is free while the page is there. Give the game the keys both times, with
+   * `context.ui.focusGameplay()` after `setCursorMode`. Else a page that is loaded while this is open takes none, for it covers the picture.
+   */
   readonly opened?: (open: boolean) => void;
   /** Where a thing can be dragged to beyond the two sides: the page of the hotbar, which lies above this one. */
   readonly onto?: { over(x: number, y: number): void; drop(x: number, y: number, carries: string): boolean };

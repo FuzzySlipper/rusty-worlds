@@ -36,7 +36,7 @@ export interface HotbarRequest {
 export interface HotbarOptions {
   /** Asks the game: `(data) => context.intents.claim(HOTBAR_INTENT, { kind: 'product-payload', contract: HOTBAR_CONTRACT, data })`. */
   readonly ask: (request: HotbarRequest) => void;
-  /** Told when the player begins to fill them and when they are done, for the pointer. */
+  /** Told when the player begins to fill them and when they are done, for the pointer and the keys, as with the pack. */
   readonly opened?: (open: boolean) => void;
   readonly labels?: Partial<HotbarLabels>;
 }

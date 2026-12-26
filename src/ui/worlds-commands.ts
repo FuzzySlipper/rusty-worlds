@@ -30,7 +30,7 @@ export interface CommandsRequest {
 export interface CommandsOptions {
   /** Asks the game: `(data) => context.intents.claim(COMMANDS_INTENT, { kind: 'product-payload', contract: COMMANDS_CONTRACT, data })`. */
   readonly ask: (request: CommandsRequest) => void;
-  /** Told when the ring opens and closes, for the pointer: it is free while the ring is there. */
+  /** Told when the ring opens and closes, for the pointer and the keys, as with the pack: it is free while the ring is there. */
   readonly opened?: (open: boolean) => void;
   /** Where a line can be dragged to: the page of the hotbar. Left out, none can. */
   readonly onto?: { over(x: number, y: number): void; drop(x: number, y: number, carries: string): boolean };
