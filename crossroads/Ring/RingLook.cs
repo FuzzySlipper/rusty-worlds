@@ -11,7 +11,7 @@ namespace Crossroads.Ring;
 /// </summary>
 internal static class RingLook
 {
-    private static readonly Color Coat = new(.42f, .20f, .16f, 1), Trousers = new(.24f, .22f, .20f, 1), Skin = new(.80f, .62f, .48f, 1), Steel = new(.78f, .80f, .84f, 1), Dull = new(.40f, .42f, .46f, 1),
+    private static readonly Color Coat = new(.42f, .20f, .16f, 1), Trousers = new(.24f, .22f, .20f, 1), Skin = new(.80f, .62f, .48f, 1), Palm = new(.44f, .33f, .25f, 1), Steel = new(.78f, .80f, .84f, 1), Dull = new(.40f, .42f, .46f, 1),
         Wood = new(.40f, .27f, .15f, 1), Bright = new(.98f, .86f, .45f, 1), Strip = new(.85f, .25f, .15f, 1), Yours = new(.25f, .45f, .60f, 1), Sleeve = new(.26f, .32f, .38f, 1), Fur = new(.30f, .25f, .22f, 1);
 
     private static readonly Vector3 RightShoulder = new(.24f, 1.42f, 0), LeftShoulder = new(-.24f, 1.42f, 0);
@@ -149,18 +149,19 @@ internal static class RingLook
         // A blow that is caught drives your arms in, toward your eyes.
         float caught = yours.SinceCaught < YourSide.Jolts ? MathF.Sin(MathF.PI * yours.SinceCaught / YourSide.Jolts) : 0;
         // Before your eyes it is held a little lower and further out than he sees it, so that it doesn't hide him.
-        Vector3 hand = Seen(arm.Hand) + new Vector3(.02f, -.12f, -.12f) + new Vector3(0, -.05f, .16f) * caught;
+        // Empty hands are short, and would be under the edge of the picture there.
+        Vector3 hand = Seen(arm.Hand) + (yours.Holding == Held.Nothing ? new Vector3(.02f, .05f, -.2f) : new Vector3(.02f, -.12f, -.12f)) + new Vector3(0, -.05f, .16f) * caught;
         Vector3 blade = new(arm.Blade.X, arm.Blade.Y, -arm.Blade.Z), tip = hand + blade * .85f;
         Quaternion turn = Along(arm.Blade);
         if (yours.Holding == Held.Nothing)
         {
             // The left one goes along with the right while you guard, and else it waits lower down.
-            Vector3 left = Vector3.Lerp(new(-.24f, -.52f, -.42f), hand * new Vector3(-1, 1, 1), yours.Height);
+            Vector3 left = Vector3.Lerp(new(-.22f, -.4f, -.58f), hand * new Vector3(-1, 1, 1), yours.Height);
             foreach (Vector3 one in (ReadOnlySpan<Vector3>)[hand, left])
             {
                 // Open hands reach for a weapon, and fists cover.
-                if (yours.AtFirst) Draw(one + blade * .07f, new(.1f, .03f, .19f), Skin, turn);
-                else Draw(one, new(.1f, .1f, .11f), Skin, turn);
+                if (yours.AtFirst) Draw(one + blade * .07f, new(.1f, .03f, .19f), Palm, turn);
+                else Draw(one, new(.1f, .1f, .11f), Palm, turn);
                 Forearm(one, one == hand ? .34f : -.34f);
             }
             return id;
