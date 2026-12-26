@@ -332,7 +332,7 @@ What two bells mean, whom somebody trusts and what they want stays with Chaos.
 
 **Two gaps in the Engine,** which are tasks for it now (rusty-engine #12847 and #12848):
 
-- **Light at a spot** can be asked only where the ground is made of cubes. It counts the lamps and the sun it is given, and nothing that bounces off a wall. Until then Worlds adds up the lamps itself, with a line from each.
+- **Light at a spot** can be asked, but one spot at a time, and in a call made for ground of cubes. It counts the lamps and the sun it is given, and nothing that bounces off a wall. It doesn't know the doors Worlds has shut, so light would shine through them. Until then Worlds adds up the lamps itself, with a line from each that stops at a shut door.
 - **Its way of a sound round corners** knows walls, but not the doors Worlds has shut. Until then a game says how far round it is, for instance by the paths people walk by. They close with a door, and Dagger already uses them for this.
 
 It already answers whether a line is free, and how much is seen through smoke, in rooms and in the open. It can also say how hard it rained at a place at any hour, but only from the fronts the game still gives it. So a game keeps a front for as long as there are traces it may have rained on.
