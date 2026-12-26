@@ -202,7 +202,11 @@ public sealed class MeleeCircle : IMeleeTurns
         // One that lost its slot for want of patience takes none again while another claiming now waits for one it can reach.
         bool yielded = waited && was.Yielded;
         bool ground = false;
-        if (holds)
+        // Whoever strikes from a doorway stands before those behind it, and none of them strikes through it, wherever else
+        // it has a place: it has no turn while it stands there, and gives way to the next.
+        bool behind = claim.InReach && Behind(ring, attacker.Id, offset, squeezed: true);
+        if (behind) ring.Holders.Remove(attacker.Id);
+        else if (holds)
         {
             float unreached = claim.InReach ? 0f : held.Unreached + claim.Seconds;
             ring.Holders.Remove(attacker.Id);
@@ -219,8 +223,8 @@ public sealed class MeleeCircle : IMeleeTurns
             }
         }
         yielded = yielded && AnotherWaits(ring, attacker.Id, step);
-        bool shut = false;
-        if (!holds && !yielded && ring.Holders.Count < tuning.Slots && Nearest(ring, attacker.Id, distance, step))
+        bool shut = behind;
+        if (!holds && !behind && !yielded && ring.Holders.Count < tuning.Slots && Nearest(ring, attacker.Id, distance, step))
         {
             if (Slot(ring, claim, bearing, radius, halfWidth, ref ground) is var (angle, point))
             {
@@ -242,7 +246,7 @@ public sealed class MeleeCircle : IMeleeTurns
         ground = waited && was.Band < Bands;
         (Arc arc, int band) = Place(ring, target, attacker, bearing, waiting, distance, ref ground);
         if (band == Bands && !ground && !claim.InReach) return ComesRound(ring, claim, offset);
-        if (band == Bands && claim.InReach && ring.Holders.Count < tuning.Slots && !Behind(ring, offset))
+        if (band == Bands && claim.InReach && ring.Holders.Count < tuning.Slots && !Behind(ring, attacker.Id, offset))
         {
             // It reaches its target and has nowhere to wait, as in a doorway. Without a turn it would only stand in the way
             // of the rest, so it strikes from there, though the arc is another's who may strike from elsewhere.
@@ -348,23 +352,21 @@ public sealed class MeleeCircle : IMeleeTurns
         foreach (Hold hold in ring.Holders.Values) taken[count++] = hold.Arc;
         if (FreeArc(taken, claim.Target, bearing, radius, halfWidth, claim.Attacker.Radius, ref ground) is float angle) return (angle, OnRing(claim.Target, angle, radius));
         // The ring before it is no ground to stand on, so its place is not there.
-        return claim.InReach && !Taken(taken, bearing, halfWidth) && !Behind(ring, claim.Attacker.Feet - claim.Target.Feet, squeezed: true)
-            ? (bearing, claim.Attacker.Feet) : null;
+        return claim.InReach && !Taken(taken, bearing, halfWidth) ? (bearing, claim.Attacker.Feet) : null;
     }
 
     /// <summary>
-    /// Whether a holder's body stands between the target and one that stands so far from it: any holder's, or only that of
-    /// one squeezed in.
+    /// Whether another holder's body stands between the target and an attacker that stands so far from it: any holder's, or
+    /// only that of one squeezed in.
     /// </summary>
-    private static bool Behind(Ring ring, Vector3 offset, bool squeezed = false)
+    private static bool Behind(Ring ring, ulong attacker, Vector3 offset, bool squeezed = false)
     {
-        offset.Y = 0f;
         float length = offset.Length();
         if (length <= .0001f) return false;
         Vector3 way = offset / length;
-        foreach (Hold hold in ring.Holders.Values)
+        foreach ((ulong id, Hold hold) in ring.Holders)
         {
-            if (squeezed && !hold.Squeezed) continue;
+            if (id == attacker || squeezed && !hold.Squeezed) continue;
             float along = Vector3.Dot(hold.Offset, way);
             if (along > 0f && along < length && (hold.Offset - way * along).Length() < hold.Radius) return true;
         }

@@ -141,6 +141,20 @@ public sealed class MeleeCircleTests
     }
 
     [Fact]
+    public void One_with_a_place_on_the_circle_loses_it_to_one_that_strikes_from_a_doorway_before_it()
+    {
+        // The ring is ground in the doorway, and nothing behind it is. The rear one comes first and has the only place there.
+        MeleeCircle circle = new(Tuning, (target, place, _) => Vector3.Distance(target.Feet, place) < Ring + .1f && place.X > 1.27f);
+        MeleeBody rear = At(100, 0f, 1.49f), front = At(101, 0f, .68f);
+        Assert.Equal(MeleeTurnKind.Slot, Claim(circle, rear, 1, inReach: true).Kind);
+        for (ulong step = 1; step <= 60; step++)
+        {
+            Assert.Equal(MeleeTurnKind.Slot, Claim(circle, front, step, inReach: true).Kind);
+            Assert.Equal(MeleeTurnKind.Wait, Claim(circle, rear, step + 1, inReach: true).Kind);
+        }
+    }
+
+    [Fact]
     public void One_with_a_wall_all_along_its_side_comes_round_it_and_takes_its_slot_once_it_is_past()
     {
         // The wall runs south of the target. Straight across it the attacker is as near as anyone who waits.
