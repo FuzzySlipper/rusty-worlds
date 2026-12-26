@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Walking;
@@ -51,6 +52,29 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
         }
         foreach (ActorId who in Everybody) if (string.Equals(name(who), said, StringComparison.OrdinalIgnoreCase)) return who;
         return ulong.TryParse(said, out ulong number) && ledger.Knows(new ActorId(number)) ? new ActorId(number) : null;
+    }
+
+    /// <summary>
+    /// The same as data, for a tool: who it is, whether they are here, and where they are: in their place, and in the scene if that is on the same ground as the player. Each line
+    /// has what it answers, and is in the words of the other answer.
+    /// </summary>
+    public JsonObject Data(ActorId who)
+    {
+        bool here = roster.PresenceOf(who) != Presence.Away;
+        Standing? standing = here ? roster.StandingOf(who) : null;
+        Spot? spot = roster.Where(who);
+        string? place = standing?.Place ?? spot?.Place, players = roster.PresenceOf(player()) == Presence.Away ? null : roster.StandingOf(player()).Place;
+        Vector3? feet = standing?.Feet ?? (spot is Spot at && players is not null && roster.SameGround(at.Place, players) ? roster.InScene(at.Place, at.Feet) : null);
+        Vector3? own = standing is Standing one ? roster.InPlace(one.Place, one.Feet) : spot?.Feet;
+        return new()
+        {
+            // A number of this size doesn't survive as a number in every language.
+            ["name"] = name(who), ["number"] = $"{who.Value}", ["here"] = here, ["place"] = place, ["inPlace"] = Point(own), ["feet"] = Point(feet),
+            ["yawDegrees"] = (standing?.Yaw ?? spot?.Yaw) * 180 / MathF.PI,
+            ["lines"] = new JsonArray([.. Of(who).Lines.Select(one => new JsonObject { ["about"] = one.About.ToString().ToLowerInvariant(), ["line"] = one.Line })]),
+        };
+
+        static JsonArray? Point(Vector3? at) => at is Vector3 point ? new(point.X, point.Y, point.Z) : null;
     }
 
     /// <summary>Everything there is to say of somebody.</summary>

@@ -11,6 +11,16 @@ public sealed class JumpDebugModule(Func<Jumps> jumps, Meddling meddling) : IDeb
     [DebugCommand("jump.where", Description = "Where you are, which way you face, and what is nearest.")]
     public DebugCommandResult Where() => DebugCommandResult.Success(jumps().Where());
 
+    [DebugCommand("jump.data", Description = "The same as data for a tool, with everything here that has a name, the nearest first.")]
+    public DebugCommandResult Data() => DebugCommandResult.Success(jumps().Data().ToJsonString());
+
+    [DebugCommand("jump.fits", Description = "Whether your body fits at this spot of the scene, and where the floor is there. In words, or as data. Nothing is moved.")]
+    public DebugCommandResult Fits(double x, double y, double z, bool asData)
+    {
+        Vector3 feet = new((float)x, (float)y, (float)z);
+        return DebugCommandResult.Success(asData ? jumps().FitsData(feet).ToJsonString() : jumps().Fits(feet));
+    }
+
     [DebugCommand("jump.find", Description = "Everybody and everything whose name has this in it, the nearest first.")]
     public DebugCommandResult Find(string name) => jumps().Find(name) is { Count: > 0 } found ? DebugCommandResult.Success(string.Join('\n', found)) : Refused($"Nothing here has '{name}' in its name.");
 

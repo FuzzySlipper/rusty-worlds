@@ -85,6 +85,7 @@ public sealed class PaceTests
         Assert.Equal((60u, 100u), (play.Steps(5), play.Steps(100)));
         Update(20, seconds: .1);
         Assert.Equal("The world goes 60 times as fast, or would: it reaches 10 times.", commands.Now().Message);
+        Assert.Equal("{\"speed\":60,\"reached\":10,\"goes\":true,\"heldBy\":null}", commands.Data().Message);
         Update(120);
         Assert.Equal("The world goes 60 times as fast.", commands.Now().Message);
     }

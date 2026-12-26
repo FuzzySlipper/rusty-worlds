@@ -63,6 +63,8 @@ public sealed class InspectingTests
             Inspector inspector = product.Stage.Scene.Inspector!;
             ActorId[] before = [.. inspector.Everybody];
             foreach (ActorId who in before) Assert.NotEmpty(inspector.Of(who).Lines);
+            // A tool can read of everybody, near or far.
+            foreach (ActorId who in before) Assert.Equal(inspector.NameOf(who), (string?)System.Text.Json.Nodes.JsonNode.Parse(inspector.Data(who).ToJsonString())!["name"]);
             Assert.Equal(before, inspector.Everybody);
         }
     });

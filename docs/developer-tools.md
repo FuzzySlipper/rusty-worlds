@@ -13,6 +13,18 @@ There are four, and a game can take each by itself.
 
 All of them are developer commands. You type them in [the line in the window](playing-in-words.md#the-line-in-the-window), or a tool sends them. A script in which one was used says so, and whoever plays blind doesn't get them.
 
+**A tool gets the same answers as data,** through the Engine's `rusty-live-debug`:
+
+| A tool sends | What it gets |
+| --- | --- |
+| `overlays.data` | Every overlay here, what it shows, and whether it is on |
+| `people.data guard` | One of them, or everybody with `all`: name, number, place, where they stand, and each line of `people.inspect` with what it answers |
+| `jump.data` | Where the player is, and everything here with a name, the nearest first |
+| `jump.fits 4 0 -12 true` | Whether a body fits there, why not, and how high the floor is |
+| `time.data` | The speed asked for and the one reached, whether the world goes, and what holds it |
+
+Every command that does something also says whether it was done.
+
 ## Overlays
 
 | You type | What it does |
@@ -82,6 +94,7 @@ A game can only have the overlay of a part that it uses. Until Dagger's doors ar
 | `jump.where` | Says where you are, which way you face, and the five nearest things with a name |
 | `jump.find door` | Names everybody and everything with "door" in the name, the nearest first, whether or not you have seen them |
 | `jump.to keeper` | Stands you beside a person, a door or a thing, facing it, on a side from which you can reach it |
+| `jump.fits 4 0 -12 false` | Says whether you would fit there and where the floor is, and moves nothing. `true` gives it as data |
 | `jump.at 4 0 -12` | Stands you at a spot, on the floor there |
 | `jump.on 10` | Stands you ten metres further on, through whatever is in between |
 | `jump.bring guard` | Puts somebody before you, from however far away |
@@ -94,7 +107,7 @@ A game can only have the overlay of a part that it uses. Until Dagger's doors ar
 
 **The hour comes by the game's own rules.** In Crossroads it is as if you had rested until then, so you get hungry, and a wolf may come in the night. If something keeps you from getting there, such as falling down on the way, you are told what, and what time it is now. In a scene without hours that can pass at once, such as the street, it is refused.
 
-**A game you have jumped in no longer saves itself.** So a test can't damage a world you care about. You are told once, the first time. Saving by hand still works, for then you mean it. It saves itself again once you start or load a game. Asking `jump.where` or `jump.find` doesn't count.
+**A game you have jumped in no longer saves itself.** So a test can't damage a world you care about. You are told once, the first time. Saving by hand still works, for then you mean it. A game that wants to be stricter can refuse that as well, as Wandering does today. It saves itself again once you start or load a game. Only asking, as with `jump.where`, doesn't count.
 
 The weather joins these with #12850.
 
@@ -108,7 +121,7 @@ Autosave autosave = new(60, () => settings.Autosave && !meddling.Happened);
 
 ### What each game would delete
 
-**Dagger:** `world.teleport`, `world.move`, `world.forward`, `world.goto`, `world.where` and `world.hour`, with their part of `DaggerfallDeveloperPlacement.cs`. It keeps what belongs to its world: travelling to a place on the map, entering a building, finding a service, the seasons and open ground of a kind. It also keeps `world.spawn`, which makes somebody new, and `world.teleport-force`, which puts you where you don't fit.
+**Dagger:** `world.teleport`, `world.move`, `world.forward`, `world.goto`, `world.where` and `world.hour`, with their part of `DaggerfallDeveloperPlacement.cs`. `spatial.clearance` is the Engine's, and `jump.fits` asks by the game's own rules. It keeps what belongs to its world: travelling to a place on the map, entering a building, finding a service, the seasons and open ground of a kind. It also keeps `world.spawn`, which makes somebody new, and `world.teleport-force`, which puts you where you don't fit.
 
 **Wandering:** `craft.player.teleport` and most of `craft.player.where`. It keeps `craft.player.goto` with its grid squares, and its towns, caves and wildlife. Its ground loads for a jump, so its own rules have to wait for that, as the island in Crossroads does.
 

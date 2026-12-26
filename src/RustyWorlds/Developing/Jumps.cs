@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using RustyWorlds.Actors;
 using RustyWorlds.Flying;
 using RustyWorlds.Playing;
@@ -89,6 +90,34 @@ public sealed class Jumps(IJumpRules rules)
         string place = rules.PlaceAt(feet);
         IEnumerable<string> near = Named().OrderBy(one => Vector3.DistanceSquared(one.Feet, feet)).Take(5).Select(one => $"{one.Name}, {Vector3.Distance(one.Feet, feet):0.0} m");
         return $"You are at {Point(feet)}{(place.Length == 0 ? "" : $" in {place}")}, facing {(yaw * 180 / MathF.PI % 360 + 360) % 360:0}°. Nearest: {(near.Any() ? string.Join("; ", near) : "nothing with a name")}.";
+    }
+
+    /// <summary>The same as data, with everything here that has a name, the nearest first.</summary>
+    public JsonObject Data()
+    {
+        (Vector3 feet, float yaw, BodySize body) = rules.Player;
+        return new()
+        {
+            ["feet"] = Data(feet), ["yawDegrees"] = yaw * 180 / MathF.PI, ["place"] = rules.PlaceAt(feet), ["radius"] = body.Radius, ["height"] = body.Height,
+            ["things"] = new JsonArray([.. Named().OrderBy(one => Vector3.DistanceSquared(one.Feet, feet)).Select(one => new JsonObject
+            {
+                ["name"] = one.Name, ["feet"] = Data(one.Feet), ["metres"] = Vector3.Distance(one.Feet, feet), ["away"] = one.Away,
+            })]),
+        };
+    }
+
+    /// <summary>Whether the player's body fits at a spot, and where the floor is. Nothing is moved.</summary>
+    public string Fits(Vector3 feet)
+    {
+        Landing at = rules.Under(feet + Vector3.UnitY * Above, rules.Player.Body);
+        return at.Stop == LandingStop.None ? $"You could stand there, at {Point(at.Feet)}." : $"You can't stand at {Point(feet)}. {Why(at.Stop)}{(at.Stop == LandingStop.NoGround ? "" : $" The floor is at {at.Feet.Y:0.0}.")}";
+    }
+
+    /// <summary>The same as data.</summary>
+    public JsonObject FitsData(Vector3 feet)
+    {
+        Landing at = rules.Under(feet + Vector3.UnitY * Above, rules.Player.Body);
+        return new() { ["fits"] = at.Stop == LandingStop.None, ["why"] = at.Stop.ToString(), ["floor"] = at.Stop == LandingStop.NoGround ? null : at.Feet.Y };
     }
 
     /// <summary>Everybody and everything whose name has this in it, the nearest first.</summary>
@@ -219,5 +248,6 @@ public sealed class Jumps(IJumpRules rules)
         _ => "There is no ground there, or it isn't loaded.",
     };
 
+    private static JsonArray Data(Vector3 at) => new(at.X, at.Y, at.Z);
     private static string Point(Vector3 at) => $"{at.X:0.0} {at.Y:0.0} {at.Z:0.0}";
 }

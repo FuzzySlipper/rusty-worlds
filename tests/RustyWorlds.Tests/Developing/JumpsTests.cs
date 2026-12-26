@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using Rusty.Engine.Debugging;
 using RustyWorlds.Actors;
 using RustyWorlds.Developing;
@@ -150,6 +151,19 @@ public sealed class JumpsTests : IJumpRules
         Assert.Equal((DebugCommandStatus.InvalidArguments, $"You are down. It is 3:00 now. {Meddling.Says}", true), (came.Status, came.Message, meddling.Happened));
         hour = HourCame.Done;
         Assert.Equal("It is 4:00.", commands.Hour(4).Message);
+    }
+
+    [Fact]
+    public void Whether_a_body_fits_is_asked_without_going_there_and_all_of_it_is_there_as_data()
+    {
+        Assert.Equal("You could stand there, at 1.0 0.0 0.0.", commands.Fits(1, 0, 0, false).Message);
+        Assert.Equal("You can't stand at 5.0 0.0 0.0. Something solid is in the way. The floor is at 0.0.", commands.Fits(5, 0, 0, false).Message);
+        Assert.Equal("{\"fits\":true,\"why\":\"None\",\"floor\":0}", commands.Fits(1, 0, 0, true).Message);
+        Assert.Equal("{\"fits\":false,\"why\":\"NoGround\",\"floor\":null}", commands.Fits(30, 0, 0, true).Message);
+        JsonNode told = JsonNode.Parse(commands.Data().Message)!;
+        Assert.Equal(("gate", "chest", "guard"), ((string?)told["place"], (string?)told["things"]![0]!["name"], (string?)told["things"]![1]!["name"]));
+        Assert.Equal((6, false), ((float)told["things"]![1]!["metres"]!, (bool)told["things"]![1]!["away"]!));
+        Assert.Equal((default, false), (Player.Feet, meddling.Happened));
     }
 
     [Fact]

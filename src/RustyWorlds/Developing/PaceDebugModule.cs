@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Rusty.Engine.Debugging;
 using RustyWorlds.Time;
 
@@ -11,6 +12,13 @@ public sealed class PaceDebugModule(Pace pace, Func<PlayTime> play) : IDebugComm
 {
     [DebugCommand("time.now", Description = "How fast the world goes, and what holds it.")]
     public DebugCommandResult Now() => DebugCommandResult.Success(pace.Says(play()));
+
+    [DebugCommand("time.data", Description = "The same as data for a tool.")]
+    public DebugCommandResult Data()
+    {
+        PlayTime now = play();
+        return DebugCommandResult.Success(new JsonObject { ["speed"] = pace.Speed, ["reached"] = pace.Reached is double reached ? Math.Round(reached, 1) : null, ["goes"] = now.Goes, ["heldBy"] = now.HeldBy }.ToJsonString());
+    }
 
     [DebugCommand("time.speed", Description = "Have the world go this many times as fast, from 0 to 60. 1 is its own pace, and 0 stops it.")]
     public DebugCommandResult Speed(double times)
