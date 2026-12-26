@@ -290,12 +290,11 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     /// <summary>One line of what the player sees or carries, such as "apple 5 (the shop's)".</summary>
     internal string Say(in Lot lot) => Whose.Says(Player, $"{lot.Item.Value}{(lot.Unique is null ? $" {lot.Count}" : "")}", lot);
 
-    /// <summary>The same without its name: whose it is when it isn't theirs, and what all of it weighs.</summary>
+    /// <summary>The same without its name: whose it is when it isn't theirs, and what all of it weighs and is worth.</summary>
     internal string About(in Lot lot)
     {
-        ulong each = StreetGoods.Weighs(lot.Item);
-        string whose = Whose.Says(Player, "", lot).Trim(' ', '(', ')'), weighs = each == 0 ? "" : $"weighs {each * lot.Count}";
-        return whose.Length > 0 && weighs.Length > 0 ? $"{whose}, {weighs}" : whose + weighs;
+        ulong weighs = StreetGoods.Weighs(lot.Item) * lot.Count, worth = StreetGoods.Worth(lot.Item) * lot.Count;
+        return string.Join(", ", new[] { Whose.Says(Player, "", lot).Trim(' ', '(', ')'), weighs == 0 ? "" : $"weighs {weighs}", worth == 0 ? "" : $"worth {worth}" }.Where(said => said.Length > 0));
     }
 
     /// <summary>How full the player's pack is.</summary>

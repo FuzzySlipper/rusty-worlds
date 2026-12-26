@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Crossroads.Causeway;
 using Crossroads.Player;
@@ -21,7 +22,8 @@ namespace Crossroads.Wagon;
 /// <param name="Pack">What is in their pack, or null as long as it is as it was to begin with.</param>
 /// <param name="Health">How much they have left, or null when that is all of it.</param>
 /// <param name="Dies">When they die of the wound they have, if they have one.</param>
-internal sealed record Kept(string? Pack = null, double? Health = null, double? Dies = null);
+/// <param name="Laid">Where everything lies in the pack, in the order of <see cref="Pack"/>, or null when it lies one after the other.</param>
+internal sealed record Kept(string? Pack = null, double? Health = null, double? Dies = null, string? Laid = null);
 
 /// <summary>How the gate stands, and when it will be shut or opened by itself, if ever.</summary>
 internal readonly record struct GateTimes(bool Shut = false, double? Shuts = null, double? Opens = null);
@@ -356,6 +358,12 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
 
     /// <summary>What the player carries, in words.</summary>
     internal string Carries => Roster.TryGet(Player, out Actor? you) && Contents.PackOf(you) is HoldsThings pack ? WagonGoods.Say(pack.Lots.Select(lot => (lot.Item, lot.Count))) : "nothing";
+
+    /// <summary>What lies in each place of the player's pack, such as "beans 9, , beans 2".</summary>
+    internal string? InPlaces => Roster.TryGet(Player, out Actor? you) && Contents.PackOf(you) is HoldsThings pack ? string.Join(", ", pack.Places.Select(there => there is Lot lot ? $"{lot.Item.Value} {lot.Count}" : "")) : null;
+
+    /// <summary>How full the player's pack is.</summary>
+    internal string HowFull => Roster.TryGet(Player, out Actor? you) && Contents.PackOf(you) is HoldsThings pack ? $"weighs {pack.Lots.Aggregate(0ul, (sum, lot) => sum + WagonGoods.Weighs(lot.Item) * lot.Count)} of {WagonGoods.Carries}" : "";
 
     internal WagonSave Save() => new(Ledger.Read(), Things.Read(), Clock.Read(), Journeys.Read(), gate, loads, happenings.Count, [.. happenings.Last], Uses.Owed(Player)) { Fight = Fight?.Now };
 
@@ -815,14 +823,21 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         numbers.AddTrack(Health, new Track(full));
         if (kept?.Health is double health) numbers.GetTrack(Health).SetCurrent(health);
         actor.Add(numbers);
-        if (origin == PlayerOrigin) actor.Give(new HoldsThings(Contents, goods.Pack(actor.Entity, kept?.Pack ?? InPack), who));
+        if (origin != PlayerOrigin) return;
+        HoldsThings pack = new(Contents, goods.Pack(actor.Entity, kept?.Pack ?? InPack), who) { Layout = new PackLayout(WagonGoods.InARow) };
+        actor.Give(pack);
+        if (kept?.Laid is string laid) pack.Layout.Restore(pack, [.. laid.Split(',').Select(place => int.Parse(place, CultureInfo.InvariantCulture))]);
     }
 
     public Kept? Read(ActorId who, Actor actor, ActorOrigin origin)
     {
         Track health = actor.Get<StatsComponent>().GetTrack(Health);
-        string? pack = Contents.PackOf(actor) is HoldsThings its ? goods.Write(its.Container) : null;
-        Kept now = new(pack == InPack ? null : pack, health.Current < health.MaximumValue ? health.Current : null, actor.Get<Wound>().Kills);
+        HoldsThings? its = Contents.PackOf(actor);
+        string? pack = its is null ? null : goods.Write(its.Container);
+        // One after the other is how it lies when nobody has put it anywhere.
+        IReadOnlyList<int> laid = its?.Layout?.Read(its) ?? [];
+        Kept now = new(pack == InPack ? null : pack, health.Current < health.MaximumValue ? health.Current : null, actor.Get<Wound>().Kills,
+            laid.SequenceEqual(Enumerable.Range(0, laid.Count)) ? null : string.Join(',', laid));
         return now == new Kept() ? null : now;
     }
 

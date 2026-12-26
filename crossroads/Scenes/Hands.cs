@@ -235,7 +235,12 @@ internal sealed class Hands
         if (search.Offered.Count > 1) all.Append(Name(Keys.AnotherUse)).Append(": ").Append(search.Offered[(search.Doing + 1) % search.Offered.Count].Words).Append(" instead. ");
         all.Append($"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Fewer)}, {Name(Keys.More)}: fewer, more. ");
         if (search.Showing is not null) all.Append($"{Name(Keys.OtherSide)}: {(search.OnOwn ? $"the {search.Showing}" : "your pack")}. ");
-        if (search.Carried is not null) return all.Append($"{Name(Keys.PickUp)}: put it down. {Name(Keys.Close)}: let go.").ToString();
+        if (search.Carried is not null)
+        {
+            // What somebody would mind isn't put down like that, and the key for it stands before this.
+            bool minded = search.Offered.Count > 0 && search.Offered[search.Doing] is { Minded: true, WhyNot: null };
+            return all.Append(minded ? "" : $"{Name(Keys.PickUp)}: put it down. ").Append($"{Name(Keys.Close)}: let go.").ToString();
+        }
         all.Append($"{Name(Keys.PickUp)}: pick it up. {Name(Keys.PickHalf)}: half of it. ");
         if ((search.OnOwn ? search.Mine : search.Open).HasPlaces) all.Append($"{Name(Keys.SortPack)}: sort. ");
         return all.Append($"{Name(Keys.Close)}: close.").ToString();

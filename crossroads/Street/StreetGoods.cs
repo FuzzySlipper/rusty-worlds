@@ -32,6 +32,9 @@ internal sealed class StreetGoods(EntityStore entities, Ownership whose, ItemMar
 
     internal static ulong Weighs(ItemDefinitionId item) => Of(item).CapacityCosts.Where(cost => cost.Metric == Goods.Weight).Aggregate(0ul, (sum, cost) => sum + cost.Units);
 
+    /// <summary>What one of it is worth in the shop, in coins.</summary>
+    internal static ulong Worth(ItemDefinitionId item) => item == Bread.Id || item == Goods.Apple.Id ? Counter.ForGoods : item == Ring.Id ? Counter.ForARing : 0;
+
     internal ItemContainers Containers { get; } = new(new InventoryStore(), Of, marks: marks);
 
     /// <summary>Somebody's pack with what was written of it, and with so many places if it has any. What lies in one that is laid ready is spent last.</summary>

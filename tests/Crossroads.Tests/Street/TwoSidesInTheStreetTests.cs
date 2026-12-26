@@ -37,12 +37,29 @@ public sealed partial class StreetTests
         Assert.Equal(("buy", "Buy (1 coin)"), (search.Offered[0].Verb.Name, search.Says(0)));
         search.More(3);
         Assert.Equal(("Buy 4 (4 coins)", "You haven't enough coins."), (search.Says(0), search.Offered[0].WhyNot));
+        // The whole pile says what it weighs and is worth, however many of it they mean.
+        Assert.Contains($"weighs {had}, worth {had}", stage.Scene.About(search.Open.Places[search.Chosen]!.Value.Lot));
         search.More(-2);
+        Assert.Contains($"weighs {had}, worth {had}", stage.Scene.About(search.Open.Places[search.Chosen]!.Value.Lot));
+        // With room for one more, two are too many for a sale, and no place lights up for them.
+        Assert.True(street.Contents.Change(street.Player, (edit, pack) => street.Goods.Put(edit, pack, StreetGoods.Bread, StreetGoods.Carries - 1)));
+        search.Update();
+        Assert.NotNull(search.Offered[0].WhyNot);
+        Assert.Null(search.PickUp());
+        Assert.All(Enumerable.Range(0, search.Mine.Places.Count), place => Assert.NotNull(search.WhyNotThere(ofOwn: true, place)));
+        search.More(-1);
+        Assert.Contains(Enumerable.Range(0, search.Mine.Places.Count), place => search.WhyNotThere(ofOwn: true, place) is null);
+        search.LetGo();
+        Assert.True(street.Contents.Change(street.Player, (edit, pack) => { edit.Empty(pack); street.Goods.Put(edit, pack, Wares.Coin, 3); street.Goods.Put(edit, pack, StreetGoods.Ring, 1); }));
+        search.Update();
+        search.Choose(false, search.Inside.ToList().FindIndex(line => line.Name == item));
+        search.More(2 - (int)search.Many);
         Assert.Null(search.Do(0));
         Assert.Equal((had - 2, till + 2, 1ul, 2ul), (Many(street.Shelf, item), Many(Contents.PackOf(Person("keeper"))!, "coin"), Mine("coin"), Mine(item)));
 
         // The ring the same way, dragged over to the shelf.
         search.Choose(true, search.Mine.Places.ToList().FindIndex(there => there?.Name == "ring"));
+        Assert.Equal("worth 5", stage.Scene.About(search.Mine.Places[search.Chosen]!.Value.Lot));
         Assert.Null(search.PickUp());
         search.Turn();
         Assert.Null(search.PutDown());
@@ -80,7 +97,7 @@ public sealed partial class StreetTests
         Assert.Null(product.Stage.Ask(new("pack")));
         window.Update(1);
         string bread = search.Mine.Places[0]!.Value.Lot.Key;
-        window.Send(Page(new { act = "pick", own = true, place = 0, key = bread }), Page(new { act = "put", own = true, place = 6, key = (string?)null }), Key(KeyboardControl.ArrowUp, InputEdge.Pressed), Key(KeyboardControl.ArrowUp, InputEdge.Released));
+        window.Send(Page(new { act = "pick", own = true, place = 0, key = bread }), Page(new { act = "put", own = true, place = 6, key = (string?)null, carries = bread }), Key(KeyboardControl.ArrowUp, InputEdge.Pressed), Key(KeyboardControl.ArrowUp, InputEdge.Released));
         window.Update(1);
         Assert.Equal((null, "bread", 2), (search.Mine.Places[0], search.Mine.Places[6]?.Name, search.Chosen));
         window.Send(Page(new { act = "close" }));

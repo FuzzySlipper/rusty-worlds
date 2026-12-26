@@ -422,8 +422,8 @@ public sealed class KeysAndWordsTests
                 "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
                 "drop" or "put" when scene is "wagon" or "causeway" => new(action.Name, "beans"),
                 PackPlaces.Name => new(action.Name, Much: 1),
-                "move" => new(action.Name, "bread", 3),
-                "split" => new(action.Name, "bread", 1),
+                "move" => new(action.Name, scene == "street" ? "bread" : "beans", 3),
+                "split" => new(action.Name, scene == "street" ? "bread" : "beans", 1),
                 "sort" => new(action.Name),
                 "apply" => new(action.Name, "bandage"),
                 "smear" => new(action.Name, "venom"),
@@ -557,6 +557,12 @@ public sealed class KeysAndWordsTests
                 ulong more = 0;
                 Assert.True(game.Contents.Change(game.Player, (edit, pack) => more = edit.Add(pack, WagonGoods.Beans.Id, 1, WhenFull.RefuseAll).Added));
                 Assert.Equal(1ul, more);
+            }
+            // As in the street, and out of its place, so that there is something to sort.
+            if (verb is "move" or "split" or "sort")
+            {
+                Assert.True(game.Contents.Change(game.Player, (edit, pack) => { edit.Empty(pack); edit.Add(pack, WagonGoods.Beans.Id, 2, WhenFull.RefuseAll); }));
+                if (verb == "sort") Assert.Null(stage.Ask(new("move", "beans", 3)));
             }
             (string? by, Vector3 near) = verb switch
             {

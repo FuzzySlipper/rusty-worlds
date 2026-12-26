@@ -32,7 +32,7 @@ const STYLE = `
   .worlds-pack .holds, .worlds-pack .about, .worlds-pack .keys { color: #a9a69d; font-size: .85em; }
   .worlds-pack .places { display: grid; grid-auto-rows: 1fr; gap: 6px; max-height: 50vh; overflow: auto; }
   .worlds-pack .places[data-nothing]:not([data-nothing=""])::after { content: attr(data-nothing); color: #a9a69d; }
-  .worlds-pack .place { display: grid; grid-template-columns: 1fr auto; gap: 0 6px; align-content: start; min-height: 5em; padding: 5px 7px; box-sizing: border-box; overflow: hidden; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; }
+  .worlds-pack .place { display: grid; grid-template-columns: 1fr auto; gap: 0 6px; align-content: start; min-height: 6.2em; padding: 5px 7px; box-sizing: border-box; overflow: hidden; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; }
   .worlds-pack .list .place { min-height: 0; }
   .worlds-pack .place .about { grid-column: 1 / -1; }
   .worlds-pack .place.empty { background: #1a2026; }
@@ -148,6 +148,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   document.addEventListener('keydown', onKeyDown, true);
 
   const unsubscribe = context.projection?.subscribe((envelope) => {
+    // Another game runs from now on, or this one from the start.
+    if (envelope === null) pack.show(null);
     if (envelope?.stream !== 'crossroads') return;
     const facts = envelope.value as unknown as CrossroadsFacts;
     notice.show(facts.worlds);

@@ -16,7 +16,12 @@ internal sealed class WagonGoods(Action<string> warn) : IContentRules
     internal const ulong Room = 14;
 
     /// <summary>What the player can carry: all of the grain, their beans and one log, and not another.</summary>
-    private const ulong Carries = 34;
+    internal const ulong Carries = 34;
+
+    /// <summary>How many places of the player's pack stand in a row. There is another row when they are full, because only the weight counts.</summary>
+    internal const int InARow = 4;
+
+    internal static ulong Weighs(ItemDefinitionId item) => item == Log.Id ? 6ul : item == Shot.Id ? 4ul : 1ul;
 
     internal ItemContainers Containers { get; } = new(new InventoryStore(), id => id == Grain.Id ? Grain : id == Beans.Id ? Beans : id == Log.Id ? Log : id == Shot.Id ? Shot : throw new ArgumentException($"There is no '{id.Value}' on the road."));
 
