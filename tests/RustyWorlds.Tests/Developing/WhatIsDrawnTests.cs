@@ -199,6 +199,12 @@ public sealed class WhatIsDrawnTests
         int drawn = seen.Sets["ways"].Length;
         seen.Draw(steps: 0);
         Assert.Equal(drawn, seen.Sets["ways"].Length);
+        // A view that flies off in a held world leaves them behind, however long it stays away, and finds them again when it comes back.
+        for (int i = 0; i < 25; i++) seen.Draw(steps: 0, at: new(100, 0, 0));
+        Assert.Empty(seen.Sets["ways"]);
+        seen.Draw(steps: 0);
+        Assert.Equal(drawn, seen.Sets["ways"].Length);
+        Assert.Contains(seen.Words("ways"), line => line.StartsWith("keeper: Walk, Reached, "));
         // Whoever stands still for a while has no way any more.
         for (int i = 0; i < 25; i++) seen.Draw();
         Assert.Empty(seen.Sets["ways"]);
