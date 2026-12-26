@@ -79,7 +79,37 @@ public sealed class PlayerTests
         }
     });
 
-    private static void InTheRoom(Action<PlayerBody> test)
+    /// <summary>
+    /// Between two faces too steep to stand on they hang still, over the ground. That isn't in the air, or they were refused the jump that brings
+    /// them out, and no time would stand still and nothing be saved while they hang there.
+    /// </summary>
+    [Fact]
+    public void Stuck_between_steep_faces_they_can_jump_out() => InTheRoom((engine, room, player) =>
+    {
+        const float bottom = 20, bank = 1.3f, wall = 4;
+        float run = 1 / MathF.Tan(65 * MathF.PI / 180);
+        Vector2[] line = [new(-wall * run, wall), new(0, 0), new(bank * run, bank), new(12, bank)];
+        Vector3[] corners = [.. line.SelectMany(at => new Vector3[] { new(at.X, bottom + at.Y, 5), new(at.X, bottom + at.Y, -5) })];
+        Triangle[] faces = [.. Enumerable.Range(0, line.Length - 1).SelectMany(i => new Triangle[] { new((uint)i * 2, (uint)i * 2 + 2, (uint)i * 2 + 3), new((uint)i * 2, (uint)i * 2 + 3, (uint)i * 2 + 1) })];
+        engine.Spatial.ReplaceCollision(new CollisionReplaceRequest(room.Session, new[] { new StaticMeshAsset(1, 0, (uint)corners.Length, 0, (uint)faces.Length) },
+            corners, faces, new[] { new StaticMeshInstance(2, 1, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One)) }));
+
+        player.Place(new(0, bottom + 2.5f, 0), 90);
+        Assert.True(player.InTheAir);
+        Walk(player, forward: 0, seconds: 2);
+        Assert.Equal((false, false), (player.Grounded, player.InTheAir));
+        Assert.InRange(player.Feet.Y, bottom + .1f, bottom + bank);
+
+        player.Jump();
+        Assert.True(player.InTheAir);
+        Walk(player, forward: 1, seconds: 1);
+        Assert.True(player.Grounded, $"feet at {player.Feet}");
+        Assert.Equal(bottom + bank, player.Feet.Y, .05f);
+    });
+
+    private static void InTheRoom(Action<PlayerBody> test) => InTheRoom((_, _, player) => test(player));
+
+    private static void InTheRoom(Action<IEngineContext, RoomScene, PlayerBody> test)
     {
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
@@ -88,7 +118,7 @@ public sealed class PlayerTests
             using FpsInput input = new(engine, PlayerBody.Reads(Tuning, []));
             using PlayerBody player = new(engine, room.Session, Tuning, input);
             player.Place(RoomScene.SpawnFeet, 0);
-            test(player);
+            test(engine, room, player);
         });
     }
 
