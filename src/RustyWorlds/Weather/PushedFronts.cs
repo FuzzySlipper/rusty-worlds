@@ -1,0 +1,153 @@
+using System.Numerics;
+
+namespace RustyWorlds.Weather;
+
+/// <summary>What somebody does to a front, for as long as they do it. It counts in hours, as fronts do.</summary>
+/// <param name="Front">Which one (<see cref="Weather.Front.Id"/>).</param>
+/// <param name="From">Since when.</param>
+/// <param name="MetresAnHour">How fast it is pushed aside, on top of its own way.</param>
+/// <param name="StrengthAnHour">How much of its strength it gains in an hour, or loses if it is below 0: -0.5 takes half of it away in one.</param>
+/// <param name="By">Who does it, or with what, by the game's word for it.</param>
+public sealed record Push(string Front, double From, Vector2 MetresAnHour, double StrengthAnHour = 0, string? By = null)
+{
+    /// <summary>When that ended, or null while it goes on.</summary>
+    public double? Until { get; init; }
+
+    /// <summary>For how many hours it has lasted by then.</summary>
+    internal double Lasted(double hours) => Math.Max(0, Math.Min(hours, Until ?? double.PositiveInfinity) - From);
+}
+
+/// <summary>A front that somebody has called. It goes straight on.</summary>
+/// <param name="Id">What it is called by.</param>
+/// <param name="Kind">The name of its kind.</param>
+/// <param name="X">Where its middle begins, in metres.</param>
+/// <param name="Z">The same.</param>
+/// <param name="MetresAnHour">Which way it goes, and how fast.</param>
+/// <param name="Born">The hour at which it begins.</param>
+/// <param name="Lasts">For how many hours.</param>
+/// <param name="Radius">How far it reaches, in metres.</param>
+/// <param name="By">Who called it, by the game's word for it.</param>
+public sealed record CalledFront(string Id, string Kind, double X, double Z, Vector2 MetresAnHour, double Born, double Lasts, double Radius, string? By = null);
+
+/// <summary>What was done to the weather, for a save. Nothing else of it needs one.</summary>
+public sealed record PushedState(long Count, IReadOnlyList<CalledFront> Called, IReadOnlyList<Push> Pushes, double? KnownSince);
+
+/// <summary>
+/// The fronts of one of the three ways, and what somebody has done to them: turned one, weakened or strengthened it, or called one. It lasts as long as
+/// its cause, and then the front goes on from where it is. Nothing that has been changes by it.
+/// </summary>
+/// <param name="fronts">Which fronts come by themselves.</param>
+/// <param name="kinds">The kinds that can be called.</param>
+public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKind> kinds) : IFronts
+{
+    /// <summary>The Engine lets wet ground dry for so long, in hours, and asks what fell in them.</summary>
+    public const double Dries = 16;
+
+    private readonly List<CalledFront> called = [];
+    private readonly List<Push> pushes = [];
+
+    // Everything that isn't as it would be by itself, as it is.
+    private readonly Dictionary<string, Front> changed = [];
+    private long count;
+
+    public int Revision { get; private set; }
+    public double KnownSince { get; private set; } = double.NegativeInfinity;
+    public IReadOnlyList<Push> Pushes => pushes;
+    public IReadOnlyList<CalledFront> Called => called;
+
+    public void Near(double x, double z, double about, double from, double to, List<Front> into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        int first = into.Count;
+        fronts.Near(x, z, about, from, to, into);
+        if (changed.Count == 0) return;
+        for (int i = into.Count - 1; i >= first; i--) if (changed.ContainsKey(into[i].Id)) into.RemoveAt(i);
+        foreach (Front front in changed.Values) if (front.Touches(x, z, about, from, to)) into.Add(front);
+    }
+
+    public Front? Find(string id) => changed.TryGetValue(id, out Front? front) ? front : fronts.Find(id);
+
+    /// <summary>Somebody begins to push a front at an hour, and does so until <see cref="Stop"/>.</summary>
+    public Push Push(string front, double from, Vector2 metresAnHour, double strengthAnHour = 0, string? by = null)
+    {
+        if (Find(front) is null) throw new ArgumentException($"There is no front '{front}'.", nameof(front));
+        Push push = new(front, from, metresAnHour, strengthAnHour, by);
+        pushes.Add(push);
+        Work(front);
+        return push;
+    }
+
+    /// <summary>The cause is gone: the mast has fallen, the spell is over. Everything they pushed goes on from where it is by then.</summary>
+    /// <returns>Whether they were pushing anything.</returns>
+    public bool Stop(string by, double at)
+    {
+        bool any = false;
+        for (int i = 0; i < pushes.Count; i++)
+        {
+            if (pushes[i].By != by || pushes[i].Until is not null) continue;
+            pushes[i] = pushes[i] with { Until = Math.Max(at, pushes[i].From) };
+            Work(pushes[i].Front);
+            any = true;
+        }
+        return any;
+    }
+
+    /// <summary>
+    /// Somebody calls a front. Where it begins is the game's to say: far enough off that it comes over the horizon like any other.
+    /// </summary>
+    public Front Call(WeatherKind kind, double x, double z, Vector2 metresAnHour, double born, double lasts, double radius, string? by = null)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+        if (!kinds.Contains(kind)) throw new ArgumentException($"'{kind.Name}' isn't among the kinds that can be called.", nameof(kind));
+        CalledFront one = new($"called {++count}", kind.Name, x, z, metresAnHour, born, lasts, radius, by);
+        called.Add(one);
+        Work(one.Id);
+        return changed[one.Id];
+    }
+
+    /// <summary>
+    /// Lets go of what was done to fronts that are long gone. Whoever asks about hours in which one of them was there is told from now on that it isn't
+    /// known (<see cref="KnownSince"/>).
+    /// </summary>
+    /// <param name="now">The hour it is.</param>
+    /// <param name="keeps">For how many hours after a front it is still asked about, such as by tracks. Never less than wet ground needs to dry.</param>
+    public void Forget(double now, double keeps)
+    {
+        foreach (Front front in changed.Values.Where(front => front.Ends + Math.Max(keeps, Dries) < now).ToArray())
+        {
+            changed.Remove(front.Id);
+            called.RemoveAll(one => one.Id == front.Id);
+            pushes.RemoveAll(push => push.Front == front.Id);
+            KnownSince = Math.Max(KnownSince, front.Ends);
+            Revision++;
+        }
+    }
+
+    public PushedState Read() => new(count, [.. called], [.. pushes], double.IsFinite(KnownSince) ? KnownSince : null);
+
+    public void Restore(PushedState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        called.Clear();
+        pushes.Clear();
+        changed.Clear();
+        called.AddRange(state.Called);
+        pushes.AddRange(state.Pushes);
+        (count, KnownSince) = (state.Count, state.KnownSince ?? double.NegativeInfinity);
+        foreach (string id in called.Select(one => one.Id).Concat(pushes.Select(push => push.Front)).Distinct()) Work(id);
+        Revision++;
+    }
+
+    private void Work(string id)
+    {
+        // Another version of the game may not have the front or the kind any more, and then there is nothing to push.
+        Front? own = called.Find(one => one.Id == id) is CalledFront call ? Of(call) : fronts.Find(id);
+        if (own is null) changed.Remove(id);
+        else changed[id] = own.With(pushes.Where(push => push.Front == id));
+        Revision++;
+    }
+
+    private Front? Of(CalledFront call) => kinds.FirstOrDefault(kind => kind.Name == call.Kind) is not WeatherKind kind ? null
+        : new Front(call.Id, kind, call.Born, call.Lasts,
+            [new(call.X, call.Z, 1), new(call.X + call.MetresAnHour.X * call.Lasts, call.Z + call.MetresAnHour.Y * call.Lasts, 1)], call.Radius) { Grows = .2, Fades = .3 };
+}
