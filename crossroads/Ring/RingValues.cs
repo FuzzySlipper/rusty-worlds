@@ -114,9 +114,12 @@ internal sealed record FoeValues
 /// <param name="Rises">How long his arms take to come up, and down again.</param>
 /// <param name="Covers">How far to either side of where he faces it covers him, in degrees.</param>
 /// <param name="Breath">How much breath he has for it.</param>
-/// <param name="Costs">What a light blow of yours costs him that he stops.</param>
+/// <param name="Costs">What a light blow of yours costs him that he stops, once his guard is tired.</param>
 /// <param name="CostsHard">And a hard one.</param>
-internal readonly record struct FoeGuard(float Often, float Against, float Lasts, float Rises, float Covers, float Breath, float Costs, float CostsHard);
+/// <param name="Holds">What holding it costs him, in breath a second, once it is tired.</param>
+/// <param name="Grace">How long it stays fresh, in seconds.</param>
+/// <param name="Grows">How long it then takes to its whole cost.</param>
+internal readonly record struct FoeGuard(float Often, float Against, float Lasts, float Rises, float Covers, float Breath, float Costs, float CostsHard, float Holds, float Grace, float Grows);
 
 /// <summary>Everything about your own blow.</summary>
 /// <param name="Reach">How far it goes from your eyes, in metres.</param>
@@ -127,7 +130,9 @@ internal readonly record struct FoeGuard(float Often, float Against, float Lasts
 /// <param name="Push">How far a light blow pushes him, in metres. A hard one pushes twice as far.</param>
 /// <param name="Leans">How much a blow from above leans forward, from 0 to 1. At 0 it throws nobody back.</param>
 /// <param name="Shows">Whether the crosshair shows that a blow now would strike him.</param>
-internal readonly record struct YourValues(float Reach, float Thick, float Width, float Warning, float Recovery, float Push, float Leans, bool Shows);
+/// <param name="Costs">What a light one costs you as it falls, in breath.</param>
+/// <param name="CostsHard">And a hard one.</param>
+internal readonly record struct YourValues(float Reach, float Thick, float Width, float Warning, float Recovery, float Push, float Leans, bool Shows, float Costs, float CostsHard);
 
 /// <summary>One value of the ring, as the panel shows it.</summary>
 /// <param name="Owner">Whose it is: an enemy's name, "you", or "ring".</param>
@@ -157,8 +162,8 @@ internal sealed class RingValues
 
     internal static readonly Dial[] All = [.. Of(Sword, .5f, .25f, .12f, .55f, 1.2f), .. Of(Axe, .75f, .3f, .14f, .8f, 1.6f), .. Of(Rat, .4f, .2f, .16f, .7f, 1.2f), .. Of(Giant, 1, .35f, .2f, 1.2f, 1.8f), .. OfYou, .. OfYourGuard, .. OfDagger, .. OfTheRing];
 
-    /// <summary>Whose guard you have: as the page has it, or as Dagger's is today in everything.</summary>
-    internal const string AsThePage = "as-the-page", AsDagger = "as-dagger-today";
+    /// <summary>Whose guard you have: as the page has it, the same with the flat cost it had before, or as Dagger's is today in everything.</summary>
+    internal const string AsThePage = "as-the-page", AsBefore = "as-before", AsDagger = "as-dagger-today";
 
     private static IEnumerable<Dial> Of(string who, float warning, float hold, float strike, float recovery, float waits)
     {
@@ -179,7 +184,7 @@ internal sealed class RingValues
         {
             (string name, string says) = Words.Of(blow);
             float cost = (blow switch { Blow.Above => 15, Blow.Thrust => 6, Blow.Bite => 3, _ => 8 }) * (who switch { Axe => 1.5f, Giant => 3, _ => 1 });
-            yield return new(who, $"{name}.costsGuard", "His blow at your guard", $"{says}: costs you to stop, breath", cost, 0, 60, 1);
+            yield return new(who, $"{name}.costsGuard", "His blow at your guard", $"{says}: the whole cost of stopping it, breath", cost, 0, 60, 1);
         }
         yield return new(who, "growsFrom", Curve, "Begins to grow, share of the strike", .35f, 0, .95f, .05f);
         yield return new(who, "threatens", Distance, "He threatens from, m", threatens, 1.4f, 5, .05f);
@@ -205,8 +210,11 @@ internal sealed class RingValues
             yield return new(who, "guard.rises", Guard, "Comes up and down within, s", .15f, .05f, .6f, .01f);
             yield return new(who, "guard.covers", Guard, "Covers to either side, degrees", 60, 20, 180, 5);
             yield return new(who, "guard.breath", Guard, "His breath", 30, 5, 100, 1);
-            yield return new(who, "guard.costs", Guard, "A light blow costs him, breath", 8, 0, 60, 1);
-            yield return new(who, "guard.costsHard", Guard, "A hard one costs him, breath", 18, 0, 60, 1);
+            yield return new(who, "guard.grace", Guard, "Costs him nothing for, s", .6f, 0, 3, .05f);
+            yield return new(who, "guard.grows", Guard, "Then grows to its whole cost within, s", 1.4f, 0, 5, .1f);
+            yield return new(who, "guard.holds", Guard, "The whole cost of holding it, breath a second", 5, 0, 30, .5f);
+            yield return new(who, "guard.costs", Guard, "The whole cost of a light blow, breath", 8, 0, 60, 1);
+            yield return new(who, "guard.costsHard", Guard, "The whole cost of a hard one, breath", 18, 0, 60, 1);
         }
         yield return new(who, "aimsAhead", Rest, "Aims ahead of you, share of the way", 0, 0, 1, .05f);
         yield return new(who, "flinchStops", Rest, "A light hit has him flinch and lose his blow", 0, 0, 1, 1);
@@ -222,6 +230,8 @@ internal sealed class RingValues
         new(You, "push", "Your blow", "A light blow pushes him, m", .25f, 0, 2, .05f),
         new(You, "leans", "Your blow", "A blow from above leans forward", .5f, 0, 1, .05f),
         new(You, "shows", "Your blow", "The crosshair shows that you can reach him", 1, 0, 1, 1),
+        new(You, "costs", "Your blow", "A light one costs you, breath", 0, 0, 40, 1),
+        new(You, "costsHard", "Your blow", "A heavy one costs you, breath", 0, 0, 40, 1),
     ];
 
     private static Dial[] OfYourGuard =>
@@ -235,14 +245,19 @@ internal sealed class RingValues
         new(You, "guard.commitsAt", Mine, "You commit yourself at, share of your swing", .55f, 0, 1, .05f),
         new(You, "guard.cutsRecovery", Mine, "Cuts the rest short once your blow is struck", 1, 0, 1, 1),
         new(You, "guard.callsOff", Mine, "Calls off a heavy blow you are drawing back for", 1, 0, 1, 1),
-        new(You, "guard.holds", Mine, "Costs while it is up, breath a second", 5, 0, 30, .5f),
-        new(You, "breath.most", Mine, "Your breath", 60, 10, 200, 5),
-        new(You, "breath.back", Mine, "Comes back, breath a second", 8, 0, 60, 1),
-        new(You, "breath.pause", Mine, "Comes back only after, s", 1, 0, 4, .1f),
-        new(You, "breath.again", Mine, "Out of breath: your guard comes back at", 25, 5, 100, 1),
+        new(You, "guard.grace", Tiring, "Costs nothing for, s", .6f, 0, 3, .05f),
+        new(You, "guard.grows", Tiring, "Then grows to its whole cost within, s", 1.4f, 0, 5, .1f),
+        new(You, "guard.bends", Tiring, "Most of that comes late: 1 is evenly", 2, 1, 5, .25f),
+        new(You, "guard.rests", Tiring, "Fresh again, s for each second that it is down", 1, 0, 10, .1f),
+        new(You, "guard.holds", Tiring, "The whole cost of holding it, breath a second", 5, 0, 30, .5f),
+        new(You, "guard.flat", Tiring, "Costs the whole from the start, as before", 0, 0, 1, 1),
+        new(You, "breath.most", Tiring, "Your breath", 60, 10, 200, 5),
+        new(You, "breath.back", Tiring, "Comes back, breath a second", 8, 0, 60, 1),
+        new(You, "breath.pause", Tiring, "Comes back only after, s", 1, 0, 4, .1f),
+        new(You, "breath.again", Tiring, "Out of breath: your guard comes back at", 25, 5, 100, 1),
     ];
 
-    private const string Mine = "Your guard", Today = "Your guard, as in Dagger today";
+    private const string Mine = "Your guard", Tiring = "How your guard tires", Today = "Your guard, as in Dagger today";
     private static Dial[] OfDagger =>
     [
         new(You, "dagger.dice", Today, "Only a chance, from every side", 0, 0, 1, 1),
@@ -281,6 +296,7 @@ internal sealed class RingValues
     private GuardValues? guardNow;
     private BreathValues? breathNow;
     private AsInDagger? daggerNow;
+    private TiringValues? tiresNow;
 
     internal string Who { get; private set; } = Sword;
     internal string Second { get; private set; } = Alone;
@@ -290,20 +306,22 @@ internal sealed class RingValues
     /// <summary>Changes with every value, so that nothing is worked out or written twice.</summary>
     internal int Revision { get; private set; }
     internal FoeValues Foe { get => field ??= Read(Who); private set; }
-    internal YourValues Yours => yoursNow ??= new(this[You, "reach"], this[You, "thick"], this[You, "width"], this[You, "warning"], this[You, "recovery"], this[You, "push"], this[You, "leans"], Is("shows", You));
+    internal YourValues Yours => yoursNow ??= new(this[You, "reach"], this[You, "thick"], this[You, "width"], this[You, "warning"], this[You, "recovery"], this[You, "push"], this[You, "leans"], Is("shows", You), this[You, "costs"], this[You, "costsHard"]);
     internal GuardValues Guard => guardNow ??= new(this[You, "guard.rises"], this[You, "guard.falls"], this[You, "guard.countsFrom"], this[You, "guard.least"], this[You, "guard.covers"], this[You, "guard.holds"],
         Is("guard.breaksOff", You), this[You, "guard.commitsAt"], Is("guard.cutsRecovery", You), Is("guard.callsOff", You));
 
     /// <summary>What there has to be for a guard to come back is never more than there is at all.</summary>
     internal BreathValues Breath => breathNow ??= new(this[You, "breath.most"], this[You, "breath.back"], this[You, "breath.pause"], MathF.Min(this[You, "breath.again"], this[You, "breath.most"]));
+    internal TiringValues Tires => tiresNow ??= new(this[You, "guard.grace"], this[You, "guard.grows"], this[You, "guard.bends"], this[You, "guard.rests"], Is("guard.flat", You));
     internal AsInDagger Dagger => daggerNow ??= new(Is("dagger.dice", You), this[You, "dagger.chance"] / 100, Is("dagger.falseCatch", You), Is("dagger.swingHolds", You), Is("dagger.flickers", You), Is("dagger.gap", You));
 
-    /// <summary>Which of the two guards you have, or "own" when only some of the switches are on.</summary>
-    internal string GuardsLike => daggers.Count(one => Is(one, You)) switch { 0 => AsThePage, int all when all == daggers.Length => AsDagger, _ => "own" };
+    /// <summary>Which of these guards you have, or "own" when only some of the switches are on.</summary>
+    internal string GuardsLike => daggers.Count(one => Is(one, You)) switch { 0 => Is("guard.flat", You) ? AsBefore : AsThePage, int all when all == daggers.Length => AsDagger, _ => "own" };
 
-    internal void Guards(bool asInDagger)
+    internal void Guards(string like)
     {
-        foreach (string one in daggers) now[$"{You}.{one}"] = asInDagger ? 1 : 0;
+        foreach (string one in daggers) now[$"{You}.{one}"] = like == AsDagger ? 1 : 0;
+        now[$"{You}.guard.flat"] = like == AsBefore ? 1 : 0;
         Changed();
     }
 
@@ -394,7 +412,7 @@ internal sealed class RingValues
     {
         Revision++;
         Foe = null!;
-        (yoursNow, guardNow, breathNow, daggerNow) = (null, null, null, null);
+        (yoursNow, guardNow, breathNow, daggerNow, tiresNow) = (null, null, null, null, null);
     }
 
     private FoeValues Read(string who)
@@ -419,7 +437,7 @@ internal sealed class RingValues
             Swing.SideOf(blow) == 0 ? this[who, $"{Words.Of(blow).Name}.toSide"] : 0, Swing.SideOf(blow) == 0 ? 0 : this[who, $"{Words.Of(blow).Name}.leads"],
             Swing.SideOf(blow) == 0 ? 1 : this[who, $"{Words.Of(blow).Name}.outAt"])),
         Costs = Kind.All[who].Blows.ToDictionary(blow => blow, blow => this[who, $"{Words.Of(blow).Name}.costsGuard"]),
-        Guard = !Kind.All[who].Guards ? default : new(this[who, "guard.often"], this[who, "guard.against"], this[who, "guard.lasts"], this[who, "guard.rises"], this[who, "guard.covers"], this[who, "guard.breath"], this[who, "guard.costs"], this[who, "guard.costsHard"]),
+        Guard = !Kind.All[who].Guards ? default : new(this[who, "guard.often"], this[who, "guard.against"], this[who, "guard.lasts"], this[who, "guard.rises"], this[who, "guard.covers"], this[who, "guard.breath"], this[who, "guard.costs"], this[who, "guard.costsHard"], this[who, "guard.holds"], this[who, "guard.grace"], this[who, "guard.grows"]),
         Threatens = this[who, "threatens"], ComesTo = this[who, "comesTo"], ComesAtMost = this[who, "comesAtMost"],
         Warning = this[who, "warning"], Hold = this[who, "hold"], Strike = this[who, "strike"], Recovery = this[who, "recovery"],
         GrowsFrom = this[who, "growsFrom"], Leaves = this[who, "leaves"], Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"],

@@ -29,7 +29,7 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
                 new("exercise", "Ten blows", ring.Doing is { Over: false } now10 ? now10.Name : Exercise.None, [Exercise.None, .. Exercise.All.Keys]),
                 new("counts", "What counts", values.Way, [.. RingValues.Ways.Keys]),
                 new("turning", "He turns", values.TurnsLike, [.. RingValues.Turnings.Keys, Own]),
-                new("guard", "Your guard", values.GuardsLike, [RingValues.AsThePage, RingValues.AsDagger, Own]),
+                new("guard", "Your guard", values.GuardsLike, [RingValues.AsThePage, RingValues.AsBefore, RingValues.AsDagger, Own]),
                 new("camera", "Eyes and pace", values.Camera, [.. RingValues.Cameras.Keys]),
                 new("values", "Load values", None, [None, "first guesses", .. ring.Store.Named.Select(one => one.Key)]),
             ],
@@ -55,7 +55,7 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
                 else if (value != Own) return $"There is no turning '{value}'.";
                 return null;
             case "guard":
-                if (value is RingValues.AsThePage or RingValues.AsDagger) values.Guards(value == RingValues.AsDagger);
+                if (value is RingValues.AsThePage or RingValues.AsBefore or RingValues.AsDagger) values.Guards(value);
                 else if (value != Own) return $"There is no guard '{value}'.";
                 return null;
             case "camera":
@@ -104,7 +104,7 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
     public DebugCommandResult Saved() => Ring is { } ring ? DebugCommandResult.Success(ring.Store.Named.ToJsonString(RingStore.Readable)) : NotThere;
 
     [DebugCommand("ring.made-up", Description = "Has a made-up player go through a hundred of each blow of the enemy that is chosen, with the values as they are now, and says how many hit it.")]
-    public DebugCommandResult MadeUpPlayer() => Ring is { } ring ? DebugCommandResult.Success(MadeUp.Say(MadeUp.All(ring.Values))) : NotThere;
+    public DebugCommandResult MadeUpPlayer() => Ring is { } ring ? DebugCommandResult.Success($"{MadeUp.Say(MadeUp.All(ring.Values))}\n{MadeUp.Say(MadeUp.Guards(ring.Values))}") : NotThere;
 
     [DebugCommand("ring.exercises", Description = "Every blow of the exercises done so far, with what you were asked to do, what came of it, and whether you said it was wrong, as JSON.")]
     public DebugCommandResult Exercises() => Ring is { } ring ? DebugCommandResult.Success(ring.Store.Done.ToJsonString(RingStore.Readable)) : NotThere;

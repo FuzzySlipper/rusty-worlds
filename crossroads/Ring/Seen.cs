@@ -19,7 +19,8 @@ internal enum Came { UnderWay, Blade, Smear, Missed, WallBetween, BrokenOff, Sto
 /// <param name="Front">And how far the front counts that runs ahead of the blade.</param>
 /// <param name="Guard">How far up your guard is, from 0 to 1.</param>
 /// <param name="Counts">Whether it would stop a blow then.</param>
-internal readonly record struct Moment(double At, Vector2 Foe, float Yaw, float Reaches, Vector2 Hand, Vector2 Tip, Vector2 You, float Looks, Vector2 Far, Vector2 Front, float Guard, bool Counts);
+/// <param name="Tired">How tired it is, from 0, fresh, to 1.</param>
+internal readonly record struct Moment(double At, Vector2 Foe, float Yaw, float Reaches, Vector2 Hand, Vector2 Tip, Vector2 You, float Looks, Vector2 Far, Vector2 Front, float Guard, bool Counts, float Tired);
 
 /// <summary>One blow of an enemy from its warning to its hit point, with all that decided it. It is what the look from above shows.</summary>
 internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObject values)
@@ -69,6 +70,10 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
     /// <summary>What became of the blow at your guard, how far to your right he stood of where you looked, in degrees, and what kept your guard down.</summary>
     internal Guarded Guard { get; set; }
     internal float GuardOff { get; set; }
+
+    /// <summary>How it stopped the blow, or null if it didn't, and how tired it was at the end of it, from 0 to 1.</summary>
+    internal Stopped? Stopped { get; set; }
+    internal float Tired { get; set; }
 
     /// <summary>When it ceased to count again, or null.</summary>
     internal double? Down { get; set; }
@@ -135,7 +140,7 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
             {
                 Came.UnderWay => "It is still under way.",
                 Came.BrokenOff => "You broke it off before it came down.",
-                Came.Stopped => $"Your guard stopped it.{(Counted is double since ? $" It was up {Seconds(Over - since)} before the hit point." : "")}",
+                Came.Stopped => $"Your guard stopped it{Stopped?.Says}.{(Counted is double since ? $" It was up {Seconds(Over - since)} before the hit point." : "")}",
                 Came.Broke => "Your guard stopped it and broke: that took the last of your breath.",
                 Came.Blade => $"Hit by the blade itself{Early}. You were {Ahead:0.00} m from him.",
                 Came.Smear => $"Hit by the smear{Early}. You were {Centimetres(-beside)} inside the lane, and {Ahead:0.00} m from him.",

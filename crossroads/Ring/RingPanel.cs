@@ -24,7 +24,7 @@ internal static class RingPanel
             ["unseen"] = unseen.Length > 0 ? int.Parse(unseen, System.Globalization.CultureInfo.InvariantCulture) : null,
             // What each of them is doing, how much of it is over, and where that is written in the picture.
             ["states"] = states,
-            // What you are at, how much of it is over, your breath in percent, and what keeps your guard down.
+            // What you are at, how much of it is over, your breath in percent, whether you are out of it, how tired your guard is, and what keeps your guard down.
             ["you"] = you,
             ["thrown"] = new JsonArray(fight.YouThrown.X, fight.YouThrown.Y, fight.YouThrown.Z),
             ["blow"] = ring.Looking ? Of(fight.Last) : null,
@@ -41,12 +41,12 @@ internal static class RingPanel
         // Each moment: when, where he is and which way he faces, how far it counts, his hand, the tip, where you are and which way you look, and for a swing how far the blade's line and its front count.
         ["moments"] = new JsonArray([.. blow.Moments.Select(one => (JsonNode)new JsonArray(Math.Round(one.At, 3), Round(one.Foe.X), Round(one.Foe.Y), Round(one.Yaw), Round(one.Reaches),
             Round(one.Hand.X), Round(one.Hand.Y), Round(one.Tip.X), Round(one.Tip.Y), Round(one.You.X), Round(one.You.Y), Round(one.Looks),
-            Round(one.Far.X), Round(one.Far.Y), Round(one.Front.X), Round(one.Front.Y), Round(one.Guard), one.Counts ? 1 : 0))]),
+            Round(one.Far.X), Round(one.Far.Y), Round(one.Front.X), Round(one.Front.Y), Round(one.Guard), one.Counts ? 1 : 0, Round(one.Tired)))]),
         // Your guard: when you asked for it and when it counted, how far it covers, what kept it down, and every moment of the key.
         ["guard"] = new JsonObject
         {
             ["asked"] = At(blow.Asked), ["counted"] = At(blow.Counted), ["down"] = At(blow.Down), ["covers"] = Round(blow.Covers), ["dice"] = blow.Diced,
-            ["came"] = $"{blow.Guard}", ["off"] = Round(blow.GuardOff), ["heldBack"] = blow.HeldBack, ["keys"] = new JsonArray([.. blow.Keys.Select(one => (JsonNode)new JsonArray(Math.Round(one.At, 3), one.What))]),
+            ["came"] = $"{blow.Guard}", ["tired"] = Round(blow.Tired), ["cost"] = blow.Stopped is { } stop ? Round(stop.Cost) : null, ["up"] = blow.Stopped is { } held ? Round(held.Up) : null, ["off"] = Round(blow.GuardOff), ["heldBack"] = blow.HeldBack, ["keys"] = new JsonArray([.. blow.Keys.Select(one => (JsonNode)new JsonArray(Math.Round(one.At, 3), one.What))]),
         },
     };
 

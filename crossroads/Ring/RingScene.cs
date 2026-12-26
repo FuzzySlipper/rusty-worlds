@@ -126,7 +126,9 @@ internal sealed class RingScene : IScene
         foreach ((string what, int who) in Fight.Happened)
         {
             sounded++;
-            events.Add(what == "hit" && Fight.Last?.Guard is Guarded.Aside or Guarded.Dice ? Through() : what);
+            // A fresh guard rings brighter, whoever's it is.
+            bool fresh = what is "stopped" or "he stops it" && Fight.Stops.Exists(one => one.Tired <= 0 && who == (what == "stopped" ? one.By : one.At));
+            events.Add(what == "hit" && Fight.Last?.Guard is Guarded.Aside or Guarded.Dice ? Through() : fresh ? $"{what} fresh" : what);
             if (what is "commits") continue;
             bool yours = what.StartsWith("you ", StringComparison.Ordinal);
             if (what == "he stops it") happenings.Add(new Happening(0, played, what) { Who = "player", By = NameOf(who) });
@@ -177,7 +179,7 @@ internal sealed class RingScene : IScene
     {
         actions.Add(Blow("strike", "Strikes from one side, and the next time from the other. It meets whoever is under the crosshair at the hit point.", hard: false));
         actions.Add(Blow("strike-hard", "Strikes from above, which takes longer and has him stagger.", hard: true));
-        actions.Add(new("guard", "Raises your guard. 'guard' is a tap, 'guard 2' holds it for two seconds, and 'guard up' until 'guard down'. It stops every blow from the front, and costs breath.", asked =>
+        actions.Add(new("guard", "Raises your guard. 'guard' is a tap, 'guard 2' holds it for two seconds, and 'guard up' until 'guard down'. It stops every blow from the front. At first that costs nothing, and the longer it is up the more breath.", asked =>
         {
             Fight.Yours.Asks(asked.To != "down", (float)(asked.Much ?? 0));
             if (asked is { To: null, Much: null }) Fight.Yours.Asks(false);
@@ -233,7 +235,7 @@ internal sealed class RingScene : IScene
         }
     }
 
-    /// <summary>What you are at, how much of it is over and your breath, in percent, and what keeps your guard down. Nothing while you are free and have all your breath.</summary>
+    /// <summary>What you are at, how much of it is over, your breath and how tired your guard is, in percent, and what keeps your guard down. Nothing while you are free and have all your breath.</summary>
     private string You
     {
         get
@@ -241,7 +243,7 @@ internal sealed class RingScene : IScene
             YourSide yours = Fight.Yours;
             (string state, float over) = yours.State;
             float breath = yours.Breath / Values.Breath.Most;
-            return state == "free" && breath >= 1 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{state} {over * 100:0} {breath * 100:0} {(yours.Winded ? 1 : 0)} {yours.HeldBack}");
+            return state == "free" && breath >= 1 && yours.Tired <= 0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{state} {over * 100:0} {breath * 100:0} {(yours.Winded ? 1 : 0)} {yours.Tired * 100:0} {yours.HeldBack}");
         }
     }
 
@@ -319,7 +321,7 @@ internal sealed class RingScene : IScene
     {
         ["enemy"] = Values.Who, ["second"] = Values.Second, ["counts"] = Values.Way, ["exercise"] = Doing?.Says, ["camera"] = Values.Camera, ["turns"] = Values.TurnsLike,
         ["foes"] = new JsonArray([.. Fight.Foes.Select(foe => (JsonNode)new JsonObject { ["does"] = $"{foe.Does}", ["feet"] = new JsonArray(foe.Feet.X, foe.Feet.Y, foe.Feet.Z), ["yaw"] = foe.Yaw })]),
-        ["struck"] = Fight.Struck, ["missed"] = Fight.Missed, ["stopped"] = Fight.Stopped, ["youDo"] = $"{Fight.Yours.Does}", ["guards"] = Fight.Yours.Counts, ["heldBack"] = Fight.Yours.HeldBack, ["breath"] = Math.Round(Fight.Yours.Breath, 1), ["youStruck"] = Fight.YouStruck, ["yours"] = Fight.YourCame,
+        ["struck"] = Fight.Struck, ["missed"] = Fight.Missed, ["stopped"] = Fight.Stopped, ["youDo"] = $"{Fight.Yours.Does}", ["guards"] = Fight.Yours.Counts, ["heldBack"] = Fight.Yours.HeldBack, ["breath"] = Math.Round(Fight.Yours.Breath, 1), ["guardTired"] = Math.Round(Fight.Yours.Tired, 2), ["youStruck"] = Fight.YouStruck, ["yours"] = Fight.YourCame,
         ["last"] = Fight.Last?.Says, ["looking"] = Looking, ["wrong"] = Wrong,
     };
 

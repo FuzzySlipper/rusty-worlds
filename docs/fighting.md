@@ -33,6 +33,8 @@ Patch, on 2026-12-25:
 
 6. **What somebody is doing is one state** that changes at once, with times from the game's files. The animation follows it and may be a few frames late. That an enemy in Dagger flinches and hits you all the same was never meant ([what somebody is doing](#what-somebody-is-doing)).
 
+7. **A guard costs nothing at first** and then more and more. Raised in time it can go on for ever, held all the time it can't ([what a guard costs](#what-a-guard-costs)). He decided this after playing the ring with a flat cost.
+
 He also said yes to building [the ring](#the-ring), and to trying the [four border cases](#what-crossroads-has-to-show) with the blows that Worlds has today.
 
 He wants the circle round a fighter moved over from Dagger, and enemies you can't see to strike less often and miss more. It mustn't get cartoonish, and it mustn't pay to look away. [Whose turn it is](#whose-turn-it-is) is the proposal for that, and he hasn't seen it yet.
@@ -304,11 +306,36 @@ Always in this order, for everyone. A game puts a formula into each step, or lea
 
 **Force against weight** has three results: they flinch, they stagger and lose the blow they were drawing back for, or they fall. A push moves a body along the floor and never through a wall. Whoever is pushed off a ledge falls, and the fall hurts. Swimmers are only held up, and whatever is rooted stays where it is.
 
-**A guard** costs stamina for as long as it is up. It takes a moment to rise, and a tap shows a whole short one. What comes from the front it stops for certain, a blunt weapon by half. Every blow it stops costs more stamina, a heavy one most, and when you are out of breath it falls.
+**A guard** takes a moment to rise, and a tap shows a whole short one. What comes from the front it stops for certain, a blunt weapon by half. At first it costs nothing, and then [more and more](#what-a-guard-costs). When you are out of breath it falls.
 
 **Anyone can guard who can show it.** It is a switch on each character, for people and creatures alike. A man with a shield has it. So does a magical creature with an effect that shows its block. A giant snake doesn't, and neither does a man who has no pose for it.
 
 **You can be pushed too.** A push moves you as it moves others. Only a heavy blow from something much heavier than you staggers you. That is tried in Crossroads before either game turns it on.
+
+### What a guard costs
+
+Patch, on 2026-12-25, after playing it with a flat cost: "It should have a grace period where it takes time to start costing anything rewarding responsive blocking compared to holding it all the time. As it starts costing it should ease it with accelerating cost towards its normal cost so it feels smooth." And: "unlimited blocking should essentially be possible but that's only with timing and not a perpetual turtle mode."
+
+So one number says how tired the guard is, from 0 to 1:
+
+- **For a while after it goes up it is fresh,** and the number is 0. Then it grows, slowly at first and faster towards the end, up to the whole cost.
+- **Both costs go by it:** what holding the guard costs each second, and what each blow costs that it stops, a heavy one most. A fresh guard stops a blow for nothing, and can't break.
+- **While it is fresh, your breath goes on coming back.** From the moment it costs something, it doesn't.
+- **It gets fresh again only while it is down,** about as fast as it tired. If it were fresh again at once, quick tapping would be a guard for ever that costs nothing.
+- **It is the same for everybody who can guard,** each with their own numbers.
+
+**The numbers belong to each game.** They decide how a fight plays:
+
+| | A long fresh time | A short one |
+|---|---|---|
+| **What you do** | You raise your guard when somebody draws back | You wait for the strike itself |
+| **Several enemies** | One guard can catch two blows that come close together | The second one costs you |
+| **Holding it** | Is cheap for a while, and suits a slow and calm game | Costs almost at once, and suits a hard one |
+| **Too far** | You hold it through every exchange and needn't watch him any more | Under about 0.3 seconds nobody gets it by seeing the blow, only by knowing it |
+
+A quick growth after it feels like an edge, and a slow one forgives.
+
+**Whoever stops a blow is told about it:** how tired the guard was, how long it had been up, what kind of blow it was and what it cost. A game can make a parry of that, a stagger or an answer, with a time window of its own. Worlds gives the numbers and brings no parry.
 
 ### Which way they go
 
@@ -346,7 +373,7 @@ An orc with an axe needs 0.9 seconds from raising it until it lands. Your sword 
 | 0.5 | Your blade crosses him | He is wounded | The same |
 | 0.7 | You ask for your guard | It cuts your recovery short | The same. You had to ask while your swing was going |
 | 0.9 | The axe falls on your guard | It is turned aside, if the guard holds | The same |
-| after | You hold the guard | You tire | Time goes on while you hold it, and you tire. Let go, and it stands still |
+| after | You hold the guard | After a while you tire | Time goes on while you hold it, and after a while you tire. Let go, and it stands still |
 
 So in a waiting world you can think as long as you like before you strike. But your own swing lets time pass, and his axe comes down in it if you were too slow. Only what you do keeps that world going. The swing of an enemy doesn't. Bandaging lets time pass as well, so a blow that was already coming can land meanwhile.
 
@@ -391,7 +418,7 @@ Near you a soldier has a body, and his blow has to meet someone. Far away he is 
 - **So are its dice.** What a blow rolls depends on who strikes and which of their blows it is, and not on how long the game has been running. So a loaded fight goes on as it would have.
 - **An arrow in the air is saved:** where it is, how fast, whose, and what it does.
 - **So are a stagger, a push and a fall,** or a save would set a stunned orc back on his feet.
-- **So is a guard** that has begun: how far it has risen, how long it has to stay up at least, and what it costs. If you tapped it before you saved, it still catches the axe after loading. Whether you hold the key is asked again.
+- **So is a guard** that has begun: how far it has risen, how long it has to stay up at least, and how tired it is. If you tapped it before you saved, it still catches the axe after loading. Whether you hold the key is asked again.
 - **Before hours pass at once, everything under way comes to its end** in ordinary steps, and nobody starts anything new. That takes a second or two, and is done once, however many pieces the hours are cut into. Otherwise every piece would give everybody a new truce. Then the fight belongs to the rule, for as long as those hours last. You can't lie down while somebody is after you ([time](time.md)), so this is for those who fight each other, and for you when you have been beaten.
 - **Who has been beaten lies there while the last blows fall,** and wakes when the hours are over. What the others did meanwhile was counted.
 
@@ -521,7 +548,7 @@ Choosing which attack to use, and noticing someone, belong to Noticing and minds
 
 ## Left out
 
-- **A guard that throws the enemy off if it is raised at the last instant.** Neither game has it. The times are there if somebody wants it.
+- **A guard that throws the enemy off if it is raised at the last instant.** Neither game has it. A game that wants it learns with [each stopped blow](#what-a-guard-costs) how long the guard had been up.
 - **Blows that catch on each other, and blades that get stuck.**
 - **Where on the body you are hit.** Nothing depends on it at first. Dagger goes on rolling which armour counts, because you have no limbs that could be hit.
 - **Fighting on horseback.** It is planned in Dagger and stays there (#10624).
@@ -569,15 +596,28 @@ Patch asked for it on 2026-12-25: "Dagger's guard actually feels sometimes unres
 - **It comes up in 0.13 seconds and stops blows from 0.1 on,** when your arms are 0.8 of the way up. What you see and what counts are the same at every moment. If it is up by the hit point, it stops the blow, also when the smear has met you a little earlier.
 - **It is certain, and it covers what is in front of you:** 60 degrees to either side of where you look. What counts is where he stands, not which way his weapon comes.
 - **You can ask for it during your own swing.** Up to 0.55 of the swing it breaks the swing off. After that it comes up as soon as the blow has fallen. A heavy blow that you are still drawing back for is called off. Each of these is a switch. You can also strike out of your guard, and it comes up again after the blow if you still hold the key.
-- **It costs breath:** 5 a second of your 60, and for each blow it stops 6 for a thrust, 8 for one from the side and 15 for one from above. An axe costs half as much again. 8 a second come back, once you have let go for a second.
-- **Without breath it breaks.** The blow that takes the last of it is still stopped. Your guard only when you have 25 again, so it can't flicker.
-- **Three things can happen, and they look and sound different.** Stopped is a bright spot and a clang. Broken is wide and orange, and the clang gives way. Hit although your guard was up is red and dull, without any clang.
+- **For 0.6 seconds it [costs nothing](#what-a-guard-costs).** Then it tires for 1.4 seconds, up to the whole cost: 5 a second of your 60 breath, and for each blow it stops 6 for a thrust, 8 for one from the side and 15 for one from above. An axe costs half as much again. For each second that it is down, one second of that is forgotten. 8 breath a second come back, once nothing has been spent for a second.
+- **You see it at a glance.** The line of your breath pales as your guard tires.
+- **Without breath it breaks.** The blow that takes the last of it is still stopped. Your guard comes back only when you have 25 again, so it can't flicker.
+- **Your own blows can cost breath too,** a light one and a heavy one, as sliders. They begin at nothing, so that you can try how both go together. A blow costs as it falls, and one that you break off costs nothing.
+- **Three things can happen, and they look and sound different.** Stopped is a bright spot and a clang, and it rings longer if your guard was fresh. Broken is wide and orange, and the clang gives way. Hit although your guard was up is red and dull, without any clang.
 
-**V and X know about it.** From above you see which way it covered you and whether it counted yet, and when you asked for it. A sentence says why it failed: "Your guard was 0.31 s late: your own swing was still going." X keeps every moment of the key with the blow.
+**V and X know about it.** From above you see which way it covered you and whether it counted yet, and when you asked for it. A sentence says why it failed: "Your guard was 0.31 s late: your own swing was still going." X keeps every moment of the key with the blow. For a blow that was stopped you read how long your guard had been up, how tired it was and what it cost.
 
-**His guard.** The men with a sword and an axe raise theirs now and then, or against a blow of yours. Sliders say how often. It holds for as long as you see it up, and only in front of him. A hard blow costs him more than twice as much as a light one, and out of breath he staggers. He has to lower it before he can strike, and you see that. There is no kick in the ring, so only a blow can break it. And nobody has any health there, so it doesn't show that a blunt weapon is stopped by half.
+**The made-up player** guards for three minutes in four ways, against each kind of enemy. This is against men with swords:
 
-**"As Dagger today"** switches all five on at once, with a slider for the chance: 36 percent is a guard with a Dodging of 20 and no shield.
+| | One | Two |
+|---|---|---|
+| Raised 0.45 seconds before each blow | Costs nothing, never breaks | The same |
+| Raised as he draws back | Costs nothing, never breaks | Breaks 3 times |
+| Held all the time | Breaks 18 times, first after 8 seconds | 21 times, first after 6 |
+| Tapped, 0.35 seconds up and 0.15 down | Breaks 14 times, first after 17 seconds | 16 times, first after 15 |
+
+With the flat cost from before, the guard that was raised in time broke 16 times against two.
+
+**His guard.** The men with a sword and an axe raise theirs now and then, or against a blow of yours. Sliders say how often. It holds for as long as you see it up, and only in front of him. It tires by the same rule as yours. A hard blow costs him more than twice as much as a light one, and out of breath he staggers. As he keeps it up for only a second at a time, that happens about once in three minutes, even if you strike as often as you can. It was 7 to 10 times with the flat cost. If he keeps it up for three seconds, it is 5 to 11 times again. He has to lower it before he can strike, and you see that. There is no kick in the ring, so only a blow can break it. And nobody has any health there, so it doesn't show that a blunt weapon is stopped by half.
+
+**"As before"** gives both of you the flat cost again, to compare. **"As Dagger today"** switches all five on at once, with a slider for the chance: 36 percent is a guard with a Dodging of 20 and no shield.
 
 What is in it:
 

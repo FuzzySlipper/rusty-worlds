@@ -15,19 +15,12 @@ internal enum Guarded { Down, Aside, Dice, Stopped, Broke }
 /// <param name="CountsFrom">From how far up it stops a blow, as a share of the way. It is the same on the way down, so that what you see and what holds agree.</param>
 /// <param name="Least">How long a tap keeps it up at least, from the moment it begins to rise.</param>
 /// <param name="Covers">How far to either side of where you look somebody may stand whose blow it stops, in degrees.</param>
-/// <param name="Holds">What it costs while it is up, in breath a second.</param>
+/// <param name="Holds">What it costs while it is up, in breath a second, once it is tired.</param>
 /// <param name="BreaksOff">Whether asking for it breaks off your own swing, as long as you haven't committed yourself.</param>
 /// <param name="CommitsAt">When you commit yourself, as a share of the time until your hit point.</param>
 /// <param name="CutsRecovery">Whether it comes up as soon as your blow has been struck, and cuts the rest short.</param>
 /// <param name="CallsOff">Whether it calls off a heavy blow that you are drawing back for.</param>
 internal readonly record struct GuardValues(float Rises, float Falls, float CountsFrom, float Least, float Covers, float Holds, bool BreaksOff, float CommitsAt, bool CutsRecovery, bool CallsOff);
-
-/// <summary>Your breath, which a guard costs.</summary>
-/// <param name="Most">How much there is.</param>
-/// <param name="Back">How much comes back in a second.</param>
-/// <param name="Pause">How long after the last of it was spent it begins to come back, in seconds.</param>
-/// <param name="Again">How much there has to be before a guard comes up again, once you were out of it. It is well above nothing, or the guard would flicker.</param>
-internal readonly record struct BreathValues(float Most, float Back, float Pause, float Again);
 
 /// <summary>What a guard does in Dagger today, each for itself, to feel which of it is in the way (docs/fighting.md, "The ring").</summary>
 /// <param name="Dice">A raised guard is only a chance, against a blow from any side.</param>
@@ -56,7 +49,8 @@ internal sealed class YourSide(RingFight fight, uint dice)
     internal const float Jolts = .18f;
 
     private bool held, asked, fresh;
-    private float up, spared = 100, lasts, blending;
+    private float up, lasts, blending;
+    private readonly Breath breath = new();
     private Swing.Arm raisedFrom = Form.Man.AtRest, was = Form.Man.AtRest;
 
     private RingValues Values => fight.Values;
@@ -69,8 +63,14 @@ internal sealed class YourSide(RingFight fight, uint dice)
     internal bool Hard { get; private set; }
 
     /// <summary>How much breath you have, and whether you ran out of it and have yet to get enough back for a guard.</summary>
-    internal float Breath { get => MathF.Min(field, Values.Breath.Most); private set; } = float.PositiveInfinity;
-    internal bool Winded { get; private set; }
+    internal float Breath => breath.Left(Values.Breath);
+    internal bool Winded => breath.Out;
+
+    /// <summary>How tired your guard is, from 0, fresh, to 1, where it has its whole cost.</summary>
+    internal float Tired => Tires.Flat ? 0 : breath.Tired(Tires);
+
+    // In Dagger a guard costs the same from the start.
+    private TiringValues Tires => Dagger.Flickers ? Values.Tires with { Flat = true } : Values.Tires;
 
     /// <summary>Whether you are drawing back for a blow, which the key for it knows, and what drops that.</summary>
     internal Func<bool> Draws { get; set; } = static () => false;
@@ -125,6 +125,7 @@ internal sealed class YourSide(RingFight fight, uint dice)
             };
             if (IsUp && !held && up < Guard.Least) left = MathF.Min(left, Guard.Least - up);
             if (lasts > 0) left = MathF.Min(left, lasts);
+            if (IsUp) left = MathF.Min(left, breath.FreshFor(Tires));
             return MathF.Max(1e-6f, left);
 
             float Next(float end, float counts) => Into < counts - 1e-5f ? counts - Into : end - Into;
@@ -137,7 +138,7 @@ internal sealed class YourSide(RingFight fight, uint dice)
         get
         {
             if (Counts) return 0;
-            float breath = !Winded ? 0 : Dagger.Flickers ? Back(AsInDagger.Winded) : Back(Values.Breath.Again);
+            float back = !Winded ? 0 : breath.Back(Dagger.Flickers ? AsInDagger.Winded : Values.Breath.Again, Values.Breath);
             float swing = Does switch
             {
                 YourDoing.Warning when Dagger.SwingHolds || !Guard.BreaksOff || Into > Guard.CommitsAt * Warning + 1e-5f => Warning - Into + (Dagger.SwingHolds || Guard.CutsRecovery ? 0 : Recovery),
@@ -145,9 +146,7 @@ internal sealed class YourSide(RingFight fight, uint dice)
                 _ => 0,
             };
             // As long as your arms don't come down further meanwhile.
-            return MathF.Max(breath, swing) + (Dagger.Gap ? 0 : MathF.Max(0, Guard.CountsFrom - Height) * Rises);
-
-            float Back(float to) => MathF.Max(0, Values.Breath.Pause - spared) + MathF.Max(0, to - Breath) / MathF.Max(.001f, Values.Breath.Back);
+            return MathF.Max(back, swing) + (Dagger.Gap ? 0 : MathF.Max(0, Guard.CountsFrom - Height) * Rises);
         }
     }
 
@@ -212,6 +211,8 @@ internal sealed class YourSide(RingFight fight, uint dice)
         {
             case YourDoing.Warning when Into >= Warning - 1e-6f:
                 Now(YourDoing.Recovery);
+                // Out of breath a blow costs nothing more, and one that you broke off never does.
+                if ((Hard ? Values.Yours.CostsHard : Values.Yours.Costs) is > 0 and float costs && !Winded) breath.Spend(costs, Values.Breath);
                 fight.YourBlowFalls(eyes, way);
                 break;
             case YourDoing.Recovery when Into >= Recovery - 1e-6f:
@@ -233,8 +234,10 @@ internal sealed class YourSide(RingFight fight, uint dice)
     /// <param name="from">Where the one stands who strikes it.</param>
     /// <param name="costs">What it costs to stop it, in breath.</param>
     /// <param name="off">How far to your right he stands of where you look, in degrees, and below 0 to your left.</param>
-    internal Guarded Meets(Vector3 from, float costs, out float off)
+    /// <param name="paid">How tired your guard was, how long it had been up, and what the blow cost.</param>
+    internal Guarded Meets(Vector3 from, float costs, out float off, out (float Tired, float Up, float Cost) paid)
     {
+        paid = default;
         off = MathF.IEEERemainder(Facing.Yaw(from - fight.You) - Facing.Yaw(fight.Looks), MathF.Tau) * 180 / MathF.PI;
         if (!Counts) return Guarded.Down;
         if (Dagger.Dice)
@@ -244,8 +247,7 @@ internal sealed class YourSide(RingFight fight, uint dice)
         }
         else if (MathF.Abs(off) > Guard.Covers) return Guarded.Aside;
         SinceCaught = 0;
-        if (Dagger.Flickers) return Guarded.Stopped;
-        Spends(costs);
+        paid = breath.Stops(Dagger.Flickers ? 0 : costs, Values.Breath, Tires);
         if (!Winded) return Guarded.Stopped;
         Drops();
         return Guarded.Broke;
@@ -297,18 +299,8 @@ internal sealed class YourSide(RingFight fight, uint dice)
 
     private void Breathes(float seconds)
     {
-        if (IsUp) Spends(Guard.Holds * seconds);
-        else if ((spared += seconds) >= Values.Breath.Pause) Breath += Values.Breath.Back * seconds;
-        if (Dagger.Flickers) Winded = Breath <= AsInDagger.Winded;
-        else if (Winded) Winded = Breath < Values.Breath.Again;
+        breath.Step(seconds, IsUp, Guard.Holds, Values.Breath, Tires, Dagger.Flickers ? AsInDagger.Winded : null);
         if (Winded && IsUp) Drops();
-    }
-
-    private void Spends(float much)
-    {
-        Breath = MathF.Max(0, Breath - much);
-        spared = 0;
-        if (Breath <= 0) Winded = true;
     }
 
     private void Now(YourDoing does) => (Does, Into) = (does, 0);
@@ -343,5 +335,5 @@ internal sealed class YourSide(RingFight fight, uint dice)
         };
     }
 
-    internal string Everything => $"{Does} {Into:R} {Blow} {held} {asked} {fresh} {up:R} {lasts:R} {Breath:R} {MathF.Min(spared, 100):R} {Winded} {dice}";
+    internal string Everything => $"{Does} {Into:R} {Blow} {held} {asked} {fresh} {up:R} {lasts:R} {breath.Everything} {dice}";
 }

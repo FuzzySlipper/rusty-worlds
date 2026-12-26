@@ -150,7 +150,7 @@ public sealed class GuardTests
             RingFight fight = Begins(RingValues.Sword, null);
             Slide(fight, "threatens", 5, RingValues.Sword);
             Slide(fight, "waits", 5, RingValues.Sword);
-            fight.Values.Guards(dagger);
+            fight.Values.Guards(dagger ? RingValues.AsDagger : RingValues.AsThePage);
             fight.Yours.Asks(true);
             List<float> up = [], down = [];
             float since = 0;
@@ -285,6 +285,7 @@ public sealed class GuardTests
     public void A_stopped_blow_costs_breath_and_the_last_of_it_breaks_the_guard()
     {
         RingFight fight = Begins(RingValues.Sword, Blow.Above);
+        fight.Values.Guards(RingValues.AsBefore);
         Slide(fight, "guard.holds", 0);
         Slide(fight, "breath.back", 0);
         fight.Yours.Asks(true);
@@ -296,6 +297,7 @@ public sealed class GuardTests
 
         // What is written down of one that breaks says from when on it was up, and when it fell.
         fight = Begins(RingValues.Sword, Blow.Above);
+        fight.Values.Guards(RingValues.AsBefore);
         Slide(fight, "above.costsGuard", 60, RingValues.Sword);
         Seen seen = Next(fight, now => Wants(fight, now, .4f));
         Assert.Equal(Came.Broke, seen.Came);
@@ -309,7 +311,7 @@ public sealed class GuardTests
         int stopped = 0;
         const int all = 400;
         RingFight fight = Begins(RingValues.Sword, Blow.FromRight);
-        fight.Values.Guards(asInDagger: true);
+        fight.Values.Guards(RingValues.AsDagger);
         Assert.Equal(RingValues.AsDagger, fight.Values.GuardsLike);
         Slide(fight, "guard.holds", 0);
         fight.Yours.Asks(true);
@@ -330,6 +332,7 @@ public sealed class GuardTests
         foreach (bool hard in (bool[])[false, true])
         {
             RingFight fight = Begins(RingValues.Sword, null, far: 1.8f);
+            fight.Values.Guards(RingValues.AsBefore);
             Slide(fight, "guard.often", 1, RingValues.Sword);
             Slide(fight, "guard.against", 1, RingValues.Sword);
             Slide(fight, "guard.lasts", 3, RingValues.Sword);
@@ -403,7 +406,7 @@ public sealed class GuardTests
     public void A_heavy_blow_can_be_called_off_into_it(bool dagger) => Loaded.Play("ring", stage =>
     {
         RingScene scene = (RingScene)stage.Scene;
-        if (dagger) scene.Values.Guards(asInDagger: true);
+        if (dagger) scene.Values.Guards(RingValues.AsDagger);
         Key strike = stage.Keys.Single(key => key.Name == "strike"), guard = stage.Keys.Single(key => key.Name == "guard");
         Press(strike, ActionEdge.Pressed);
         Steps(24);

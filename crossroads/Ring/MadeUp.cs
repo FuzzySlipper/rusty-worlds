@@ -64,6 +64,60 @@ internal static class MadeUp
         throw new InvalidOperationException($"No {blow} came in half a minute.");
     }
 
+    /// <summary>How a guard fares that is raised in some way against every blow for a while.</summary>
+    /// <param name="Foes">How many enemies there were.</param>
+    /// <param name="Broke">How often it broke, or fell for want of breath.</param>
+    /// <param name="First">When that was for the first time, in seconds, or null.</param>
+    /// <param name="Least">How little breath there ever was.</param>
+    internal readonly record struct Guarding(int Foes, string Does, int Stopped, int Struck, int Broke, float? First, float Least);
+
+    /// <summary>The ways to guard: just in time before each blow, as soon as he draws back, without an end, and by tapping again and again.</summary>
+    internal static readonly string[] Ways = ["timed", "early", "held", "tapped"];
+
+    /// <summary>Each way of guarding for some minutes, against one enemy of the kind that is chosen and against two.</summary>
+    internal static List<Guarding> Guards(RingValues values, float seconds = 180) =>
+        [.. from second in (string[])[RingValues.Alone, RingValues.InFront] from way in Ways select Guards(values, second, way, seconds)];
+
+    private static Guarding Guards(RingValues values, string second, string way, float seconds)
+    {
+        RingValues own = new();
+        own.Take(values.Write());
+        own.Joined(second);
+        RingFight fight = new(own, null, 1);
+        const float step = 1f / 60;
+        fight.Begin(new(0, 0, -own.Foe.Threatens), default);
+        int broke = 0;
+        float? first = null;
+        float least = float.PositiveInfinity;
+        bool was = false;
+        for (int i = 0; i * step < seconds; i++)
+        {
+            float at = i * step;
+            bool wants = way switch
+            {
+                "timed" => fight.Foes.Any(foe => foe.HitsIn is <= .45f),
+                "early" => fight.Foes.Any(foe => foe.HitsIn is not null),
+                "tapped" => at % .5f < .35f,
+                _ => true,
+            };
+            if (wants != fight.Yours.Holds) fight.Yours.Asks(wants);
+            // It looks between them, so that both are in front.
+            Vector3 between = fight.Foes.Aggregate(default(Vector3), (sum, foe) => sum + Vector3.Normalize(foe.Feet with { Y = 0 }));
+            fight.Step(step, default, Vector3.UnitY * 1.6f, Vector3.Normalize(between));
+            least = MathF.Min(least, fight.Yours.Breath);
+            if (fight.Yours.Winded && !was)
+            {
+                broke++;
+                first ??= at;
+            }
+            was = fight.Yours.Winded;
+        }
+        return new(fight.Foes.Count, way, fight.Stopped, fight.Struck, broke, first, least);
+    }
+
+    internal static string Say(IReadOnlyList<Guarding> all) => string.Join('\n', all.Select(one =>
+        $"Guard {one.Does}, {(one.Foes == 1 ? "one enemy" : "two enemies")}: stopped {one.Stopped}, hit {one.Struck} times, broke {one.Broke} times{(one.First is float first ? $", first after {first:0} s" : "")}, never less than {one.Least:0} breath"));
+
     /// <summary>All of it as lines to read.</summary>
     internal static string Say(IReadOnlyList<Result> all) => string.Join('\n', all.GroupBy(one => one.Blow).Select(blow =>
         $"{Words.Of(blow.Key).Says}: {string.Join(", ", blow.Select(one => $"{one.Does} {one.Hit:0%}"))}{(blow.Any(one => one.Does is "right" or "left" or "back" && one.Hit < .05f) ? "" : ". NOTHING gets you out of it")}"));

@@ -70,6 +70,9 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     /// <summary>What happened in the last step, for the sounds and whoever plays in words.</summary>
     internal List<Told> Happened { get; } = [];
 
+    /// <summary>Which blows a guard stopped in the last step, yours or an enemy's. A game can answer to them as it likes.</summary>
+    internal List<Stopped> Stops { get; } = [];
+
     internal void Begin(Vector3 his, Vector3 yours)
     {
         You = yours;
@@ -115,6 +118,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     internal void Step(float seconds, Vector3 feet, Vector3 eyes, Vector3 way)
     {
         Happened.Clear();
+        Stops.Clear();
         Joins();
         Vector3 before = You, flat = way with { Y = 0 };
         if (flat.LengthSquared() > 1e-6f) Looks = Vector3.Normalize(flat);
@@ -184,6 +188,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     internal void Stop(Fighter foe, bool broke)
     {
         Last = foe.Last;
+        Stops.Add(Last!.Stopped!.Value);
         Stopped++;
         Tell(broke ? "broke" : "stopped", foe);
     }
@@ -248,7 +253,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
             if (guarded is Guarded.Stopped or Guarded.Broke)
             {
                 YouWereStopped++;
-                came.Add(guarded == Guarded.Broke ? $"You broke the guard of {whom}. He staggers." : $"You struck at {whom}, and his guard stopped it.");
+                came.Add(guarded == Guarded.Broke ? $"You broke the guard of {whom}. He staggers." : $"You struck at {whom}, and his guard stopped it{Stops[^1].Says}.");
                 Tell(guarded == Guarded.Broke ? "you break his guard" : "he stops it", foe);
                 continue;
             }

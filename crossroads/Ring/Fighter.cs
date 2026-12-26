@@ -37,8 +37,8 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private (bool Blade, float Ahead, float Aside, double At)? met;
 
     // His guard: when he raises it in this wait, how long he keeps it up, how soon he answers a blow of yours with it, and his breath.
-    private float raisesAt = -1, keepsUp, answersIn = -1, spent, spared = 100;
-    private bool winded;
+    private float raisesAt = -1, keepsUp, answersIn = -1;
+    private readonly Breath breath = new();
     private float flinch, sinceFlinch = 100, blending;
     private Swing.Arm was;
 
@@ -94,7 +94,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal void Stand(Vector3 feet, float yaw) => (Feet, Yaw) = (feet, yaw);
 
     /// <summary>When what he is at ends, or he commits himself, if that is sooner. He does both at exactly their moment, so that you always have all of your time.</summary>
-    internal float Until => MathF.Min(Ends - Into, now is { Committed: null } && Values.CommitsAt - (float)BlowInto is > 1e-6f and float left ? left : float.PositiveInfinity);
+    internal float Until => MathF.Min(MathF.Min(Ends - Into, HoldsGuard ? breath.FreshFor(Tires) : float.PositiveInfinity), now is { Committed: null } && Values.CommitsAt - (float)BlowInto is > 1e-6f and float left ? left : float.PositiveInfinity);
 
     private float Ends => Does switch
     {
@@ -191,10 +191,11 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (!GuardCounts) return Guarded.Down;
         float off = MathF.IEEERemainder(Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw) - Yaw, MathF.Tau) * 180 / MathF.PI;
         if (MathF.Abs(off) > guard.Covers) return Guarded.Aside;
-        Spends(hard ? guard.CostsHard : guard.Costs);
+        (float tired, float up, float cost) = breath.Stops(hard ? guard.CostsHard : guard.Costs, HisBreath, Tires);
+        fight.Stops.Add(new(0, Number, fight.Yours.Blow, hard, tired, up, cost, breath.Out));
         // He is driven back a little, and it is seen that the blow went no further.
         (Thrown, SinceStruck) = (-Ahead, 0);
-        if (!winded) return Guarded.Stopped;
+        if (!breath.Out) return Guarded.Stopped;
         (was, blending) = (ArmDrawn(), fight.Values.Blends);
         Now(Doing.Staggered);
         return Guarded.Broke;
@@ -204,24 +205,25 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal float GuardUp => Does switch { Doing.Raising => Share(Into, Ends), Doing.Guarding => 1, Doing.Lowering => 1 - Share(Into, Ends), _ => 0 };
     internal bool GuardCounts => GuardUp > 0 && GuardUp >= fight.Values.Guard.CountsFrom - 1e-4f;
 
-    /// <summary>A guard costs him breath only for the blows it stops, and it comes back after a while. Out of it, he guards no more until half of it is back.</summary>
+    // His guard costs him breath by the same rule as yours does you, with his own values. Out of it, he guards no more until half of it is back.
+    private bool HoldsGuard => Does is Doing.Raising or Doing.Guarding;
+    private TiringValues Tires => fight.Values.Tires with { Grace = fight.Values.Foe.Guard.Grace, Grows = fight.Values.Foe.Guard.Grows };
+    private BreathValues HisBreath => fight.Values.Breath with { Most = fight.Values.Foe.Guard.Breath, Again = fight.Values.Foe.Guard.Breath / 2 };
+
     private void Breathes(float seconds)
     {
-        if (spent <= 0) return;
-        if ((spared += seconds) >= fight.Values.Breath.Pause) spent = MathF.Max(0, spent - fight.Values.Breath.Back * seconds);
-        if (winded) winded = spent > fight.Values.Foe.Guard.Breath / 2;
-    }
-
-    private void Spends(float much)
-    {
-        (spent, spared) = (spent + much, 0);
-        if (spent >= Values.Guard.Breath - 1e-4f) (spent, winded) = (Values.Guard.Breath, true);
+        if (!Kind.Guards) return;
+        // At the flat cost of before, only the blows he stopped cost him anything.
+        breath.Step(seconds, HoldsGuard, Tires.Flat ? 0 : fight.Values.Foe.Guard.Holds, HisBreath, Tires);
+        if (!breath.Out || !HoldsGuard) return;
+        (was, blending) = (ArmDrawn(), fight.Values.Blends);
+        Now(Doing.Lowering);
     }
 
     private void RaisesGuard(float lasts)
     {
         (raisesAt, answersIn, keepsUp) = (-1, -1, lasts);
-        if (!winded) Now(Doing.Raising);
+        if (!breath.Out) Now(Doing.Raising);
     }
 
     /// <summary>Between two blows he turns to you, keeps his distance and his place, and strikes once he has waited long enough, faces you and has the turn.</summary>
@@ -332,7 +334,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         Swing.Arm arm = ArmNow();
         (Vector3 hand, Vector3 tip) = Weapon(arm);
         Smear smear = reaches > 0 && Sweeps ? Smears(arm, reaches) : new(new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z));
-        now.Moments.Add(new(at, Flat(Feet), Yaw, reaches, Flat(hand), Flat(tip), Flat(fight.You), Facing.Yaw(fight.Looks), Flat(InTheRing(new(smear.Far.X, 0, smear.Far.Y))), Flat(InTheRing(new(smear.Front.X, 0, smear.Front.Y))), fight.Yours.Height, fight.Yours.Counts));
+        now.Moments.Add(new(at, Flat(Feet), Yaw, reaches, Flat(hand), Flat(tip), Flat(fight.You), Facing.Yaw(fight.Looks), Flat(InTheRing(new(smear.Far.X, 0, smear.Far.Y))), Flat(InTheRing(new(smear.Front.X, 0, smear.Front.Y))), fight.Yours.Height, fight.Yours.Counts, fight.Yours.Tired));
     }
 
     /// <summary>Whether his blow comes round from the side, and counts where the blade is.</summary>
@@ -379,11 +381,12 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private void Settles(bool last)
     {
         (bool blade, float ahead, float aside, double at) = met!.Value;
-        Guarded guarded = fight.Yours.Meets(Feet, now!.Foe.Costs[now.Blow], out float off);
+        Guarded guarded = fight.Yours.Meets(Feet, now!.Foe.Costs[now.Blow], out float off, out (float Tired, float Up, float Cost) paid);
         // One that is up but doesn't cover you there may still turn to him.
         if (guarded is Guarded.Down or Guarded.Aside && !last && fight.Yours.Soonest <= HitsIn + 1e-4f) return;
         (now.Guard, now.GuardOff, now.HeldBack) = (guarded, off, fight.Yours.WasHeldBack);
         bool holds = guarded is Guarded.Stopped or Guarded.Broke;
+        if (holds) now.Stopped = new(Number, 0, now.Blow, now.Blow == Blow.Above, paid.Tired, paid.Up, paid.Cost, guarded == Guarded.Broke);
         Over(guarded == Guarded.Stopped ? Came.Stopped : guarded == Guarded.Broke ? Came.Broke : blade ? Came.Blade : Came.Smear, ahead, aside);
         now.Ended = holds ? BlowInto : at;
         met = null;
@@ -403,6 +406,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     {
         (now!.Came, now.Ended, now.Ahead, now.Aside) = (came, BlowInto, ahead, aside);
         // A slider of yours works at once, so what decided about your guard are your values as they are now.
+        now.Tired = fight.Yours.Tired;
         now.Values[RingValues.You] = fight.Values.WriteOf(RingValues.You);
     }
 
@@ -494,5 +498,5 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         return (dice >> 8) / (float)(1 << 24);
     }
 
-    internal string Everything => $"{Feet} {Rise:R} {Yaw:R} {spin:R} {Does} {Into:R} {wait:R} {Bore} {pushLeft:R} {flinch:R} {MathF.Min(sinceFlinch, FlinchesAgain):R} {raisesAt:R} {keepsUp:R} {answersIn:R} {spent:R} {winded} {dice}";
+    internal string Everything => $"{Feet} {Rise:R} {Yaw:R} {spin:R} {Does} {Into:R} {wait:R} {Bore} {pushLeft:R} {flinch:R} {MathF.Min(sinceFlinch, FlinchesAgain):R} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {dice}";
 }
