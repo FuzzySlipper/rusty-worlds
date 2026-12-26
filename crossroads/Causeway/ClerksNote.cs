@@ -106,12 +106,13 @@ internal sealed class ClerksNote
     });
 
     /// <summary>
-    /// The second stroke makes it the agreed sign: a delivery has come. That is what the storekeeper knows, but for how much it was,
+    /// The second stroke makes it the agreed sign: a delivery has come. That is what the storekeeper saw, but for how much it was,
     /// which no bell can say.
     /// </summary>
     private void Signal(double at)
     {
-        Account rung = Knowledge.GoesBy(Storekeeper.Name, Store, at).Goes!.Account with { Much = null };
+        // What he rings for, which needn't be the last he knows: the clerk may have counted between the strokes.
+        Account rung = Knowledge.Of(Storekeeper.Name, at).Where(one => one.Account.What == Delivery).MaxBy(one => one.Account.At)!.Account with { Much = null };
         Knowledge.Hears(NoteMap.Bell, Storekeeper.Name, rung, How.Told, at);
         foreach (ActorOrigin who in KnowTheSign)
             if (game.Roster.Where(game.Of(who)) is Spot there && Vector3.Distance(there.Feet, NoteMap.Sounds) < Heard) Knowledge.Hears(who.Name, NoteMap.Bell, rung, How.Told, at);

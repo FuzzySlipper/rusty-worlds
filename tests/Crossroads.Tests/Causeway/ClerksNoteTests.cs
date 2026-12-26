@@ -4,6 +4,7 @@ using Crossroads.Tests.Wagon;
 using Crossroads.Wagon;
 using RustyWorlds.Actors;
 using RustyWorlds.Noticing;
+using RustyWorlds.Playing;
 
 namespace Crossroads.Tests.Causeway;
 
@@ -150,6 +151,36 @@ public sealed class ClerksNoteTests
         Assert.Equal(14ul, play.Game.Fight!.Now.OnTheBoard);
         play.PlayTo(At(9, 29, 1));
         Assert.False(play.Game.Note!.Order!.Sends);
+    });
+
+    /// <summary>
+    /// The gate is opened so that the grain comes a second before the clerk counts, and he counts between the two strokes. The bell
+    /// still tells of the delivery, which is what it is rung for, and what he counted is known from his note alone.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_count_between_the_strokes_leaves_the_bell_telling_of_the_delivery(bool saved) => Play(play =>
+    {
+        play.PlayTo(At(9, 24, 39));
+        play.Game.SetGate(shut: false, byHand: true);
+        play.PlayTo(At(9, 25, .5));
+        Assert.Equal((1, 1), (play.Game.Happenings.Count(one => one.What == "rings"), play.Game.Happenings.Count(one => one.What == "counts")));
+        if (saved) play.SaveAndLoad();
+        play.PlayTo(At(9, 25, 10));
+        Knowledge knows = play.Game.Note!.Knowledge;
+        Happening arrived = play.Game.Happenings.Single(one => one.What == "arrived"), counted = play.Game.Happenings.Single(one => one.What == "counts");
+        Assert.True(arrived.At < counted.At);
+        foreach (string who in new[] { NoteMap.Bell, Factor })
+        {
+            Learned rung = Assert.Single(knows.Of(who, play.Now));
+            Assert.Equal((ClerksNote.Delivery, null, arrived.At, arrived.Number), (rung.Account.What, rung.Account.Much, rung.Account.At, rung.Account.Happening));
+        }
+        play.PlayTo(At(9, 29, 1));
+        Weighed store = play.Game.Note.Knowledge.GoesBy(Factor, ClerksNote.Store, play.Now);
+        Assert.Equal((ClerksNote.Holding, 14d, How.Read, Clerk, counted.Number), (store.Goes!.Account.What, store.Goes.Account.Much, store.Goes.How, store.Goes.Account.Began, store.Goes.Account.Happening));
+        Assert.Equal((ClerksNote.Delivery, NoteMap.Bell), (Assert.Single(store.Others).Account.What, store.Others[0].From));
+        Assert.Equal(new FactorsOrder(At(9, 29), Sends: false, "there were fourteen sacks in the store at 09:25:00"), play.Game.Note.Order);
     });
 
     /// <summary>Whoever stands in the clerk's way until the factor has decided: he has only the bells to go by.</summary>
