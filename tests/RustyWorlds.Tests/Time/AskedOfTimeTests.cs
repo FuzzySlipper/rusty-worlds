@@ -1,0 +1,67 @@
+using System.Text.RegularExpressions;
+
+namespace RustyWorlds.Tests.Time;
+
+/// <summary>
+/// Whether time passes is for <see cref="RustyWorlds.Time.PlayTime"/> alone to say (docs/time.md). Whoever else asks what holds the
+/// world may refuse something or say why. If they did something in another way instead, the same deed would be another behind a
+/// screen than in play.
+/// </summary>
+public sealed partial class AskedOfTimeTests
+{
+    /// <summary>Every line in Worlds and Crossroads that asks, by its file, and what it asks for.</summary>
+    private static readonly (string File, string Line, string For)[] Asks =
+    [
+        ("src/RustyWorlds/Handling/Uses.cs", "private Refusal? NoTime(in Use use) =>", "refuses what takes time while none can pass"),
+        ("src/RustyWorlds/Playing/Typist.cs", "if (goes && time.HeldBy is string by)", "says why what was typed has ended"),
+        ("src/RustyWorlds/Playing/Typist.cs", "Busy = game.Time.BusyWith, HeldBy = game.Time.HeldBy,", "shows it"),
+        ("src/RustyWorlds/Playing/PlayConsole.cs", "HeldBy = Inside(() => game.Time.HeldBy)", "shows it"),
+        ("src/RustyWorlds/Playing/ConsoleEntry.cs", "public string? HeldBy { get; init; }", "shows it"),
+        ("src/RustyWorlds/Playing/Answer.cs", "public string? HeldBy { get; init; }", "shows it"),
+        ("src/RustyWorlds/Playing/AnswerWords.cs", "if (now.HeldBy is string held) text.Append(", "shows it"),
+        ("crossroads/Scenes/Hands.cs", "Held = () => HeldBy(Looking, null), HeldFromPack = () => HeldBy(Looking, Stage.PauseKey)", "refuses"),
+        ("crossroads/Scenes/Hands.cs", "string? HeldBy(string but, string? orBut) =>", "refuses"),
+        ("crossroads/Scenes/Stage.cs", "string ITypedGame.Everything() =>", "is the mark of how things are"),
+        ("crossroads/Scenes/Stage.cs", "{ HeldBy: string by } => $\"The world is held by {by}.\",", "shows it"),
+        ("crossroads/Scenes/Stage.cs", "{ PassesFor: string by } =>", "shows it"),
+        ("crossroads/Scenes/Stage.cs", "{ Waits: false, WaitsBehind: null } => \"The world runs.\",", "shows it"),
+        ("crossroads/Scenes/Stage.cs", "[\"waitsBehind\"] = Play.WaitsBehind,", "shows it"),
+        ("crossroads/Scenes/Stage.cs", "[\"heldBy\"] = Play.HeldBy,", "shows it"),
+        ("crossroads/Scenes/Stage.cs", "[\"passesFor\"] = Play.PassesFor,", "shows it"),
+        ("crossroads/Scenes/Stage.cs", ": Play.HeldFast is string by ? new(RefusalKind.QuestionWaiting,", "refuses to let time pass by hand"),
+        ("crossroads/Scenes/Stage.cs", "private string? HeldFrom(IScene scene, PlayTime play) =>", "refuses"),
+        ("crossroads/Scenes/Stage.cs", ": Play.HeldBy is string by ? new(RefusalKind.QuestionWaiting,", "refuses to walk"),
+        ("crossroads/Village/Hours.cs", "string? ITimeRules.HeldBy => village.Play.HeldBy;", "hands it to the clock"),
+        ("crossroads/Village/Hours.cs", "if (village.Play.HeldBy is string held) return $\"Not while {held} holds the world.\";", "refuses a rest"),
+        ("crossroads/Wagon/WagonGame.cs", "string? ITimeRules.HeldBy => Play.HeldBy;", "hands it to the clock"),
+    ];
+
+    [Fact]
+    public void Nobody_else_asks_what_holds_the_world_but_to_refuse_something_or_to_say_so()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "docs", "time.md"))) root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("The repository isn't here.");
+        HashSet<(string, string, string)> found = [];
+        List<string> others = [];
+        foreach (string folder in (string[])["src", "crossroads", "words"])
+            foreach (string path in Directory.EnumerateFiles(Path.Combine(root, folder), "*.cs", SearchOption.AllDirectories))
+            {
+                string file = Path.GetRelativePath(root, path).Replace('\\', '/');
+                if (file.Contains("/obj/") || file.Contains("/bin/") || file.StartsWith("src/RustyWorlds/Time/", StringComparison.Ordinal)) continue;
+                int number = 0;
+                foreach (string line in File.ReadLines(path))
+                {
+                    number++;
+                    if (line.TrimStart().StartsWith("//", StringComparison.Ordinal) || !WhatHoldsIt().IsMatch(line)) continue;
+                    if (Asks.FirstOrDefault(ask => ask.File == file && line.Contains(ask.Line, StringComparison.Ordinal)) is { File: not null } known) found.Add(known);
+                    else others.Add($"{file}:{number}: {line.Trim()}");
+                }
+            }
+        Assert.True(others.Count == 0, "These ask what holds the world. If they only refuse something or say so, add them to the list here. "
+            + $"If they do something in another way, that belongs in PlayTime (docs/time.md).\n{string.Join('\n', others)}");
+        Assert.Empty(Asks.Except(found));
+    }
+
+    [GeneratedRegex(@"\b(HeldBy|HeldFast|PassesFor|WaitsBehind)\b")]
+    private static partial Regex WhatHoldsIt();
+}

@@ -7,6 +7,7 @@ using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
+using RustyWorlds.Time;
 using Wares = Crossroads.Containers.Goods;
 
 namespace Crossroads.Tests.Street;
@@ -16,72 +17,57 @@ public sealed partial class StreetTests
 {
     /// <summary>
     /// "Let me pause and drink a bunch of health potions" shouldn't pay off. A fox bites the player all the while. Whether they
-    /// pause and drink three, look into a pack that holds the world, or drink one after the other in play, they are bitten for just
-    /// as long before they can do anything else, and end with the same health.
+    /// pause and drink three, look into a pack behind which the world waits, or drink one after the other in play, each takes its
+    /// time before the next, they are bitten just as often meanwhile, and end with the same health.
     /// </summary>
     [Fact]
     public void Pausing_to_drink_a_row_of_potions_does_not_pay_off() => Play(stage =>
     {
         Dictionary<string, (double Left, int Steps)> came = [];
-        foreach (string how in (string[])["in play", "paused", "in a pack that holds the world", "paused, and it takes no time"])
+        foreach (string how in (string[])["in play", "paused", "behind a pack for which the world waits", "both", "paused, and it takes no time"])
         {
             Crossroads.Street.Street street = Fresh(stage);
-            if (how == "in a pack that holds the world") stage.Play.Holds(Hands.Looking, () => stage.Hands!.IsLooking);
+            bool pauses = how.StartsWith("paused", StringComparison.Ordinal) || how == "both";
+            stage.BehindLooking = how is "both" or "behind a pack for which the world waits" ? Behind.Waits : Behind.GoesOn;
             Biter fox = new(street, takes: how.EndsWith("no time", StringComparison.Ordinal) ? 0 : 1.5f);
-            Has(street, Wares.Apple, 3);
+            Has(street, Wares.Apple, 4);
             Stand(stage, "lever");
             street.Roster.Walk(fox.Who, stage.Player.Feet + Vector3.UnitZ, 0);
             int steps = 0;
-            if (how == "in play")
-                for (int i = 0; i < 3; i++)
-                {
-                    Assert.Null(stage.Ask(new("drink", "apple")));
-                    Assert.Equal(RefusalKind.NotReady, stage.Ask(new("pull", "lever"))?.Kind);
-                    UntilReady();
-                }
-            else
+            if (pauses) Assert.Null(stage.Ask(new("pause")));
+            if (how != "in play") Assert.Null(stage.Ask(new("pack")));
+            for (int i = 0; i < 3; i++)
             {
-                if (how.StartsWith("paused", StringComparison.Ordinal)) Assert.Null(stage.Ask(new("pause")));
-                Assert.Null(stage.Ask(new("pack")));
-                for (int i = 0; i < 3; i++)
-                {
-                    Assert.Null(stage.Ask(new("drink", "apple")));
-                    // The fox hangs in mid-leap for as long as they go through their pack.
-                    for (int update = 0; update < 30; update++) Assert.False(stage.Step(default, Step));
-                }
-                Assert.Equal(20 + 3 * Biter.Heals, fox.Health);
-                stage.Hands!.Search!.Close();
-                if (stage.Paused) Assert.Null(stage.Ask(new("pause")));
-                if (street.Uses.Owed(street.Player) > 0)
-                    foreach (Asked asked in (Asked[])[new("pull", "lever"), new("jump"), new("crouch"), new("go", "south", 1)])
-                        Assert.Equal((asked, RefusalKind.NotReady), (asked, stage.Actions.WouldRefuse(asked)?.Kind));
-                UntilReady();
-            }
-            Assert.Null(stage.Ask(new("pull", "lever")));
-            Assert.Equal("nothing", street.Carries(street.Player));
-            Assert.Empty(street.Warned);
-            came[how] = (fox.Health, steps);
-
-            void UntilReady()
-            {
+                Assert.Null(stage.Ask(new("drink", "apple")));
+                if (how.EndsWith("no time", StringComparison.Ordinal)) continue;
+                Assert.Equal(RefusalKind.NotReady, stage.Ask(new("drink", "apple"))?.Kind);
+                Assert.Equal(pauses ? RefusalKind.QuestionWaiting : RefusalKind.NotReady, stage.Ask(new("jump"))?.Kind);
                 for (; stage.Play.BusyWith is not null; steps++)
                 {
                     Assert.True(stage.Step(default, Step));
                     fox.Step(Step);
                 }
+                // The fox hangs in mid-leap for as long as they go through their pack.
+                if (how != "in play") for (int update = 0; update < 30; update++) Assert.False(stage.Step(default, Step));
             }
+            stage.Hands!.Search!.Close();
+            if (stage.Paused) Assert.Null(stage.Ask(new("pause")));
+            Assert.Null(stage.Ask(new("pull", "lever")));
+            Assert.Equal("1 apple", street.Carries(street.Player));
+            Assert.Empty(street.Warned);
+            came[how] = (fox.Health, steps);
         }
         Assert.Equal(270, came["in play"].Steps);
         Assert.True(came["in play"].Left < 20 + 3 * Biter.Heals - 10, $"The fox did too little: {came["in play"].Left}.");
-        Assert.Equal(came["in play"], came["paused"]);
-        Assert.Equal(came["in play"], came["in a pack that holds the world"]);
         // That is what it would be worth if a game said that it takes no time.
         Assert.Equal((20 + 3 * Biter.Heals, 0), came["paused, and it takes no time"]);
+        came.Remove("paused, and it takes no time");
+        Assert.All(came.Values, one => Assert.Equal(came["in play"], one));
     });
 
     /// <summary>
-    /// Wandering #11784: while the game is paused they can still sort, put down and use what is in their pack, and no time passes.
-    /// Anything else is refused and says so.
+    /// Wandering #11784: while the game is paused they can still sort, put down and use what is in their pack. Putting it down takes
+    /// no time, and eating takes as long as ever. Anything else is refused and says so.
     /// </summary>
     [Fact]
     public void While_it_is_paused_they_have_their_pack_and_nothing_else() => Play(stage =>
@@ -94,31 +80,45 @@ public sealed partial class StreetTests
         for (int i = 0; i < 2; i++) Assert.Null(stage.Ask(new("search", "chest")));
         Assert.Null(stage.Ask(new("pause")));
         double played = stage.Played;
-        foreach (Asked asked in (Asked[])[new("take", "coin"), new("put", "bread"), new("shut", "chest"), new("jump"), new("crouch"), new("go", "chest"), new("go", "south", 1), new("hold", "back", 1)])
-            Assert.Equal((asked, "The world is held by the pause key."), (asked, stage.Ask(asked)?.Why));
-        Assert.Null(stage.Ask(new("eat", "bread")));
+        Refused();
         Assert.Null(stage.Ask(new("drop", "apple", 2)));
-        // By key, on the same line.
-        stage.Hands!.Search!.Turn();
-        while (stage.Hands.Search.Offered[stage.Hands.Search.Doing].Verb.Name != "eat") stage.Hands.Search.Another();
-        Assert.Null(Tap(stage.Hands));
-        Assert.Equal(("1 bread", 3f, played), (street.Carries(street.Player), street.Uses.Owed(street.Player), stage.Played));
-        Assert.Contains("What you have done takes 3 s.", stage.Hands.Shown);
         Assert.False(stage.Step(default, Step));
-        Assert.Equal(3f, street.Uses.Owed(street.Player));
+        Assert.Equal(played, stage.Played);
+        Assert.Null(stage.Ask(new("eat", "bread")));
+        Assert.Equal("The world is paused, but for what your hands are at.", stage.TimeInWords);
+        Assert.Contains("Still at it: 2.0 s", stage.Hands!.Shown);
+        // A second one has to wait for the first, by key as in words. All else stays refused by the pause.
+        stage.Hands.Search!.Turn();
+        while (stage.Hands.Search.Offered[stage.Hands.Search.Doing].Verb.Name != "eat") stage.Hands.Search.Another();
+        Assert.Equal(RefusalKind.NotReady, Tap(stage.Hands)?.Kind);
+        Assert.Equal("The world is held by the pause key.", stage.Ask(new("jump"))?.Why);
+        Vector3 feet = stage.Player.Feet;
+        Assert.Equal(120, UntilReady(stage));
+        Assert.Equal((false, "The world is held by the pause key."), (stage.Step(default, Step), stage.TimeInWords));
+        Assert.Null(Tap(stage.Hands));
+        Assert.Equal("1 bread", street.Carries(street.Player));
+        // The pause key in the midst of it stops that as well, and another goes on in play.
+        for (int i = 0; i < 30; i++) Assert.True(stage.Step(default, Step));
+        Assert.Null(stage.Ask(new("pause")));
+        Assert.Equal((true, false), (stage.Paused, stage.Step(default, Step)));
         Assert.Null(stage.Ask(new("pause")));
         Assert.Equal("You are still at something else.", stage.Ask(new("take", "coin"))?.Why);
-        Vector3 feet = stage.Player.Feet;
-        Assert.Equal(180, UntilReady(stage));
+        Assert.Equal(30, UntilReady(stage));
         // Nothing they were refused comes after all.
         Assert.Equal((feet, false, false), (stage.Player.Feet, stage.Player.Crouched, stage.Player.InTheAir));
         Assert.Null(stage.Ask(new("take", "coin")));
         Assert.Empty(street.Warned);
+
+        void Refused()
+        {
+            foreach (Asked asked in (Asked[])[new("take", "coin"), new("put", "bread"), new("shut", "chest"), new("jump"), new("crouch"), new("go", "chest"), new("go", "south", 1), new("hold", "back", 1)])
+                Assert.Equal((asked, "The world is held by the pause key."), (asked, stage.Ask(asked)?.Why));
+        }
     });
 
     /// <summary>
-    /// Whoever has eaten stands still for as long as it takes, whatever they hold down, and can look about. In a world that waits
-    /// that time passes by itself (Dagger #10039), and after a load what was left of it is still to come.
+    /// Whoever has eaten stands still for as long as it takes, whatever they hold down, and can look about. That is so with their
+    /// pack open or shut, and after a load what was left of it is still to come.
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -130,14 +130,15 @@ public sealed partial class StreetTests
         Stand(stage, "board");
         Wait(stage, .5f);
         stage.Play.Waits = waits;
-        stage.Play.Holds(Hands.Looking, () => stage.Hands!.IsLooking);
+        stage.BehindLooking = Behind.Waits;
         Assert.Null(stage.Ask(new("pack")));
+        Assert.False(stage.Step(default, Step));
         Assert.Null(stage.Ask(new("eat", "bread")));
         Assert.Equal(("You eat 1 bread.", "1 bread"), (street.Outcome, street.Carries(street.Player)));
-        Assert.False(stage.Step(default, Step));
-        stage.Hands!.Search!.Close();
         Vector3 stood = stage.Player.Feet;
-        for (int i = 0; i < 60; i++) Assert.True(stage.Step(new() { Movement = -Vector2.UnitY }, Step));
+        for (int i = 0; i < 40; i++) Assert.True(stage.Step(new() { Movement = -Vector2.UnitY }, Step));
+        stage.Hands!.Search!.Close();
+        for (int i = 0; i < 20; i++) Assert.True(stage.Step(new() { Movement = -Vector2.UnitY }, Step));
         Assert.Equal((stood, "Still at it: 1.0 s"), (stage.Player.Feet, stage.Hands.Shown));
         Assert.Null(stage.Ask(new("turn", Much: 30)));
 

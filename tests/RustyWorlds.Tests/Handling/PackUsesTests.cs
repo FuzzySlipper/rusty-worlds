@@ -199,7 +199,7 @@ public sealed class PackUsesTests
         Has((Larder.Apple, 2));
         game.AtSomething = who => who == game.Player;
         foreach (string line in (string[])["eat apple", "open chest", "drop apple"]) Assert.Equal((line, RefusalKind.NotReady), (line, Ask(line)?.Kind));
-        // Going through their pack while the world stands still doesn't get them out of it either.
+        // While the world is held that is still the reason.
         game.Held = true;
         Assert.Equal((RefusalKind.NotReady, "apple 2"), (Ask("eat apple")!.Kind, In));
         (game.Held, game.AtSomething) = (false, _ => false);
@@ -224,36 +224,54 @@ public sealed class PackUsesTests
     }
 
     /// <summary>
-    /// Behind a screen that holds the world each is done at once, and what it takes adds up. The world has to go on before they can
-    /// do anything else, and a world that waits goes on by itself for as long (Dagger #10039).
+    /// While no time can pass at all, nothing is begun that takes any, and they are told why. Putting something down takes none. It
+    /// is never done at once instead, for then the same apple would be another one behind a screen.
     /// </summary>
     [Fact]
-    public void What_is_done_while_the_world_stands_still_takes_its_time_afterwards()
+    public void Nothing_that_takes_time_is_begun_while_none_can_pass()
     {
-        game.Add("chest", new(0, 0, -1), new Lid());
-        Has((Larder.Apple, 5));
-        game.Play.Waits = true;
-        Assert.False(game.Play.Goes);
+        Has((Larder.Apple, 5), (Larder.Torch, 1), (Larder.Book, 1));
+        (remedies.Room, remedies.Lights) = (true, 1);
         game.Held = true;
-        for (int i = 0; i < 2; i++) Assert.Null(Ask("eat apple"));
-        Assert.Null(Ask("eat apple 2"));
-        Assert.Equal((6d, "apple 1", 4 * Bite), (Life, In, game.Uses.Owed(game.Player)));
-        // They go on with their pack, and with nothing else.
-        Assert.Equal(RefusalKind.NotReady, Ask("open chest")!.Kind);
-        Assert.Null(Ask("drop apple"));
-        Assert.Equal("", In);
-        Assert.False(game.Play.Goes);
+        foreach (string line in (string[])["eat apple", "eat apple 3", "light torch"])
+            Assert.Equal((line, RefusalKind.QuestionWaiting, "The world is held by a screen."), (line, Ask(line)?.Kind, Ask(line)?.Why));
+        // Whoever reads the list sees it before they press.
+        List<Use> uses = [];
+        Assert.True(game.Uses.TryGet("player", out Usable self));
+        foreach ((string item, string verb, string? why) in ((string, string, string?)[])[("apple", "eat", "The world is held by a screen."), ("apple", "drop", null), ("book", "read", null)])
+        {
+            game.Uses.Of(game.Player, self, uses, new Portion(game.Larder.Lot(pack, item), 1));
+            Assert.Equal((verb, why), (verb, uses.Single(use => use.Verb.Name == verb).WhyNot));
+        }
+        Assert.Equal((2d, "apple 5, torch 1, book", 0f, false), (Life, In, game.Uses.Owed(game.Player), game.Uses.Busy(game.Player)));
+        Assert.Null(Ask("read book"));
+        Assert.Null(Ask("drop apple 2"));
+        remedies.Bite = 0;
+        Assert.Null(Ask("eat apple"));
+        remedies.Bite = Bite;
         game.Held = false;
-        Assert.Equal((true, Verb.AtIt), (game.Play.Goes, game.Play.BusyWith));
-        Assert.Equal(RefusalKind.NotReady, Ask("open chest")!.Kind);
-        Assert.Equal(4 * Bite, UntilReady(), .001f);
-        Assert.False(game.Play.Goes);
-        Assert.Null(Ask("open chest"));
+        Assert.Null(Ask("eat apple"));
+        Assert.Equal((4d, "apple 1, torch 1, book", Bite), (Life, In, game.Uses.Owed(game.Player)));
+        Assert.Empty(game.Warned);
     }
 
-    /// <summary>What takes time before it is done, such as a bandage, is broken off by a blow in play, and behind a screen it is done and owed like the rest.</summary>
+    /// <summary>In a world that waits, what they eat lets its time pass, and then it waits again.</summary>
     [Fact]
-    public void What_takes_time_beforehand_is_owed_as_well()
+    public void In_a_waiting_world_eating_lets_its_time_pass()
+    {
+        Has((Larder.Apple, 2));
+        game.Play.Waits = true;
+        Assert.False(game.Play.Goes);
+        Assert.Null(Ask("eat apple"));
+        Assert.Equal((true, Verb.AtIt), (game.Play.Goes, game.Play.BusyWith));
+        Assert.Equal(RefusalKind.NotReady, Ask("eat apple")!.Kind);
+        Assert.Equal(Bite, UntilReady(), .001f);
+        Assert.False(game.Play.Goes);
+    }
+
+    /// <summary>What takes time before it is done, such as a bandage, is broken off by a blow.</summary>
+    [Fact]
+    public void What_takes_time_beforehand_is_broken_off_by_a_blow()
     {
         Has((Larder.Torch, 3));
         remedies.Room = true;
@@ -267,9 +285,6 @@ public sealed class PackUsesTests
         Assert.Null(Ask("light torch"));
         game.Step(20);
         Assert.Equal(("torch 2", UsedHow.Done, true), (In, game.All[^1].How, game.All[^1].Begun));
-        game.Held = true;
-        Assert.Null(Ask("light torch"));
-        Assert.Equal(("torch 1", UsedHow.Done, false, 1f), (In, game.All[^1].How, game.All[^1].Begun, game.Uses.Owed(game.Player)));
     }
 
     /// <summary>What is still owed goes into the game's save, and whoever goes down owes nothing any more.</summary>

@@ -1,6 +1,7 @@
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Playing;
+using RustyWorlds.Time;
 
 namespace RustyWorlds.Handling;
 
@@ -63,8 +64,8 @@ public sealed class UseActions
     public Func<string?>? Held { get; init; }
 
     /// <summary>
-    /// The same for what they carry themselves, in a game that lets them eat, put down or sort it while it is paused. No time passes
-    /// then, and what they do keeps them once the world goes on (<see cref="Uses.Owed"/>). Left out, it is the same as for all else.
+    /// The same for what they carry themselves, in a game that lets them eat, put down or sort it while it is paused. Putting it down
+    /// and sorting take no time, and what does lets it pass (<see cref="PlayTime.Begins"/>). Left out, it is the same as for all else.
     /// </summary>
     public Func<string?>? HeldFromPack { get; init; }
     internal string? HeldForTheirOwn => (HeldFromPack ?? Held)?.Invoke();

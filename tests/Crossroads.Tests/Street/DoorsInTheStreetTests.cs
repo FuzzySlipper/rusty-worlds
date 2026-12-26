@@ -16,7 +16,7 @@ public sealed partial class StreetTests
     private const float Long = 1f / 20;
 
     /// <summary>Where one stands on the other side of a door.</summary>
-    private static readonly Dictionary<string, Vector3> Behind = new()
+    private static readonly Dictionary<string, Vector3> FromBehind = new()
     {
         ["house-door"] = StreetMap.Rooms[1].In, ["shop-door"] = StreetMap.Rooms[0].In, ["inn-door"] = StreetMap.Rooms[2].In, ["postern"] = new(3.5f, 0, -7), ["shutter"] = StreetMap.Counter,
     };
@@ -32,7 +32,7 @@ public sealed partial class StreetTests
     {
         Crossroads.Street.Street street = Fresh(stage);
         ActorId neighbour = street.Of("neighbour");
-        Vector3 before = Beside[door], behind = Behind[door], high = Vector3.UnitY * 1.4f;
+        Vector3 before = Beside[door], behind = FromBehind[door], high = Vector3.UnitY * 1.4f;
         street.Roster.Walk(street.Of("keeper"), new(9, 0, 5), 0);
         Assert.True(street.Things.Add("loaf", new Spot(StreetMap.Street, behind + (before - behind) * .3f + Vector3.UnitY * 1.2f), Cube(.2f), thing => thing.Give(new OneUse(new(new("nibble", "Eats a little of it."), "Nibble"), _ => null))));
         Vector3 loaf = Middle(street, "loaf");
@@ -168,16 +168,16 @@ public sealed partial class StreetTests
     {
         Crossroads.Street.Street street = Fresh(stage);
         ActorId neighbour = street.Of("neighbour");
-        Stand(stage, "postern", Behind["postern"]);
+        Stand(stage, "postern", FromBehind["postern"]);
         Assert.Equal("Open: It doesn't open from out here.", Point(stage).Shown);
         Assert.Equal("It doesn't open from out here.", stage.Ask(new("open", "postern"))?.Why);
-        street.Roster.Walk(neighbour, Behind["postern"], 0);
+        street.Roster.Walk(neighbour, FromBehind["postern"], 0);
         Assert.Equal("It doesn't open from out here.", street.Uses.Begin(neighbour, "postern", "open")?.Why);
         Assert.Null(Do(street, "postern", "open"));
         Wait(stage, 1);
-        Stand(stage, "postern", Behind["postern"] with { X = 4.6f });
+        Stand(stage, "postern", FromBehind["postern"] with { X = 4.6f });
         Assert.Equal("It stands open, and nothing shuts it any more.", stage.Ask(new("use", "postern"))?.Why);
-        Assert.True(street.Grid.Joined(Beside["postern"], Behind["postern"], 8192));
+        Assert.True(street.Grid.Joined(Beside["postern"], FromBehind["postern"], 8192));
         stage.Reload();
         street = Still(stage);
         Assert.Equal(Opened.ForGood, street.Opening("postern").State);

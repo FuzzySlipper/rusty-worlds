@@ -66,11 +66,11 @@ The Engine hears the key. The player's own choice of keys says which action that
 
 - **An action that takes time lets that time pass,** and the world waits again when it is over. That is the same for a key, a button, the hotbar and a word.
 - **What you hold takes time while you hold it,** if the action says so. Walking does. So does Dagger's guard, which tires you while it is up.
-- **Looking, choosing on the hotbar and opening a screen take no time.** They work while the world stands still. Whether a screen holds the world is that screen's line in time's list, and nothing that a key knows about.
+- **Looking, choosing on the hotbar and opening a screen take no time.** They work while the world stands still. What the world does behind a screen is that screen's line in time's list, and nothing that a key knows about.
 - **The keys for time are actions like any other:** run or wait, pause, one step, half a second, until you can act again, until something happens. So they can be changed, put on a controller and typed. Crossroads has them.
 - **A press that came too early is kept for play time,** and not for yours. While the world stands still it doesn't run out.
-- **A pause takes nothing new but what you do with your pack.** Everything else is refused and says so, whether by key, button, hotbar or typing. What you pressed too early before the pause still comes after it. A shield you let go of in the pause comes down after it. In a world that only waits for you, a blow sets it going as always.
-- **What you do on a screen that holds the world is done at once, and its time is owed.** You drink a potion with the pack open. The potion is gone and you feel better, and when you close the pack, the time it takes to drink passes before you can do anything else. How long that is, the game says for each thing. In Dagger it is a single step today, whatever you did, and in Wandering nothing. In both it will [take time](#what-patch-has-decided).
+- **A pause takes nothing new but what you do with your pack.** Sorting it is free, and eating or putting on a bandage lets its time pass. Everything else is refused and says so, whether by key, button, hotbar or typing. What you pressed too early before the pause still comes after it. A shield you let go of in the pause comes down after it. In a world that only waits for you, a blow sets it going as always.
+- **What you do on a screen takes as long as anywhere else.** You drink a potion with the pack open. The time it takes to drink passes behind the open pack, even if the world waits there, and until it is over you can't drink another. Where a game holds the world behind a screen altogether, what takes time is refused and says so. How long each thing takes, the game says. In Dagger it is a single step today, whatever you did, and in Wandering nothing. In both it will [take time](#what-patch-has-decided).
 
 ## Changing keys and buttons
 
@@ -180,7 +180,7 @@ Each becomes a test before any game switches. The last column says who has it. W
 | What you ask for while the ground is still loading is done once you stand there, or dropped if you have moved on | Wandering #11390 | Worlds |
 | A request that makes no sense is refused once, and doesn't stop the game | Wandering #8904 | Worlds |
 | Settings can be changed in the title, in the pause and on the map | Wandering #9916 | Engine |
-| While the game is paused you can still sort, drop, wear, make, choose and use what is in your pack, and no time passes. Anything else is refused and says so | Wandering #11784 | Worlds |
+| While the game is paused you can still sort, drop, wear, make, choose and use what is in your pack. Only what takes time in play lets time pass. Anything else is refused and says so | Wandering #11784 | Worlds |
 | Building keys and menus build only while you are building | Wandering #9811 | Both |
 | A thing never hides behind an action on the hotbar. It goes to a free place, or replaces the action | Wandering #11784, #11804 | Worlds |
 | After starting again the hotbar shows at once what is on it now | Wandering #11785 | Worlds |

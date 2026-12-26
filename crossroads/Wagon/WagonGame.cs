@@ -378,7 +378,6 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     /// <summary>One step of play. The player's own body has been moved already, and stands here.</summary>
     internal void Step(float seconds, Vector3 playerFeet, Vector3 looking)
     {
-        if (Play.HeldBy is not null) return;
         step++;
         Roster.Walk(Player, playerFeet, Facing.Yaw(looking));
         Follow(playerFeet);

@@ -55,10 +55,7 @@ public readonly record struct Used(ActorId Who, string Thing, Verb Verb, UsedHow
     /// <summary>What changed hands by it. Null when nothing did.</summary>
     public Handover? Hands { get; init; }
 
-    /// <summary>
-    /// Whether it took time and so was told of already when it <see cref="UsedHow.Began"/>. What is done behind a screen that
-    /// holds the world has no beginning, whatever its verb takes in play.
-    /// </summary>
+    /// <summary>Whether it took time and so was told of already when it <see cref="UsedHow.Began"/>.</summary>
     public bool Begun { get; init; }
 }
 
@@ -149,8 +146,8 @@ public enum InHand
 /// The one way to use anything, for the player as for a shopkeeper or a wolf: the same checks, cost and timing, and one
 /// place that tells of it. It never does anything but what was asked for. If that has gone or changed, nothing happens and
 /// whoever asked is told why.
-/// <para>What somebody does with something they carry, or with what they have open, may be done while the world stands still, and
-/// then it is done at once. The time it takes is owed, and passes when the world goes on (<see cref="Owed"/>).</para>
+/// <para>It is the same wherever it is asked for, in play, behind a screen or in a pause: the same beginning, the same time, and the
+/// same things break it off. Whether that time passes is for <see cref="PlayTime"/> to say.</para>
 /// </summary>
 /// <param name="ledger">Who is alive.</param>
 /// <param name="roster">Where they are.</param>
@@ -175,8 +172,8 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     public Ownership? Ownership { get; init; }
 
     /// <summary>
-    /// The game's one answer to whether time passes, for a game in which somebody can use what they carry while the world stands
-    /// still. Left out, everything takes its time as it is done.
+    /// The game's one answer to whether time passes. What takes time is refused, with the reason, while none can pass at all
+    /// (<see cref="PlayTime.HeldFast"/>). Left out, the game sees to that itself.
     /// </summary>
     public PlayTime? Play { get; init; }
 
@@ -202,12 +199,21 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     /// <summary>Someone asks for their uses by name, and so can't be offered one whose name asks for something else.</summary>
     internal void Offer(ActorId who, Func<Verb, bool> only) => askable[who] = only;
 
-    /// <summary>Fills a list with what someone can do with a thing as both are now, the first use first. Where they stand isn't asked: <see cref="Reaches"/>.</summary>
+    /// <summary>
+    /// Fills a list with what someone can do with a thing as both are now, the first use first. Where they stand isn't asked:
+    /// <see cref="Reaches"/>. What takes time says so in <see cref="Use.WhyNot"/> while none can pass at all.
+    /// </summary>
     /// <param name="who">Who.</param>
     /// <param name="thing">The thing or person. For what somebody can do with something in their own pack it is they themselves.</param>
     /// <param name="into">What is filled.</param>
     /// <param name="what">Which of what a container holds, or null for the thing as a whole. With one there are only the uses that take an amount (<see cref="Verb.Portions"/>).</param>
     public void Of(ActorId who, in Usable thing, List<Use> into, Portion? what = null)
+    {
+        Fill(who, thing, into, what);
+        for (int i = 0; i < into.Count; i++) if (into[i].WhyNot is null && NoTime(into[i]) is Refusal no) into[i] = into[i] with { WhyNot = no.Why };
+    }
+
+    private void Fill(ActorId who, in Usable thing, List<Use> into, Portion? what)
     {
         ArgumentNullException.ThrowIfNull(into);
         into.Clear();
@@ -317,10 +323,10 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     /// <param name="thing">The thing or person, by <see cref="Thing.Id"/>.</param>
     /// <param name="verb">What they would do, or null for its first use.</param>
     /// <param name="what">Which of what a container holds, or null for the thing as a whole.</param>
-    public Refusal? WouldRefuse(ActorId who, string thing, string? verb = null, Portion? what = null) => Check(who, thing, verb, null, what, out _, out _);
+    public Refusal? WouldRefuse(ActorId who, string thing, string? verb = null, Portion? what = null) => Check(who, thing, verb, null, what, out _, out Use use) ?? NoTime(use);
 
     /// <summary>The same for what someone was told they would do.</summary>
-    public Refusal? WouldRefuse(ActorId who, in Named named) => Check(who, named.Thing, named.Verb.Name, named, named.What, out _, out _);
+    public Refusal? WouldRefuse(ActorId who, in Named named) => Check(who, named.Thing, named.Verb.Name, named, named.What, out _, out Use use) ?? NoTime(use);
 
     /// <summary>Has someone use a thing, if they can. It is done at once, or begun if it takes time. Otherwise why not, and nothing has changed.</summary>
     /// <inheritdoc cref="WouldRefuse(ActorId, string, string, Portion?)"/>
@@ -340,7 +346,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
 
     private Refusal? Begin(ActorId who, string thing, string? verb, Named? named, Portion? what)
     {
-        Refusal? refusal = Check(who, thing, verb, named, what, out Asking asking, out Use use);
+        Refusal? refusal = Check(who, thing, verb, named, what, out Asking asking, out Use use) ?? NoTime(use);
         if (refusal is not null)
         {
             Tell(who, new News(NewsKind.Refused, Why: refusal.Why) { Thing = thing });
@@ -352,8 +358,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
             Tell(asking, use, UsedHow.Waits, first, where, []);
             return null;
         }
-        bool still = what is not null && StandsStill;
-        if (use.Takes <= 0 || still) return Do(asking, use, where, still ? use.Takes + use.Keeps : use.Keeps);
+        if (use.Takes <= 0) return Do(asking, use, where);
         if (!asking.By.TryGet(out Doing? doing)) asking.By.Add(doing = new Doing());
         underway.Add(new Underway(who, new Named(thing, asking.Of.Actor.Entity, use.Verb, use.Words, use.Minded) { What = what }, 0, use.Takes) { Hurts = doing.Hurts, Use = use, Where = where });
         Tell(asking, use, UsedHow.Began, null, where, Notice(asking, use));
@@ -368,7 +373,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         return rules.Before(asking, use);
     }
 
-    private Refusal? Do(in Asking asking, in Use use, Vector3 where, float owes, bool begun = false)
+    private Refusal? Do(in Asking asking, in Use use, Vector3 where, bool begun = false)
     {
         string? failed;
         Handover hands = new();
@@ -382,7 +387,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
             Break(use.By!, asking.Of.Id, wrong);
             failed = "Nothing comes of it.";
         }
-        if (failed is null) Owe(asking.Who, owes);
+        if (failed is null) Owe(asking.Who, use.Keeps);
         Tell(asking, use, failed is null ? UsedHow.Done : UsedHow.Failed, failed, where, noticed, failed is null && hands.Any ? hands : null, begun);
         return failed is null ? null : new Refusal(RefusalKind.AgainstTheRules, failed);
     }
@@ -395,7 +400,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         return [.. noticed];
     }
 
-    /// <summary>One step of every use that takes time, and of all that is owed. Whoever is hit, walks off or strikes out while they are at it has done nothing.</summary>
+    /// <summary>One step of every use that takes time, and of all that still keeps anyone. Whoever is hit, walks off or strikes out while they are at it has done nothing.</summary>
     public void Step(float seconds)
     {
         for (int i = owed.Count - 1; i >= 0; i--)
@@ -423,7 +428,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
                 ended = Check(at.Who, at.Named.Thing, at.Named.Verb.Name, at.Named, at.Named.What, out Asking asking, out Use use)?.Why;
                 if (ended is null)
                 {
-                    Do(asking, use, at.Where, use.Keeps, begun: true);
+                    Do(asking, use, at.Where, begun: true);
                     continue;
                 }
             }
@@ -450,13 +455,12 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         return false;
     }
 
-    /// <summary>Whether someone is at a use that takes time, or still owes time for one that is done. They can begin no other then.</summary>
+    /// <summary>Whether someone is at a use that takes time, or one that is done still keeps them. They can begin no other then.</summary>
     public bool Busy(ActorId who) => TryGetUnderway(who, out _) || Owed(who) > 0;
 
     /// <summary>
     /// How long someone is still kept by what they have done, in seconds of play (<see cref="Use.Keeps"/>). It passes only while
-    /// the world goes on. What they do meanwhile behind a screen that holds the world adds to it, so that three potions keep them
-    /// three times as long. Whether they can walk or strike meanwhile is up to the game, which asks here and saves it.
+    /// the world goes on. Whether they can walk or strike meanwhile is up to the game, which asks here and saves it.
     /// </summary>
     public float Owed(ActorId who)
     {
@@ -465,8 +469,8 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     }
 
     /// <summary>
-    /// Someone owes this much more. It is for what the game does on a screen of its own, such as making something at a bench, and
-    /// for what a save had of it.
+    /// Something keeps someone this much longer. It is for what the game does in a way of its own, such as making something at a
+    /// bench, and for what a save had of it.
     /// </summary>
     public void Owe(ActorId who, float seconds)
     {
@@ -477,8 +481,8 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         else owed[at] = (who, owed[at].Left + seconds);
     }
 
-    /// <summary>Whether something holds the world, so that nothing could take time now.</summary>
-    private bool StandsStill => Play?.HeldBy is not null;
+    /// <summary>Why nothing that takes time can be begun, whoever asks and wherever: no time would pass for it. Null when it can.</summary>
+    private Refusal? NoTime(in Use use) => (use.Takes > 0 || use.Keeps > 0) && Play?.HeldFast is string by ? new(RefusalKind.QuestionWaiting, $"The world is held by {by}.") : null;
 
     /// <summary>They let go of what they are at, and have done nothing.</summary>
     public void Stop(ActorId who)
@@ -504,7 +508,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         (asking, use) = (default, default);
         if (!TryGet(id, out Usable thing) || named is Named was && thing.Actor.Entity != was.Made) return Gone;
         if (!roster.TryGet(who, out Actor? by) || !IsUp(who)) return new(RefusalKind.AgainstTheRules, "You can't while you are down.");
-        if (TryGetUnderway(who, out _) || Owed(who) > 0 && !(what is not null && StandsStill) || by.TryGet(out Doing? doing) && doing.Attack is not null || rules.IsBusy(who)) return new(RefusalKind.NotReady, "You are still at something else.");
+        if (TryGetUnderway(who, out _) || Owed(who) > 0 || by.TryGet(out Doing? doing) && doing.Attack is not null || rules.IsBusy(who)) return new(RefusalKind.NotReady, "You are still at something else.");
         asking = new Asking(who, by, thing) { From = roster.StandingOf(who).Feet, What = what };
         switch (Reaches(who, thing))
         {
@@ -514,7 +518,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
             case InHand.WrongSide: return new(RefusalKind.AgainstTheRules, "You can't get at it from this side.");
             case InHand.InTheWay: return new(RefusalKind.AgainstTheRules, "Something stands between you and it.");
         }
-        Of(who, thing, now, what);
+        Fill(who, thing, now, what);
         int found = verb is null ? 0 : now.FindIndex(one => one.Verb.Name == verb);
         // A container says for itself why nothing goes in or out. What it says nothing of it doesn't have.
         if (found < 0 && what is { Of: not null }) return Gone;

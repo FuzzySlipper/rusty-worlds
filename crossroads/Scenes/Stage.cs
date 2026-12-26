@@ -493,14 +493,15 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     /// <summary>Whether what was asked for last is something they do with things, which has an answer of its own when it shows them something.</summary>
     private bool IsOfHands => Hands is not null && (asked == "deal" || Hands.Words.Names.Contains(asked));
-    string ITypedGame.Everything() => $"{Name} {Played:R} {Paused} {Play.Waits} {Play.ByHand} {held.Movement} {holding} {going?.State} {Player.Everything} {Scene.Everything()}";
+    string ITypedGame.Everything() => $"{Name} {Played:R} {Paused} {Play.Waits}{Play.WaitsBehind} {Play.ByHand}{Play.PassesFor} {held.Movement} {holding} {going?.State} {Player.Everything} {Scene.Everything()}";
 
     /// <summary>Whether the world runs, waits or is held, and by what, in a few words.</summary>
     internal string TimeInWords => Play switch
     {
         { HeldBy: string by } => $"The world is held by {by}.",
         { ByHand: true } => "Time passes by hand.",
-        { Waits: false } => "The world runs.",
+        { PassesFor: string by } => $"The world is paused, but for {by}.",
+        { Waits: false, WaitsBehind: null } => "The world runs.",
         { TakenBy: string by } => $"The world waits, but for {by}.",
         _ => "The world waits for you.",
     };
@@ -511,11 +512,16 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         ["says"] = TimeInWords,
         ["goes"] = Play.Goes,
         ["waits"] = Play.Waits,
+        ["waitsBehind"] = Play.WaitsBehind,
         ["heldBy"] = Play.HeldBy,
         ["takenBy"] = Play.TakenBy,
         ["busyWith"] = Play.BusyWith,
         ["byHand"] = Play.ByHand,
+        ["passesFor"] = Play.PassesFor,
     };
+
+    /// <summary>What the world does while they look into their pack or a chest. This is the one place where Crossroads says so.</summary>
+    internal Behind BehindLooking { get; set; } = Behind.GoesOn;
 
     public void Dispose()
     {
@@ -558,6 +564,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Actions actions = new(sight, player.LookAt, () => { if (Typist is null) sight.Look(player.Gaze, Played); })
         {
             Held = () => HeldFrom(scene, play) is string by ? $"The world is held by {by}." : null,
+            Time = play,
         };
         scene.Offer(actions);
         foreach (PlayerAction action in Everywhere()) actions.Add(action);
@@ -580,6 +587,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         }
         Hands hands = new(usable.Uses, usable.Player, scene, actions, sight, play, Controls, Ask);
         play.Takes(Verb.AtIt, () => usable.Uses.Busy(usable.Player));
+        play.Screen(Hands.Looking, () => hands.IsLooking, () => BehindLooking);
         player.Helped = (by, seconds, walks) => hands.Turn(player, Help, by, seconds, walks);
         Hotbar? hotbar = scene.Hotbar is HotbarState lies ? new(Scenes.Keys.Places, presses.Press, actions.WouldRefuse, lies) { Pack = hands.Places } : null;
         if (hotbar is not null) scene.Opens(hotbar);
@@ -700,11 +708,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         {
             Plain = true, On = ActsOn.AChoice, Choices = () => ["waits", "runs"], WhileHeld = true,
         },
-        new("pause", "Pauses the world. Another 'pause' ends that. Until then you can use what you carry, and let time pass with 'wait'.", _ =>
+        new("pause", "Pauses the world. Another 'pause' ends that. Until then you can use what you carry, which takes its time as ever, and let time pass with 'wait'.", _ =>
         {
-            // Pausing also ends what was let pass by hand.
-            Paused = !Paused || Play.ByHand;
-            Play.Stop();
+            // While time passes in a pause, for whatever reason, this ends that, and the pause stays.
+            bool passed = Play.Stop();
+            Paused = !Paused || passed;
             outcome = Paused ? "The world is paused. Another 'pause' ends that." : $"The pause is over. {TimeInWords}";
         }) { Plain = true, WhileHeld = true },
         new("start", "Leaves this scene and begins another.", asked =>

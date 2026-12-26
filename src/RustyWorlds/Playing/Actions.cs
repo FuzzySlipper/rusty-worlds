@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Time;
 
 namespace RustyWorlds.Playing;
 
@@ -24,6 +25,12 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     /// it would come once the world goes on, whatever they did in the meantime. Left out, each action says for itself.
     /// </summary>
     public Func<string?>? Held { get; init; }
+
+    /// <summary>
+    /// The game's one answer to whether time passes. It is told of whatever the player begins that takes time
+    /// (<see cref="PlayerAction.Takes"/>), so that this takes as long in a pause as in play. Left out, nothing passes in a pause.
+    /// </summary>
+    public PlayTime? Time { get; init; }
 
     /// <summary>Every action, in the order in which they were added.</summary>
     public IReadOnlyList<PlayerAction> All
@@ -130,6 +137,7 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
         if (Refuses(ref asked, out PlayerAction? action, out Vector3? at) is Refusal refusal) return refusal;
         if (at is Vector3 point) turn(point);
         action!.Begin(asked);
+        if (action.Takes is string takes) Time?.Begins(takes);
         return null;
     }
 

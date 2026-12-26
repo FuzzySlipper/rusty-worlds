@@ -44,11 +44,11 @@ internal sealed class Hands
     }
 
     /// <summary>
-    /// What the world is held by in a game where it waits while they look into something: <c>play.Holds(Hands.Looking, () => hands.IsLooking)</c>
-    /// is all it takes. It doesn't keep them from taking what they see.
+    /// The screen for what they look into, their pack or a chest, as time has it (<see cref="Stage.BehindLooking"/>). Even one that
+    /// holds the world doesn't keep them from taking what they see, for that takes no time.
     /// </summary>
     internal const string Looking = "what you look into";
-    internal bool IsLooking => Search is { IsOpen: true } && !uses.TryGetUnderway(who, out _);
+    internal bool IsLooking => Search is { IsOpen: true };
 
     /// <summary>Whether they have done something that still keeps them. They stand still then, and can only look about.</summary>
     internal bool IsKept => uses.Owed(who) > 0;
@@ -71,12 +71,12 @@ internal sealed class Hands
 
     /// <summary>
     /// How far the view turns when the player turned it so far, with as much help as their device gets, or as they asked for. Only
-    /// while they turn or walk, or it would wander off by itself, and not while something is open or holds the world.
+    /// while they turn or walk, or it would wander off by itself, and not while something is open.
     /// </summary>
     internal Vector2 Turn(PlayerBody player, PointingTuning? asked, Vector2 by, float seconds, bool walks)
     {
         Pointing.Tuning = asked ?? (controls.OnController ? PointingFor.Stick : PointingFor.Mouse);
-        return view.Turn(player.Gaze, by, seconds, (walks || by != Vector2.Zero) && play.HeldBy is null && Key.Showing is null && Search is not { IsOpen: true });
+        return view.Turn(player.Gaze, by, seconds, (walks || by != Vector2.Zero) && Key.Showing is null && Search is not { IsOpen: true });
     }
 
     /// <summary>What the player calls whatever they point at when they look this way, or null when they point at nothing they know.</summary>
@@ -183,12 +183,12 @@ internal sealed class Hands
             if (search.Many > 1 && !search.MeansAll) all.Append(' ').Append(search.Many);
             if (whose >= 0) all.Append(use.Words[whose..]);
             if (use.WhyNot is string why) all.Append(": ").Append(why);
-            // In the middle of a blow the key does nothing. While they are kept by what they have used, that stands there by itself.
-            else if (play.BusyWith is not null && !IsKept) all.Append(": You are still at something else.");
+            // In the middle of a blow the key does nothing. While their hands are at something, that stands there by itself.
+            else if (play.BusyWith is not null && AtIt is null) all.Append(": You are still at something else.");
             all.Append('\n');
             if (search.Offered.Count > 1) all.Append(Name(Keys.AnotherUse)).Append(": ").Append(search.Offered[(search.Doing + 1) % search.Offered.Count].Words).Append(" instead. ");
         }
-        if (IsKept) all.Append($"What you have done takes {uses.Owed(who):0.#} s.\n");
+        if (AtIt is string at) all.Append(at).Append('\n');
         return all.Append($"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Fewer)}, {Name(Keys.More)}: fewer, more. ")
             .Append(search.Showing is null ? "" : $"{Name(Keys.OtherSide)}: {(search.OnOwn ? $"the {search.Showing}" : "your pack")}. ").Append($"{Name(Keys.Close)}: close.").ToString();
 
@@ -198,6 +198,10 @@ internal sealed class Hands
             for (int i = 0; i < lines.Count; i++) all.Append(chosen && i == search.Chosen ? "> " : "   ").Append(scene.Say(lines[i].Lot)).Append('\n');
         }
     }
+
+    /// <summary>What their hands are at, and how long that still takes, or null when it is nothing.</summary>
+    private string? AtIt => uses.TryGetUnderway(who, out Underway at) ? $"{at.Named.Words}: {at.Into:0.0} of {at.Takes:0.#} s"
+        : IsKept ? $"Still at it: {uses.Owed(who):0.0} s" : null;
 
     /// <summary>What is shown under the mark: the list, or what the key would do now and why it can't.</summary>
     internal string Shown
@@ -218,8 +222,7 @@ internal sealed class Hands
                 return all.Append($"{DoesIt}: do it. {Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Close)}: close.").ToString();
             }
             if (Search is { IsOpen: true } search) return Lists(search);
-            if (uses.TryGetUnderway(who, out Underway at)) return $"{at.Named.Words}: {at.Into:0.0} of {at.Takes:0.#} s";
-            if (IsKept) return $"Still at it: {uses.Owed(who):0.0} s";
+            if (AtIt is string at) return at;
             if (Pointing.At is not Usable pointed || Pointing.Offered.Count == 0) return "";
             Use first = Pointing.Offered[0];
             if (Words.WouldRefuse(pointed.Id, first.Verb.Name) is Refusal why) return $"{first.Words}: {why.Why}";
