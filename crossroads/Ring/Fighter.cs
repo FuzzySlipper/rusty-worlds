@@ -438,9 +438,10 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private void Over(Came came, float ahead, float aside)
     {
         (now!.Came, now.Ended, now.Ahead, now.Aside) = (came, BlowInto, ahead, aside);
-        // A slider of yours works at once, so what decided about your guard are your values as they are now.
+        // A slider of yours works at once, and so does what you take in your hands. What decided about your guard is all that as it is now.
         now.Tired = fight.Yours.Tired;
         now.Values[RingValues.You] = fight.Values.WriteOf(RingValues.You);
+        now.Values["hands"] = fight.Values.Hands;
     }
 
     /// <summary>How far ahead of him and to his right you are.</summary>

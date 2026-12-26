@@ -34,8 +34,8 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
     /// <summary>His values as they were when it began. A slider that is moved meanwhile counts from the next blow on.</summary>
     internal FoeValues Foe => foe;
     /// <summary>
-    /// And all the values as they were then, for whoever says later that this blow was wrong. Only your own are those from its end: your
-    /// guard goes by its sliders at once, and here have to be the ones that decided.
+    /// And all the values as they were then, for whoever says later that this blow was wrong. Only your own are those from its end, with
+    /// what is in your hands: your guard goes by them at once, and here have to be the ones that decided.
     /// </summary>
     internal JsonObject Values => values;
 

@@ -49,6 +49,20 @@ public sealed class EmptyHandsTests
     }
 
     [Fact]
+    public void What_is_written_down_of_a_blow_has_the_hands_that_decided()
+    {
+        // You begin with a sword, and put it away while he draws back.
+        RingFight fight = Begins(RingValues.Sword, Blow.Above, empty: false);
+        while (fight.Foes[0].HitsIn is null) Goes(fight);
+        fight.Values.Takes(RingValues.Empty);
+        Seen blow = Next(fight, .5f);
+        Assert.Equal(Guarded.Through, blow.Guard);
+        fight.Values.Takes(RingValues.WithSword);
+        for (int i = 0; i < 30; i++) Goes(fight);
+        Assert.Equal(RingValues.Empty, (string)blow.Values["hands"]!);
+    }
+
+    [Fact]
     public void Two_who_strike_at_the_same_guard_get_two_answers()
     {
         RingFight fight = Begins(RingValues.Fists, null, empty: true, values => { values.Joined(RingValues.InFront); values.JoinedBy(RingValues.Sword); });
