@@ -1,6 +1,7 @@
 using System.Numerics;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 
 namespace Crossroads.Street;
@@ -29,7 +30,7 @@ internal sealed record Duty(Errand[] First, Errand[] Round)
 /// <param name="ways">How they get from house to house.</param>
 /// <param name="due">Which of the duties it is time for.</param>
 /// <param name="duties">What they do at the different hours.</param>
-internal sealed class Rounds(Comings ways, Func<int> due, params Duty[] duties) : IMind
+internal sealed class Rounds(Comings ways, Func<int> due, params Duty[] duties) : IMind, IExplains
 {
     private int duty, next;
     private bool asked;
@@ -40,6 +41,18 @@ internal sealed class Rounds(Comings ways, Func<int> due, params Duty[] duties) 
 
     /// <summary>What they will do next and how long that has to wait.</summary>
     public override string ToString() => $"{duty} {next} {asked} {rest:R} {ways}";
+
+    public void Explain(Inspected of)
+    {
+        Errand? at = duties[duty].At(next);
+        if (rest > 0) of.Add(About.Why, $"they rest for {rest:0.0} s more after what they did last");
+        else if (asked) of.Add(About.Why, $"they are at it: {Say(at!)}");
+        else if (at is not null) of.Add(About.Why, $"on their way to {Say(at)}{(ways.Waits is string door ? $", waiting for {door}" : "")}");
+        else of.Add(About.Why, "they have done everything there is to do at this hour");
+        if ((asked ? duties[duty].At(next + 1) : at) is Errand then && (asked || rest > 0)) of.Add(About.Next, Say(then));
+    }
+
+    private static string Say(Errand errand) => $"{(errand.Thing is null ? "stand" : $"{errand.Verb} {errand.Thing}")}{(errand.Item is null ? "" : $" ({errand.Item})")} at {errand.At.X:0.#} {errand.At.Z:0.#}";
 
     public Wish Choose(Knowing knowing)
     {
@@ -82,6 +95,9 @@ internal sealed class Comings(Things things)
     // Where they go once the door is open that they ask to open now, and whether one has not.
     private Vector3? opens;
     private bool refused;
+
+    /// <summary>The door they have asked something of and wait for.</summary>
+    internal string? Waits => asked;
 
     /// <summary>Whether a door has just not opened for them.</summary>
     internal bool Refused { get; private set; }
@@ -136,8 +152,10 @@ internal sealed class Comings(Things things)
 /// <summary>Goes for food as soon as there is a way to it, keeps near whoever carries some, and is otherwise at home.</summary>
 /// <param name="home">Where that is.</param>
 /// <param name="food">Where there is food to be had now, and which thing it is, or that somebody has it.</param>
-internal sealed class Scavenger(Vector3 home, Func<(Vector3 At, string? Thing)?> food) : IMind
+internal sealed class Scavenger(Vector3 home, Func<(Vector3 At, string? Thing)?> food) : IMind, IExplains
 {
+    public void Explain(Inspected of) => of.Add(About.Why, food() is var (_, thing) ? thing is null ? "somebody carries food" : $"there is food in {thing}" : "there is no food within reach, so it is at home");
+
     public Wish Choose(Knowing knowing)
     {
         if (food() is not var (at, thing)) return Going.To(knowing, home, .5f) ?? new Wish();

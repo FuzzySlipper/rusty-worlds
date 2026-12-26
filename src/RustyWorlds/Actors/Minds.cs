@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine.Entities;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Actors;
 
@@ -111,10 +112,73 @@ public interface IMindRules
     void Carry(ActorId who, Actor actor, in Wish wish, float seconds);
 }
 
+/// <summary>Something that somebody whom a developer follows has decided.</summary>
+/// <param name="At">When, by the game's clock.</param>
+/// <param name="Wish">What they wanted from then on.</param>
+/// <param name="Why">Why, if their mind says so.</param>
+public readonly record struct Decision(double At, Wish Wish, string? Why);
+
 /// <summary>Asks everyone awake, alive and minded what they want, once a step, and has it carried out.</summary>
-public sealed class Minds(Ledger ledger, Roster roster, IMindRules rules)
+public sealed class Minds(Ledger ledger, Roster roster, IMindRules rules) : IExplains
 {
+    /// <summary>How many decisions are kept of whoever is followed, and how far a point has to move to count as another, in metres.</summary>
+    private const int Kept = 30;
+    private const float Another = 1;
+
     private readonly Knowing knowing = new();
+    private readonly List<Decision> decided = [];
+    private Func<ActorId, string> named = static who => $"{who.Value}";
+
+    /// <summary>Whom a developer follows, if anyone.</summary>
+    public ActorId? Followed { get; private set; }
+
+    /// <summary>What they have decided since, as long as it isn't too much. The latest is the last.</summary>
+    public IReadOnlyList<Decision> Decided => decided;
+
+    /// <summary>Keeps what somebody decides from now on, or nobody's. It costs nothing while nobody is followed.</summary>
+    /// <param name="who">Whom to follow, or null for nobody.</param>
+    /// <param name="name">What anybody is called, for the reasons their mind gives.</param>
+    public void Follow(ActorId? who, Func<ActorId, string>? name = null)
+    {
+        (Followed, named) = (who, name ?? (static other => $"{other.Value}"));
+        decided.Clear();
+    }
+
+    /// <summary>What they have decided, for whoever is followed.</summary>
+    public void Explain(Inspected of)
+    {
+        ArgumentNullException.ThrowIfNull(of);
+        if (of.Who != Followed) return;
+        foreach (Decision one in decided) of.Add(About.Why, $"{of.Time(one.At)}  {Say(one.Wish, of.Name)}{(one.Why is null ? "" : $", because {one.Why}")}");
+        if (decided.Count == 0) of.Add(About.Why, "they have decided nothing since they were followed");
+    }
+
+    private void Note(ActorId who, Actor actor, IMind mind, in Wish wish)
+    {
+        if (decided.Count > 0 && Same(decided[^1].Wish, wish)) return;
+        Inspected of = new(who, actor, roster.Now, named, at => $"{at}");
+        (mind as IExplains)?.Explain(of);
+        if (decided.Count == Kept) decided.RemoveAt(0);
+        decided.Add(new(roster.Now, wish, of.Lines.FirstOrDefault(one => one.About == About.Why).Line));
+    }
+
+    /// <summary>Whoever goes after somebody or away from them has decided nothing new because that one moves.</summary>
+    private static bool Same(in Wish one, in Wish other) => (one.Way, one.Do, one.At, one.With) == (other.Way, other.Do, other.At, other.With)
+        && (one.Way != Way.To || Vector3.Distance(one.Toward, other.Toward) < Another);
+
+    private static string Say(in Wish wish, Func<ActorId, string> name)
+    {
+        string? way = wish.Way switch
+        {
+            Way.To => $"go to {wish.Toward.X:0.0} {wish.Toward.Z:0.0}",
+            Way.Along => "go straight on",
+            Way.After => wish.At is ActorId after ? $"go after {name(after)}" : "go after somebody",
+            Way.From => "get away",
+            _ => null,
+        };
+        string? does = wish.Do is null ? null : $"{wish.Do}{(wish.With is null ? "" : $" {wish.With}")}{(wish.At is ActorId at && wish.Way != Way.After ? $" at {name(at)}" : "")}";
+        return way is null && does is null ? "stay" : string.Join(" and ", new[] { way, does }.Where(part => part is not null));
+    }
 
     public void Step(float seconds)
     {
@@ -125,7 +189,9 @@ public sealed class Minds(Ledger ledger, Roster roster, IMindRules rules)
             (knowing.Self, knowing.Here, knowing.Now, knowing.Seconds) = (who, roster.Where(who)!.Value, roster.Now, seconds);
             knowing.Aware.Clear();
             rules.Sense(who, actor, knowing.Aware);
-            rules.Carry(who, actor, mind.Choose(knowing), seconds);
+            Wish wish = mind.Choose(knowing);
+            if (who == Followed) Note(who, actor, mind, wish);
+            rules.Carry(who, actor, wish, seconds);
             // Those after them see where they are now.
             roster.Moved(who);
         }

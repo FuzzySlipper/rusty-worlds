@@ -3,6 +3,7 @@ using Crossroads.Scenes;
 using Crossroads.Wagon;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
@@ -43,7 +44,7 @@ internal sealed record NoteSave
 /// grain is there. At 09:29 the factor at the depot has to say whether a second wagon goes, by what he knows and not by what is so.
 /// <para>What anybody knows comes to them at a moment of the clock's, whether or not the player is near, so it is the same wherever they are.</para>
 /// </summary>
-internal sealed class ClerksNote
+internal sealed class ClerksNote : IExplains
 {
     internal static readonly ActorOrigin Storekeeper = ActorOrigin.Named("storekeeper"), Factor = ActorOrigin.Named("factor");
 
@@ -116,6 +117,14 @@ internal sealed class ClerksNote
         Knowledge.Hears(NoteMap.Bell, Storekeeper.Name, rung, How.Told, at);
         foreach (ActorOrigin who in KnowTheSign)
             if (game.Roster.Where(game.Of(who)) is Spot there && Vector3.Distance(there.Feet, NoteMap.Sounds) < Heard) Knowledge.Hears(who.Name, NoteMap.Bell, rung, How.Told, at);
+    }
+
+    public void Explain(Inspected of)
+    {
+        string who = game.NameOf(of.Who);
+        if (who == Factor.Name && now.Decides is double decides) of.Add(About.Next, $"they decide at {of.Time(decides)} whether the second wagon goes");
+        if (who == Factor.Name && now.Order is { } order) of.Add(About.Why, $"at {of.Time(order.At)} they {(order.Sends ? "sent" : "kept back")} the second wagon: {order.Why}");
+        if (who == Storekeeper.Name && now.Pulls is double pulls) of.Add(About.Next, $"they pull the bell's rope at {of.Time(pulls)}, and {now.Left} times in all");
     }
 
     internal Timed Decision => new Due("the factor decides", () => now.Decides, at =>

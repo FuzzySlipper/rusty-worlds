@@ -12,6 +12,7 @@ using RustyWorlds.Containers;
 using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
+using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
 using RustyWorlds.Roads;
 using RustyWorlds.Time;
@@ -374,6 +375,15 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         new PeopleOverlay(Roster, NameOf), new BodiesOverlay(Roster, Strikes), new ThingsOverlay(Uses, () => Player),
         new DoorsOverlay(closed, () => grid), new GridOverlay(() => grid, Walkable.Barriers), new WaysOverlay(() => [(ways, grid)], engine.Spatial, who => NameOf(new ActorId(who))),
     ];
+
+    /// <summary>Who answers a developer who asks about anybody of the road.</summary>
+    internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, CausewayWords.Hour, () => Player,
+        [Journeys, .. Note is { } note ? new IExplains[] { new WhatTheyKnow(note.Knowledge, NameOf), note } : [],
+            new Explains(of =>
+            {
+                if ((of.Actor?.TryGet(out Wound? wound) == true ? wound.Kills : Ledger.KeptOf(of.Who)?.Dies) is double at && Ledger.FateOf(of.Who) == Fate.Alive) of.Add(About.Next, $"they die of their wound at {of.Time(at)}");
+                if (Fight?.Now.Counts is double counts && NameOf(of.Who) == CausewayMap.Clerk) of.Add(About.Next, $"they count what is in the store at {of.Time(counts)}");
+            })]);
 
     internal string NameOf(ActorId who) => Ledger.OriginOf(who).Name;
     internal ActorId? Called(string name)
