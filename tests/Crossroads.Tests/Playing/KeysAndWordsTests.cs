@@ -122,7 +122,7 @@ public sealed class KeysAndWordsTests
         Assert.Null(stage.Ask(new("pause")));
         string stood = All(stage);
         string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
-        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "deal", "use-place", "move", "split", "sort", "arrange", "what-counted", "wrong"]).Except(stage.Hands?.Words.Names ?? []));
+        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, "what-counted", "wrong"]).Except(stage.Hands?.Words.Names ?? []));
         // The list grows as they come to know of things.
         HashSet<string> done = [];
         while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
@@ -332,6 +332,12 @@ public sealed class KeysAndWordsTests
             if (starts) tap = [Edge(Of(Keys.Scenes).First(), InputEdge.Pressed), .. tap, Edge(Of(Keys.Scenes).First(), InputEdge.Released)];
             // A guard is up for as long as its key is held, and a tap of it is the plain word.
             Both(key.Name, tap, key.Actions is ["guard"] ? new Asked("guard") : words.Call(_ => key.Asks()), late: key.Actions.Count > 1 && key.Stands is not null, ahead: starts ? 1 : 0);
+            // The map that it opens has keys of its own.
+            if (key.Name == Keys.Map.Name)
+            {
+                keys.Call(_ => product.Stage.Map!.Close());
+                words.Call(_ => stage.Map!.Close());
+            }
             // A key that begins the scene again, or another island, has them wait for that.
             if (!stage.Scene.Loads) continue;
             Loaded.Wait(keys, () => product.Stage);
@@ -467,7 +473,7 @@ public sealed class KeysAndWordsTests
             Assert.Equal((asked, action.Takes), (asked, stage.Play.ByHand ? "time by hand" : stage.Play.TakenBy));
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
             // Where there is nothing to use, that is only an answer, and so is what they carry.
-            if (action.Name is not ("pack" or "arrange") && (action.Name != "deal" || stage.Hands is not null)) Assert.NotEqual((asked, before), (asked, All(stage)));
+            if (action.Name is not ("pack" or "arrange" or Stage.MapAction) && (action.Name != "deal" || stage.Hands is not null)) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
         }

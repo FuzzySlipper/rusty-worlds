@@ -24,9 +24,9 @@ public sealed class CompassPage
         {
             ref readonly CompassMark one = ref all[i];
             marks[i] = values.Object(
-                ("id", values.String(one.MapPoint.Id)),
-                ("kind", values.String(one.MapPoint.Kind)),
-                ("name", values.String(one.MapPoint.Name)),
+                ("id", values.String(one.Point.Id)),
+                ("kind", values.String(one.Point.Kind)),
+                ("name", values.String(one.Point.Name)),
                 ("says", values.String(one.Says)),
                 ("bearing", values.Number(one.Bearing)),
                 ("ahead", values.Boolean(one.IsAhead)),

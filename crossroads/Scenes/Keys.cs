@@ -39,11 +39,11 @@ internal static class Keys
 {
     // The places. Each scene says which it is (IScene.Place), and the others are what the player has open or is about to choose.
     internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island", Wagon = "wagon", Ring = "ring";
-    internal const string List = "list", Open = "open", Ringed = "commands", Filling = "filling", Choosing = "choosing", InFlight = "in flight";
+    internal const string List = "list", Open = "open", Ringed = "commands", Filling = "filling", Choosing = "choosing", OnMap = "map", InFlight = "in flight";
 
     /// <summary>Wherever the player walks about, and while they choose a scene: they needn't stop for that. A view that flies about goes by the same keys.</summary>
     internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Ring, InFlight, Choosing];
-    private static readonly string[] scenes = [.. Afoot[..^1]], things = [Village, Street, Parish, Wagon], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling];
+    private static readonly string[] scenes = [.. Afoot[..^1]], things = [Village, Street, Parish, Wagon], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling, OnMap];
 
     /// <summary>How many places the hotbar has.</summary>
     internal const int Places = 9;
@@ -51,6 +51,8 @@ internal static class Keys
     internal static readonly InputAction
         Use = new("use", "Use (hold for more)", KeyboardControl.KeyE, ControllerButton.Button2) { Group = "Things", Sets = [.. things, .. chosen] },
         Pack = new("pack", "Your pack", KeyboardControl.KeyI, ControllerButton.Button8) { Group = "Things", Sets = [.. things, Open] },
+
+        Map = new("map", "Your map", KeyboardControl.KeyM, ControllerButton.Button7) { Group = "Things", Sets = [Parish] },
 
         Strike = new("strike", "Strike (hold to strike hard)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Village, Wagon, Ring] },
         Shoot = new("shoot", "Shoot", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Village, Parish, Wagon] },
@@ -74,18 +76,20 @@ internal static class Keys
         Choose = new("choose", "Do what is chosen", PointerButton.Primary) { Group = "With something open", Sets = chosen },
         LineUp = new("line-up", "The line above", KeyboardControl.ArrowUp, ControllerButton.Button12) { Group = "With something open", Sets = gone },
         LineDown = new("line-down", "The line below", KeyboardControl.ArrowDown, ControllerButton.Button13) { SecondKey = PointerButton.Secondary, Group = "With something open", Sets = gone },
-        ToLeft = new("to-left", "To the left", KeyboardControl.ArrowLeft, ControllerButton.Button14) { Group = "With something open", Sets = [Open, Ringed, Filling] },
-        ToRight = new("to-right", "To the right", KeyboardControl.ArrowRight, ControllerButton.Button15) { Group = "With something open", Sets = [Open, Ringed, Filling] },
-        PickUp = new("pick-up", "Pick it up, or put it down", KeyboardControl.Space, ControllerButton.Button0) { Group = "With something open", Sets = [Open, Filling] },
+        ToLeft = new("to-left", "To the left", KeyboardControl.ArrowLeft, ControllerButton.Button14) { Group = "With something open", Sets = [Open, Ringed, Filling, OnMap] },
+        ToRight = new("to-right", "To the right", KeyboardControl.ArrowRight, ControllerButton.Button15) { Group = "With something open", Sets = [Open, Ringed, Filling, OnMap] },
+        PickUp = new("pick-up", "Pick it up, put it down, or put a mark", KeyboardControl.Space, ControllerButton.Button0) { Group = "With something open", Sets = [Open, Filling, OnMap] },
         PickHalf = new("pick-half", "Pick up half of it", KeyboardControl.KeyH, ControllerButton.Button4) { Group = "With something open", Sets = [Open] },
-        Fewer = new("fewer", "Fewer", KeyboardControl.Minus, ControllerButton.Button6) { Group = "With something open", Sets = [Open] },
-        More = new("more", "More", KeyboardControl.Equal, ControllerButton.Button7) { Group = "With something open", Sets = [Open] },
+        Fewer = new("fewer", "Fewer, or further off", KeyboardControl.Minus, ControllerButton.Button6) { Group = "With something open", Sets = [Open, OnMap] },
+        More = new("more", "More, or nearer", KeyboardControl.Equal, ControllerButton.Button7) { Group = "With something open", Sets = [Open, OnMap] },
         AnotherUse = new("another-use", "Something else with it", KeyboardControl.KeyF, ControllerButton.Button3) { SecondKey = PointerButton.Middle, Group = "With something open", Sets = [Open] },
-        OtherSide = new("other-side", "The other side", KeyboardControl.KeyX, ControllerButton.Button5) { Group = "With something open", Sets = [Open, Filling] },
+        OtherSide = new("other-side", "The other side, or another map", KeyboardControl.KeyX, ControllerButton.Button5) { Group = "With something open", Sets = [Open, Filling, OnMap] },
         SortPack = new("sort-pack", "Sort it", KeyboardControl.KeyZ, ControllerButton.Button10) { Group = "With something open", Sets = [Open] },
-        Close = new("close", "Let go of it, or close", KeyboardControl.KeyQ, ControllerButton.Button1) { Group = "With something open", Sets = [.. shown, Filling] },
+        Close = new("close", "Let go of it, or close", KeyboardControl.KeyQ, ControllerButton.Button1) { Group = "With something open", Sets = [.. shown, Filling, OnMap] },
         ToHotbar = new("to-hotbar", "Put it on the hotbar", KeyboardControl.KeyB, ControllerButton.Button11) { Group = "With something open", Sets = [Open, Ringed] },
-        TakeOff = new("take-off", "Take it off the hotbar", KeyboardControl.Delete, ControllerButton.Button3) { SecondKey = KeyboardControl.Backspace, Group = "With something open", Sets = [Filling] },
+        TakeOff = new("take-off", "Take it off the hotbar or the map", KeyboardControl.Delete, ControllerButton.Button3) { SecondKey = KeyboardControl.Backspace, Group = "With something open", Sets = [Filling, OnMap] },
+
+        MapAway = new("map-away", "Put the map away", KeyboardControl.KeyM) { Group = "With something open", Sets = [OnMap] },
 
         Take = new("take", "Take") { Follows = Use, Group = "Containers", Sets = [Containers] },
         Stow = new("stow", "Put something in", KeyboardControl.KeyF, ControllerButton.Button3) { Group = "Containers", Sets = [Containers] },
@@ -98,7 +102,7 @@ internal static class Keys
         Visit = new("visit", "Visit the next place", KeyboardControl.KeyV) { Group = "Parish", Sets = [Parish] },
         Unstick = new("unstick", "Get unstuck", KeyboardControl.KeyU) { Group = "Parish", Sets = [Parish] },
         Faint = new("faint", "Faint", KeyboardControl.KeyL) { Group = "Parish", Sets = [Parish] },
-        PutDown = new("put-down", "Put something down", KeyboardControl.KeyM) { Group = "Parish", Sets = [Parish] },
+        PutDown = new("put-down", "Put something down", KeyboardControl.KeyJ) { Group = "Parish", Sets = [Parish] },
 
         AnotherIsland = new("island", "Another island", KeyboardControl.KeyM, ControllerButton.Button2) { Group = "Island", Sets = [Island] },
 
@@ -126,10 +130,10 @@ internal static class Keys
     /// <summary>All of them, in the order in which the menu has them.</summary>
     internal static readonly InputAction[] All =
     [
-        Use, Pack, Strike, Shoot, Guard, Rest,
+        Use, Pack, Map, Strike, Shoot, Guard, Rest,
         .. Numbers, PreviousPlace, NextPlace, UseChosen, Commands, RingBack,
         World, Pause, OneStep, HalfSecond, UntilReady, UntilNews,
-        Choose, LineUp, LineDown, ToLeft, ToRight, PickUp, PickHalf, Fewer, More, AnotherUse, OtherSide, SortPack, Close, ToHotbar, TakeOff,
+        Choose, LineUp, LineDown, ToLeft, ToRight, PickUp, PickHalf, Fewer, More, AnotherUse, OtherSide, SortPack, Close, ToHotbar, TakeOff, MapAway,
         Take, Stow, Door, Flood,
         Recall, Anchor, Journey, Visit, Unstick, Faint, PutDown,
         AnotherIsland,
@@ -195,6 +199,7 @@ internal static class Keys
         (RingBack.Name, "It is for the ring. In words you type what stands on it."),
         .. ((InputAction[])[ToHotbar, TakeOff]).Select(one => (one.Name, "In words you say what goes where: 'hotbar 3 eat bread', 'hotbar 3 empty'.")),
         .. ((InputAction[])[Choose, LineUp, LineDown, ToLeft, ToRight, PickUp, PickHalf, Fewer, More, AnotherUse, OtherSide, SortPack, Close]).Select(one => (one.Name, "It is for what is open. In words you say what you want of it.")),
+        (MapAway.Name, "It is for the map that is open. In words there is none to put away."),
         (Type.Name, "It opens the line in which everything is typed."),
         .. ((InputAction[])[Fly, FlyFaster, FlySlower, FlyLevel, SetDown]).Select(one => (one.Name, "It is for whoever makes the game and looks a place over. A player's own eyes stay where they are, and in words one sees with those.")),
     ];
@@ -204,7 +209,7 @@ internal static class Keys
     [
         ("go", "With keys you find the way yourself."),
         ("look", "In the window you see it."),
-        ("map", "In the window you see it."),
+        ("map", "In the window you see it. With maps of their own the key for that shows them."),
         ("deal", "With the key for things held down, you see the list."),
         ("reload", "It is for trying out the save. The window has no menu to save in."),
         .. ((string[])["save", "saves", "load", "autosave"]).Select(one => (one, "The window has no menu to save in. It is typed.")),

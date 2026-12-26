@@ -16,7 +16,7 @@ public sealed class CompassTests
     private string[] Seen(Compass by)
     {
         by.Look();
-        return [.. by.Marks.ToArray().Select(one => one.MapPoint.Id)];
+        return [.. by.Marks.ToArray().Select(one => one.Point.Id)];
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class CompassTests
         atlas.OnField.AddRange([Toward("a", 0, 10), Toward("b", .1f, 20), Toward("c", .8f, 30), Toward("d", 1.3f, 40), Toward("e", -.5f, 50), Toward("f", -1, 60)]);
         compass.Look();
         // b is nearly where a is, d is at the edge, and three are enough.
-        Assert.Equal(["a", "c", "e"], compass.Marks.ToArray().Where(one => one.IsNamed).Select(one => one.MapPoint.Id));
+        Assert.Equal(["a", "c", "e"], compass.Marks.ToArray().Where(one => one.IsNamed).Select(one => one.Point.Id));
 
         static MapPoint Toward(string name, float bearing, float far) => new(name, name, "place", new(MathF.Sin(bearing) * far, 0, -MathF.Cos(bearing) * far));
     }

@@ -89,8 +89,8 @@ A screen gives out the same things in words that it draws: its title, its tabs, 
 | --- | --- |
 | Pack, chest, sled, shop | What lies there, how many, whose it is and what it costs. Take, put, split, sort. Crossroads has most of it |
 | Hotbar and ring | Doing what lies there needs no words of its own, since each line is something you could type. What lies where can be read, set, swapped and emptied, and none of that does it. The same words are for [the ring of your own](#the-command-ring) |
-| Compass | The answers already say it: "the mill, ahead to the left, 120 m, north-east" |
-| Map | The places you know, with how far and which way, your marks and notes, and the plan drawn with letters that `map` gives today |
+| Compass | "compass" reads it: everything on it, with how far and which way. The other answers say it too: "the mill, ahead to the left, 120 m, north-east" |
+| Map | "map parish" tells what is on that map, with how far and which way, and your marks by their number. "map mark 20 north Danger" puts one there, and "map change 3" and "map remove 3" do the rest. "map" alone draws the ground about you with letters. What is on the map where you are can be walked to: "go pump" |
 | Books, letters, notes | Read it, next page, write a note, change it, take it out |
 | Questions | The question and its answers. Until one is given, you can only look |
 | Loading | That it is loading, and what. No time passes, and what you typed goes on afterwards |
@@ -144,9 +144,10 @@ What a place on it can hold is on the page about [actions](actions.md#the-hotbar
 
 - **The compass** shows the half of the world in front of you, with marks for what lies there and the names of the nearest few. The same list is there as text, for whoever can't see the band. Under the ground, marks from above are gone, because they would point the wrong way.
 - **On every map you move about and zoom the same way,** by mouse, keys and controller. It opens where you are.
-- **You can put marks and notes on any map,** also on a town and on the whole land.
+- **You can put marks and notes on any map,** also on a town and on the whole land. A mark says a few words. On a keyboard you type them. With a controller you choose from words that the game has ready, until a controller [can type](#what-every-screen-does) everywhere.
 - **A map of a cave or a house draws itself** from what you have really looked at. It is kept for each place, and saved. Dagger has that, and it doesn't care how the cave was made. How finely it remembers, and how much, is set by the game, because Wandering's caves are far larger.
 - **What is drawn is each game's own:** Dagger's atlas with its crowns, Wandering's land in three dimensions.
+- **You can try it in Crossroads,** in the parish: hold Y and press 9. M opens your map, or the right trigger, or "Your map" on the command ring. Space puts a mark where the cross is, X turns to another map, and + and - zoom. The cellar beneath the cottage, the cave and the ruin each have a map that draws itself, and you have it once you have been there.
 
 ## Loading
 
@@ -299,7 +300,7 @@ These are wrong today. They were read in the code, and nobody has tried them. A 
 
 ## What Crossroads has to show
 
-Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar, a ring and the Engine's options menu already. It would gain a compass, a map of the parish and its cellar, a notice on a board, a book in the inn, notes, and a loading screen between scenes.
+Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar, a ring, a compass, maps of the parish and its cellar, and the Engine's options menu already. It would gain a notice on a board, a book in the inn, notes, and a loading screen between scenes.
 
 - **Each screen four times:** with the mouse alone, the keys alone, a controller alone, and in words. The same comes of it.
 - **With other keys.** Every key of a screen about things in the world is changed, and each still does the same. The fixed ones still work the options menu when all others are taken away.
@@ -314,7 +315,7 @@ Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar, a rin
 
 ## What it should cost
 
-A screen that is closed does no work. One that is open is drawn again only when something on it has changed. Where the game knows your line, each step goes to the game and back. So a step sends only the new line and not the whole pack, and you see it in the next picture, also while the world is held. The compass moves with every turn of the head, so it uses no new memory while nothing but the direction changes. Looking for what a map should remember is limited by a count of looks, as [playing in words](playing-in-words.md) does it, and never by time. What lies in a pack is sent until the page has said that it has it, and then only when it changes. Nothing here has been measured yet.
+A screen that is closed does no work. One that is open is drawn again only when something on it has changed. Where the game knows your line, each step goes to the game and back. So a step sends only the new line and not the whole pack, and you see it in the next picture, also while the world is held. The compass moves with every turn of the head, so it uses no new memory while nothing but the direction changes. Looking for what a map should remember is limited by a count of looks, as [playing in words](playing-in-words.md) does it, and never by time. Whoever stands still and looks at the same thing soon looks no more, until they turn, walk or a door moves. What lies in a pack is sent until the page has said that it has it, and then only when it changes. Nothing here has been measured yet.
 
 ## Left out
 
@@ -352,8 +353,8 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 | Two sides | `transfer.ts`, `loot.ts` | `transfer.ts` | `src/RustyWorlds/Handling/Search.cs`, `src/RustyWorlds.Presentation/PackPage.cs`, `src/ui/worlds-pack.ts` |
 | Hotbar | None | `hotbar.ts`, `slots.ts`; `src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs`, `src/CraftSurvive.Game/Modules/Actions/HotbarCodec.cs` | `src/RustyWorlds/Hotbars/`, `src/RustyWorlds.Presentation/HotbarPage.cs`, `src/ui/worlds-hotbar.ts`, `crossroads/Scenes/Quick.cs` |
 | Ring | `radial.ts` | `command-radial.ts`, and `radial.ts` for formulas | `src/RustyWorlds/Commands/`, `src/RustyWorlds.Presentation/CommandsPage.cs`, `src/ui/worlds-commands.ts`, `crossroads/Scenes/Quick.cs` |
-| Compass | `hud.ts` | `compass.ts` | None |
-| Maps | `maps.ts`, `atlas.ts`, `world-map.ts`; `src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonDiscovery.cs` | `map.ts`, `world.ts` | `src/RustyWorlds/Playing/SeenGround.cs` |
+| Compass | `hud.ts` | `compass.ts` | `src/RustyWorlds/Maps/Compass.cs`, `src/RustyWorlds.Presentation/CompassPage.cs`, `src/ui/worlds-compass.ts` |
+| Maps | `maps.ts`, `atlas.ts`, `world-map.ts`; `src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonDiscovery.cs` | `map.ts`, `world.ts` | `src/RustyWorlds/Maps/`, `src/RustyWorlds.Presentation/MapPage.cs`, `src/ui/worlds-map.ts`, `crossroads/Parish/ParishMaps.cs`; for the letters `src/RustyWorlds/Playing/SeenGround.cs` |
 | Loading | `loading.ts`; `src/WorldRpg.Kit/Presentation/LoadingScreen.cs` | `loading.ts` | None |
 | Books and notes | `notebook.ts`, `journal.ts`; `src/WorldRpg.Rulesets.Daggerfall/Text/DaggerfallBookNotebook.cs` | None | None |
 | Size | `scale.ts` | The Engine's menu | None. Engine: `render/packages/options-menu` |

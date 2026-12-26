@@ -6,6 +6,8 @@ import { mountWordsConsole } from './worlds/words-console.js';
 import { mountPack, PACK_CONTRACT, PACK_INTENT, type PackFacts } from './worlds/worlds-pack.js';
 import { COMMANDS_CONTRACT, COMMANDS_INTENT, mountCommands, type CommandsFacts } from './worlds/worlds-commands.js';
 import { HOTBAR_CONTRACT, HOTBAR_INTENT, mountHotbar, type HotbarFacts } from './worlds/worlds-hotbar.js';
+import { type CompassFacts, mountCompass } from './worlds/worlds-compass.js';
+import { MAP_CONTRACT, MAP_INTENT, type MapFacts, mountMap } from './worlds/worlds-map.js';
 import { worldsNotice, type WorldsNoticeFacts } from './worlds/worlds-notice.js';
 
 const STYLE = `
@@ -78,6 +80,50 @@ const STYLE = `
   .worlds-hotbar .keys { grid-column: 1 / -1; margin: 0; color: #a9a69d; font-size: .85em; }
   .worlds-hotbar:not(.open) [role=button], .worlds-hotbar:not(.open) .keys { display: none; }
   .worlds-hotbar [role=button] { padding: 3px 10px; background: #2f3942; border: 1px solid #4a545d; border-radius: 4px; cursor: pointer; }
+  .crossroads .worlds-compass { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); width: min(34em, 40vw); }
+  .worlds-compass[hidden], .worlds-compass [hidden] { display: none !important; }
+  .worlds-compass .band { height: 3.6em; border-top: 1px solid rgb(242 238 228 / .5); -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+  .worlds-compass .tick { top: 0; width: 1px; height: 6px; background: rgb(242 238 228 / .5); }
+  .worlds-compass .wind { top: 2px; font-size: .8em; color: #d5d1c6; }
+  .worlds-compass .wind.main { font-weight: 700; color: #fff; }
+  .worlds-compass .middle { top: 0; width: 2px; height: 10px; background: #d8a657; }
+  .worlds-compass .mark { top: 1.45em; display: flex; flex-direction: column; align-items: center; white-space: nowrap; }
+  .worlds-compass .name { font-size: .8em; line-height: 1.3; }
+  .worlds-compass .pip, .worlds-map .pip { width: 8px; height: 8px; box-sizing: border-box; background: #d5d1c6; border: 1px solid #14191d; border-radius: 50%; }
+  .worlds-compass .home .pip, .worlds-map .home .pip { background: #d8a657; border-radius: 1px; }
+  .worlds-compass .way .pip, .worlds-map .way .pip { background: #8fb0c9; transform: rotate(45deg); border-radius: 1px; }
+  .worlds-compass .pip { flex: none; }
+  .worlds-compass [class="mark mark"] .pip, .worlds-map [class^="point mark"] .pip { background: #cf6f56; }
+  .worlds-map { display: flex; justify-content: center; align-items: center; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: rgb(8 12 16 / .45); cursor: default; }
+  .worlds-map[hidden], .worlds-map [hidden] { display: none !important; }
+  .worlds-map .panel { display: flex; flex-direction: column; gap: 8px; width: min(70em, 94vw); height: min(92vh, 60em); box-sizing: border-box; padding: 12px; background: rgb(16 22 28 / .96); border: 1px solid #3b444c; border-radius: 6px; }
+  .worlds-map .head { display: flex; align-items: center; gap: 8px; }
+  .worlds-map .title { flex: 1; margin: 0; font-size: 1.1em; }
+  .worlds-map .button { padding: 3px 10px; background: #2f3942; border: 1px solid #4a545d; border-radius: 4px; cursor: pointer; }
+  .worlds-map .sheet { flex: 1; min-height: 0; background: #c9bd9c; border-radius: 4px; cursor: crosshair; }
+  .worlds-map .sheet.pulled { cursor: grabbing; }
+  .worlds-map .shape.heath { fill: #b5a184; }
+  .worlds-map .shape.meadow { fill: #a5ad7c; }
+  .worlds-map .shape.low, .worlds-map .low { fill: #8a7a5f; }
+  .worlds-map .shape.wall, .worlds-map .wall { fill: #453d33; }
+  .worlds-map .floor { fill: #e6dcc0; }
+  .worlds-map .tiles { shape-rendering: crispEdges; }
+  .worlds-map .tiles.beneath { opacity: .3; }
+  .worlds-map .point { display: flex; align-items: center; color: #221d17; cursor: pointer; }
+  .worlds-map .point .pip { flex: none; width: 12px; height: 12px; }
+  .worlds-map .point .name { position: absolute; left: 16px; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; font-size: .9em; background: rgb(230 220 192 / .8); border-radius: 3px; }
+  .worlds-map .point.chosen .name { background: #f2eee4; font-weight: 600; }
+  .worlds-map .point.chosen .pip { outline: 2px solid #14191d; }
+  .worlds-map .here { width: 0; height: 0; border: 7px solid transparent; border-top: 0; border-bottom: 18px solid #a02f1e; }
+  .worlds-map .cross { width: 22px; height: 22px; background: linear-gradient(#14191d, #14191d) 50% / 1px 100% no-repeat, linear-gradient(#14191d, #14191d) 50% / 100% 1px no-repeat; }
+  .worlds-map .north { position: absolute; top: 6px; right: 10px; color: #221d17; font-weight: 700; }
+  .worlds-map .north::before { content: "↑ "; }
+  .worlds-map .foot { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; min-height: 4.6em; align-content: start; }
+  .worlds-map .said { min-height: 1.4em; margin: 0; }
+  .worlds-map .acts, .worlds-map .writing, .worlds-map .ready { display: flex; gap: 6px; align-items: center; }
+  .worlds-map .text { width: 18em; padding: 3px 8px; font: inherit; color: #14191d; background: #f2eee4; border: 1px solid #d8a657; border-radius: 4px; }
+  .worlds-map .word { min-width: 6em; text-align: center; color: #d5d1c6; }
+  .worlds-map .keys { grid-column: 1 / -1; margin: 0; color: #a9a69d; font-size: .85em; }
   .worlds-commands { background: rgb(8 12 16 / .35); }
   .worlds-commands .ring { position: absolute; left: 50%; top: calc(50% - 5em); transform: translate(-50%, -50%); width: min(66vh, 90vw); height: min(66vh, 90vw); max-height: calc(100vh - 13em); max-width: calc(100vh - 13em); border-radius: 50%; background: rgb(16 22 28 / .93); border: 1px solid #3b444c; }
   .worlds-commands .line { width: 8.5em; padding: 5px 8px; box-sizing: border-box; text-align: center; background: #232b32; border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
@@ -111,6 +157,10 @@ interface CrossroadsFacts {
   readonly commands: CommandsFacts | null;
   /** The places of the hotbar and of their own ring, while something can be put there. */
   readonly filling: HotbarFacts | null;
+  /** Which way they face and what lies where, or null in a scene without a compass. */
+  readonly compass: CompassFacts | null;
+  /** The map they have open. */
+  readonly map: MapFacts | null;
   /** Whether a list, a chest, the ring or the pack is open, which has all the keys and names them itself. */
   readonly open: boolean;
   /** What lies on the number keys, and why it can't be used now, or ''. */
@@ -172,7 +222,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       ],
     },
   });
-  // The keys stay with the game, and only the pointer is free while any of the three is there.
+  // The keys stay with the game, and only the pointer is free while any of these is there.
   const shown = new Set<string>();
   let free = false;
   const follow = (): void => {
@@ -200,6 +250,19 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     opened: opened('commands'),
     onto: filling,
     letGo: () => context.intents?.claim(HOTBAR_INTENT, { kind: 'product-payload', contract: HOTBAR_CONTRACT, data: { act: 'let-go' } }),
+  });
+  const compass = mountCompass(panel, { label: 'What lies where' });
+  const map = mountMap(root, {
+    ask: (data) => context.intents?.claim(MAP_INTENT, { kind: 'product-payload', contract: MAP_CONTRACT, data: { ...data } }),
+    opened: opened('map'),
+    // The words of a mark are typed on the page, and none of that is a key of the game.
+    types: (typing) => {
+      if (typing) context.ui.setInteractionMode('interface');
+      else if (context.ui.active()) {
+        context.ui.setInteractionMode('gameplay');
+        context.ui.focusGameplay();
+      }
+    },
   });
   const menu = addOptionsMenu(root, { context });
   const ring = mountRing(root, {
@@ -231,6 +294,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       pack.show(null);
       commands.show(null);
       filling.show(null);
+      map.show(null);
+      compass.show(null);
       follow();
     }
     if (envelope?.stream !== 'crossroads') return;
@@ -245,7 +310,9 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     pack.show(facts.pack);
     commands.show(facts.commands);
     filling.show(facts.filling);
-    // Said once for all three, so that from the ring to the pack the pointer stays as it is.
+    compass.show(facts.compass);
+    map.show(facts.map);
+    // Said once for all of them, so that from the ring to the pack the pointer stays as it is.
     follow();
     aim.hidden = free;
     hotbar.hidden = facts.filling !== null;
@@ -280,6 +347,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       pack.dispose();
       commands.dispose();
       filling.dispose();
+      map.dispose();
+      compass.dispose();
       menu.dispose();
       panel.remove();
     },

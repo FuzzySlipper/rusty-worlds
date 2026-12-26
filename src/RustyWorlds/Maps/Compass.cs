@@ -5,13 +5,13 @@ using RustyWorlds.Walking;
 namespace RustyWorlds.Maps;
 
 /// <summary>Something as the compass has it.</summary>
-/// <param name="MapPoint">What it is.</param>
+/// <param name="Point">What it is.</param>
 /// <param name="Far">How far off across the ground, in metres.</param>
 /// <param name="Bearing">Which way it lies by the compass, in radians: 0 is north and a quarter turn is east.</param>
 /// <param name="Says">The whole of it for whoever can't see the band: "chapel, 3.0 km, south-east".</param>
 /// <param name="IsAhead">Whether it is in the half of the world before them, which the band shows.</param>
 /// <param name="IsNamed">Whether its name stands on the band.</param>
-public readonly record struct CompassMark(MapPoint MapPoint, double Far, float Bearing, string Says, bool IsAhead, bool IsNamed);
+public readonly record struct CompassMark(MapPoint Point, double Far, float Bearing, string Says, bool IsAhead, bool IsNamed);
 
 /// <summary>
 /// The compass: which way the player faces, and what there is to point to on the map they are on, the most important and the nearest
@@ -80,14 +80,14 @@ public sealed class Compass(MapBook book)
     /// <summary>How far one direction is from another, to the right or, below 0, to the left, in radians and by the shorter way.</summary>
     public static float Off(float bearing, float yaw) => MathF.IEEERemainder(bearing - yaw, MathF.Tau);
 
-    private static bool Before(in CompassMark one, in CompassMark other) => one.MapPoint.First != other.MapPoint.First ? one.MapPoint.First : one.Far < other.Far;
+    private static bool Before(in CompassMark one, in CompassMark other) => one.Point.First != other.Point.First ? one.Point.First : one.Far < other.Far;
 
     /// <summary>The words of the last time, as long as they are still so.</summary>
     private static string Says(in MapPoint one, double far, float bearing, ReadOnlySpan<CompassMark> before)
     {
         string wind = Bearing.WindOf(bearing);
         foreach (ref readonly CompassMark was in before)
-            if (was.MapPoint.Id == one.Id && was.MapPoint.Name == one.Name && Distance.Step(was.Far) == Distance.Step(far) && Bearing.WindOf(was.Bearing) == wind) return was.Says;
+            if (was.Point.Id == one.Id && was.Point.Name == one.Name && Distance.Step(was.Far) == Distance.Step(far) && Bearing.WindOf(was.Bearing) == wind) return was.Says;
         return $"{one.Name}, {Distance.Say(far)}, {wind}";
     }
 }

@@ -27,7 +27,7 @@ public sealed record SeenRules
     /// After so many looks from one spot in one direction there is nothing more to be found there, and it costs nothing until they move,
     /// turn or a door does.
     /// </summary>
-    public int Enough { get; init; } = 600;
+    public int Enough { get; init; } = 1200;
 
     /// <summary>How far to each side and up and down of where they face they see, in degrees.</summary>
     public float ToTheSide { get; init; } = 50;
@@ -68,6 +68,9 @@ public sealed class SeenMap
 
     /// <summary>What is this near to the height of their eyes, in metres, stands in the way of a level look. What ends lower they look over.</summary>
     private const float Beside = .5f;
+
+    /// <summary>What begins this far over their eyes is over their head too, such as a beam.</summary>
+    private const float Over = .2f;
 
     private sealed class Tile(TileAt at)
     {
@@ -134,13 +137,15 @@ public sealed class SeenMap
         float yaw = Facing.Yaw(forward), pitch = MathF.Asin(Math.Clamp(forward.Y, -1, 1));
         // What is about as high as they stand is on their own storey, so that a step or a slope doesn't lie between two.
         int floor = StoreyOf(feet.Y - zero.Y);
+        // They know that there is floor where they stand, without looking down.
+        if (looks == 0) Draw(feet - zero, floor, Open);
         for (int left = rules.Looks; left > 0 && looks < rules.Enough; left--)
         {
             // The next of a row that fills what they have before them evenly from the start, and is the same each time.
-            float across = Fraction(.5 + looks * .7548776662466927) * 2 - 1, up = Fraction(.5 + looks * .5698402909980532) * 2 - 1;
+            float across = Fraction(.5 + looks * .7548776662466927) * 2 - 1;
+            (float sin, float cos) = MathF.SinCos(Pitch(Fraction(.5 + looks * .5698402909980532), looks % 8 == 7, pitch, eyes.Eyes.Y - feet.Y));
             looks++;
             Looked++;
-            (float sin, float cos) = MathF.SinCos(Math.Clamp(pitch + up * rules.UpAndDown * radians, -1.55f, 1.55f));
             Vector3 way = Facing.Forward(yaw + across * rules.ToTheSide * radians) * cos + Vector3.UnitY * sin;
             float far = barriers.Clear(Reaching.Look, eyes.Eyes, eyes.Eyes + way * rules.Far, out SpatialHit met);
             OpenUp(barriers, at, zero, way, far, floor, ref left);
@@ -150,8 +155,20 @@ public sealed class SeenMap
             if (facing.Y > Level) Draw(end, storey, Open);
             // A little way into the wall, so that the square is the wall's own and not the one that people walk in before it. What is over
             // their heads is a ceiling, or stands over a doorway.
-            else if (facing.Y > -Level && end.Y < at.Y + Beside) Draw(end - facing * (rules.Fine / 2), storey, end.Y > at.Y - Beside ? Solid : Low);
+            else if (facing.Y > -Level && end.Y < at.Y + Over) Upright(barriers, at, zero, end, facing, storey, ref left);
         }
+    }
+
+    /// <summary>
+    /// How far up or down a look goes. Most of them go to the floor, had it no end, and as many to that far off as to that near by. So they find
+    /// the floor or the wall before it, and few are lost on the ceiling. The others see what rises before them.
+    /// </summary>
+    private float Pitch(float part, bool rises, float pitch, float height)
+    {
+        float reach = rules.UpAndDown * MathF.PI / 180, lowest = MathF.Max(pitch - reach, -1.55f), highest = MathF.Min(pitch + reach, 1.55f);
+        if (rises || lowest > -.05f || height <= 0) return float.Lerp(highest > 0 ? MathF.Max(lowest, 0) : lowest, highest, part);
+        float nearest = height / MathF.Tan(-lowest), furthest = highest < -.05f ? MathF.Min(rules.Far, height / MathF.Tan(-highest)) : rules.Far;
+        return -MathF.Atan(height / float.Lerp(MathF.Min(nearest, furthest), furthest, part));
     }
 
     /// <summary>What they know of a square, by a point in it.</summary>
@@ -202,6 +219,26 @@ public sealed class SeenMap
             }
             return (least, most);
         }
+    }
+
+    /// <summary>What stands upright is a wall, unless a level look goes over it. Where they met it low, one more look says which.</summary>
+    private void Upright(Barriers barriers, Vector3 at, Vector3 zero, Vector3 end, Vector3 facing, int storey, ref int left)
+    {
+        Vector3 inside = end - facing * (rules.Fine / 2);
+        (TileAt tile, int square) = SquareOf(inside, storey);
+        if (tiles.TryGetValue(tile, out Tile? there) && there.Squares[square] == Solid) return;
+        bool stops = end.Y > at.Y - Beside;
+        if (!stops)
+        {
+            // A step has only so many looks. A later one comes here again.
+            if (left <= 1) return;
+            left--;
+            Looked++;
+            // On to a little behind its face, level but for a hand's breadth, so that it doesn't go along under a beam.
+            Vector3 level = new(end.X - at.X, 0, end.Z - at.Z);
+            stops = barriers.Stops(Reaching.Look, at + zero - Vector3.UnitY * .1f, at + zero - Vector3.UnitY * .1f + level + Vector3.Normalize(level) * MathF.Min(.1f, rules.Fine / 2));
+        }
+        Draw(inside, storey, stops ? Solid : Low);
     }
 
     /// <summary>

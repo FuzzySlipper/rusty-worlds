@@ -35,7 +35,8 @@ internal static class MapWords
     internal static Answer Do(Answer answer, ITypedGame game, string[] words, Map? drawn)
     {
         MapBook book = game.Maps!;
-        MapPlace here = book.Rules.Here;
+        // Which way they face the game itself says: it may have turned them since the last step.
+        MapPlace here = book.Rules.Here with { Yaw = game.Yaw };
         if (words[0].Equals(Compass, StringComparison.OrdinalIgnoreCase))
         {
             string faces = $"You face {Bearing.WindOf(here.Yaw)}.";

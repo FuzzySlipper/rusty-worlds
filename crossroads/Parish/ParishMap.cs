@@ -113,6 +113,9 @@ internal static class ParishMap
         Solid(Butt - ButtHalf, Butt + ButtHalf + new Vector3(0, 1.5f, 0), Straw),
     ];
 
+    /// <summary>What the ground of the hamlet looks like, and none of the heath.</summary>
+    internal static Color Meadow => Grass;
+
     /// <summary>A rim about a piece of the heath, and a chapel on a step, with its door to the west.</summary>
     private static readonly Box[] BeyondBoxes =
     [
