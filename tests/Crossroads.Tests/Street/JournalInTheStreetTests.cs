@@ -189,7 +189,8 @@ public sealed class JournalInTheStreetTests
         window.Update(5);
         At(stage, StreetMap.Board.Centre, StreetMap.AtBoard with { Y = .05f });
         window.Update(2);
-        window.Tap(KeyboardControl.KeyE);
+        // With a click, as the mouse alone reads it.
+        window.Send(Window.Edge(PointerButton.Primary, InputEdge.Pressed), Window.Edge(PointerButton.Primary, InputEdge.Released));
         window.Update(2);
         Assert.Equal((StreetTexts.Gate.Id, StreetTexts.Gate.Words), (stage.Notebook!.View.Text?.Id, stage.Notebook.View.OnPage));
         Assert.Equal([StreetTexts.Gate.Id], stage.Scene.Journal!.Read.Select(one => one.Id));

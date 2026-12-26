@@ -33,7 +33,7 @@ internal static class KeyHelp
                 [Does(Keys.Fly, "lets the view fly about without you")],
                 ["Menu opens the options, where you can change every button"]);
         return Say(
-            ["Click to look around"],
+            ["Click to look around", Does(Keys.Choose, "then uses what you point at in the street and the parish")],
             [Ways("walks"), Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), "Esc opens the options, where you can change every key"],
             [Does(Keys.World, "has the world wait for you or run"), Does(Keys.Pause, "pauses")],
             [.. OfTheHotbar(), Does(Keys.Map, "opens your map in the parish"), Does(Keys.Journal, "your journal there and in the street")],

@@ -176,7 +176,7 @@ const STYLE = `
   @keyframes worlds-loading { from { transform: translateX(0); } to { transform: translateX(233%); } }
   .worlds-commands { background: rgb(8 12 16 / .35); }
   .worlds-commands .ring { position: absolute; left: 50%; top: calc(50% - 5em); transform: translate(-50%, -50%); width: min(66vh, 90vw); height: min(66vh, 90vw); max-height: calc(100vh - 13em); max-width: calc(100vh - 13em); border-radius: 50%; background: rgb(16 22 28 / .93); border: 1px solid #3b444c; }
-  .worlds-commands .line { width: 8.5em; padding: 5px 8px; box-sizing: border-box; text-align: center; background: #232b32; border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
+  .worlds-commands .line { width: max-content; min-width: 5em; max-width: 8.5em; padding: 5px 8px; box-sizing: border-box; text-align: center; background: #232b32; border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
   .worlds-commands .line.empty { width: .5em; height: .5em; padding: 0; border-radius: 50%; }
   .worlds-commands .line.opens .text::after { content: " ›"; }
   .worlds-commands .line.cannot { color: #a9a69d; opacity: .7; }
