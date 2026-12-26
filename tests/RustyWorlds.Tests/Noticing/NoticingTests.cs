@@ -41,7 +41,9 @@ internal sealed class Watch : INoticingRules
 
     public void Watchers(List<Watcher> watchers) => watchers.AddRange(Watching);
     public void Subjects(List<Subject> subjects) => subjects.AddRange(There);
-    public bool Minds(in Watcher watcher, in Subject subject) => Everybody || subject.Thing.Id == Thief || subject.Thing.Kind != ThingKind.Someone;
+    /// <summary>What matters to them, where a test has a rule of its own for it.</summary>
+    internal Func<Subject, bool>? Cares { get; set; }
+    public bool Minds(in Watcher watcher, in Subject subject) => Cares?.Invoke(subject) ?? (Everybody || subject.Thing.Id == Thief || subject.Thing.Kind != ThingKind.Someone);
     public void Hears(in Watcher watcher, in Sound sound, float metres, Influences influences)
     {
         influences.Add("rain", Rain);
@@ -603,6 +605,40 @@ public sealed class NoticingTests
                 return watch.Notices.Explain(Watch.Guard, Watch.Thief)!.Each.Single(one => one.Name == "dark").Factor;
             }
         }, Doorway, doors: doors);
+    }
+
+    /// <summary>Whether something matters to somebody is asked before it is known how light it is, so it is the same light for all of them, whoever looks first.</summary>
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(.2f, false)]
+    public void What_matters_to_them_goes_by_the_light_the_game_gave_whoever_looks_first(float given, bool matters)
+    {
+        foreach (bool turned in new[] { false, true }) Watch.Run(watch =>
+        {
+            watch.Watching.Add(new("second", new(new(.5f, 1.65f, 0), new(0, 0, -1))));
+            if (turned) watch.Watching.Reverse();
+            // Almost dark, by the lamps that burn.
+            watch.Burning = [LightDescriptor.Hemisphere(Vector3.One, Vector3.One, .26f)];
+            List<float> asked = [];
+            watch.Cares = subject =>
+            {
+                asked.Add(subject.Light);
+                return subject.Light > .5f;
+            };
+            watch.Put(2, light: given);
+            for (int i = 0; i < 120; i++) watch.Step(1 / 60.0);
+            Assert.All(watch.Watching, one => Assert.Equal(matters, watch.Notices.HowMuch(one.Id, Watch.Thief) != Awareness.Unaware));
+            watch.Notices.Shows(Watch.Thief, new("bread", "taken") { By = Watch.Thief, At = watch.Now, Happening = 9 }, 1, watch.Now);
+            Assert.Equal(matters ? 2 : 0, watch.Notices.Changes.Count(change => change.Learned?.Account.Happening == 9));
+            foreach (Watcher one in watch.Watching)
+            {
+                Reason? why = watch.Notices.Explain(one.Id, Watch.Thief);
+                Assert.Equal(matters, why is not null);
+                if (why is not null) Assert.Equal(.1f, why.Each.Single(each => each.Name == "dark").Factor, .001f);
+            }
+            Assert.True(asked.Count > 4);
+            Assert.All(asked, light => Assert.Equal(given, light));
+        });
     }
 
     [Fact]
