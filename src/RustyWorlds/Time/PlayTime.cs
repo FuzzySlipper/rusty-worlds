@@ -1,14 +1,32 @@
 namespace RustyWorlds.Time;
 
+/// <summary>What the world does while a screen is open (<see cref="PlayTime.Screen(string, Func{bool}, Behind)"/>). It is the game's choice, and nothing else changes with it.</summary>
+public enum Behind
+{
+    /// <summary>It goes on as it would without the screen.</summary>
+    GoesOn,
+
+    /// <summary>
+    /// It waits for the player, as with <see cref="PlayTime.Waits"/>: it stands still while they look, sort and read, and what they do
+    /// that takes time lets that time pass, behind the open screen.
+    /// </summary>
+    Waits,
+
+    /// <summary>It is held. No time passes at all, and what takes time is refused, as behind a menu.</summary>
+    Held,
+}
+
 /// <summary>
 /// The one place that says whether play time goes on. Each part of the game adds its own line once: what holds the world still,
 /// what the player does that takes time, and what changes its speed. Nothing else asks whether a screen is open or the game is
-/// paused: it is told of a step, or it isn't.
+/// paused: it is told of a step, or it isn't. It may ask to refuse something or to say why, but never to do it in another way, so
+/// that a deed is the same wherever it is asked for.
 /// <para>The world runs by itself, or it waits (<see cref="Waits"/>): then it goes on only while the player does something that
 /// takes time. Either way a little of it can be let pass by hand (<see cref="LetPass"/>).</para>
 /// </summary>
 /// <example><code>
-/// play.Holds("the pack", () => pack.Open);
+/// play.Holds("a question", () => question.Waits);
+/// play.Screen("your pack", () => pack.IsOpen, Behind.Waits);
 /// play.Takes("your swing", () => player.Swinging);
 /// play.Takes("your arrow", () => player.Arrow is not null, canAct: true);
 ///
@@ -23,28 +41,36 @@ namespace RustyWorlds.Time;
 public sealed class PlayTime
 {
     private readonly List<Hold> holds = [];
+    private readonly List<Shown> screens = [];
     private readonly List<Taking> takes = [];
     private readonly List<Change> changes = [];
     private Func<bool>? until;
     private double byHand;
+    // What they began in a pause, which lets its time pass.
+    private Taking? began;
 
     private readonly record struct Hold(string Name, Func<bool> IsSo, bool AlsoByHand);
+    private readonly record struct Shown(string Name, Func<bool> IsOpen, Func<Behind> Does);
     private readonly record struct Taking(string Name, Func<bool> IsSo, bool CanAct);
     private readonly record struct Change(string Name, Func<double> Speed);
 
-    /// <summary>Whether the world waits for the player. A setting, which the player may choose and the game keeps.</summary>
+    /// <summary>Whether the world waits for the player. A setting, which the player may choose and the game keeps. What is open may have it wait as well (<see cref="WaitsBehind"/>).</summary>
     public bool Waits { get; set; }
 
     /// <summary>Whether the world goes on now. Asked before every step.</summary>
-    public bool Goes => HeldBy is null && (!Waits || ByHand || TakenBy is not null);
+    public bool Goes => HeldBy is null && (!Waits && WaitsBehind is null || ByHand || TakenBy is not null);
+
+    /// <summary>What is open that has the world wait for the player, or null.</summary>
+    public string? WaitsBehind => Open(Behind.Waits);
 
     /// <summary>What holds the world still, whatever else is going on, or null. A world that only waits isn't held.</summary>
     public string? HeldBy
     {
         get
         {
-            foreach (Hold hold in holds) if ((hold.AlsoByHand || !ByHand) && hold.IsSo()) return hold.Name;
-            return null;
+            bool passes = ByHand || PassesFor is not null;
+            foreach (Hold hold in holds) if ((hold.AlsoByHand || !passes) && hold.IsSo()) return hold.Name;
+            return Open(Behind.Held);
         }
     }
 
@@ -54,8 +80,17 @@ public sealed class PlayTime
         get
         {
             foreach (Hold hold in holds) if (hold.AlsoByHand && hold.IsSo()) return hold.Name;
-            return null;
+            return Open(Behind.Held);
         }
+    }
+
+    /// <summary>What the player began in a pause and is still at, so that the world goes on for it until it is done, or null.</summary>
+    public string? PassesFor => began is { } deed && Paused && deed.IsSo() ? deed.Name : null;
+
+    private string? Open(Behind does)
+    {
+        foreach (Shown screen in screens) if (screen.IsOpen() && screen.Does() == does) return screen.Name;
+        return null;
     }
 
     /// <summary>What the player did that is still under way and takes time, or null when nothing is.</summary>
@@ -109,12 +144,38 @@ public sealed class PlayTime
     /// <summary>Something that holds the world still while it is so: a menu, a conversation, ground that is still loading, the pause key.</summary>
     /// <param name="name">What it is, for whoever asks why the world stands still.</param>
     /// <param name="isSo">Whether it holds the world now.</param>
-    /// <param name="alsoByHand">Whether time can't even be let pass by hand. Only a pause key lets it.</param>
+    /// <param name="alsoByHand">
+    /// Whether no time passes at all, neither by hand nor for what the player does then. Only a pause key lets it. What it doesn't
+    /// refuse there takes its time as ever (<see cref="Begins"/>).
+    /// </param>
     public void Holds(string name, Func<bool> isSo, bool alsoByHand = true)
     {
         RefuseTwice(name);
         ArgumentNullException.ThrowIfNull(isSo);
         holds.Add(new(name, isSo, alsoByHand));
+    }
+
+    /// <summary>
+    /// A screen, and what the world does while it is open. That is all there is to say about it, and the screen itself knows nothing
+    /// of it. With two open, being held counts before waiting, and waiting before going on.
+    /// </summary>
+    /// <param name="name">What it is, for whoever asks why the world stands still: "your pack".</param>
+    /// <param name="isOpen">Whether it is open now.</param>
+    /// <param name="behind">What the world does meanwhile.</param>
+    public void Screen(string name, Func<bool> isOpen, Behind behind)
+    {
+        if (!Enum.IsDefined(behind)) throw new ArgumentOutOfRangeException(nameof(behind));
+        Screen(name, isOpen, () => behind);
+    }
+
+    /// <summary>The same for a game that lets the player choose, asked for as long as the screen is open.</summary>
+    /// <inheritdoc cref="Screen(string, Func{bool}, Behind)"/>
+    public void Screen(string name, Func<bool> isOpen, Func<Behind> behind)
+    {
+        RefuseTwice(name);
+        ArgumentNullException.ThrowIfNull(isOpen);
+        ArgumentNullException.ThrowIfNull(behind);
+        screens.Add(new(name, isOpen, behind));
     }
 
     /// <summary>
@@ -141,6 +202,28 @@ public sealed class PlayTime
     }
 
     /// <summary>
+    /// The player has just begun something that takes time. In a pause the world goes on for it until it is done, and is paused again
+    /// then. Anywhere else it changes nothing, and what they were at before the pause stays as it is. <see cref="Playing.Actions"/>
+    /// says it for whatever goes through it (<see cref="Playing.Actions.Time"/>).
+    /// </summary>
+    /// <param name="takes">Its line, as it was given to <see cref="Takes"/>. One that isn't there takes no time.</param>
+    public void Begins(string takes)
+    {
+        if (HeldFast is not null || !Paused) return;
+        foreach (Taking taking in this.takes) if (taking.Name == takes && taking.IsSo()) began = taking;
+    }
+
+    /// <summary>Whether something holds the world that time by hand gets past.</summary>
+    private bool Paused
+    {
+        get
+        {
+            foreach (Hold hold in holds) if (!hold.AlsoByHand && hold.IsSo()) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Lets time pass by hand, in whole steps, although the world waits or the player has paused it. It takes the place of any
     /// that was left. False, and none passes, while something holds the world that time by hand doesn't get past. If something
     /// does so on the way, the rest passes afterwards.
@@ -150,29 +233,35 @@ public sealed class PlayTime
     public bool LetPass(double seconds, Func<bool>? until = null)
     {
         if (!(seconds >= 0) || double.IsInfinity(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds));
-        Stop();
+        (byHand, this.until) = (0, null);
         if (HeldFast is not null) return false;
         if (until is not null && until()) return true;
         (byHand, this.until) = (Math.Max(seconds, double.Epsilon), until);
         return true;
     }
 
-    /// <summary>Lets no more pass by hand.</summary>
-    public void Stop() => (byHand, until) = (0, null);
+    /// <summary>Lets no more pass by hand, nor in a pause for what the player began there. Returns whether any did.</summary>
+    public bool Stop()
+    {
+        bool passed = ByHand || PassesFor is not null;
+        (byHand, until, began) = (0, null, null);
+        return passed;
+    }
 
     /// <summary>The world has gone on by a step. Said once everything in that step has happened.</summary>
     public void Passed(double seconds)
     {
+        if (began is not null && PassesFor is null) began = null;
         if (!ByHand) return;
         // A second is sixty steps of a sixtieth, whatever the last digit says.
         byHand -= seconds;
-        if (byHand < seconds * .001 || until is not null && until()) Stop();
+        if (byHand < seconds * .001 || until is not null && until()) (byHand, until) = (0, null);
     }
 
     private void RefuseTwice(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (holds.Exists(line => line.Name == name) || takes.Exists(line => line.Name == name) || changes.Exists(line => line.Name == name))
+        if (holds.Exists(line => line.Name == name) || screens.Exists(line => line.Name == name) || takes.Exists(line => line.Name == name) || changes.Exists(line => line.Name == name))
             throw new ArgumentException($"There is a line '{name}' already. Each part of the game adds its own once.", nameof(name));
     }
 }

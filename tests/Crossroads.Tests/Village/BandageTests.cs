@@ -3,10 +3,12 @@ using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using Crossroads.Village;
 using Rusty.Engine;
+using Rusty.Engine.Entities;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
+using RustyWorlds.Time;
 
 namespace Crossroads.Tests.Village;
 
@@ -151,7 +153,7 @@ public sealed class BandageTests
         Assert.Equal((enough == 3 ? "nothing" : $"{3 - enough} bandage", 1.5f * enough, 1d), ($"{village.PackOf(village.Player)}", village.Uses.Owed(village.Player), village.HealthOf(village.Player)));
     });
 
-    /// <summary>In a pause they can put a bandage on, for it is in their pack, and ask for no blow, before it or after.</summary>
+    /// <summary>In a pause they can put a bandage on, for it is in their pack, and ask for no blow, before it, meanwhile or after.</summary>
     [Fact]
     public void In_a_pause_they_put_one_on_and_get_no_blow() => Play("village", stage =>
     {
@@ -159,11 +161,16 @@ public sealed class BandageTests
         for (int i = 0; i < 30; i++) stage.Step(default, 1f / 60);
         village.Harm.Hurt(village.Player, new(50, "a fall"));
         Assert.Null(stage.Ask(new("pause")));
-        Assert.Equal("The world is held by the pause key.", stage.Ask(new("shoot"))?.Why);
+        NoBlow();
         Assert.Null(stage.Ask(new("apply", "bandage")));
-        Assert.Equal("The world is held by the pause key.", stage.Ask(new("shoot"))?.Why);
+        NoBlow();
+        for (int i = 0; i < Bandage; i++) Assert.True(stage.Step(default, 1f / 60));
+        Assert.False(stage.Step(default, 1f / 60));
+        NoBlow();
         Assert.Null(stage.Ask(new("pause")));
-        Assert.Equal(RefusalKind.NotReady, stage.Ask(new("shoot"))?.Kind);
+        Assert.Null(stage.Ask(new("shoot")));
+
+        void NoBlow() => Assert.Equal("The world is held by the pause key.", stage.Ask(new("shoot"))?.Why);
     });
 
     /// <summary>Whoever pauses in the middle of a blow and opens their pack is told why the key does nothing there. Once the blow is over, it offers the bandage again.</summary>
@@ -214,58 +221,98 @@ public sealed class BandageTests
         Assert.Equal((.75, 0f), (Math.Round(village.HealthOf(village.Player), 2), village.Uses.Owed(village.Player)));
     });
 
-    /// <summary>A wolf bites them all the while. It is as long until they can strike back, and they have no more health then.</summary>
+    /// <summary>
+    /// A wolf's bite is on its way when they ask for a bandage. In play, behind their pack and in a pause, by key, from the hotbar and
+    /// in words, the same comes of it step for step: the bite that was coming lands, and those after it, until the third is on.
+    /// </summary>
     [Fact]
-    public void Pausing_to_put_on_a_row_of_them_does_not_pay_off()
+    public void A_bandage_is_the_same_wherever_and_however_they_ask_for_it()
     {
-        (double Left, int Steps, int Blows) inPlay = Fight(false), paused = Fight(true);
-        Assert.Equal(3 * Bandage, inPlay.Steps);
-        Assert.True(inPlay.Blows > 0, "The wolf never bit.");
-        Assert.Equal(inPlay, paused);
-
-        static (double, int, int) Fight(bool pauses)
-        {
-            (double, int, int) came = default;
-            Play("village", stage =>
+        string[] inPlay = Fight("play", "words");
+        Assert.InRange(inPlay.Length, 3 * Bandage, 3 * Bandage + 2);
+        string bite = Assert.IsType<string>(inPlay.FirstOrDefault(line => line.Contains("hit player", StringComparison.Ordinal)));
+        Assert.True(Array.IndexOf(inPlay, bite) < Blow, $"The bite that was coming took too long: {bite}");
+        foreach (string where in (string[])["play", "pack, and it goes on", "pack, and it waits", "pause", "pack in a pause"])
+            foreach (string how in (string[])["key", "hotbar", "words"])
             {
+                // While the pack is open all keys belong to it, those of the hotbar too, and the key does what is chosen there.
+                if (how != "words" && how == "key" != where.StartsWith("pack", StringComparison.Ordinal)) continue;
+                string[] came = Fight(where, how);
+                int differs = Enumerable.Range(0, Math.Min(came.Length, inPlay.Length)).FirstOrDefault(i => came[i] != inPlay[i], -1);
+                Assert.True(differs < 0 && came.Length == inPlay.Length, $"{where}, {how}: {came.Length} steps for {inPlay.Length}. {(differs < 0 ? "" : $"{came[differs]}\nfor\n{inPlay[differs]}")}");
+            }
+
+        static string[] Fight(string where, string how)
+        {
+            List<string> lines = [];
+            InTheWindow("village", (product, window) =>
+            {
+                Stage stage = product.Stage;
                 Crossroads.Village.Village village = Of(stage);
+                stage.BehindLooking = where == "pack, and it waits" ? Behind.Waits : Behind.GoesOn;
                 stage.Player.Place(VillageMap.Den + new Vector3(0, .05f, 6), 0);
-                Until(() => village.Roster.PresenceOf(village.Of("wolf-1")) == Presence.Awake);
+                ActorId wolf = village.Of("wolf-1");
+                Until(() => village.Roster.PresenceOf(wolf) == Presence.Awake);
                 village.TakeAway(village.Of("wolf-2"), "not in this one");
                 Until(() => village.HealthOf(village.Player) < 1);
                 village.Harm.Heal(village.Player, 1000, "the test");
                 village.Harm.Hurt(village.Player, new(75, "a fall"));
-                int steps = 0;
+                Until(() => village.Roster.TryGet(wolf, out Actor? actor) && actor.Get<Doing>() is { Attack: Attack snap, Into: > 0 } its && its.Into < snap.WindUp);
+                bool pauses = where.EndsWith("pause", StringComparison.Ordinal), stands = pauses || where == "pack, and it waits";
                 if (pauses) Assert.Null(stage.Ask(new("pause")));
+                if (where.StartsWith("pack", StringComparison.Ordinal)) Assert.Null(stage.Ask(new("pack")));
+                if (stands)
+                {
+                    // They look as long as they like.
+                    double before = stage.Played;
+                    window.Update(40);
+                    Assert.Equal(before, stage.Played);
+                }
+                double began = stage.Played, seen = began, now = village.Hours.Clock.Now;
+                long last = village.Happenings.Last().Number;
                 for (int i = 0; i < 3; i++)
                 {
-                    Assert.Null(stage.Ask(new("apply", "bandage")));
-                    if (!pauses) UntilReady();
+                    if (how == "key") window.Send(Edge(KeyboardControl.KeyE, InputEdge.Pressed));
+                    else if (how == "hotbar") Assert.Null(stage.Hotbar!.Press(4));
+                    else Assert.Null(stage.Ask(new("apply", "bandage")));
+                    Assert.Null(stage.Refused);
+                    Note();
+                    Assert.True(village.Uses.Busy(village.Player), $"{where}, {how}: nothing began.");
+                    if (how == "key") window.Send(Edge(KeyboardControl.KeyE, InputEdge.Released));
+                    Note();
+                    for (int update = 0; update < 2 * Bandage && village.Uses.Busy(village.Player); update++)
+                    {
+                        window.Update(1);
+                        Note();
+                    }
+                    if (!stands) continue;
+                    window.Update(40);
+                    Assert.Equal(seen, stage.Played);
                 }
                 Assert.Equal("nothing", $"{village.PackOf(village.Player)}");
-                if (pauses)
-                {
-                    foreach (string line in (string[])["strike", "shoot", "rest"]) Assert.Equal((line, RefusalKind.QuestionWaiting), (line, stage.Ask(new(line))?.Kind));
-                    Assert.Null(stage.Ask(new("pause")));
-                    UntilReady();
-                }
+                stage.Hands!.Search!.Close();
+                if (pauses) Assert.Null(stage.Ask(new("pause")));
                 Assert.Null(stage.Ask(new("strike")));
-                List<Happening> all = [];
-                stage.Scene.HappenedSince(0, all);
-                came = (village.HealthOf(village.Player), steps, all.Count(one => one.What == "hit" && one.Who == "player"));
 
-                void UntilReady()
+                void Note()
                 {
-                    for (; stage.Play.BusyWith is not null; steps++) Assert.True(stage.Step(default, 1f / 60));
+                    if (stage.Played == seen) return;
+                    seen = stage.Played;
+                    List<Happening> all = [];
+                    stage.Scene.HappenedSince(last, all);
+                    if (all.Count > 0) last = all[^1].Number;
+                    Standing its = village.Roster.StandingOf(wolf);
+                    lines.Add($"{Math.Round((seen - began) * 60)}: {village.HealthOf(village.Player):R}, {village.Uses.Owed(village.Player):R} s, {village.PackOf(village.Player)}, the wolf at {its.Feet} {its.Yaw:R}. "
+                        + string.Join(' ', all.Select(one => $"{Math.Round(one.At - now, 3)} {one.What} {one.Who} by {one.By}, {one.With}.")));
                 }
 
                 void Until(Func<bool> so)
                 {
-                    for (int i = 0; i < 1200 && !so(); i++) stage.Step(default, 1f / 60);
+                    for (int i = 0; i < 1200 && !so(); i++) window.Update(1);
                     Assert.True(so());
                 }
             });
-            return came;
+            return [.. lines];
         }
     }
 

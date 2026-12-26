@@ -2,7 +2,7 @@ using RustyWorlds.Time;
 
 namespace RustyWorlds.Tests.Time;
 
-/// <summary>Whether the world goes on, in a small game: a swing of 30 steps, a wolf that never stops snapping, a menu, loading ground and a pause key.</summary>
+/// <summary>Whether the world goes on, in a small game: a swing of 30 steps, a wolf that never stops snapping, a menu, loading ground, a pack and a pause key.</summary>
 public sealed class PlayTimeTests
 {
     private const double Step = 1.0 / 60;
@@ -10,7 +10,8 @@ public sealed class PlayTimeTests
     private sealed class Game
     {
         internal PlayTime Play { get; } = new();
-        internal bool Menu, Loading, Paused, Walking;
+        internal bool Menu, Loading, Paused, Walking, Pack;
+        internal Behind Behind;
         internal double Slowed = 1;
         internal int Swing, Arrow, Steps, Bites;
 
@@ -20,6 +21,7 @@ public sealed class PlayTimeTests
             Play.Holds("a menu", () => Menu);
             Play.Holds("ground that is loading", () => Loading);
             Play.Holds("the pause key", () => Paused, alsoByHand: false);
+            Play.Screen("your pack", () => Pack, () => Behind);
             Play.Takes("walking", () => Walking, canAct: true);
             Play.Takes("your arrow", () => Arrow > 0, canAct: true);
             Play.Takes("your swing", () => Swing > 0);
@@ -142,6 +144,105 @@ public sealed class PlayTimeTests
         Assert.Equal(40, game.Update(100));
     }
 
+    /// <summary>One value for each screen, and nothing else here knows that it is open.</summary>
+    [Theory]
+    [InlineData(false, Behind.GoesOn, 100, 100)]
+    [InlineData(false, Behind.Waits, 0, 30)]
+    [InlineData(false, Behind.Held, 0, 0)]
+    [InlineData(true, Behind.GoesOn, 0, 30)]
+    [InlineData(true, Behind.Waits, 0, 30)]
+    [InlineData(true, Behind.Held, 0, 0)]
+    public void Behind_a_screen_the_world_goes_on_or_waits_or_is_held(bool waits, Behind behind, int looking, int swinging)
+    {
+        Game game = new(waits) { Pack = true, Behind = behind };
+        Assert.Equal(looking, game.Update(100));
+        game.Swing = 30;
+        Assert.Equal(swinging, game.Update(100));
+        string? held = behind == Behind.Held ? "your pack" : null;
+        Assert.Equal((held, held, behind == Behind.Waits ? "your pack" : null), (game.Play.HeldBy, game.Play.HeldFast, game.Play.WaitsBehind));
+        // By hand it goes on behind every one but the last.
+        Assert.Equal(held is null, game.Play.LetPass(1));
+        Assert.Equal(held is null ? waits || behind == Behind.Waits ? 60 : 100 : 0, game.Update(100));
+        game.Pack = false;
+        Assert.Equal((null, null), (game.Play.HeldBy, game.Play.WaitsBehind));
+    }
+
+    [Fact]
+    public void With_two_screens_open_the_stricter_one_counts()
+    {
+        PlayTime play = new();
+        bool map = true;
+        play.Screen("your pack", () => true, Behind.Waits);
+        play.Screen("a list", () => true, Behind.GoesOn);
+        play.Screen("the map", () => map, Behind.Held);
+        Assert.Equal((false, "the map"), (play.Goes, play.HeldBy));
+        map = false;
+        Assert.Equal((false, null, "your pack"), (play.Goes, play.HeldBy, play.WaitsBehind));
+        Assert.Contains("your pack", Assert.Throws<ArgumentException>(() => play.Holds("your pack", () => true)).Message);
+        Assert.Contains("the map", Assert.Throws<ArgumentException>(() => play.Screen("the map", () => true, Behind.Waits)).Message);
+        Assert.Throws<ArgumentOutOfRangeException>(() => play.Screen("another", () => true, (Behind)7));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_is_begun_in_a_pause_lets_its_time_pass_and_then_it_is_paused_again(bool waits)
+    {
+        Game game = new(waits) { Paused = true, Swing = 30 };
+        Assert.Equal((0, null), (game.Update(100), game.Play.PassesFor));
+        game.Play.Begins("your swing");
+        Assert.Equal(("your swing", null, 1d), (game.Play.PassesFor, game.Play.HeldBy, game.Play.Rate));
+        Assert.Equal((30, "the pause key"), (game.Update(100), game.Play.HeldBy));
+        // Another one, however it came about, isn't let pass by what was said of the first.
+        game.Swing = 30;
+        Assert.Equal(0, game.Update(100));
+        // What isn't under way takes no time, and neither does what nobody has a line for.
+        game.Play.Begins("walking");
+        game.Play.Begins("time by hand");
+        Assert.Equal(0, game.Update(100));
+    }
+
+    [Fact]
+    public void What_was_under_way_before_the_pause_is_held_by_it()
+    {
+        Game game = new(waits: false) { Swing = 30 };
+        game.Play.Begins("your swing");
+        game.Update(10);
+        game.Paused = true;
+        Assert.Equal((0, 20), (game.Update(100), game.Swing));
+        // Begun in the pause, it is stopped like time by hand, and stays where it is.
+        game.Play.Begins("your swing");
+        Assert.Equal(5, game.Update(5));
+        Assert.Equal((true, false), (game.Play.Stop(), game.Play.Stop()));
+        Assert.Equal((0, 15), (game.Update(100), game.Swing));
+        game.Paused = false;
+        Assert.Equal(100, game.Update(100));
+    }
+
+    [Fact]
+    public void In_a_pause_the_longer_of_what_they_do_and_of_time_by_hand_passes_and_a_menu_holds_both()
+    {
+        Game game = new(waits: true) { Paused = true, Swing = 30 };
+        game.Play.Begins("your swing");
+        game.Play.LetPass(1);
+        Assert.Equal((60, 0), (game.Update(100), game.Swing));
+        game.Swing = 30;
+        game.Play.LetPass(.25);
+        game.Play.Begins("your swing");
+        Assert.Equal((30, 0), (game.Update(100), game.Swing));
+        game.Swing = 30;
+        game.Play.Begins("your swing");
+        game.Menu = true;
+        Assert.Equal((0, "a menu"), (game.Update(100), game.Play.HeldBy));
+        game.Menu = false;
+        Assert.Equal((30, "the pause key"), (game.Update(100), game.Play.HeldBy));
+        // Behind a menu nothing is begun at all.
+        (game.Menu, game.Swing) = (true, 30);
+        game.Play.Begins("your swing");
+        game.Menu = false;
+        Assert.Equal(0, game.Update(100));
+    }
+
     [Fact]
     public void Slowness_changes_how_soon_a_step_comes_and_not_how_many_there_are()
     {
@@ -172,7 +273,8 @@ public sealed class PlayTimeTests
     [Fact]
     public void Asking_allocates_nothing()
     {
-        Game game = new(waits: true) { Walking = true };
+        Game game = new(waits: true) { Walking = true, Paused = true, Pack = true, Behind = Behind.Waits };
+        game.Play.Begins("walking");
         game.Play.LetPass(1000, () => game.Menu);
         game.Update(200);
         double rates = 0;

@@ -45,6 +45,27 @@ public sealed class TypingTests
         Assert.True(bites >= 3 && inPeace >= 2, $"{bites} bites, and {inPeace} commands that ended by themselves with a wolf in view.");
     }
 
+    /// <summary>What is eaten takes as long in a pause as in play, and the answer comes when it is over. It wasn't cut short, and is paused again.</summary>
+    [Fact]
+    public void Eating_in_a_pause_takes_as_long_as_in_play_and_nothing_cuts_it_short()
+    {
+        using Game game = new();
+        Answer inPlay = Eats(false), paused = Eats(true);
+        Assert.Equal((null, 2d, false), (paused.Refused, paused.Took, paused.CutShort));
+        Assert.Equal((inPlay.Took, inPlay.Came, inPlay.CutShort), (paused.Took, paused.Came, paused.CutShort));
+        Assert.Equal((null, "the pause key"), (inPlay.Now.HeldBy, paused.Now.HeldBy));
+
+        Answer Eats(bool pauses)
+        {
+            foreach (string line in (string[])["start street", "go bag", "take bag", .. pauses ? ["pause"] : (string[])[]])
+            {
+                Refusal? no = game.Do(line).Refused;
+                Assert.True(no is null, $"{line}: {no?.Why}");
+            }
+            return game.Do("eat bread");
+        }
+    }
+
     /// <summary>
     /// Whoever an answer names in what happened, on the map, on offer or in a refusal is among those it says they see or have seen.
     /// That nobody comes to be seen through a wall is measured in <see cref="SeenTests"/>.

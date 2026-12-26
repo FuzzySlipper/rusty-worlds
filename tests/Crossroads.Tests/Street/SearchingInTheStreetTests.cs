@@ -6,6 +6,7 @@ using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
+using RustyWorlds.Time;
 using RustyWorlds.Walking;
 using Wares = Crossroads.Containers.Goods;
 
@@ -358,21 +359,77 @@ public sealed partial class StreetTests
         Assert.Contains("The neighbour takes 1 apple from the chest.", Told(street));
     });
 
-    /// <summary>In a game where the world waits while they look into something, that is one line, and they can still take what they see.</summary>
+    /// <summary>
+    /// Behind each screen the world goes on, waits or is held, and one value is all that changes. They look, take, put in and put down
+    /// alike. What takes time takes the same with the first two, and is refused with the last.
+    /// </summary>
     [Fact]
-    public void Whether_the_world_waits_meanwhile_is_one_line() => Play(stage =>
+    public void What_the_world_does_behind_a_screen_is_one_value() => Play(stage =>
     {
-        Crossroads.Street.Street street = Fresh(stage);
-        stage.Play.Holds(Hands.Looking, () => stage.Hands!.IsLooking);
-        Assert.Null(Do(street, "chest", "open"));
-        Stand(stage, "chest");
-        for (int i = 0; i < 2; i++) Assert.Null(stage.Ask(new("search", "chest")));
-        Assert.False(stage.Step(default, Step));
-        Assert.Null(stage.Ask(new("take", "coin")));
-        Assert.Equal("8 coin", street.Carries(street.Player));
-        Assert.False(stage.Step(default, Step));
-        stage.Hands!.Search!.Close();
-        Assert.True(stage.Step(default, Step));
+        foreach (string screen in (string[])["pack", "chest", "barrel"])
+        {
+            List<string> came = [];
+            foreach (Behind behind in Enum.GetValues<Behind>())
+            {
+                Crossroads.Street.Street street = Fresh(stage);
+                stage.BehindLooking = behind;
+                Has(street, StreetGoods.Bread, 3);
+                if (screen != "pack") Assert.Null(Do(street, screen, "open"));
+                if (screen != "pack") Stand(stage, screen);
+                Wait(stage, .5f);
+                Open();
+                int looks = Steps(30);
+                Assert.Equal((behind, behind == Behind.GoesOn ? 30 : 0), (behind, looks));
+                List<string> did = [];
+                // What takes no time.
+                Did(new("drop", "bread"), 1);
+                if (screen == "chest")
+                {
+                    Did(new("take", "coin"), null);
+                    Did(new("put", "coin"), 2);
+                }
+                Assert.Equal((behind, behind == Behind.GoesOn ? 30 : 0), (behind, Steps(30)));
+                // What takes some.
+                Has(street, StreetGoods.Bread, 2);
+                Refusal? no = stage.Ask(new("eat", "bread"));
+                if (behind == Behind.Held)
+                {
+                    Assert.Equal((RefusalKind.QuestionWaiting, $"The world is held by {Hands.Looking}."), (no?.Kind, no?.Why));
+                    Assert.Equal((0, false), (Steps(30), street.Uses.Busy(street.Player)));
+                    // With the screen shut it goes as it always does.
+                    stage.Hands!.Search!.Close();
+                    no = stage.Ask(new("eat", "bread"));
+                }
+                Assert.Null(no);
+                did.Add($"{UntilReady(stage)} steps, {street.Carries(street.Player)}");
+                Assert.Equal((behind, behind == Behind.Waits ? 0 : 30), (behind, Steps(30)));
+                stage.Hands!.Search!.Close();
+                Assert.Equal(30, Steps(30));
+                came.Add(string.Join('\n', did));
+                Assert.Empty(street.Warned);
+
+                void Open()
+                {
+                    if (screen == "pack") Assert.Null(stage.Ask(new("pack")));
+                    else for (int i = 0; i < 2 && !stage.Hands!.IsLooking; i++) Assert.Null(stage.Ask(new("search", screen)));
+                    Assert.True(stage.Hands!.IsLooking, screen);
+                }
+
+                void Did(Asked asked, double? much)
+                {
+                    Assert.Equal((screen, behind, asked, null), (screen, behind, asked, stage.Ask(asked with { Much = much })?.Why));
+                    did.Add($"{asked.Do}: {street.Carries(street.Player)}");
+                }
+
+                int Steps(int updates)
+                {
+                    int went = 0;
+                    for (int i = 0; i < updates; i++) if (stage.Step(default, Step)) went++;
+                    return went;
+                }
+            }
+            Assert.True(came.Distinct().Count() == 1, $"{screen}:\n{string.Join("\n\n", came)}");
+        }
     });
 
     private static string Lines(IReadOnlyList<SearchLine> lines) => string.Join(", ", lines.Select(line => $"{line.Name} {line.Lot.Count}"));
