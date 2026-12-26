@@ -1,0 +1,180 @@
+using System.Text.RegularExpressions;
+using Crossroads.Parish;
+using Crossroads.Player;
+using Crossroads.Saving;
+using Crossroads.Scenes;
+using Crossroads.Tests.Parish;
+using Crossroads.Tests.Scenes;
+using Rusty.Engine.Testing;
+using RustyWorlds.Playing;
+
+namespace Crossroads.Tests.Saving;
+
+/// <summary>Crossroads saves itself (docs/saving.md), over the real Engine, in the words a player types and with real files.</summary>
+public sealed class SavesItselfTests : IDisposable
+{
+    private const float Seconds = 1f / 60;
+    private readonly string folder = Directory.CreateTempSubdirectory("crossroads-saves").FullName;
+
+    public void Dispose() => Directory.Delete(folder, recursive: true);
+
+    /// <summary>
+    /// They set out for the chapel, visit the ruin and come back. Each is saved for what it was, no world time passes for it, and there are
+    /// never more than three. The one made by hand stays as it was.
+    /// </summary>
+    [Fact]
+    public void Arriving_and_setting_out_are_saved_and_a_save_made_by_hand_stays() => TripsTests.Play((stage, _) =>
+    {
+        TripsTests.Pass(stage, 60);
+        TripsTests.Do(stage, "save");
+        byte[] mine = stage.Saves.In(Saves.ByHand)!.Bytes;
+        TripsTests.Pass(stage, 1300);
+        TripsTests.Arrive(stage, "journey chapel");
+        TripsTests.Pass(stage, 1300);
+        Assert.Equal(["auto-1: before a journey", "auto-2: arriving"], Autosaves(stage));
+        Assert.Equal((ParishMap.Hamlet, ParishMap.Chapel), (stage.Saves.In("auto-1")!.Where, stage.Saves.In("auto-2")!.Where));
+        TripsTests.Arrive(stage, "visit ruin");
+        // The one for the ruin had to wait until the one for the chapel was long enough ago, and so has this one.
+        TripsTests.Pass(stage, 2600);
+        TripsTests.Do(stage, "rest week");
+        double played = stage.Played;
+        stage.Play.Waits = true;
+        TripsTests.Pass(stage, 10);
+        Assert.Equal((played, false), (stage.Played, stage.Saves.Autosave.IsBeingMade));
+        Assert.Equal(["auto-2: arriving", "auto-3: arriving", "auto-1: before a rest"], Autosaves(stage));
+        Assert.Equal(mine, stage.Saves.In(Saves.ByHand)!.Bytes);
+    });
+
+    /// <summary>Every one of them can be gone on from, also in a program that begins anew, and the world is then the one that was saved.</summary>
+    [Fact]
+    public void Each_can_be_loaded_after_the_game_was_closed()
+    {
+        Dictionary<string, string> texts = [];
+        InAProgram(stage =>
+        {
+            TripsTests.Do(stage, "start parish");
+            TripsTests.Pass(stage, 1300);
+            TripsTests.Arrive(stage, "journey chapel");
+            TripsTests.Pass(stage, 1300);
+            TripsTests.Do(stage, "start village");
+            TripsTests.Pass(stage, 30);
+            TripsTests.Do(stage, "save");
+            stage.Saves.Quit();
+            foreach (SavedGame game in stage.Saves.Kept) texts[game.Slot] = game.Text;
+            Assert.Equal(["auto-1: before a journey", "auto-2: arriving", "auto-3: quitting"], Autosaves(stage));
+        });
+        InAProgram(stage =>
+        {
+            Assert.Equal(["auto-1", "auto-2", Saves.ByHand, "auto-3"], stage.Saves.Kept.Select(game => game.Slot));
+            foreach (SavedGame game in stage.Saves.Kept.ToArray())
+            {
+                TripsTests.Do(stage, $"load {game.Slot}");
+                Assert.Equal((game.Scene, game.Played, OnTheFloor(texts[game.Slot])), (stage.Name, stage.Played, OnTheFloor(stage.Scene.Written()!)));
+                if (game.Scene == "parish") TripsTests.Wait(stage);
+                Assert.Equal(game.Where, stage.Scene.Where);
+                Assert.True(stage.Step(default, Seconds));
+            }
+        });
+    }
+
+    /// <summary>Somebody is after them, or they are in the air: it waits, and is made once that is over.</summary>
+    [Fact]
+    public void Nothing_is_saved_in_a_fall_or_while_a_blow_is_under_way() => TripsTests.Play((stage, _) =>
+    {
+        TripsTests.Pass(stage, 1300);
+        TripsTests.Do(stage, "jump");
+        TripsTests.Pass(stage, 3);
+        stage.Saves.Autosave.Ask(Saves.Arriving);
+        TripsTests.Pass(stage, 5);
+        Assert.True(stage.Player.InTheAir);
+        Assert.Equal(("a jump or a fall", 0), (stage.Saves.Autosave.NotNow, stage.Saves.Kept.Count));
+        TripsTests.Pass(stage, 90);
+        Assert.Equal(["auto-1: arriving"], Autosaves(stage));
+
+        TripsTests.Do(stage, "start raid");
+        TripsTests.Pass(stage, 1300);
+        stage.Saves.Autosave.Ask(Saves.Arriving);
+        TripsTests.Pass(stage, 5);
+        Assert.NotNull(stage.Saves.Autosave.NotNow);
+        Assert.Single(stage.Saves.Kept);
+    });
+
+    /// <summary>Nothing can be written: they are told once, the old ones are still there, and what was due is saved once it works again.</summary>
+    [Fact]
+    public void A_save_that_cant_be_written_costs_none_of_the_others() => InAProgram(stage =>
+    {
+        TripsTests.Do(stage, "start parish");
+        TripsTests.Pass(stage, 1300);
+        TripsTests.Arrive(stage, "visit chapel");
+        TripsTests.Pass(stage, 1300);
+        byte[] before = stage.Saves.In("auto-1")!.Bytes;
+        TripsTests.Do(stage, "autosave fails");
+        TripsTests.Arrive(stage, "visit ruin");
+        TripsTests.Pass(stage, 5);
+        Assert.StartsWith("The game couldn't be saved.", stage.Saves.Sign);
+        Assert.StartsWith("The game couldn't be saved.", ((ITypedGame)stage).Outcome);
+        stage.Saves.Shown(20);
+        TripsTests.Pass(stage, 1300);
+        Assert.Equal(("", true), (stage.Saves.Sign, stage.Saves.Autosave.IsDue));
+        Assert.Equal(before, Assert.Single(stage.Saves.Kept).Bytes);
+        TripsTests.Do(stage, "autosave works");
+        TripsTests.Pass(stage, 1300);
+        Assert.Equal(["auto-1: arriving", "auto-2: arriving"], Autosaves(stage));
+    });
+
+    [Fact]
+    public void Switched_off_it_saves_nothing_not_even_on_quitting() => TripsTests.Play((stage, _) =>
+    {
+        TripsTests.Do(stage, "autosave off");
+        TripsTests.Pass(stage, 1300);
+        TripsTests.Arrive(stage, "visit ruin");
+        TripsTests.Pass(stage, 1300);
+        stage.Saves.Quit();
+        Assert.Empty(stage.Saves.Kept);
+    });
+
+    /// <summary>The window is closed while they play. The next time the game is begun, that save is on the list and can be gone on from.</summary>
+    [Fact]
+    public void Closing_the_window_saves_the_game()
+    {
+        InAWindow((product, window) =>
+        {
+            product.Stage.Start("village");
+            window.Update(30);
+            product.Shutdown();
+        });
+        InAWindow((product, window) =>
+        {
+            Assert.Equal((Saves.Quitting, "village"), (Assert.Single(Assert.Single(product.Stage.Saves.Kept).Reasons), product.Stage.Saves.Kept[0].Scene));
+            Assert.Null(product.Stage.Ask(new("load", "auto-1")));
+            Assert.Equal("village", product.Stage.Name);
+            window.Update(2);
+        });
+
+        void InAWindow(Action<CrossroadsProduct, Window> play)
+        {
+            using EngineTestHost host = EngineTestHost.Create(new EngineTestHostOptions { PersistenceRoot = folder });
+            host.Call(engine =>
+            {
+                using CrossroadsProduct product = new(engine);
+                product.Start();
+                play(product, new Window(engine, product, atOnce: 1));
+            });
+        }
+    }
+
+    /// <summary>Somebody who stands is two centimetres above the floor, and somebody who is set down is on it. Nothing else may differ.</summary>
+    private static string OnTheFloor(string text) => Regex.Replace(text, @"""Y"":0\.0[12]\d*,", @"""Y"":0,");
+
+    private static string[] Autosaves(Stage stage) => [.. stage.Saves.Kept.Where(game => game.Slot != Saves.ByHand).Select(game => $"{game.Slot}: {string.Join(", ", game.Reasons)}")];
+
+    private void InAProgram(Action<Stage> play)
+    {
+        using EngineTestHost host = EngineTestHost.Create(new EngineTestHostOptions { PersistenceRoot = folder });
+        host.Call(engine =>
+        {
+            using Stage stage = new(engine, new PlayerTuning(), "room", OnDisk.Open(engine)!);
+            play(stage);
+        });
+    }
+}

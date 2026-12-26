@@ -1,6 +1,8 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using Crossroads.Player;
+using Crossroads.Saving;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Flying;
@@ -52,7 +54,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private string? outcome, asked;
     private IReadOnlyList<Offer>? offered;
 
-    internal Stage(IEngineContext engine, PlayerTuning tuning, string first)
+    /// <param name="engine">The Engine.</param>
+    /// <param name="tuning">How the player moves.</param>
+    /// <param name="first">The scene to begin with.</param>
+    /// <param name="saves">Where saved games are kept, or null for only as long as this lasts.</param>
+    internal Stage(IEngineContext engine, PlayerTuning tuning, string first, ISaveStore? saves = null)
     {
         this.engine = engine;
         this.tuning = tuning;
@@ -62,6 +68,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Quick, Keys) = Make(first, MakerOf(first), waits: false);
         BeginView();
         Belong();
+        Saves = new Saves(this, saves ?? new InMemory());
     }
 
     /// <summary>The player's keys and buttons, and what they have done with them.</summary>
@@ -74,6 +81,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     /// <summary>Whether time passes here now, and because of what. Whether the world waits stays chosen from scene to scene.</summary>
     internal PlayTime Play { get; private set; }
+
+    /// <summary>The saved games, and when it saves by itself.</summary>
+    internal Saves Saves { get; }
 
     /// <summary>What the player can see and hear. It looks only when something is asked for by name, or someone reads.</summary>
     internal Sight Sight { get; private set; }
@@ -137,6 +147,26 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         outcome = $"You go on from the save. {(lost.Count == 0 ? "Nothing that you know of was under way" : $"This was under way, and is lost: {string.Join(", ", lost)}")}.";
     }
 
+    /// <summary>Leaves the scene now playing and goes on from a saved game. One that can't be read leaves it alone.</summary>
+    private void Load(string slot)
+    {
+        SavedGame game = Saves.In(slot)!;
+        Func<IEngineContext, PlayTime, IScene> make;
+        try
+        {
+            make = SceneList.From(game.Scene, game.Text);
+        }
+        catch (JsonException)
+        {
+            outcome = $"{slot} is damaged, or from another version of Crossroads. You stay where you are.";
+            return;
+        }
+        Begin(game.Scene, make);
+        Sight.Restore(game.Seen);
+        Played = game.Played;
+        outcome = $"You go on from {game.InWords}.";
+    }
+
     private void Begin(string name, Func<IEngineContext, PlayTime, IScene> make)
     {
         Leave();
@@ -145,6 +175,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Quick, Keys) = Make(name, make, Play.Waits);
         BeginView();
         Belong();
+        Saves.Begin();
     }
 
     /// <summary>Every scene begins with the player's own eyes. The further one sees in it, the faster the view flies at first.</summary>
@@ -444,6 +475,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         Scene.SeenFrom(View.IsUp ? View.Eyes : null);
         Scene.Meanwhile();
+        if (Saves.Look() is string failed) outcome ??= failed;
     }
 
     /// <summary>One step of the player's body and then the rest of the scene, if the world goes on. Returns whether it did.</summary>
@@ -463,6 +495,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         float went = Vector3.Distance(was, Player.Feet);
         Scene.Step(seconds, Player.Feet);
         Played += seconds;
+        Saves.Autosave.Passed(seconds);
         if (holding is { } on)
         {
             holding = on.Left - seconds < seconds * .001 ? null : on with { Left = on.Left - seconds };
@@ -589,6 +622,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     public void Dispose()
     {
         Leave();
+        Saves.Dispose();
         input.Dispose();
     }
 
@@ -809,6 +843,22 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         {
             Plain = true, WhileHeld = true, Refuses = _ => Scene.Kept() is null ? new(RefusalKind.AgainstTheRules, "This scene is never saved, so there is nothing to go on from.") : null,
         },
+        new("save", "Saves the game by hand, in a slot of its own, over the last one made by hand.", _ => outcome = Saves.Save() ? $"Saved: {Saves.In(Saves.ByHand)!.InWords}." : "The game couldn't be saved. What was saved before is still there.")
+        {
+            Plain = true, WhileHeld = true, Refuses = _ => SceneList.IsSaved(Name) ? null : new(RefusalKind.AgainstTheRules, "This scene is never saved."),
+        },
+        new("saves", "Lists the saved games, the newest first, and what each was made for.", _ =>
+            outcome = Saves.Kept.Count == 0 ? "There are no saved games." : string.Join("; ", Saves.Kept.Reverse().Select(game => game.InWords)) + ".") { Plain = true, WhileHeld = true },
+        new("load", "Goes on from a saved game, whichever scene it is of.", asked => Load(asked.To!))
+        {
+            Plain = true, On = ActsOn.AChoice, NeedsOne = true, Choices = () => Saves.Kept.Reverse().Select(game => game.Slot), WhileHeld = true,
+        },
+        new("autosave", "Has the game save itself, or not. To try it out, writing can be made to fail, and to work again.", asked =>
+        {
+            if (asked.To is "on" or "off") Saves.IsOn = asked.To == "on";
+            if (asked.To is "fails" or "works") Saves.Fails = asked.To == "fails";
+            outcome = $"The game {(Saves.IsOn ? "saves itself" : "doesn't save itself")}{(Saves.Fails ? ", and nothing can be written" : "")}.";
+        }) { Plain = true, On = ActsOn.AChoice, Choices = () => ["on", "off", "fails", "works"], WhileHeld = true },
     ];
 
     private static readonly Dictionary<string, Vector2> Ways = new()

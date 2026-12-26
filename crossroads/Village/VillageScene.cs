@@ -10,6 +10,7 @@ using RustyWorlds.Commands;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
+using RustyWorlds.Saving;
 using RustyWorlds.Pressing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
@@ -196,10 +197,21 @@ internal sealed class VillageScene : IScene
     /// <summary>The village from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<IEngineContext, PlayTime, IScene> Kept()
     {
-        string text = JsonSerializer.Serialize(Village.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands }, Plain);
+        string text = Written();
         IRuleset ruleset = Village.Rules;
         return (engine, play) => new VillageScene(engine, play, ruleset, saved: JsonSerializer.Deserialize<VillageSave>(text, Plain));
     }
+
+    public string Written() => JsonSerializer.Serialize(Village.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands }, Plain);
+
+    /// <summary>The rules begin anew with it, and so do their dice.</summary>
+    internal static Func<IEngineContext, PlayTime, IScene> From(string text, Func<IRuleset> rules)
+    {
+        VillageSave saved = JsonSerializer.Deserialize<VillageSave>(text, Plain)!;
+        return (engine, play) => new VillageScene(engine, play, rules(), saved: saved);
+    }
+
+    public void SavesItself(Autosave autosave, Action<string> before) => autosave.NotWhile("a fight", () => Village.EnemyWithin(Hours.TooNear));
 
     public void Dispose() => world.Dispose();
 

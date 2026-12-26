@@ -259,8 +259,16 @@ internal sealed class WagonScene : IScene
     /// <summary>The road from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<IEngineContext, PlayTime, IScene> Kept()
     {
-        string text = JsonSerializer.Serialize(Save(), Plain);
+        string text = Written();
         return (engine, play) => new WagonScene(engine, play, JsonSerializer.Deserialize<WagonSave>(text, Plain), pace, guards, causeway: causeway);
+    }
+
+    public string Written() => JsonSerializer.Serialize(Save(), Plain);
+
+    internal static Func<IEngineContext, PlayTime, IScene> From(string text, CausewayStart? causeway = null)
+    {
+        WagonSave saved = JsonSerializer.Deserialize<WagonSave>(text, Plain)!;
+        return (engine, play) => new WagonScene(engine, play, saved, causeway: causeway);
     }
 
     public void Dispose() => world.Dispose();

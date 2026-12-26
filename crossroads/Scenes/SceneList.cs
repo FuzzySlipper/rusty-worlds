@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Crossroads.Causeway;
 using Crossroads.Containers;
 using Crossroads.Island;
@@ -35,6 +36,24 @@ internal static class SceneList
 
     private const string Den = "A room, and a corridor north to a den behind a shut door. What lives there comes for you when the door opens. You can't fight, but you can work the door and flood the corridor.",
         Village = "A village in the morning. There are people to deal with, a stall, an inn, and beyond the gateway a moor with deer and wolves. You have a sword and a bow.";
+
+    /// <summary>
+    /// How a scene is made again from what it wrote of itself (<see cref="IScene.Written"/>). The text is read here, before anything
+    /// is left, so a damaged one throws a <see cref="JsonException"/> while the scene now playing goes on.
+    /// </summary>
+    internal static Func<IEngineContext, PlayTime, IScene> From(string name, string text) => name switch
+    {
+        "village" => VillageScene.From(text, () => new HomelyRules()),
+        "village-mortal" => VillageScene.From(text, () => new MortalRules(seed: 7)),
+        "raid" => VillageScene.From(text, () => new HomelyRules()),
+        "street" => StreetScene.From(text),
+        "parish" => ParishScene.From(text),
+        "wagon" => WagonScene.From(text),
+        "causeway" => WagonScene.From(text, new CausewayStart()),
+        _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
+    };
+
+    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "parish" or "wagon" or "causeway";
 
     internal static bool Has(string name) => Array.Exists(All, scene => scene.Name == name);
 }

@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using Crossroads.Island;
 using Crossroads.Player;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Debugging;
@@ -30,13 +31,15 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly Func<bool> step;
     private float stepSeconds;
     private bool running, disposed, typing;
+    // From the beginning of an update to its end, and for good once one has thrown.
+    private bool broken;
 
     public CrossroadsProduct(ProductCreateContext context) : this(context.Engine) { }
 
     internal CrossroadsProduct(IEngineContext engine)
     {
         this.engine = engine;
-        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name);
+        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine));
         console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
         pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage());
         step = () => stage.Step(stepSeconds);
@@ -57,6 +60,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     public ProductUpdateResult Update(ProductUpdate update)
     {
         if (!running || disposed) return ProductUpdateResult.None;
+        broken = true;
         ProductUpdateFacts facts = update.Facts;
         bool began = Keys(update.Input, (float)facts.HostElapsedSeconds);
         // A scene chosen now starts on the next update, with no keys held.
@@ -67,7 +71,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         // The Engine is told only when it changes, and updates us either way once it has been told anything.
         double rate = stage.Play.Rate;
         if (rate != facts.GameplayRate) engine.GameplayTime.SetRate(rate);
+        stage.Saves.Shown(facts.HostElapsedSeconds);
         Publish((facts.SimulationStep + facts.AdmittedStepCount) * facts.FixedDeltaSeconds);
+        broken = false;
         return ProductUpdateResult.None;
     }
 
@@ -92,7 +98,12 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         Start();
     }
 
-    public void Shutdown() => Dispose();
+    /// <summary>The game is closed while it runs. One that has broken down is never saved: it would take the place of a good save.</summary>
+    public void Shutdown()
+    {
+        if (!disposed && !broken) stage.Saves.Quit();
+        Dispose();
+    }
 
     public void Dispose()
     {
@@ -201,6 +212,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("scene", values.String(stage.Name)),
             ("time", values.String(stage.TimeInWords)),
             ("notice", values.String(stage.Notice)),
+            ("saving", values.String(stage.Saves.Sign)),
             // The page draws what is open, and the words under the mark are for the rest.
             ("use", values.String(stage.View.IsUp || open is not null || rings || fills ? "" : stage.Hands?.Shown ?? "")),
             ("pack", pages.Pack.Write(values, open, fills ? "" : stage.Refused?.Why ?? open?.Stayed ?? stage.Hands?.AtIt ?? "", open is null ? "" : stage.Hands!.DoesWhat(open))),
