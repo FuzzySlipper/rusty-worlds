@@ -180,6 +180,77 @@ public sealed class BlowTests
     });
 
     /// <summary>
+    /// What is seen is true. While you strike at him without a pause, nothing of his meets you but in the strike of the blow he is in, and
+    /// after a blow he begins no other before he has been free for as long as he waits.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void He_hits_only_out_of_the_blow_that_he_is_in(bool hard, bool flinchStops) => Fight(RingValues.Sword, (fight, values) =>
+    {
+        Slide(values, "flinchStops", flinchStops ? 1 : 0);
+        Slide(values, "waits", .5f);
+        Slide(values, "waitsLonger", 0);
+        Slide(values, "threatens", 1.8f);
+        Fighter he = fight.Foes[0];
+        List<Doing> did = [];
+        Doing was = he.Does;
+        float free = 0;
+        int hits = 0, begun = 0;
+        for (float passed = 0; passed < 40; passed += Step)
+        {
+            fight.Strike(hard);
+            Vector3 eyes = at + Vector3.UnitY * 1.65f;
+            fight.Step(Step, at, eyes, Vector3.Normalize(he.Feet + Vector3.UnitY * 1.2f - eyes));
+            did.Add(he.Does);
+            bool hit = fight.Happened.Any(one => one.What == "hit"), begins = he.Does == Doing.Warning && was != Doing.Warning;
+            // The step in which he hits may also be the one in which his strike ends, or yours breaks it off just after.
+            if (hit) Assert.Contains(Doing.Strike, (Doing[])[was, he.Does]);
+            if (hit) hits++;
+            if (begins) Assert.Equal(Doing.Ready, was);
+            if (begins && begun++ > 0) Assert.True(free > .5f - 2 * Step, $"He began after {free} s.");
+            Assert.Equal(he.Does is Doing.Warning or Doing.Hold or Doing.Strike, he.UnderWay is not null);
+            // A flinch in between only puts it off.
+            free = he.UnderWay is not null ? 0 : he.Does == Doing.Ready ? free + Step : free;
+            was = he.Does;
+        }
+        Assert.Equal(hard, did.Contains(Doing.Staggered));
+        Assert.Equal(!hard, did.Contains(Doing.Flinching));
+        Assert.True(begun > 3);
+        // One who goes on with his blow gets to hit you.
+        if (!hard && !flinchStops) Assert.True(hits > 1);
+    });
+
+    /// <summary>What is drawn takes a moment to follow, and changes nothing by it.</summary>
+    [Fact]
+    public void How_fast_the_picture_follows_decides_nothing()
+    {
+        string[] both = new string[2];
+        for (int i = 0; i < 2; i++)
+        {
+            float blends = i * .3f;
+            bool behind = false;
+            Fight(RingValues.Axe, (fight, values) =>
+            {
+                Slide(values, "blends", blends, RingValues.Ring);
+                Slide(values, "flinchStops", 1);
+                Slide(values, "threatens", 1.8f);
+                for (float passed = 0; passed < 20; passed += Step)
+                {
+                    fight.Strike(hard: false);
+                    Vector3 eyes = at + Vector3.UnitY * 1.65f;
+                    fight.Step(Step, at, eyes, Vector3.Normalize(fight.Foes[0].Feet + Vector3.UnitY * 1.2f - eyes));
+                    behind |= Vector3.Distance(fight.Foes[0].ArmDrawn().Hand, fight.Foes[0].ArmNow().Hand) > .1f;
+                }
+                both[i] = fight.Everything;
+            });
+            Assert.Equal(i == 1, behind);
+        }
+        Assert.Equal(both[0], both[1]);
+    }
+
+    /// <summary>
     /// With the first guesses, somebody who needs a quarter of a second to react gets out of every blow of everyone, and whoever stands still,
     /// or at Dagger's pace steps aside too late, is hit. This is what catches it when somebody changes a time.
     /// </summary>

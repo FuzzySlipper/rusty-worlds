@@ -84,7 +84,7 @@ internal sealed record FoeValues
     internal float AimsAhead { get; init; }
     internal Turning Turning { get; init; }
 
-    /// <summary>Whether a flinch ends the blow he is drawing back for. A stagger always does.</summary>
+    /// <summary>Whether a light hit in his blow has him flinch, which ends the blow. Else he goes on with it. A stagger always ends it.</summary>
     internal bool FlinchStops { get; init; }
 
     /// <summary>When he commits himself, counted from the start of the warning.</summary>
@@ -163,7 +163,7 @@ internal sealed class RingValues
         yield return new(who, "turnsBetween", Turns, "Between blows, degrees a second", Turning.Calm.Between, 10, 900, 10);
         yield return new(who, "turnsSmoothly", Turns, "Until he turns that fast, s", Turning.Calm.Smooth, 0, .6f, .01f);
         yield return new(who, "aimsAhead", Rest, "Aims ahead of you, share of the way", 0, 0, 1, .05f);
-        yield return new(who, "flinchStops", Rest, "A flinch ends the blow he draws back for", 0, 0, 1, 1);
+        yield return new(who, "flinchStops", Rest, "A light hit has him flinch and lose his blow", 0, 0, 1, 1);
     }
 
     private static Dial[] OfYou =>
@@ -186,6 +186,8 @@ internal sealed class RingValues
         new(Ring, "holds", "The ring", "Hold the world after each of his blows", 0, 0, 1, 1),
         new(Ring, "waits", "The ring", "The world waits while the mouse is with the sliders", 1, 0, 1, 1),
         new(Ring, "sounds", "The ring", "Sounds", 1, 0, 1, 1),
+        new(Ring, "states", "The ring", "Show over his head what he is doing", 0, 0, 1, 1),
+        new(Ring, "blends", "The ring", "What is drawn catches up with that within, s", .08f, 0, .3f, .01f),
     ];
 
     /// <summary>
@@ -217,6 +219,12 @@ internal sealed class RingValues
     internal bool Holds => Is("holds", Ring);
     internal bool WaitsForSliders => Is("waits", Ring);
     internal bool Sounds => Is("sounds", Ring);
+
+    /// <summary>Whether what each of them is doing is written over his head.</summary>
+    internal bool States => Is("states", Ring);
+
+    /// <summary>How long what is drawn may take to come over when somebody's state changes all at once, in seconds.</summary>
+    internal float Blends => this[Ring, "blends"];
 
     internal float this[string owner, string name] => now[$"{owner}.{name}"];
     internal float this[Dial dial] => now[dial.Id];

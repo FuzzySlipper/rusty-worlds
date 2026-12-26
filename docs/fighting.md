@@ -527,6 +527,8 @@ Nothing in it decides the final code. If the curve turns out wrong there, that i
 - **A man's cut from the side doesn't hold you when you step back late.** It counts to 2.0 m and he comes to 1.8, so a third of a metre in the last tenth of a second is enough to get out. When they turned calmly, everyone's other blows still hit then. If it should be the same for all, that cut has to count to about 2.2 m.
 - **Aimed at you, as in Dark Messiah,** a step aside never helps and a step back does, just as was measured there.
 
+**State and motion side by side.** Among the sliders for the ring is a switch that writes over his head what he is doing: free, warning, committed, strike, recovery, flinch, stagger or down, with a bar for how much of it is over. Another slider says how long the picture may take to follow when his state changes all at once. And each enemy has the switch for [light hits](#what-somebody-is-doing): he flinches and loses his blow, or goes on with it and you see all of it, with a small jolt. At first he goes on.
+
 What is in it:
 
 - **One enemy at first,** and a choice of who: a man with a sword, one with an axe, a rat, a giant. Then a second one, in front or behind. The camera and your pace are Dagger's, or Wandering's.

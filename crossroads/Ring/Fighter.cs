@@ -4,8 +4,11 @@ using RustyWorlds.Walking;
 
 namespace Crossroads.Ring;
 
-/// <summary>What an enemy is at.</summary>
-internal enum Doing { Ready, Warning, Hold, Strike, Recovery, Staggered, Fallen }
+/// <summary>
+/// What an enemy is at. It is the one truth about him and changes at once: his blow lasts only as long as it does, and what is drawn follows
+/// it and never decides.
+/// </summary>
+internal enum Doing { Ready, Warning, Hold, Strike, Recovery, Flinching, Staggered, Fallen }
 
 /// <summary>One enemy in the ring: where he stands, his blow, and how he turns, comes in and is thrown.</summary>
 /// <param name="fight">The fight he is in, which knows where you are and whose turn it is.</param>
@@ -17,8 +20,11 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     /// <summary>How far he may be from where he wants to threaten from, and how far off his facing you may be when he begins a blow, in metres and radians.</summary>
     private const float Near = .12f, Faces = .6f;
 
-    /// <summary>How long he staggers, flinches and lies, in seconds, and how long a push takes.</summary>
-    internal const float Staggers = .9f, Flinches = .3f, Lies = 3, Pushed = .15f;
+    /// <summary>How long he staggers, flinches and lies, in seconds, and how long a push takes. A jolt is only drawn, over whatever he is at.</summary>
+    internal const float Staggers = .9f, Flinches = .3f, Lies = 3, Pushed = .15f, Jolts = .15f;
+
+    /// <summary>He doesn't flinch again so soon after the last time, in seconds, or quick cuts would hold him for ever.</summary>
+    private const float FlinchesAgain = 1;
 
     /// <summary>How near he lets another of them come, in metres from one middle to the other.</summary>
     private const float Room = 1.5f;
@@ -26,6 +32,8 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private Vector3 pushing, from;
     private float spin, pushLeft, wait = 1 + .6f * number, comes;
     private Seen? now;
+    private float flinch, sinceFlinch = 100, blending;
+    private Swing.Arm was;
 
     /// <summary>His values: those of the blow while it lasts, and else as the sliders have them.</summary>
     internal FoeValues Values => now?.Foe ?? fight.Values.Foe;
@@ -53,6 +61,20 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal Vector3 Thrown { get; private set; }
     internal float SinceStruck { get; private set; } = 100;
     internal bool Stands => Does != Doing.Fallen;
+
+    /// <summary>What he is at in a word, and how much of it is over, from 0 to 1.</summary>
+    internal (string Is, float Over) State => Does switch
+    {
+        Doing.Ready => ("free", 0),
+        Doing.Warning or Doing.Hold when now is { Committed: double at } => ("committed", Share((float)(BlowInto - at), Values.Warning + Values.Holds - (float)at)),
+        Doing.Warning or Doing.Hold => ("warning", Share((float)BlowInto, Values.CommitsAt)),
+        Doing.Flinching => ("flinch", Share(Into, Ends)),
+        Doing.Staggered => ("stagger", Share(Into, Ends)),
+        Doing.Fallen => ("down", Share(Into, Ends)),
+        _ => (Does == Doing.Strike ? "strike" : "recovery", Share(Into, Ends)),
+    };
+
+    private static float Share(float into, float whole) => whole > 0 ? Math.Clamp(into / whole, 0, 1) : 1;
     internal Vector3 Ahead => Facing.Forward(Yaw);
 
     /// <summary>How long his blow has been going, from the start of the warning, and how long until its hit point.</summary>
@@ -70,6 +92,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         Doing.Hold => Values.Holds,
         Doing.Strike => Values.Strike,
         Doing.Recovery => Values.Recovery,
+        Doing.Flinching => flinch,
         Doing.Staggered => Staggers,
         Doing.Fallen => Lies,
         _ => float.PositiveInfinity,
@@ -78,6 +101,8 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal void Step(float seconds)
     {
         SinceStruck += seconds;
+        sinceFlinch += seconds;
+        blending = MathF.Max(0, blending - seconds);
         if (pushLeft > 0)
         {
             float part = MathF.Min(seconds, pushLeft);
@@ -109,11 +134,10 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
                 Now(Doing.Recovery);
                 break;
             case Doing.Recovery when over:
-                wait = fight.Values.Foe.Waits + fight.Values.Foe.WaitsLonger * Dice();
+                Waits();
                 Now(Doing.Ready);
                 break;
-            case Doing.Staggered when over:
-                wait = MathF.Max(wait, .4f);
+            case Doing.Flinching or Doing.Staggered when over:
                 Now(Doing.Ready);
                 break;
             case Doing.Fallen when over:
@@ -124,6 +148,9 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     }
 
     private void Now(Doing does) => (Does, Into) = (does, 0);
+
+    /// <summary>How long he will wait for his next blow, now that one is over. It only counts down while he is free.</summary>
+    private void Waits() => wait = fight.Values.Foe.Waits + fight.Values.Foe.WaitsLonger * Dice();
 
     /// <summary>Between two blows he turns to you, keeps his distance and his place, and strikes once he has waited long enough, faces you and has the turn.</summary>
     private void Prowl(float seconds)
@@ -253,7 +280,13 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         (ahead, aside) = (Vector3.Dot(to, Ahead), Vector3.Dot(to, right));
     }
 
-    /// <summary>His arm as it is now.</summary>
+    /// <summary>
+    /// His arm as it is drawn. When his state has changed all at once, it comes over from where it was within a moment. Whether a blow
+    /// meets you never goes by this.
+    /// </summary>
+    internal Swing.Arm ArmDrawn() => blending <= 0 ? ArmNow() : Swing.Between(was, ArmNow(), 1 - blending / MathF.Max(.001f, fight.Values.Blends));
+
+    /// <summary>His arm as his state has it now.</summary>
     internal Swing.Arm ArmNow()
     {
         Form form = Kind.Form;
@@ -280,17 +313,23 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         pushing = (thrown with { Y = 0 }) * (fight.Values.Yours.Push * force / MathF.Max(.4f, Kind.Weight));
         pushLeft = Pushed;
         // One who weighs several men doesn't stagger from a single blow.
-        bool falls = Bore >= Kind.Bears, staggers = hard && Kind.Weight < 3, stops = falls || staggers || Values.FlinchStops, struck = now is not null;
-        bool broken = stops && now is { Came: Came.UnderWay };
+        bool falls = Bore >= Kind.Bears, staggers = !falls && hard && Kind.Weight < 3;
+        // A light one either has him flinch, and then his blow is gone, or he stays at what he is at and only a jolt is seen.
+        bool flinches = !falls && !staggers && sinceFlinch >= FlinchesAgain && Does != Doing.Staggered && (now is null || Values.FlinchStops);
+        if (!falls && !staggers && !flinches) return now is null ? "hardly feels it" : "goes on with his blow";
+        bool broken = now is { Came: Came.UnderWay };
+        (was, blending) = (ArmDrawn(), fight.Values.Blends);
+        // Whoever flinches while he recovers isn't free any sooner for it.
+        flinch = MathF.Max(Flinches, now is null && Does is Doing.Recovery or Doing.Flinching ? Ends - Into : 0);
         if (broken)
         {
             Where(out float ahead, out float aside);
             Over(Came.BrokenOff, ahead, aside);
         }
-        if (stops) now = null;
-        if (falls) Now(Doing.Fallen);
-        else if (staggers) Now(Doing.Staggered);
-        else if (stops && struck) Now(Doing.Recovery);
+        if (now is not null || Does == Doing.Recovery) Waits();
+        now = null;
+        if (flinches) sinceFlinch = 0;
+        Now(falls ? Doing.Fallen : staggers ? Doing.Staggered : Doing.Flinching);
         return $"{(falls ? "falls" : staggers ? "staggers" : "flinches")}{(broken ? " and loses his blow" : "")}";
     }
 
@@ -322,5 +361,5 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         return (dice >> 8) / (float)(1 << 24);
     }
 
-    internal string Everything => $"{Feet} {Rise:R} {Yaw:R} {spin:R} {Does} {Into:R} {wait:R} {Bore} {pushLeft:R} {dice}";
+    internal string Everything => $"{Feet} {Rise:R} {Yaw:R} {spin:R} {Does} {Into:R} {wait:R} {Bore} {pushLeft:R} {flinch:R} {MathF.Min(sinceFlinch, FlinchesAgain):R} {dice}";
 }

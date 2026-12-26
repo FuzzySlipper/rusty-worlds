@@ -27,7 +27,7 @@ internal static class RingLook
         (Quaternion lean, float sinks) = Lean(fight);
         Quaternion faces = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -fight.Yaw);
         // He leans into a blow and away from it, and one can read a cut from the turn of his chest.
-        Swing.Arm arm = fight.ArmNow();
+        Swing.Arm arm = fight.ArmDrawn();
         float twist = Math.Clamp(-arm.Hand.X / large * .5f + .1f, -.4f, .4f), forward = Math.Clamp(arm.Hand.Z / large - .2f, -.25f, .4f) * .35f;
         float step = MathF.Sin(walked * 5) * .16f;
 
@@ -81,7 +81,7 @@ internal static class RingLook
         (Quaternion lean, _) = Lean(rat);
         Quaternion faces = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -rat.Yaw);
         bool committed = rat.UnderWay is { Committed: not null };
-        Swing.Arm arm = rat.ArmNow();
+        Swing.Arm arm = rat.ArmDrawn();
         float gapes = rat.Does is Doing.Hold or Doing.Strike ? .45f : rat.Does == Doing.Warning ? .45f * Swing.Eased(rat.Into / rat.Values.Warning) : 0, step = MathF.Sin(walked * 14) * .06f;
         // It crouches before it leaps, and in the air its nose is up.
         Quaternion pitch = Quaternion.CreateFromAxisAngle(Vector3.UnitX, rat.Rise > 0 ? .3f : -.1f * gapes);
@@ -117,7 +117,9 @@ internal static class RingLook
             if (across < .2f) way = -Facing.Forward(fight.Yaw);
         }
         else if (fight.Does == Doing.Staggered) (much, sinks) = (MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Staggers)) * .45f * across, MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Staggers)) * .25f * (1 - across * .5f));
-        else if (fight.SinceStruck < Fighter.Flinches) much = MathF.Sin(MathF.PI * fight.SinceStruck / Fighter.Flinches) * .22f;
+        else if (fight.Does == Doing.Flinching) much = MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Flinches)) * .22f;
+        // One who doesn't flinch goes on with what he is at, and all of it is seen.
+        else if (fight.SinceStruck < Fighter.Jolts) much = MathF.Sin(MathF.PI * fight.SinceStruck / Fighter.Jolts) * .05f;
         if (much == 0 || way.LengthSquared() < 1e-6f) return (Quaternion.Identity, sinks);
         way = Vector3.Normalize(way);
         return (Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(Vector3.UnitY, way)), much), sinks);

@@ -184,7 +184,7 @@ internal sealed class RingScene : IScene
 
     private static string Times(int many) => many == 1 ? "once" : $"{many} times";
 
-    private (int, bool, bool, int, int, string, string) shown;
+    private (int, bool, bool, int, int, string, string, string) shown;
     private string panel = "";
 
     /// <summary>What the page shows of the ring. It is made anew only when something of it has changed.</summary>
@@ -194,10 +194,35 @@ internal sealed class RingScene : IScene
         {
             bool reach = Values.Yours.Shows && Fight.Reached(eyes, looking).Count > 0;
             string unseen = Unseen;
-            (int, bool, bool, int, int, string, string) now = (sounded, Looking, reach, Values.Revision, Wrong, Looking ? $"{Fight.Last?.Number} {Fight.Last?.Moments.Count}" : "", unseen);
+            string states = States;
+            (int, bool, bool, int, int, string, string, string) now = (sounded, Looking, reach, Values.Revision, Wrong, Looking ? $"{Fight.Last?.Number} {Fight.Last?.Moments.Count}" : "", unseen, states);
             if (now == shown && panel.Length > 0) return panel;
             shown = now;
-            return panel = RingPanel.Write(this, reach, sounded, events, unseen).ToJsonString();
+            return panel = RingPanel.Write(this, reach, sounded, events, unseen, states).ToJsonString();
+        }
+    }
+
+    /// <summary>
+    /// What each of them is doing, how much of it is over in percent, and where the spot over his head is in the picture: from the middle to
+    /// the right and up, in half heights of it. Nothing while that is turned off.
+    /// </summary>
+    private string States
+    {
+        get
+        {
+            if (!Values.States || flown) return "";
+            Vector3 ahead = Vector3.Normalize(looking), right = Vector3.Normalize(Vector3.Cross(ahead, Vector3.UnitY)), up = Vector3.Cross(right, ahead);
+            float half = MathF.Tan(Mine.FieldOfViewDegrees * MathF.PI / 360);
+            List<string> all = [];
+            foreach (Fighter foe in Fight.Foes)
+            {
+                Vector3 to = foe.Feet + Vector3.UnitY * (foe.Rise + foe.Kind.Body.Height + .3f) - eyes;
+                float far = Vector3.Dot(to, ahead);
+                if (far < .1f) continue;
+                (string state, float over) = foe.State;
+                all.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{state} {over * 100:0} {Vector3.Dot(to, right) / far / half:0.###} {Vector3.Dot(to, up) / far / half:0.###}"));
+            }
+            return string.Join('|', all);
         }
     }
 
@@ -225,7 +250,7 @@ internal sealed class RingScene : IScene
     public void Describe(string id, List<Fact> facts)
     {
         if (Called(id) is not { } foe) return;
-        string does = foe.Does switch { Ring.Doing.Warning => "draws back", Ring.Doing.Hold => "has his arm back", Ring.Doing.Strike => "strikes", Ring.Doing.Recovery => "recovers", Ring.Doing.Staggered => "staggers", Ring.Doing.Fallen => "lies on the floor", _ => "threatens you" };
+        string does = foe.Does switch { Ring.Doing.Warning => "draws back", Ring.Doing.Hold => "has his arm back", Ring.Doing.Strike => "strikes", Ring.Doing.Recovery => "recovers", Ring.Doing.Flinching => "flinches", Ring.Doing.Staggered => "staggers", Ring.Doing.Fallen => "lies on the floor", _ => "threatens you" };
         facts.Add(new("does", does, does));
     }
 

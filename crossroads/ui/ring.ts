@@ -57,6 +57,8 @@ interface RingFacts {
   readonly events: readonly string[];
   /** Where one draws back whom you don't see, in degrees to your right. */
   readonly unseen: number | null;
+  /** For each of them a word, how much of it is over in percent, and where it goes: from the middle to the right and up, in half heights. */
+  readonly states: string;
   readonly thrown: readonly [number, number, number];
   readonly blow: Blow | null;
 }
@@ -90,6 +92,8 @@ const STYLE = `
   .ring__flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 35%, rgb(190 30 20 / 75%) 100%); }
   .ring__unseen { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
   .ring__unseen::before { content: ''; position: absolute; left: -44px; top: -41vh; width: 88px; height: 16px; border-radius: 50% 50% 0 0; background: #e8542f; }
+  .ring__state { position: absolute; transform: translate(-50%, -100%); min-width: 76px; padding: 1px 8px 3px; text-align: center; font-size: 15px; background: rgb(20 22 26 / 80%); border-radius: 4px; }
+  .ring__state i { display: block; height: 3px; background: #d8a657; transform-origin: left; }
   .ring__tried { margin: 0; white-space: pre-wrap; }
   .ring__slash { position: absolute; left: 50%; top: 50%; width: 70vmin; height: 10px; margin: -5px 0 0 -35vmin; opacity: 0; border-radius: 5px; background: linear-gradient(90deg, transparent, #ffd9c8); }
 `;
@@ -152,7 +156,8 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
   const says = make('p', '');
   above.append(picture, scrub, when, says);
 
-  ring.append(style, flash, slash, unseen, side, dial, above);
+  const states = make('div', 'ring__states');
+  ring.append(style, flash, slash, unseen, states, side, dial, above);
   root.append(ring);
 
   let sliders: Sliders | null = null;
@@ -359,6 +364,26 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     );
   };
 
+  // What each of them is doing, over his head, or at the edge of the picture if that is above it.
+  const showStates = (all: string): void => {
+    const each = all === '' ? [] : all.split('|');
+    while (states.children.length > each.length) states.lastElementChild?.remove();
+    each.forEach((one, i) => {
+      const [word = '', over = '0', right = '0', up = '0'] = one.split(' ');
+      let label = states.children[i] as HTMLElement | undefined;
+      if (label === undefined) {
+        label = make('div', 'ring__state');
+        label.append(make('span', ''), document.createElement('i'));
+        states.append(label);
+      }
+      const half = ring.clientHeight / 2;
+      label.style.left = `${Math.min(ring.clientWidth - 50, Math.max(50, ring.clientWidth / 2 + Number(right) * half))}px`;
+      label.style.top = `${Math.max(40, half - Number(up) * half)}px`;
+      (label.firstElementChild as HTMLElement).textContent = word;
+      (label.lastElementChild as HTMLElement).style.transform = `scaleX(${Number(over) / 100})`;
+    });
+  };
+
   return {
     show(panel) {
       if (panel === last) return;
@@ -366,6 +391,7 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
       facts = panel === '' ? null : (JSON.parse(panel) as RingFacts);
       ring.hidden = facts === null;
       unseen.hidden = facts?.unseen == null;
+      showStates(facts?.states ?? '');
       if (facts?.unseen != null) unseen.style.transform = `rotate(${facts.unseen}deg)`;
       aim.style.boxShadow = facts?.reach ? '0 0 0 5px rgb(216 166 87 / 85%)' : '';
       if (facts === null) {

@@ -5,7 +5,7 @@ namespace Crossroads.Ring;
 /// <summary>What the page is given of the ring, beside the words that every scene has. The sliders it asks for itself.</summary>
 internal static class RingPanel
 {
-    internal static JsonObject Write(RingScene ring, bool reach, int sounded, IEnumerable<string> events, string unseen)
+    internal static JsonObject Write(RingScene ring, bool reach, int sounded, IEnumerable<string> events, string unseen, string states)
     {
         RingFight fight = ring.Fight;
         return new()
@@ -22,8 +22,10 @@ internal static class RingPanel
             ["events"] = new JsonArray([.. events.Select(what => (JsonNode)what)]),
             // Where one draws back whom you don't see, in degrees to your right, or null.
             ["unseen"] = unseen.Length > 0 ? int.Parse(unseen, System.Globalization.CultureInfo.InvariantCulture) : null,
+            // What each of them is doing, how much of it is over, and where that is written in the picture.
+            ["states"] = states,
             ["thrown"] = new JsonArray(fight.YouThrown.X, fight.YouThrown.Y, fight.YouThrown.Z),
-            ["blow"] = fight.Last is { } last && (ring.Looking || last.Came != Came.UnderWay) ? Of(last) : null,
+            ["blow"] = ring.Looking ? Of(fight.Last) : null,
         };
     }
 
