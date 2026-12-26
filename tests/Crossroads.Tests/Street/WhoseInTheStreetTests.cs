@@ -233,6 +233,42 @@ public sealed partial class StreetTests
         HoldsThings In(string thing) => street.Contents.TryGet(thing, out HoldsThings? its) ? its : throw new InvalidOperationException(thing);
     });
 
+    /// <summary>On a body things lie where somebody has put them, also after a save, whether there is a single thing among them or only piles.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_lies_on_a_body_stays_where_it_was_put(bool onlyPiles) => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        StandAt(stage, AtTraveller, StreetMap.Lies + Vector3.UnitY * .15f);
+        Assert.Null(stage.Ask(new("search", "traveller")));
+        if (onlyPiles) Assert.Null(stage.Ask(new("take", "ring")));
+        Search search = stage.Hands!.Search!;
+        Drag(0, 7, half: false);
+        Drag(7, 10, half: true);
+        string laid = Laid(search);
+        Assert.Equal($"- | {(onlyPiles ? "-" : "ring 1")} | - | - | - | - | - | coin 7 | - | - | coin 7 | -", laid);
+        for (int i = 0; i < 2; i++)
+        {
+            stage.Reload();
+            street = Still(stage);
+            StandAt(stage, AtTraveller, StreetMap.Lies + Vector3.UnitY * .15f);
+            Assert.Null(stage.Ask(new("search", "traveller")));
+            Assert.Equal(laid, Laid(stage.Hands!.Search!));
+        }
+        Assert.Empty(street.Warned);
+
+        void Drag(int from, int to, bool half)
+        {
+            search.Choose(false, from);
+            Assert.Null(search.PickUp(half));
+            search.Choose(false, to);
+            Assert.Null(search.PutDown());
+        }
+
+        static string Laid(Search search) => string.Join(" | ", search.Open.Places.Select(there => there is SearchLine line ? $"{line.Lot.Item.Value} {line.Lot.Count}" : "-"));
+    });
+
     /// <summary>Nobody knows who the traveller was. His ring is never the player's, and nobody asks for it.</summary>
     [Fact]
     public void What_a_stranger_had_who_is_gone_stays_his_and_nobody_comes_for_it() => Play(stage =>

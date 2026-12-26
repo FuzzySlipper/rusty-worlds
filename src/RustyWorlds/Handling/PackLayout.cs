@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Containers;
@@ -149,6 +150,30 @@ public sealed class PackLayout(int columns, int least = 0)
         ArgumentNullException.ThrowIfNull(its);
         Restore(its.Lots, its.Container.Slots, saved);
     }
+
+    /// <summary>
+    /// The same in one word for a save, or null when there is nothing to say: everything lies one after the other, or has its place by
+    /// its slot. A game saves it for whoever's pack can be opened, the player's and everybody else's.
+    /// </summary>
+    public string? Write(HoldsThings its)
+    {
+        ArgumentNullException.ThrowIfNull(its);
+        // A stack in a slot has its place by itself. A single thing doesn't, and where it goes by itself is up to the game.
+        if (its.Container.Slots is not null) return its.Lots.Any(lot => lot.Unique is not null) ? string.Join(',', Read(its)) : null;
+        return Said(Read(its));
+    }
+
+    /// <summary>Puts everything back where <see cref="Write"/> has it, or one after the other for null.</summary>
+    public void Restore(HoldsThings its, string? written) => Restore(its, Heard(written));
+
+    /// <summary>Places in one word, or null when they are one after the other.</summary>
+    internal static string? Said(IReadOnlyList<int> places)
+    {
+        for (int i = 0; i < places.Count; i++) if (places[i] != i) return string.Join(',', places);
+        return null;
+    }
+
+    internal static int[] Heard(string? written) => written is null ? [] : [.. written.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(place => int.Parse(place, CultureInfo.InvariantCulture))];
 
     internal void Restore(IReadOnlyList<Lot> lots, IReadOnlyList<InventoryStackId>? slots, IReadOnlyList<int> saved)
     {

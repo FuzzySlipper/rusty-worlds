@@ -276,6 +276,26 @@ public sealed class OnePackTests
         Assert.Equal("hammer | torch 2 | book | - | - | - | - | apple 6 | - | - | - | -", Laid(chest.Places));
     }
 
+    /// <summary>A quest takes the last thing out of a chest while nobody is there, or all but one, wherever somebody had put them. It stays empty, and is opened like any other.</summary>
+    [Fact]
+    public void A_chest_that_was_put_in_order_can_be_emptied_while_nobody_is_there()
+    {
+        larder.PackFor(game.Player, 1000, 6, new PackLayout(3));
+        Open("chest", larder.Placed((Larder.Apple, 6), (Larder.Hammer, 1)));
+        Drag(own: false, 0, toOwn: false, 7);
+        Drag(own: false, 1, toOwn: false, 3);
+        foreach ((string left, Action<ContainerEdit, Container> takes) in ((string, Action<ContainerEdit, Container>)[])
+            [("- | - | - | hammer | - | - | - | - | - | - | - | -", (edit, its) => Assert.True(edit.Use(its, Larder.Apple.Id, 6))), ("- | - | - | - | - | - | - | - | - | - | - | -", (edit, its) => edit.Empty(its))])
+        {
+            game.Things.Leave("chest");
+            Assert.True(game.Contents.Change("chest", takes));
+            game.Add("chest", Before, larder.Placed((Larder.Apple, 6), (Larder.Hammer, 1)));
+            Assert.True(game.Contents.TryGet("chest", out HoldsThings? chest));
+            Assert.Null(game.Uses.Begin(game.Player, "chest", "search"));
+            Assert.Equal(left, Laid(chest.Places));
+        }
+    }
+
     /// <summary>A game can still have a list, and what only gives things away has no more rows than it needs.</summary>
     [Fact]
     public void A_game_can_have_it_as_a_list_or_smaller()

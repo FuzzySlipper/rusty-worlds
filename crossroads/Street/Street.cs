@@ -20,7 +20,7 @@ namespace Crossroads.Street;
 /// <param name="Pack">What is in their pack, or null as long as it is as it was to begin with.</param>
 /// <param name="Fed">Whether they have eaten.</param>
 /// <param name="Learned">How many locks they have picked.</param>
-/// <param name="Laid">Where everything lies in the pack, in the order of <see cref="Pack"/>, or null when it has no places.</param>
+/// <param name="Laid">Where everything lies in the pack, in the order of <see cref="Pack"/>, or null when that says it already.</param>
 internal sealed record Kept(string? Pack = null, bool Fed = false, int Learned = 0, string? Laid = null);
 
 /// <summary>What somebody of the street has to do with the player.</summary>
@@ -390,7 +390,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
                 Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)"), Layout = who == Player ? new PackLayout(StreetGoods.InARow) { SortsFrom = StreetGoods.InARow } : null,
             };
             actor.Give(pack).Give(new PackUses(Contents, food)).Give(new Provisions(Contents));
-            if (kept?.Laid is string laid) pack.Layout?.Restore(pack, [.. laid.Split(',').Select(place => int.Parse(place, CultureInfo.InvariantCulture))]);
+            pack.Layout?.Restore(pack, kept?.Laid);
         }
         if (origin == PlayerOrigin) actor.Give(new Lockpicks(kept?.Learned ?? 0));
         switch (origin.Name)
@@ -428,9 +428,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     {
         HoldsThings? its = Contents.PackOf(actor);
         string? pack = its is null ? null : Goods.Write(its.Container);
-        // A stack has its place by its name, and only what lies after those has to be written down.
-        string? laid = its?.Layout is PackLayout layout && its.Lots.Any(lot => lot.Unique is not null) ? string.Join(',', layout.Read(its)) : null;
-        Kept now = new(pack == InPack(origin) ? null : pack, actor.TryGet(out Hunger? hunger) && hunger.Fed, actor.TryGet(out Lockpicks? picks) ? picks.Learned : 0, laid);
+        Kept now = new(pack == InPack(origin) ? null : pack, actor.TryGet(out Hunger? hunger) && hunger.Fed, actor.TryGet(out Lockpicks? picks) ? picks.Learned : 0, its?.Layout?.Write(its));
         return now == new Kept() ? null : now;
     }
 

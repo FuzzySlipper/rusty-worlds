@@ -186,11 +186,9 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
         if (container is not null) return container;
         container = Lays(contents.Make(this, written));
         (written, readAt) = (null, null);
-        if (laid is not null) Layout?.Restore(Of(container), container.Slots, Hear(laid));
+        if (laid is not null) Layout?.Restore(Of(container), container.Slots, PackLayout.Heard(laid));
         laid = null;
         return container;
-
-        static int[] Hear(string laid) => [.. laid.Split(',').Select(place => int.Parse(place, CultureInfo.InvariantCulture))];
     }
 
     private Container Lays(Container its)
@@ -204,10 +202,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     {
         if (container is null) return laid;
         // Nothing has been put anywhere in what nobody has opened.
-        if (IsList || Filled is null && Fills is not null) return null;
-        IReadOnlyList<int> places = Layout!.Read(this);
-        for (int i = 0; i < places.Count; i++) if (places[i] != i) return string.Join(',', places);
-        return null;
+        return IsList || Filled is null && Fills is not null ? null : Layout!.Write(this);
     }
 
     internal bool Awake => container is not null;

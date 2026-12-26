@@ -220,12 +220,12 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         });
     }
 
-    /// <summary>What is still there lies where it did, and what is new gets a place when somebody looks.</summary>
-    private static string Stay(string places, InventoryView before, InventoryView now)
+    /// <summary>What is still there lies where it did, and what is new gets a place when somebody looks. Null when that says nothing, as when nothing is left.</summary>
+    private static string? Stay(string places, InventoryView before, InventoryView now)
     {
-        string[] were = places.Split(',');
+        int[] were = PackLayout.Heard(places);
         List<object> all = [.. before.Stacks.Select(stack => (object)stack.Id), .. before.UniqueItems.Select(item => (object)item.Entity)];
-        return string.Join(',', now.Stacks.Select(stack => (object)stack.Id).Concat(now.UniqueItems.Select(item => (object)item.Entity)).Select(one => all.IndexOf(one) is >= 0 and int at && at < were.Length ? were[at] : "-1"));
+        return PackLayout.Said([.. now.Stacks.Select(stack => (object)stack.Id).Concat(now.UniqueItems.Select(item => (object)item.Entity)).Select(one => all.IndexOf(one) is >= 0 and int at && at < were.Length ? were[at] : -1)]);
     }
 
     /// <summary>The same for what somebody carries, wherever they are. False too when they carry nothing at all to put it in.</summary>

@@ -373,13 +373,26 @@ public sealed class BandageTests
         Drag(true, 1, false, 7);
         Assert.Contains(village.Happenings, one => one is { What: "put", With: "1 hammer" });
         Assert.Contains(village.Happenings, one => one is { What: "take", With: "3 apple" });
+        // What is left on them lies where it was put, and in as many piles.
+        Drag(false, 0, false, 10, half: true);
+        string there = Laid(village.Keeper), mine = Laid(village.Player);
+        Assert.Equal("apple 1 | coin 12 | - | - | - | - | - | hammer 1 | - | - | apple 2 | -", there);
+        for (int i = 0; i < 2; i++)
+        {
+            stage.Reload();
+            village = Of(stage);
+            stage.Sight.Look(stage.Player.Gaze, stage.Played);
+            Assert.Null(stage.Ask(new("search", "keeper")));
+            search = stage.Hands!.Search!;
+            Assert.Equal((there, mine), (Laid(village.Keeper), Laid(village.Player)));
+        }
         Assert.Null(stage.Ask(new("take", "all")));
         Assert.Equal(Held.Nothing, village.PackOf(village.Keeper));
         Assert.Null(stage.Ask(new("split", "apple", 2)));
-        string laid = Laid();
+        string laid = Laid(village.Player);
         stage.Reload();
         village = Of(stage);
-        Assert.Equal(laid, Laid());
+        Assert.Equal(laid, Laid(village.Player));
 
         void Drag(bool own, int from, bool toOwn, int to, bool half = false)
         {
@@ -389,8 +402,8 @@ public sealed class BandageTests
             Assert.Null(search.PutDown());
         }
 
-        string Laid() => village.Roster.TryGet(village.Player, out Rusty.Engine.Entities.Actor? player)
-            ? string.Join(" | ", Contents.PackOf(player)!.Places.Select(there => there is Lot lot ? $"{lot.Item.Value} {lot.Count}" : "-")) : "";
+        string Laid(ActorId who) => village.Roster.TryGet(who, out Rusty.Engine.Entities.Actor? actor)
+            ? string.Join(" | ", Contents.PackOf(actor)!.Places.Select(there => there is Lot lot ? $"{lot.Item.Value} {lot.Count}" : "-")) : "";
     });
 
     private static Crossroads.Village.Village Of(Stage stage) => ((VillageScene)stage.Scene).Village;

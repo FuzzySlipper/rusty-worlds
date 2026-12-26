@@ -829,7 +829,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         if (origin != PlayerOrigin) return;
         HoldsThings pack = new(Contents, goods.Pack(actor.Entity, kept?.Pack ?? InPack), who) { Layout = new PackLayout(WagonGoods.InARow) };
         actor.Give(pack);
-        if (kept?.Laid is string laid) pack.Layout.Restore(pack, [.. laid.Split(',').Select(place => int.Parse(place, CultureInfo.InvariantCulture))]);
+        pack.Layout.Restore(pack, kept?.Laid);
     }
 
     public Kept? Read(ActorId who, Actor actor, ActorOrigin origin)
@@ -837,10 +837,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         Track health = actor.Get<StatsComponent>().GetTrack(Health);
         HoldsThings? its = Contents.PackOf(actor);
         string? pack = its is null ? null : goods.Write(its.Container);
-        // One after the other is how it lies when nobody has put it anywhere.
-        IReadOnlyList<int> laid = its?.Layout?.Read(its) ?? [];
-        Kept now = new(pack == InPack ? null : pack, health.Current < health.MaximumValue ? health.Current : null, actor.Get<Wound>().Kills,
-            laid.SequenceEqual(Enumerable.Range(0, laid.Count)) ? null : string.Join(',', laid));
+        Kept now = new(pack == InPack ? null : pack, health.Current < health.MaximumValue ? health.Current : null, actor.Get<Wound>().Kills, its?.Layout?.Write(its));
         return now == new Kept() ? null : now;
     }
 

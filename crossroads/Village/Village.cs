@@ -20,7 +20,7 @@ namespace Crossroads.Village;
 /// <summary>What the village keeps of someone: only what isn't as it was to begin with.</summary>
 internal sealed record Changes(double? Health = null, Held? Pack = null, string? Side = null, ConditionState? On = null)
 {
-    /// <summary>In which places of their pack everything lies, if that isn't one after the other. Only the player puts it anywhere.</summary>
+    /// <summary>In which places of their pack everything lies, if that isn't one after the other. On a body too, once somebody has searched it.</summary>
     public string? Laid { get; init; }
 }
 
@@ -795,13 +795,11 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Container pack = packs.Open(actor.Entity, kept?.Pack ?? StartingPack(origin));
         actor.Add(pack);
         // Everyone has a pack like the player's. In anyone else's one looks when they are dead.
-        if (origin == PlayerOrigin)
-        {
-            HoldsThings own = new(Contents, pack, who);
-            actor.Give(own).Give(new PackUses(Contents, new Dressing(this)));
-            if (kept?.Laid is string laid) own.Layout!.Restore(own, [.. laid.Split(',').Select(place => int.Parse(place, CultureInfo.InvariantCulture))]);
-        }
-        else actor.Give(new HoldsThings(Contents, pack, who) { Look = Searches, LookEmpty = FindsNothing });
+        bool own = origin == PlayerOrigin;
+        HoldsThings its = own ? new(Contents, pack, who) : new(Contents, pack, who) { Look = Searches, LookEmpty = FindsNothing };
+        actor.Give(its);
+        if (own) actor.Give(new PackUses(Contents, new Dressing(this)));
+        its.Layout!.Restore(its, kept?.Laid);
         actor.Add(new Stride());
         actor.Add(new Doing());
         actor.Add(MindOf(trade, Ledger.WhereaboutsOf(who)?.With));
@@ -812,10 +810,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     {
         Track health = actor.Get<StatsComponent>().GetTrack(ruleset.Health);
         HoldsThings its = Contents.PackOf(actor)!;
-        Held pack = origin == PlayerOrigin ? packs.ReadPiles(its.Container) : packs.Read(its.Container);
-        IReadOnlyList<int> laid = origin == PlayerOrigin ? its.Layout!.Read(its) : [];
+        Held pack = packs.ReadPiles(its.Container);
         string side = actor.Get<Side>().Name;
-        Changes changes = new(health.Current < health.MaximumValue ? health.Current : null, pack.Equals(StartingPack(origin)) ? null : pack, side == SideOf(KindOf(origin)) ? null : side, Condition.Read(actor)) { Laid = laid.SequenceEqual(Enumerable.Range(0, laid.Count)) ? null : string.Join(',', laid) };
+        Changes changes = new(health.Current < health.MaximumValue ? health.Current : null, pack.Equals(StartingPack(origin)) ? null : pack, side == SideOf(KindOf(origin)) ? null : side, Condition.Read(actor)) { Laid = its.Layout!.Write(its) };
         return changes == new Changes() ? null : changes;
     }
 
