@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
+using Crossroads.Player;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Interaction;
@@ -44,6 +45,12 @@ internal interface IScene : ISightRules, IDisposable
 
     /// <summary>Who knows the way beyond the grid, in a scene that is wider than that.</summary>
     IFarWay? FarWay => null;
+
+    /// <summary>The size and feel of the player's body here, for a scene that has a body of its own.</summary>
+    PlayerTuning Body(PlayerTuning usual) => usual;
+
+    /// <summary>What the page shows beside the words, in a scene that has more to show, as JSON. Which scene it is for, it says itself.</summary>
+    string Panel => "";
 
     /// <summary>Which way the player looks, given before each step.</summary>
     void Look(Vector3 forward) { }

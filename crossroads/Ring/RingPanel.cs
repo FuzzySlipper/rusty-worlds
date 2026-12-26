@@ -1,0 +1,41 @@
+using System.Text.Json.Nodes;
+
+namespace Crossroads.Ring;
+
+/// <summary>What the page is given of the ring, beside the words that every scene has. The sliders it asks for itself.</summary>
+internal static class RingPanel
+{
+    internal static JsonObject Write(RingScene ring, bool reach, int sounded, IEnumerable<string> events)
+    {
+        RingFight fight = ring.Fight;
+        return new()
+        {
+            ["scene"] = "ring",
+            ["looking"] = ring.Looking,
+            // Whether a blow of yours would strike him now, which the crosshair shows.
+            ["reach"] = reach,
+            ["revision"] = ring.Values.Revision,
+            ["wrong"] = ring.Wrong,
+            ["sounds"] = ring.Values.Sounds,
+            // Everything that happened has a number, and the page sounds what it hasn't yet.
+            ["happened"] = sounded,
+            ["events"] = new JsonArray([.. events.Select(what => (JsonNode)what)]),
+            ["thrown"] = new JsonArray(fight.YouThrown.X, fight.YouThrown.Y, fight.YouThrown.Z),
+            ["blow"] = fight.Last is { } last && (ring.Looking || last.Came != Came.UnderWay) ? Of(last) : null,
+        };
+    }
+
+    /// <summary>A blow with every moment of it, or null.</summary>
+    internal static JsonObject? Of(Seen? blow) => blow is null ? null : new()
+    {
+        ["number"] = blow.Number, ["who"] = blow.Foe.Name, ["kind"] = Words.Of(blow.Blow).Says, ["came"] = $"{blow.Came}", ["says"] = blow.Says,
+        ["drawn"] = Round(blow.Curve.Drawn), ["climax"] = Round(blow.Curve.Climax), ["toSide"] = Round(blow.Curve.ToSide),
+        ["warning"] = Round(blow.Foe.Warning), ["holds"] = Round(blow.Foe.Holds), ["hitsAt"] = Round(blow.Foe.HitsAt),
+        ["committed"] = blow.Committed is double at ? Math.Round(at, 3) : null, ["ended"] = Math.Round(blow.Ended, 3),
+        // Each moment: when, where he is and which way he faces, how far it counts, his hand, the tip, where you are and which way you look.
+        ["moments"] = new JsonArray([.. blow.Moments.Select(one => (JsonNode)new JsonArray(Math.Round(one.At, 3), Round(one.Foe.X), Round(one.Foe.Y), Round(one.Yaw), Round(one.Reaches),
+            Round(one.Hand.X), Round(one.Hand.Y), Round(one.Tip.X), Round(one.Tip.Y), Round(one.You.X), Round(one.You.Y), Round(one.Looks)))]),
+    };
+
+    private static double Round(float value) => Math.Round(value, 3);
+}

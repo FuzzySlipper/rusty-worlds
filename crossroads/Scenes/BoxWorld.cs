@@ -134,11 +134,14 @@ internal sealed class BoxWorld : IDisposable
     }
 
     /// <summary>Draws a box that isn't solid this time only. Its turn about the up axis is in radians.</summary>
-    internal void Draw(ulong id, Box box, float yaw = 0)
+    internal void Draw(ulong id, Box box, float yaw = 0) => Draw(id, box, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -yaw));
+
+    /// <summary>The same turned any way, for a limb or a weapon. On the layer for what is in the player's hands it is placed as seen from their eyes.</summary>
+    internal void Draw(ulong id, Box box, Quaternion turn, RenderLayer layer = RenderLayer.Scene)
     {
         if (!colors.TryGetValue(box.Color, out Appearance? appearance)) (_, appearance) = Cube(box.Color);
-        Transform pose = new(box.Centre, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -yaw), box.Size);
-        drawn.Add(new AppearanceFact(FirstDrawnId + id, false, 0, pose, appearance, true, RenderLayer.Scene));
+        Transform pose = new(box.Centre, turn, box.Size);
+        drawn.Add(new AppearanceFact(FirstDrawnId + id, false, 0, pose, appearance, true, layer));
     }
 
     internal void Publish()

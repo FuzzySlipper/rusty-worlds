@@ -1,0 +1,94 @@
+using System.Text.Json.Nodes;
+using Crossroads.Scenes;
+using Rusty.Engine.Debugging;
+
+namespace Crossroads.Ring;
+
+/// <summary>The sliders of the ring for the Engine's own panel, and what is saved under a name. All of it can be asked for from a tool as well.</summary>
+internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
+{
+    private const string None = "none", Own = "own";
+
+    private RingScene? Ring => stage().Scene as RingScene;
+    private static DebugCommandResult NotThere => DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, "This is for the scene ring: scene.start ring.");
+
+    /// <summary>The sliders as they are now.</summary>
+    internal TunablesPage Sliders()
+    {
+        if (Ring is not { Values: var values } ring) return new("The ring", []) { Notice = "Start the scene ring first." };
+        IEnumerable<Dial> now = RingValues.All.Where(dial => dial.Owner == values.Who || !RingValues.Enemies.Contains(dial.Owner));
+        FoeValues foe = values.Foe;
+        return new("The ring",
+            [.. now.GroupBy(dial => dial.Group).Select((group, i) => new TunableGroup($"group-{i}", group.Key, [.. group.Select(dial =>
+                new Tunable(new TunableControl(dial.Id, dial.Says, dial.Switch ? TunableKind.Toggle : TunableKind.Slider, dial.Least, dial.Most, dial.Step, values[dial]), value => values.Set(dial, value)))]))])
+        {
+            Choosers =
+            [
+                new("enemy", "Enemy", values.Who, RingValues.Enemies),
+                new("turning", "He turns", values.TurnsLike, [.. RingValues.Turnings.Keys, Own]),
+                new("camera", "Eyes and pace", values.Camera, [.. RingValues.Cameras.Keys]),
+                new("values", "Load values", None, [None, "first guesses", .. ring.Store.Named.Select(one => one.Key)]),
+            ],
+            Notice = foe.Holds > foe.Hold + .001f ? $"His arm stays back for {foe.Holds:0.00} s, and not {foe.Hold:0.00}, or you would have less than {foe.Leaves:0.00} s to get away." : "",
+        };
+    }
+
+    /// <summary>One of the choices above the sliders. Returns why not, or null.</summary>
+    internal string? Choose(string what, string value)
+    {
+        if (Ring is not { Values: var values } ring) return "This is for the scene ring.";
+        switch (what)
+        {
+            case "enemy": return values.Choose(value) ? null : $"There is no enemy '{value}'.";
+            case "turning":
+                if (RingValues.Turnings.TryGetValue(value, out Turning like)) values.Turn(like);
+                else if (value != Own) return $"There is no turning '{value}'.";
+                return null;
+            case "camera":
+                if (value == values.Camera) return null;
+                if (!values.Look(value)) return $"There is no camera '{value}'.";
+                // Another body is only given to somebody who begins anew. The values are kept.
+                stage().Reset();
+                return null;
+            case "values":
+                if (value == "first guesses") values.Reset();
+                else if (ring.Store.Named[value] is JsonObject all) Take(ring, all);
+                else if (value != None) return $"No values are saved as '{value}'.";
+                return null;
+            default: return $"There is no choice '{what}'.";
+        }
+    }
+
+    private void Take(RingScene ring, JsonObject all)
+    {
+        string camera = ring.Values.Camera;
+        ring.Values.Take(all);
+        if (ring.Values.Camera != camera) stage().Reset();
+    }
+
+    [DebugCommand("ring.save", Description = "Save all the ring's values under a name, in one word. What had that name before is replaced.")]
+    public DebugCommandResult Save(string name)
+    {
+        if (Ring is not { } ring) return NotThere;
+        if (name is None or "" || name.Length > 40) return DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, "Give them a name of up to 40 letters.");
+        ring.Store.SaveAs(name, ring.Values.Write());
+        return DebugCommandResult.Success($"Saved as {name}{(ring.Store.Lasts ? "" : ", but only until the scene ends: this game has nowhere to save in")}.");
+    }
+
+    [DebugCommand("ring.sliders", Description = "Says that the mouse is with the sliders now, 'on', or in the game again, 'off'. The world waits meanwhile if the values have it so.")]
+    public DebugCommandResult AtSliders(string on)
+    {
+        if (Ring is not { } ring) return NotThere;
+        ring.AtSliders = on == "on";
+        return DebugCommandResult.Success(ring.AtSliders ? "The mouse is with the sliders." : "The mouse is in the game.");
+    }
+
+    [DebugCommand("ring.values", Description = "All values as they are now, as JSON for a game to take over.")]
+    public DebugCommandResult Values() => Ring is { } ring ? DebugCommandResult.Success(ring.Values.Write().ToJsonString(RingStore.Readable)) : NotThere;
+
+    [DebugCommand("ring.saved", Description = "Everything that was saved under a name, as JSON.")]
+    public DebugCommandResult Saved() => Ring is { } ring ? DebugCommandResult.Success(ring.Store.Named.ToJsonString(RingStore.Readable)) : NotThere;
+
+    [DebugCommand("ring.wrong", Description = "Every blow that somebody said was wrong, with what counted and all the values, as JSON.")]
+    public DebugCommandResult Wrong() => Ring is { } ring ? DebugCommandResult.Success(ring.Store.WrongOnes.ToJsonString(RingStore.Readable)) : NotThere;
+}

@@ -383,6 +383,19 @@ Patch said yes to it on 2026-12-25. It is a small room in Crossroads, the scene 
 
 Nothing in it decides the final code. If the curve turns out wrong there, that is what it is for.
 
+**The first part can be played.** Hold Y and press `[` in Crossroads, or `scene.start ring` from a tool. It has to run with `rusty dev --live-debug`, or the sliders don't answer.
+
+| Key | What it does |
+|---|---|
+| Left mouse | Your blow, from one side and then the other. Held, it comes from above, takes longer, and he staggers |
+| V | Holds the world and shows from above what counted in his last blow, with a slider for the time. V again goes on |
+| X | "That was wrong": writes down the blow, moment by moment, and all the values |
+| M | Moves the mouse to the sliders and back. The enemy, how he turns, the camera and saved values are chosen above them |
+| Arrow keys | Up and down choose a value, left and right change it, while you play |
+| T | A world that waits for you, as in every scene |
+
+`ring.values` prints all the values as JSON, for a game to take over, and `ring.wrong` the blows that were wrong.
+
 - **One enemy at first,** and a choice of who: a man with a sword, one with an axe, a rat, a giant. Then a second one, in front or behind. The camera and your pace are Dagger's, or Wandering's.
 - **Sliders for the curve:** how far the blade is drawn, how far the smear goes, when it begins to grow, how wide the strip is. **And for the rest:** where he threatens from, how far he comes in, how long the warning, the hold and the strike take, how far he aims ahead, how long he waits between blows. And the [four values for turning](#how-he-turns), with both sets to switch between.
 - **After each blow you can hold the world and look at what counted:** the strip from above as in the picture, step by step, with you in it, and beside it what you saw at that moment. A sentence says it too: "Hit by the smear. You were 12 cm inside the strip."

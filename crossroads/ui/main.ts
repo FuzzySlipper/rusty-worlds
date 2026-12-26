@@ -1,6 +1,7 @@
-import { createLiveDebugHttpTransport, mountLiveDebugPanel } from '@rusty-engine/live-debug';
+import { createLiveDebugHttpTransport, mountLiveDebugPanel, mountTunablesPanel } from '@rusty-engine/live-debug';
 import { addOptionsMenu } from '@rusty-engine/options-menu';
 import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
+import { mountRing } from './ring.js';
 import { mountWordsConsole } from './worlds/words-console.js';
 import { worldsNotice, type WorldsNoticeFacts } from './worlds/worlds-notice.js';
 
@@ -30,6 +31,8 @@ interface CrossroadsFacts {
   readonly worlds: WorldsNoticeFacts;
   readonly time: string;
   readonly notice: string;
+  /** What a scene shows beside its words, as JSON, or ''. */
+  readonly panel: string;
   readonly use: string;
   /** Whether a list, a chest or the pack is open, which has all the keys and names them itself. */
   readonly open: boolean;
@@ -91,6 +94,18 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     },
   });
   const menu = addOptionsMenu(root, { context });
+  const ring = mountRing(root, {
+    mountSliders: mountTunablesPanel,
+    link: createLiveDebugHttpTransport(),
+    aim,
+    busy: () => menu.isOpen() || typedIn,
+    toGame: () => {
+      context.ui.setInteractionMode('gameplay');
+      context.ui.focusGameplay();
+    },
+    toPage: () => context.ui.setInteractionMode('interface'),
+  });
+  let typedIn = false;
   let typingKeys: readonly string[] = [];
   // Before anything else gets the key, also while the cursor is in the line. There one that types something does only that.
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -107,6 +122,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     const facts = envelope.value as unknown as CrossroadsFacts;
     notice.show(facts.worlds);
     words.textContent = facts.notice;
+    typedIn = facts.typing;
+    ring.show(facts.panel);
     time.textContent = facts.time;
     use.textContent = facts.use;
     const lies = JSON.stringify(facts.hotbar);
@@ -135,6 +152,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     dispose() {
       unsubscribe?.();
       document.removeEventListener('keydown', onKeyDown, true);
+      ring.dispose();
       typing.dispose();
       menu.dispose();
       panel.remove();

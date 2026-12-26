@@ -2,6 +2,7 @@ using Crossroads.Causeway;
 using Crossroads.Containers;
 using Crossroads.Island;
 using Crossroads.Parish;
+using Crossroads.Ring;
 using Crossroads.Street;
 using Crossroads.Village;
 using Crossroads.Wagon;
@@ -31,6 +32,7 @@ internal static class SceneList
         ("island", "An island nearly seven kilometres across, made from a number: mountains about a bay, rivers, lakes and a long coast. You can walk all of it, wade its rivers and swim. A dog comes along. Every number is another island, and always the same one.", (engine, play) => new IslandScene(engine, play)),
         ("wagon", "A road with two bends, and a wagon that takes grain along it to a store behind a gate. It goes on whether or not you watch, and is there after a minute. When it is more than about 20 metres from you there is nothing of it to see, only the page says how far it has come. You can take from it, stand in its way or put a log there, shove it off its road, shut the gate before it, and strike or shoot whoever leads it. Lie down and half a minute passes at once.", (engine, play) => new WagonScene(engine, play)),
         ("causeway", "The wagon's road on a morning when a gun on a hill has orders to fire at its gatehouse and at its store. The wagon stands at a checkpoint for five minutes, the shots are in the air for ten seconds, and a clerk writes down what is left. All of it goes on wherever you are. You can watch from the ridge, rob the wagon, shut the gate, carry the grain out, or put the gun out of action, and the man who serves it hits you for that. If you are knocked down, rest, and you wake three days later and find what came of it. One second is one second, and lying down lets half a minute pass at once, or up to ten if you type how long.", (engine, play) => new WagonScene(engine, play, causeway: new CausewayStart())),
+        ("ring", "A room with one man in it who strikes at you, to find out how a blow should count. Every number of it can be changed while you play. After a blow you can hold the world and see from above what counted.", (engine, play) => new RingScene(engine, play)),
     ];
 
     private const string Den = "A room, and a corridor north to a den behind a shut door. What lives there comes for you when the door opens. You can't fight, but you can work the door and flood the corridor.",

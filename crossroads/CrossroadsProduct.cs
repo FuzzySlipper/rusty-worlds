@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using Crossroads.Island;
 using Crossroads.Player;
+using Crossroads.Ring;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Debugging;
@@ -108,6 +109,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new FlyingDebugModule(stage.View));
         registrar.Register(new PlantsDebugModule(() => stage));
         registrar.Register(new ConsoleDebugModule(console));
+        RingDebugModule ring = new(() => stage);
+        registrar.Register(ring);
+        registrar.Register(new TunablesDebugModule(engine.ContentSource, ring.Sliders, ring.Choose));
     }
 
     /// <summary>
@@ -185,6 +189,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("scene", values.String(stage.Name)),
             ("time", values.String(stage.TimeInWords)),
             ("notice", values.String(stage.Notice)),
+            ("panel", values.String(stage.View.IsUp ? "" : stage.Scene.Panel)),
             ("use", values.String(stage.View.IsUp ? "" : stage.Hands?.Shown ?? "")),
             ("open", values.Boolean(stage.Hands is { IsOpen: true })),
             ("hotbar", values.Array(console.IsOpen || stage.View.IsUp ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),

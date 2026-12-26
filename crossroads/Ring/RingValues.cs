@@ -1,0 +1,273 @@
+using System.Numerics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Crossroads.Player;
+
+namespace Crossroads.Ring;
+
+/// <summary>How one kind of blow counts for whoever is struck at in first person. All of it is in metres, from the middle of the one who strikes.</summary>
+/// <param name="Drawn">How far the weapon is drawn at the hit point.</param>
+/// <param name="Climax">How far the blow counts at the hit point.</param>
+/// <param name="ToSide">How far it counts to either side of the way he struck.</param>
+internal readonly record struct Curve(float Drawn, float Climax, float ToSide);
+
+/// <summary>How somebody turns while he fights. What no value can change is that he turns no more once he has committed himself.</summary>
+/// <param name="InWarning">How fast he turns in the warning, in degrees a second.</param>
+/// <param name="Until">Until when, as a share of the warning. Over 1 it is a little after his arm is all the way back.</param>
+/// <param name="Between">How fast he turns between two blows.</param>
+/// <param name="Smooth">How long he needs until he turns that fast, and until he stops again, in seconds.</param>
+internal readonly record struct Turning(float InWarning, float Until, float Between, float Smooth)
+{
+    /// <summary>For a game in which you mostly explore: it looks right, and you can walk round him.</summary>
+    internal static readonly Turning Calm = new(60, .6f, 150, .25f);
+
+    /// <summary>For a game in which fights are meant to be hard: he keeps up with you, and looks a bit goofy.</summary>
+    internal static readonly Turning Sharp = new(300, 1, 540, .05f);
+}
+
+/// <summary>Everything about one enemy as his values are now. A blow keeps what they were when it began.</summary>
+internal sealed record FoeValues
+{
+    internal required string Name { get; init; }
+    internal required Blow[] Blows { get; init; }
+    internal required IReadOnlyDictionary<Blow, Curve> Curves { get; init; }
+
+    /// <summary>From how far he threatens, how near his blow brings him, and how far he comes at most, in metres.</summary>
+    internal float Threatens { get; init; }
+    internal float ComesTo { get; init; }
+    internal float ComesAtMost { get; init; }
+
+    /// <summary>How long his arm goes back, stays there, comes down and recovers, in seconds. The hit point is at the end of the strike.</summary>
+    internal float Warning { get; init; }
+    internal float Hold { get; init; }
+    internal float Strike { get; init; }
+    internal float Recovery { get; init; }
+
+    /// <summary>When in the strike it begins to reach further than the weapon is drawn, from 0 to 1.</summary>
+    internal float GrowsFrom { get; init; }
+
+    /// <summary>How long you have to get away at least, from the moment he commits himself to the hit point.</summary>
+    internal float Leaves { get; init; }
+
+    /// <summary>How long he waits between two blows, and how much longer it can be by chance.</summary>
+    internal float Waits { get; init; }
+    internal float WaitsLonger { get; init; }
+
+    /// <summary>How far ahead of you he aims, if you go on as you go: 0 is where you are and 1 where you would be at the hit point.</summary>
+    internal float AimsAhead { get; init; }
+    internal Turning Turning { get; init; }
+
+    /// <summary>Whether a flinch ends the blow he is drawing back for. A stagger always does.</summary>
+    internal bool FlinchStops { get; init; }
+
+    /// <summary>When he commits himself, counted from the start of the warning.</summary>
+    internal float CommitsAt => Turning.Until * Warning;
+
+    /// <summary>How long his arm stays back: longer than he would like where you would have too little time.</summary>
+    internal float Holds => MathF.Max(Hold, CommitsAt + Leaves - Warning - Strike);
+    internal float HitsAt => Warning + Holds + Strike;
+}
+
+/// <summary>Everything about your own blow.</summary>
+/// <param name="Reach">How far it goes from your eyes, in metres.</param>
+/// <param name="Thick">How thick the line is that is tried when nobody is under the crosshair, in metres. 0 and there is none.</param>
+/// <param name="Width">How wide the blow is, for a weapon that can hit several, in metres. 0 and it can't.</param>
+/// <param name="Warning">How long it takes to the hit point, in seconds.</param>
+/// <param name="Recovery">How long until you can strike again after that.</param>
+/// <param name="Push">How far a light blow pushes him, in metres. A hard one pushes twice as far.</param>
+/// <param name="Leans">How much a blow from above leans forward, from 0 to 1. At 0 it throws nobody back.</param>
+/// <param name="Shows">Whether the crosshair shows that a blow now would strike him.</param>
+internal readonly record struct YourValues(float Reach, float Thick, float Width, float Warning, float Recovery, float Push, float Leans, bool Shows);
+
+/// <summary>One value of the ring, as the panel shows it.</summary>
+/// <param name="Owner">Whose it is: an enemy's name, "you", or "ring".</param>
+/// <param name="Name">What it is called in what is written down.</param>
+/// <param name="Group">What it is shown with.</param>
+/// <param name="Says">What it is, in words, with its unit.</param>
+/// <param name="First">The first guess.</param>
+internal sealed record Dial(string Owner, string Name, string Group, string Says, float First, float Least, float Most, float Step)
+{
+    internal string Id => $"{Owner}.{Name}";
+    internal bool Switch => (Least, Most, Step) == (0, 1, 1);
+}
+
+/// <summary>
+/// The numbers of the ring: what the sliders change, what is saved under a name, and what a game takes over once Patch has
+/// settled on them. Each enemy has his own.
+/// </summary>
+internal sealed class RingValues
+{
+    internal const string Sword = "sword", Axe = "axe", You = "you", Ring = "ring";
+    internal static readonly string[] Enemies = [Sword, Axe];
+
+    internal static readonly Dial[] All = [.. Of(Sword, .5f, .25f, .12f, .55f, 1.2f), .. Of(Axe, .75f, .3f, .14f, .8f, 1.6f), .. OfYou, .. OfTheRing];
+
+    private static IEnumerable<Dial> Of(string who, float warning, float hold, float strike, float recovery, float waits)
+    {
+        const string Curve = "The curve", Distance = "Distances", Times = "Times", Turns = "How he turns", Rest = "The rest";
+        foreach (Blow blow in BlowsOf(who))
+        {
+            (string name, string says) = Words.Of(blow);
+            Curve first = blow switch { Blow.Above => new(1.4f, 2.2f, .35f), Blow.Thrust => new(1.5f, 2.4f, .25f), _ => new(1.4f, 2, .8f) };
+            yield return new(who, $"{name}.drawn", Curve, $"{says}: drawn, m", first.Drawn, .8f, 2.6f, .05f);
+            yield return new(who, $"{name}.climax", Curve, $"{says}: counts at the climax, m", first.Climax, .8f, 3.5f, .05f);
+            yield return new(who, $"{name}.toSide", Curve, $"{says}: to either side, m", first.ToSide, .05f, 1.5f, .05f);
+        }
+        yield return new(who, "growsFrom", Curve, "Begins to grow, share of the strike", .5f, 0, .95f, .05f);
+        yield return new(who, "threatens", Distance, "He threatens from, m", 2.4f, 1.4f, 5, .05f);
+        yield return new(who, "comesTo", Distance, "His blow brings him to, m", 1.8f, .8f, 4, .05f);
+        yield return new(who, "comesAtMost", Distance, "He comes in at most, m", 1, 0, 3, .05f);
+        yield return new(who, "warning", Times, "Warning, s", warning, .1f, 2, .01f);
+        yield return new(who, "hold", Times, "Arm stays back, s", hold, 0, 1, .01f);
+        yield return new(who, "strike", Times, "Strike, s", strike, .04f, .5f, .01f);
+        yield return new(who, "recovery", Times, "Recovery, s", recovery, .1f, 2, .05f);
+        yield return new(who, "leaves", Times, "You have at least this long to get away, s", LeastTime, LeastTime, 1, .01f);
+        yield return new(who, "waits", Times, "Waits between blows, s", waits, 0, 5, .1f);
+        yield return new(who, "waitsLonger", Times, "and by chance up to this much longer, s", .8f, 0, 5, .1f);
+        yield return new(who, "turnsInWarning", Turns, "In the warning, degrees a second", Turning.Calm.InWarning, 0, 720, 10);
+        yield return new(who, "turnsUntil", Turns, "Until when, share of the warning", Turning.Calm.Until, 0, 1.3f, .05f);
+        yield return new(who, "turnsBetween", Turns, "Between blows, degrees a second", Turning.Calm.Between, 10, 900, 10);
+        yield return new(who, "turnsSmoothly", Turns, "Until he turns that fast, s", Turning.Calm.Smooth, 0, .6f, .01f);
+        yield return new(who, "aimsAhead", Rest, "Aims ahead of you, share of the way", 0, 0, 1, .05f);
+        yield return new(who, "flinchStops", Rest, "A flinch ends the blow he draws back for", 0, 0, 1, 1);
+    }
+
+    private static Dial[] OfYou =>
+    [
+        new(You, "reach", "Your blow", "Reach from your eyes, m", 2.3f, 1, 4, .05f),
+        new(You, "thick", "Your blow", "Thickness of the second line, m", .1f, 0, .6f, .01f),
+        new(You, "width", "Your blow", "Width, for a weapon that can hit several, m", 0, 0, 2, .05f),
+        new(You, "warning", "Your blow", "Until the hit point, s", .3f, .05f, 1, .01f),
+        new(You, "recovery", "Your blow", "Until you can strike again, s", .55f, .05f, 2, .05f),
+        new(You, "push", "Your blow", "A light blow pushes him, m", .25f, 0, 2, .05f),
+        new(You, "leans", "Your blow", "A blow from above leans forward", .5f, 0, 1, .05f),
+        new(You, "shows", "Your blow", "The crosshair shows that you can reach him", 1, 0, 1, 1),
+    ];
+
+    private static Dial[] OfTheRing =>
+    [
+        new(Ring, "holds", "The ring", "Hold the world after each of his blows", 0, 0, 1, 1),
+        new(Ring, "waits", "The ring", "The world waits while the mouse is with the sliders", 1, 0, 1, 1),
+        new(Ring, "sounds", "The ring", "Sounds", 1, 0, 1, 1),
+    ];
+
+    /// <summary>
+    /// The least time there may be between his commitment and the hit point: a quarter of a second to see it, and a tenth to step out
+    /// at Dagger's pace. It is a rule, and no slider goes below it.
+    /// </summary>
+    internal const float LeastTime = .37f;
+
+    private readonly Dictionary<string, float> now = All.ToDictionary(dial => dial.Id, dial => dial.First);
+
+    internal string Who { get; private set; } = Sword;
+    internal string Camera { get; private set; } = Cameras.First().Key;
+
+    /// <summary>Changes with every value, so that nothing is worked out or written twice.</summary>
+    internal int Revision { get; private set; }
+    internal FoeValues Foe { get => field ??= Read(Who); private set; }
+    internal YourValues Yours => new(this[You, "reach"], this[You, "thick"], this[You, "width"], this[You, "warning"], this[You, "recovery"], this[You, "push"], this[You, "leans"], Is("shows", You));
+    internal bool Holds => Is("holds", Ring);
+    internal bool WaitsForSliders => Is("waits", Ring);
+    internal bool Sounds => Is("sounds", Ring);
+
+    internal float this[string owner, string name] => now[$"{owner}.{name}"];
+    internal float this[Dial dial] => now[dial.Id];
+    private bool Is(string name, string owner) => this[owner, name] >= .5f;
+
+    /// <summary>The two games' eyes and pace, and Crossroads' own.</summary>
+    internal static readonly IReadOnlyDictionary<string, PlayerTuning> Cameras = new Dictionary<string, PlayerTuning>
+    {
+        ["dagger"] = new() { Height = 1.8f, EyeBelowTop = .15f, Radius = .25f, Speed = 3.5f, JumpSpeed = 7, FieldOfViewDegrees = 65 },
+        ["wandering"] = new() { Height = 1.75f, CrouchedHeight = 1, EyeBelowTop = .2f, Radius = .3f, Speed = 7, JumpSpeed = 8.5f, Gravity = 24, FieldOfViewDegrees = 70 },
+        ["crossroads"] = new(),
+    };
+
+    internal static Blow[] BlowsOf(string who) => who == Axe ? [Blow.Above, Blow.FromRight] : [Blow.Above, Blow.FromRight, Blow.Thrust];
+
+    internal void Set(Dial dial, float value)
+    {
+        now[dial.Id] = Math.Clamp(value, dial.Least, dial.Most);
+        Changed();
+    }
+
+    internal bool Choose(string who)
+    {
+        if (!Enemies.Contains(who)) return false;
+        Who = who;
+        Changed();
+        return true;
+    }
+
+    internal bool Look(string camera)
+    {
+        if (!Cameras.ContainsKey(camera)) return false;
+        Camera = camera;
+        Changed();
+        return true;
+    }
+
+    /// <summary>The two sets of turning that there are, by name.</summary>
+    internal static readonly IReadOnlyDictionary<string, Turning> Turnings = new Dictionary<string, Turning> { ["calm"] = Turning.Calm, ["sharp"] = Turning.Sharp };
+
+    /// <summary>Which of them the enemy has now, or "own" once a slider has changed it.</summary>
+    internal string TurnsLike => Turnings.FirstOrDefault(one => one.Value == Foe.Turning).Key ?? "own";
+
+    internal void Turn(Turning like)
+    {
+        foreach ((string name, float value) in ((string, float)[])[("turnsInWarning", like.InWarning), ("turnsUntil", like.Until), ("turnsBetween", like.Between), ("turnsSmoothly", like.Smooth)])
+            now[$"{Who}.{name}"] = value;
+        Changed();
+    }
+
+    /// <summary>Back to the first guesses. Whom you fight and with whose eyes stays.</summary>
+    internal void Reset()
+    {
+        foreach (Dial dial in All) now[dial.Id] = dial.First;
+        Changed();
+    }
+
+    private void Changed()
+    {
+        Revision++;
+        Foe = null!;
+    }
+
+    private FoeValues Read(string who) => new()
+    {
+        Name = who,
+        Blows = BlowsOf(who),
+        Curves = BlowsOf(who).ToDictionary(blow => blow, blow => new Curve(this[who, $"{Words.Of(blow).Name}.drawn"], this[who, $"{Words.Of(blow).Name}.climax"], this[who, $"{Words.Of(blow).Name}.toSide"])),
+        Threatens = this[who, "threatens"], ComesTo = this[who, "comesTo"], ComesAtMost = this[who, "comesAtMost"],
+        Warning = this[who, "warning"], Hold = this[who, "hold"], Strike = this[who, "strike"], Recovery = this[who, "recovery"],
+        GrowsFrom = this[who, "growsFrom"], Leaves = this[who, "leaves"], Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"],
+        AimsAhead = this[who, "aimsAhead"], FlinchStops = Is("flinchStops", who),
+        Turning = new(this[who, "turnsInWarning"], this[who, "turnsUntil"], this[who, "turnsBetween"], this[who, "turnsSmoothly"]),
+    };
+
+    /// <summary>All of them as text, with everything under its owner's name, for a file and for a game to take over.</summary>
+    internal JsonObject Write()
+    {
+        JsonObject all = new() { ["enemy"] = Who, ["camera"] = Camera };
+        foreach (IGrouping<string, Dial> owner in All.GroupBy(dial => dial.Owner))
+        {
+            JsonObject its = [];
+            foreach (Dial dial in owner) its[dial.Name] = dial.Switch ? this[dial] >= .5f : Math.Round(this[dial], 3);
+            all[owner.Key] = its;
+        }
+        return all;
+    }
+
+    /// <summary>Takes them from such a text. What it doesn't say, or says of something there is no more, stays as it is.</summary>
+    internal void Take(JsonObject all)
+    {
+        foreach (Dial dial in All)
+        {
+            if (all[dial.Owner]?[dial.Name] is not JsonValue value) continue;
+            if (value.GetValueKind() is JsonValueKind.True or JsonValueKind.False) now[dial.Id] = value.GetValue<bool>() ? 1 : 0;
+            else if (value.GetValueKind() == JsonValueKind.Number) now[dial.Id] = Math.Clamp((float)value.GetValue<double>(), dial.Least, dial.Most);
+        }
+        if (all["enemy"]?.GetValue<string>() is string who && Enemies.Contains(who)) Who = who;
+        if (all["camera"]?.GetValue<string>() is string camera && Cameras.ContainsKey(camera)) Camera = camera;
+        Changed();
+    }
+}

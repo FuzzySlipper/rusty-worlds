@@ -1,0 +1,383 @@
+/**
+ * What the scene `ring` shows beside its words: the sliders, the look from above at what counted in a blow, a flash and a sound for a hit,
+ * and a crosshair that says whether a blow would reach. The game decides everything. This draws what it publishes, and sends what is
+ * changed here as commands.
+ */
+
+interface Link {
+  execute(command: string): Promise<{ readonly succeeded: boolean; readonly message: string }>;
+}
+
+interface Sliders {
+  refresh(): Promise<void>;
+  dispose(): void;
+}
+
+export interface RingOptions {
+  /** `mountTunablesPanel` of `@rusty-engine/live-debug`. */
+  readonly mountSliders: (host: HTMLElement) => Sliders;
+  readonly link: Link;
+  readonly aim: HTMLElement;
+  /** Whether something else has the keys. */
+  readonly busy: () => boolean;
+  readonly toGame: () => void;
+  readonly toPage: () => void;
+}
+
+/** When, his place and facing, how far it counts, his hand, the tip, your place and the way you look. */
+type Moment = readonly [number, number, number, number, number, number, number, number, number, number, number, number];
+
+interface Blow {
+  readonly number: number;
+  readonly who: string;
+  readonly kind: string;
+  readonly came: string;
+  readonly says: string;
+  readonly drawn: number;
+  readonly climax: number;
+  readonly toSide: number;
+  readonly hitsAt: number;
+  readonly warning: number;
+  readonly committed: number | null;
+  readonly ended: number;
+  readonly moments: readonly Moment[];
+}
+
+interface RingFacts {
+  readonly scene: 'ring';
+  readonly looking: boolean;
+  readonly reach: boolean;
+  readonly revision: number;
+  readonly wrong: number;
+  readonly sounds: boolean;
+  readonly happened: number;
+  readonly events: readonly string[];
+  readonly thrown: readonly [number, number, number];
+  readonly blow: Blow | null;
+}
+
+interface Control {
+  readonly id: string;
+  readonly label: string;
+  readonly kind: string;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  value: number;
+}
+
+const STYLE = `
+  .ring[hidden], .ring [hidden] { display: none !important; }
+  .ring { position: fixed; inset: 0; pointer-events: none; color: #f2eee4; font: 13px/1.45 system-ui, sans-serif; }
+  .ring__side { position: absolute; top: 60px; right: 16px; bottom: 16px; width: 430px; max-width: 45vw; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; box-sizing: border-box; background: rgb(20 22 26 / 88%); border: 1px solid #4b5563; border-radius: 6px; }
+  .ring__side.away { opacity: .55; bottom: auto; }
+  .ring__side.away .ring__sliders, .ring__side.away .ring__save { display: none; }
+  .ring__side p { margin: 0; }
+  .ring__sliders { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  .ring__save { display: flex; gap: 6px; }
+  .ring__save input { flex: 1; min-width: 0; font: inherit; color: inherit; background: #11151a; border: 1px solid #4b5563; border-radius: 4px; padding: 2px 6px; }
+  .ring button { font: inherit; color: inherit; background: #2a2f37; border: 1px solid #4b5563; border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+  .ring__dial { position: absolute; bottom: 22%; left: 50%; transform: translateX(-50%); margin: 0; padding: 4px 12px; background: rgb(20 22 26 / 80%); border-radius: 4px; font-size: 16px; white-space: nowrap; }
+  .ring__above { position: absolute; left: 28px; top: 170px; width: 360px; padding: 10px 12px; background: rgb(20 22 26 / 92%); border: 1px solid #4b5563; border-radius: 6px; }
+  .ring__above svg { display: block; width: 100%; height: auto; }
+  .ring__above input { width: 100%; }
+  .ring__above p { margin: 4px 0 0; }
+  .ring__flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 35%, rgb(190 30 20 / 75%) 100%); }
+  .ring__slash { position: absolute; left: 50%; top: 50%; width: 70vmin; height: 10px; margin: -5px 0 0 -35vmin; opacity: 0; border-radius: 5px; background: linear-gradient(90deg, transparent, #ffd9c8); }
+`;
+
+const SVG = 'http://www.w3.org/2000/svg';
+const MOUSE = 'KeyM';
+const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+
+export function mountRing(root: HTMLElement, options: RingOptions): { show(panel: string): void; dispose(): void } {
+  const document = root.ownerDocument;
+  const { link, aim } = options;
+  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, text = ''): HTMLElementTagNameMap[K] => {
+    const element = document.createElement(tag);
+    element.className = name;
+    element.textContent = text;
+    return element;
+  };
+
+  const ring = make('div', 'ring');
+  ring.hidden = true;
+  const style = document.createElement('style');
+  style.textContent = STYLE;
+  const flash = make('div', 'ring__flash');
+  const slash = make('div', 'ring__slash');
+
+  // The sliders.
+  const side = make('div', 'ring__side away');
+  side.dataset['rustyUiInteractive'] = '';
+  const hint = make('p', 'ring__hint');
+  const host = make('div', 'ring__sliders');
+  const save = make('div', 'ring__save');
+  const name = document.createElement('input');
+  name.placeholder = 'a name for these values';
+  name.maxLength = 40;
+  const saves = make('button', '', 'Save');
+  const copies = make('button', '', 'Copy');
+  copies.title = 'All values as JSON, for a game';
+  save.append(name, saves, copies);
+  const said = make('p', 'ring__said');
+  side.append(hint, host, save, said);
+
+  // One value at a time, by the arrow keys, while one plays.
+  const dial = make('p', 'ring__dial');
+  dial.hidden = true;
+
+  // The look from above.
+  const above = make('div', 'ring__above');
+  above.dataset['rustyUiInteractive'] = '';
+  above.hidden = true;
+  const picture = document.createElementNS(SVG, 'svg');
+  picture.setAttribute('viewBox', '-190 -340 380 400');
+  const scrub = document.createElement('input');
+  scrub.type = 'range';
+  scrub.min = '0';
+  const when = make('p', '');
+  const says = make('p', '');
+  above.append(picture, scrub, when, says);
+
+  ring.append(style, flash, slash, side, dial, above);
+  root.append(ring);
+
+  let sliders: Sliders | null = null;
+  let facts: RingFacts | null = null;
+  let last = '';
+  let revision = -1;
+  let heard = -1;
+  let withMouse = false;
+  let drawn = '';
+
+  const send = async (command: string): Promise<string | null> => {
+    try {
+      const answer = await link.execute(command);
+      if (!answer.succeeded) said.textContent = answer.message;
+      return answer.succeeded ? answer.message : null;
+    } catch {
+      said.textContent = 'The game does not answer. It has to be started with --live-debug.';
+      return null;
+    }
+  };
+
+  const tellHint = (): void => {
+    hint.textContent = withMouse ? 'M: back into the game' : 'M: sliders with the mouse. Arrow keys: change one while you play';
+  };
+  const giveMouse = (to: boolean): void => {
+    withMouse = to;
+    side.classList.toggle('away', !to);
+    tellHint();
+    void send(`ring.sliders ${to ? 'on' : 'off'}`);
+    if (to) {
+      dial.hidden = true;
+      options.toPage();
+      void sliders?.refresh();
+    } else options.toGame();
+  };
+  tellHint();
+
+  saves.addEventListener('click', () => {
+    const called = name.value.trim().replace(/[^\p{L}\p{N}_-]+/gu, '-');
+    if (called === '') said.textContent = 'Give them a name first.';
+    else
+      void send(`ring.save ${called}`).then((answer) => {
+        if (answer === null) return;
+        said.textContent = answer;
+        void sliders?.refresh();
+      });
+  });
+  copies.addEventListener('click', () => {
+    void send('ring.values').then(async (answer) => {
+      if (answer === null) return;
+      try {
+        await navigator.clipboard.writeText(answer);
+        said.textContent = 'Copied.';
+      } catch {
+        said.textContent = 'The browser does not let the page copy here. The command ring.values shows them.';
+      }
+    });
+  });
+
+  // The arrow keys.
+  let controls: Control[] = [];
+  let chosen = 0;
+  let fades = 0;
+  const describe = async (): Promise<void> => {
+    const answer = await send('tunables.describe');
+    if (answer === null) return;
+    const page = JSON.parse(answer) as { groups: { controls: Control[] }[] };
+    controls = page.groups.flatMap((group) => group.controls);
+    chosen = Math.min(chosen, Math.max(0, controls.length - 1));
+  };
+  const showDial = (): void => {
+    const now = controls[chosen];
+    if (now === undefined) return;
+    const value = now.kind === 'toggle' ? (now.value >= 0.5 ? 'yes' : 'no') : String(Number(now.value.toFixed(3)));
+    dial.textContent = `↑↓ ${now.label}   ◂ ${value} ▸`;
+    dial.hidden = false;
+    clearTimeout(fades);
+    fades = setTimeout(() => (dial.hidden = true), 3000) as unknown as number;
+  };
+  const arrow = async (code: string): Promise<void> => {
+    if (controls.length === 0 || dial.hidden) {
+      // The first press only shows which one it is.
+      await describe();
+      showDial();
+      return;
+    }
+    const now = controls[chosen];
+    if (now === undefined) return;
+    if (code === 'ArrowUp' || code === 'ArrowDown') chosen = (chosen + (code === 'ArrowUp' ? controls.length - 1 : 1)) % controls.length;
+    else {
+      const to = Math.min(now.max, Math.max(now.min, now.value + (code === 'ArrowRight' ? now.step : -now.step)));
+      now.value = Number(to.toFixed(4));
+      showDial();
+      await send(`tunables.set ${now.id} ${now.value}`);
+      return;
+    }
+    showDial();
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (ring.hidden || options.busy() || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.target instanceof HTMLInputElement && event.target.type !== 'range') return;
+    if (event.code === MOUSE && !event.repeat) giveMouse(!withMouse);
+    else if (!withMouse && ARROWS.includes(event.code)) void arrow(event.code);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  document.addEventListener('keydown', onKeyDown, true);
+
+  // The picture. He is at the bottom and strikes upward, a metre is a hundred units, and it is all as it was at one moment.
+  const draw = (blow: Blow): void => {
+    const at = blow.moments[Number(scrub.value)];
+    if (at === undefined) return;
+    const [time, foeX, foeZ, yaw, reaches, handX, handZ, tipX, tipZ, youX, youZ, looks] = at;
+    const ahead = [Math.sin(yaw), -Math.cos(yaw)] as const, right = [Math.cos(yaw), Math.sin(yaw)] as const;
+    const spot = (x: number, z: number): [number, number] => {
+      const dx = x - foeX, dz = z - foeZ;
+      return [(dx * right[0] + dz * right[1]) * 100, -(dx * ahead[0] + dz * ahead[1]) * 100];
+    };
+    const shapes: string[] = [];
+    const wide = blow.toSide * 200;
+    shapes.push(`<rect x="${-wide / 2}" y="${-blow.climax * 100}" width="${wide}" height="${blow.climax * 100}" fill="none" stroke="#d8a657" stroke-dasharray="4 4"/>`);
+    if (reaches > 0) {
+      const blade = Math.min(reaches, blow.drawn) * 100;
+      shapes.push(`<rect x="${-wide / 2}" y="${-reaches * 100}" width="${wide}" height="${reaches * 100}" fill="#c8402a" fill-opacity=".45"/>`);
+      shapes.push(`<rect x="${-wide / 2}" y="${-blade}" width="${wide}" height="${blade}" fill="#c8402a" fill-opacity=".35"/>`);
+    }
+    const path = blow.moments.map((one) => spot(one[9], one[10]).map((n) => n.toFixed(1)).join(',')).join(' ');
+    shapes.push(`<polyline points="${path}" fill="none" stroke="#7fb4d8" stroke-width="2" stroke-opacity=".6"/>`);
+    const [hx, hy] = spot(handX, handZ), [tx, ty] = spot(tipX, tipZ), [yx, yy] = spot(youX, youZ);
+    shapes.push('<circle r="30" fill="#6b332a"/><circle cy="-22" r="5" fill="#ccA07a"/>');
+    shapes.push(`<line x1="${hx}" y1="${hy}" x2="${tx}" y2="${ty}" stroke="#f2eee4" stroke-width="5" stroke-linecap="round"/>`);
+    const [lx, ly] = spot(youX + Math.sin(looks) * 0.45, youZ - Math.cos(looks) * 0.45);
+    shapes.push(`<line x1="${yx}" y1="${yy}" x2="${lx}" y2="${ly}" stroke="#7fb4d8" stroke-width="3"/>`);
+    shapes.push(`<circle cx="${yx}" cy="${yy}" r="30" fill="#40738f" fill-opacity=".6" stroke="#7fb4d8"/><circle cx="${yx}" cy="${yy}" r="4" fill="#fff"/>`);
+    // As far back as it takes to have both in it.
+    const far = Math.max(blow.climax * 100, -yy, 200) + 45, half = Math.max(wide / 2, Math.abs(yx), 150) + 45, low = Math.max(50, yy + 45);
+    picture.setAttribute('viewBox', `${-half} ${-far} ${half * 2} ${far + low}`);
+    picture.style.maxHeight = '36vh';
+    picture.innerHTML = shapes.join('');
+    const left = blow.hitsAt - time;
+    const phase = blow.committed === null || time < blow.committed ? 'he still turns with you' : reaches > 0 ? `it counts ${reaches.toFixed(2)} m far` : 'he has committed himself';
+    when.textContent = `${left > 0.0005 ? `${left.toFixed(2)} s before the hit point` : 'The hit point'}: ${phase}`;
+  };
+  scrub.addEventListener('input', () => {
+    if (facts?.blow) draw(facts.blow);
+  });
+
+  // What one hears. It is made here from noise, so that there is nothing to load.
+  let sound: AudioContext | null = null;
+  const noise = (seconds: number, from: number, to: number, loud: number): void => {
+    try {
+      sound ??= new AudioContext();
+      const buffer = sound.createBuffer(1, Math.ceil(sound.sampleRate * seconds), sound.sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / samples.length);
+      const source = sound.createBufferSource(), filter = sound.createBiquadFilter(), gain = sound.createGain();
+      source.buffer = buffer;
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(from, sound.currentTime);
+      filter.frequency.exponentialRampToValueAtTime(to, sound.currentTime + seconds);
+      gain.gain.value = loud;
+      source.connect(filter).connect(gain).connect(sound.destination);
+      source.start();
+    } catch {
+      // Without sound it can be played all the same.
+    }
+  };
+  const SOUNDS: Readonly<Record<string, () => void>> = {
+    'draws back': () => noise(0.25, 180, 320, 0.5),
+    hit: () => noise(0.18, 300, 60, 2.5),
+    missed: () => noise(0.22, 700, 2200, 0.5),
+    'you hit': () => noise(0.12, 500, 120, 1.6),
+    'you miss': () => noise(0.18, 900, 2400, 0.35),
+  };
+
+  const hurt = (thrown: readonly [number, number, number]): void => {
+    flash.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 350, easing: 'ease-out' });
+    // The way the weapon went, across what one sees. A thrust comes straight at one and has only the flash.
+    if (Math.abs(thrown[0]) + Math.abs(thrown[1]) < 0.3) return;
+    const angle = (Math.atan2(-thrown[1], thrown[0]) * 180) / Math.PI;
+    slash.animate(
+      [
+        { opacity: 0.9, transform: `rotate(${angle}deg) translateX(-20vmin)` },
+        { opacity: 0, transform: `rotate(${angle}deg) translateX(25vmin)` },
+      ],
+      { duration: 260, easing: 'ease-out' },
+    );
+  };
+
+  return {
+    show(panel) {
+      if (panel === last) return;
+      last = panel;
+      facts = panel === '' ? null : (JSON.parse(panel) as RingFacts);
+      ring.hidden = facts === null;
+      aim.style.boxShadow = facts?.reach ? '0 0 0 5px rgb(216 166 87 / 85%)' : '';
+      if (facts === null) {
+        if (withMouse) giveMouse(false);
+        [revision, heard, drawn] = [-1, -1, ''];
+        return;
+      }
+      sliders ??= options.mountSliders(host);
+      if (facts.revision !== revision) {
+        revision = facts.revision;
+        // Another enemy has other sliders, so the arrow keys ask again once they are used anew.
+        if (dial.hidden) controls = [];
+      }
+      // The number begins again with the scene, and what happened before the page looked is no longer worth a sound.
+      const fresh = heard < 0 || facts.happened < heard ? 0 : Math.min(facts.happened - heard, facts.events.length);
+      heard = facts.happened;
+      for (const what of fresh === 0 ? [] : facts.events.slice(-fresh)) {
+        if (facts.sounds) SOUNDS[what]?.();
+        if (what === 'hit') hurt(facts.thrown);
+      }
+      const blow = facts.looking ? facts.blow : null;
+      above.hidden = !facts.looking;
+      if (!facts.looking) drawn = '';
+      else if (blow === null) {
+        picture.innerHTML = '';
+        when.textContent = '';
+        says.textContent = 'He has not struck yet.';
+      } else if (drawn !== `${blow.number} ${blow.moments.length}`) {
+        drawn = `${blow.number} ${blow.moments.length}`;
+        scrub.max = String(blow.moments.length - 1);
+        scrub.value = scrub.max;
+        says.textContent = `${blow.kind}. ${blow.says}`;
+        draw(blow);
+      }
+    },
+    dispose() {
+      document.removeEventListener('keydown', onKeyDown, true);
+      clearTimeout(fades);
+      sliders?.dispose();
+      void sound?.close();
+      ring.remove();
+    },
+  };
+}
