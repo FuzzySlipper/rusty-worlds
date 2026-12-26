@@ -46,6 +46,8 @@ public sealed class PlayTime
     private readonly List<Change> changes = [];
     private Func<bool>? until;
     private double byHand;
+    // The screen that is left out while something is asked.
+    private string? left;
     // What they began in a pause, which lets its time pass.
     private Taking? began;
 
@@ -89,8 +91,23 @@ public sealed class PlayTime
 
     private string? Open(Behind does)
     {
-        foreach (Shown screen in screens) if (screen.IsOpen() && screen.Does() == does) return screen.Name;
+        foreach (Shown screen in screens) if (screen.Name != left && screen.IsOpen() && screen.Does() == does) return screen.Name;
         return null;
+    }
+
+    /// <summary>
+    /// Asks something as it will be once a screen has closed. A ring of commands closes before it asks for what was chosen on it, so
+    /// what it says of each line beforehand has to leave itself out. Nothing passes meanwhile.
+    /// </summary>
+    /// <param name="screen">The screen, by its line.</param>
+    /// <param name="ask">What is asked. It may change nothing.</param>
+    public T Without<T>(string screen, Func<T> ask)
+    {
+        ArgumentNullException.ThrowIfNull(ask);
+        string? before = left;
+        left = screen;
+        try { return ask(); }
+        finally { left = before; }
     }
 
     /// <summary>What the player did that is still under way and takes time, or null when nothing is.</summary>

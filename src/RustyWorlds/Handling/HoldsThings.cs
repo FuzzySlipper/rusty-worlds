@@ -54,6 +54,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     public PackLayout? Layout { get; init; }
 
     internal Mark MarkOf(in Lot lot) => contents.Its(lot);
+    internal bool Shift(in Lot lot, InventoryStackId onto) => contents.Shift(this, lot, onto);
 
     /// <summary>What lies in each place of <see cref="Layout"/>, row by row, or null where nothing does. Without one there are no places.</summary>
     public IReadOnlyList<Lot?> Places => Layout?.Of(this, contents.Revision) ?? [];

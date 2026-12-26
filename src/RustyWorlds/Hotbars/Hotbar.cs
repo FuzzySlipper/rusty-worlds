@@ -62,7 +62,7 @@ public sealed class Hotbar
     /// the hotbar. None, unless a game says so.
     /// <para>One of these can hold another request only while nothing lies there. When something comes to lie there after all, it
     /// takes the place of that request, so that nothing ever hides behind one. A pack fills those places last when it asks
-    /// <see cref="IsTaken"/>.</para>
+    /// <see cref="IsTaken"/>. Sorting leaves them alone when the pack's layout says so (<see cref="PackLayout.SortsFrom"/>).</para>
     /// </summary>
     public int OfThePack { get; init; }
 
@@ -124,15 +124,100 @@ public sealed class Hotbar
         return false;
     }
 
+    /// <summary>What is said when something of the pack lies on a place and there is no other in the pack for it.</summary>
+    public string IsFull { get; init; } = "Something of your pack lies there, and there is no free place to put it.";
+
     /// <summary>
-    /// Has a place ask for something else, or for nothing. Whether that can be done now doesn't matter. Why it can't lie there, when
-    /// something of the pack's does.
+    /// Has a place ask for something else, or for nothing. Whether that can be done now doesn't matter. When something of the pack lies
+    /// there it goes to a free place of the pack first (<see cref="MovesTo"/>). Without one everything stays as it was, and this is why.
     /// </summary>
     public Refusal? Put(int place, Asked? asked)
     {
-        if (asked is not null && this[place] is Asked there && place <= OfThePack && there == Own(place) && !IsNothing(there))
-            return new(RefusalKind.AgainstTheRules, "Something of your pack lies there. Put it elsewhere first.");
-        places[place - 1] = asked is Asked one ? one with { Id = null } : null;
+        if (WhyNotPut(place, asked) is Refusal why) return why;
+        if (MovesTo(place, asked) is int free && !Pack!.Shift(place, free)) return Full;
+        places[place - 1] = At(place, asked);
+        return null;
+    }
+
+    /// <summary>Why <see cref="Put"/> wouldn't, or null. It changes nothing.</summary>
+    public Refusal? WhyNotPut(int place, Asked? asked) => Pile(place) is null || IsOwn(place, asked) || FreeBeside(place) is not null ? null : Full;
+
+    /// <summary>To which place of the pack what lies here would go to make room, or null when nothing would.</summary>
+    public int? MovesTo(int place, Asked? asked) => Pile(place) is null || IsOwn(place, asked) ? null : FreeBeside(place);
+
+    /// <summary>
+    /// Two places change with each other. Of the pack's own places the piles themselves do. One of those and one that isn't change what
+    /// they ask for, and for that the pile goes to a free place of the pack, as with <see cref="Put"/>. Why not, or null.
+    /// </summary>
+    public Refusal? Swap(int one, int other)
+    {
+        if (WhyNotSwap(one, other) is Refusal why) return why;
+        if (one == other) return null;
+        bool pile = Pile(one) is not null, otherPile = Pile(other) is not null;
+        (Asked? first, Asked? second) = (Request(one), Request(other));
+        if (pile || otherPile)
+        {
+            if (one <= OfThePack && other <= OfThePack)
+            {
+                if (!(pile ? Pack!.Shift(one, other) : Pack!.Shift(other, one))) return Full;
+            }
+            else
+            {
+                (int lies, int asks) = pile ? (one, other) : (other, one);
+                // It asks for that very place already.
+                if (IsOwn(lies, Request(asks))) return null;
+                int free = FreeBeside(lies)!.Value;
+                if (!Pack!.Shift(lies, free)) return Full;
+                if (pile) first = Own(free);
+                else second = Own(free);
+            }
+        }
+        (places[one - 1], places[other - 1]) = (At(one, second), At(other, first));
+        return null;
+    }
+
+    /// <summary>Why <see cref="Swap"/> wouldn't, or null. It changes nothing.</summary>
+    public Refusal? WhyNotSwap(int one, int other)
+    {
+        // Both are read, so that a number that is none is a mistake here as anywhere.
+        (Lot? pile, Lot? otherPile) = (Pile(one), Pile(other));
+        if (one <= OfThePack && other <= OfThePack) return null;
+        int? lies = pile is not null ? one : otherPile is not null ? other : null;
+        int asks = lies == one ? other : one;
+        return lies is int place && !IsOwn(place, Request(asks)) && FreeBeside(place) is null ? Full : null;
+    }
+
+    /// <summary>Has a pile lie on one of the pack's own places, in exchange for what does. A request that stood there leaves the hotbar.</summary>
+    /// <param name="from">In which place of the pack it lies now.</param>
+    /// <param name="place">Which of the pack's own places it goes to.</param>
+    internal Refusal? Bring(int from, int place)
+    {
+        if (from != place && !Pack!.Shift(from, place)) return Full;
+        places[place - 1] = null;
+        return null;
+    }
+
+    /// <summary>What of the pack lies on a place because that is the pack's own, or null.</summary>
+    public Lot? Pile(int place) => this[place] is not null && place <= OfThePack ? Pack?.At(place) : null;
+
+    /// <summary>Whether there is nothing on a place: no request, and nothing of the pack either.</summary>
+    public bool IsEmpty(int place) => Request(place) is null && Pile(place) is null;
+
+    /// <summary>What a place asks for that isn't only the pack's own, or null.</summary>
+    internal Asked? Request(int place) => this[place] is Asked asked && !(place <= OfThePack && asked == Own(place)) ? asked : null;
+
+    private Refusal Full => new(RefusalKind.AgainstTheRules, IsFull);
+    private bool IsOwn(int place, Asked? asked) => place <= OfThePack && asked is Asked one && one with { Id = null } == Own(place);
+
+    // What only is the pack's own needs no saying.
+    private Asked? At(int place, Asked? asked) => asked is not Asked one || IsOwn(place, one) ? null : one with { Id = null };
+
+    /// <summary>A free place of the pack for what lies on this one: first one that isn't on the hotbar, and none that asks for something else.</summary>
+    private int? FreeBeside(int place)
+    {
+        if (Pack is not PackPlaces pack) return null;
+        for (int free = OfThePack + 1; free <= pack.Count; free++) if (pack.At(free) is null) return free;
+        for (int free = 1; free <= Math.Min(OfThePack, pack.Count); free++) if (free != place && pack.At(free) is null && !IsTaken(free)) return free;
         return null;
     }
 

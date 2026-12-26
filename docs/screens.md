@@ -123,9 +123,10 @@ What a place on it can hold is on the page about [actions](actions.md#the-hotbar
 
 - **You put something there from wherever you see it:** a thing in your pack, a formula, a technique, a line of the ring. With the mouse you drag it. With keys or a controller you press "Put on the hotbar", go to a place and press again.
 - **You choose the place.** What lies there now is named before you let go. If that is only a request, such as a formula or "eat bread", it leaves the hotbar and nothing else happens.
-- **In Wandering the places are also the first of the pack,** so the bread itself may lie there. Then it goes to a free place in the pack first. If there is none, both stay as they were and you read why. The shared hotbar refuses that today, and Wandering finds the free place by itself. That part moves to Worlds.
+- **In Wandering the places are also the first of the pack,** so the bread itself may lie there. Then it goes to a free place in the pack first. If there is none, both stay as they were and you read why. Worlds' hotbar does that now, and in Wandering it still is the game's own.
 - **Two places can change with each other, and any can be emptied.** That is the same for a thing and for an action.
-- **In words** "hotbar" reads the whole row, and "hotbar 3 eat bread" puts something there. Swapping and emptying have words too, and none of them eats the bread. That is new.
+- **In words** "hotbar" reads the whole row, and "hotbar 3 eat bread" puts something there. "hotbar 3 swap 5" and "hotbar 3 empty" do the rest, and none of them eats the bread. For the ring of your own the same words begin with "commands".
+- **You can try it in Crossroads,** in the scenes that have a hotbar: the village, the parish, the road and the street. In the street the first four places are the first row of your pack. In the pack or on the ring you press B, or push in the right stick, and what you are on is in your hand.
 
 ## The command ring
 
@@ -135,6 +136,7 @@ What a place on it can hold is on the page about [actions](actions.md#the-hotbar
 - **A line can open another ring,** and Back returns to the first.
 - **What is on it is the game's,** and every line is something from the list of actions. The first ring stays as the game made it, so that your hand always finds the same thing in the same direction.
 - **Lines of your own go on a second ring** that opens from the first. It has up to eight, and you fill it like the hotbar.
+- **In Crossroads** Q opens it, or pushing in the left stick, or the side button of the mouse. The same key goes one step back. Straight up is your pack, and straight down the pause.
 
 ## Compass and maps
 
@@ -297,7 +299,7 @@ These are wrong today. They were read in the code, and nobody has tried them. A 
 
 ## What Crossroads has to show
 
-Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar and the Engine's options menu already. It would gain a ring, a compass, a map of the parish and its cellar, a notice on a board, a book in the inn, notes, and a loading screen between scenes.
+Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar, a ring and the Engine's options menu already. It would gain a compass, a map of the parish and its cellar, a notice on a board, a book in the inn, notes, and a loading screen between scenes.
 
 - **Each screen four times:** with the mouse alone, the keys alone, a controller alone, and in words. The same comes of it.
 - **With other keys.** Every key of a screen about things in the world is changed, and each still does the same. The fixed ones still work the options menu when all others are taken away.
@@ -348,8 +350,8 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 | Dragging | `drag.ts` | `drag.ts` | `src/ui/worlds-pack.ts` |
 | The pack's places | `src/WorldRpg.Kit/Inventory/InventoryGridLayout.cs`, `inventory.ts` | `src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs`, `slots.ts` | `src/RustyWorlds/Handling/PackLayout.cs`, `PackOrder.cs`; `src/RustyWorlds/Containers/` |
 | Two sides | `transfer.ts`, `loot.ts` | `transfer.ts` | `src/RustyWorlds/Handling/Search.cs`, `src/RustyWorlds.Presentation/PackPage.cs`, `src/ui/worlds-pack.ts` |
-| Hotbar | None | `hotbar.ts`, `slots.ts`; `src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs`, `src/CraftSurvive.Game/Modules/Actions/HotbarCodec.cs` | `src/RustyWorlds/Hotbars/Hotbar.cs` |
-| Ring | `radial.ts` | `command-radial.ts`, and `radial.ts` for formulas | None |
+| Hotbar | None | `hotbar.ts`, `slots.ts`; `src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs`, `src/CraftSurvive.Game/Modules/Actions/HotbarCodec.cs` | `src/RustyWorlds/Hotbars/`, `src/RustyWorlds.Presentation/HotbarPage.cs`, `src/ui/worlds-hotbar.ts`, `crossroads/Scenes/Quick.cs` |
+| Ring | `radial.ts` | `command-radial.ts`, and `radial.ts` for formulas | `src/RustyWorlds/Commands/`, `src/RustyWorlds.Presentation/CommandsPage.cs`, `src/ui/worlds-commands.ts`, `crossroads/Scenes/Quick.cs` |
 | Compass | `hud.ts` | `compass.ts` | None |
 | Maps | `maps.ts`, `atlas.ts`, `world-map.ts`; `src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonDiscovery.cs` | `map.ts`, `world.ts` | `src/RustyWorlds/Playing/SeenGround.cs` |
 | Loading | `loading.ts`; `src/WorldRpg.Kit/Presentation/LoadingScreen.cs` | `loading.ts` | None |

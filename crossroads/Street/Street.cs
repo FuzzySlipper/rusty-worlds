@@ -33,6 +33,9 @@ internal sealed record StreetSave(LedgerState<Kept, Notes> People, ThingsState T
 {
     /// <summary>What lies on the hotbar, and which place is chosen.</summary>
     public HotbarState? Hotbar { get; init; }
+
+    /// <summary>What lies on the ring of the player's own.</summary>
+    public HotbarState? OwnCommands { get; init; }
 }
 
 /// <summary>
@@ -379,9 +382,9 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         actor.Add(new Body(origin.Name == "fox" ? Small : Person));
         if (origin.Name != "fox")
         {
-            HoldsThings pack = new(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin), who == Player ? StreetGoods.Places : 0, who == Player ? place => Hotbar?.AsksFor(place) == true : null), who)
+            HoldsThings pack = new(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin), who == Player ? StreetGoods.Places : 0, who == Player ? place => Hotbar?.AsksFor(place) == true : null, who == Player ? place => Hotbar?.IsTaken(place) == true : null), who)
             {
-                Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)"), Layout = who == Player ? new PackLayout(StreetGoods.InARow) : null,
+                Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)"), Layout = who == Player ? new PackLayout(StreetGoods.InARow) { SortsFrom = StreetGoods.InARow } : null,
             };
             actor.Give(pack).Give(new PackUses(Contents, food)).Give(new Provisions(Contents));
             if (kept?.Laid is string laid) pack.Layout?.Restore(pack, [.. laid.Split(',').Select(place => int.Parse(place, CultureInfo.InvariantCulture))]);

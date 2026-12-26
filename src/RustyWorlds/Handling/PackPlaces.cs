@@ -47,6 +47,16 @@ public sealed class PackPlaces
         return null;
     }
 
+    /// <summary>In which place a pile lies, or null for what has none: something like no other, or a pile of somebody else's.</summary>
+    internal int? PlaceOf(in Lot lot)
+    {
+        for (int place = 1; place <= Count; place++) if (At(place) is Lot there && there.Is(lot)) return place;
+        return null;
+    }
+
+    /// <summary>All that lies in one place goes to another, in exchange for what lies there. False when it can't.</summary>
+    internal bool Shift(int from, int to) => Pack is HoldsThings pack && At(from) is Lot lot && pack.Shift(lot, pack.Container.Slots![to - 1]);
+
     private HoldsThings? Pack => uses.Asks(who) is Actor self ? Contents.PackOf(self) : null;
 
     /// <summary>

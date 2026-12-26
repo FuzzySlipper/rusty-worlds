@@ -1,0 +1,298 @@
+/** What `RustyWorlds.Presentation.HotbarPage` publishes, or null while it isn't shown. */
+export interface HotbarFacts {
+  /** Whether the player is filling them, so that this has the keys. Otherwise the rows only stand over a pack or a ring. */
+  readonly open: boolean;
+  readonly rows: readonly { readonly name: string; readonly places: readonly HotbarPlaceFacts[] }[];
+  readonly row: number;
+  /** Counted from 1. */
+  readonly place: number;
+  readonly carried: { readonly key: string; readonly words: string } | null;
+  readonly said: string;
+  readonly keys: string;
+}
+
+export interface HotbarPlaceFacts {
+  readonly label: string;
+  /** What lies there, or null for nothing. */
+  readonly key: string | null;
+  readonly text: string;
+  /** While something is carried: why it can't lie there, or ''. */
+  readonly whyNot: string;
+  /** While something is carried: what would become of what lies there, or ''. */
+  readonly becomes: string;
+}
+
+/** What is asked of the game. It says what the player saw on the place they mean, and what they carried. */
+export interface HotbarRequest {
+  readonly act: 'choose' | 'pick' | 'put' | 'empty' | 'let-go' | 'close';
+  readonly row?: number;
+  readonly place?: number;
+  readonly key?: string | null;
+  readonly carries?: string;
+}
+
+export interface HotbarOptions {
+  /** Asks the game: `(data) => context.intents.claim(HOTBAR_INTENT, { kind: 'product-payload', contract: HOTBAR_CONTRACT, data })`. */
+  readonly ask: (request: HotbarRequest) => void;
+  /** Told when the player begins to fill them and when they are done, for the pointer. */
+  readonly opened?: (open: boolean) => void;
+  readonly labels?: Partial<HotbarLabels>;
+}
+
+export interface HotbarLabels {
+  readonly empty: string;
+  readonly close: string;
+}
+
+export interface MountedHotbar {
+  readonly element: HTMLElement;
+  show(facts: HotbarFacts | null): void;
+  /** Somebody who drags something on another page is here with it now, or nowhere on these rows. */
+  over(x: number, y: number): void;
+  /** They let go of it here. False when it isn't over a place, and then nothing has been asked for. */
+  drop(x: number, y: number, carries: string): boolean;
+  dispose(): void;
+}
+
+export const HOTBAR_INTENT = 'worlds.hotbar';
+export const HOTBAR_CONTRACT = 'worlds.hotbar.v1';
+
+/** How far the pointer goes with the button down before it is a drag, in pixels. */
+const DRAGS_AFTER = 6;
+
+interface Cell {
+  readonly element: HTMLElement;
+  readonly label: HTMLElement;
+  readonly text: HTMLElement;
+}
+
+interface Row {
+  readonly element: HTMLElement;
+  readonly name: HTMLElement;
+  readonly places: HTMLElement;
+  readonly cells: Cell[];
+}
+
+interface Spot {
+  readonly row: number;
+  readonly place: number;
+  readonly key: string | null;
+}
+
+/**
+ * Draws the places of the hotbar and of the player's own ring while they can be filled, and passes on what the player does there with
+ * the pointer. It lies above the pack and the ring, so that something can be dragged from those: their pages ask `over` and `drop`.
+ *
+ * It has no look of its own beyond where things stand. The game styles these classes: `worlds-hotbar` with `open`, `panel`, `row` with
+ * `chosen`, `name`, `places`, `place` with `chosen`, `carried`, `takes`, `cannot`, `empty` and `under`, `label`, `text`, `about`, `said`, `keys`,
+ * `in-hand`.
+ *
+ * No element takes the focus, as with the pack.
+ */
+export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedHotbar {
+  const document = root.ownerDocument;
+  const view = document.defaultView;
+  const labels: HotbarLabels = { empty: 'Take it off', close: 'Done', ...options.labels };
+  const make = (kind: string, className: string, parent?: HTMLElement): HTMLElement => {
+    const element = document.createElement(kind);
+    element.className = className;
+    parent?.append(element);
+    return element;
+  };
+  const button = (className: string, parent: HTMLElement, label: string, act: () => void): HTMLElement => {
+    const made = make('div', className, parent);
+    made.setAttribute('role', 'button');
+    made.textContent = label;
+    made.addEventListener('click', act);
+    return made;
+  };
+
+  // While they fill it, it covers the window, so that a click beside it isn't one in the game or on what lies beneath.
+  const element = make('div', 'worlds-hotbar');
+  element.setAttribute('role', 'dialog');
+  element.hidden = true;
+  Object.assign(element.style, { position: 'fixed', inset: '0', pointerEvents: 'none', touchAction: 'none', userSelect: 'none', zIndex: '1' });
+  element.setAttribute('data-rusty-ui-interactive', '');
+  const panel = make('div', 'panel', element);
+  panel.style.pointerEvents = 'auto';
+  // What comes and goes stands above the rows. In a panel that stands on the lower edge of the window, the places then stay under the
+  // pointer when a drag begins.
+  const about = make('div', 'about', panel);
+  const all = make('div', 'rows', panel);
+  const said = make('p', 'said', about);
+  said.setAttribute('role', 'status');
+  const here = (): Spot | null => {
+    const place = facts?.rows[facts.row]?.places[facts.place - 1];
+    return facts && place ? { row: facts.row, place: facts.place, key: place.key } : null;
+  };
+  button('take-off', about, labels.empty, () => {
+    const at = here();
+    if (at) options.ask({ act: 'empty', ...at });
+  });
+  button('close', about, labels.close, () => options.ask({ act: 'close' }));
+  const keys = make('p', 'keys', about);
+  const inHand = make('div', 'in-hand', element);
+  inHand.hidden = true;
+  Object.assign(inHand.style, { position: 'fixed', pointerEvents: 'none' });
+  root.append(element);
+
+  const rows: Row[] = [];
+  let facts: HotbarFacts | null = null;
+  let pressed: { readonly pointer: number; readonly on: HTMLElement; readonly at: Spot; readonly x: number; readonly y: number; drags: boolean } | null = null;
+  let under: HTMLElement | null = null;
+
+  const find = (target: EventTarget | null): { cell: Cell; at: Spot } | null => {
+    for (let one = target as HTMLElement | null; one && one !== element; one = one.parentElement)
+      for (const [row, its] of rows.entries()) {
+        const place = its.cells.findIndex((cell) => cell.element === one);
+        const known = facts?.rows[row]?.places[place];
+        if (place >= 0 && known) return { cell: its.cells[place]!, at: { row, place: place + 1, key: known.key } };
+      }
+    return null;
+  };
+  const set = (part: HTMLElement, text: string): void => {
+    if (part.textContent !== text) part.textContent = text;
+  };
+  /** What becomes of what lies where the pointer is, or what is said of the place they are on. */
+  const say = (): void => {
+    const at = facts?.carried && under ? find(under)?.at : null;
+    set(said, (at && facts ? facts.rows[at.row]?.places[at.place - 1]?.becomes : facts?.said) ?? '');
+  };
+  const over = (cell: Cell | null): void => {
+    if (under === (cell?.element ?? null)) return;
+    under?.classList.toggle('under', false);
+    under = cell?.element ?? null;
+    under?.classList.toggle('under', true);
+    say();
+  };
+  const at = (x: number, y: number): { cell: Cell; at: Spot } | null => (facts ? find(document.elementFromPoint(x, y)) : null);
+
+  const release = (): typeof pressed => {
+    const was = pressed;
+    pressed = null;
+    inHand.hidden = true;
+    over(null);
+    if (was?.on.hasPointerCapture?.(was.pointer)) was.on.releasePointerCapture(was.pointer);
+    return was;
+  };
+  const cancel = (): void => {
+    if (release()?.drags) options.ask({ act: 'let-go' });
+  };
+  const onDown = (event: PointerEvent): void => {
+    event.preventDefault();
+    if (pressed) return;
+    if (event.button === 2 && facts?.open) options.ask({ act: facts.carried ? 'let-go' : 'close' });
+    const found = event.button === 0 ? find(event.target) : null;
+    if (!found) return;
+    pressed = { pointer: event.pointerId, on: found.cell.element, at: found.at, x: event.clientX, y: event.clientY, drags: false };
+    found.cell.element.setPointerCapture?.(event.pointerId);
+  };
+  const onMove = (event: PointerEvent): void => {
+    if (!pressed) {
+      over(facts?.carried ? find(event.target)?.cell ?? null : null);
+      return;
+    }
+    if (event.pointerId !== pressed.pointer) return;
+    // The button came up where nobody could hear of it.
+    if ((event.buttons & 1) === 0) {
+      cancel();
+      return;
+    }
+    if (!pressed.drags) {
+      if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < DRAGS_AFTER || pressed.at.key === null || facts?.carried) return;
+      pressed.drags = true;
+      options.ask({ act: 'pick', ...pressed.at });
+    }
+    inHand.hidden = false;
+    inHand.style.left = `${event.clientX}px`;
+    inHand.style.top = `${event.clientY}px`;
+    over(at(event.clientX, event.clientY)?.cell ?? null);
+  };
+  const onUp = (event: PointerEvent): void => {
+    if (!pressed || event.pointerId !== pressed.pointer || event.button !== 0) return;
+    const to = at(event.clientX, event.clientY)?.at;
+    const was = release()!;
+    if (was.drags) options.ask(to ? { act: 'put', ...to, carries: was.at.key! } : { act: 'let-go' });
+    else if (facts?.carried) options.ask({ act: 'put', ...was.at, carries: facts.carried.key });
+    else options.ask({ act: 'choose', ...was.at });
+  };
+  const onMenu = (event: Event): void => event.preventDefault();
+  element.addEventListener('pointerdown', onDown);
+  element.addEventListener('mousedown', onMenu);
+  element.addEventListener('pointermove', onMove);
+  element.addEventListener('pointerup', onUp);
+  element.addEventListener('pointercancel', cancel);
+  element.addEventListener('lostpointercapture', (event) => {
+    if (pressed && (event as PointerEvent).pointerId === pressed.pointer) cancel();
+  });
+  element.addEventListener('contextmenu', onMenu);
+  view?.addEventListener('blur', cancel);
+
+  return {
+    element,
+    show(now) {
+      const was = facts?.open === true;
+      facts = now;
+      element.hidden = now === null;
+      if (!now) {
+        release();
+      } else {
+        element.style.pointerEvents = now.open ? 'auto' : 'none';
+        element.classList.toggle('open', now.open);
+        about.hidden = !now.open && now.carried === null;
+        while (rows.length > now.rows.length) rows.pop()!.element.remove();
+        now.rows.forEach((its, index) => {
+          let row = rows[index];
+          if (!row) {
+            const whole = make('section', 'row', all);
+            row = { element: whole, name: make('h2', 'name', whole), places: make('div', 'places', whole), cells: [] };
+            row.places.setAttribute('role', 'listbox');
+            rows.push(row);
+          }
+          set(row.name, its.name);
+          row.element.classList.toggle('chosen', now.open && now.row === index);
+          while (row.cells.length > its.places.length) row.cells.pop()!.element.remove();
+          its.places.forEach((place, i) => {
+            let cell = row.cells[i];
+            if (!cell) {
+              const whole = make('div', 'place', row.places);
+              whole.setAttribute('role', 'option');
+              cell = { element: whole, label: make('span', 'label', whole), text: make('span', 'text', whole) };
+              row.cells.push(cell);
+            }
+            set(cell.label, place.label);
+            set(cell.text, place.text);
+            const chosen = now.open && now.row === index && now.place === i + 1;
+            const carried = now.carried !== null && place.key === now.carried.key;
+            cell.element.classList.toggle('chosen', chosen);
+            cell.element.classList.toggle('empty', place.key === null);
+            cell.element.classList.toggle('carried', carried);
+            cell.element.classList.toggle('takes', now.carried !== null && place.whyNot === '' && !carried);
+            cell.element.classList.toggle('cannot', place.whyNot !== '');
+            cell.element.setAttribute('aria-selected', String(chosen));
+          });
+        });
+        set(inHand, now.carried?.words ?? '');
+        set(keys, now.keys);
+        say();
+      }
+      const open = now?.open === true;
+      if (open !== was) options.opened?.(open);
+    },
+    over(x, y) {
+      over(at(x, y)?.cell ?? null);
+    },
+    drop(x, y, carries) {
+      const to = at(x, y)?.at;
+      over(null);
+      if (!to) return false;
+      options.ask({ act: 'put', ...to, carries });
+      return true;
+    },
+    dispose() {
+      release();
+      view?.removeEventListener('blur', cancel);
+      element.remove();
+    },
+  };
+}

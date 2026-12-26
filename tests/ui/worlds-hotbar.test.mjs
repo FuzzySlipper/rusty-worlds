@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mountHotbar } from '../../local/ui/worlds-hotbar.js';
+import { page } from './part.mjs';
+
+const place = (key, more = {}) => ({ label: '1', key, text: key ?? '', whyNot: '', becomes: '', ...more });
+const facts = ({ places = [place('eat apple'), place(null), place('bread')], ...more } = {}) => ({ open: true, rows: [{ name: 'the hotbar', places }, { name: 'your own', places: [place(null)] }], row: 0, place: 1, carried: null, said: '', keys: '', ...more });
+
+function rows() {
+  const around = page(), asked = [], opened = [];
+  const hotbar = mountHotbar(around.root, { ask: (request) => asked.push(request), opened: (open) => opened.push(open) });
+  return { ...around, hotbar, opened, take: () => asked.splice(0), places: () => hotbar.element.find('place') };
+}
+
+test('a click chooses a place, and puts there what they carry by key', () => {
+  const { hotbar, places, take } = rows();
+  hotbar.show(facts());
+  const click = (part) => { part.send('pointerdown'); part.send('pointerup', { buttons: 0 }); };
+  click(places()[1].children[1]);
+  assert.deepEqual(take(), [{ act: 'choose', row: 0, place: 2, key: null }]);
+  hotbar.show(facts({ carried: { key: 'pack', words: 'pack' } }));
+  click(places()[3]);
+  assert.deepEqual(take(), [{ act: 'put', row: 1, place: 1, key: null, carries: 'pack' }]);
+});
+
+test('a drag ends where the button comes up, on the same elements, and says what becomes of what lies there', () => {
+  const { document, hotbar, places, take } = rows();
+  hotbar.show(facts());
+  const [from, , to] = places();
+  from.send('pointerdown', { clientX: 100 });
+  document.under = to;
+  from.send('pointermove', { clientX: 104 });
+  assert.deepEqual(take(), []);
+  from.send('pointermove', { clientX: 120 });
+  assert.deepEqual(take(), [{ act: 'pick', row: 0, place: 1, key: 'eat apple' }]);
+  hotbar.show(facts({ carried: { key: 'eat apple', words: 'eat apple' }, places: [place('eat apple'), place(null), place('bread', { becomes: 'The bread goes to place 1.' })] }));
+  from.send('pointermove', { clientX: 121 });
+  assert.deepEqual(places().slice(0, 3), [from, places()[1], to]);
+  assert.equal(hotbar.element.find('said')[0].textContent, 'The bread goes to place 1.');
+  from.send('pointerup', { buttons: 0 });
+  assert.deepEqual(take(), [{ act: 'put', row: 0, place: 3, key: 'bread', carries: 'eat apple' }]);
+});
+
+test('a drag that ends beside the rows, or that nobody hears the end of, lets go', () => {
+  const { window, hotbar, places, take } = rows();
+  hotbar.show(facts());
+  for (const end of [() => places()[0].send('pointerup', { buttons: 0 }), () => places()[0].send('pointermove', { buttons: 0 }), () => window.listeners.blur()]) {
+    places()[0].send('pointerdown');
+    places()[0].send('pointermove', { clientX: 50 });
+    take();
+    end();
+    assert.deepEqual(take(), [{ act: 'let-go' }]);
+  }
+});
+
+test('something from the pack is dropped on a place, and beside them nothing is asked for', () => {
+  const { document, hotbar, places, opened, take } = rows();
+  hotbar.show(facts({ open: false }));
+  // They stand over the pack, and what lies beneath them can still be clicked.
+  assert.deepEqual([hotbar.element.style.pointerEvents, opened], ['none', []]);
+  document.under = places()[1];
+  hotbar.over(1, 1);
+  assert.equal(places()[1].classList.contains('under'), true);
+  assert.equal(hotbar.drop(1, 1, 'apple'), true);
+  document.under = null;
+  assert.equal(hotbar.drop(1, 1, 'apple'), false);
+  assert.deepEqual(take(), [{ act: 'put', row: 0, place: 2, key: null, carries: 'apple' }]);
+  assert.equal(places()[1].classList.contains('under'), false);
+});
+
+test('everything can be done with the mouse alone', () => {
+  const { hotbar, take, opened } = rows();
+  hotbar.show(facts({ place: 3 }));
+  hotbar.element.find('take-off')[0].send('click');
+  hotbar.element.find('close')[0].send('click');
+  hotbar.element.send('pointerdown', { button: 2 });
+  hotbar.show(facts({ carried: { key: 'pack', words: 'pack' } }));
+  hotbar.element.send('pointerdown', { button: 2 });
+  assert.deepEqual(take(), [{ act: 'empty', row: 0, place: 3, key: 'bread' }, { act: 'close' }, { act: 'close' }, { act: 'let-go' }]);
+  hotbar.show(null);
+  assert.deepEqual(opened, [true, false]);
+});

@@ -271,8 +271,6 @@ public sealed class HotbarTests
         pack.Last = stack => bar.IsTaken(pack.Slots!.ToList().IndexOf(stack) + 1);
         Has(Larder.Apple, 3);
         Assert.Equal(("3 apple 3", "rest 6"), (In, bar[1]?.ToString()));
-        // Where something lies no action can go.
-        Assert.Equal("Something of your pack lies there. Put it elsewhere first.", bar.Put(3, Read("rest 6"))!.Why);
         for (int i = 0; i < 9; i++) Has(Larder.Coin, 100);
         Assert.Equal((12, "rest 6"), (Enumerable.Range(1, 12).Count(place => places.At(place) is not null) + 2, bar[1]?.ToString()));
         Has(Larder.Torch, 1);
@@ -284,6 +282,76 @@ public sealed class HotbarTests
         Assert.Equal("Nothing lies on place 1.", bar.Press(1)!.Why);
         Assert.Empty(did);
         Assert.Equal(["strike-hard"], bar.Save().Places.Where(place => place is not null).Select(place => place.ToString()));
+    }
+
+    /// <summary>
+    /// The case of docs/screens.md. In a full pack a request on a place where something lies changes nothing and says why. With one free
+    /// place that thing goes there, and after a save and a load it is there once and the place still does what was put on it.
+    /// </summary>
+    [Fact]
+    public void What_lies_there_makes_room_or_stays_with_a_reason()
+    {
+        Hotbar bar = Bar(new([]), own: 4);
+        for (int i = 0; i < 2; i++) Has(Larder.Coin, 100);
+        Has(Larder.Apple, 3);
+        for (int i = 0; i < 9; i++) Has(Larder.Coin, 100);
+        string full = In;
+        Assert.Equal(12, full.Split(", ").Length);
+        Assert.Equal(bar.IsFull, bar.WhyNotPut(3, Read("rest 6"))?.Why);
+        Assert.Equal(bar.IsFull, bar.Put(3, Read("rest 6"))?.Why);
+        Assert.Equal((full, "use-place 3", null), (In, bar[3]?.ToString(), bar.MovesTo(3, Read("rest 6"))));
+        // What it is anyway changes nothing, however full the pack is.
+        Assert.Null(bar.Put(3, Read("use place 3")));
+        Assert.Equal(full, In);
+
+        using (ContainerEdit edit = game.Larder.Containers.Edit())
+        {
+            edit.Inventory.Consume(pack.Owner, places.At(7)!.Value.Stack!, 100);
+            Assert.True(edit.Publish());
+        }
+        Assert.Equal((null, 7), (bar.WhyNotPut(3, Read("rest 6")), bar.MovesTo(3, Read("rest 6"))));
+        Assert.Null(bar.Put(3, Read("rest 6")));
+        Hotbar again = Bar(JsonSerializer.Deserialize<HotbarState>(JsonSerializer.Serialize(bar.Save()))!, own: 4);
+        Assert.Equal(("rest 6", "apple", 1), (again[3]?.ToString(), places.At(7)!.Value.Item.Value, In.Split("apple").Length - 1));
+        Assert.Null(again.Press(3));
+        Assert.Equal((0, "rest 6"), (used.Count, did.Single()));
+    }
+
+    /// <summary>The free place is never one that asks for something else, for the thing would take that request's place.</summary>
+    [Fact]
+    public void Making_room_never_costs_another_request()
+    {
+        Hotbar bar = Bar(new([]), own: 12, count: 12);
+        Has(Larder.Apple, 3);
+        for (int place = 2; place <= 11; place++) Assert.Null(bar.Put(place, Read("rest 6")));
+        Assert.Equal(12, bar.MovesTo(1, Read("strike hard")));
+        Assert.Null(bar.Put(12, Read("rest 6")));
+        Assert.Equal(bar.IsFull, bar.Put(1, Read("strike hard"))?.Why);
+        Assert.Equal(("1 apple 3", 11), (In, Enumerable.Range(1, 12).Count(bar.IsTaken)));
+    }
+
+    /// <summary>Two places change with each other: requests, piles, and one of each, on the pack's own places and beyond them.</summary>
+    [Theory]
+    [InlineData(5, 6, "1 apple 3, 2 torch 1", "use-place 1, use-place 2, rest 6, use-place 4, , strike-hard")]
+    [InlineData(1, 2, "1 torch 1, 2 apple 3", "use-place 1, use-place 2, rest 6, use-place 4, strike-hard, ")]
+    [InlineData(1, 4, "2 torch 1, 4 apple 3", "use-place 1, use-place 2, rest 6, use-place 4, strike-hard, ")]
+    [InlineData(1, 3, "2 torch 1, 3 apple 3", "rest 6, use-place 2, use-place 3, use-place 4, strike-hard, ")]
+    [InlineData(3, 1, "2 torch 1, 3 apple 3", "rest 6, use-place 2, use-place 3, use-place 4, strike-hard, ")]
+    [InlineData(1, 5, "2 torch 1, 5 apple 3", "strike-hard, use-place 2, rest 6, use-place 4, use-place 5, ")]
+    [InlineData(5, 1, "2 torch 1, 5 apple 3", "strike-hard, use-place 2, rest 6, use-place 4, use-place 5, ")]
+    [InlineData(1, 6, "2 torch 1, 5 apple 3", "use-place 1, use-place 2, rest 6, use-place 4, strike-hard, use-place 5")]
+    [InlineData(3, 5, "1 apple 3, 2 torch 1", "use-place 1, use-place 2, strike-hard, use-place 4, rest 6, ")]
+    [InlineData(2, 2, "1 apple 3, 2 torch 1", "use-place 1, use-place 2, rest 6, use-place 4, strike-hard, ")]
+    public void Two_places_change_with_each_other(int one, int other, string lies, string asks)
+    {
+        Has(Larder.Apple, 3);
+        Has(Larder.Torch, 1);
+        Hotbar bar = Bar(new([null, null, Read("rest 6"), null, Read("strike hard")]), own: 4, count: 6);
+        Assert.Null(bar.WhyNotSwap(one, other));
+        Assert.Null(bar.Swap(one, other));
+        Assert.Equal((lies, asks), (In, string.Join(", ", Enumerable.Range(1, 6).Select(place => bar[place]?.ToString()))));
+        Assert.Empty(used);
+        Assert.Empty(did);
     }
 
     /// <summary>What the pack's own places hold isn't said twice in a save, and what lies on another's is right after a load.</summary>

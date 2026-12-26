@@ -6,6 +6,7 @@ using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Commands;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
@@ -31,7 +32,8 @@ internal sealed class StreetScene : IScene
         world = new BoxWorld(engine, StreetMap.Boxes);
         Street = new Street(engine, Session, play, saved);
         everyone = new RosterThings(Street.Ledger, Street.Roster, Street.Player, Street.Lying, (who, _) => new Thing(Street.NameOf(who), ThingKind.Someone, default, default));
-        Hotbar = saved?.Hotbar ?? new([new("eat", "apple"), new(PackPlaces.Name, Much: 1), new("pack")]);
+        Hotbar = saved?.Hotbar ?? new([.. new Asked?[StreetGoods.InARow], new("eat", "apple"), new("pack")]);
+        OwnCommands = saved?.OwnCommands;
         Spot start = Street.Roster.Where(Street.Player)!.Value;
         (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
     }
@@ -47,12 +49,16 @@ internal sealed class StreetScene : IScene
     public Contents? Contents => Street.Contents;
     public void Opens(Search search) => Street.Search = search;
 
-    // A thing by its name, whatever lies in the first place of the pack, and an action.
+    // The first row of the pack lies on the hotbar, as Wandering has it. After that come a thing by its name and an action.
     public HotbarState Hotbar { get => Street.Hotbar?.Save() ?? field; }
-    public void Opens(Hotbar hotbar) => Street.Hotbar = hotbar;
+    public HotbarState? OwnCommands { get => own?.Save() ?? field; }
+    public void Opens(Hotbar hotbar, Hotbar ownCommands) => (Street.Hotbar, own) = (hotbar, ownCommands);
+    public int OfThePack => StreetGoods.InARow;
+    public IReadOnlyList<RingLine> OnTheRing => [new("Eat an apple", new("eat", "apple")), new("Eat bread", new("eat", "bread"))];
+    private Hotbar? own;
     public bool PackHasPlaces => true;
     public bool PackIsLaidOut => true;
-    private StreetSave Save() => Street.Save() with { Hotbar = Hotbar };
+    private StreetSave Save() => Street.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands };
     public string Say(in Lot lot) => Street.Say(lot);
     public string About(in Lot lot) => Street.About(lot);
     public string Holds(bool own) => own ? Street.HowFull : "";

@@ -31,6 +31,8 @@
     <!-- In the program itself, so that they are there in a test and when it is played in words. water-pictures.py makes them. -->
     <EmbeddedResource Include="Island/*.png" LogicalName="%(Filename)%(Extension)" />
     <RustyEngineProductInputIntent Include="worlds.pack" Value="payload:worlds.pack.v1" />
+    <RustyEngineProductInputIntent Include="worlds.hotbar" Value="payload:worlds.hotbar.v1" />
+    <RustyEngineProductInputIntent Include="worlds.commands" Value="payload:worlds.commands.v1" />
     <RustyEngineProductUiInput Include="$(TypeScriptRoot)/package-lock.json" />
   </ItemGroup>
 

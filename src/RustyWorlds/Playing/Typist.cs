@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using Rusty.Engine.Input;
+using RustyWorlds.Hotbars;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -65,6 +66,10 @@ public interface ITypedGame
 
     /// <summary>Whether something is loading that the world waits for. What was asked for goes on afterwards, as if no time had passed.</summary>
     bool Loads => false;
+
+    /// <summary>What the player has laid ready, in a game that has a hotbar, and the ring of commands of their own. Whoever types can read and fill both.</summary>
+    Hotbar? Hotbar => null;
+    Hotbar? OwnCommands => null;
 }
 
 /// <summary>
@@ -151,7 +156,7 @@ public sealed class Typist
 
     /// <summary>
     /// What can be typed besides the game's actions. None of it takes time or changes anything. In a game with
-    /// <see cref="ITypedGame.Controls"/> there is "keys" as well.
+    /// <see cref="ITypedGame.Controls"/> there is "keys" as well, and in one with a hotbar "hotbar" and "commands".
     /// </summary>
     public static IReadOnlyList<Command> Asides { get; } =
     [
@@ -166,9 +171,9 @@ public sealed class Typist
 
     // The first words of them, which no action may have.
     private static readonly HashSet<string> asides = new(Asides.Select(aside => aside.Form.Split(' ')[0]), StringComparer.Ordinal);
-    internal static bool IsAside(string name) => name == KeyWords.Name || asides.Contains(name);
+    internal static bool IsAside(string name) => name == KeyWords.Name || HotbarWords.Has(name) || asides.Contains(name);
 
-    internal static IReadOnlyList<Command> AsidesOf(ITypedGame game) => game.Controls is null ? Asides : [.. Asides, KeyWords.Command];
+    internal static IReadOnlyList<Command> AsidesOf(ITypedGame game) => [.. Asides, .. game.Controls is null ? (Command[])[] : [KeyWords.Command], .. HotbarWords.For(game)];
 
     /// <summary>Does what a line asks, with as many steps as that takes.</summary>
     /// <param name="line">What was typed.</param>
@@ -295,9 +300,11 @@ public sealed class Typist
         {
             answer = aside;
             // This one changes something, though not in the world, and a script may want to know that it did.
-            if (words[0].Equals(KeyWords.Name, StringComparison.OrdinalIgnoreCase)) came = aside.Came ?? aside.Refused?.Why ?? "";
+            string first = words[0].ToLowerInvariant();
+            if (first == KeyWords.Name || HotbarWords.Has(first)) came = aside.Came ?? aside.Refused?.Why ?? "";
             // To look changes nothing, and the world's marks are written afresh as this game goes.
-            if (words[0].ToLowerInvariant() is "note" or "mark" or "expect" or "!") script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
+            // What lies on the hotbar goes into a save, and a pile of the pack may have moved for it.
+            if (first is "note" or "mark" or "expect" or "!" || HotbarWords.Has(first) && words.Length > 2) script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
             return;
         }
         asked = game.Actions.Read(typed)!.Value;
@@ -582,6 +589,8 @@ public sealed class Typist
                 };
             case KeyWords.Name when game.Controls is PlayerControls controls:
                 return KeyWords.Do(answer, controls, words);
+            case HotbarWords.Hotbar or HotbarWords.Commands when HotbarWords.Of(game, what) is not null:
+                return HotbarWords.Do(answer, game, what, words);
             case "note" when rest.Length > 0:
                 return answer with { Came = "Written down." };
             case "mark":

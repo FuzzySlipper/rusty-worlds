@@ -35,8 +35,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     // What the use key couldn't do last, and what they pointed at then.
     private (Refusal Why, string? At)? refusedAt;
 
-    // Whether a list or a chest was open when the keys were last handed over, and whether the view flew.
-    private bool opened, flew;
+    // What was open when the keys were last handed over, by its name, and whether the view flew.
+    private string? opened;
+    private bool flew;
+
+    // Whether something kept the player from acting at the last look, such as that they are down.
+    private bool kept;
 
     // Which way they will look who are about to stand under the view.
     private LookState? comesDown;
@@ -55,7 +59,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         // They are the player's and not a scene's, so they stay as they are from one to the next.
         input = new FpsInput(engine, PlayerBody.Reads(tuning, Scenes.Keys.Afoot), Scenes.Keys.All);
         View = new FlyingView(this);
-        (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Hotbar, Keys) = Make(first, MakerOf(first), waits: false);
+        (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Quick, Keys) = Make(first, MakerOf(first), waits: false);
         BeginView();
         Belong();
     }
@@ -85,7 +89,13 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     internal Presses Presses { get; private set; }
 
     /// <summary>What lies on the number keys, or null in a scene that has no hotbar.</summary>
-    internal Hotbar? Hotbar { get; private set; }
+    internal Hotbar? Hotbar => Quick?.Bar;
+
+    /// <summary>The ring of commands, and what fills that and the hotbar, or null in a scene that has no hotbar.</summary>
+    internal Quick? Quick { get; private set; }
+
+    /// <summary>What the player has open that has all the keys, by its name, the one on top, or null.</summary>
+    private string? Opened => Quick?.Name ?? (Hands is { IsOpen: true } ? Hands.Looking : null);
 
     /// <summary>What the player uses things with, or null in a scene that has nothing to use.</summary>
     internal Hands? Hands { get; private set; }
@@ -131,8 +141,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         Leave();
         Presses.Forget();
-        (held, holding, going, listens, opened, Paused) = (default, null, null, false, false, false);
-        (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Hotbar, Keys) = Make(name, make, Play.Waits);
+        (held, holding, going, listens, opened, kept, Paused) = (default, null, null, false, null, false, false);
+        (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Quick, Keys) = Make(name, make, Play.Waits);
         BeginView();
         Belong();
     }
@@ -168,7 +178,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         // Something may have opened since the last update, or in the piece before.
         HandOver();
-        if (flew && !opened)
+        if (flew && opened is null)
         {
             View.Fly(input, input.Consume(events, seconds), seconds);
             Hold(default);
@@ -182,9 +192,10 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>What the player holds down now, and where they look.</summary>
     internal void Hold(FpsInputFrame frame)
     {
-        Hands?.Push(frame.Movement);
+        Hands?.Push(frame.Movement, Quick is { IsOpen: true });
+        Quick?.Push(frame.Movement);
         // Nobody walks with the keys of what they have open.
-        if (opened) frame = default;
+        if (opened is not null) frame = default;
         held = frame;
         if (frame.Movement != Vector2.Zero) CallOff();
         Scene.Look(Player.Forward);
@@ -197,7 +208,13 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// </summary>
     internal bool Press(ActionEvent one)
     {
-        bool open = Hands is { IsOpen: true }, down = one.Edge == ActionEdge.Pressed;
+        bool open = Opened is not null, down = one.Edge == ActionEdge.Pressed;
+        if (Quick is not null && Quick.Press(one, out Refusal? no))
+        {
+            if (down && no is null && (open || Quick.IsOpen)) Refused = null;
+            if (no is not null) Used(no, open);
+            return true;
+        }
         if (Hands is not null && Hands.Press(one, out Refusal? refused))
         {
             // Whoever goes on to something else in what is open isn't told again why the last thing didn't work.
@@ -278,12 +295,15 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         for (int i = 1; i <= places.Length; i++)
         {
             HotbarPlace place = places[i - 1];
-            if (place.Asks is null && !place.Chosen) continue;
-            string text = place.Lot is Lot lot ? Scene.Say(lot) : place.Asks is { Do: PackPlaces.Name } asks ? $"place {asks.Much} of your pack" : place.Asks is Asked other ? InWords(other) : "";
+            if (Hotbar.IsEmpty(i) && !place.Chosen) continue;
+            string text = Call(Hotbar.IsEmpty(i) ? null : place.Asks, place.Lot);
             // The number is what the place is called, also for whoever has a controller in hand.
-            yield return ($"{Controls.Label(Scenes.Keys.Numbers[i - 1])} {text}".Trim(), place.WhyNot?.Why ?? "", place.Chosen);
+            yield return ($"{Controls.Label(Scenes.Keys.Numbers[i - 1])} {text}".Trim(), Hotbar.IsEmpty(i) ? "" : place.WhyNot?.Why ?? "", place.Chosen);
         }
     }
+
+    /// <summary>What lies on a place of the hotbar as one would say it: a pile, or what is asked for there.</summary>
+    private string Call(Asked? asked, Lot? lot) => lot is Lot pile ? Scene.Say(pile) : asked is { Do: PackPlaces.Name } asks ? $"place {asks.Much} of your pack" : asked is Asked other ? InWords(other) : "";
 
     /// <summary>A request as one would say it, and not as it is typed: "strike hard", "rest six hours".</summary>
     private string InWords(Asked asked)
@@ -297,11 +317,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     private static readonly string[] Numbers = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 
-    /// <summary>What the player asks for on the page of the pack, with the pointer. False when the input is something else.</summary>
-    internal bool Point(PackPage page, in ProductInputEvent input)
+    /// <summary>What the player asks for on one of the pages, with the pointer. False when the input is something else.</summary>
+    internal bool Point(CrossroadsProduct.Pages pages, in ProductInputEvent input)
     {
-        bool open = Hands is { IsOpen: true };
-        if (!page.Do(keysOf is null ? Hands?.Search : null, input, out Refusal? refused)) return false;
+        bool open = Opened is not null, heard = keysOf is null;
+        if (!pages.Pack.Do(heard ? Hands?.Search : null, input, out Refusal? refused) && !pages.Commands.Do(heard ? Quick?.Commands : null, Quick?.Fills, input, out refused)
+            && !pages.Hotbar.Do(heard ? Quick?.Fills : null, input, out refused)) return false;
         if (refused is null) Refused = null;
         if (Hands is not null) Used(refused, open);
         HandOver();
@@ -320,7 +341,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         HandOver();
         if (Hands is null) return false;
-        bool open = Hands.IsOpen;
+        bool open = Opened is not null;
+        Quick?.Hold(seconds);
         Used(Hands.Hold(seconds), open);
         // Why it couldn't be done is about what they pointed at, and goes when they turn away from that.
         if (refusedAt is var (why, at) && Refused == why && at != Hands.Pointing.At?.Id) (Refused, refusedAt) = (null, null);
@@ -334,29 +356,31 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// </summary>
     private void HandOver()
     {
-        if (Hands is { IsOpen: true } == opened && View.IsUp == flew)
+        if (Opened == opened && View.IsUp == flew)
         {
             Controls.Live(Place);
             return;
         }
         // A stick that is still pushed from walking does nothing in what has opened, and is read on to see it come back.
-        if (opened && Hands is not { IsOpen: true } || flew && !View.IsUp) Player.LetGoOfSticks();
+        if (opened is not null && Opened is null || flew && !View.IsUp) Player.LetGoOfSticks();
         // And what they fly with is what they walk with, so they would walk on with it.
         if (flew && !View.IsUp) Controls.DropAll();
-        (opened, flew) = (Hands is { IsOpen: true }, View.IsUp);
+        (opened, flew) = (Opened, View.IsUp);
         held = default;
+        // The pack beneath the ring hears no key any more, nor that one came up, whichever way the ring opened.
+        if (Quick is { IsOpen: true }) Hands?.LetGo();
         Belong();
     }
 
     private void Belong()
     {
-        if ((keysOf ?? (opened ? Hands.Looking : null)) is string to) Presses.Lose(to);
+        if ((keysOf ?? opened) is string to) Presses.Lose(to);
         else Presses.Regain();
         Controls.Live(Place);
     }
 
     /// <summary>Which of the player's actions mean something now (<see cref="Scenes.Keys"/>), or null when something else has the keys.</summary>
-    private string? Place => keysOf is not null ? null : Hands?.Place ?? (Controls.Held(Scenes.Keys.Scenes) ? Scenes.Keys.Choosing : View.IsUp ? Scenes.Keys.InFlight : Scene.Place);
+    private string? Place => keysOf is not null ? null : Quick?.Place ?? Hands?.Place ?? (Controls.Held(Scenes.Keys.Scenes) ? Scenes.Keys.Choosing : View.IsUp ? Scenes.Keys.InFlight : Scene.Place);
 
     private void Used(Refusal? refused, bool wasOpen)
     {
@@ -370,6 +394,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     internal void LoseKeys(string to)
     {
         Hands?.LetGo();
+        Quick?.LetGo();
         keysOf = to;
         Belong();
     }
@@ -386,6 +411,10 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         if (Hands is null) return;
         Hands.Pointing.Look(Player.Gaze);
+        // Whoever falls sees what became of them, and not a ring in front of it. They can open it again and look.
+        if (Scene.Held is not null && !kept) Quick?.Close();
+        kept = Scene.Held is not null;
+        if (Quick?.Fills.Update() is Refusal gone) (outcome, asked, Refused) = (null, null, gone);
         if (Hands.Search?.Update() is Refusal closed) (outcome, asked, Refused, refusedAt) = (null, null, closed, (closed, Hands.Pointing.At?.Id));
     }
 
@@ -489,6 +518,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     IEnumerable<InputAction> ITypedGame.KeysFor(string action) =>
         Keys.Where(key => key.Actions.Contains(action)).Select(key => key.Action).Concat(WalkingKeys.Where(way => way.Asked.Do == action).Select(way => way.Action));
     PlayTime ITypedGame.Time => Play;
+    Hotbar? ITypedGame.Hotbar => Hotbar;
+    Hotbar? ITypedGame.OwnCommands => Quick?.Own;
     Going? ITypedGame.Going => going;
     WalkGrid? ITypedGame.Grid => Scene.Grid;
     Vector3 ITypedGame.Feet => Player.Feet;
@@ -537,6 +568,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>What the world does while they look into their pack or a chest. This is the one place where Crossroads says so.</summary>
     internal Behind BehindLooking { get; set; } = Behind.GoesOn;
 
+    /// <summary>The same for the ring of commands and for filling the hotbar.</summary>
+    internal Behind BehindCommands { get; set; } = Behind.GoesOn;
+
     public void Dispose()
     {
         Leave();
@@ -554,7 +588,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>How long a press that came too early is kept, in seconds of play. One that is later still in coming nobody means any more.</summary>
     internal const double Early = .3;
 
-    private (string, IScene, PlayerBody, PlayTime, Sight, Actions, Presses, Hands?, Hotbar?, Key[]) Make(string name, Func<IEngineContext, PlayTime, IScene> make, bool waits)
+    private (string, IScene, PlayerBody, PlayTime, Sight, Actions, Presses, Hands?, Quick?, Key[]) Make(string name, Func<IEngineContext, PlayTime, IScene> make, bool waits)
     {
         PlayTime play = new() { Waits = waits };
         IScene scene = make(engine, play);
@@ -603,9 +637,27 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         play.Takes(Verb.AtIt, () => usable.Uses.Busy(usable.Player));
         play.Screen(Hands.Looking, () => hands.IsLooking, () => BehindLooking);
         player.Helped = (by, seconds, walks) => hands.Turn(player, Help, by, seconds, walks);
-        Hotbar? hotbar = scene.Hotbar is HotbarState lies ? new(Scenes.Keys.Places, presses.Press, actions.WouldRefuse, lies) { Pack = hands.Places } : null;
-        if (hotbar is not null) scene.Opens(hotbar);
-        return (name, scene, player, play, sight, actions, presses, hands, hotbar,
+        Hotbar? hotbar = scene.Hotbar is HotbarState lies ? new(Scenes.Keys.Places, presses.Press, actions.WouldRefuse, lies) { Pack = hands.Places, OfThePack = scene.OfThePack } : null;
+        Quick? quick = null;
+        if (hotbar is not null)
+        {
+            quick = new(hotbar, scene.OwnCommands, scene.OnTheRing, hands.Search, press: chosen =>
+            {
+                // The ring has closed, and what it asks for is pressed as if it had never been there.
+                HandOver();
+                presses.Press(chosen);
+            }, asked => play.Without(Quick.TheRing, () => actions.WouldRefuse(asked)), Call, Controls);
+            play.Screen(Quick.TheRing, () => quick.Commands.IsOpen, () => BehindCommands);
+            play.Screen(Quick.Filling, () => quick.Fills.IsOpen, () => BehindCommands);
+            actions.Add(new(Quick.FillAction, "Shows the hotbar and your own commands, to change what lies where. In words 'hotbar' and 'commands' do that at once.", _ =>
+            {
+                if (quick.Fills.IsOpen) quick.Fills.Close();
+                else quick.Fills.Open();
+                outcome = quick.Fills.IsOpen ? "You see your hotbar and your own commands." : "You are done with the hotbar.";
+            }) { Plain = true, WhileHeld = true });
+            scene.Opens(hotbar, quick.Own);
+        }
+        return (name, scene, player, play, sight, actions, presses, hands, quick,
             [.. Scenes.Keys.Everywhere(input), .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? (Key[])[] : [Scenes.Keys.ForPack], .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
     }
 

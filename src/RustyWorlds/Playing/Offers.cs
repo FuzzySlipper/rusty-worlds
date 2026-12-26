@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using RustyWorlds.Hotbars;
 
 namespace RustyWorlds.Playing;
 
@@ -33,7 +34,7 @@ internal static class Offers
         if (game.Actions.Joined(words) is string joined) return For(game, string.Join(' ', [joined, .. words[2..]]) + (line.EndsWith(' ') ? " " : ""));
         string name = words[0].ToLowerInvariant();
         PlayerAction? action = game.Actions.Find(name);
-        if (words.Length > 1 || line.EndsWith(' ')) return [.. (action is null ? Aside(game, name, words) : Whole(game, action, words)).Take(Most)];
+        if (words.Length > 1 || line.EndsWith(' ')) return [.. (action is null ? Aside(game, name, words, line.EndsWith(' ')) : Whole(game, action, words)).Take(Most)];
         PlayerAction[] begin = [.. game.Actions.All.Where(one => one.Name.StartsWith(name, StringComparison.Ordinal))];
         Command[] asides = [.. Typist.AsidesOf(game).Where(one => First(one).StartsWith(name, StringComparison.Ordinal))];
         // Whole lines that can be done now come first. There is always room left for the commands themselves.
@@ -95,7 +96,7 @@ internal static class Offers
     }
 
     /// <summary>What is typed besides the actions, with whatever it can be about.</summary>
-    private static IEnumerable<Offer> Aside(ITypedGame game, string name, string[] words)
+    private static IEnumerable<Offer> Aside(ITypedGame game, string name, string[] words, bool ended)
     {
         if (Typist.AsidesOf(game).FirstOrDefault(one => First(one) == name) is not Command aside) return [];
         string rest = string.Join('-', Asked.Named(words));
@@ -104,6 +105,7 @@ internal static class Offers
             "look" => Known(game, rest).Select(one => new Offer($"look {one.Thing.Name}", Where(game, one.Thing))),
             "help" => [.. game.Actions.All.Where(one => Fits(one.Name, rest)).Select(one => new Offer($"help {one.Name}", Short(one.Says))), .. Typist.AsidesOf(game).Where(one => Fits(First(one), rest)).Select(one => new Offer($"help {First(one)}", Short(one.Says)))],
             KeyWords.Name => KeyWords.For(game.Controls!, words),
+            HotbarWords.Hotbar or HotbarWords.Commands => HotbarWords.For(game, name, words, ended),
             _ => [new Offer(string.Join(' ', words) + (words.Length == 1 ? " " : ""), $"{aside.Form}: {aside.Says}")],
         };
     }

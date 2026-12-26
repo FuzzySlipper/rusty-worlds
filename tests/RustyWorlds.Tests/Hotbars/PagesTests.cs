@@ -1,0 +1,126 @@
+using System.Text;
+using System.Text.Json;
+using Rusty.Engine;
+using Rusty.Engine.Testing;
+using RustyWorlds.Commands;
+using RustyWorlds.Hotbars;
+using RustyWorlds.Playing;
+using RustyWorlds.Presentation;
+
+namespace RustyWorlds.Tests.Hotbars;
+
+/// <summary>What the pages of the hotbar and of the ring are told, and what comes of what the player does there with the pointer.</summary>
+public sealed class PagesTests
+{
+    private static readonly Asked Rest = new("rest", Much: 6), Pack = new("pack");
+    private readonly List<string> did = [];
+    private readonly Hotbar bar, own;
+    private readonly Arranging arranging;
+    private readonly CommandRing ring;
+    private readonly HotbarPage hotbars = new();
+    private readonly CommandsPage commands = new();
+
+    public PagesTests()
+    {
+        bar = new(4, Do, WouldRefuse);
+        own = new(3, Do, WouldRefuse);
+        arranging = new(new("the hotbar", bar), new("your own commands", own));
+        ring = new(new("Commands", new RingLine("Your pack", Pack), new RingLine("Rest six hours", Rest), null), Do, WouldRefuse);
+
+        void Do(Asked asked) => did.Add($"{asked}");
+        static Refusal? WouldRefuse(Asked asked) => asked.Do == "rest" ? new(RefusalKind.AgainstTheRules, "Not here.") : null;
+    }
+
+    private static ProductInputEvent Asks(string page, object data) => new()
+    {
+        Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes($"worlds.{page}"),
+        PayloadContract = Encoding.UTF8.GetBytes($"worlds.{page}.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(data),
+    };
+
+    private string? OnHotbar(object data)
+    {
+        Assert.True(hotbars.Do(arranging, Asks("hotbar", data), out Refusal? refused));
+        return refused?.Why;
+    }
+
+    private string? OnRing(object data)
+    {
+        Assert.True(commands.Do(ring, arranging, Asks("commands", data), out Refusal? refused));
+        return refused?.Why;
+    }
+
+    [Fact]
+    public void The_Engine_takes_what_both_pages_are_told()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            using UiStream stream = engine.Ui.OpenStream(new UiStreamRequest("test", "test.quick"));
+            UiProjectionPublisher publisher = new(engine.Ui, stream);
+            Assert.DoesNotContain("Commands", Publish(shows: false));
+            Assert.Contains("your own commands", Publish(shows: true));
+            ring.Open();
+            ring.Point(1, "Rest six hours");
+            bar.Put(1, Pack);
+            string text = Publish(shows: true);
+            foreach (string told in (string[])["Commands", "Your pack", "Not here.", "place 4 of row 1", "pack"]) Assert.Contains(told, text);
+
+            string Publish(bool shows)
+            {
+                UiValueBuilder values = new();
+                uint both = values.Object(("commands", commands.Write(values, ring, opens: [PointerButton.Back, PointerButton.None])), ("filling", hotbars.Write(values, arranging, shows, (row, place) => $"place {place} of row {row + 1}")));
+                Assert.True(publisher.Publish(values, both));
+                return Encoding.UTF8.GetString(values.Utf8);
+            }
+        });
+    }
+
+    /// <summary>The page says what it showed. When something else lies there by now nothing is done, and it says so.</summary>
+    [Fact]
+    public void A_click_on_what_has_changed_since_does_nothing()
+    {
+        bar.Put(1, Pack);
+        string saw = arranging.KeyOf(0, 1)!;
+        bar.Put(1, Rest);
+        foreach (string act in (string[])["choose", "pick", "empty"]) Assert.NotNull(OnHotbar(new { act, row = 0, place = 1, key = saw }));
+        Assert.NotNull(OnHotbar(new { act = "choose", row = 0, place = 9, key = (string?)null }));
+        Assert.Equal((Rest, null), (bar[1], arranging.Carried));
+        ring.Open();
+        Assert.Equal("It isn't there any more.", OnRing(new { act = "choose", line = 0, words = "Something else" }));
+        Assert.Equal("It isn't there any more.", OnRing(new { act = "point", line = 7, words = (string?)null }));
+        Assert.Empty(did);
+    }
+
+    [Fact]
+    public void A_place_is_picked_up_put_down_and_emptied()
+    {
+        bar.Put(1, Pack);
+        string pack = arranging.KeyOf(0, 1)!;
+        Assert.Null(OnHotbar(new { act = "pick", row = 0, place = 1, key = pack }));
+        Assert.Null(OnHotbar(new { act = "put", row = 1, place = 2, key = (string?)null, carries = pack }));
+        Assert.Equal((null, Pack), (bar[1], own[2]));
+        Assert.Null(OnHotbar(new { act = "empty", row = 1, place = 2, key = arranging.KeyOf(1, 2) }));
+        Assert.Null(own[2]);
+        Assert.Null(OnHotbar(new { act = "close" }));
+        Assert.False(arranging.IsOpen);
+    }
+
+    /// <summary>What nothing is asked of any more is heard all the same, so that it isn't taken for a key of the game.</summary>
+    [Fact]
+    public void A_click_after_the_ring_has_closed_is_heard_and_does_nothing()
+    {
+        Assert.Null(OnRing(new { act = "choose", line = 0, words = "Your pack" }));
+        Assert.True(commands.Do(null, null, Asks("commands", new { act = "back" }), out _));
+        Assert.True(hotbars.Do(null, Asks("hotbar", new { act = "close" }), out _));
+        Assert.False(commands.Do(ring, arranging, Asks("hotbar", new { act = "close" }), out _));
+        Assert.Empty(did);
+        // Held open, pointed at with the mouse, and let go: that is the page's to say.
+        ring.Open(held: true);
+        Assert.Null(OnRing(new { act = "point", line = 0, words = "Your pack" }));
+        Assert.Null(OnRing(new { act = "let-go" }));
+        Assert.Equal((false, "pack"), (ring.IsOpen, did.Single()));
+        ring.Open();
+        Assert.Null(OnRing(new { act = "take", line = 1, words = "Rest six hours" }));
+        Assert.Equal((true, Rest), (arranging.IsOpen, arranging.Carried!.Asks));
+    }
+}
