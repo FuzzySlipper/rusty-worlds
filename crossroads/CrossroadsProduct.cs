@@ -213,6 +213,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         // What is on top says why nothing came of the last thing they did.
         string why = stage.Refused?.Why ?? "";
         bool rings = quick is { Commands.IsOpen: true }, fills = quick is { Fills.IsOpen: true };
+        // The compass is put away with a screen open, which has its own lines up there.
+        bool covered = map is not null || rings || fills || stage.Hands is { IsOpen: true };
         projection.Publish(values, values.Object(
             ("worlds", SampleNotice.Write(values)),
             ("scene", values.String(stage.Name)),
@@ -226,9 +228,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("commands", pages.Commands.Write(values, quick?.Commands, fills ? "" : why, rings ? quick!.KeysHelp : "", rings ? KeyHelp.Buttons(stage.Controls, Scenes.Keys.Commands) : null)),
             // Its places are there to be filled over the pack and the ring as well.
             ("filling", pages.Hotbar.Write(values, quick?.Fills, open is not null || rings, (row, place) => row == 0 ? stage.Controls.Label(Scenes.Keys.Numbers[place - 1]) : $"{place}", fills ? why : "", fills ? quick!.KeysHelp : "")),
-            ("compass", pages.Compass.Write(values, stage.View.IsUp ? null : stage.Compass)),
+            ("compass", pages.Compass.Write(values, stage.View.IsUp || covered ? null : stage.Compass)),
             ("map", pages.Map.Write(values, map, why, map is null ? "" : stage.MapKeysHelp, types: !stage.Controls.OnController)),
-            ("open", values.Boolean(map is not null || rings || fills || stage.Hands is { IsOpen: true })),
+            ("open", values.Boolean(covered)),
             ("hotbar", values.Array(console.IsOpen || stage.View.IsUp ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
             ("help", values.String(stage.KeysHelp.Keys)),
             ("scenesHelp", values.String(stage.KeysHelp.Scenes)),

@@ -38,7 +38,8 @@ public sealed class MapTests
                     Keys_(KeyboardControl.KeyM);
                     Assert.Equal(new Vector2(from.X, from.Z), map.Centre);
                     Keys_(KeyboardControl.ArrowRight, KeyboardControl.ArrowRight, KeyboardControl.Equal, KeyboardControl.Space);
-                    // On a keyboard the words are typed on the page, which has the keys meanwhile.
+                    // On a keyboard the words are typed on the page, which has the keys meanwhile. The line at the bottom says so.
+                    Assert.Contains("Enter: write that", stage.MapKeysHelp);
                     Page(new { act = "mark", map = ParishMaps.Land, words = "Danger" });
                     break;
                 case "controller":
@@ -46,7 +47,9 @@ public sealed class MapTests
                     window.Send(Stick(1));
                     window.Update(10);
                     window.Send(Stick(0));
-                    Buttons(ControllerButton.Button7, ControllerButton.Button0, ControllerButton.Button15, ControllerButton.Button15, ControllerButton.Button0);
+                    Buttons(ControllerButton.Button7, ControllerButton.Button0);
+                    Assert.Contains("A: write that", stage.MapKeysHelp);
+                    Buttons(ControllerButton.Button15, ControllerButton.Button15, ControllerButton.Button0);
                     break;
                 case "mouse":
                     // The ring opens with a button of the mouse, and its line for the map is clicked on.

@@ -114,7 +114,7 @@ const STYLE = `
   .worlds-map .point .name { position: absolute; left: 16px; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; font-size: .9em; background: rgb(230 220 192 / .8); border-radius: 3px; }
   .worlds-map .point.chosen .name { background: #f2eee4; font-weight: 600; }
   .worlds-map .point.chosen .pip { outline: 2px solid #14191d; }
-  .worlds-map .here { width: 0; height: 0; border: 7px solid transparent; border-top: 0; border-bottom: 18px solid #a02f1e; }
+  .worlds-map .here { width: 18px; height: 30px; background: #a02f1e; clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%); }
   .worlds-map .cross { width: 22px; height: 22px; background: linear-gradient(#14191d, #14191d) 50% / 1px 100% no-repeat, linear-gradient(#14191d, #14191d) 50% / 100% 1px no-repeat; }
   .worlds-map .north { position: absolute; top: 6px; right: 10px; color: #221d17; font-weight: 700; }
   .worlds-map .north::before { content: "↑ "; }

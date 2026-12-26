@@ -350,6 +350,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         {
             if (Map is not { IsOpen: true } map) return "";
             string way = Controls.OnController ? "The stick" : $"{Key(Scenes.Keys.ToLeft)}, {Key(Scenes.Keys.ToRight)}, {Key(Scenes.Keys.LineUp)}, {Key(Scenes.Keys.LineDown)}";
+            // On a keyboard they type it on the page, and there those two keys are always the same.
+            if (map.IsWriting && !Controls.OnController) return "Type what shall stand there, or take one of the words with Up and Down. Enter: write that. Esc: never mind.";
             if (map.IsWriting) return $"{Key(Scenes.Keys.ToLeft)}, {Key(Scenes.Keys.ToRight)}: other words. {Key(Scenes.Keys.PickUp)}: write that. {Key(Scenes.Keys.Close)}: never mind.";
             return $"{way}: move. {Key(Scenes.Keys.More)}, {Key(Scenes.Keys.Fewer)}: nearer, further off. {Key(Scenes.Keys.PickUp)}: {(map.Chosen?.Mark is null ? "put a mark" : "write something else on it")}. "
                 + $"{(map.Chosen?.Mark is null ? "" : $"{Key(Scenes.Keys.TakeOff)}: take it out. ")}{(map.Book.Rules.Maps.Count > 1 ? $"{Key(Scenes.Keys.OtherSide)}: another map. " : "")}{Key(Scenes.Keys.Close)}: put it away.";
