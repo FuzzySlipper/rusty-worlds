@@ -40,6 +40,7 @@ The game switches on the reasons it wants:
 - a blow under way, by you or at you
 - a fall or a jump
 - a conversation, or a question you have to answer
+- anything that the save itself would lose or break off, such as a spell in flight
 - ground that is still loading, and being on the way to another place
 - hours that are passing
 - being beaten or dead
@@ -66,6 +67,7 @@ These two can't wait for a good moment, because something is about to happen. So
 
 - **Before a rest or a journey:** if the last save is fresh or the moment is bad, there is none, and the rest begins all the same. The rest begins once the state has been taken. Writing goes on meanwhile.
 - **On quitting:** the shortest time doesn't count. If the moment is bad, there is none, and the game can tell the player how old the last one is before they leave.
+- **One that is still being written is finished first.** Only then does the game ask for the last one, and it closes once that is written.
 - **A game that has broken down never saves on its way out.** Neither does one that is still loading or on its title page. It would write over a good save with a broken one.
 
 ## Leaving it alone
@@ -77,11 +79,19 @@ One switch turns all of it off, whatever is due: for a developer who changes the
 - What is in a save, how it is written, and whether that is whole.
 - The list of saves and how it looks. Worlds gives the reasons, and the game puts them and the time in it.
 - The sign on the screen, and all words.
+- Whether the player still counts as having unsaved changes. A save the game made by itself isn't one they made.
 - All numbers: how many, how often, how long between two.
 
 ## What it costs
 
-The step pays for taking the state and turning it into bytes. The Engine can write them beside the game and say later whether it worked.
+The step pays for taking the state and turning it into bytes. The Engine can write them beside the game and say later whether it worked. So the game says some updates later that a save is written, and not at once.
+
+**Taking the state can be felt.** Dagger's lead timed it once, roughly, on a busy machine: 22 to 43 ms for a save of 460 to 770 KB, and at worst 72 ms. That is one to three frames, and only 3 to 8 ms of it is making the bytes. The first save after the start took 627 ms, and why wasn't looked into. Worlds can't make that shorter. A game with such saves has two ways:
+
+- **Save where a hitch doesn't show:** on arriving, at a dungeon's door and before a rest, when the picture changes anyway. A save every ten minutes comes while you walk, and there it shows most.
+- **Take the state faster,** or over several steps, as long as nothing changes in between.
+
+Crossroads hasn't been timed yet.
 
 ## In Crossroads
 
