@@ -39,6 +39,7 @@ internal static class SceneList
         ("downpour", $"{Rain} It is at the depot at 09:36.", making => new WagonScene(making, causeway: Rains(Storm.Comes))),
         ("downpour-early", $"{Rain} This time it comes sooner, while the store burns.", making => new WagonScene(making, causeway: Rains(Storm.Early))),
         ("downpour-by-day", "The morning of the downpour without a storm. The weather is drawn from a table instead, one kind for the whole day, and on this one it rains from midnight to midnight. Everybody goes by it in the same way.", making => new WagonScene(making, causeway: Rains(Storm.ByTheDay))),
+        ("downpour-near", $"{Rain} You come at 09:34, and the first drops fall a minute later.", making => new WagonScene(making, causeway: Rains(Storm.Comes) with { From = 9 + 34 / 60d })),
     ];
 
     private static CausewayStart Rains(Storm storm) => new(Storm: storm);
@@ -63,13 +64,13 @@ internal static class SceneList
         "wagon" => WagonScene.From(text),
         "causeway" => WagonScene.From(text, new CausewayStart()),
         "note" => WagonScene.From(text, CausewayStart.OfTheNote),
-        "downpour" => WagonScene.From(text, Rains(Storm.Comes)),
+        "downpour" or "downpour-near" => WagonScene.From(text, Rains(Storm.Comes)),
         "downpour-early" => WagonScene.From(text, Rains(Storm.Early)),
         "downpour-by-day" => WagonScene.From(text, Rains(Storm.ByTheDay)),
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day";
+    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near";
 
     internal static bool Has(string name) => Array.Exists(All, scene => scene.Name == name);
 }

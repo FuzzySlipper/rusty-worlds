@@ -67,6 +67,7 @@ internal sealed class WagonScene : IScene
         if (causeway?.Storm is not null) sky = making.Own(new DownpourSky(engine));
         world = making.World(causeway?.Boxes ?? WagonMap.Boxes, dark: sky is not null);
         Game = new WagonGame(engine, Session, play, saved, pace, guards, gate, causeway);
+        if (saved is null && causeway?.From is double from) Game.PassTo(from);
         everyone = new RosterThings(Game.Ledger, Game.Roster, Game.Player, WagonGame.Lying, (who, _) => new Thing(Game.NameOf(who), ThingKind.Someone, default, default));
         Hotbar = saved?.Hotbar ?? new([new("rest", Much: LiesFor), new(Game.Note is null ? "shoot" : "follow")]);
         OwnCommands = saved?.OwnCommands;
@@ -217,7 +218,7 @@ internal sealed class WagonScene : IScene
         if (Game.Fight is null) facts.Add(new Fact("wagon", (int)(Game.Way?.At(Game.Clock.Now) ?? -1), WagonWords.Of(Game).TrimEnd('.')));
         // Of what is far away the player knows only what they see.
         else CausewayWords.Here(Game, facts);
-        if (Game.Rain is Downpour rain) DownpourWords.Here(rain, facts);
+        if (Game.Rain is Downpour rain) DownpourWords.Here(rain, Game.Clock.Now, facts);
         if (Held is not null) facts.Add(new Fact("down", true, "you are down"));
     }
 

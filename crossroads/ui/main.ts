@@ -20,7 +20,8 @@ const STYLE = `
   .crossroads .foot { position: absolute; bottom: 24px; left: 28px; right: 28px; display: flex; flex-direction: column; }
   .crossroads .foot[hidden] { display: none; }
   .crossroads .foot p { margin: 0; }
-  .crossroads .notice { position: absolute; top: calc(24px + var(--down, 0em) + 3.2em); left: 28px; margin: 0; white-space: pre-line; }
+  .crossroads .notice { position: absolute; top: calc(24px + var(--down, 0em) + 3.2em); left: 28px; max-width: calc(100% - 56px); margin: -4px -8px; padding: 4px 8px; white-space: pre-line; background: rgb(16 22 28 / .5); border-radius: 4px; }
+  .crossroads .notice:empty { display: none; }
   /* The ring has its sliders at the right, and what it says goes on below instead of under them. */
   .crossroads:has(~ .ring:not([hidden])) .notice { right: calc(min(430px, 45vw) + 32px); }
   .crossroads .time { position: absolute; top: calc(24px + var(--down, 0em)); right: 28px; margin: 0; }
