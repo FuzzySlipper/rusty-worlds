@@ -113,6 +113,21 @@ public sealed class DownpourSkyTests
         string Due() => DownpourWords.Due(RainOf(product).Rain!, RainOf(product).Clock.Now).Says;
     });
 
+    [Fact]
+    public void Weather_that_a_developer_has_is_drawn_at_once_also_while_the_time_stands() => InTheWindow("downpour", (product, window, told) =>
+    {
+        window.Update(3);
+        Assert.True(product.Console.Do("pause").Done);
+        window.Update(3);
+        double stands = RainOf(product).Clock.Now;
+        foreach ((string kind, bool rains) in new[] { ("cloudburst", true), ("fine", false), ("rain", true) })
+        {
+            Assert.Null(product.Stage.Scene.HaveWeather(kind));
+            window.Update(1);
+            Assert.Equal((stands, rains), (RainOf(product).Clock.Now, told.Drops > 1000));
+        }
+    });
+
     /// <summary>What happened before is as if one had been there from the beginning.</summary>
     [Fact]
     public void Shortly_before_the_rain_the_morning_is_as_it_would_be_by_then()

@@ -44,6 +44,7 @@ Every command that does something also says whether it was done.
 | Overlays | Tick what is to be drawn |
 | People | Inspect somebody, follow them, go to them or bring them |
 | Jump | Go to a person, a thing, a spot or an hour, or have the view fly without you |
+| Weather | Choose which weather it is, in scenes that have any |
 
 Some scenes have a page of their own, for what there is to try out in them:
 
@@ -170,6 +171,7 @@ A game can only have the overlay of a part that it uses. Until Dagger's doors ar
 | `jump.bring guard` | Puts somebody before you, from however far away |
 | `jump.put guard 4 0 -12` | Puts somebody at a spot |
 | `jump.hour 22` | Has the time pass until it is ten in the evening |
+| `jump.weather cloudburst` | Has that weather be where you are, at once. A name that there isn't is answered with those there are |
 
 **Nobody is put where they don't fit.** It is refused with the reason: something solid is in the way, it is too steep, the water is too deep, or there is no ground, perhaps because it isn't loaded. Then nothing has changed.
 
@@ -179,11 +181,11 @@ A game can only have the overlay of a part that it uses. Until Dagger's doors ar
 
 **A game you have jumped in no longer saves itself.** So a test can't damage a world you care about. You are told once, the first time. Saving by hand still works, for then you mean it. A game that wants to be stricter can refuse that as well, as Wandering does today. It saves itself again once you start or load a game. Only asking, as with `jump.where`, doesn't count.
 
-The weather joins these with #12850.
+**The weather is there at once,** out of a clear sky, which nothing in play can do. It stays for as long as the game says, in Crossroads for a day, and as far as you can see. Whatever would have come over you by itself in that time is gone, also for later. What was before stays as it was: the ground is as wet as it was, and no tracks are washed away by rain that nobody saw. Everybody goes by it from then on, so people go in when you have it pour. `jump.data` says which weather it is and which there are. In Crossroads the three downpour scenes have fine weather, rain and a cloudburst. The other scenes have none that can be set this way, and say so.
 
 ### What a game does for it
 
-It says where the player is and how to move them, what there is with a name, how big somebody is who is away, and how its hours pass. That is `IJumpRules`, and in Crossroads it is about twenty lines. It registers `JumpDebugModule`, and gives the same `Meddling` to its autosave:
+It says where the player is and how to move them, what there is with a name, how big somebody is who is away, and how its hours pass. A game that has its weather from Worlds also names the kinds and calls `PushedFronts.Have`. If it only looks at its sky as the clock moves on, it has to look again when `PushedFronts.Revision` is another, or nothing is seen while the time stands. That is `IJumpRules`, and in Crossroads it is about twenty-five lines. It registers `JumpDebugModule`, and gives the same `Meddling` to its autosave:
 
 ```csharp
 Autosave autosave = new(60, () => settings.Autosave && !meddling.Happened);
@@ -191,9 +193,9 @@ Autosave autosave = new(60, () => settings.Autosave && !meddling.Happened);
 
 ### What each game would delete
 
-**Dagger:** `world.teleport`, `world.move`, `world.forward`, `world.goto`, `world.where` and `world.hour`, with their part of `DaggerfallDeveloperPlacement.cs`. `spatial.clearance` is the Engine's, and `jump.fits` asks by the game's own rules. It keeps what belongs to its world: travelling to a place on the map, entering a building, finding a service, the seasons and open ground of a kind. It also keeps `world.spawn`, which makes somebody new, and `world.teleport-force`, which puts you where you don't fit.
+**Dagger:** `world.teleport`, `world.move`, `world.forward`, `world.goto`, `world.where` and `world.hour`, with their part of `DaggerfallDeveloperPlacement.cs`. `world.weather` goes once its weather comes from Worlds. `world.ground-weather`, which makes the ground wet or white by itself, stays. `spatial.clearance` is the Engine's, and `jump.fits` asks by the game's own rules. It keeps what belongs to its world: travelling to a place on the map, entering a building, finding a service, the seasons and open ground of a kind. It also keeps `world.spawn`, which makes somebody new, and `world.teleport-force`, which puts you where you don't fit.
 
-**Wandering:** `craft.player.teleport` and most of `craft.player.where`. It keeps `craft.player.goto` with its grid squares, and its towns, caves and wildlife. Its ground loads for a jump, so its own rules have to wait for that, as the island in Crossroads does.
+**Wandering:** `craft.player.teleport` and most of `craft.player.where`, and once its weather comes from Worlds, `debug.weather.override`. `craft.weather.summon` can call `PushedFronts.Call`, which has a front come from as far off as you say. It keeps `craft.player.goto` with its grid squares, and its towns, caves and wildlife. Its ground loads for a jump, so its own rules have to wait for that, as the island in Crossroads does.
 
 ## Inspecting anyone
 
@@ -271,6 +273,6 @@ It makes one `Pace`, gives it each `PlayTime` it makes, and registers `PaceDebug
 
 ### What each game would delete
 
-**Wandering:** `SimulationTimeControl.cs` and `TimeDebugModule.cs`, about 350 lines without the weather, which keeps its own command until #12850. Its faster time isn't the same as this. It takes steps of up to a quarter of a second, so that what happens can differ from ordinary play. With ordinary steps its towns may not reach sixty times on a slow machine, and that has to be measured there first.
+**Wandering:** `SimulationTimeControl.cs` and `TimeDebugModule.cs`, about 350 lines without the weather, which is under [jumping about](#jumping-about). Its faster time isn't the same as this. It takes steps of up to a quarter of a second, so that what happens can differ from ordinary play. With ordinary steps its towns may not reach sixty times on a slow machine, and that has to be measured there first.
 
 **Dagger:** nothing, for it has no such command.

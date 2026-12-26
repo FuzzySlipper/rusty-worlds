@@ -25,7 +25,7 @@ internal sealed class DownpourSky : IDisposable
     private readonly ulong sunId = BoxWorld.NextLight();
     private readonly Light sun, open, aside;
     private (double At, double Rate) clock = (double.NaN, 0);
-    private double shown = double.NaN;
+    private (double At, int Changed) shown = (double.NaN, 0);
     private bool seen;
 
     internal DownpourSky(IEngineContext engine)
@@ -43,7 +43,7 @@ internal sealed class DownpourSky : IDisposable
     internal void IsSeen(bool seen, SpatialSession session)
     {
         this.seen = seen;
-        (clock, shown) = ((double.NaN, 0), double.NaN);
+        (clock, shown) = ((double.NaN, 0), (double.NaN, 0));
         ICameraViewService view = engine.CameraView;
         if (seen)
         {
@@ -65,10 +65,11 @@ internal sealed class DownpourSky : IDisposable
 
     /// <summary>The sky at a moment, for whoever stands there.</summary>
     /// <param name="skies">The weather, which gives the Engine the fronts.</param>
+    /// <param name="changed">How often somebody has changed what comes. It shows at once, also while the time stands.</param>
     /// <param name="at">The time, by the scene's clock.</param>
     /// <param name="rate">How many of its seconds go by in one.</param>
     /// <param name="eyes">Where they stand.</param>
-    internal void Show(Skies skies, double at, double rate, Vector3 eyes)
+    internal void Show(Skies skies, int changed, double at, double rate, Vector3 eyes)
     {
         if (!seen) return;
         // The Engine counts on by itself. It is told when the hours jump, and when they go faster or not at all.
@@ -79,8 +80,8 @@ internal sealed class DownpourSky : IDisposable
             clock = (at, rate);
         }
         // What hangs over the player changes slowly.
-        if (Math.Abs(at - shown) < Looks) return;
-        shown = at;
+        if (Math.Abs(at - shown.At) < Looks && shown.Changed == changed) return;
+        shown = (at, changed);
         skies.Show(eyes.X, eyes.Z, About, at, Ahead);
         WeatherAir air = engine.Weather.Ask(eyes.X, eyes.Z, at / DownpourSkies.Hour);
         float dull = MathF.Min(1, MathF.Max(air.Cover * air.Darkness, air.Rain / Pours)), thick = DownpourSkies.Hides.Density(air);

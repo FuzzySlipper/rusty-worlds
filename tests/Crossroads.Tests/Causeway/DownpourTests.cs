@@ -124,6 +124,50 @@ public sealed class DownpourTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(3, Of(morning).Count(line => line.Contains("goes in")));
     }
 
+    /// <summary>A developer has the weather at once: whoever minds the rain goes in, what came before it is as it was, and in fine weather nothing of the storm is left.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_weather_can_be_had_at_once_and_everybody_goes_by_it(bool byTheDay)
+    {
+        string[] morning = WagonPlay.OnTheCauseway(play =>
+        {
+            // It saves and loads on the way, so the weather is asked for anew each time.
+            Downpour Rain() => play.Game.Rain!;
+            play.PlayTo(At(9, 5));
+            Assert.Null(Rain().HaveWeather("fine"));
+            Assert.Equal(("fine", 0f, null), (Rain().Weather, Rain().Here.Air.Rain, Rain().TheStorm));
+            play.PlayTo(At(9, 20));
+            Assert.Equal("It stays dry this morning.", Said(play));
+            Assert.Null(Rain().HaveWeather("cloudburst"));
+            Assert.Equal(("cloudburst", true), (Rain().Weather, Rain().AtTheDepot.Air.Rain > Downpour.Pours));
+            play.SaveAndLoad();
+            play.PlayTo(At(9, 22));
+            Assert.Equal("cloudburst", Rain().Weather);
+            Assert.Null(Rain().HaveWeather("fine"));
+            play.PlayTo(At(9, 40));
+            Assert.Equal(("fine", 0f), (Rain().Weather, Rain().AtTheDepot.Air.Rain));
+        }, storm: byTheDay ? Storm.ByTheDay : Storm.Comes, cuts: 1);
+        foreach (string line in Of(morning)) output.WriteLine(line);
+        Assert.Equal((3, 3), (Of(morning).Count(line => line.Contains("goes in")), Of(morning).Count(line => line.Contains("comes out"))));
+    }
+
+    /// <summary>The marks at the fork are as they were at the moment of the command, in the dry and in the rain, and go only by what falls after it.</summary>
+    [Fact]
+    public void To_have_other_weather_washes_no_marks_away_by_itself() => WagonPlay.OnTheCauseway(play =>
+    {
+        foreach ((double at, string kind) in new[] { (At(9, 30, 9.4), "cloudburst"), (At(9, 31, 7.7), "rain"), (At(9, 32, 3.2), "fine") })
+        {
+            play.PlayTo(at);
+            Downpour rain = play.Game.Rain!;
+            float left = Assert.Single(rain.Marks).Left;
+            Assert.Null(rain.HaveWeather(kind));
+            Assert.Equal((kind, left), (rain.Weather, Assert.Single(rain.Marks).Left), (one, other) => one.Item1 == other.Item1 && Math.Abs(one.Item2 - other.Item2) < 1e-6);
+            play.PlayTo(at + 30);
+            Assert.Equal(kind != "fine", left - Assert.Single(play.Game.Rain!.Marks).Left > .01);
+        }
+    }, storm: Storm.Comes, cuts: 1);
+
     [Fact]
     public void A_save_in_the_rain_changes_nothing() => WagonPlay.OnTheCauseway(play =>
     {

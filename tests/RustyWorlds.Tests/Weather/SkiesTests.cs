@@ -252,6 +252,63 @@ public sealed class SkiesTests
         }
     });
 
+    /// <summary>At any second and not only at the fixed moments: it is there at once, and all that had fallen by then is as it was, whether it was dry or rained.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Weather_that_a_developer_has_is_there_at_once_and_what_has_fallen_by_then_stays(bool rained) => With(engine =>
+    {
+        PushedFronts fronts = new(new FrontsByHand(rained ? [new Front("rain", Kinds.Rain, 90, 30, [new(0, 0, 1), new(0, 0, 1)], 60_000) { Grows = .3, Fades = .3 }] : []), Kinds.Rain, Kinds.Downpour);
+        Skies skies = new(engine, fronts, Hour, 10) { Measured = 60 };
+        double start = 100 * Hour, now = start + 9;
+        foreach (WeatherKind? kind in new[] { Kinds.Downpour, null, Kinds.Rain, Kinds.Downpour, null })
+        {
+            skies.Show(0, 0, 60_000, now, Hour);
+            double[] was = Fallen();
+            float[] rains = Rains();
+            fronts.Have(kind, 0, 0, now / Hour, 24, 60_000);
+            skies.Show(0, 0, 60_000, now, Hour);
+            Assert.Equal(was, Fallen(), (one, other) => Math.Abs(one - other) < 1e-7);
+            Assert.Equal(rains, Rains(), (one, other) => Math.Abs(one - other) < 1e-5);
+            Assert.Equal((kind?.Name, kind?.Brings.Rain ?? 0), (skies.At(0, 0, now).Kind?.Name, MathF.Round(skies.At(0, 0, now).Air.Rain, 3)));
+            // From then on it falls as it does, for all of the time it was to stay.
+            float falls = kind?.Brings.Rain ?? 0;
+            Assert.Equal(falls * 47 / Hour, skies.Fell(0, 0, now, now + 47)!.Value, 1e-5);
+            Assert.Equal(skies.Fell(0, 0, start, now + 200)!.Value, skies.Fell(0, 0, start, now)!.Value + skies.Fell(0, 0, now, now + 200)!.Value, 1e-7);
+            Assert.Equal(kind?.Name, skies.At(0, 0, now + 24 * Hour - 11).Kind?.Name);
+            now += 77.3;
+        }
+        // Whoever waits for it to change is told of just that moment, and in one place as in the other.
+        double sudden = now + 3.21;
+        fronts.Have(Kinds.Downpour, 0, 0, sudden / Hour, 24, 60_000);
+        Assert.Equal(sudden, skies.When(0, 0, now, now + Hour, air => air.Air.Rain > 6)!.Value, 1e-6);
+
+        double[] Fallen() => [.. new[] { 0, 5, 9, 30, 60, 61 }.Select(back => skies.Fell(0, 0, start - 600, now - back)!.Value)];
+        float[] Rains() => [.. Enumerable.Range(0, 60).Select(i => now - .001 - i * 10).Select(at => skies.At(0, 0, at).Air.Rain)];
+    });
+
+    /// <summary>It ends as exactly as it began, for the rules, for what falls and for whoever waits for it, and one that another has replaced ends nothing any more.</summary>
+    [Fact]
+    public void Weather_that_a_developer_has_is_over_when_its_time_is() => With(engine =>
+    {
+        PushedFronts fronts = new(new FrontsByHand(), Kinds.Rain, Kinds.Downpour);
+        Skies skies = new(engine, fronts, Hour, 10) { Measured = 60 };
+        double begins = 100 * Hour + 1, ends = begins + 24 * Hour;
+        fronts.Have(Kinds.Downpour, 0, 0, begins / Hour, 24, 60_000);
+        Assert.Equal(12, skies.At(0, 0, ends - .01).Air.Rain, .01);
+        Outside after = skies.At(0, 0, ends + .01);
+        Assert.Equal((0f, null), (after.Air.Rain, after.Kind));
+        Assert.Equal(ends, skies.When(0, 0, begins, ends + Hour, air => air.Air.Rain < 1)!.Value, 1e-6);
+        Assert.Equal(12 * 24, skies.Fell(0, 0, begins - Hour, ends + Hour)!.Value, 1e-3);
+        Assert.Equal(12 * 5 / Hour, skies.Fell(0, 0, ends - 5, ends + 59)!.Value, 1e-6);
+        Assert.Equal(0, skies.Fell(0, 0, ends, ends + 59)!.Value, 1e-9);
+
+        double other = begins + 33.3;
+        fronts.Have(Kinds.Rain, 0, 0, other / Hour, 24, 60_000);
+        Assert.Equal([begins, other, other + 24 * Hour], fronts.Sudden.Select(hours => hours * Hour), (one, two) => Math.Abs(one - two) < 1e-6);
+        Assert.Equal((12 * 33.3 + 3 * (24 * Hour)) / Hour, skies.Fell(0, 0, begins - Hour, other + 25 * Hour)!.Value, 1e-3);
+    });
+
     [Fact]
     public void Showing_the_same_weather_again_costs_the_Engine_nothing() => With(engine =>
     {

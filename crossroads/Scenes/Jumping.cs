@@ -22,5 +22,8 @@ internal sealed class Jumping(Stage stage) : IJumpRules
     // The console it is typed in holds the world while that waits.
     public HourCame PassTo(double hour) => (stage.Scene.Held ?? (stage.Scene.Loads ? "The ground is still loading." : null)) is string why ? HourCame.Refused(why)
         : stage.Play.Unheld(() => stage.Scene.PassTo(hour));
+    public IReadOnlyList<string> Weathers => stage.Scene.Weathers;
+    public string? Weather => stage.Scene.Weather;
+    public string? HaveWeather(string kind) => stage.Scene.HaveWeather(kind);
     public BodySize? BodyOf(ActorId who) => stage.Scene.BodyOf(who);
 }

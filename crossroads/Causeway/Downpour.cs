@@ -105,7 +105,7 @@ internal sealed class Downpour
             Storm = storm, Shelters = [.. Enumerable.Repeat(new Shelter(false, begins), Minds.Length + 1)], Looks = CausewayMap.At(9, 15),
             Baker = CausewayMap.At(9, 29, 40), Mason = CausewayMap.At(9, 59, 38), Scout = CausewayMap.At(10, 29, 35),
         };
-        fronts = new PushedFronts(DownpourSkies.Of(now.Storm), DownpourSkies.Cloudburst);
+        fronts = new PushedFronts(DownpourSkies.Of(now.Storm), DownpourSkies.AtOnce);
         if (now.Pushed is { } pushed) fronts.Restore(pushed);
         engine.SetLand(new WeatherLandRequest(0, 0, 1, 0, 0, default));
         engine.SetFair(DownpourSkies.Fair);
@@ -116,6 +116,9 @@ internal sealed class Downpour
     }
 
     internal Skies Skies { get; }
+
+    /// <summary>Counts how often somebody has changed what comes.</summary>
+    internal int Changed => fronts.Revision;
     internal Traces Traces { get; }
     internal Knowledge Knowledge { get; } = new(new DownpourWords());
     internal Storm Storm => now.Storm;
@@ -182,7 +185,7 @@ internal sealed class Downpour
         get
         {
             double hours = game.Clock.Now / DownpourSkies.Hour;
-            if (fronts.Find(DownpourSkies.TheStorm) is not Front storm || !storm.IsAlive(hours)) return null;
+            if (fronts.Find(DownpourSkies.TheStorm) is not Front storm || storm.Strength(hours) <= 0) return null;
             (double x, double z) = storm.Middle(hours);
             return (x, z, storm.Strength(hours), storm.Goes(hours));
         }
@@ -220,6 +223,17 @@ internal sealed class Downpour
 
     /// <summary>Why it can't be pushed now, or null.</summary>
     internal string? CantPush => TheStorm is null ? "There is no storm to push." : null;
+
+    /// <summary>What kind of weather it is where the player is. The clouds about the storm bring nothing, and are fine weather.</summary>
+    internal string Weather => Here.Fronts.Select(one => one.Front.Kind.Name).FirstOrDefault(name => DownpourSkies.Names.Contains(name)) ?? DownpourSkies.Fine.Name;
+
+    /// <summary>A developer has the weather be of a kind at once. The storm and whatever else was to come is gone by that.</summary>
+    internal string? HaveWeather(string kind)
+    {
+        Vector3 feet = game.Roster.StandingOf(game.Player).Feet;
+        fronts.Have(DownpourSkies.AtOnce.Single(one => one.Name == kind), feet.X, feet.Z, game.Clock.Now / DownpourSkies.Hour, DownpourSkies.Stays, DownpourSkies.StaysAbout, "developer");
+        return null;
+    }
 
     // What follows the clock.
 

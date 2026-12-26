@@ -42,6 +42,9 @@ public sealed class JumpDebugModule(Func<Jumps> jumps, Meddling meddling) : IDeb
     [DebugCommand("jump.hour", Description = "Have the time pass until this hour comes next, from 0 to 24, by the game's own rules.")]
     public DebugCommandResult Hour(double hour) => Did("jump.hour", jumps().Hour(hour));
 
+    [DebugCommand("jump.weather", Description = "Have the weather where you are be of this kind at once. A name that there isn't is answered with those there are.")]
+    public DebugCommandResult Weather(string kind) => Did("jump.weather", jumps().Weather(kind));
+
     private DebugCommandResult Did(string command, Jumped came)
     {
         string says = came.Changed ? $"{came.Says}{meddling.Did(command)}" : came.Says;

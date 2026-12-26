@@ -103,6 +103,22 @@ public static class EveryGamesPages
             page.Row(name, string.Create(CultureInfo.InvariantCulture, $"{off:0} m"), false, [("Go to", PageLines.Command("jump.to", name))]);
     });
 
+    /// <summary>The weather where the player is (<see cref="JumpDebugModule.Weather"/>), for places that have any (<see cref="IJumpRules.Weathers"/>).</summary>
+    /// <param name="jumps">What there is to choose from, and which it is now.</param>
+    /// <param name="says">How the weather is and what comes, in the game's words.</param>
+    public static DeveloperPage Weather(Func<Jumps> jumps, Func<string>? says = null) => new("weather", "Weather", page =>
+    {
+        Jumps here = jumps();
+        if (here.Weathers.Count == 0)
+        {
+            page.Says("There is no weather here.");
+            return;
+        }
+        if (says?.Invoke() is { Length: > 0 } so) page.Says(so);
+        page.Choice("Have it be", here.WeatherNow, here.Weathers.Select(kind => (kind, PageLines.Command("jump.weather", kind))));
+        page.Says("It is there at once. What would have come by itself in that time doesn't come any more, until you begin again.");
+    });
+
     private static string Speed(double speed) => speed switch
     {
         0 => "Stands still", .25 => "A quarter", 1 => "Its own pace", _ => string.Create(CultureInfo.InvariantCulture, $"{speed:0.##} ×"),

@@ -117,6 +117,9 @@ internal sealed class DownpourWords : IKnowingRules
         return $"{stands}It is {CausewayWords.Hour(Math.Floor(game.Clock.Now))}, and {Of(air)}{(air.Rain >= .05f ? string.Create(CultureInfo.InvariantCulture, $" ({air.Rain:0.0} mm an hour, one sees {DownpourSkies.Hides.Sees(air):0} m)") : "")}. {Due(rain, game.Clock.Now).Says} {where} There are {marks}. {CausewayWords.Of(game).Split(" Next:")[0].Split(". ", 2)[1]}";
     }
 
+    /// <summary>How the weather is where the player is, and what comes.</summary>
+    internal static string Weather(Downpour rain, double now) => $"{char.ToUpperInvariant(Of(rain.Here.Air)[0])}{Of(rain.Here.Air)[1..]}. {Due(rain, now).Says}";
+
     /// <summary>What there is to try out with the weather, in the developer menu.</summary>
     internal static DeveloperPage Page(Wagon.WagonGame game, Func<bool> hurries) => new("downpour", "The downpour", page =>
     {

@@ -34,6 +34,13 @@ public interface IJumpRules
     /// <summary>Has the game's time pass until this hour comes next, by the game's own rules and whatever holds the world (<see cref="Time.PlayTime.Unheld"/>). </summary>
     HourCame PassTo(double hour) => HourCame.Refused("The hour can't be set here.");
 
+    /// <summary>The kinds of weather a developer can have where the player is, by the game's names for them, and which of them it is now. None in a game or a place without any.</summary>
+    IReadOnlyList<string> Weathers => [];
+    string? Weather => null;
+
+    /// <summary>Has one of these be there at once (<see cref="RustyWorlds.Weather.PushedFronts.Have"/>). Null when it is, and otherwise why it can't now.</summary>
+    string? HaveWeather(string kind) => "The weather can't be set here.";
+
     /// <summary>
     /// How much room somebody takes who is away, as they will be made when they come. Null when nobody can say, and then they aren't put
     /// anywhere. Whoever is here is measured as they stand.
@@ -103,6 +110,7 @@ public sealed class Jumps(IJumpRules rules)
             {
                 ["name"] = one.Name, ["feet"] = Data(one.Feet), ["metres"] = Vector3.Distance(one.Feet, feet), ["away"] = one.Away,
             })]),
+            ["weather"] = rules.Weather, ["weathers"] = new JsonArray([.. rules.Weathers.Select(one => (JsonNode)one)]),
         };
     }
 
@@ -213,6 +221,19 @@ public sealed class Jumps(IJumpRules rules)
         if (!(hour is >= 0 and < 24)) return new(false, "An hour is from 0 to 24.");
         HourCame came = rules.PassTo(hour);
         return came.Not is string not ? new(false, not, came.Changed) : new(true, $"It is {(int)hour}:{(int)(hour % 1 * 60):00}.");
+    }
+
+    /// <summary>The kinds of weather there are where the player is, and which it is now (<see cref="IJumpRules.Weathers"/>).</summary>
+    public IReadOnlyList<string> Weathers => rules.Weathers;
+    public string? WeatherNow => rules.Weather;
+
+    /// <summary>Has the weather where the player is be of this kind at once.</summary>
+    public Jumped Weather(string kind)
+    {
+        IReadOnlyList<string> all = rules.Weathers;
+        if (all.Count == 0) return new(false, "There is no weather here.");
+        if (all.FirstOrDefault(one => string.Equals(one, kind, StringComparison.OrdinalIgnoreCase)) is not string known) return new(false, $"There is no weather called '{kind}' here. There is {string.Join(", ", all)}.");
+        return rules.HaveWeather(known) is string not ? new(false, not) : new(true, $"The weather is {known}.");
     }
 
     private readonly record struct Target(string Name, Vector3 Feet, float Radius, bool Away);
