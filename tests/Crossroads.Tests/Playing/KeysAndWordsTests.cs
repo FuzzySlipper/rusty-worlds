@@ -325,7 +325,8 @@ public sealed class KeysAndWordsTests
             // One that can also be held does nothing until it is let go.
             ProductInputEvent[] tap = [Edge(control, InputEdge.Pressed), Edge(control, InputEdge.Released)];
             if (starts) tap = [Edge(Of(Keys.Scenes).First(), InputEdge.Pressed), .. tap, Edge(Of(Keys.Scenes).First(), InputEdge.Released)];
-            Both(key.Name, tap, words.Call(_ => key.Asks()), late: key.Actions.Count > 1 && key.Stands is not null, ahead: starts ? 1 : 0);
+            // A guard is up for as long as its key is held, and a tap of it is the plain word.
+            Both(key.Name, tap, key.Actions is ["guard"] ? new Asked("guard") : words.Call(_ => key.Asks()), late: key.Actions.Count > 1 && key.Stands is not null, ahead: starts ? 1 : 0);
             // A key that begins the scene again, or another island, has them wait for that.
             if (!stage.Scene.Loads) continue;
             Loaded.Wait(keys, () => product.Stage);

@@ -14,8 +14,9 @@ internal static class MadeUp
     /// <summary>What it does, and what share of the blows hit it.</summary>
     internal readonly record struct Result(string Who, Blow Blow, string Does, float Hit);
 
-    /// <summary>What it can do: stand, step to the enemy's right, to his left or back in time, or only in the last tenth of a second.</summary>
-    internal static readonly string[] Deeds = ["stand", "right", "left", "back", "right late", "left late", "back late"];
+    /// <summary>What it can do: stand, step to the enemy's right, to his left or back in time, or only in the last tenth of a second, and
+    /// raise its guard in time, or a twentieth of a second before the hit point, which is too late.</summary>
+    internal static readonly string[] Deeds = ["stand", "right", "left", "back", "right late", "left late", "back late", "guard", "guard late"];
 
     /// <summary>Every kind of blow of the enemy that is chosen, against each deed.</summary>
     internal static List<Result> All(RingValues values, int times = 100)
@@ -43,6 +44,7 @@ internal static class MadeUp
         for (float passed = 0; passed < 30; passed += step)
         {
             Vector3 away = Vector3.Normalize((you - he.Feet) with { Y = 0 });
+            if (deed.StartsWith("guard", StringComparison.Ordinal) && !fight.Yours.Holds && he.UnderWay is { Committed: double saw } coming && he.BlowInto >= (deed == "guard" ? saw + Reacts : coming.Foe.HitsAt - .05)) fight.Yours.Asks(true);
             if (he.UnderWay is { } now)
             {
                 double at = he.BlowInto;
@@ -57,7 +59,7 @@ internal static class MadeUp
                 if (goes) you += (deed[0] switch { 'r' => right, 'l' => -right, _ => away }) * (speed * step);
             }
             fight.Step(step, you, you + Vector3.UnitY * 1.6f, -away);
-            if (fight.Struck + fight.Missed > 0) return fight.Struck > 0;
+            if (fight.Struck + fight.Missed + fight.Stopped > 0) return fight.Struck > 0;
         }
         throw new InvalidOperationException($"No {blow} came in half a minute.");
     }

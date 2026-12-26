@@ -54,6 +54,7 @@ internal static class Keys
 
         Strike = new("strike", "Strike (hold to strike hard)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Village, Wagon, Ring] },
         Shoot = new("shoot", "Shoot", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Village, Parish, Wagon] },
+        Guard = new("guard", "Guard", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Ring] },
         Rest = new("rest", "Rest", KeyboardControl.KeyF, ControllerButton.Button5) { Group = "Fighting", Sets = [Village, Parish, Wagon] },
 
         UseChosen = new("use-chosen", "Do what is chosen", KeyboardControl.Digit0, ControllerButton.Button3) { SecondKey = PointerButton.Middle, Group = "Hotbar", Sets = things },
@@ -115,7 +116,7 @@ internal static class Keys
     /// <summary>All of them, in the order in which the menu has them.</summary>
     internal static readonly InputAction[] All =
     [
-        Use, Pack, Strike, Shoot, Rest,
+        Use, Pack, Strike, Shoot, Guard, Rest,
         .. Numbers, PreviousPlace, NextPlace, UseChosen,
         World, Pause, OneStep, HalfSecond, UntilReady, UntilNews,
         Choose, LineUp, LineDown, Fewer, More, AnotherUse, OtherSide, Close,

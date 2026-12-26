@@ -238,7 +238,7 @@ public sealed class BlowTests
             Assert.True(fight.Strike(hard: false));
             Assert.False(fight.Strike(hard: false));
             for (int i = 0; i < 90; i++) fight.Step(Step, you, eyes, -Vector3.UnitZ);
-            Assert.Equal(blow, fight.YourBlow);
+            Assert.Equal(blow, fight.Yours.Blow);
             // Looking down -Z, your left is -X.
             Assert.Equal(blow == Blow.FromRight ? -1 : 1, fight.Foes[0].Thrown.X, .001f);
             Assert.True((fight.Foes[0].Feet.X - was.X) * fight.Foes[0].Thrown.X > .1f, $"{was} {fight.Foes[0].Feet}");
@@ -452,6 +452,8 @@ public sealed class BlowTests
             Assert.All(all.Where(one => one is { Blow: Blow.FromRight, Does: "left" or "back" }), one => Assert.True(one.Hit == 0, says));
             // Out of one from above, a step to either side is enough.
             Assert.All(all.Where(one => one is { Blow: Blow.Above, Does: "right" or "left" }), one => Assert.True(one.Hit == 0, says));
+            // A guard asked for as he commits himself stops every blow, and one that begins to rise too late none.
+            Assert.All(all.Where(one => one.Does is "guard" or "guard late"), one => Assert.True(one.Hit == (one.Does == "guard" ? 0 : 1), says));
             // At Wandering's pace, twice as fast, the last tenth of a second is enough for some.
             if (camera == "dagger") Assert.All(all.Where(one => one.Does is "right late" or "left late"), one => Assert.True(one.Hit == 1, says));
         }
@@ -518,6 +520,7 @@ public sealed class BlowTests
         RingScene scene = (RingScene)stage.Scene;
         scene.Values.Reset();
         scene.Values.Choose(who);
+        if (scene.Values.Foe.Kind.Guards) foreach (string name in (string[])["guard.often", "guard.against"]) Slide(scene.Values, name, 0);
         // Without a wait between blows that differs, and with the arm steady, a test knows what comes.
         RingFight fight = new(scene.Values, scene.Ground.Barriers);
         at = start ?? new(0, 0, 0);

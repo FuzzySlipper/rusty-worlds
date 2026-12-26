@@ -9,6 +9,7 @@ using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
+using RustyWorlds.Pressing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -65,6 +66,9 @@ internal interface IScene : ISightRules, IDisposable
     void Offer(Actions actions) { }
     IReadOnlyList<Key> Keys => [];
     string Place { get; }
+
+    /// <summary>Gives the scene what lies between the keys and its actions, for something that depends on a key that is held, such as a guard that calls off a blow.</summary>
+    void Hears(Presses presses) { }
 
     /// <summary>What there is to use here and who the player is among those who use it, or null for a scene with nothing of the kind.</summary>
     (Uses Uses, ActorId Player)? Usable => null;

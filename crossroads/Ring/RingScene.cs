@@ -60,7 +60,9 @@ internal sealed class RingScene : IScene
         Fight = new RingFight(Values, Ground.Barriers);
         Fight.Begin(new(0, 0, -2.5f), PlayerFeet);
         eyes = PlayerFeet + Vector3.UnitY * Mine.EyeHeight;
-        play.Takes("your blow", () => Fight.YouDo != YourDoing.Ready);
+        play.Takes("your blow", () => Fight.Yours.Strikes);
+        // Holding it takes time, in a world that waits as well, and one can walk and strike out of it.
+        play.Takes("your guard", () => Fight.Yours.WantsGuard || Fight.Yours.Height > 0, canAct: true);
         play.Holds(Looks, () => Looking);
         play.Holds("the sliders", () => AtSliders && Values.WaitsForSliders);
     }
@@ -124,24 +126,35 @@ internal sealed class RingScene : IScene
         foreach ((string what, int who) in Fight.Happened)
         {
             sounded++;
-            events.Add(what);
+            events.Add(what == "hit" && Fight.Last?.Guard is Guarded.Aside or Guarded.Dice ? Through() : what);
             if (what is "commits") continue;
             bool yours = what.StartsWith("you ", StringComparison.Ordinal);
-            happenings.Add(new Happening(0, played, what) { Who = yours ? NameOf(who) : "player", By = yours ? "player" : NameOf(who), Hurts = what is "hit" or "you hit" });
-            if (what is not ("hit" or "missed")) continue;
+            if (what == "he stops it") happenings.Add(new Happening(0, played, what) { Who = "player", By = NameOf(who) });
+            else happenings.Add(new Happening(0, played, what) { Who = yours ? NameOf(who) : "player", By = yours ? "player" : NameOf(who), Hurts = what is "hit" or "you hit" });
+            if (what is not ("hit" or "missed" or "stopped" or "broke")) continue;
             looks |= Values.Holds;
             if (Doing is not { Over: false }) continue;
             Doing.Count(Fight.Last!, what == "hit");
             if (Doing.Over) store.Note(Doing);
         }
         // A blow may hit a moment before the hit point. The world is held when the weapon has come all the way.
-        if (looks && Fight.Foes.All(foe => foe.Does != Ring.Doing.Strike)) (looks, Looking) = (false, true);
+        // And if you had asked for your guard, once it is there, to say how late it was.
+        bool comes = Fight.Last is { Came: Came.Blade or Came.Smear, Asked: not null, Counted: null } hit && Fight.Yours.WantsGuard && Fight.Clock - hit.Started - hit.Over < 1;
+        if (looks && !comes && Fight.Foes.All(foe => foe.Does != Ring.Doing.Strike)) (looks, Looking) = (false, true);
         if (events.Count > 8) events.RemoveRange(0, events.Count - 8);
         // The sliders are kept once a second, and not with every little move of one.
         if ((int)played != (int)(played - seconds)) Keep();
     }
 
     private readonly List<string> events = [];
+
+    /// <summary>A hit although your guard was up looks and sounds like nothing else, but for the comparison in which it seems caught.</summary>
+    private string Through()
+    {
+        if (!Values.Dagger.FalseCatch) return "hit through";
+        Fight.Yours.SeemsCaught();
+        return "hit caught";
+    }
 
     private void Keep()
     {
@@ -151,12 +164,24 @@ internal sealed class RingScene : IScene
     }
 
     private static readonly PlayerKey Strikes = PlayerKey.LetGo(new Asked("strike"), new Asked("strike-hard"), after: .25);
-    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Strike, Strikes), Key.Of(Scenes.Keys.WhatCounted, new Asked("what-counted")), Key.Of(Scenes.Keys.ThatWasWrong, new Asked("wrong"))];
+    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Strike, Strikes), Key.Of(Scenes.Keys.Guard, PlayerKey.While(new Asked("guard", "up"), new Asked("guard", "down"))), Key.Of(Scenes.Keys.WhatCounted, new Asked("what-counted")), Key.Of(Scenes.Keys.ThatWasWrong, new Asked("wrong"))];
+
+    /// <summary>Your guard has to know whether you are drawing back for a blow, and may drop that.</summary>
+    public void Hears(Presses presses)
+    {
+        Fight.Yours.Draws = () => presses.Drawing?.Key == Strikes;
+        Fight.Yours.CallsOff = () => presses.Drop(Strikes);
+    }
 
     public void Offer(Actions actions)
     {
         actions.Add(Blow("strike", "Strikes from one side, and the next time from the other. It meets whoever is under the crosshair at the hit point.", hard: false));
         actions.Add(Blow("strike-hard", "Strikes from above, which takes longer and has him stagger.", hard: true));
+        actions.Add(new("guard", "Raises your guard. 'guard' is a tap, 'guard 2' holds it for two seconds, and 'guard up' until 'guard down'. It stops every blow from the front, and costs breath.", asked =>
+        {
+            Fight.Yours.Asks(asked.To != "down", (float)(asked.Much ?? 0));
+            if (asked is { To: null, Much: null }) Fight.Yours.Asks(false);
+        }) { On = ActsOn.AChoice, Choices = static () => ["up", "down"], Much = new("seconds", .1, 30), Takes = "your guard" });
         actions.Add(new("what-counted", "Holds the world and shows from above what counted in his last blow. Another 'what-counted' ends that.", _ => Looking = !Looking) { WhileHeld = true });
         actions.Add(new("wrong", "Says that his last blow was wrong: a hit that you had got away from, or a miss that should have hit. It is written down with all the values.", _ => Note()) { WhileHeld = true });
 
@@ -166,7 +191,7 @@ internal sealed class RingScene : IScene
             On = ActsOn.WhatIsSeen,
             Fits = thing => Called(thing.Id) is not null,
             Takes = "your blow",
-            Refuses = _ => Fight.YouDo == YourDoing.Ready ? null : new(RefusalKind.NotReady, "You are still at your last blow."),
+            Refuses = _ => !Fight.Yours.Strikes ? null : new(RefusalKind.NotReady, "You are still at your last blow."),
         };
     }
 
@@ -181,15 +206,15 @@ internal sealed class RingScene : IScene
     }
 
     public string Notice(Func<InputAction, string, string> key) => string.Concat(
-        $"{Values.Foe.Kind.Says}{Values.Second switch { RingValues.InFront => ", and another beside", RingValues.Behind => ", and another behind you", _ => "" }}. {(Fight.Foes.Count > 1 ? "They" : Values.Who == RingValues.Rat ? "It" : "He")} hit you {Times(Fight.Struck)} and missed {Times(Fight.Missed)}. You hit back {Times(Fight.YouStruck)}.",
+        $"{Values.Foe.Kind.Says}{Values.Second switch { RingValues.InFront => ", and another beside", RingValues.Behind => ", and another behind you", _ => "" }}. {(Fight.Foes.Count > 1 ? "They" : Values.Who == RingValues.Rat ? "It" : "He")} hit you {Times(Fight.Struck)} and missed {Times(Fight.Missed)}. You stopped {Fight.Stopped} and hit back {Times(Fight.YouStruck)}.",
         Doing is { } exercise ? $"\n{exercise.Says}" : "",
-        Fight.Last is { Came: not Came.UnderWay } last ? $"\n{Words.Of(last.Blow).Says}: {last.Says}" : "",
+        Fight.Last is { Came: not Came.UnderWay } last ? $"\n{Words.Of(last.Blow).Says}: {last.Lines}" : "",
         Fight.YourCame is string yours ? $"\n{yours}" : "",
-        $"\n{key(Scenes.Keys.Strike, " strikes, and from above when you hold it. ")}{key(Scenes.Keys.WhatCounted, Looking ? " goes on. " : " shows what counted. ")}{key(Scenes.Keys.ThatWasWrong, $" says that his blow was wrong ({Wrong} so far).")}");
+        $"\n{key(Scenes.Keys.Strike, " strikes, and from above when you hold it. ")}{key(Scenes.Keys.Guard, " guards while you hold it. ")}{key(Scenes.Keys.WhatCounted, Looking ? " goes on. " : " shows what counted. ")}{key(Scenes.Keys.ThatWasWrong, $" says that his blow was wrong ({Wrong} so far).")}");
 
     private static string Times(int many) => many == 1 ? "once" : $"{many} times";
 
-    private (int, bool, bool, int, int, string, string, string) shown;
+    private (int, bool, bool, int, int, string, string, string, string) shown;
     private string panel = "";
 
     /// <summary>What the page shows of the ring. It is made anew only when something of it has changed.</summary>
@@ -200,10 +225,23 @@ internal sealed class RingScene : IScene
             bool reach = Values.Yours.Shows && Fight.Reached(eyes, looking).Count > 0;
             string unseen = Unseen;
             string states = States;
-            (int, bool, bool, int, int, string, string, string) now = (sounded, Looking, reach, Values.Revision, Wrong, Looking ? $"{Fight.Last?.Number} {Fight.Last?.Moments.Count}" : "", unseen, states);
+            string you = You;
+            (int, bool, bool, int, int, string, string, string, string) now = (sounded, Looking, reach, Values.Revision, Wrong, Looking ? $"{Fight.Last?.Number} {Fight.Last?.Moments.Count} {Fight.Last?.Keys.Count}" : "", unseen, states, you);
             if (now == shown && panel.Length > 0) return panel;
             shown = now;
-            return panel = RingPanel.Write(this, reach, sounded, events, unseen, states).ToJsonString();
+            return panel = RingPanel.Write(this, reach, sounded, events, unseen, states, you).ToJsonString();
+        }
+    }
+
+    /// <summary>What you are at, how much of it is over and your breath, in percent, and what keeps your guard down. Nothing while you are free and have all your breath.</summary>
+    private string You
+    {
+        get
+        {
+            YourSide yours = Fight.Yours;
+            (string state, float over) = yours.State;
+            float breath = yours.Breath / Values.Breath.Most;
+            return state == "free" && breath >= 1 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{state} {over * 100:0} {breath * 100:0} {(yours.Winded ? 1 : 0)} {yours.HeldBack}");
         }
     }
 
@@ -255,7 +293,7 @@ internal sealed class RingScene : IScene
     public void Describe(string id, List<Fact> facts)
     {
         if (Called(id) is not { } foe) return;
-        string does = foe.Does switch { Ring.Doing.Warning => "draws back", Ring.Doing.Hold => "has his arm back", Ring.Doing.Strike => "strikes", Ring.Doing.Recovery => "recovers", Ring.Doing.Flinching => "flinches", Ring.Doing.Staggered => "staggers", Ring.Doing.Fallen => "lies on the floor", _ => "threatens you" };
+        string does = foe.Does switch { Ring.Doing.Warning => "draws back", Ring.Doing.Hold => "has his arm back", Ring.Doing.Strike => "strikes", Ring.Doing.Recovery => "recovers", Ring.Doing.Flinching => "flinches", Ring.Doing.Staggered => "staggers", Ring.Doing.Fallen => "lies on the floor", Ring.Doing.Raising or Ring.Doing.Guarding or Ring.Doing.Lowering => "guards", _ => "threatens you" };
         facts.Add(new("does", does, does));
     }
 
@@ -267,7 +305,11 @@ internal sealed class RingScene : IScene
         "draws back behind" => $"{known.By} draws back behind you.",
         "hit" => $"{known.By} hits you.",
         "missed" => $"{known.By} misses you.",
+        "stopped" => $"Your guard stops {known.By}'s blow.",
+        "broke" => $"Your guard stops {known.By}'s blow and breaks.",
         "you hit" => $"You hit {known.Who}.",
+        "he stops it" => $"{known.By} stops your blow with his guard.",
+        "you break his guard" => $"You break {known.Who}'s guard.",
         _ => "You hit nobody.",
     };
 
@@ -277,7 +319,7 @@ internal sealed class RingScene : IScene
     {
         ["enemy"] = Values.Who, ["second"] = Values.Second, ["counts"] = Values.Way, ["exercise"] = Doing?.Says, ["camera"] = Values.Camera, ["turns"] = Values.TurnsLike,
         ["foes"] = new JsonArray([.. Fight.Foes.Select(foe => (JsonNode)new JsonObject { ["does"] = $"{foe.Does}", ["feet"] = new JsonArray(foe.Feet.X, foe.Feet.Y, foe.Feet.Z), ["yaw"] = foe.Yaw })]),
-        ["struck"] = Fight.Struck, ["missed"] = Fight.Missed, ["youDo"] = $"{Fight.YouDo}", ["youStruck"] = Fight.YouStruck, ["yours"] = Fight.YourCame,
+        ["struck"] = Fight.Struck, ["missed"] = Fight.Missed, ["stopped"] = Fight.Stopped, ["youDo"] = $"{Fight.Yours.Does}", ["guards"] = Fight.Yours.Counts, ["heldBack"] = Fight.Yours.HeldBack, ["breath"] = Math.Round(Fight.Yours.Breath, 1), ["youStruck"] = Fight.YouStruck, ["yours"] = Fight.YourCame,
         ["last"] = Fight.Last?.Says, ["looking"] = Looking, ["wrong"] = Wrong,
     };
 
@@ -287,7 +329,7 @@ internal sealed class RingScene : IScene
     {
         ulong id = 1;
         for (int i = 0; i < Fight.Foes.Count; i++) id = RingLook.Draw(world, Fight.Foes[i], id, walked[i]);
-        if (!flown) id = RingLook.Hand(world, Fight, id, EyeHeight, Fight.YourWarning, Fight.YourRecovery);
+        if (!flown) id = RingLook.Hand(world, Fight.Yours, id, EyeHeight);
         if (Looking && Fight.Last is { Moments: [.., var last] } blow) RingLook.Floor(world, blow, last, id);
         world.Publish();
     }

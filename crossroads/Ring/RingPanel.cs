@@ -5,7 +5,7 @@ namespace Crossroads.Ring;
 /// <summary>What the page is given of the ring, beside the words that every scene has. The sliders it asks for itself.</summary>
 internal static class RingPanel
 {
-    internal static JsonObject Write(RingScene ring, bool reach, int sounded, IEnumerable<string> events, string unseen, string states)
+    internal static JsonObject Write(RingScene ring, bool reach, int sounded, IEnumerable<string> events, string unseen, string states, string you)
     {
         RingFight fight = ring.Fight;
         return new()
@@ -24,6 +24,8 @@ internal static class RingPanel
             ["unseen"] = unseen.Length > 0 ? int.Parse(unseen, System.Globalization.CultureInfo.InvariantCulture) : null,
             // What each of them is doing, how much of it is over, and where that is written in the picture.
             ["states"] = states,
+            // What you are at, how much of it is over, your breath in percent, and what keeps your guard down.
+            ["you"] = you,
             ["thrown"] = new JsonArray(fight.YouThrown.X, fight.YouThrown.Y, fight.YouThrown.Z),
             ["blow"] = ring.Looking ? Of(fight.Last) : null,
         };
@@ -39,8 +41,15 @@ internal static class RingPanel
         // Each moment: when, where he is and which way he faces, how far it counts, his hand, the tip, where you are and which way you look, and for a swing how far the blade's line and its front count.
         ["moments"] = new JsonArray([.. blow.Moments.Select(one => (JsonNode)new JsonArray(Math.Round(one.At, 3), Round(one.Foe.X), Round(one.Foe.Y), Round(one.Yaw), Round(one.Reaches),
             Round(one.Hand.X), Round(one.Hand.Y), Round(one.Tip.X), Round(one.Tip.Y), Round(one.You.X), Round(one.You.Y), Round(one.Looks),
-            Round(one.Far.X), Round(one.Far.Y), Round(one.Front.X), Round(one.Front.Y)))]),
+            Round(one.Far.X), Round(one.Far.Y), Round(one.Front.X), Round(one.Front.Y), Round(one.Guard), one.Counts ? 1 : 0))]),
+        // Your guard: when you asked for it and when it counted, how far it covers, what kept it down, and every moment of the key.
+        ["guard"] = new JsonObject
+        {
+            ["asked"] = At(blow.Asked), ["counted"] = At(blow.Counted), ["down"] = At(blow.Down), ["covers"] = Round((float)(double)blow.Values[RingValues.You]!["guard.covers"]!), ["dice"] = (bool)blow.Values[RingValues.You]!["dagger.dice"]!,
+            ["came"] = $"{blow.Guard}", ["off"] = Round(blow.GuardOff), ["heldBack"] = blow.HeldBack, ["keys"] = new JsonArray([.. blow.Keys.Select(one => (JsonNode)new JsonArray(Math.Round(one.At, 3), one.What))]),
+        },
     };
 
+    private static JsonNode? At(double? moment) => moment is double at ? Math.Round(at, 3) : null;
     private static double Round(float value) => Math.Round(value, 3);
 }

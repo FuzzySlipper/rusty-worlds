@@ -576,6 +576,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             KeepsFor = (of, why) => why.Kind == RefusalKind.NotReady ? scene.KeepsFor(of) : 0,
             Told = (of, why) => (outcome, offered, asked, Refused) = (null, null, of.Do, why),
         };
+        scene.Hears(presses);
         play.Takes(Presses.DrawingBack, () => presses.Drawing is not null, canAct: true);
         if (scene.Usable is not { } usable)
         {

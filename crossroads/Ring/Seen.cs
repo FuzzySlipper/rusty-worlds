@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace Crossroads.Ring;
 
 /// <summary>What became of a blow.</summary>
-internal enum Came { UnderWay, Blade, Smear, Missed, WallBetween, BrokenOff }
+internal enum Came { UnderWay, Blade, Smear, Missed, WallBetween, BrokenOff, Stopped, Broke }
 
 /// <summary>One moment of a blow, seen from above.</summary>
 /// <param name="At">When, in seconds from the start of the warning.</param>
@@ -17,7 +17,9 @@ internal enum Came { UnderWay, Blade, Smear, Missed, WallBetween, BrokenOff }
 /// <param name="Looks">Which way you look.</param>
 /// <param name="Far">For a swing from the side, how far the blade's own line counts, and for any other his hand.</param>
 /// <param name="Front">And how far the front counts that runs ahead of the blade.</param>
-internal readonly record struct Moment(double At, Vector2 Foe, float Yaw, float Reaches, Vector2 Hand, Vector2 Tip, Vector2 You, float Looks, Vector2 Far, Vector2 Front);
+/// <param name="Guard">How far up your guard is, from 0 to 1.</param>
+/// <param name="Counts">Whether it would stop a blow then.</param>
+internal readonly record struct Moment(double At, Vector2 Foe, float Yaw, float Reaches, Vector2 Hand, Vector2 Tip, Vector2 You, float Looks, Vector2 Far, Vector2 Front, float Guard, bool Counts);
 
 /// <summary>One blow of an enemy from its warning to its hit point, with all that decided it. It is what the look from above shows.</summary>
 internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObject values)
@@ -47,6 +49,28 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
     internal float Ahead { get; set; }
     internal float Aside { get; set; }
 
+    // Your guard, by the time of the blow. Something can still come within a second after it, which says how late you were.
+
+    /// <summary>When it began, by the clock of the fight, and its hit point.</summary>
+    internal double Started { get; init; }
+    internal double Over => foe.HitsAt;
+
+    /// <summary>When you asked for your guard and when it began to count, or null. Below 0 is before the blow.</summary>
+    internal double? Asked { get; set; }
+    internal double? Counted { get; set; }
+
+    /// <summary>What became of the blow at your guard, how far to your right he stood of where you looked, in degrees, and what kept your guard down.</summary>
+    internal Guarded Guard { get; set; }
+    internal float GuardOff { get; set; }
+    internal float Covers { get; set; }
+
+    /// <summary>When it ceased to count again, or null.</summary>
+    internal double? Down { get; set; }
+    internal string? HeldBack { get; set; }
+
+    /// <summary>Everything about your guard while the blow lasted, with its moments.</summary>
+    internal List<(double At, string What)> Keys { get; } = [];
+
     /// <summary>How far to his right you were when he committed himself. Where you went from there, you went during the blow.</summary>
     internal float Began { get; set; }
 
@@ -62,8 +86,32 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
     /// <summary>Less than this to one side is no step, in metres.</summary>
     private const float AStep = .15f;
 
-    /// <summary>What became of it, in a sentence.</summary>
-    internal string Says
+    /// <summary>What became of it, in a sentence, and what your guard had to do with it.</summary>
+    internal string Says => Struck + (OfYourGuard is "" ? "" : $" {OfYourGuard}");
+
+    /// <summary>The same on two lines, for a screen.</summary>
+    internal string Lines => Struck + (OfYourGuard is "" ? "" : $"\n{OfYourGuard}");
+
+    private static string Seconds(double much) => $"{Math.Max(.01, much):0.00} s";
+
+    /// <summary>Why your guard didn't stop a blow that hit you, or nothing if you never asked for it.</summary>
+    private string OfYourGuard
+    {
+        get
+        {
+            if (Came is not (Came.Blade or Came.Smear)) return "";
+            if (Guard == Guarded.Aside) return $"Your guard was up, but he stood {MathF.Abs(GuardOff):0} degrees to your {(GuardOff < 0 ? "left" : "right")}, and it covers {Covers:0}.";
+            if (Guard == Guarded.Dice) return "Your guard was up, but the dice went against it.";
+            if (Asked is not double asked) return "";
+            if (Down is double down && down >= asked && down <= Over) return $"Your guard was down again {Seconds(Over - down)} before the hit point{(HeldBack is string back ? $": {back}" : "")}.";
+            string why = HeldBack is string held ? held
+                : asked > Over ? $"you asked for it {Seconds(asked - Over)} after the hit point"
+                : $"you asked for it only {Seconds(Over - asked)} before the hit point";
+            return Counted is double counted && counted > Over ? $"Your guard was {Seconds(counted - Over)} late: {why}." : $"Your guard didn't come up: {why}.";
+        }
+    }
+
+    private string Struck
     {
         get
         {
@@ -80,6 +128,8 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
             {
                 Came.UnderWay => "It is still under way.",
                 Came.BrokenOff => "You broke it off before it came down.",
+                Came.Stopped => $"Your guard stopped it.{(Counted is double since ? $" It was up {Seconds(Over - since)} before the hit point." : "")}",
+                Came.Broke => "Your guard stopped it and broke: that took the last of your breath.",
                 Came.Blade => $"Hit by the blade itself{Early}. You were {Ahead:0.00} m from him.",
                 Came.Smear => $"Hit by the smear{Early}. You were {Centimetres(-beside)} inside the lane, and {Ahead:0.00} m from him.",
                 Came.WallBetween => "Missed. Something solid stood between him and you.",

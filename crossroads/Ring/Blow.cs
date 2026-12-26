@@ -135,6 +135,9 @@ internal sealed class Form(Swing.Arm atRest, IReadOnlyDictionary<Blow, Path> pat
 
     internal static readonly Form Rat = new(Swing.Posed(new(0, .26f, .24f), 0, 0), new Dictionary<Blow, Path> { [Blow.Bite] = new(new(0, .22f, .1f), new(0, .3f, .26f), 0, 0) });
 
+    /// <summary>A man on guard: the weapon across in front of him, from his right hip to over his left shoulder.</summary>
+    internal static readonly Swing.Arm OnGuard = Swing.Posed(new(.24f, 1.18f, .46f), -58, 38);
+
     internal Swing.Arm AtRest => atRest;
     internal Swing.Arm Back(Blow blow) => Struck(blow, 0);
 

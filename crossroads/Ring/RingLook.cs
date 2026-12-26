@@ -134,20 +134,13 @@ internal static class RingLook
     }
 
     /// <summary>Draws what is in your hand, as it is seen from your eyes. It is there for the look alone.</summary>
-    internal static ulong Hand(BoxWorld world, RingFight fight, ulong id, float eyes, float warning, float recovery)
+    internal static ulong Hand(BoxWorld world, YourSide yours, ulong id, float eyes)
     {
-        float into = fight.YouInto / MathF.Max(.01f, fight.YouDo == YourDoing.Warning ? warning : recovery);
-        // The arm goes back for the first half of the time until the hit point, and comes round in the second.
-        Form man = Form.Man;
-        Swing.Arm arm = fight.YouDo switch
-        {
-            YourDoing.Warning when into < .55f => Swing.Between(man.AtRest, man.Back(fight.YourBlow), Swing.Eased(into / .55f)),
-            YourDoing.Warning => man.Struck(fight.YourBlow, (into - .55f) / .45f),
-            YourDoing.Recovery => man.Runs(fight.YourBlow, into),
-            _ => man.AtRest,
-        };
+        Swing.Arm arm = yours.ArmDrawn();
+        // A blow that is caught drives your arms in, toward your eyes.
+        float caught = yours.SinceCaught < YourSide.Jolts ? MathF.Sin(MathF.PI * yours.SinceCaught / YourSide.Jolts) : 0;
         // Before your eyes it is held a little lower and further out than he sees it, so that it doesn't hide him.
-        Vector3 hand = Seen(arm.Hand) + new Vector3(.02f, -.12f, -.12f);
+        Vector3 hand = Seen(arm.Hand) + new Vector3(.02f, -.12f, -.12f) + new Vector3(0, -.05f, .16f) * caught;
         Vector3 blade = new(arm.Blade.X, arm.Blade.Y, -arm.Blade.Z), tip = hand + blade * .85f;
         Quaternion turn = Along(arm.Blade);
         Draw(hand + blade * .02f, new(.045f, .045f, .2f), Wood, turn);

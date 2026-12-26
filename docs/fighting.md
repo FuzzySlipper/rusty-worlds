@@ -540,9 +540,10 @@ Nothing in it decides the final code. If the curve turns out wrong there, that i
 | Key | What it does |
 |---|---|
 | Left mouse | Your blow, from one side and then the other. Held, it comes from above, takes longer, and he staggers |
+| Right mouse | Your [guard](#the-guard-in-the-ring), for as long as you hold it. A tap is a whole short one |
 | V | Holds the world and shows from above what counted in his last blow, with a slider for the time. V again goes on |
 | X | "That was wrong": writes down the blow, moment by moment, and all the values |
-| M | Moves the mouse to the sliders and back. Above them you choose the enemy, a second one, ten blows of an exercise, what counts, how he turns, the camera and saved values. "Try them" sends the made-up player in |
+| M | Moves the mouse to the sliders and back. Above them you choose the enemy, a second one, ten blows of an exercise, what counts, how he turns, whose guard you have, the camera and saved values. "Try them" sends the made-up player in |
 | Arrow keys | Up and down choose a value, left and right change it, while you play |
 | T | A world that waits for you, as in every scene |
 
@@ -557,14 +558,33 @@ Nothing in it decides the final code. If the curve turns out wrong there, that i
 
 **What Patch changed by playing it,** on 2026-12-25: he liked how tight the blow from above is, and it stays so. But he stepped into a swing from the side, and it missed him. Every blow counted in a lane then, and the lane of a swing didn't go round with the blade. Now it does. The blow he marked is a test. He also wanted the smear to come earlier, so it begins at 0.35 of the strike and not at half. From above it meets you a little sooner. A swing meets you sooner if you step into it, and when it did before if you stand still.
 
-**State and motion side by side.** Among the sliders for the ring is a switch that writes over his head what he is doing: free, warning, committed, strike, recovery, flinch, stagger or down, with a bar for how much of it is over. Another slider says how long the picture may take to follow when his state changes all at once. And each enemy has the switch for [light hits](#what-somebody-is-doing): he flinches and loses his blow, or goes on with it and you see all of it, with a small jolt. At first he goes on.
+**State and motion side by side.** Among the sliders for the ring is a switch that writes over his head what he is doing: free, warning, committed, strike, recovery, guard, flinch, stagger or down, with a bar for how much of it is over. Another slider says how long the picture may take to follow when his state changes all at once. And each enemy has the switch for [light hits](#what-somebody-is-doing): he flinches and loses his blow, or goes on with it and you see all of it, with a small jolt. At first he goes on.
+
+### The guard in the ring
+
+Patch asked for it on 2026-12-25: "Dagger's guard actually feels sometimes unresponsive and I'd never gotten around to figuring out if that was an animation quirk or logic under it". It is both. [Five things](fighting-in-code.md#five-faults-of-daggers-guard) in Dagger do it, and here each can be switched on by itself.
+
+**Your guard, with the first guesses:**
+
+- **It comes up in 0.13 seconds and stops blows from 0.1 on,** when your arms are 0.8 of the way up. What you see and what counts are the same at every moment. If it is up by the hit point, it stops the blow, also when the smear has met you a little earlier.
+- **It is certain, and it covers what is in front of you:** 60 degrees to either side of where you look. What counts is where he stands, not which way his weapon comes.
+- **You can ask for it during your own swing.** Up to 0.55 of the swing it breaks the swing off. After that it comes up as soon as the blow has fallen. A heavy blow that you are still drawing back for is called off. Each of these is a switch. You can also strike out of your guard, and it comes up again after the blow if you still hold the key.
+- **It costs breath:** 5 a second of your 60, and for each blow it stops 6 for a thrust, 8 for one from the side and 15 for one from above. An axe costs half as much again. 8 a second come back, once you have let go for a second.
+- **Without breath it breaks.** The blow that takes the last of it is still stopped. Your guard only when you have 25 again, so it can't flicker.
+- **Three things can happen, and they look and sound different.** Stopped is a bright spot and a clang. Broken is wide and orange, and the clang gives way. Hit although your guard was up is red and dull, without any clang.
+
+**V and X know about it.** From above you see which way it covered you and whether it counted yet, and when you asked for it. A sentence says why it failed: "Your guard was 0.31 s late: your own swing was still going." X keeps every moment of the key with the blow.
+
+**His guard.** The men with a sword and an axe raise theirs now and then, or against a blow of yours. Sliders say how often. It holds for as long as you see it up, and only in front of him. A hard blow costs him more than twice as much as a light one, and out of breath he staggers. He has to lower it before he can strike, and you see that. There is no kick in the ring, so only a blow can break it. And nobody has any health there, so it doesn't show that a blunt weapon is stopped by half.
+
+**"As Dagger today"** switches all five on at once, with a slider for the chance: 36 percent is a guard with a Dodging of 20 and no shield.
 
 What is in it:
 
 - **One enemy at first,** and a choice of who: a man with a sword, one with an axe, a rat, a giant. Then a second one, in front or behind. The camera and your pace are Dagger's, or Wandering's.
 - **Sliders for the curve:** how far the blade is drawn, how far the smear goes, when it begins to grow, how wide the lane is, and for a swing how far its front runs ahead and when it is all the way out. **And for the rest:** where he threatens from, how far he comes in, how long the warning, the hold and the strike take, how far he aims ahead, how long he waits between blows. And the [four values for turning](#how-he-turns), with both sets to switch between.
 - **After each blow you can hold the world and look at what counted:** where it counted, from above and moment by moment, with you in it, and beside it what you saw. For a hit it opens at the moment it met you. A sentence says it too: "Hit by the smear. You stepped into the swing, by 44 cm."
-- **Four exercises of ten blows each:** stand still, step aside early, step aside late, step back. Then ten where you do as you like.
+- **Six exercises of ten blows each:** stand still, step aside early, step aside late, step back, raise your guard as he commits himself, raise it late. Then ten where you do as you like.
 - **One key means "that was wrong".** You press it after a hit that you had got away from, or a miss that should have hit. The numbers are right when it is pressed least. The ring can change the values without telling you, so that you judge the blow and not the slider.
 - **Without a smear, for comparison:** he only comes in, or the blow only reaches further. And Dark Messiah's way, aimed at you as you stand at the hit point.
 - **Your blow at him** in the same room, with a switch: the crosshair alone, or the crosshair and a width. Sliders for how thick the second line is and how wide the blow, and a switch for whether the crosshair shows reach. He is thrown the way of your blade, and you see it in the room.

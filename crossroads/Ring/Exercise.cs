@@ -15,6 +15,8 @@ internal sealed class Exercise(string name)
         ["aside-early"] = "Step aside as soon as he commits himself: his weapon turns bright",
         ["aside-late"] = "Step aside only when it comes down",
         ["back"] = "Step back as soon as he commits himself: his weapon turns bright",
+        ["guard"] = "Raise your guard as soon as he commits himself: his weapon turns bright",
+        ["guard-late"] = "Raise your guard only when it comes down",
         ["free"] = "Do as you like",
     };
 
@@ -34,7 +36,7 @@ internal sealed class Exercise(string name)
         were.Add(blow);
         blows.Add(new()
         {
-            ["exercise"] = name, ["who"] = blow.Foe.Name, ["counts"] = $"{blow.Foe.Counts}", ["blow"] = Words.Of(blow.Blow).Name, ["hit"] = hit, ["wrong"] = false,
+            ["exercise"] = name, ["who"] = blow.Foe.Name, ["counts"] = $"{blow.Foe.Counts}", ["blow"] = Words.Of(blow.Blow).Name, ["hit"] = hit, ["came"] = $"{blow.Came}", ["guard"] = $"{blow.Guard}", ["wrong"] = false,
             ["drawn"] = Math.Round(blow.Curve.Drawn, 3), ["climax"] = Math.Round(blow.Curve.Climax, 3), ["toSide"] = Math.Round(blow.Curve.ToSide, 3), ["leads"] = Math.Round(blow.Curve.Leads, 3), ["outAt"] = Math.Round(blow.Curve.OutAt, 3), ["says"] = blow.Says,
         });
     }

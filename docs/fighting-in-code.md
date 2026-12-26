@@ -83,9 +83,9 @@ Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it
 
 ### Ideas that are half mixed
 
-1. **Two clocks.** Your swing has a clock of its own, and beside it an older cooldown of 0.1 seconds that never matters. An enemy has only the cooldown. Going by the numbers, it ends before his motion does: 1.2 seconds against 1.32 for people, 1.5 against 1.85 for large ones. So his next blow can begin while the last is still ending. Beasts fit into their time. Only the end of the motion is cut, never the hit. It was known and left as it was (#11473). Patch says it isn't intended, so the next blow [waits for the end](fighting.md#what-somebody-is-doing).
+1. **Two clocks.** Your swing has a clock of its own, and beside it an older cooldown of 0.1 seconds that never matters. An enemy has only the cooldown. Going by the numbers, it ends before his motion does: 1.2 seconds against 1.32 for people, 1.5 against 1.85 for large ones. So his next blow could begin while the last was still ending. Patch says that wasn't intended, and since Dagger #12808 the next blow also [waits for the end](fighting.md#what-somebody-is-doing) of the last strike, shot or cast. The second clock is still there.
 2. **A target picked beforehand, and a blade that has to meet somebody.** As you press, a cone in front of you picks a target. Later the swing finds its own. The first one still decides whether your swing also bashes a door, even when the blade misses that person. The key for the dice and the Wabbajack read it too, so they have to change before it can go. An enemy breaks off his blow when the one he picked steps out of reach, but his box hits whoever is in it.
-3. **A flinch that stops nothing.** An enemy you hit shows it, and his own blow still lands, because its hit point is on a list beside his state (`DaggerfallActorActivities._strikes`). Only a stagger or a fall takes it off. A quick cut staggers a man of ordinary weight only at a strength of about 100. So you are hit by something you couldn't see. Patch says that was never intended, and probably comes from the flat figures. Either he flinches and loses his blow, or he keeps it and you go on seeing it. That a light hit needn't stop a blow (#10595) can stay.
+3. **A flinch that stopped nothing.** An enemy you hit showed it, and his own blow still landed, because its hit point is on a list beside his state (`DaggerfallActorActivities._strikes`). So you were hit by something you couldn't see. Patch says that was never intended. It is mended in Dagger #12808: a light hit leaves his strike in the state and in sight, and its blow lands. A stagger, a fall or a shove ends the strike and drops its blow on the same step. The list is still there.
 4. **Remains of a roll to hit.** The step is still there, and nothing in the game calls it.
 5. **Two ways to find a body.** Yours are lines along a cut that stop at the first one. An enemy's is one box at one moment, for all in it.
 6. **Times from the old flat figures.** Blows have times of their own. Shots and flinches still last as long as the old pictures did, and the old figure picks which of several motions a blow uses, for the new bodies too.
@@ -149,6 +149,16 @@ Patch is right: no flat figure can fight today. Every creature and every kind of
 ### Questions from it for Dagger, later
 
 None of these holds up the design: whether traps go on ignoring armour, whether an enemy pays the full price of a spell as you do (today any magicka at all is enough), and which of the two tactics stays. Turning (rusty-dagger #12778) is a [set of values](fighting.md#how-he-turns) now, which come from the ring.
+
+## Five faults of Dagger's guard
+
+Patch found that Dagger's guard sometimes doesn't seem to answer. These are the reasons, read in its code at `1d24c1ed9`. Nothing was run for them. They stay behind when the guard moves. Dagger itself stays as it is for now, and [the ring](fighting.md#the-guard-in-the-ring) can switch each of them on.
+
+1. **It is only a chance.** A raised guard adds 25 points to a roll, and a shield 15 more. With a Dodging of 20 that comes to 36 percent, or 51 with a shield. With 60 in both Dodging and Agility it is 50 and 65. It doesn't matter where the blow comes from.
+2. **A failed one looks like one that worked.** The arms are driven in and the view is knocked less whenever the guard is up, whatever the roll said. The harm is whole.
+3. **Your own swing holds it back** until the blow has fallen, which takes 0.45 seconds with a long blade and 0.5 with an axe, before skill and speed. A press that is still waiting for its turn counts as a swing. And while you hold the key for a heavy blow, the guard can't come up at all.
+4. **Out of breath it flickers.** It costs 5 stamina a second. At 16 it falls, and one second later 8 a second come back. As soon as there are more than 16 it comes up again, for a step or two. Going by the numbers that is about 0.05 seconds, once a second, for as long as you hold the key.
+5. **What counts and what you see part at both ends.** It counts from the first step, and the arms take 0.3 seconds to come up. It ends as you let go, and they take 0.35 to come down.
 
 ## Fixes that must not be lost
 

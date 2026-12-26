@@ -4,16 +4,13 @@ using RustyWorlds.Walking;
 
 namespace Crossroads.Ring;
 
-/// <summary>What you are at.</summary>
-internal enum YourDoing { Ready, Warning, Recovery }
-
 /// <summary>Something that happened, and with which of them.</summary>
 internal readonly record struct Told(string What, int Foe);
 
 /// <summary>
 /// You and one enemy or two, and the blows between you. An enemy's blow counts along a strip that reaches further than the weapon at its
-/// climax, and yours goes by the line from your eyes. All of it is in docs/fighting.md, and this is there to try it: it knows no guard and
-/// no armour, and nothing of it is saved.
+/// climax, and yours goes by the line from your eyes. Either side can guard. All of it is in docs/fighting.md, and this is there to try it: it knows no
+/// armour, and nothing of it is saved.
 /// </summary>
 /// <param name="values">The numbers, which can change at any moment.</param>
 /// <param name="barriers">What stands in the way of a blow and of a body, or null for open ground.</param>
@@ -32,6 +29,9 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     private readonly List<Fighter> foes = [];
     private int blows;
 
+    /// <summary>How long the fight has gone on, in seconds.</summary>
+    internal double Clock { get; private set; }
+
     internal RingValues Values => values;
     internal IReadOnlyList<Fighter> Foes => foes;
 
@@ -48,17 +48,21 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     internal Vector3 Looks { get; private set; } = -Vector3.UnitZ;
     internal Vector3 Going { get; private set; }
     internal Vector3 YourMiddle => You + Vector3.UnitY * (Body.Height / 2);
-    internal YourDoing YouDo { get; private set; }
-    internal float YouInto { get; private set; }
-    internal Blow YourBlow { get; private set; }
-    internal bool Hard { get; private set; }
+
+    /// <summary>What you are at: your blow, your guard and your breath.</summary>
+    internal YourSide Yours => yours ??= new YourSide(this, dice + 104729);
+    private YourSide? yours;
 
     /// <summary>What came of your last blow, in a sentence.</summary>
     internal string? YourCame { get; private set; }
 
     internal int Struck { get; private set; }
     internal int Missed { get; private set; }
+    internal int Stopped { get; private set; }
     internal int YouStruck { get; private set; }
+
+    /// <summary>How many of your blows he has stopped with his guard.</summary>
+    internal int YouWereStopped { get; private set; }
 
     /// <summary>Which way his last blow threw you, as you see it: to the right, up and ahead.</summary>
     internal Vector3 YouThrown { get; private set; }
@@ -98,9 +102,8 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     /// <summary>Begins your own blow. A hard one comes from above, and the light ones from either side in turn.</summary>
     internal bool Strike(bool hard)
     {
-        if (YouDo != YourDoing.Ready) return false;
-        YourBlow = hard ? Blow.Above : YourBlow == Blow.FromRight ? Blow.FromLeft : Blow.FromRight;
-        (Hard, YouDo, YouInto) = (hard, YourDoing.Warning, 0);
+        if (!Yours.Strike(hard)) return false;
+        foreach (Fighter foe in foes) foe.SeesYourBlow();
         return true;
     }
 
@@ -123,12 +126,13 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         {
             float most = Piece;
             foreach (Fighter foe in foes) most = MathF.Min(most, MathF.Min(foe.Until, foe.Does == Doing.Strike ? InStrike : Piece));
-            if (YouDo != YourDoing.Ready) most = MathF.Min(most, YouEnd - YouInto);
+            most = MathF.Min(most, Yours.Until);
             float piece = Math.Clamp(most, 1e-6f, left);
             left -= piece;
             done += piece;
             You = Vector3.Lerp(before, feet, done / seconds);
-            Yours(piece, eyes + You - feet, way);
+            Clock += piece;
+            Yours.Step(piece, eyes + You - feet, way);
             foreach (Fighter foe in foes) foe.Step(piece);
         }
         You = feet;
@@ -157,7 +161,10 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
 
     internal Seen Begins(Blow blow, FoeValues his, Fighter foe)
     {
-        Seen seen = new(++blows, blow, his, foe.Number, values.Write());
+        Seen seen = new(++blows, blow, his, foe.Number, values.Write()) { Started = Clock };
+        // You may have had your guard up long before he began.
+        if (Yours.Holds && Yours.AskedAt is double asked) seen.Asked = asked - Clock;
+        if (Yours.CountsSince is double since) seen.Counted = since - Clock;
         if (Last is null) Last = seen;
         return seen;
     }
@@ -173,6 +180,44 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         Tell("hit", foe);
     }
 
+    /// <summary>Your guard has stopped his blow.</summary>
+    internal void Stop(Fighter foe, bool broke)
+    {
+        Last = foe.Last;
+        Stopped++;
+        Tell(broke ? "broke" : "stopped", foe);
+    }
+
+    // What becomes of your guard is written down with his blow, and for a second after it, to say how late one came.
+
+    /// <summary>Something about your guard, with the moment at which it was.</summary>
+    internal void Notes(string what)
+    {
+        foreach (Fighter foe in foes) if (Lately(foe) is Seen seen) seen.Keys.Add((Clock - seen.Started, what));
+    }
+
+    /// <summary>You asked for your guard.</summary>
+    internal void Asked()
+    {
+        foreach (Fighter foe in foes) if (Lately(foe) is { } seen && (seen.Asked is null || Clock - seen.Started <= seen.Over)) seen.Asked = Clock - seen.Started;
+        Notes("asked");
+    }
+
+    /// <summary>Your guard has begun to count, or counts no more.</summary>
+    internal void Turned(bool counts)
+    {
+        foreach (Fighter foe in foes)
+        {
+            if (Lately(foe) is not { } seen || seen.Came != Came.UnderWay && !(counts && seen.Counted is null)) continue;
+            double at = Clock - seen.Started;
+            seen.Counted = counts ? at : null;
+            seen.Down = counts ? null : at;
+        }
+        Notes(counts ? "counts" : "counts-no-more");
+    }
+
+    private Seen? Lately(Fighter foe) => foe.Last is { } seen && (seen.Came == Came.UnderWay || Clock - seen.Started - seen.Over < 1) ? seen : null;
+
     internal void Miss(Fighter foe)
     {
         Last = foe.Last;
@@ -182,22 +227,9 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
 
     // Your own blow.
 
-    /// <summary>How long your blow takes to the hit point, and how long after it you can't strike. A hard one takes longer.</summary>
-    internal float YourWarning => values.Yours.Warning * (Hard ? 1.5f : 1);
-    internal float YourRecovery => values.Yours.Recovery * (Hard ? 1.4f : 1);
-    private float YouEnd => YouDo == YourDoing.Warning ? YourWarning : YourRecovery;
-
-    private void Yours(float seconds, Vector3 eyes, Vector3 way)
+    /// <summary>Your blow is at its hit point.</summary>
+    internal void YourBlowFalls(Vector3 eyes, Vector3 way)
     {
-        if (YouDo == YourDoing.Ready) return;
-        YouInto += seconds;
-        if (YouInto < YouEnd - 1e-6f) return;
-        if (YouDo == YourDoing.Recovery)
-        {
-            (YouDo, YouInto) = (YourDoing.Ready, 0);
-            return;
-        }
-        (YouDo, YouInto) = (YourDoing.Recovery, 0);
         List<(Fighter Foe, string By)> met = Reached(eyes, way);
         if (met.Count == 0)
         {
@@ -205,13 +237,22 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
             Happened.Add(new("you miss", 0));
             return;
         }
-        Vector3 goes = Swing.WayOf(YourBlow);
-        if (YourBlow == Blow.Above) goes = Vector3.Normalize(goes + Vector3.UnitZ * values.Yours.Leans);
+        Vector3 goes = Swing.WayOf(Yours.Blow);
+        if (Yours.Blow == Blow.Above) goes = Vector3.Normalize(goes + Vector3.UnitZ * values.Yours.Leans);
         List<string> came = [];
         foreach ((Fighter foe, string by) in met)
         {
+            string whom = foes.Count == 1 ? "him" : foe.Number == 1 ? "the first" : "the second";
+            Guarded guarded = foe.Guards(Yours.Hard);
+            if (guarded is Guarded.Stopped or Guarded.Broke)
+            {
+                YouWereStopped++;
+                came.Add(guarded == Guarded.Broke ? $"You broke the guard of {whom}. He staggers." : $"You struck at {whom}, and his guard stopped it.");
+                Tell(guarded == Guarded.Broke ? "you break his guard" : "he stops it", foe);
+                continue;
+            }
             YouStruck++;
-            came.Add($"You hit {(foes.Count == 1 ? "him" : foe.Number == 1 ? "the first" : "the second")} {by}. He {foe.Struck(Swing.Turned(goes, Facing.Yaw(way)), Hard)}.");
+            came.Add($"You hit {whom} {by}{(guarded == Guarded.Aside ? ", past his guard" : "")}. He {foe.Struck(Swing.Turned(goes, Facing.Yaw(way)), Yours.Hard)}.");
             if (foe.Last is { Came: Came.BrokenOff } broken) Last = broken;
             Tell("you hit", foe);
         }
@@ -221,19 +262,19 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     /// <summary>Whom a blow of yours would strike now, and by what: the one under the crosshair, and with a blow that has a width whoever stands beside them, from the middle outwards.</summary>
     internal List<(Fighter Foe, string By)> Reached(Vector3 eyes, Vector3 way)
     {
-        YourValues yours = values.Yours;
-        Vector3 end = eyes + way * yours.Reach;
+        YourValues blow = values.Yours;
+        Vector3 end = eyes + way * blow.Reach;
         List<(Fighter Foe, int By, float Far)> found = [];
         foreach (Fighter foe in foes)
         {
             if (!foe.Stands) continue;
             float beside = Between(eyes, end, foe.Feet + Vector3.UnitY * foe.Rise, foe.Kind.Body, out Vector3 on) - foe.Kind.Body.Radius;
-            int by = beside <= 0 ? 0 : yours.Thick > 0 && beside <= yours.Thick / 2 ? 1 : yours.Width > 0 && beside <= yours.Width / 2 ? 2 : 3;
+            int by = beside <= 0 ? 0 : blow.Thick > 0 && beside <= blow.Thick / 2 ? 1 : blow.Width > 0 && beside <= blow.Width / 2 ? 2 : 3;
             // Under the crosshair the nearer one is in front of the other. Beside it, it is the one nearer to the middle.
             if (by < 3 && Free(eyes, on)) found.Add((foe, by, by == 0 ? Vector3.Distance(eyes, on) : beside));
         }
         found.Sort((one, other) => one.By != other.By ? one.By - other.By : one.Far.CompareTo(other.Far));
-        if (yours.Width <= 0 && found.Count > 1) found.RemoveRange(1, found.Count - 1);
+        if (blow.Width <= 0 && found.Count > 1) found.RemoveRange(1, found.Count - 1);
         return [.. found.Select(one => (one.Foe, one.By switch { 0 => "under the crosshair", 1 => "just beside the crosshair", _ => "with the width of the blow" }))];
     }
 
@@ -252,5 +293,5 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     }
 
     /// <summary>Everything there is to the fight, to the last digit.</summary>
-    internal string Everything => $"{string.Join(' ', foes.Select(foe => foe.Everything))} {blows} {YouDo} {YouInto:R} {YourBlow} {Struck} {Missed} {YouStruck}";
+    internal string Everything => $"{string.Join(' ', foes.Select(foe => foe.Everything))} {blows} {Yours.Everything} {Struck} {Missed} {Stopped} {YouStruck} {YouWereStopped}";
 }
