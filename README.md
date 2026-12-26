@@ -20,7 +20,7 @@ seen, played and tested without loading any of them.
 - [docs/places.md](docs/places.md): everywhere you can be, and one way to get there, on trial in Crossroads.
 - [docs/things.md](docs/things.md): things you can use, doors, searching, and whose a thing is, to be tried in Crossroads.
 - [docs/playing-in-words.md](docs/playing-in-words.md): playing Crossroads by typing, with nothing drawn, for scripts and small models. `scripts/play.sh` runs it.
-- [docs/developer-tools.md](docs/developer-tools.md): drawing what is hidden over the game, and later jumping about, inspecting anyone and time speeds, for whoever makes a game. Being tried in Crossroads.
+- [docs/developer-tools.md](docs/developer-tools.md): drawing what is hidden over the game and asking about anybody near or far, and later jumping about and time speeds, for whoever makes a game. Being tried in Crossroads.
 - [docs/actions.md](docs/actions.md): keys, controllers, the hotbar and using what is in your pack, all from one list of actions. Being built for a trial in Crossroads.
 - [docs/screens.md](docs/screens.md): what every screen does the same way, from moving round it to maps and books, and which keys work it, under each game's own look. Being built for a trial in Crossroads.
 - [docs/land.md](docs/land.md): making land with rivers and lakes from a seed, a package of its own.

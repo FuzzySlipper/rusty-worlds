@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Living;
 
@@ -16,7 +17,7 @@ namespace RustyWorlds.Living;
 /// <para>Harm that comes in many small times is worked out in one go for each stretch. The clock stops only where something
 /// comes of it: someone falls or can get up, an effect begins, ends or does more than harm, or a mark on a gauge is reached.</para>
 /// </summary>
-public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules rules)
+public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules rules) : IExplains
 {
     /// <summary>The cause that is given when someone gets up because time has mended them.</summary>
     public const string Time = "time";
@@ -240,6 +241,25 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
             double quiet = gauge.IsQuiet(now, rate) ? gauge.QuietUntil!.Value - now : 0;
             foreach (GaugeMark mark in gauge.Kind.Marks)
                 if (gauge.Is(mark)) into.Add(new(mark.Name, share, (mark.Until - share) * range / rate is double left and > 0 && double.IsFinite(left) ? quiet + left : null, Gauge: gauge));
+        }
+    }
+
+    /// <summary>Everything at work in somebody here, by whom, and for how much longer, and how full their gauges are.</summary>
+    public void Explain(Inspected of)
+    {
+        ArgumentNullException.ThrowIfNull(of);
+        if (of.Actor is not Actor actor || !actor.TryGet(out Condition? condition)) return;
+        foreach (Effect effect in condition.List)
+        {
+            string from = effect.By is ActorId by ? $", by {of.Name(by)}" : effect.From is string source ? $", from {source}" : "";
+            of.Add(About.Is, $"{effect.Kind.Name}, {effect.Strength:0.##} strong{from}{(effect.Begun ? "" : $", from {of.Time(effect.Begins)} on")}");
+            if (effect.Left(of.Now) is double left && effect.WaitsSince is null) of.Add(About.Next, $"{effect.Kind.Name} is over at {of.Time(of.Now + left)}");
+        }
+        foreach (Gauge gauge in condition.Gauges)
+        {
+            if (Condition.TrackOf(actor, gauge.Kind) is not Track track) continue;
+            string marks = string.Concat(gauge.Kind.Marks.Where(gauge.Is).Select(mark => $", {mark.Name}"));
+            of.Add(About.Is, $"{gauge.Kind.Name} {track.Current:0.##} of {track.MaximumValue:0.##}{marks}");
         }
     }
 

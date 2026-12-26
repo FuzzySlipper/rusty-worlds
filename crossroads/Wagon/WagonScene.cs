@@ -65,6 +65,7 @@ internal sealed class WagonScene : IScene
     public WalkGround Ground => Game.Walkable;
     public WalkGrid Grid => Game.Grid;
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) => Game.Overlays(engine);
+    public Inspector? Inspector => Game.Inspector;
     public string PlayersPlace => Game.Roster.StandingOf(Game.Player).Place;
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }

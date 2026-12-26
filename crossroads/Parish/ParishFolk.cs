@@ -1,5 +1,6 @@
 using System.Numerics;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 using RustyWorlds.Places;
 using RustyWorlds.Walking;
 
@@ -17,8 +18,17 @@ namespace Crossroads.Parish;
 /// <param name="atlas">The parish's places.</param>
 /// <param name="ground">The ground they walk on, and the ways about it.</param>
 /// <param name="roster">Where they are.</param>
-internal sealed class ParishFolk(ActorId player, ActorId dog, ActorId wolf, ActorId guard, Atlas atlas, ParishGround ground, Roster roster)
+internal sealed class ParishFolk(ActorId player, ActorId dog, ActorId wolf, ActorId guard, Atlas atlas, ParishGround ground, Roster roster) : IExplains
 {
+    public void Explain(Inspected of)
+    {
+        if (of.Who == dog) of.Add(About.Why, $"it keeps within {Heels} m of {of.Name(player)}");
+        if (of.Actor is null || Array.Find(chasers, one => one.Who == of.Who) is not One one) return;
+        if (one.After) of.Add(About.After, of.Name(player));
+        of.Add(About.Why, one.After ? one.Door is Spot door ? $"{of.Name(player)} went through the door in {door.Place}" : $"{of.Name(player)} came within {Notices} m, on ground that is theirs to mind" : "nobody is near whom they mind, so they are at home or on their way there");
+        if (one.After) of.Add(About.Next, $"they give up {Loses} m from {of.Name(player)}");
+    }
+
     /// <summary>How near the player has to come to be noticed, how far they have to get to be lost again, and from how far off a door somebody still comes through it, in metres.</summary>
     internal const float Notices = 7, Loses = 12, Follows = 6;
     private const float Heels = 1.8f, Beside = 1.3f, AtHome = .4f, Run = 5.5f;

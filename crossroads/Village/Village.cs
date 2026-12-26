@@ -246,6 +246,32 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         new Overlay("days", "Where everyone of the village would be at this hour, by their day, and how far they are from it.", DrawDays),
     ];
 
+    /// <summary>Who answers a developer who asks about anybody of the village.</summary>
+    internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, VillageFacts.TimeOf, () => Player, Minds, Posts, Bodies, new Explains(TellOfTheVillage));
+
+    private void TellOfTheVillage(Inspected of)
+    {
+        string name = NameOf(of.Who);
+        if (of.Actor is Actor actor)
+        {
+            of.Add(About.Is, $"on the side of the {actor.Get<Side>().Name}{(IsEnemy(of.Who) ? ", an enemy of the player" : "")}");
+            Track health = actor.Get<StatsComponent>().GetTrack(ruleset.Health);
+            of.Add(About.Is, $"health {health.Current:0.#} of {health.MaximumValue:0.#}");
+        }
+        else if (Ledger.KeptOf(of.Who) is Changes kept) of.Add(About.Is, $"as they were when last seen: {(kept.Health is double left ? $"health {left:0.#}" : "all their health")}{(kept.Side is string side ? $", on the side of the {side}" : "")}");
+        if (!Array.Exists(People, one => one == name) || Ledger.FateOf(of.Who) != Fate.Alive || Ledger.WhereaboutsOf(of.Who) is not null) return;
+        (Spot now, bool indoors) = VillageMap.DayOf(name, of.Now);
+        if (of.Actor is null) of.Add(About.Where, $"their day has them at {now.Feet.X:0} {now.Feet.Z:0}{(indoors ? ", indoors" : "")}");
+        // Their day changes on the hour.
+        for (double hour = Math.Floor(of.Now / 3600) * 3600 + 3600; hour < of.Now + VillageMap.Day; hour += 3600)
+        {
+            (Spot then, bool inside) = VillageMap.DayOf(name, hour);
+            if (then == now && inside == indoors) continue;
+            of.Add(About.Next, $"at {VillageFacts.TimeOf(hour)} their day has them at {then.Feet.X:0} {then.Feet.Z:0}{(inside ? ", indoors" : "")}");
+            break;
+        }
+    }
+
     private void DrawDays(Drawing on)
     {
         foreach (string who in (string[])[.. People, "cousin"])

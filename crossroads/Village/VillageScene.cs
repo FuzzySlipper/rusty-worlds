@@ -62,6 +62,8 @@ internal sealed class VillageScene : IScene
     public WalkGround Ground => Village.Walkable;
     public WalkGrid Grid => Village.WalkedOn;
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) => Village.Overlays(engine);
+    public Inspector? Inspector => Village.Inspector;
+    public Minds? Minds => Village.Minds;
     public string PlayersPlace => Village.Roster.StandingOf(Village.Player).Place;
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }
