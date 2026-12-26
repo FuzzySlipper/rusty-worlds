@@ -252,7 +252,7 @@ public sealed class OtherKeysTests
         Assert.Contains("strike has t, j, button-7 now. world has mouse-primary, button-13 now.", Told("keys strike t swap"));
         Assert.Contains("strike has p, j, button-7 now. pause has button-12 now.", Told("keys strike p take"));
         // What means something only elsewhere is no clash.
-        Assert.Contains("strike has x, j, button-7 now.", Told("keys strike x"));
+        Assert.Contains("strike has o, j, button-7 now.", Told("keys strike o"));
         Assert.Contains("strike has mouse-primary, j, button-7 now. commands has q, mouse-back, button-10 now. world has t, button-13 now. pause has p, button-12 now.", Told("keys reset").Replace("world has t, button-13 now. pause has p, button-12 now. strike", "strike"));
 
         Assert.Contains("You hold it for crouch.", Told("keys crouch hold"));

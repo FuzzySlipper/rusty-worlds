@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using Crossroads.Island;
 using Crossroads.Player;
+using Crossroads.Ring;
 using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
@@ -122,6 +123,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new FlyingDebugModule(stage.View));
         registrar.Register(new PlantsDebugModule(() => stage));
         registrar.Register(new ConsoleDebugModule(console));
+        RingDebugModule ring = new(() => stage);
+        registrar.Register(ring);
+        registrar.Register(new TunablesDebugModule(engine.ContentSource, ring.Sliders, ring.Choose));
     }
 
     /// <summary>
@@ -212,6 +216,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("scene", values.String(stage.Name)),
             ("time", values.String(stage.TimeInWords)),
             ("notice", values.String(stage.Notice)),
+            ("panel", values.String(stage.View.IsUp ? "" : stage.Scene.Panel)),
             ("saving", values.String(stage.Saves.Sign)),
             // The page draws what is open, and the words under the mark are for the rest.
             ("use", values.String(stage.View.IsUp || open is not null || rings || fills ? "" : stage.Hands?.Shown ?? "")),

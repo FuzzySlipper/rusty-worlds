@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
+using Crossroads.Player;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Interaction;
@@ -9,6 +10,7 @@ using RustyWorlds.Commands;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
+using RustyWorlds.Pressing;
 using RustyWorlds.Saving;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
@@ -47,6 +49,12 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Who knows the way beyond the grid, in a scene that is wider than that.</summary>
     IFarWay? FarWay => null;
 
+    /// <summary>The size and feel of the player's body here, for a scene that has a body of its own.</summary>
+    PlayerTuning Body(PlayerTuning usual) => usual;
+
+    /// <summary>What the page shows beside the words, in a scene that has more to show, as JSON. Which scene it is for, it says itself.</summary>
+    string Panel => "";
+
     /// <summary>Which way the player looks, given before each step.</summary>
     void Look(Vector3 forward) { }
 
@@ -60,6 +68,9 @@ internal interface IScene : ISightRules, IDisposable
     void Offer(Actions actions) { }
     IReadOnlyList<Key> Keys => [];
     string Place { get; }
+
+    /// <summary>Gives the scene what lies between the keys and its actions, for something that depends on a key that is held, such as a guard that calls off a blow.</summary>
+    void Hears(Presses presses) { }
 
     /// <summary>What there is to use here and who the player is among those who use it, or null for a scene with nothing of the kind.</summary>
     (Uses Uses, ActorId Player)? Usable => null;

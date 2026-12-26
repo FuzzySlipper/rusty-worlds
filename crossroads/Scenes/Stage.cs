@@ -503,7 +503,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         {
             holding = on.Left - seconds < seconds * .001 ? null : on with { Left = on.Left - seconds };
             // At the end of it they should be going at their pace.
-            if (holding is null && on.Way != Vector2.Zero && went < tuning.Speed * seconds / 2) outcome = "Something is in the way there.";
+            if (holding is null && on.Way != Vector2.Zero && went < Body.Speed * seconds / 2) outcome = "Something is in the way there.";
         }
         if (Typist is not null || listens || going is { UnderWay: true }) Sight.Look(Player.Gaze, Played);
         // What they pressed a moment too early begins with the next step, so they aren't ready in between.
@@ -517,7 +517,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>Holds the stick the way the walk goes, however the player faces, and turns the view that way as somebody would who walks.</summary>
     private Vector2 Steer(Going going, float seconds)
     {
-        Vector3 way = going.Step(Player.Feet, tuning.Speed, seconds);
+        Vector3 way = going.Step(Player.Feet, Body.Speed, seconds);
         if (way == Vector3.Zero)
         {
             // Of somebody one looks at the face, and of a thing at its middle.
@@ -558,7 +558,10 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         return listens = Play.LetPass(atMost, () => Sight.Noticed != before);
     }
 
-    private Going Going => going ??= new Going(Sight, Scene.Grid ?? throw new InvalidOperationException("Nothing is loaded yet that the player could walk on."), new BodySize(tuning.Radius, tuning.Height)) { Far = Scene.FarWay };
+    /// <summary>The player's size and pace in the scene now playing.</summary>
+    private PlayerTuning Body => Scene.Body(tuning);
+
+    private Going Going => going ??= new Going(Sight, Scene.Grid ?? throw new InvalidOperationException("Nothing is loaded yet that the player could walk on."), new BodySize(Body.Radius, Body.Height)) { Far = Scene.FarWay };
 
     string ITypedGame.Scene => Name;
     double ITypedGame.Played => Played;
@@ -644,7 +647,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         PlayTime play = new() { Waits = waits };
         IScene scene = make(engine, play);
-        PlayerBody player = new(engine, scene.Session, tuning, input, scene.DrawnTo);
+        PlayerBody player = new(engine, scene.Session, scene.Body(tuning), input, scene.DrawnTo);
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees, crouched: scene.PlayerCrouches);
         play.Holds(PauseKey, () => Paused, alsoByHand: false);
         play.Takes(Walking, () => player.Moving || holding is not null || going is { UnderWay: true } || !StandsStill && held.Movement != Vector2.Zero, canAct: true);
@@ -673,6 +676,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             KeepsFor = (of, why) => why.Kind == RefusalKind.NotReady ? scene.KeepsFor(of) : 0,
             Told = (of, why) => (outcome, offered, asked, Refused) = (null, null, of.Do, why),
         };
+        scene.Hears(presses);
         play.Takes(Presses.DrawingBack, () => presses.Drawing is not null, canAct: true);
         if (scene.Usable is not { } usable)
         {

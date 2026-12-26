@@ -9,6 +9,9 @@ using RustyWorlds.Pressing;
 
 namespace Crossroads.Scenes;
 
+// Crossroads has a scene of that name too, with a namespace of its own.
+using Ring = RustyWorlds.Commands.Ring;
+
 /// <summary>
 /// What the player reaches quickly, in a scene that has a hotbar: the ring of commands, the ring of their own behind it, and filling
 /// both that and the hotbar. While one of the two is open it has the keys, also over an open pack.

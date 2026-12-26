@@ -1,0 +1,14 @@
+# One man with a sword. Who stands still is hit, and your own blow meets whom you look at.
+start ring
+expect fighter
+wait news
+expect told fighter draws back
+wait news
+expect told fighter hits you
+what-counted
+what-counted
+go fighter
+strike-hard fighter
+wait 1
+expect told You hit fighter
+wrong

@@ -1,6 +1,7 @@
-import { createLiveDebugHttpTransport, mountLiveDebugPanel } from '@rusty-engine/live-debug';
+import { createLiveDebugHttpTransport, mountLiveDebugPanel, mountTunablesPanel } from '@rusty-engine/live-debug';
 import { addOptionsMenu } from '@rusty-engine/options-menu';
 import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
+import { mountRing } from './ring.js';
 import { mountWordsConsole } from './worlds/words-console.js';
 import { mountPack, PACK_CONTRACT, PACK_INTENT, type PackFacts } from './worlds/worlds-pack.js';
 import { COMMANDS_CONTRACT, COMMANDS_INTENT, mountCommands, type CommandsFacts } from './worlds/worlds-commands.js';
@@ -99,6 +100,8 @@ interface CrossroadsFacts {
   readonly worlds: WorldsNoticeFacts;
   readonly time: string;
   readonly notice: string;
+  /** What a scene shows beside its words, as JSON, or ''. */
+  readonly panel: string;
   /** That the game is saved, and what for, or that it couldn't be. Mostly ''. */
   readonly saving: string;
   readonly use: string;
@@ -199,6 +202,18 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     letGo: () => context.intents?.claim(HOTBAR_INTENT, { kind: 'product-payload', contract: HOTBAR_CONTRACT, data: { act: 'let-go' } }),
   });
   const menu = addOptionsMenu(root, { context });
+  const ring = mountRing(root, {
+    mountSliders: mountTunablesPanel,
+    link: createLiveDebugHttpTransport(),
+    aim,
+    busy: () => menu.isOpen() || typedIn,
+    toGame: () => {
+      context.ui.setInteractionMode('gameplay');
+      context.ui.focusGameplay();
+    },
+    toPage: () => context.ui.setInteractionMode('interface'),
+  });
+  let typedIn = false;
   let typingKeys: readonly string[] = [];
   // Before anything else gets the key, also while the cursor is in the line. There one that types something does only that.
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -222,6 +237,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     const facts = envelope.value as unknown as CrossroadsFacts;
     notice.show(facts.worlds);
     words.textContent = facts.notice;
+    typedIn = facts.typing;
+    ring.show(facts.panel);
     time.textContent = facts.time;
     saving.textContent = facts.saving;
     use.textContent = facts.use;
@@ -258,6 +275,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     dispose() {
       unsubscribe?.();
       document.removeEventListener('keydown', onKeyDown, true);
+      ring.dispose();
       typing.dispose();
       pack.dispose();
       commands.dispose();
