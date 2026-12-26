@@ -80,6 +80,11 @@ internal sealed class RingScene : IScene
 
     private PlayerTuning Mine => RingValues.Cameras[Values.Camera];
     public PlayerTuning Body(PlayerTuning usual) => Mine;
+
+    /// <summary>How high your eyes are above your feet now, which is lower while you crouch.</summary>
+    private float EyeHeight => (size?.Height ?? Mine.Height) - Mine.EyeBelowTop;
+    private BodySize? size;
+    public void Reshape(BodySize player) => size = player;
     public SpatialSession Session => world.Session;
     public WalkGround Ground { get; }
     public WalkGrid Grid => grid ??= world.Ways(new(-HalfSize, -1, -HalfSize), new(HalfSize, 3, HalfSize));
@@ -113,7 +118,7 @@ internal sealed class RingScene : IScene
     {
         played += seconds;
         for (int i = 0; i < Fight.Foes.Count; i++) were[i] = Fight.Foes[i].Feet;
-        eyes = playerFeet + Vector3.UnitY * Mine.EyeHeight;
+        eyes = playerFeet + Vector3.UnitY * EyeHeight;
         Fight.Step(seconds, playerFeet, eyes, looking);
         for (int i = 0; i < Fight.Foes.Count; i++) walked[i] += Vector3.Distance(were[i], Fight.Foes[i].Feet);
         foreach ((string what, int who) in Fight.Happened)
@@ -167,10 +172,10 @@ internal sealed class RingScene : IScene
 
     private void Note()
     {
-        store.Note(new JsonObject { ["when"] = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), ["blow"] = RingPanel.Of(Fight.Last), ["values"] = Values.Write() });
+        store.Note(new JsonObject { ["when"] = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), ["blow"] = RingPanel.Of(Fight.Last), ["values"] = Fight.Last?.Values.DeepClone() ?? Values.Write() });
         Wrong++;
-        if (Doing is not { } doing) return;
-        doing.WasWrong();
+        // A blow after the ten is none of them, and neither is one that you broke off.
+        if (Doing is not { } doing || Fight.Last is not { } last || !doing.WasWrong(last)) return;
         // The ten are written down as the last of them comes to its end, and this can be said a moment later.
         if (doing.Over) store.Again(doing);
     }
@@ -282,7 +287,7 @@ internal sealed class RingScene : IScene
     {
         ulong id = 1;
         for (int i = 0; i < Fight.Foes.Count; i++) id = RingLook.Draw(world, Fight.Foes[i], id, walked[i]);
-        if (!flown) id = RingLook.Hand(world, Fight, id, Mine.EyeHeight, Fight.YourWarning, Fight.YourRecovery);
+        if (!flown) id = RingLook.Hand(world, Fight, id, EyeHeight, Fight.YourWarning, Fight.YourRecovery);
         if (Looking && Fight.Last is { Moments: [.., var last] } blow) RingLook.Floor(world, blow, last, id);
         world.Publish();
     }

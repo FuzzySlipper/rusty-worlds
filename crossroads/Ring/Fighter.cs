@@ -230,6 +230,8 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         else
         {
             float gains = MathF.Max(most, .01f) / smooth;
+            // He may come from something in which he turned faster, as from between two blows into a warning.
+            spin = Math.Clamp(spin, -most, most);
             // As fast as he can still stop from, at the right place and in time.
             float wants = MathF.Min(most, MathF.Min(MathF.Sqrt(2 * gains * MathF.Abs(off)), gains * MathF.Max(0, left)));
             wants = MathF.CopySign(MathF.Min(wants, MathF.Abs(off) / seconds), off);

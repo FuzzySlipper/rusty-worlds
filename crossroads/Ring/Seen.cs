@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 
 namespace Crossroads.Ring;
 
@@ -19,7 +20,7 @@ internal enum Came { UnderWay, Blade, Smear, Missed, WallBetween, BrokenOff }
 internal readonly record struct Moment(double At, Vector2 Foe, float Yaw, float Reaches, Vector2 Hand, Vector2 Tip, Vector2 You, float Looks, Vector2 Far, Vector2 Front);
 
 /// <summary>One blow of an enemy from its warning to its hit point, with all that decided it. It is what the look from above shows.</summary>
-internal sealed class Seen(int number, Blow blow, FoeValues foe, int by)
+internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObject values)
 {
     /// <summary>In the way of Dark Messiah, how far from where he faces you may be to either side, in radians.</summary>
     internal const float ToEitherSide = 72 * MathF.PI / 180;
@@ -29,6 +30,8 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by)
 
     /// <summary>His values as they were when it began. A slider that is moved meanwhile counts from the next blow on.</summary>
     internal FoeValues Foe => foe;
+    /// <summary>And all the values as they were then, for whoever says later that this blow was wrong.</summary>
+    internal JsonObject Values => values;
     internal Curve Curve { get; } = foe.Curves[blow];
 
     /// <summary>Which of them struck it.</summary>

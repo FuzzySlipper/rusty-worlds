@@ -19,6 +19,7 @@ internal sealed class Exercise(string name)
     };
 
     private readonly List<JsonObject> blows = [];
+    private readonly List<Seen> were = [];
 
     internal string Name => name;
     internal int Done => blows.Count;
@@ -30,17 +31,20 @@ internal sealed class Exercise(string name)
     internal void Count(Seen blow, bool hit)
     {
         if (Over) return;
+        were.Add(blow);
         blows.Add(new()
         {
             ["exercise"] = name, ["who"] = blow.Foe.Name, ["counts"] = $"{blow.Foe.Counts}", ["blow"] = Words.Of(blow.Blow).Name, ["hit"] = hit, ["wrong"] = false,
-            ["drawn"] = Math.Round(blow.Curve.Drawn, 3), ["climax"] = Math.Round(blow.Curve.Climax, 3), ["toSide"] = Math.Round(blow.Curve.ToSide, 3), ["leads"] = Math.Round(blow.Curve.Leads, 3), ["says"] = blow.Says,
+            ["drawn"] = Math.Round(blow.Curve.Drawn, 3), ["climax"] = Math.Round(blow.Curve.Climax, 3), ["toSide"] = Math.Round(blow.Curve.ToSide, 3), ["leads"] = Math.Round(blow.Curve.Leads, 3), ["outAt"] = Math.Round(blow.Curve.OutAt, 3), ["says"] = blow.Says,
         });
     }
 
-    /// <summary>The last one was wrong.</summary>
-    internal void WasWrong()
+    /// <summary>That blow was wrong. Returns whether it is one of the ten.</summary>
+    internal bool WasWrong(Seen blow)
     {
-        if (blows.Count > 0) blows[^1]["wrong"] = true;
+        int which = were.IndexOf(blow);
+        if (which >= 0) blows[which]["wrong"] = true;
+        return which >= 0;
     }
 
     internal string Says => Over

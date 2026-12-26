@@ -157,7 +157,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
 
     internal Seen Begins(Blow blow, FoeValues his, Fighter foe)
     {
-        Seen seen = new(++blows, blow, his, foe.Number);
+        Seen seen = new(++blows, blow, his, foe.Number, values.Write());
         if (Last is null) Last = seen;
         return seen;
     }

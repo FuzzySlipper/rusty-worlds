@@ -1,8 +1,11 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
+using Crossroads.Player;
 using Crossroads.Ring;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using RustyWorlds.Walking;
+using Asked = RustyWorlds.Playing.Asked;
 
 namespace Crossroads.Tests.Ring;
 
@@ -305,6 +308,96 @@ public sealed class BlowTests
         Assert.True(begun > 3);
         // One who goes on with his blow gets to hit you.
         if (!hard && !flinchStops) Assert.True(hits > 1);
+    });
+
+    /// <summary>However fast he was turning between two blows, in the warning he turns no faster than its own value has it.</summary>
+    [Fact]
+    public void A_warning_without_turning_holds_him_still_from_its_beginning() => Fight(RingValues.Sword, (fight, values) =>
+    {
+        Slide(values, "turnsSmoothly", .25f);
+        Slide(values, "turnsInWarning", 0);
+        Slide(values, "waits", .5f);
+        Slide(values, "waitsLonger", 0);
+        Fighter he = fight.Foes[0];
+        Vector3 middle = he.Feet;
+        float angle = 0, turned = 0, before = he.Yaw;
+        for (float passed = 0; passed < 20 && he.UnderWay is null; passed += Step)
+        {
+            // Round and round him.
+            angle += 1.2f * Step;
+            at = he.Feet + new Vector3(MathF.Sin(angle), 0, MathF.Cos(angle)) * values.Foe.Threatens;
+            (turned, before) = (MathF.Abs(MathF.IEEERemainder(he.Yaw - before, MathF.Tau)), he.Yaw);
+            fight.Step(Step, at, at + Vector3.UnitY * 1.65f, Vector3.Normalize(he.Feet - at));
+        }
+        Assert.NotNull(he.UnderWay);
+        Assert.True(turned > .005f, $"He wasn't turning before it: {turned}");
+        float yaw = he.Yaw;
+        while (he.UnderWay is { Committed: null })
+        {
+            fight.Step(Step, at, at + Vector3.UnitY * 1.65f, Vector3.Normalize(he.Feet - at));
+            Assert.Equal(yaw, he.Yaw, .0001f);
+        }
+    });
+
+    /// <summary>What was wrong is the blow that you saw, with the values it had, and of the ten only if it is one of them.</summary>
+    [Fact]
+    public void What_was_wrong_is_the_blow_itself_with_its_own_values() => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        scene.Values.Reset();
+        Slide(scene.Values, "waits", .3f);
+        Slide(scene.Values, "waitsLonger", 0);
+        scene.Doing = new("stand");
+        Until(() => scene.Doing.Over);
+        Assert.Contains("0 of them", scene.Doing.Says);
+        Wrong();
+        Assert.Contains("1 of them", scene.Doing.Says);
+        string written = scene.Doing.Written.ToJsonString();
+        Assert.Equal(written, new System.Text.Json.Nodes.JsonArray([.. scene.Store.Done.TakeLast(10).Select(one => one!.DeepClone())]).ToJsonString());
+
+        // Ten more, and then an eleventh, of which they know nothing. A slider that moves while it is under way isn't what it was struck with.
+        scene.Doing = new("stand");
+        Until(() => scene.Doing.Over);
+        written = scene.Doing.Written.ToJsonString();
+        int tenth = scene.Fight.Last!.Number;
+        Until(() => scene.Fight.Foes[0].UnderWay?.Number > tenth);
+        float had = scene.Values.Foe.Turning.InWarning;
+        Slide(scene.Values, "turnsInWarning", had / 2);
+        Until(() => scene.Fight.Last!.Number > tenth);
+        Wrong();
+        Assert.Equal(written, scene.Doing.Written.ToJsonString());
+        Assert.Equal(written, new JsonArray([.. scene.Store.Done.TakeLast(10).Select(one => one!.DeepClone())]).ToJsonString());
+        System.Text.Json.Nodes.JsonObject last = (System.Text.Json.Nodes.JsonObject)scene.Store.WrongOnes[^1]!;
+        RingValues then = new();
+        then.Take((System.Text.Json.Nodes.JsonObject)last["values"]!.DeepClone());
+        Assert.Equal(had, then.Foe.Turning.InWarning, .001f);
+        Assert.Equal(tenth + 1, (int)last["blow"]!["number"]!);
+
+        void Until(Func<bool> so)
+        {
+            for (int i = 0; i < 60 * 120 && !so(); i++) scene.Step(1f / 60, scene.PlayerFeet);
+            Assert.True(so());
+        }
+
+        void Wrong() => Assert.Null(stage.Ask(Asked.Read("wrong")!.Value));
+    });
+
+    /// <summary>The crosshair strikes from your eyes where they are, also when you crouch.</summary>
+    [Fact]
+    public void Your_blow_starts_at_your_eyes_when_you_crouch() => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        scene.Values.Reset();
+        foreach (bool crouched in (bool[])[false, true])
+        {
+            PlayerTuning mine = RingValues.Cameras[scene.Values.Camera];
+            scene.Reshape(new(mine.Radius, crouched ? mine.CrouchedHeight : mine.Height));
+            Vector3 feet = scene.Fight.Foes[0].Feet + new Vector3(0, 0, 1.2f), face = scene.Fight.Foes[0].Feet + Vector3.UnitY * 1.65f;
+            Vector3 eyes = feet + Vector3.UnitY * ((crouched ? mine.CrouchedHeight : mine.Height) - mine.EyeBelowTop);
+            scene.Look(Vector3.Normalize(face - eyes));
+            scene.Step(1f / 600, feet);
+            Assert.Contains("\"reach\":true", scene.Panel);
+        }
     });
 
     /// <summary>What is drawn takes a moment to follow, and changes nothing by it.</summary>
