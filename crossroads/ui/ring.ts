@@ -367,9 +367,12 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     shapes.push(`<circle cx="${yx}" cy="${yy}" r="30" fill="#40738f" fill-opacity=".6" stroke="#7fb4d8"/><circle cx="${yx}" cy="${yy}" r="4" fill="#fff"/>`);
     // The others, and whom you know about: a full circle for one you do, and a dashed one for one you don't. A bright rim has a blow under way.
     const [knew = 1, pause = 0, ...others] = blow.around[Number(scrub.value)] ?? [];
-    const spots: [number, number][] = [[yx, yy]];
+    // A shot is drawn as far as all of them stand. A blow is near, and whoever stands further off is only at the edge of it.
+    const spots: [number, number][] = [[yx, yy]], shot = blow.kind === 'Shot', edge = 380;
     for (let i = 0; i + 3 < others.length; i += 4) {
-      const [ox, oy] = spot(others[i] ?? 0, others[i + 1] ?? 0), known = others[i + 2] === 1;
+      const [sx, sy] = spot(others[i] ?? 0, others[i + 1] ?? 0), known = others[i + 2] === 1;
+      const off = Math.hypot(sx - yx, sy - yy), near = shot || off <= edge ? 1 : edge / off, ox = yx + (sx - yx) * near, oy = yy + (sy - yy) * near;
+      if (near < 1) shapes.push(`<text x="${ox}" y="${oy + 56}" fill="#dcd6c8" font-size="24" text-anchor="middle">${(off / 100).toFixed(0)} m</text>`);
       spots.push([ox, oy]);
       shapes.push(`<circle cx="${ox}" cy="${oy}" r="30" fill="#6b332a" fill-opacity="${known ? 0.9 : 0.15}" stroke="${others[i + 3] === 1 ? '#fadb73' : '#d8a657'}" stroke-width="${others[i + 3] === 1 ? 7 : 2}"${known ? '' : ' stroke-dasharray="6 5"'}/>`);
     }
@@ -381,12 +384,12 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
       shapes.push(`<line x1="0" y1="0" x2="${ax}" y2="${ay}" stroke="${meant ? '#e8542f' : '#dcd6c8'}" stroke-width="4"${meant ? '' : ' stroke-dasharray="12 10"'}/><circle cx="${ax}" cy="${ay}" r="9" fill="none" stroke="${meant ? '#e8542f' : '#dcd6c8'}" stroke-width="4"/>`);
     }
     // As far back as it takes to have all of them in it.
-    const far = Math.max(blow.climax * 100, 200, ...spots.map((one) => -one[1])) + 45, half = Math.max(side, 150, ...spots.map((one) => Math.abs(one[0]))) + 45, low = Math.max(50, ...spots.map((one) => one[1] + 45));
+    const far = Math.max(blow.climax * 100, 200, ...spots.map((one) => -one[1])) + 45, half = Math.max(side, 150, ...spots.map((one) => Math.abs(one[0]))) + 45, low = Math.max(50, ...spots.map((one) => one[1] + 70));
     picture.setAttribute('viewBox', `${-half} ${-far} ${half * 2} ${far + low}`);
     picture.style.maxHeight = '36vh';
     picture.innerHTML = shapes.join('');
     const left = blow.hitsAt - time;
-    if (blow.kind === 'Shot') {
+    if (shot) {
       const settled = blow.committed !== null && time >= blow.committed - 0.0005 && blow.aimed !== null;
       when.textContent = `${left > 0.0005 ? `${left.toFixed(2)} s before it leaves` : 'It flies'}: ${!settled ? 'he still aims' : blow.aimed?.[2] === 1 ? 'it is meant to hit you' : 'it is meant to miss you'}.${ofTurns(knew, pause)}`;
       return;

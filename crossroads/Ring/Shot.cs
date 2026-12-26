@@ -1,5 +1,4 @@
 using System.Numerics;
-using RustyWorlds.Between;
 
 namespace Crossroads.Ring;
 
@@ -37,7 +36,7 @@ internal sealed class Shot(RingFight fight, Fighter by, Seen seen, Vector3 from,
             Rested += seconds;
             return;
         }
-        float far = speed * seconds, clear = fight.Clear(At, way, far, Reaching.Blow), floor = way.Y < 0 ? -At.Y / way.Y : float.PositiveInfinity;
+        float far = speed * seconds, clear = fight.Meets(At, way, far), floor = way.Y < 0 ? -At.Y / way.Y : float.PositiveInfinity;
         Vector3 end = At + way * far;
         float you = RingFight.Between(At, end, fight.You, RingFight.Body, out Vector3 on) - RingFight.Body.Radius;
         seen.Nears(you, beyond: false);

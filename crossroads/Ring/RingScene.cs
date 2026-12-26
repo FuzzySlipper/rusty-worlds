@@ -13,7 +13,7 @@ using RustyWorlds.Walking;
 namespace Crossroads.Ring;
 
 /// <summary>
-/// A room with one enemy in it, to find by trying how a blow should count in first person (docs/fighting.md, "The ring"). The panel beside
+/// A room with up to three enemies in it, to find by trying how a blow should count in first person, and how much may come at once (docs/fighting.md, "The ring"). The panel beside
 /// it changes every number while one plays. Nothing here is what Worlds will have: it is there to find the values, and to show whether the
 /// curve is right.
 /// </summary>

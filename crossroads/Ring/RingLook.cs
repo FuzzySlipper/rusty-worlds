@@ -79,7 +79,7 @@ internal static class RingLook
             Limb(arm.Hand + arm.Blade * .05f, tip, .045f, fight.UnderWay is { Committed: not null } ? Bright : Dull);
             if (fight.Does == Doing.Recovery && fight.Into < .08f) Turned(tip + arm.Blade * .15f, new(.22f, .22f, .3f), Bright, arm.Blade);
             // Its smoke hangs before him for a while, and shows where he fired from.
-            else if (fight.Does == Doing.Recovery) Turned(tip + arm.Blade * (.3f + .3f * fight.Into), new Vector3(.25f, .22f, .3f) * (1 + fight.Into), Smoke, arm.Blade);
+            else if (fight.Does == Doing.Recovery) Turned(kind.Form.Back(Blow.Shot).Hand + Vector3.UnitZ * (length + .3f + .3f * fight.Into), new Vector3(.25f, .22f, .3f) * (1 + fight.Into), Smoke, Vector3.UnitZ);
         }
         else if (axe)
         {

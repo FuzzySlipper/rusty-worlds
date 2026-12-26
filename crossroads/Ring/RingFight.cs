@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rusty.Engine;
 using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
@@ -8,7 +9,7 @@ namespace Crossroads.Ring;
 internal readonly record struct Told(string What, int Foe);
 
 /// <summary>
-/// You and one enemy or two, and the blows between you. An enemy's blow counts along a strip that reaches further than the weapon at its
+/// You and up to three enemies, and the blows and shots between you. An enemy's blow counts along a strip that reaches further than the weapon at its
 /// climax, and yours goes by the line from your eyes. Either side can guard. All of it is in docs/fighting.md, and this is there to try it: it knows no
 /// armour, and nothing of it is saved.
 /// </summary>
@@ -174,7 +175,15 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     internal bool Free(Vector3 from, Vector3 to) => barriers?.Stops(Reaching.Blow, from, to) != true;
 
     /// <summary>How far a body can go that way before something solid is in it, in metres.</summary>
-    internal float Clear(Vector3 from, Vector3 way, float far, Reaching what = Reaching.Body) => barriers?.Clear(what, from, from + way * far) ?? far;
+    internal float Clear(Vector3 from, Vector3 way, float far) => barriers?.Clear(Reaching.Body, from, from + way * far) ?? far;
+
+    /// <summary>How far away the solid thing is that a shot meets within that far, in metres, or infinitely far if it meets none.</summary>
+    internal float Meets(Vector3 from, Vector3 way, float far)
+    {
+        if (barriers is null) return float.PositiveInfinity;
+        float clear = barriers.Clear(Reaching.Blow, from, from + way * far, out SpatialHit met);
+        return met.Present ? clear : float.PositiveInfinity;
+    }
 
     /// <summary>Whether he stands where you don't see him.</summary>
     internal bool Unseen(Fighter foe) => Pressure.Unseen(foe, Looks);

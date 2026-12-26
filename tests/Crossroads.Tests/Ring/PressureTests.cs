@@ -70,6 +70,18 @@ public sealed class PressureTests
         }
     }
 
+    /// <summary>His first is the first that he looses. One that you broke off isn't it.</summary>
+    [Fact]
+    public void A_shot_that_you_broke_off_was_not_his_first()
+    {
+        RingFight fight = Begins(RingValues.Archer);
+        Fighter he = fight.Foes[0];
+        while (he.UnderWay is not { Shot: not null }) Goes(fight, Toward);
+        he.Struck(Away, hard: false);
+        Assert.Equal(Came.BrokenOff, he.Last!.Came);
+        Assert.Equal(Pressure.First, Shots(fight, 1, Toward)[0].Shot!.Spared);
+    }
+
     /// <summary>The second pair: in a pause a swordsman begins at the same moment, seen or not. Unseen his blow falls later by what he holds longer, and the one after it comes no later.</summary>
     [Fact]
     public void A_swordsman_strikes_in_a_pause_whether_you_see_him_or_not()
@@ -346,21 +358,21 @@ public sealed class PressureTests
         Assert.Equal(0, fight.Pressure.Left);
     }
 
-    /// <summary>What is solid stops either kind.</summary>
+    /// <summary>In a real room a shot gets all the way to you, from any side, and what is solid stops it.</summary>
     [Fact]
-    public void A_wall_stops_a_shot() => Scenes.Loaded.Play("ring", stage =>
+    public void A_shot_flies_through_the_room_and_ends_at_a_wall() => Scenes.Loaded.Play("ring", stage =>
     {
         RingScene scene = (RingScene)stage.Scene;
         scene.Values.Reset();
         scene.Values.Choose(RingValues.Archer);
         scene.Values.Press(RingValues.Pressures["tactical"]);
         RingFight fight = new(scene.Values, scene.Ground.Barriers);
-        // The post stands at -3.5, 1. You step behind it once he has loosed.
-        Vector3 you = new(-2.6f, 0, 4);
-        fight.Begin(you - new Vector3(0, 0, 8), you);
-        while (fight.Shots.Count == 0) fight.Step(Step, you, you + Vector3.UnitY * 1.6f, Toward);
+        Vector3 you = new(1.3f, 0, 4);
+        fight.Begin(new(-2.1f, 0, -3.2f), you);
+        while (fight.Struck + fight.Missed == 0) fight.Step(Step, you, you + Vector3.UnitY * 1.6f, Toward);
         Shot shot = fight.Shots[0];
-        // Turned to the post: there it ends, and not in you behind it.
+        Assert.Equal(Came.Shot, shot.Seen.Came);
+        // The post stands at -3.5, 1, and is half a metre thick.
         Shot other = new(fight, shot.By, shot.Seen, new(-3.5f, 1.2f, -4), Away, 35);
         while (other.Flies) other.Step(Step);
         Assert.Equal(.75f, other.At.Z, .05f);
@@ -431,7 +443,7 @@ public sealed class PressureTests
         {
             Assert.True(i < 60 * 60, "Nobody shot.");
             Goes(fight, looks);
-            if (fight.Last is { Blow: Blow.Shot } last && last.Came != Came.UnderWay && !all.Contains(last)) all.Add(last);
+            if (fight.Last is { Blow: Blow.Shot } last && last.Came is not (Came.UnderWay or Came.BrokenOff) && !all.Contains(last)) all.Add(last);
         }
         return all;
     }

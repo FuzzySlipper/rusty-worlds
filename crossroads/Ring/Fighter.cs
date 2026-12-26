@@ -168,7 +168,11 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
                 Notes(reaches);
                 if (now.Came == Came.UnderWay && !Kind.Shoots) Meets(into, reaches);
                 if (!over) break;
-                if (Kind.Shoots) fight.Looses(this, now, Muzzle, shoots);
+                if (Kind.Shoots)
+                {
+                    fight.Looses(this, now, Muzzle, shoots);
+                    HasShot = true;
+                }
                 else if (now.Came == Came.UnderWay) Misses();
                 if (opens > 0) (was, blending) = (ArmDrawn(), fight.Values.Blends);
                 now = null;
@@ -409,7 +413,6 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         }
         shoots = Vector3.Normalize(aim - muzzle);
         now.Shot = new(aim, spared, going);
-        HasShot = true;
         return true;
     }
 
