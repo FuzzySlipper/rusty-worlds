@@ -30,6 +30,7 @@
     "plan": "planned",
     "reason": "It is the same strip in both games, already written twice. It takes a heading and a list of marks and draws them, and knows nothing about what the marks mean. Any first-person game with places to find would want it.",
     "startFrom": "wandering",
-    "notes": "Wandering's is already a file of its own; Dagger's is mixed into its whole display. Keep Dagger's text list for screen readers. It isn't one of the six controls in task 12369, so it needs a task of its own."
+    "notes": "Wandering's is already a file of its own; Dagger's is mixed into its whole display. Keep Dagger's text list for screen readers. It isn't one of the six controls in task 12369, so it needs a task of its own.",
+    "release": "0.1.41-dev"
   }
 }

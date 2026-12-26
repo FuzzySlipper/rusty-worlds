@@ -42,6 +42,7 @@
     "needs": [
       "moving-around-screens"
     ],
-    "notes": "Travelling by map is listed under travel. This entry is only about the screens."
+    "notes": "Travelling by map is listed under travel. This entry is only about the screens.",
+    "release": "0.1.41-dev"
   }
 }

@@ -34,6 +34,7 @@
   "worlds": {
     "plan": "planned",
     "reason": "The working part is general: look out from the eyes, remember the surfaces met, draw them. It does not know how the dungeon was made, so it would work in Wandering's twisting caves, where getting lost is far easier than in Dagger's square halls. Wandering has nothing for this, and its underground is its largest feature. Whether Wandering should have a map at all, or make the player do without, is Patch's choice.",
-    "startFrom": "dagger"
+    "startFrom": "dagger",
+    "release": "0.1.41-dev"
   }
 }
