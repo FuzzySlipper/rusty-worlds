@@ -34,6 +34,7 @@ internal static class SceneList
         ("wagon", "A road with two bends, and a wagon that takes grain along it to a store behind a gate. It goes on whether or not you watch, and is there after a minute. When it is more than about 20 metres from you there is nothing of it to see, only the page says how far it has come. You can take from it, stand in its way or put a log there, shove it off its road, shut the gate before it, and strike or shoot whoever leads it. Lie down and half a minute passes at once.", making => new WagonScene(making)),
         ("causeway", "The wagon's road on a morning when a gun on a hill has orders to fire at its gatehouse and at its store. The wagon stands at a checkpoint for five minutes, the shots are in the air for ten seconds, and a clerk writes down what is left. All of it goes on wherever you are. You can watch from the ridge, rob the wagon, shut the gate, carry the grain out, or put the gun out of action, and the man who serves it hits you for that. If you are knocked down, rest, and you wake three days later and find what came of it. One second is one second, and lying down lets half a minute pass at once, or up to ten if you type how long.", making => new WagonScene(making, causeway: new CausewayStart())),
         ("ring", "A room with one man in it who strikes at you, to find out how a blow should count. Every number of it can be changed while you play. After a blow you can hold the world and see from above what counted.", making => new RingScene(making)),
+        ("note", "The causeway on another morning, without a gun. The gate is shut. A clerk counts an empty store and writes it down, and the shut gate keeps him in and the grain out. When it opens at 09:28 he sets out with a true note that is of no use any more. The storekeeper rings the bell twice when the grain is there, and at 09:29 the factor at the depot decides whether to send another wagon. You can ask each of them what they know and from whom, and cut the bell's rope. Lying down lets half a minute pass at once.", making => new WagonScene(making, causeway: CausewayStart.OfTheNote)),
     ];
 
     private const string Den = "A room, and a corridor north to a den behind a shut door. What lives there comes for you when the door opens. You can't fight, but you can work the door and flood the corridor.",
@@ -52,10 +53,11 @@ internal static class SceneList
         "parish" => ParishScene.From(text),
         "wagon" => WagonScene.From(text),
         "causeway" => WagonScene.From(text, new CausewayStart()),
+        "note" => WagonScene.From(text, CausewayStart.OfTheNote),
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "parish" or "wagon" or "causeway";
+    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "parish" or "wagon" or "causeway" or "note";
 
     internal static bool Has(string name) => Array.Exists(All, scene => scene.Name == name);
 }

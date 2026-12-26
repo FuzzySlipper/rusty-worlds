@@ -30,7 +30,7 @@ internal sealed class WagonScene : IScene
 {
     private const double LiesDownFor = 30;
     private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
-    private static readonly Color Skin = new(.80f, .62f, .48f, 1), Drives = new(.62f, .45f, .20f, 1), Guards = new(.25f, .32f, .62f, 1), Gunner = new(.62f, .20f, .18f, 1), Clerk = new(.35f, .28f, .42f, 1), Dead = new(.22f, .20f, .20f, 1), Arrow = new(.85f, .80f, .65f, 1);
+    private static readonly Color Skin = new(.80f, .62f, .48f, 1), Drives = new(.62f, .45f, .20f, 1), Guards = new(.25f, .32f, .62f, 1), Gunner = new(.62f, .20f, .18f, 1), Clerk = new(.35f, .28f, .42f, 1), Storekeeper = new(.30f, .46f, .30f, 1), Factor = new(.16f, .17f, .22f, 1), Dead = new(.22f, .20f, .20f, 1), Arrow = new(.85f, .80f, .65f, 1);
 
     private readonly BoxWorld world;
     private readonly RosterThings everyone;
@@ -46,10 +46,10 @@ internal sealed class WagonScene : IScene
     {
         (this.pace, this.guards, this.causeway) = (pace, guards, causeway);
         (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
-        world = making.World(causeway is null ? WagonMap.Boxes : CausewayMap.Boxes);
+        world = making.World(causeway?.Boxes ?? WagonMap.Boxes);
         Game = new WagonGame(engine, Session, play, saved, pace, guards, gate, causeway);
         everyone = new RosterThings(Game.Ledger, Game.Roster, Game.Player, WagonGame.Lying, (who, _) => new Thing(Game.NameOf(who), ThingKind.Someone, default, default));
-        Hotbar = saved?.Hotbar ?? new([new("rest", Much: LiesDownFor), new("shoot")]);
+        Hotbar = saved?.Hotbar ?? new([new("rest", Much: LiesDownFor), new(Game.Note is null ? "shoot" : "follow")]);
         OwnCommands = saved?.OwnCommands;
         play.Takes("your attack", () => Game.Attacking);
         play.Takes("your arrow", () => Game.ArrowFlies, canAct: true);
@@ -73,7 +73,7 @@ internal sealed class WagonScene : IScene
     public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
     public HotbarState? OwnCommands { get => own?.Save() ?? field; }
     public void Opens(Hotbar hotbar, Hotbar ownCommands) => (this.hotbar, own) = (hotbar, ownCommands);
-    public IReadOnlyList<RingLine> OnTheRing => [new("Rest", new("rest", Much: LiesDownFor)), new("Shoot", new("shoot"))];
+    public IReadOnlyList<RingLine> OnTheRing => [new("Rest", new("rest", Much: LiesDownFor)), Game.Note is null ? new("Shoot", new("shoot")) : new("Who knows of it", new("follow"))];
     public bool Loads => Game.WaitsForGround;
     public void Meanwhile() => Game.Meanwhile();
     public void MovesPlayer(Action<Vector3> withOrigin, Action<Vector3, float> to) => Game.MovesPlayer = to;
@@ -102,7 +102,7 @@ internal sealed class WagonScene : IScene
     public Landing Under(Vector3 eyes, BodySize body, float steepest) =>
         Landing.Under(Ground, body, eyes, Stage.Deepest, steepest) is var at && at.Stop == LandingStop.None && !Game.IsFree(Game.Player, at.Feet, body.Radius) ? at with { Stop = LandingStop.NoRoom } : at;
 
-    public string Notice(Func<InputAction, string, string> key) =>
+    public string Notice(Func<InputAction, string, string> key) => Game.Note is not null ? NoteWords.Notice(Game, key, Game.Happenings is [.., Happening news] ? Say(news) : "") :
         $"{(Game.Fight is null ? "" : $"{CausewayWords.Of(Game)}\n")}{WagonWords.Of(Game)} The gate is {(Game.GateShut ? "shut" : "open")}. You carry {Game.Carries}. {(Game.Happenings is [.., Happening last] ? Say(last) : "")}\n"
         + $"{key(Scenes.Keys.Use, " uses what you point at: the wagon, a log, the lever by the gate, the store. ")}{key(Scenes.Keys.Pack, " shows what you carry. ")}{key(Scenes.Keys.Rest, " lies down for half a minute. ")}{key(Scenes.Keys.Strike, " strikes. ")}{key(Scenes.Keys.Shoot, " shoots.")} {(Game.Fight is null ? "The guards don't mind anything you do." : "The guards don't mind anything you do. The gunner does.")}";
 
@@ -110,13 +110,16 @@ internal sealed class WagonScene : IScene
     public void Reshape(BodySize player) => Game.Reshape(player);
     public void Step(float seconds, Vector3 playerFeet) => Game.Step(seconds, playerFeet, looking);
 
-    public string Place => Scenes.Keys.Wagon;
-    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Strike, new Asked("strike")), Key.Of(Scenes.Keys.Shoot, new Asked("shoot")), Key.Of(Scenes.Keys.Rest, new Asked("rest"))];
+    public string Place => Game.Note is null ? Scenes.Keys.Wagon : Scenes.Keys.Note;
+    public IReadOnlyList<Key> Keys => Game.Note is null ? Armed : Unarmed;
+    private static readonly Key[] Unarmed = [Key.Of(Scenes.Keys.Rest, new Asked("rest"))], Armed = [Key.Of(Scenes.Keys.Strike, new Asked("strike")), Key.Of(Scenes.Keys.Shoot, new Asked("shoot")), .. Unarmed];
 
     public void Offer(Actions actions)
     {
-        actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead. Two strokes kill.", WagonGame.Sword));
-        actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead. Whoever it hits dies of it a while later.", WagonGame.Bow));
+        // Nobody is hurt on the morning of the note.
+        if (Game.Note is not null) actions.Add(new("follow", "Shows who knows what of the store, and from whom.", _ => Game.Tell("followed", Game.NameOf(Game.Player), why: string.Join('\n', Game.Note.Followed()))) { Plain = true });
+        else actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead. Two strokes kill.", WagonGame.Sword));
+        if (Game.Note is null) actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead. Whoever it hits dies of it a while later.", WagonGame.Bow));
         actions.Add(new("rest", "Lies down for so many seconds, which pass at once. Without a number it is half a minute.", asked => Game.Rest(asked.Much ?? LiesDownFor))
         {
             Much = new("seconds", 1, 600),
@@ -206,7 +209,7 @@ internal sealed class WagonScene : IScene
             if (who == Game.Player) continue;
             Standing one = Game.Roster.StandingOf(who);
             string name = Game.NameOf(who);
-            Color color = name == WagonGame.Driver.Name ? Drives : name == SmallFight.Gunner.Name ? Gunner : name == CausewayMap.Clerk ? Clerk : Guards;
+            Color color = name == WagonGame.Driver.Name ? Drives : name == SmallFight.Gunner.Name ? Gunner : name == CausewayMap.Clerk ? Clerk : name == ClerksNote.Storekeeper.Name ? Storekeeper : name == ClerksNote.Factor.Name ? Factor : Guards;
             (float wide, float tall) = (one.Body.Radius * 1.5f, one.Body.Height);
             if (one.Fate != Fate.Alive)
             {

@@ -20,6 +20,7 @@ internal static class CausewayWords
         Far(CausewayMap.Gun, CausewayMap.GunBox, game.Fight!.Now.HasGun);
         Far(WagonMap.Store, WagonMap.Bin, true);
         Far(CausewayMap.Board, CausewayMap.BoardBox, true);
+        Far(NoteMap.Bell, NoteMap.Post, game.Note is not null);
         if (game.WagonFarAway is { } wagon) things.Add(new(WagonMap.Wagon, ThingKind.Something, wagon.Feet with { Y = 0 }, new(WagonMap.CartSize.X, WagonMap.CartSize.Y)));
 
         void Far(string name, Scenes.Box box, bool exists)
@@ -96,6 +97,7 @@ internal static class CausewayWords
         "burnt out" => "The fire in the store is out.",
         "lets through" => "The checkpoint opens.",
         "counts" => $"{(one.By == Sight.Someone ? "Someone" : "The clerk")} counts what is in the store: {one.Much}.",
+        _ when NoteWords.Say(one) is string said => said,
         "on the board" => $"{(one.By == Sight.Someone ? "Someone" : "The clerk")} puts a note on the board.",
         _ => null,
     };

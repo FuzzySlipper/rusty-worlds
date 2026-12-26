@@ -55,6 +55,7 @@ internal static class WagonWords
             "death" => one.By is null ? $"{who} dies of {one.With}." : $"{by} kill{s} {whom}.",
             "down" => $"{(one.Who == Player ? "You are" : $"{who} is")} knocked down{(one.By is null ? "" : $" by {(one.By == Sight.Someone ? "someone" : The(one.By))}")}.",
             "up" => $"{(one.Who == Player ? "You wake at the depot, three days later" : $"{who} gets up")}.",
+            "done" when one.With == ClerksNote.Asks.Name => $"{by} ask{s} {whom}. {one.Why}",
             "done" when one.With == "read" => $"{by} read{s} {whom}. {one.Why}",
             _ when CausewayWords.Say(one) is string said => said,
             "failed" => $"Nothing comes of it: {one.Why}",
@@ -71,6 +72,7 @@ internal static class WagonWords
             "shut" => $"shut{s} the gate",
             "open" => $"open{s} the gate",
             "disable" => $"put{s} the gun out of action",
+            "cut" => $"cut{s} the rope of the {one.Who}",
             _ => $"{one.With}{es} {whom}",
         };
     }
