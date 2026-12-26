@@ -184,7 +184,7 @@ It stays as it is, in Dagger's own file. These are the woodlands, in hundredths:
 - **I have worked that out with made-up fronts,** for five lines of the table and 120 years each: 60 kilometres from one to the next, at 2.5 kilometres an hour. Each kind had its share of the hours to within 0.3 in a hundred. In the woods in spring the weather changed about once a day, but at any hour. Half the stretches of one kind lasted more than 21 hours, and one in 35 less than three. In the desert in summer it changed every third day.
 - **Close to a border between climates they mix,** over about the width of a front.
 - **It rains a little more often than the table says,** because each front has a soft edge. Such drizzle doesn't count as rain for people, music and tables.
-- **A place always has one kind, by Dagger's names.** Schedules, music, the sky picture and the travel table all go by that. Beside it come how hard it falls, the wind, and how wet the ground is, as `DaggerfallWeatherConditions` has them today.
+- **A place always has one kind, by Dagger's names.** Schedules, music, the sky picture and the travel table all go by that.
 
 ### Everything in Dagger goes on asking one place
 
