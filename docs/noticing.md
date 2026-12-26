@@ -42,6 +42,8 @@ There are three kinds:
 - **What happens:** a shot, a cry, a blow, a door being broken. It happens once and has a number, and can be noticed at that moment or never.
 - **What is left behind:** a track, blood, a broken lock, smoke over the hill, an empty shelf. It is there like anything else, and it points to something that happened.
 
+**A trace keeps when it was made.** How much is left of it follows from what has happened at that spot since then, and is worked out when somebody looks. So it comes out the same after a save and when hours pass at once, though nobody saw the storm. The game says what wears which trace away: rain washes out a wheel mark, wind carries off a smell, and blood dries.
+
 **Something missing can be noticed only by someone who knows how it should be.** That is whoever owns it, lives there or was there before, as [things](things.md#whose-it-is) has it. A stranger sees a shelf.
 
 **Something that doesn't happen can be noticed too,** at the moment it was due, by whoever expected it: he didn't come home, the shop is still shut at ten, the wagon is late. Who expects what is on the [People page](people.md).
@@ -293,7 +295,7 @@ Its planner sent three chains of events, to check the design against:
 
 - **The clerk's note and the bells.** The clerk counts nothing in the store, truthfully, and is held up. The wagon arrives, and two bells say so. The note comes last. The factor goes by the bells, because what they tell of is later. Rule 3 does that.
 - **One shot, two newspapers.** An onlooker sees somebody run and guesses. Both papers print it and quote each other. By rule 5 it is still one man's guess. The captain who saw it is hurt, and the officer who takes his post can only read what stands in the watch book.
-- **Rain saves the convoy.** A scout smells food downwind, and looks for tracks. The rain has spoiled them. He goes on with the last thing he knew, and leads the raiders to the wrong place. That is rule 2, with a trace that doesn't last.
+- **Rain saves the convoy.** A scout smells food downwind, and looks for tracks. The rain has spoiled them. He goes on with the last thing he knew, and leads the raiders to the wrong place. That is rule 2, with a [trace](#1-what-gives-itself-away) that doesn't last. It gets sharper with two carts that pass the same fork, one before a downpour and one after. Whoever comes in the sunshine finds wet ground and only the later marks, and follows the wrong cart. Neither the rain now nor the wet ground tells the two apart, only what has come down since each mark was made.
 
 What two bells mean, whom somebody trusts and what they want stays with Chaos.
 
@@ -310,7 +312,7 @@ What two bells mean, whom somebody trusts and what they want stays with Chaos.
 - **Light at a spot** can be asked only where the ground is made of cubes. It counts the lamps and the sun it is given, and nothing that bounces off a wall. For the trial Worlds can add up the lamps itself, with a line from each.
 - **Its way of a sound round corners** knows walls, but not the doors Worlds has shut. For the trial the paths people walk by will do. They close with a door, and Dagger already uses them for this.
 
-It already answers whether a line is free, and how much is seen through smoke, in rooms and in the open.
+It already answers whether a line is free, and how much is seen through smoke, in rooms and in the open. It can also say how hard it rained at a place at any hour, but only from the fronts the game still gives it. So a game keeps a front for as long as there are traces it may have rained on.
 
 **What there is in Worlds already:** things that happen, with a number, a place and how far they carry. One place that says what stops a look and how much of a sound is left. What a typing player saw, and where last. Minds that are given whom they are aware of. All of it stays. What changes is that the list a mind is given comes from what somebody knows, and not from the game's own search around them.
 
@@ -377,6 +379,7 @@ What this page has to show there is that the factor's **reason** is right, and n
 - **The same night in one go, in pieces cut at random, and with a save after each step:** the same people learn the same things at the same moments.
 - **The doorway,** with every moment of stepping in and out, and with looks that come late: nobody ever knows without half a second of being uneasy first, and no stretch counts if the look at either end of it met the wall.
 - **With chance off, the same distance every time,** to the centimetre.
+- **Two carts and a downpour between them:** whoever comes afterwards finds only the later marks, also after a save, and also if the hours passed at once.
 - **Nobody knows what never reached them.** In every run, each thing somebody knows can be followed back to someone's senses, or to whoever made it up.
 - **A hundred people in the street** within the cost above.
 
