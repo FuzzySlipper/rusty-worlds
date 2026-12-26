@@ -1,6 +1,6 @@
 # Fighting
 
-This is a proposal. Nothing on it is built until Patch agrees, and so far that is only the [four border cases](#what-crossroads-has-to-show). He has read a first version and [decided four things](#decided-so-far). [One question](#the-open-question) is open.
+This is a proposal. Nothing on it is built until Patch agrees, and so far that is the [four border cases](#what-crossroads-has-to-show) and [the ring](#the-ring). He has answered every question so far ([what he decided](#decided-so-far)), and none is open. The numbers are first guesses, and the ring is there to find better ones.
 
 New since then: [an enemy's blow at you](#an-enemys-blow-at-you), which counts further at its climax, [the ring](#the-ring) for finding its numbers, and [one place for all of it](fighting-in-code.md#one-place-and-where-a-game-hooks-in). That last one, and what becomes of Dagger's code, is on [a page for whoever builds it](fighting-in-code.md).
 
@@ -14,15 +14,6 @@ What you would notice first:
 - In Dagger a step aside or back gets you out of an enemy's blow. Others can block and push as you do.
 - In both, a fight is still going on when you load a save made in the middle of it. An arrow that was in the air still lands.
 
-## The open question
-
-**An orc raises his axe while you walk around him. Should he turn with you until the axe is all the way up, or strike where you were when he began?**
-
-- **He strikes where you were** (as now). His whole swing takes 0.9 seconds, and you walk 3 m in that time. So you are safe if you just keep walking, and don't have to watch him.
-- **He turns with you while the axe goes up,** no faster than a man can turn, and stops when it is all the way back. From then on he can't follow you. You have to watch for that moment and then step away.
-
-Suggested: the second. It makes the warning worth watching. It also changes what you decided on 2026-12-24, that nobody turns during a blow, and that is why it is asked. The [ring](#the-ring) would have a switch for it, so you can also answer after trying both.
-
 ## Decided so far
 
 Patch, on 2026-12-25:
@@ -32,7 +23,9 @@ Patch, on 2026-12-25:
 3. **Anyone can block who can show a guard,** person or creature. It is a switch on each character.
 4. **Wandering's accuracy, evasion and agility** change as suggested, and stay easy for the game to change later.
 
-He also said yes to trying the [four border cases](#what-crossroads-has-to-show) with the blows that Worlds has today. They are being built, and the page changes if one of them fails.
+5. **How an enemy turns in a fight is a set of values** and not a rule. A game that wants hard fights has them turn fast, one that wants a calm walk has them turn smoothly ([how he turns](#how-he-turns)). This takes the place of what he decided on 2026-12-24, that nobody turns during a blow.
+
+He also said yes to building [the ring](#the-ring), and to trying the [four border cases](#what-crossroads-has-to-show) with the blows that Worlds has today. They are being built, and the page changes if one of them fails.
 
 For an enemy's blow at you he had the idea of the [smear](#the-smear). For [your blow at them](#your-blow-at-them) the crosshair decides who is hit, and the blade which way they go.
 
@@ -54,7 +47,7 @@ He wants all of a fight's rules in one place, with what is special for a first-p
 | **Recovery** | The arm comes back | Your guard may cut it short. A blow asked for early follows it, as part of a chain if the weapon has one |
 
 - **One clock for each blow.** What you see, the sounds and the harm all follow it. How an animation is drawn never decides when a blow lands.
-- **Nobody turns once he has committed himself.** In Dagger that is as the warning begins, as Patch decided on 2026-12-24. Whether it should be later is the [open question](#the-open-question). Whether an enemy turns between two blows is before Patch already (rusty-dagger #12778). Your own goes where you look at its hit point.
+- **Nobody turns once he has committed himself.** When that is, each game says ([how he turns](#how-he-turns)). Your own goes where you look at its hit point.
 - **It costs what it costs when it begins,** whether it meets anyone or not.
 - **Tap and hold can be two different blows,** as [actions](actions.md) has it. A heavy one is drawn back for as long as you hold it, and that takes time. What holding does belongs to the thing in your hand: Wandering's pickaxe digs on, and a gun is aimed.
 - **The game's list says what a blow is:** its times, path, reach, cost, how many it can hit, and what may follow it. A kick, a bite and a spear are lines on that list. So are a drawn bow and a spell being cast, which have no path. That way none of them can start in the middle of another.
@@ -129,9 +122,27 @@ Together with the moment when it begins to grow, those are all the numbers of th
 
 ### When he commits himself
 
-From that moment the direction is fixed and nothing follows you. When it should be is the [open question](#the-open-question).
+From that moment the direction is fixed and nothing follows you. That is a rule, and no value changes it. When it comes is one of the values for [how he turns](#how-he-turns).
 
 **It has to leave you enough time.** The step that saves you takes 0.1 seconds at Dagger's walking pace, and most people need about a quarter of a second to react. So there have to be about 0.37 seconds between his commitment and the hit point. If he commits himself when his arm is all the way back, today's times in Dagger leave you 0.31 with a person and 0.24 with a beast. Both would have to hold a little longer.
+
+### How he turns
+
+**Fast turning is hard to fight, and looks a bit goofy. Smooth turning looks right, and lets you walk round him.** So each game chooses, and so can each enemy in it. Four values say it all:
+
+| | Calm | Sharp |
+| --- | --- | --- |
+| **How fast he turns in the warning** | 60 degrees a second | 300 |
+| **Until when** | 60% of the way through the warning | Until his arm is all the way back |
+| **How fast between two blows** | 150 degrees a second | 540 |
+| **How long until he turns at full speed,** and until he stops again | 0.25 s | 0.05 s |
+
+- **Calm** is for a game in which you mostly explore. If you walk round him at 1.8 m with Dagger's pace, you go by 110 degrees a second. He can't keep up, and strikes past you.
+- **Sharp** is for a game in which fights are meant to be hard. He keeps up with you until he commits himself, and walking round him is no free lunch.
+- **"Until when"** can be anything from the start of the warning to a little after his arm is back. If that leaves you less than the time below, he holds the blow for longer. The value never takes that time from you.
+- **He strikes the way he faces at that moment,** also when he hasn't finished turning. So the drawn body and the blow never disagree.
+
+Both sets are first guesses for [the ring](#the-ring).
 
 ### What this costs
 
@@ -368,10 +379,12 @@ Choosing which attack to use, and noticing someone, belong to Noticing and minds
 
 ## The ring
 
-A plan, and not built yet: a small room in Crossroads where Patch can find these numbers by trying.
+Patch said yes to it on 2026-12-25. It is a small room in Crossroads, the scene `ring`, where he can find these numbers by trying. It comes in two parts. First one man with a sword or an axe, the sliders, your own blow, the look from above and the key for "that was wrong". Then the rest of this list.
+
+Nothing in it decides the final code. If the curve turns out wrong there, that is what it is for.
 
 - **One enemy at first,** and a choice of who: a man with a sword, one with an axe, a rat, a giant. Then a second one, in front or behind. The camera and your pace are Dagger's, or Wandering's.
-- **Sliders for the curve:** how far the blade is drawn, how far the smear goes, when it begins to grow, how wide the strip is. **And for the rest:** where he threatens from, how far he comes in, how long the warning, the hold and the strike take, how far he aims ahead, how long he waits between blows. One switch says when he commits himself.
+- **Sliders for the curve:** how far the blade is drawn, how far the smear goes, when it begins to grow, how wide the strip is. **And for the rest:** where he threatens from, how far he comes in, how long the warning, the hold and the strike take, how far he aims ahead, how long he waits between blows. And the [four values for turning](#how-he-turns), with both sets to switch between.
 - **After each blow you can hold the world and look at what counted:** the strip from above as in the picture, step by step, with you in it, and beside it what you saw at that moment. A sentence says it too: "Hit by the smear. You were 12 cm inside the strip."
 - **Four exercises of ten blows each:** stand still, step aside early, step aside late, step back. Then ten where you do as you like.
 - **One key means "that was wrong".** You press it after a hit that you had got away from, or a miss that should have hit. The numbers are right when it is pressed least. The ring can change the values without telling you, so that you judge the blow and not the slider.

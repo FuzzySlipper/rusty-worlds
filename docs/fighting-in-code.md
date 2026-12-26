@@ -129,7 +129,7 @@ Patch is nearly right that no flat figure can fight any more. Every creature and
 
 ### Questions from it for Dagger, later
 
-None of these holds up the design: whether traps go on ignoring armour, whether an enemy pays the full price of a spell as you do (today any magicka at all is enough), and which of the two tactics stays. Turning between two blows (rusty-dagger #12778) waits for the open question.
+None of these holds up the design: whether traps go on ignoring armour, whether an enemy pays the full price of a spell as you do (today any magicka at all is enough), and which of the two tactics stays. Turning (rusty-dagger #12778) is a [set of values](fighting.md#how-he-turns) now, which come from the ring.
 
 ## Fixes that must not be lost
 
