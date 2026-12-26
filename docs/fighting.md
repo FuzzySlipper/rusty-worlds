@@ -30,18 +30,18 @@ What you would notice first:
 | **Recovery** | The arm comes back | Your guard may cut it short. A blow asked for early follows it, as part of a chain if the weapon has one |
 
 - **One clock for each blow.** What you see, the sounds and the harm all follow it. How an animation is drawn never decides when a blow lands.
-- **Nobody turns once he has committed himself.** In Dagger that is as the warning begins, as Patch decided on 2026-12-24. Whether it should be later is the [open question](#the-open-question). Whether an enemy turns between two blows is before Patch already (rusty-dagger #12778). Your own cut goes where you look until it is over, as today.
+- **Nobody turns once he has committed himself.** In Dagger that is as the warning begins, as Patch decided on 2026-12-24. Whether it should be later is the [open question](#the-open-question). Whether an enemy turns between two blows is before Patch already (rusty-dagger #12778). Your own goes where you look at its hit point.
 - **It costs what it costs when it begins,** whether it meets anyone or not.
 - **Tap and hold can be two different blows,** as [actions](actions.md) has it. A heavy one is drawn back for as long as you hold it, and that takes time. What holding does belongs to the thing in your hand: Wandering's pickaxe digs on, and a gun is aimed.
 - **The game's list says what a blow is:** its times, path, reach, cost, how many it can hit, and what may follow it. A kick, a bite and a spear are lines on that list. So are a drawn bow and a spell being cast, which have no path. That way none of them can start in the middle of another.
 
 ## What it meets
 
-**Everyone's blow has a path through the air:** a cut from one side to the other, a thrust, an overhead blow, a bite in front of the jaws. Whoever stands in it is met, unless a wall or a shut door comes first. Nothing is rolled for that. Between two whom you watch from outside, the drawn blade really crosses a body. When you are the one struck at, or the one striking, it can't be that exact, and the next parts say what counts instead.
+**Everyone's blow has a path through the air:** a cut from one side to the other, a thrust, an overhead blow, a bite in front of the jaws. Whoever stands in it is met, unless a wall or a shut door comes first. Nothing is rolled for that. Between two whom you watch from outside, the drawn blade really crosses a body. When you are struck at, or strike, that doesn't feel right, and the next parts say what counts instead.
 
 - **A body is what the game says it is:** one box for a wolf, or one for each limb. It has the size you see, but the drawing itself is never asked. So a fight goes the same way with the graphics turned down, or with nothing drawn at all.
 - **Whom it goes past:** the striker's own side, always. Townspeople, unless the striker aimed at them. Nobody else. That only says whom it touches. Whether they can die of it is asked [later](#from-the-hit-to-the-wound).
-- **How many it can hit** belongs to the attack. Your blade in Dagger stops at the first body. One of Wandering's weapons can hit up to three.
+- **How many it can hit** belongs to the attack. Most hit one. One of Wandering's weapons can hit up to three.
 - **Pointing help turns you, and never the blow** ([actions](actions.md)).
 
 **An arrow is a thing on its way.** It has a speed, may drop, and meets the first body or wall. It stays its shooter's, whatever becomes of them. A gun is the same with a very fast shot, a wider spread and a kick. Whether it uses ammunition is the game's choice.
@@ -137,15 +137,16 @@ From that moment the direction is fixed and nothing follows you. When it should 
 
 ## Your blow at them
 
-The sword in your hand is drawn small and close to the camera, so it can't be the judge. **What counts goes out from your eyes along the cut you see,** as in Dagger today, **and it has a smear too.** At the edges of the cut it reaches 1.2 m, and in the middle of your view as far as the weapon does. That is its hit point.
+**The crosshair decides whom you hit.** This is Patch's rule. The weapon in your hand is there for the look and the feel, and has no say. At the hit point one line goes straight out from your eyes, as far as the weapon reaches. Whoever is under the crosshair and in reach is struck, and nobody else can catch the blow before them. The place on the body is where the line meets it.
 
-- **So you hit what you look at.** Today a cut in Dagger has its full reach all the way, and somebody at the edge of the picture can catch the blow that you meant for the one in front of you. In return, whoever stands far out to the side isn't hit any more.
-- **It stops at the first body,** or goes on if the weapon can hit several. Each is met once.
-- **Bodies are a hand's breadth larger for your blade than they are drawn,** and never through a wall.
+- **If nobody is under the crosshair,** the line is tried once more, 10 cm thick. So a blow that just grazes somebody still counts. That is a value of the weapon. It never turns your view or the blow.
+- **It doesn't add up with [pointing help](actions.md).** That help turns your view before the blow, by as much as you have set for your mouse or controller. If it has brought somebody under the crosshair, the thicker line is never asked for.
+- **Some weapons can hit several.** That is off unless the attack has a width. Then the one under the crosshair is struck first, and after that whoever stands beside them within the width and in reach, from the middle outwards.
 - **A long blade (2.3 m) just reaches somebody who threatens you.** With a short one (1.9) or your fists (1.6) you step in, or strike when he comes in.
-- **You can see whether someone is in reach:** the mark in the middle changes. It can be turned off.
-- **They tell you that it landed.** They are thrown the way the blade went, differently for each weapon and size. The blade stops, and you hear what it met.
-- **A miss is just as plain:** the blade goes through, with the sound of air and nothing else.
+- **You can see whether someone is in reach:** the crosshair changes when a blow now would strike them. That can be turned off.
+- **A miss is plain:** the blade goes through, with the sound of air and nothing else.
+
+**The blade decides which way they go.** Swing from right to left, and they are thrown to the left. [Everyone's blows](#which-way-they-go) do that, and it is what tells you most that you have hit.
 
 ## What we take from other games
 
@@ -153,8 +154,8 @@ The sword in your hand is drawn small and close to the camera, so it can't be th
 
 | What it does | Do we take it? |
 | --- | --- |
-| Your swing isn't the drawn blade. It is a fan of lines from just above your eyes, 3 m long all the time, and the first contact counts. When the drawn blade was tried instead, it struck legs where the game strikes heads | **Changed.** From the eyes, yes. But 3 m all the time hits people at the edge who look out of reach, so ours only gets long in the middle |
-| One more line goes straight ahead at the hit point | **Taken.** It is what the middle of our smear does |
+| Your swing isn't the drawn blade. It is a fan of lines from just above your eyes, 3 m long all the time, and the first contact counts. When the drawn blade was tried instead, it struck legs where the game strikes heads | **Changed.** From the eyes, yes, but not as a fan. Somebody at the edge would catch the blow you meant for the one in the middle |
+| One more line goes straight ahead at the hit point | **Taken.** In ours it is the only one |
 | An enemy's blow is asked once, at one moment | **Taken** as the hit point. Before it, our drawn blade counts too |
 | That blow is aimed at you as you stand at that moment, if you are anywhere within 72 degrees of where he faces. So a step aside hardly ever helps, and only distance does | **Left.** It is what feels terrible. Ours is fixed at the commitment |
 | An orc's blow counts to about 2.2 m, from the middle of him to the middle of you | **Taken.** We had come to the same number |
@@ -201,6 +202,25 @@ Always in this order, for everyone. A game puts a formula into each step, or lea
 **Anyone can guard who can show it.** It is a switch on each character, for people and creatures alike. A man with a shield has it. So does a magical creature with an effect that shows its block. A giant snake doesn't, and neither does a man who has no pose for it.
 
 **You can be pushed too.** A push moves you as it moves others. Only a heavy blow from something much heavier than you staggers you. That is tried in Crossroads before either game turns it on.
+
+### Which way they go
+
+A push, a flinch, a stagger, a fall and the blood all go the way the weapon was moving at the hit point. They don't go along the line from the striker to the struck.
+
+| Blow | They go |
+| --- | --- |
+| A cut from the right | To the left, as the striker sees it |
+| A thrust or a kick | Away from the striker |
+| From above | Down, so they buckle |
+| An arrow or a ball | On along its flight |
+| Something that bursts | Away from its middle |
+
+- **It is the same for a blow at you.** What pushes you and leans your view follows the enemy's weapon.
+- **It is a value of the attack,** turned the way the striker faces. So it works with nothing drawn, and a save needs nothing more for it. A test holds it against the motion that is drawn, so that the two can't drift apart.
+- **It can be a mixture.** Nobody is pushed along the floor by a blow that goes only down. If a heavy blow from above is to throw somebody back, as in Dagger today, its value has to lean forward too.
+- **A guard goes by something else:** by where the striker stands. A blow from in front is stopped, whichever way the blade swings.
+
+### Fire, and the dead
 
 **Fire** hurts whoever stands in it, more the longer they stay, and goes on for a little after they step out. It can hurt anyone. In Dagger an enemy who walks into one by himself comes to no harm, and that is on purpose, or half a dungeon would lie dead before you come (#10608). So that stays until those who walk go round fires by themselves. How fire spreads is the Engine's.
 
@@ -294,6 +314,8 @@ Choosing which attack to use, and noticing someone, belong to Noticing and minds
 
 - **An enemy's blow follows [the rule above](#an-enemys-blow-at-you).** Today it is a box in front of him, 1.2 m wide and high and 2.25 m deep, that starts at the height of a man's eyes, for a rat too. He begins at three quarters of that depth, 1.7 m. He would threaten from further off and come in with the blow. More blows will miss somebody who moves, and none somebody who stands still. One path for each kind of body will do to begin with: person, beast, large.
 - **All of its fighting goes into the [one place](#one-place-and-where-a-game-hooks-in),** and the old handling is gone when it is done.
+- **Your blow goes by the crosshair.** Today a swing casts lines along its whole cut, from 37 degrees on the right to 61 on the left for the first quick one, each as long as the weapon reaches. The first body any of them meets gets the blow (`SwingSweep`). Those lines go. The cuts stay as they are drawn, and give the way a struck enemy goes.
+- **Everybody is thrown the way of the blade.** Today a push goes straight away from you, a flinch away from where the striker stood, and the dead away from whoever killed them. So all three go along the line between the two, and none follows the swing.
 - **It hits one, or several if he is large.** The box hits everyone in it who isn't on his side.
 - **Where limbs are comes from the rules.** Today those with the new bodies are met at their limbs as they were last drawn. The Engine can say where a limb is without drawing it. What that costs for a hundred isn't measured. If it is too much, they get boxes.
 - **Blows and arrows are saved.**
@@ -330,7 +352,7 @@ Patch, on 2026-12-25:
 
 He also said yes to trying the [four border cases](#what-crossroads-has-to-show) with the blows that Worlds has today. They are being built, and the page changes if one of them fails.
 
-For an enemy's blow at you he had the idea of the [smear](#the-smear).
+For an enemy's blow at you he had the idea of the [smear](#the-smear). For [your blow at them](#your-blow-at-them) the crosshair decides who is hit, and the blade which way they go.
 
 He wants all of a fight's rules in one place, with what is special for a first-person player in there too. Fighting gets a longer design phase than the other pieces.
 
@@ -353,7 +375,7 @@ A plan, and not built yet: a small room in Crossroads where Patch can find these
 - **Four exercises of ten blows each:** stand still, step aside early, step aside late, step back. Then ten where you do as you like.
 - **One key means "that was wrong".** You press it after a hit that you had got away from, or a miss that should have hit. The numbers are right when it is pressed least. The ring can change the values without telling you, so that you judge the blow and not the slider.
 - **Without a smear, for comparison:** he only comes in, or the blow only reaches further. And Dark Messiah's way, aimed at you as you stand at the hit point.
-- **Your blow at him** in the same room, with its own curve, how much larger he is for your blade, and whether you want the mark.
+- **Your blow at him** in the same room, with a switch: the crosshair alone, or the crosshair and a width. Sliders for how thick the second line is and how wide the blow, and a switch for whether the crosshair shows reach. The picture shows which way he was thrown.
 - **It writes down the values you settle on,** as the set a game takes over.
 
 A made-up player who reacts after a quarter of a second does the same exercises a hundred times over. That shows whether a blow can be escaped at all, and catches it later when somebody changes a time. How it feels only Patch can say.
@@ -371,6 +393,7 @@ The ring needs a blow with a commitment, a curve and a hit point, for one enemy.
 | **Commitment** | Nothing. It is only told | |
 | **Whom may it meet?** | Whom it goes past | One's own side |
 | **How is this person struck at?** | A set of values: seen from inside, or from outside | From outside |
+| **How does the striker aim?** | A value too: by the crosshair, or by the blade | By the blade |
 | **The [nine steps](#from-the-hit-to-the-wound)** | Its own formula, Worlds' own, or nothing. More steps between them | The step isn't there |
 | **What is told** | Nothing any more. It hears began, committed, met, missed and what came of it, and makes sounds, blood and practice of that | |
 
@@ -413,7 +436,7 @@ person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastHold = .37f });
 
 - take health away itself
 - keep a clock of its own for a blow, or look for whom it meets
-- ask in a step whether somebody is the player. What is special about being struck in first person is in that one set of values, and what is special about steering is over before the blow begins
+- ask in a step whether somebody is the player. What is special about first person is in those two values, and what is special about steering is over before the blow begins
 - change something when it is told what happened. If a hit has consequences for the fight, it is a step. If they start another blow, that one goes down the road after this one
 
 **How that is kept.** Worlds brings a test that each game runs with its usual check. It reads the built game and fails, with file and line, when anything outside the road lowers health, looks for bodies in order to strike them, or compares somebody with the player inside a step. Exceptions are on a list in the game, each with a reason. Dagger begins with all of today's places on it. The list may only get shorter, and Dagger's change is done when nothing old is left on it.
@@ -463,7 +486,7 @@ Each becomes a test before a game switches.
 | What you do while an enemy's blow lands comes after it, and isn't lost | Dagger #9614 |
 | Losing the keys drops a heavy blow and doesn't strike it | Dagger #10592 |
 | Behind a screen that holds the world, nobody recovers or draws back | Dagger #10738, #10885 |
-| The dead are thrown away from whoever killed them | Dagger #11469, #11474 |
+| The dead are thrown by the blow that killed them, and don't sink to their knees. So far they go away from whoever killed them. From now on they go the way of the blade, and away from the killer only where nothing says which way the blow went | Dagger #11469, #11474 |
 | The oldest bodies go first, also after a save | Dagger #11351 |
 | A blow or bite doesn't reach someone on another floor | Wandering #10876 |
 | Swings, shots, bites and grabs need a clear line at the moment they land, with no wall or shut door between | Wandering #10615, #12708 |
