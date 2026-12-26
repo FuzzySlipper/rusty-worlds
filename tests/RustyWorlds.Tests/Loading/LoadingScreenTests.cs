@@ -72,6 +72,38 @@ public sealed class LoadingScreenTests
         Assert.Equal("Elsewhere", screen.Facts!.Title);
     }
 
+    /// <summary>Only while the screen says that it doesn't get on can they go on without it, and what comes after that is still done.</summary>
+    [Fact]
+    public void They_go_on_without_a_step_that_says_it_does_not_get_on()
+    {
+        LoadingScreen screen = new();
+        bool stands = false;
+        List<string> done = [];
+        screen.Open("To the parish",
+        [
+            new("The first picture is drawn", () => { }, () => LoadingShare.Unknown with { Trouble = stands ? "The picture has stopped." : null }),
+            new("The map is made", () => done.Add("map")),
+        ], _ => Assert.Fail("Nothing failed."));
+        Assert.True(screen.Update());
+        Assert.False(screen.GoOn());
+        stands = true;
+        Assert.True(screen.Update());
+        Assert.Equal("The picture has stopped.", screen.Facts!.Trouble);
+        Assert.Equal("To the parish: The first picture is drawn. The picture has stopped.", screen.InWords);
+        // It got on by itself.
+        stands = false;
+        Assert.True(screen.Update());
+        Assert.Null(screen.Facts!.Trouble);
+        Assert.False(screen.GoOn());
+        stands = true;
+        Assert.True(screen.Update());
+        Assert.True(screen.GoOn());
+        Assert.False(screen.GoOn());
+        while (screen.Update()) { }
+        Assert.Equal(["map"], done);
+        Assert.False(screen.GoOn());
+    }
+
     /// <summary>A second click changes nothing. Whoever leaves the game takes the screen away, and no step comes after that.</summary>
     [Fact]
     public void One_thing_loads_at_a_time_and_it_can_be_called_off()

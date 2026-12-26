@@ -9,7 +9,7 @@ import { COMMANDS_CONTRACT, COMMANDS_INTENT, mountCommands, type CommandsFacts }
 import { HOTBAR_CONTRACT, HOTBAR_INTENT, mountHotbar, type HotbarFacts } from './worlds/worlds-hotbar.js';
 import { type CompassFacts, mountCompass } from './worlds/worlds-compass.js';
 import { MAP_CONTRACT, MAP_INTENT, type MapFacts, mountMap } from './worlds/worlds-map.js';
-import { type LoadingFacts, mountLoading } from './worlds/worlds-loading.js';
+import { LOADING_CONTRACT, LOADING_INTENT, type LoadingFacts, mountLoading } from './worlds/worlds-loading.js';
 import { type JournalFacts, JOURNAL_CONTRACT, JOURNAL_INTENT, mountJournal } from './worlds/worlds-journal.js';
 import { followOverlays } from './worlds/worlds-overlays.js';
 import { worldsNotice, type WorldsNoticeFacts } from './worlds/worlds-notice.js';
@@ -174,6 +174,10 @@ const STYLE = `
   .worlds-loading .title, .worlds-loading .says { margin: 0; }
   .worlds-loading .title { font-size: 1.4em; font-weight: 600; }
   .worlds-loading .says { color: #a9a69d; }
+  .worlds-loading .trouble { margin: 0; }
+  .worlds-loading .go-on { align-self: flex-start; padding: 6px 14px; background: #2f3942; border: 1px solid #d8a657; border-radius: 3px; cursor: pointer; }
+  .worlds-loading .go-on:hover { background: #3d4954; }
+  .worlds-loading .trouble[hidden], .worlds-loading .go-on[hidden] { display: none; }
   .worlds-loading .bar { height: 6px; overflow: hidden; background: #2f3942; border-radius: 3px; }
   .worlds-loading .done { height: 100%; background: #d8a657; border-radius: 3px; }
   .worlds-loading .moving .done { width: 30%; animation: worlds-loading 1.2s ease-in-out infinite alternate; }
@@ -333,7 +337,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     types,
   });
   // It lies over all of these, and the line in which one types over it.
-  const loading = mountLoading(root);
+  const loading = mountLoading(root, {
+    ask: (data) => context.intents?.claim(LOADING_INTENT, { kind: 'product-payload', contract: LOADING_CONTRACT, data: { ...data } }),
+    opened: opened('loading'),
+  });
   const showOverlays = followOverlays(createLiveDebugHttpTransport());
   const menu = addOptionsMenu(root, { context });
   const night = mountNight(root);

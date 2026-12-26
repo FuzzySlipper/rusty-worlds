@@ -27,6 +27,23 @@ public sealed class PlayConsoleTests
         }
     });
 
+    /// <summary>A fault is kept for whoever opens the console later, and neither opens it nor ends what goes on.</summary>
+    [Fact]
+    public void A_fault_is_written_down_and_changes_nothing() => Play((game, console) =>
+    {
+        console.Warn("The picture never came.");
+        Assert.False(console.IsOpen);
+        console.Open();
+        long line = console.Type("wait 0.5");
+        console.Go(5, game.Step);
+        console.Warn("Nor did the next.");
+        Go(game, console);
+        Assert.Null(console.LastAnswer!.Value.Answer.Refused);
+        Assert.Equal(line, console.LastAnswer.Value.To);
+        Assert.Equal([(EntryKind.Told, "The picture never came."), (EntryKind.Told, "Nor did the next.")],
+            console.Since(0).Entries.Where(one => one.Wrong == true).Select(one => (one.Kind, one.Says)));
+    });
+
     /// <summary>A blow the player had begun with a key hangs there as long as the console is open, and goes on with what they type next.</summary>
     [Fact]
     public void Opened_in_the_middle_of_a_blow_it_leaves_the_blow_where_it_is() => Play((game, console) =>

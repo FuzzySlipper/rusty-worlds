@@ -5,6 +5,12 @@ namespace RustyWorlds.Loading;
 /// <param name="Share">The part of it that is done, from 0 to 1, or null while nobody can tell. The bar only moves then.</param>
 public readonly record struct LoadingShare(bool Done, double? Share)
 {
+    /// <summary>
+    /// Why it doesn't get on and what helps, in words for the player, or null. The screen then offers to go on without it
+    /// (<see cref="LoadingScreen.GoOn"/>), so say it only of a step that the game can do without.
+    /// </summary>
+    public string? Trouble { get; init; }
+
     public static LoadingShare Over => new(true, 1);
     public static LoadingShare Unknown => new(false, null);
     public static LoadingShare Of(double share) => new(false, Math.Clamp(share, 0, 1));
@@ -20,7 +26,11 @@ public sealed record LoadingStep(string Says, Action Do, Func<LoadingShare>? Wai
 /// <param name="Title">The whole of it, such as "To the parish".</param>
 /// <param name="Says">The step that comes or goes on now.</param>
 /// <param name="Share">How much of the whole is done, from 0 to 1, or null while nobody can tell.</param>
-public sealed record LoadingFacts(string Title, string Says, double? Share);
+public sealed record LoadingFacts(string Title, string Says, double? Share)
+{
+    /// <summary>Why it doesn't get on and what helps, or null. While it says this, the player can go on without it.</summary>
+    public string? Trouble { get; init; }
+}
 
 /// <summary>That it came to nothing: which step it was, and why.</summary>
 public sealed record LoadingFailure(string Title, LoadingStep Step, Exception Why);
@@ -62,7 +72,7 @@ public sealed class LoadingScreen
     public bool IsOpen => Facts is not null;
 
     /// <summary>In a few words what is loading, for whoever can't see it, or null.</summary>
-    public string? InWords => Facts is LoadingFacts facts ? $"{facts.Title}: {facts.Says}." : null;
+    public string? InWords => Facts is LoadingFacts facts ? $"{facts.Title}: {facts.Says}.{(facts.Trouble is string trouble ? $" {trouble}" : "")}" : null;
 
     /// <summary>Shows the screen and does nothing yet. False while something else is loading, which goes on.</summary>
     /// <param name="title">What all of it is, such as "To the parish".</param>
@@ -115,6 +125,19 @@ public sealed class LoadingScreen
         return true;
     }
 
+    /// <summary>
+    /// The player goes on without what a step waits for, because the screen says that it doesn't get on. What comes after that step is still done.
+    /// False when nothing is the matter, and then nothing changes.
+    /// </summary>
+    public bool GoOn()
+    {
+        if (Facts?.Trouble is null) return false;
+        waits = false;
+        at++;
+        Show(null);
+        return true;
+    }
+
     /// <summary>Takes it away at once and does no further step, as when the game is left or begun anew. Nobody is told.</summary>
     public void Close() => (steps, failed, title, at, waits, Facts) = ([], null, "", 0, false, null);
 
@@ -122,6 +145,6 @@ public sealed class LoadingScreen
     {
         // The last update still says what was done last.
         double? share = now is null ? (double)at / steps.Count : now.Value.Share is double part ? (at + part) / steps.Count : null;
-        Facts = new(title, steps[Math.Min(at, steps.Count - 1)].Says, share);
+        Facts = new(title, steps[Math.Min(at, steps.Count - 1)].Says, share) { Trouble = now?.Trouble };
     }
 }

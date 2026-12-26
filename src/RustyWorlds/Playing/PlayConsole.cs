@@ -125,6 +125,11 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         long number = Add(EntryKind.Typed, line);
         if (game.Loading is string what)
         {
+            if (line.Equals("go on", StringComparison.OrdinalIgnoreCase) && game.GoOn())
+            {
+                Add(EntryKind.Answer, "You go on without it.", null, number);
+                return number;
+            }
             LeaveScript($"The script ends at line {run?.Number}, because you typed something yourself.");
             waiting.Enqueue((number, line));
             Add(EntryKind.Told, $"{what} What you typed comes after that.");
@@ -178,6 +183,16 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
             Remember();
         }
         typist!.Write($"! developer {line.Trim()}");
+    }
+
+    /// <summary>
+    /// Writes down a fault that the game noticed itself and went on in spite of, for whoever opens the console, now or later. It opens nothing
+    /// and ends nothing that goes on.
+    /// </summary>
+    public void Warn(string says)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(says);
+        Add(EntryKind.Told, says, true);
     }
 
     /// <summary>
