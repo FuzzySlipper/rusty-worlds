@@ -87,12 +87,12 @@ One switch turns all of it off, whatever is due: for a developer who changes the
 
 The step pays for taking the state and turning it into bytes. The Engine can write them beside the game and say later whether it worked. So the game says some updates later that a save is written, and not at once.
 
-**Taking the state can be felt.** Dagger's lead timed it once, roughly, on a busy machine: 22 to 43 ms for a save of 460 to 770 KB, and at worst 72 ms. That is one to three frames, and only 3 to 8 ms of it is making the bytes. The first save after the start took 627 ms, and why wasn't looked into. Worlds can't make that shorter. A game with such saves has two ways:
+**Taking the state can be felt.** Dagger's lead timed it once, roughly, on a busy machine: 22 to 43 ms for a save of 460 to 770 KB, and at worst 72 ms. That is one to three frames, and only 3 to 8 ms of it is making the bytes. The first save after the start took 627 ms. Worlds can't make that shorter. A game with such saves has two ways:
 
 - **Save where a hitch doesn't show:** on arriving, at a dungeon's door and before a rest, when the picture changes anyway. A save every ten minutes comes while you walk, and there it shows most.
 - **Take the state faster,** or over several steps, as long as nothing changes in between.
 
-Crossroads hasn't been timed yet.
+**The first save is slow, and a game can have it out of the way.** Crossroads was timed on den-m5, five runs, with saves of 3 to 30 KB. An ordinary one costs the step 0.02 to 0.15 ms, and the slowest was just under 6 ms, in the raid. But the first one after the start took 205 ms, and the first in each other scene 3 to 33 ms. So Crossroads now makes one when a scene begins, before anybody walks, and throws it away. After that the first real one takes 0.1 to 2.7 ms. Dagger's 627 ms may well be the same thing, which nobody has checked.
 
 ## In Crossroads
 
