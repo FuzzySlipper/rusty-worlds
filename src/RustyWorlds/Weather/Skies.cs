@@ -64,13 +64,30 @@ public sealed class Skies
     public int Given => given.Count;
     public long Handed { get; private set; }
 
-    /// <summary>The moment whose weather holds at a time.</summary>
-    public double Moment(double at) => Math.Floor(at / every + 1e-9) * every;
+    /// <summary>The moment whose weather holds at a time: the last fixed one, or a later one at which somebody had other weather at once.</summary>
+    public double Moment(double at) => MomentOf(at).At;
+
+    private (double At, double Hours) MomentOf(double at)
+    {
+        double fixedAt = Math.Floor(at / every + 1e-9) * every;
+        (double At, double Hours) moment = (fixedAt, fixedAt / hour);
+        // Its hour is taken as it was given: worked out from the clock again it might be a hair before the front is there.
+        foreach (double sudden in fronts.Sudden) if (sudden > moment.Hours && sudden * hour <= at + every * 1e-9) moment = (sudden * hour, sudden);
+        return moment;
+    }
+
+    /// <summary>The next moment after one, if there is a fixed one so often.</summary>
+    private double After(double at, double step)
+    {
+        double next = (Math.Floor(at / step + 1e-9) + 1) * step;
+        foreach (double sudden in fronts.Sudden) if (sudden * hour > at + step * 1e-9 && sudden * hour < next) next = sudden * hour;
+        return next;
+    }
 
     /// <summary>What the weather is at a place.</summary>
     public Outside At(double x, double z, double at)
     {
-        double moment = Moment(at), hours = moment / hour;
+        (double moment, double hours) = MomentOf(at);
         return new(moment, Ask(x, z, hours), Over(x, z, hours));
     }
 
@@ -98,7 +115,7 @@ public sealed class Skies
     /// <param name="least">How long it has to do so, by the game's clock.</param>
     public Stay? Strongest(double x, double z, double at, double covers = 1e-3, double least = 0)
     {
-        double hours = Moment(at) / hour;
+        double hours = MomentOf(at).Hours;
         foreach (Covering one in Over(x, z, hours))
         {
             if (one.Much < covers) break;
@@ -145,13 +162,13 @@ public sealed class Skies
         near.Clear();
         fronts.Near(x, z, 0, after / hour, until / hour, near);
         (double From, double To)[] spans = [.. near.SelectMany(front => front.Over(x, z, 1e-3)).Select(one => (one.From * hour, one.Until * hour)).OrderBy(one => one.Item1)];
-        double next = Moment(after) + every;
+        double next = After(after, every);
         // Before anything comes it is as it is now, whatever that is.
         if (next <= until && holds(At(x, z, next))) return next;
         foreach ((double from, double to) in spans)
         {
             // A moment later than it ends it is dry again.
-            for (next = Math.Max(next, Moment(from)); next <= Math.Min(until, to + every); next += every)
+            for (next = Math.Max(next, Moment(from)); next <= Math.Min(until, to + every); next = After(next, every))
                 if (holds(At(x, z, next))) return Moment(next);
         }
         return null;
@@ -160,7 +177,7 @@ public sealed class Skies
     /// <summary>
     /// How much rain and snow has fallen on a place between two times, in millimetres of water, or null if that isn't known any more
     /// (<see cref="IFronts.KnownSince"/>). It comes out the same whenever it is asked, and however the hours were cut. It is measured at fixed moments
-    /// (<see cref="Measured"/>), and what falls at one goes on until the next, so nothing that comes after a time says anything about what had fallen by then.
+    /// (<see cref="Measured"/>), and what falls at one goes on until the next, or until somebody has other weather at once. So nothing that comes after a time says anything about what had fallen by then.
     /// </summary>
     public double? Fell(double x, double z, double from, double to)
     {
@@ -170,16 +187,25 @@ public sealed class Skies
         near.Clear();
         fronts.Near(x, z, 0, first * Measured / hour, to / hour, near);
         (double From, double To)[] spans = [.. near.Where(front => front.Kind.Brings.Rain > 0).SelectMany(front => front.Over(x, z, 1e-3)).Select(one => (one.From * hour, one.Until * hour)).OrderBy(one => one.Item1)];
-        double fell = 0;
-        long next = first;
+        double fell = 0, next = first * Measured;
         foreach ((double begins, double ends) in spans)
-            for (next = Math.Max(next, (long)Math.Ceiling(begins / Measured)); next * Measured < Math.Min(to, ends); next++)
+        {
+            // What comes at once is measured at once, and whatever comes by itself at the next moment.
+            if (next < begins) next = Math.Max(next, After(begins - Measured * 1e-6, Measured));
+            for (; next < Math.Min(to, ends); next = After(next, Measured))
             {
                 // Only as much of what falls until the next moment as was asked about.
-                double piece = Math.Min(to, (next + 1) * Measured) - Math.Max(from, next * Measured);
-                fell += Ask(x, z, next * Measured / hour).Rain * piece / hour;
+                double piece = Math.Min(to, After(next, Measured)) - Math.Max(from, next);
+                if (piece > 0) fell += Ask(x, z, HoursAt(next)).Rain * piece / hour;
             }
+        }
         return fell;
+    }
+
+    private double HoursAt(double moment)
+    {
+        foreach (double sudden in fronts.Sudden) if (sudden * hour == moment) return sudden;
+        return moment / hour;
     }
 
     /// <summary>

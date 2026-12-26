@@ -152,6 +152,22 @@ public sealed class DownpourTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal((3, 3), (Of(morning).Count(line => line.Contains("goes in")), Of(morning).Count(line => line.Contains("comes out"))));
     }
 
+    /// <summary>The marks at the fork are as they were at the moment of the command, in the dry and in the rain, and go only by what falls after it.</summary>
+    [Fact]
+    public void To_have_other_weather_washes_no_marks_away_by_itself() => WagonPlay.OnTheCauseway(play =>
+    {
+        foreach ((double at, string kind) in new[] { (At(9, 30, 9.4), "cloudburst"), (At(9, 31, 7.7), "rain"), (At(9, 32, 3.2), "fine") })
+        {
+            play.PlayTo(at);
+            Downpour rain = play.Game.Rain!;
+            float left = Assert.Single(rain.Marks).Left;
+            Assert.Null(rain.HaveWeather(kind));
+            Assert.Equal((kind, left), (rain.Weather, Assert.Single(rain.Marks).Left), (one, other) => one.Item1 == other.Item1 && Math.Abs(one.Item2 - other.Item2) < 1e-6);
+            play.PlayTo(at + 30);
+            Assert.Equal(kind != "fine", left - Assert.Single(play.Game.Rain!.Marks).Left > .01);
+        }
+    }, storm: Storm.Comes, cuts: 1);
+
     [Fact]
     public void A_save_in_the_rain_changes_nothing() => WagonPlay.OnTheCauseway(play =>
     {

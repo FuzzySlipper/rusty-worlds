@@ -13,6 +13,9 @@ public sealed record Push(string Front, double From, Vector2 MetresAnHour, doubl
     /// <summary>When that ended, or null while it goes on.</summary>
     public double? Until { get; init; }
 
+    /// <summary>Whether the front is gone from then on, with all its strength until just before it.</summary>
+    public bool Ends { get; init; }
+
     /// <summary>For how many hours it has lasted by then.</summary>
     internal double Lasted(double hours) => Math.Max(0, Math.Min(hours, Until ?? double.PositiveInfinity) - From);
 }
@@ -55,6 +58,7 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
     private long count;
 
     public int Revision { get; private set; }
+    public IReadOnlyList<double> Sudden { get; private set; } = [];
     public double KnownSince { get; private set; } = double.NegativeInfinity;
     public IReadOnlyList<Push> Pushes => pushes;
     public IReadOnlyList<CalledFront> Called => called;
@@ -119,7 +123,7 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
     /// <param name="kind">Which, or null for the sky as it is between the fronts.</param>
     /// <param name="x">The place, in metres.</param>
     /// <param name="z">The same.</param>
-    /// <param name="from">From when. For weather that holds now, that is the moment whose weather it is (<see cref="Skies.Moment"/>), in hours.</param>
+    /// <param name="from">From when, in hours. It needn't be one of the fixed moments: <see cref="Skies"/> has it from just then.</param>
     /// <param name="lasts">For how many hours.</param>
     /// <param name="radius">How far it reaches, in metres.</param>
     /// <param name="by">Who did it, by the game's word for it.</param>
@@ -130,16 +134,13 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
         if (kind is not null) Known(kind);
         List<Front> there = [];
         Near(x, z, 0, from, from + lasts, there);
-        foreach (Front front in there)
+        foreach (Front front in there.Where(front => front.Ends > from))
         {
-            pushes.Add(new(front.Id, from - Vanishes, default, -2 / Vanishes, by) { Until = from });
+            pushes.Add(new(front.Id, from, default, By: by) { Until = from, Ends = true });
             Work(front.Id);
         }
         if (kind is not null) Calls(kind, new("", kind.Name, x, z, default, from, lasts, radius, by) { AtOnce = true });
     }
-
-    /// <summary>How long it takes a front to go that has to be gone at an hour, in hours: a second.</summary>
-    private const double Vanishes = 1 / 3600.0;
 
     private void Known(WeatherKind kind)
     {
@@ -164,13 +165,13 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
     /// began, that is all of the winter. Never less than wet ground needs to dry.</param>
     public void Forget(double now, double keeps)
     {
-        foreach (Front front in changed.Values.Where(front => front.Ends + Math.Max(keeps, Dries) < now).ToArray())
+        foreach (Front front in changed.Values.Where(front => front.EndsByItself + Math.Max(keeps, Dries) < now).ToArray())
         {
             changed.Remove(front.Id);
             called.RemoveAll(one => one.Id == front.Id);
             pushes.RemoveAll(push => push.Front == front.Id);
-            KnownSince = Math.Max(KnownSince, front.Ends);
-            Revision++;
+            KnownSince = Math.Max(KnownSince, front.EndsByItself);
+            Look();
         }
     }
 
@@ -186,7 +187,7 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
         pushes.AddRange(state.Pushes);
         (count, KnownSince) = (state.Count, state.KnownSince ?? double.NegativeInfinity);
         foreach (string id in called.Select(one => one.Id).Concat(pushes.Select(push => push.Front)).Distinct()) Work(id);
-        Revision++;
+        Look();
     }
 
     private void Work(string id)
@@ -195,6 +196,12 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
         Front? own = called.Find(one => one.Id == id) is CalledFront call ? Of(call) : fronts.Find(id);
         if (own is null) changed.Remove(id);
         else changed[id] = own.With(pushes.Where(push => push.Front == id));
+        Look();
+    }
+
+    private void Look()
+    {
+        Sudden = [.. called.Where(one => one.AtOnce).Select(one => one.Born).Concat(pushes.Where(push => push.Ends).Select(push => push.From)).Distinct().Order()];
         Revision++;
     }
 

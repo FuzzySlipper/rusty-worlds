@@ -231,7 +231,7 @@ internal sealed class Downpour
     internal string? HaveWeather(string kind)
     {
         Vector3 feet = game.Roster.StandingOf(game.Player).Feet;
-        fronts.Have(DownpourSkies.AtOnce.Single(one => one.Name == kind), feet.X, feet.Z, Skies.Moment(game.Clock.Now) / DownpourSkies.Hour, DownpourSkies.Stays, DownpourSkies.StaysAbout, "developer");
+        fronts.Have(DownpourSkies.AtOnce.Single(one => one.Name == kind), feet.X, feet.Z, game.Clock.Now / DownpourSkies.Hour, DownpourSkies.Stays, DownpourSkies.StaysAbout, "developer");
         return null;
     }
 

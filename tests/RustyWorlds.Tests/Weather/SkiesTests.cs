@@ -252,23 +252,39 @@ public sealed class SkiesTests
         }
     });
 
-    [Fact]
-    public void Weather_that_a_developer_has_at_once_the_Engine_has_at_once_too_and_nothing_fell_before_it() => With(engine =>
+    /// <summary>At any second and not only at the fixed moments: it is there at once, and all that had fallen by then is as it was, whether it was dry or rained.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Weather_that_a_developer_has_is_there_at_once_and_what_has_fallen_by_then_stays(bool rained) => With(engine =>
     {
-        PushedFronts fronts = new(Passing(), Kinds.Rain, Kinds.Downpour);
-        Skies skies = new(engine, fronts, Hour, 10);
-        double now = 300 * Hour + 1234.5, moment = skies.Moment(now);
-        // Until the minute that it begins in, for what falls is measured by those.
-        double minute = Math.Floor(moment / 10) * 10, fell = skies.Fell(0, 0, now - 40 * Hour, minute)!.Value;
-        skies.Show(0, 0, 60_000, now, Hour);
-        fronts.Have(Kinds.Downpour, 0, 0, moment / Hour, 24, 60_000);
-        skies.Show(0, 0, 60_000, now, Hour);
-        Assert.Equal((12, "downpour"), (MathF.Round(skies.At(0, 0, now).Air.Rain, 2), skies.At(0, 0, now).Kind!.Name));
-        Assert.Equal(12, skies.At(3000, 0, now + 20 * Hour).Air.Rain, .01);
-        Assert.Equal(fell, skies.Fell(0, 0, now - 40 * Hour, minute)!.Value, 6);
-        Assert.Equal(12, skies.Fell(0, 0, moment, moment + Hour)!.Value, .05);
-        fronts.Have(null, 0, 0, skies.Moment(now + Hour) / Hour, 24, 60_000);
-        Assert.Equal((0f, null), (skies.At(0, 0, now + Hour).Air.Rain, skies.At(0, 0, now + Hour).Kind));
+        PushedFronts fronts = new(new FrontsByHand(rained ? [new Front("rain", Kinds.Rain, 90, 30, [new(0, 0, 1), new(0, 0, 1)], 60_000) { Grows = .3, Fades = .3 }] : []), Kinds.Rain, Kinds.Downpour);
+        Skies skies = new(engine, fronts, Hour, 10) { Measured = 60 };
+        double start = 100 * Hour, now = start + 9;
+        foreach (WeatherKind? kind in new[] { Kinds.Downpour, null, Kinds.Rain, Kinds.Downpour, null })
+        {
+            skies.Show(0, 0, 60_000, now, Hour);
+            double[] was = Fallen();
+            float[] rains = Rains();
+            fronts.Have(kind, 0, 0, now / Hour, 24, 60_000);
+            skies.Show(0, 0, 60_000, now, Hour);
+            Assert.Equal(was, Fallen(), (one, other) => Math.Abs(one - other) < 1e-7);
+            Assert.Equal(rains, Rains(), (one, other) => Math.Abs(one - other) < 1e-5);
+            Assert.Equal((kind?.Name, kind?.Brings.Rain ?? 0), (skies.At(0, 0, now).Kind?.Name, MathF.Round(skies.At(0, 0, now).Air.Rain, 3)));
+            // From then on it falls as it does, for all of the time it was to stay.
+            float falls = kind?.Brings.Rain ?? 0;
+            Assert.Equal(falls * 47 / Hour, skies.Fell(0, 0, now, now + 47)!.Value, 1e-5);
+            Assert.Equal(skies.Fell(0, 0, start, now + 200)!.Value, skies.Fell(0, 0, start, now)!.Value + skies.Fell(0, 0, now, now + 200)!.Value, 1e-7);
+            Assert.Equal(kind?.Name, skies.At(0, 0, now + 24 * Hour - 11).Kind?.Name);
+            now += 77.3;
+        }
+        // Whoever waits for it to change is told of just that moment, and in one place as in the other.
+        double sudden = now + 3.21;
+        fronts.Have(Kinds.Downpour, 0, 0, sudden / Hour, 24, 60_000);
+        Assert.Equal(sudden, skies.When(0, 0, now, now + Hour, air => air.Air.Rain > 6)!.Value, 1e-6);
+
+        double[] Fallen() => [.. new[] { 0, 5, 9, 30, 60, 61 }.Select(back => skies.Fell(0, 0, start - 600, now - back)!.Value)];
+        float[] Rains() => [.. Enumerable.Range(0, 60).Select(i => now - .001 - i * 10).Select(at => skies.At(0, 0, at).Air.Rain)];
     });
 
     [Fact]

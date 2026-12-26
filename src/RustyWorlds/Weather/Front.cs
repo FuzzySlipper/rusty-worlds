@@ -64,6 +64,10 @@ public sealed class Front
 
     /// <summary>The hour at which it is gone.</summary>
     public double Ends { get; private init; }
+
+    /// <summary>The hour at which it would be gone if nobody had ended it. It grows and fades by that one, so up to its end it is as it would have been.</summary>
+    internal double EndsByItself { get => own ?? Ends; private init => own = value; }
+    private readonly double? own;
     public double Radius { get; }
     public double Core { get; }
 
@@ -115,7 +119,7 @@ public sealed class Front
     {
         if (!IsAlive(hours)) return 0;
         (int leg, double part) = Along(hours);
-        double strength = held is null ? Between(points[leg].Strength, points[leg + 1].Strength, part) : Held(held, hours), age = (hours - Born) / Lasts;
+        double strength = held is null ? Between(points[leg].Strength, points[leg + 1].Strength, part) : Held(held, hours), age = (hours - Born) / (EndsByItself - Born);
         if (Grows > 0 || Fades > 0) strength *= Math.Min(Grows > 0 ? Smooth(age / Grows) : 1, Fades > 0 ? Smooth((1 - age) / Fades) : 1);
         foreach (Push push in pushes) strength *= Math.Max(0, 1 + push.StrengthAnHour * push.Lasted(hours));
         return Math.Min(1, strength);
@@ -273,7 +277,7 @@ public sealed class Front
     }
 
     private Front Made(Push[] done, (double At, double Strength)[]? so) =>
-        new(Id, Kind, Born, Step, points, Radius, Core, done) { Grows = Grows, Fades = Fades, Ends = Ends, Holds = Holds, Climate = Climate, held = so };
+        new(Id, Kind, Born, Step, points, Radius, Core, done) { Grows = Grows, Fades = Fades, EndsByItself = EndsByItself, Ends = done.Where(push => push.Ends).Select(push => push.From).Append(EndsByItself).Min(), Holds = Holds, Climate = Climate, held = so };
 
     /// <summary>
     /// The same as the Engine takes it: one track, and more if it has been pushed. The Engine goes straight from point to point, and all points of a track
@@ -282,8 +286,19 @@ public sealed class Front
     internal List<WeatherTrack> Tracks()
     {
         List<WeatherTrack> tracks = [];
-        (double begins, double step, WeatherPoint[] way) = Until(pushes, Born) is { Length: > 0 } known ? With(known).Way(Born) : With([]).Way(Born);
+        if (Ends <= Born) return tracks;
+        (double begins, double step, WeatherPoint[] way) = Front.Until(pushes, Born) is { Length: > 0 } known ? With(known).Way(Born) : With([]).Way(Born);
         foreach (double at in Changes(pushes).Where(at => at > Born && at < Ends))
+        {
+            Until(at);
+            (begins, step, way) = With(Front.Until(pushes, at)).Way(at);
+        }
+        if (Ends < EndsByItself) Until(Ends);
+        else Add(begins, step, way);
+        return tracks;
+
+        // What it had been going to do, as far as that hour.
+        void Until(double at)
         {
             double along = (at - begins) / step;
             int whole = Math.Min((int)along, way.Length - 2);
@@ -294,10 +309,7 @@ public sealed class Front
                 WeatherPoint a = way[whole], b = way[whole + 1];
                 Add(begins + whole * step, part * step, [a, new(Between(a.X, b.X, part), Between(a.Z, b.Z, part), (float)Between(a.Strength, b.Strength, part))]);
             }
-            (begins, step, way) = With(Until(pushes, at)).Way(at);
         }
-        Add(begins, step, way);
-        return tracks;
 
         // One that ends where another begins mustn't be there with it at that moment.
         void Add(double from, double every, WeatherPoint[] points) => tracks.Add(new(Kind.Brings, (float)Radius, (float)Core, from, every * (1 - 1e-10), points));

@@ -90,7 +90,7 @@ public sealed class PushedFrontsTests
             had.Have(Kinds.Downpour, 500, 0, from, 24, 30_000, "developer");
             foreach (double after in new[] { 0, .001, 5, 23.9 }) Assert.Equal(("downpour", 1), Assert.Single(There(had, from + after)));
             Assert.DoesNotContain(There(had, from + 24), one => one.Kind == "downpour");
-            foreach (double before in new[] { 90, 15, 3, .01, .0005 }) Assert.Equal(There(Own(), from - before), There(had, from - before));
+            foreach (double before in new[] { 90, 15, 3, .01, .0005, 1e-8 }) Assert.Equal(There(Own(), from - before), There(had, from - before));
             // Another in its place, and then none, also after a save.
             had.Have(Kinds.Rain, 500, 0, from + 2, 24, 30_000);
             Assert.Equal("rain", Assert.Single(There(had, from + 2)).Kind);
@@ -105,6 +105,18 @@ public sealed class PushedFrontsTests
 
         static (string Kind, double Much)[] There(IFronts fronts, double hours) =>
             [.. fronts.Near(500, 0, 0, hours, hours).Select(front => (front.Kind.Name, front.Covers(500, 0, hours))).Where(one => one.Item2 > 0).Order()];
+    }
+
+    [Fact]
+    public void A_front_that_somebody_ended_doesnt_come_back_when_that_is_forgotten()
+    {
+        PushedFronts pushed = new(new FrontsByHand(Kinds.Straight("long", Kinds.Rain, 0, 0, 0, 0, 0, 100, 5000)), Kinds.Fine);
+        pushed.Have(null, 0, 0, 10, 5, 5000);
+        pushed.Forget(60, keeps: 16);
+        Assert.Empty(pushed.Near(0, 0, 0, 60, 60));
+        Assert.Equal((true, false), (pushed.Find("long")!.IsAlive(9.999), pushed.Find("long")!.IsAlive(10)));
+        pushed.Forget(200, keeps: 16);
+        Assert.Equal((0, 0, 100d), (pushed.Pushes.Count, pushed.Sudden.Count, pushed.KnownSince));
     }
 
     [Fact]
