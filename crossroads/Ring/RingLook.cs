@@ -12,35 +12,44 @@ namespace Crossroads.Ring;
 internal static class RingLook
 {
     private static readonly Color Coat = new(.42f, .20f, .16f, 1), Trousers = new(.24f, .22f, .20f, 1), Skin = new(.80f, .62f, .48f, 1), Steel = new(.78f, .80f, .84f, 1), Dull = new(.40f, .42f, .46f, 1),
-        Wood = new(.40f, .27f, .15f, 1), Bright = new(.98f, .86f, .45f, 1), Strip = new(.85f, .25f, .15f, 1), Yours = new(.25f, .45f, .60f, 1), Sleeve = new(.26f, .32f, .38f, 1);
+        Wood = new(.40f, .27f, .15f, 1), Bright = new(.98f, .86f, .45f, 1), Strip = new(.85f, .25f, .15f, 1), Yours = new(.25f, .45f, .60f, 1), Sleeve = new(.26f, .32f, .38f, 1), Fur = new(.30f, .25f, .22f, 1);
 
     private static readonly Vector3 RightShoulder = new(.24f, 1.42f, 0), LeftShoulder = new(-.24f, 1.42f, 0);
 
     /// <summary>Draws him, and returns the next number that is free.</summary>
-    internal static ulong Draw(BoxWorld world, RingFight fight, ulong id, float walked)
+    internal static ulong Draw(BoxWorld world, Fighter fight, ulong id, float walked)
     {
-        bool axe = fight.Armed == RingValues.Axe;
+        Kind kind = fight.Kind;
+        if (kind.Form == Form.Rat) return Rat(world, fight, id, walked);
+        bool axe = kind.Name == RingValues.Axe;
+        // A giant is a man, only larger. His arms and his club are where the fight has them.
+        float large = kind.Body.Height / 1.8f;
         (Quaternion lean, float sinks) = Lean(fight);
         Quaternion faces = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -fight.Yaw);
         // He leans into a blow and away from it, and one can read a cut from the turn of his chest.
         Swing.Arm arm = fight.ArmNow();
-        float twist = Math.Clamp(-arm.Hand.X * .5f + .1f, -.4f, .4f), forward = Math.Clamp(arm.Hand.Z - .2f, -.25f, .4f) * .35f;
+        float twist = Math.Clamp(-arm.Hand.X / large * .5f + .1f, -.4f, .4f), forward = Math.Clamp(arm.Hand.Z / large - .2f, -.25f, .4f) * .35f;
         float step = MathF.Sin(walked * 5) * .16f;
 
-        Part(new(.12f, .43f, step), new(.17f, .86f, .19f), Trousers, Quaternion.Identity);
-        Part(new(-.12f, .43f, -step), new(.17f, .86f, .19f), Trousers, Quaternion.Identity);
+        Body(new(.12f, .43f, step), new(.17f, .86f, .19f), Trousers, Quaternion.Identity);
+        Body(new(-.12f, .43f, -step), new(.17f, .86f, .19f), Trousers, Quaternion.Identity);
         Quaternion chest = Quaternion.CreateFromAxisAngle(Vector3.UnitY, twist) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -forward);
-        Part(new(0, 1.14f, forward * .3f), new(.44f, .6f, .25f), Coat, chest);
-        Part(new(0, 1.62f, forward * .5f), new(.22f, .26f, .23f), Skin, Quaternion.Identity);
-        Part(new(0, 1.63f, forward * .5f + .12f), new(.14f, .05f, .02f), Trousers, Quaternion.Identity);
+        Body(new(0, 1.14f, forward * .3f), new(.44f, .6f, .25f), Coat, chest);
+        Body(new(0, 1.62f, forward * .5f), new(.22f, .26f, .23f), Skin, Quaternion.Identity);
+        Body(new(0, 1.63f, forward * .5f + .12f), new(.14f, .05f, .02f), Trousers, Quaternion.Identity);
 
-        Limb(RightShoulder + new Vector3(0, 0, forward * .4f), arm.Hand, .11f, Coat);
-        Limb(LeftShoulder + new Vector3(0, 0, forward * .4f), axe ? arm.Hand - arm.Blade * .25f : new(-.32f, 1.02f, .22f), .11f, Coat);
+        Limb((RightShoulder + new Vector3(0, 0, forward * .4f)) * large, arm.Hand, .11f * large, Coat);
+        Limb((LeftShoulder + new Vector3(0, 0, forward * .4f)) * large, axe ? arm.Hand - arm.Blade * .25f : new Vector3(-.32f, 1.02f, .22f) * large, .11f * large, Coat);
         // His weapon is as long as the blow has it drawn, which is much the same for all of them.
-        float length = Swing.LengthOf(fight.UnderWay?.Blow ?? Blow.Above, fight.Drawn);
+        float length = kind.Form.LengthOf(fight.UnderWay?.Blow ?? kind.Blows[0], fight.Drawn);
         Color blade = fight.UnderWay is { Committed: not null } ? Bright : Steel;
         Vector3 tip = arm.Hand + arm.Blade * length;
-        if (axe)
+        if (kind.Form == Form.Giant)
+        {
+            Limb(arm.Hand - arm.Blade * .4f, arm.Hand + arm.Blade * (length * .5f), .16f, Wood);
+            Limb(arm.Hand + arm.Blade * (length * .4f), tip, .32f, fight.UnderWay is { Committed: not null } ? Bright : Wood);
+        }
+        else if (axe)
         {
             Limb(arm.Hand - arm.Blade * .3f, tip, .045f, Wood);
             Turned(arm.Hand + arm.Blade * (length - .1f), new(.05f, .3f, .2f), blade, arm.Blade);
@@ -53,6 +62,8 @@ internal static class RingLook
         }
         return id;
 
+        void Body(Vector3 at, Vector3 size, Color color, Quaternion turn) => Part(at * large, size * large, color, turn);
+
         // One box of him, given as he sees it: to his right, up and ahead.
         void Part(Vector3 at, Vector3 size, Color color, Quaternion turn)
         {
@@ -64,20 +75,49 @@ internal static class RingLook
         void Turned(Vector3 middle, Vector3 size, Color color, Vector3 along) => Part(middle, size, color, Along(along));
     }
 
+    /// <summary>A rat, with its legs and its tail. Its jaws are what the fight has as its weapon, and open while it draws back.</summary>
+    private static ulong Rat(BoxWorld world, Fighter rat, ulong id, float walked)
+    {
+        (Quaternion lean, _) = Lean(rat);
+        Quaternion faces = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -rat.Yaw);
+        bool committed = rat.UnderWay is { Committed: not null };
+        Swing.Arm arm = rat.ArmNow();
+        float gapes = rat.Does is Doing.Hold or Doing.Strike ? .45f : rat.Does == Doing.Warning ? .45f * Swing.Eased(rat.Into / rat.Values.Warning) : 0, step = MathF.Sin(walked * 14) * .06f;
+        // It crouches before it leaps, and in the air its nose is up.
+        Quaternion pitch = Quaternion.CreateFromAxisAngle(Vector3.UnitX, rat.Rise > 0 ? .3f : -.1f * gapes);
+        float ahead = arm.Hand.Z;
+        Part(new(0, .2f, -.06f), new(.2f, .2f, .44f), Fur, Quaternion.Identity);
+        Part(new(0, .26f, ahead), new(.13f, .12f, .17f), Fur, Quaternion.CreateFromAxisAngle(Vector3.UnitX, gapes));
+        Part(new(0, .19f, ahead + .03f), new(.09f, .03f, .15f), Skin, Quaternion.CreateFromAxisAngle(Vector3.UnitX, -gapes));
+        Part(new(0, .215f, ahead + .1f), new(.05f, .05f, .02f), committed ? Bright : Steel, Quaternion.Identity);
+        Part(new(.05f, .34f, ahead - .06f), new(.05f, .06f, .02f), Skin, Quaternion.Identity);
+        Part(new(-.05f, .34f, ahead - .06f), new(.05f, .06f, .02f), Skin, Quaternion.Identity);
+        foreach (float right in (ReadOnlySpan<float>)[.08f, -.08f])
+            foreach (float along in (ReadOnlySpan<float>)[.1f, -.22f]) Part(new(right, .05f, along + (right > 0 == along > 0 ? step : -step)), new(.05f, .12f, .05f), Fur, Quaternion.Identity);
+        Part(new(0, .16f, -.48f), new(.035f, .035f, .42f), Skin, Quaternion.Identity);
+        return id;
+
+        void Part(Vector3 at, Vector3 size, Color color, Quaternion turn)
+        {
+            Vector3 its = Vector3.Transform(new Vector3(at.X, at.Y, -at.Z), pitch);
+            world.Draw(id++, new Box(rat.Feet + Vector3.UnitY * rat.Rise + Vector3.Transform(Vector3.Transform(its, faces), lean), size, color), lean * faces * pitch * turn);
+        }
+    }
+
     /// <summary>Which way a struck body leans, and how far it sinks: the way the weapon went that struck it.</summary>
-    private static (Quaternion Lean, float Sinks) Lean(RingFight fight)
+    private static (Quaternion Lean, float Sinks) Lean(Fighter fight)
     {
         Vector3 way = fight.Thrown with { Y = 0 };
         float across = way.Length(), much = 0, sinks = 0;
         if (fight.Does == Doing.Fallen)
         {
-            float down = RingFight.Eased(fight.Into / .45f) * (1 - RingFight.Eased((fight.Into - (RingFight.Lies - .5f)) / .5f));
+            float down = Swing.Eased(fight.Into / .45f) * (1 - Swing.Eased((fight.Into - (Fighter.Lies - .5f)) / .5f));
             // Struck straight down, he buckles before he lies.
             (much, sinks) = (down * MathF.PI / 2 * .97f, across < .2f ? down * .35f : 0);
             if (across < .2f) way = -Facing.Forward(fight.Yaw);
         }
-        else if (fight.Does == Doing.Staggered) (much, sinks) = (MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / RingFight.Staggers)) * .45f * across, MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / RingFight.Staggers)) * .25f * (1 - across * .5f));
-        else if (fight.SinceStruck < RingFight.Flinches) much = MathF.Sin(MathF.PI * fight.SinceStruck / RingFight.Flinches) * .22f;
+        else if (fight.Does == Doing.Staggered) (much, sinks) = (MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Staggers)) * .45f * across, MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Staggers)) * .25f * (1 - across * .5f));
+        else if (fight.SinceStruck < Fighter.Flinches) much = MathF.Sin(MathF.PI * fight.SinceStruck / Fighter.Flinches) * .22f;
         if (much == 0 || way.LengthSquared() < 1e-6f) return (Quaternion.Identity, sinks);
         way = Vector3.Normalize(way);
         return (Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(Vector3.UnitY, way)), much), sinks);
@@ -96,12 +136,13 @@ internal static class RingLook
     {
         float into = fight.YouInto / MathF.Max(.01f, fight.YouDo == YourDoing.Warning ? warning : recovery);
         // The arm goes back for the first half of the time until the hit point, and comes round in the second.
+        Form man = Form.Man;
         Swing.Arm arm = fight.YouDo switch
         {
-            YourDoing.Warning when into < .55f => Swing.Between(Swing.AtRest, Swing.Back(fight.YourBlow), RingFight.Eased(into / .55f)),
-            YourDoing.Warning => Swing.Struck(fight.YourBlow, (into - .55f) / .45f),
-            YourDoing.Recovery => RingFight.Runs(fight.YourBlow, into),
-            _ => Swing.AtRest,
+            YourDoing.Warning when into < .55f => Swing.Between(man.AtRest, man.Back(fight.YourBlow), Swing.Eased(into / .55f)),
+            YourDoing.Warning => man.Struck(fight.YourBlow, (into - .55f) / .45f),
+            YourDoing.Recovery => man.Runs(fight.YourBlow, into),
+            _ => man.AtRest,
         };
         // Before your eyes it is held a little lower and further out than he sees it, so that it doesn't hide him.
         Vector3 hand = Seen(arm.Hand) + new Vector3(.02f, -.12f, -.12f);

@@ -25,6 +25,9 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
             Choosers =
             [
                 new("enemy", "Enemy", values.Who, RingValues.Enemies),
+                new("second", "A second one", values.Second, RingValues.Seconds),
+                new("exercise", "Ten blows", ring.Doing is { Over: false } now10 ? now10.Name : Exercise.None, [Exercise.None, .. Exercise.All.Keys]),
+                new("counts", "What counts", values.Way, [.. RingValues.Ways.Keys]),
                 new("turning", "He turns", values.TurnsLike, [.. RingValues.Turnings.Keys, Own]),
                 new("camera", "Eyes and pace", values.Camera, [.. RingValues.Cameras.Keys]),
                 new("values", "Load values", None, [None, "first guesses", .. ring.Store.Named.Select(one => one.Key)]),
@@ -40,6 +43,12 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
         switch (what)
         {
             case "enemy": return values.Choose(value) ? null : $"There is no enemy '{value}'.";
+            case "second": return values.Joined(value) ? null : $"There is no place '{value}'.";
+            case "counts": return values.Count(value) ? null : $"There is no way '{value}'.";
+            case "exercise":
+                if (value != Exercise.None && !Exercise.All.ContainsKey(value)) return $"There is no exercise '{value}'.";
+                ring.Doing = value == Exercise.None ? null : new(value);
+                return null;
             case "turning":
                 if (RingValues.Turnings.TryGetValue(value, out Turning like)) values.Turn(like);
                 else if (value != Own) return $"There is no turning '{value}'.";
@@ -88,6 +97,12 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
 
     [DebugCommand("ring.saved", Description = "Everything that was saved under a name, as JSON.")]
     public DebugCommandResult Saved() => Ring is { } ring ? DebugCommandResult.Success(ring.Store.Named.ToJsonString(RingStore.Readable)) : NotThere;
+
+    [DebugCommand("ring.made-up", Description = "Has a made-up player go through a hundred of each blow of the enemy that is chosen, with the values as they are now, and says how many hit it.")]
+    public DebugCommandResult MadeUpPlayer() => Ring is { } ring ? DebugCommandResult.Success(MadeUp.Say(MadeUp.All(ring.Values))) : NotThere;
+
+    [DebugCommand("ring.exercises", Description = "Every blow of the exercises done so far, with what you were asked to do, what came of it, and whether you said it was wrong, as JSON.")]
+    public DebugCommandResult Exercises() => Ring is { } ring ? DebugCommandResult.Success(ring.Store.Done.ToJsonString(RingStore.Readable)) : NotThere;
 
     [DebugCommand("ring.wrong", Description = "Every blow that somebody said was wrong, with what counted and all the values, as JSON.")]
     public DebugCommandResult Wrong() => Ring is { } ring ? DebugCommandResult.Success(ring.Store.WrongOnes.ToJsonString(RingStore.Readable)) : NotThere;

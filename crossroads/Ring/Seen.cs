@@ -17,15 +17,20 @@ internal enum Came { UnderWay, Blade, Smear, Missed, WallBetween, BrokenOff }
 internal readonly record struct Moment(double At, Vector2 Foe, float Yaw, float Reaches, Vector2 Hand, Vector2 Tip, Vector2 You, float Looks);
 
 /// <summary>One blow of an enemy from its warning to its hit point, with all that decided it. It is what the look from above shows.</summary>
-internal sealed class Seen(int number, Blow blow, FoeValues foe, float yourRadius)
+internal sealed class Seen(int number, Blow blow, FoeValues foe, int by)
 {
+    /// <summary>In the way of Dark Messiah, how far from where he faces you may be to either side, in radians.</summary>
+    internal const float ToEitherSide = 72 * MathF.PI / 180;
+
     internal int Number => number;
     internal Blow Blow => blow;
 
     /// <summary>His values as they were when it began. A slider that is moved meanwhile counts from the next blow on.</summary>
     internal FoeValues Foe => foe;
     internal Curve Curve { get; } = foe.Curves[blow];
-    internal float YourRadius => yourRadius;
+
+    /// <summary>Which of them struck it.</summary>
+    internal int By => by;
     internal List<Moment> Moments { get; } = [];
 
     /// <summary>When he committed himself, or null before that.</summary>
@@ -44,6 +49,11 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, float yourRadiu
         {
             string side = Aside < 0 ? "left" : "right";
             float beside = MathF.Abs(Aside) - Curve.ToSide, beyond = Ahead - Curve.Climax;
+            if (Foe.Counts == Counts.AimedAtYou && Came is (Came.Smear or Came.Missed))
+            {
+                float far = MathF.Sqrt(Ahead * Ahead + Aside * Aside);
+                return Came == Came.Smear ? $"Hit. It was aimed at you as you stood at the hit point, {far:0.00} m from him." : far > Curve.Climax ? $"Missed. You were {Centimetres(far - Curve.Climax)} too far away." : "Missed. You were beside or behind him.";
+            }
             return Came switch
             {
                 Came.UnderWay => "It is still under way.",

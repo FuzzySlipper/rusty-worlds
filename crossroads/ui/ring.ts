@@ -30,6 +30,9 @@ type Moment = readonly [number, number, number, number, number, number, number, 
 interface Blow {
   readonly number: number;
   readonly who: string;
+  /** How it was decided: 'Curve' as the page has it, or one of the comparisons. */
+  readonly counts: string;
+  readonly wide: number;
   readonly kind: string;
   readonly came: string;
   readonly says: string;
@@ -52,6 +55,8 @@ interface RingFacts {
   readonly sounds: boolean;
   readonly happened: number;
   readonly events: readonly string[];
+  /** Where one draws back whom you don't see, in degrees to your right. */
+  readonly unseen: number | null;
   readonly thrown: readonly [number, number, number];
   readonly blow: Blow | null;
 }
@@ -83,6 +88,9 @@ const STYLE = `
   .ring__above input { width: 100%; }
   .ring__above p { margin: 4px 0 0; }
   .ring__flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 35%, rgb(190 30 20 / 75%) 100%); }
+  .ring__unseen { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+  .ring__unseen::before { content: ''; position: absolute; left: -44px; top: -41vh; width: 88px; height: 16px; border-radius: 50% 50% 0 0; background: #e8542f; }
+  .ring__tried { margin: 0; white-space: pre-wrap; }
   .ring__slash { position: absolute; left: 50%; top: 50%; width: 70vmin; height: 10px; margin: -5px 0 0 -35vmin; opacity: 0; border-radius: 5px; background: linear-gradient(90deg, transparent, #ffd9c8); }
 `;
 
@@ -106,6 +114,8 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
   style.textContent = STYLE;
   const flash = make('div', 'ring__flash');
   const slash = make('div', 'ring__slash');
+  const unseen = make('div', 'ring__unseen');
+  unseen.hidden = true;
 
   // The sliders.
   const side = make('div', 'ring__side away');
@@ -119,8 +129,10 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
   const saves = make('button', '', 'Save');
   const copies = make('button', '', 'Copy');
   copies.title = 'All values as JSON, for a game';
-  save.append(name, saves, copies);
-  const said = make('p', 'ring__said');
+  const tries = make('button', '', 'Try them');
+  tries.title = 'A made-up player goes through a hundred of each of his blows';
+  save.append(name, saves, copies, tries);
+  const said = make('p', 'ring__said ring__tried');
   side.append(hint, host, save, said);
 
   // One value at a time, by the arrow keys, while one plays.
@@ -140,7 +152,7 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
   const says = make('p', '');
   above.append(picture, scrub, when, says);
 
-  ring.append(style, flash, slash, side, dial, above);
+  ring.append(style, flash, slash, unseen, side, dial, above);
   root.append(ring);
 
   let sliders: Sliders | null = null;
@@ -197,6 +209,13 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
       } catch {
         said.textContent = 'The browser does not let the page copy here. The command ring.values shows them.';
       }
+    });
+  });
+
+  tries.addEventListener('click', () => {
+    said.textContent = 'Trying…';
+    void send('ring.made-up').then((answer) => {
+      if (answer !== null) said.textContent = `Share of blows that hit a made-up player:\n${answer}`;
     });
   });
 
@@ -263,8 +282,13 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     };
     const shapes: string[] = [];
     const wide = blow.toSide * 200;
-    shapes.push(`<rect x="${-wide / 2}" y="${-blow.climax * 100}" width="${wide}" height="${blow.climax * 100}" fill="none" stroke="#d8a657" stroke-dasharray="4 4"/>`);
-    if (reaches > 0) {
+    if (blow.counts === 'AimedAtYou') {
+      // Anywhere within 72 degrees of where he faces, and only at the hit point.
+      const r = blow.climax * 100, x = r * Math.sin((72 * Math.PI) / 180), y = -r * Math.cos((72 * Math.PI) / 180);
+      const last = blow.moments[blow.moments.length - 1] === at;
+      shapes.push(`<path d="M0 0 L${-x} ${y} A${r} ${r} 0 0 1 ${x} ${y} Z" fill="#c8402a" fill-opacity="${last ? 0.45 : 0}" stroke="#d8a657" stroke-dasharray="4 4"/>`);
+    } else shapes.push(`<rect x="${-wide / 2}" y="${-blow.climax * 100}" width="${wide}" height="${blow.climax * 100}" fill="none" stroke="#d8a657" stroke-dasharray="4 4"/>`);
+    if (reaches > 0 && blow.counts !== 'AimedAtYou') {
       const blade = Math.min(reaches, blow.drawn) * 100;
       shapes.push(`<rect x="${-wide / 2}" y="${-reaches * 100}" width="${wide}" height="${reaches * 100}" fill="#c8402a" fill-opacity=".45"/>`);
       shapes.push(`<rect x="${-wide / 2}" y="${-blade}" width="${wide}" height="${blade}" fill="#c8402a" fill-opacity=".35"/>`);
@@ -272,7 +296,8 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     const path = blow.moments.map((one) => spot(one[9], one[10]).map((n) => n.toFixed(1)).join(',')).join(' ');
     shapes.push(`<polyline points="${path}" fill="none" stroke="#7fb4d8" stroke-width="2" stroke-opacity=".6"/>`);
     const [hx, hy] = spot(handX, handZ), [tx, ty] = spot(tipX, tipZ), [yx, yy] = spot(youX, youZ);
-    shapes.push('<circle r="30" fill="#6b332a"/><circle cy="-22" r="5" fill="#ccA07a"/>');
+    const wideness = blow.wide * 100;
+    shapes.push(`<circle r="${wideness}" fill="#6b332a"/><circle cy="${-wideness * 0.73}" r="5" fill="#ccA07a"/>`);
     shapes.push(`<line x1="${hx}" y1="${hy}" x2="${tx}" y2="${ty}" stroke="#f2eee4" stroke-width="5" stroke-linecap="round"/>`);
     const [lx, ly] = spot(youX + Math.sin(looks) * 0.45, youZ - Math.cos(looks) * 0.45);
     shapes.push(`<line x1="${yx}" y1="${yy}" x2="${lx}" y2="${ly}" stroke="#7fb4d8" stroke-width="3"/>`);
@@ -312,6 +337,8 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
   };
   const SOUNDS: Readonly<Record<string, () => void>> = {
     'draws back': () => noise(0.25, 180, 320, 0.5),
+    // One behind you is only heard, so it is louder.
+    'draws back behind': () => noise(0.4, 140, 420, 1.6),
     hit: () => noise(0.18, 300, 60, 2.5),
     missed: () => noise(0.22, 700, 2200, 0.5),
     'you hit': () => noise(0.12, 500, 120, 1.6),
@@ -338,6 +365,8 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
       last = panel;
       facts = panel === '' ? null : (JSON.parse(panel) as RingFacts);
       ring.hidden = facts === null;
+      unseen.hidden = facts?.unseen == null;
+      if (facts?.unseen != null) unseen.style.transform = `rotate(${facts.unseen}deg)`;
       aim.style.boxShadow = facts?.reach ? '0 0 0 5px rgb(216 166 87 / 85%)' : '';
       if (facts === null) {
         if (withMouse) giveMouse(false);

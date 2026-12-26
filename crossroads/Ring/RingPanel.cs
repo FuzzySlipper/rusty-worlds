@@ -5,7 +5,7 @@ namespace Crossroads.Ring;
 /// <summary>What the page is given of the ring, beside the words that every scene has. The sliders it asks for itself.</summary>
 internal static class RingPanel
 {
-    internal static JsonObject Write(RingScene ring, bool reach, int sounded, IEnumerable<string> events)
+    internal static JsonObject Write(RingScene ring, bool reach, int sounded, IEnumerable<string> events, string unseen)
     {
         RingFight fight = ring.Fight;
         return new()
@@ -20,6 +20,8 @@ internal static class RingPanel
             // Everything that happened has a number, and the page sounds what it hasn't yet.
             ["happened"] = sounded,
             ["events"] = new JsonArray([.. events.Select(what => (JsonNode)what)]),
+            // Where one draws back whom you don't see, in degrees to your right, or null.
+            ["unseen"] = unseen.Length > 0 ? int.Parse(unseen, System.Globalization.CultureInfo.InvariantCulture) : null,
             ["thrown"] = new JsonArray(fight.YouThrown.X, fight.YouThrown.Y, fight.YouThrown.Z),
             ["blow"] = fight.Last is { } last && (ring.Looking || last.Came != Came.UnderWay) ? Of(last) : null,
         };
@@ -28,7 +30,7 @@ internal static class RingPanel
     /// <summary>A blow with every moment of it, or null.</summary>
     internal static JsonObject? Of(Seen? blow) => blow is null ? null : new()
     {
-        ["number"] = blow.Number, ["who"] = blow.Foe.Name, ["kind"] = Words.Of(blow.Blow).Says, ["came"] = $"{blow.Came}", ["says"] = blow.Says,
+        ["number"] = blow.Number, ["who"] = blow.Foe.Name, ["counts"] = $"{blow.Foe.Counts}", ["wide"] = Round(blow.Foe.Kind.Body.Radius), ["kind"] = Words.Of(blow.Blow).Says, ["came"] = $"{blow.Came}", ["says"] = blow.Says,
         ["drawn"] = Round(blow.Curve.Drawn), ["climax"] = Round(blow.Curve.Climax), ["toSide"] = Round(blow.Curve.ToSide),
         ["warning"] = Round(blow.Foe.Warning), ["holds"] = Round(blow.Foe.Holds), ["hitsAt"] = Round(blow.Foe.HitsAt),
         ["committed"] = blow.Committed is double at ? Math.Round(at, 3) : null, ["ended"] = Math.Round(blow.Ended, 3),

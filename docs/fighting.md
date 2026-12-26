@@ -380,22 +380,30 @@ Choosing which attack to use, and noticing someone, belong to Noticing and minds
 
 ## The ring
 
-Patch said yes to it on 2026-12-25. It is a small room in Crossroads, the scene `ring`, where he can find these numbers by trying. It comes in two parts. First one man with a sword or an axe, the sliders, your own blow, the look from above and the key for "that was wrong". Then the rest of this list.
+Patch said yes to it on 2026-12-25. It is a small room in Crossroads, the scene `ring`, where he can find these numbers by trying. All of the list below is in it.
 
 Nothing in it decides the final code. If the curve turns out wrong there, that is what it is for.
 
-**The first part can be played.** Hold Y and press `[` in Crossroads, or `scene.start ring` from a tool. It has to run with `rusty dev --live-debug`, or the sliders don't answer.
+**It can be played.** Hold Y and press `[` in Crossroads, or `scene.start ring` from a tool. It has to run with `rusty dev --live-debug`, or the sliders don't answer.
 
 | Key | What it does |
 |---|---|
 | Left mouse | Your blow, from one side and then the other. Held, it comes from above, takes longer, and he staggers |
 | V | Holds the world and shows from above what counted in his last blow, with a slider for the time. V again goes on |
 | X | "That was wrong": writes down the blow, moment by moment, and all the values |
-| M | Moves the mouse to the sliders and back. The enemy, how he turns, the camera and saved values are chosen above them |
+| M | Moves the mouse to the sliders and back. Above them you choose the enemy, a second one, ten blows of an exercise, what counts, how he turns, the camera and saved values. "Try them" sends the made-up player in |
 | Arrow keys | Up and down choose a value, left and right change it, while you play |
 | T | A world that waits for you, as in every scene |
 
-`ring.values` prints all the values as JSON, for a game to take over, and `ring.wrong` the blows that were wrong.
+`ring.values` prints all the values as JSON, for a game to take over, and `ring.wrong` the blows that were wrong. `ring.exercises` prints every blow of the exercises, and `ring.made-up` what the made-up player found.
+
+**What the made-up player has shown,** with the first guesses:
+
+- **0.37 seconds are too few.** The smear meets you 0.02 to 0.05 seconds before the hit point, and a game decides sixty times a second. When a man with a sword turned sharply, his blow from above could not be escaped at Dagger's pace, neither aside nor back. With 0.40 every blow of every enemy can be, at both games' pace and with both ways of turning. The ring starts with 0.40. The least it allows is still 0.37.
+- **A man's cut from the side doesn't hold you when you step back late.** It counts to 2.0 m and he comes to 1.8, so a third of a metre in the last tenth of a second is enough to get out. When they turned calmly, everyone's other blows still hit then. If it should be the same for all, that cut has to count to about 2.2 m.
+- **Aimed at you, as in Dark Messiah,** a step aside never helps and a step back does, just as was measured there.
+
+What is in it:
 
 - **One enemy at first,** and a choice of who: a man with a sword, one with an axe, a rat, a giant. Then a second one, in front or behind. The camera and your pace are Dagger's, or Wandering's.
 - **Sliders for the curve:** how far the blade is drawn, how far the smear goes, when it begins to grow, how wide the strip is. **And for the rest:** where he threatens from, how far he comes in, how long the warning, the hold and the strike take, how far he aims ahead, how long he waits between blows. And the [four values for turning](#how-he-turns), with both sets to switch between.
@@ -403,7 +411,7 @@ Nothing in it decides the final code. If the curve turns out wrong there, that i
 - **Four exercises of ten blows each:** stand still, step aside early, step aside late, step back. Then ten where you do as you like.
 - **One key means "that was wrong".** You press it after a hit that you had got away from, or a miss that should have hit. The numbers are right when it is pressed least. The ring can change the values without telling you, so that you judge the blow and not the slider.
 - **Without a smear, for comparison:** he only comes in, or the blow only reaches further. And Dark Messiah's way, aimed at you as you stand at the hit point.
-- **Your blow at him** in the same room, with a switch: the crosshair alone, or the crosshair and a width. Sliders for how thick the second line is and how wide the blow, and a switch for whether the crosshair shows reach. The picture shows which way he was thrown.
+- **Your blow at him** in the same room, with a switch: the crosshair alone, or the crosshair and a width. Sliders for how thick the second line is and how wide the blow, and a switch for whether the crosshair shows reach. He is thrown the way of your blade, and you see it in the room.
 - **It writes down the values you settle on,** as the set a game takes over.
 
 A made-up player who reacts after a quarter of a second does the same exercises a hundred times over. That shows whether a blow can be escaped at all, and catches it later when somebody changes a time. How it feels only Patch can say.

@@ -15,16 +15,16 @@ public sealed class BlowTests
     [Fact]
     public void The_way_a_blow_throws_is_the_way_its_weapon_is_drawn()
     {
-        foreach (Blow blow in Enum.GetValues<Blow>())
+        foreach ((Form form, Blow blow, float drawn) in Kind.All.Values.SelectMany(kind => kind.Blows.Select(blow => (kind.Form, blow, new RingValues()[kind.Name, $"{Crossroads.Ring.Words.Of(blow).Name}.drawn"]))).Append((Form.Man, Blow.FromLeft, 1.4f)))
         {
-            float length = Swing.LengthOf(blow, 1.4f);
+            float length = form.LengthOf(blow, drawn);
             Vector3 way = Vector3.Normalize(Tip(1) - Tip(.98f));
-            Assert.True(Vector3.Dot(way, Swing.WayOf(blow)) > .8f, $"{blow} is drawn going {way}");
-            Assert.Equal(1.4f, Tip(1).Z, .001f);
+            Assert.True(Vector3.Dot(way, Swing.WayOf(blow)) > .8f, $"{blow} of {drawn} m is drawn going {way}");
+            Assert.Equal(drawn, Tip(1).Z, .001f);
 
             Vector3 Tip(float into)
             {
-                Swing.Arm arm = Swing.Struck(blow, into);
+                Swing.Arm arm = form.Struck(blow, into);
                 return arm.Hand + arm.Blade * length;
             }
         }
@@ -40,6 +40,8 @@ public sealed class BlowTests
     [Theory]
     [InlineData(RingValues.Sword)]
     [InlineData(RingValues.Axe)]
+    [InlineData(RingValues.Rat)]
+    [InlineData(RingValues.Giant)]
     public void Who_stands_still_is_always_hit(string who) => Fight(who, (fight, _) =>
     {
         for (int i = 0; i < 6; i++) Assert.Contains(Next(fight, (_, _) => Vector3.Zero).Came, (Came[])[Came.Smear, Came.Blade]);
@@ -57,7 +59,7 @@ public sealed class BlowTests
     [InlineData(nameof(Blow.FromRight), "aside", .2f, true)]
     public void A_step_in_time_gets_you_out(string blow, string way, float before, bool hit) => Fight(RingValues.Sword, (fight, values) =>
     {
-        Seen seen = Next(fight, (now, away) => fight.BlowInto > now.Foe.HitsAt - before ? way == "aside" ? Vector3.Cross(away, Vector3.UnitY) * 3.5f : away * 3.5f : Vector3.Zero, Enum.Parse<Blow>(blow));
+        Seen seen = Next(fight, (now, away) => fight.Foes[0].BlowInto > now.Foe.HitsAt - before ? way == "aside" ? Vector3.Cross(away, Vector3.UnitY) * 3.5f : away * 3.5f : Vector3.Zero, Enum.Parse<Blow>(blow));
         Assert.True(hit == (seen.Came is Came.Smear or Came.Blade), seen.Says);
     });
 
@@ -77,7 +79,7 @@ public sealed class BlowTests
             float? yaw = null;
             Seen seen = Next(fight, (now, away) =>
             {
-                if (now.Committed is not null) Assert.Equal(yaw ??= fight.Yaw, fight.Yaw);
+                if (now.Committed is not null) Assert.Equal(yaw ??= fight.Foes[0].Yaw, fight.Foes[0].Yaw);
                 return Vector3.Cross(away, Vector3.UnitY) * 3.5f;
             });
             Assert.InRange(seen.Foe.HitsAt - seen.Committed!.Value, RingValues.LeastTime - .001, 5);
@@ -98,7 +100,7 @@ public sealed class BlowTests
                 values.Turn(turning);
                 Next(fight, (now, away) =>
                 {
-                    if (now.Committed is null) off = MathF.Abs(MathF.IEEERemainder(Facing.Yaw(away) - fight.Yaw, MathF.Tau));
+                    if (now.Committed is null) off = MathF.Abs(MathF.IEEERemainder(Facing.Yaw(away) - fight.Foes[0].Yaw, MathF.Tau));
                     return Vector3.Cross(away, Vector3.UnitY) * 3.5f;
                 });
             });
@@ -123,7 +125,7 @@ public sealed class BlowTests
     public void A_post_between_you_stops_it() => Fight(RingValues.Sword, (fight, _) =>
     {
         // He has begun, and then you are behind the post.
-        Seen seen = Next(fight, (_, _) => Vector3.Zero, at: now => now.Committed is null ? null : new Vector3(-3.5f, 0, 1) + Vector3.Normalize(new Vector3(-3.5f, 0, 1) - fight.Feet) * .6f);
+        Seen seen = Next(fight, (_, _) => Vector3.Zero, at: now => now.Committed is null ? null : new Vector3(-3.5f, 0, 1) + Vector3.Normalize(new Vector3(-3.5f, 0, 1) - fight.Foes[0].Feet) * .6f);
         Assert.NotEqual(Came.Smear, seen.Came);
         Assert.NotEqual(Came.Blade, seen.Came);
     });
@@ -132,28 +134,30 @@ public sealed class BlowTests
     [Fact]
     public void Your_blow_meets_whom_you_look_at_and_throws_him_the_way_it_swings() => Fight(RingValues.Sword, (fight, values) =>
     {
-        Vector3 you = fight.Feet + new Vector3(0, 0, 1.8f), eyes = you + Vector3.UnitY * 1.2f, right = Vector3.UnitX;
+        Vector3 you = fight.Foes[0].Feet + new Vector3(0, 0, 1.8f), eyes = you + Vector3.UnitY * 1.2f, right = Vector3.UnitX;
         Slide(values, "waits", 5);
-        Assert.Equal("under the crosshair", fight.Reached(eyes, -Vector3.UnitZ));
+        Assert.Equal("under the crosshair", By(eyes));
         // His side is 30 cm from his middle. 33 beside it only the second line meets him, and 40 beside it nothing.
-        Assert.Equal("just beside the crosshair", fight.Reached(eyes + right * .33f, -Vector3.UnitZ));
-        Assert.Null(fight.Reached(eyes + right * .4f, -Vector3.UnitZ));
+        Assert.Equal("just beside the crosshair", By(eyes + right * .33f));
+        Assert.Null(By(eyes + right * .4f));
         Slide(values, "thick", 0, RingValues.You);
-        Assert.Null(fight.Reached(eyes + right * .33f, -Vector3.UnitZ));
-        Assert.Null(fight.Reached(eyes + Vector3.UnitZ, -Vector3.UnitZ));
+        Assert.Null(By(eyes + right * .33f));
+        Assert.Null(By(eyes + Vector3.UnitZ));
 
         foreach (Blow blow in (Blow[])[Blow.FromRight, Blow.FromLeft])
         {
-            Vector3 was = fight.Feet;
+            Vector3 was = fight.Foes[0].Feet;
             Assert.True(fight.Strike(hard: false));
             Assert.False(fight.Strike(hard: false));
             for (int i = 0; i < 90; i++) fight.Step(Step, you, eyes, -Vector3.UnitZ);
             Assert.Equal(blow, fight.YourBlow);
             // Looking down -Z, your left is -X.
-            Assert.Equal(blow == Blow.FromRight ? -1 : 1, fight.Thrown.X, .001f);
-            Assert.True((fight.Feet.X - was.X) * fight.Thrown.X > .1f, $"{was} {fight.Feet}");
+            Assert.Equal(blow == Blow.FromRight ? -1 : 1, fight.Foes[0].Thrown.X, .001f);
+            Assert.True((fight.Foes[0].Feet.X - was.X) * fight.Foes[0].Thrown.X > .1f, $"{was} {fight.Foes[0].Feet}");
         }
         Assert.Equal(2, fight.YouStruck);
+
+        string? By(Vector3 from) => fight.Reached(from, -Vector3.UnitZ).Select(one => one.By).FirstOrDefault();
     }, start: new(0, 0, -.7f));
 
     [Theory]
@@ -168,11 +172,73 @@ public sealed class BlowTests
         Slide(values, "threatens", 1.8f);
         Seen seen = Next(fight, (now, _) =>
         {
-            if (fight.BlowInto > .3 && fight.YouStruck == 0) fight.Strike(hard);
+            if (fight.Foes[0].BlowInto > .3 && fight.YouStruck == 0) fight.Strike(hard);
             return Vector3.Zero;
         }, looksAtHim: true);
         Assert.Equal(1, fight.YouStruck);
         Assert.Equal(ends, seen.Came == Came.BrokenOff);
+    });
+
+    /// <summary>
+    /// With the first guesses, somebody who needs a quarter of a second to react gets out of every blow of everyone, and whoever stands still,
+    /// or at Dagger's pace steps aside too late, is hit. This is what catches it when somebody changes a time.
+    /// </summary>
+    [Fact]
+    public void A_made_up_player_can_escape_every_blow_and_only_in_time()
+    {
+        foreach (string who in RingValues.Enemies)
+        foreach (string camera in (string[])["dagger", "wandering"])
+        foreach ((string name, Turning turning) in RingValues.Turnings)
+        {
+            RingValues values = new();
+            values.Choose(who);
+            values.Look(camera);
+            values.Turn(turning);
+            List<MadeUp.Result> all = MadeUp.All(values, times: 5);
+            string says = $"{who} {camera} {name}\n{MadeUp.Say(all)}";
+            Assert.All(all.Where(one => one.Does == "stand"), one => Assert.True(one.Hit == 1, says));
+            Assert.All(all.GroupBy(one => one.Blow), blow => Assert.True(blow.Any(one => one.Does is "aside" or "back" && one.Hit == 0), says));
+            // At Wandering's pace, twice as fast, the last tenth of a second is enough for some.
+            if (camera == "dagger") Assert.All(all.Where(one => one.Does == "aside late"), one => Assert.True(one.Hit == 1, says));
+        }
+    }
+
+    /// <summary>What the page says of the other ways: aimed at you, only distance helps, and nothing else does.</summary>
+    [Fact]
+    public void In_the_way_of_Dark_Messiah_a_step_aside_does_not_help()
+    {
+        RingValues values = new();
+        values.Count("dark-messiah");
+        List<MadeUp.Result> all = MadeUp.All(values, times: 3);
+        Assert.All(all.Where(one => one.Does == "aside"), one => Assert.True(one.Hit == 1, MadeUp.Say(all)));
+        Assert.All(all.Where(one => one.Does == "back"), one => Assert.True(one.Hit == 0, MadeUp.Say(all)));
+    }
+
+    /// <summary>Two of them never hit you at nearly the same time, and the one behind you waits for the other, warns longer and is told apart.</summary>
+    [Theory]
+    [InlineData(RingValues.InFront)]
+    [InlineData(RingValues.Behind)]
+    public void Two_of_them_leave_you_time_between(string second) => Fight(RingValues.Sword, (fight, values) =>
+    {
+        Slide(values, "waits", 0);
+        values.Joined(second);
+        List<(float At, int Who)> hits = [];
+        float passed = 0;
+        for (; passed < 60; passed += Step)
+        {
+            fight.Step(Step, at, at + Vector3.UnitY * 1.65f, -Vector3.UnitZ);
+            foreach (Told told in fight.Happened)
+            {
+                if (told.What is "hit" or "missed") hits.Add((passed, told.Foe));
+                if (told.What != "draws back behind") continue;
+                Assert.Equal((2, .75f), (told.Foe, fight.Foes[1].Values.Warning));
+                // The first may begin after it, but not have begun before.
+                Assert.True(fight.Foes[0].UnderWay is not { } front || front.Number > fight.Foes[1].UnderWay!.Number);
+            }
+        }
+        Assert.Contains(hits, hit => hit.Who == 1);
+        Assert.Contains(hits, hit => hit.Who == 2);
+        for (int i = 1; i < hits.Count; i++) Assert.InRange(hits[i].At - hits[i - 1].At, values.Apart - 2 * Step, 60);
     });
 
     /// <summary>What is saved under a name, and what a game takes over, is every value, and it comes back as it was.</summary>
@@ -183,6 +249,8 @@ public sealed class BlowTests
         foreach (Dial dial in RingValues.All) values.Set(dial, dial.First == dial.Most ? dial.Least : dial.Most);
         values.Choose(RingValues.Axe);
         values.Look("wandering");
+        values.Joined(RingValues.Behind);
+        values.Count("only-reaches");
         string written = values.Write().ToJsonString();
         Assert.NotEqual(written, again.Write().ToJsonString());
         again.Take((System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(written)!);
@@ -199,7 +267,7 @@ public sealed class BlowTests
         // Without a wait between blows that differs, and with the arm steady, a test knows what comes.
         RingFight fight = new(scene.Values, scene.Ground.Barriers);
         at = start ?? new(0, 0, 0);
-        fight.Begin(at - new Vector3(0, 0, start is null ? 2.4f : 1.8f), at);
+        fight.Begin(at - new Vector3(0, 0, start is null ? scene.Values.Foe.Threatens : 1.8f), at);
         play(fight, scene.Values);
     });
 
@@ -212,15 +280,15 @@ public sealed class BlowTests
         int before = fight.Last?.Number ?? 0;
         for (float passed = 0; passed < 60; passed += step)
         {
-            Vector3 to = (BlowTests.at - fight.Feet) with { Y = 0 }, him = -Vector3.Normalize(to);
-            if (fight.UnderWay is { } now && now.Number > before && (kind is null || now.Blow == kind))
+            Vector3 to = (BlowTests.at - fight.Foes[0].Feet) with { Y = 0 }, him = -Vector3.Normalize(to);
+            if (fight.Foes[0].UnderWay is { } now && now.Number > before && (kind is null || now.Blow == kind))
             {
                 BlowTests.at += goes(now, -him) * step;
                 if (at?.Invoke(now) is Vector3 there) BlowTests.at = there;
             }
             Vector3 eyes = BlowTests.at + Vector3.UnitY * 1.65f;
-            fight.Step(step, BlowTests.at, eyes, looksAtHim ? Vector3.Normalize(fight.Feet + Vector3.UnitY * 1.2f - eyes) : him);
-            if (fight.Last is { } last && last.Number > before && last.Came != Came.UnderWay && fight.UnderWay is null && (kind is null || last.Blow == kind)) return last;
+            fight.Step(step, BlowTests.at, eyes, looksAtHim ? Vector3.Normalize(fight.Foes[0].Feet + Vector3.UnitY * 1.2f - eyes) : him);
+            if (fight.Last is { } last && last.Number > before && last.Came != Came.UnderWay && fight.Foes[0].UnderWay is null && (kind is null || last.Blow == kind)) return last;
         }
         throw new InvalidOperationException("He never struck.");
     }

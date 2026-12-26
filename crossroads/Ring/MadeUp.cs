@@ -1,0 +1,67 @@
+using System.Numerics;
+
+namespace Crossroads.Ring;
+
+/// <summary>
+/// A made-up player who goes through the exercises a hundred times over, with the values as they are now. It sees that he commits himself, and
+/// moves a quarter of a second later. Whether a blow can be escaped at all it can say, and whether it feels right it can't.
+/// </summary>
+internal static class MadeUp
+{
+    /// <summary>How long it takes from seeing something to moving, in seconds.</summary>
+    internal const float Reacts = .25f;
+
+    /// <summary>What it does, and what share of the blows hit it.</summary>
+    internal readonly record struct Result(string Who, Blow Blow, string Does, float Hit);
+
+    /// <summary>What it can do: stand, step aside or back in time, or only in the last tenth of a second.</summary>
+    internal static readonly string[] Deeds = ["stand", "aside", "back", "aside late", "back late"];
+
+    /// <summary>Every kind of blow of the enemy that is chosen, against each deed.</summary>
+    internal static List<Result> All(RingValues values, int times = 100)
+    {
+        List<Result> all = [];
+        foreach (Blow blow in values.Foe.Blows)
+            foreach (string deed in Deeds)
+                all.Add(new(values.Who, blow, deed, Enumerable.Range(0, times).Count(i => Hit(values, blow, deed, (uint)i)) / (float)times));
+        return all;
+    }
+
+    /// <summary>One blow in open ground, and whether it hits.</summary>
+    private static bool Hit(RingValues values, Blow blow, string deed, uint nth)
+    {
+        RingValues alone = new();
+        alone.Take(values.Write());
+        alone.Joined(RingValues.Alone);
+        RingFight fight = new(alone, null, nth * 7919 + 1) { Only = blow };
+        float speed = RingValues.Cameras[alone.Camera].Speed;
+        const float step = 1f / 60;
+        // They don't all begin alike: a little nearer or further, and he strikes after a different wait.
+        Vector3 you = default;
+        fight.Begin(new(0, 0, -alone.Foe.Threatens - ((int)(nth % 5) - 2) * .05f), you);
+        Fighter he = fight.Foes[0];
+        for (float passed = 0; passed < 30; passed += step)
+        {
+            Vector3 away = Vector3.Normalize((you - he.Feet) with { Y = 0 });
+            if (he.UnderWay is { } now)
+            {
+                double at = he.BlowInto;
+                bool goes = deed switch
+                {
+                    "aside" or "back" => now.Committed is double seen && at >= seen + Reacts,
+                    "aside late" or "back late" => at >= now.Foe.HitsAt - .1,
+                    _ => false,
+                };
+                // To its left, which is to his right. It is the same way every time, as an arc could make that one worse than the other.
+                if (goes) you += (deed.StartsWith("aside", StringComparison.Ordinal) ? Vector3.Cross(away, Vector3.UnitY) : away) * (speed * step);
+            }
+            fight.Step(step, you, you + Vector3.UnitY * 1.6f, -away);
+            if (fight.Struck + fight.Missed > 0) return fight.Struck > 0;
+        }
+        throw new InvalidOperationException($"No {blow} came in half a minute.");
+    }
+
+    /// <summary>All of it as lines to read.</summary>
+    internal static string Say(IReadOnlyList<Result> all) => string.Join('\n', all.GroupBy(one => one.Blow).Select(blow =>
+        $"{Words.Of(blow.Key).Says}: {string.Join(", ", blow.Select(one => $"{one.Does} {one.Hit:0%}"))}{(blow.Any(one => one.Does is "aside" or "back" && one.Hit < .05f) ? "" : ". NOTHING gets you out of it")}"));
+}

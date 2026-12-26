@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Crossroads.Ring;
 
 /// <summary>The kinds of blow there are in the ring, an enemy's and your own.</summary>
-internal enum Blow { Above, FromRight, FromLeft, Thrust }
+internal enum Blow { Above, FromRight, FromLeft, Thrust, Bite }
 
 /// <summary>What they are called.</summary>
 internal static class Words
@@ -13,6 +13,7 @@ internal static class Words
         Blow.Above => ("above", "From above"),
         Blow.FromRight => ("side", "From the side"),
         Blow.FromLeft => ("left", "From the left"),
+        Blow.Bite => ("bite", "Bite"),
         _ => ("thrust", "Thrust"),
     };
 }
@@ -55,34 +56,6 @@ internal static class Swing
     internal static float Reaches(in Curve curve, float growsFrom, float into) =>
         into < growsFrom ? 0 : curve.Drawn + (curve.Climax - curve.Drawn) * Math.Clamp((into - growsFrom) / MathF.Max(.001f, 1 - growsFrom), 0, 1);
 
-    /// <summary>Where the arm is while nothing goes on.</summary>
-    internal static readonly Arm AtRest = Posed(new(.28f, 1.05f, .32f), 0, 48);
-
-    /// <summary>The arm all the way back.</summary>
-    internal static Arm Back(Blow blow) => blow switch
-    {
-        Blow.Above => Posed(new(.2f, 1.95f, -.05f), 0, 140),
-        Blow.FromRight => Posed(new(.62f, 1.4f, -.1f), 125, 12),
-        Blow.FromLeft => Posed(new(-.45f, 1.4f, .05f), -125, 12),
-        _ => Posed(new(.3f, 1.25f, -.25f), 0, 2),
-    };
-
-    /// <summary>
-    /// The arm this far into the strike. At 1 the weapon points ahead of him, and past that the swing runs on without counting.
-    /// It goes evenly: what counts begins halfway, so a swing that only sped up at the end would hit while the weapon is still in the air.
-    /// </summary>
-    internal static Arm Struck(Blow blow, float into)
-    {
-        float far = into <= 1 ? into : 1 + (into - 1) * 2;
-        return blow switch
-        {
-            Blow.Above => Posed(Vector3.Lerp(new(.2f, 1.95f, -.05f), new(.05f, 1.4f, .55f), far), 0, 140 + (-8 - 140) * far),
-            Blow.FromRight => Posed(Vector3.Lerp(new(.62f, 1.4f, -.1f), new(.05f, 1.3f, .5f), far), 125 * (1 - far), 12 * (1 - far)),
-            Blow.FromLeft => Posed(Vector3.Lerp(new(-.45f, 1.4f, .05f), new(0, 1.3f, .5f), far), -125 * (1 - far), 12 * (1 - far)),
-            _ => Posed(Vector3.Lerp(new(.3f, 1.25f, -.25f), new(.05f, 1.35f, .6f), far), 0, 2 * (1 - far)),
-        };
-    }
-
     /// <summary>One arm on the way to another. The blade turns with it.</summary>
     internal static Arm Between(in Arm from, in Arm to, float far)
     {
@@ -90,18 +63,61 @@ internal static class Swing
         return new(Vector3.Lerp(from.Hand, to.Hand, far), blade.LengthSquared() < .0001f ? to.Blade : Vector3.Normalize(blade));
     }
 
-    /// <summary>How long the weapon is, so that its tip is as far out at the hit point as the curve has it drawn.</summary>
-    internal static float LengthOf(Blow blow, float drawn)
-    {
-        Arm at = Struck(blow, 1);
-        return MathF.Max(.2f, (drawn - at.Hand.Z) / MathF.Max(.3f, at.Blade.Z));
-    }
+    internal static float Eased(float far) => Math.Clamp(far, 0, 1) is float t ? t * t * (3 - 2 * t) : 0;
 
     /// <summary>A hand, with the weapon turned so far to the right and raised so far, in degrees.</summary>
-    private static Arm Posed(Vector3 hand, float right, float up)
+    internal static Arm Posed(Vector3 hand, float right, float up)
     {
         (float sinUp, float cosUp) = MathF.SinCos(up * MathF.PI / 180);
         (float sin, float cos) = MathF.SinCos(right * MathF.PI / 180);
         return new(hand, new(sin * cosUp, sinUp, cos * cosUp));
+    }
+}
+
+/// <summary>One blow of one body: where the hand goes, and how far the weapon is turned to the right and raised, in degrees, from all the way back to the hit point.</summary>
+internal readonly record struct Path(Vector3 From, Vector3 To, float Right, float Up, float EndsUp = 0);
+
+/// <summary>How a body holds its weapon and moves it. A rat's weapon is its jaws.</summary>
+internal sealed class Form(Swing.Arm atRest, IReadOnlyDictionary<Blow, Path> paths)
+{
+    internal static readonly Form Man = new(Swing.Posed(new(.28f, 1.05f, .32f), 0, 48), new Dictionary<Blow, Path>
+    {
+        [Blow.Above] = new(new(.2f, 1.95f, -.05f), new(.05f, 1.4f, .55f), 0, 140, -8),
+        [Blow.FromRight] = new(new(.62f, 1.4f, -.1f), new(.05f, 1.3f, .5f), 125, 12),
+        [Blow.FromLeft] = new(new(-.45f, 1.4f, .05f), new(0, 1.3f, .5f), -125, 12),
+        [Blow.Thrust] = new(new(.3f, 1.25f, -.25f), new(.05f, 1.35f, .6f), 0, 2),
+    });
+
+    /// <summary>His hands are far above you, and come down to where you are.</summary>
+    internal static readonly Form Giant = new(Swing.Posed(new(.8f, 2.2f, .7f), 0, 40), new Dictionary<Blow, Path>
+    {
+        [Blow.Above] = new(new(.5f, 4.3f, -.1f), new(.1f, 2.1f, .9f), 0, 130, -22),
+        [Blow.FromRight] = new(new(1.4f, 2.6f, -.2f), new(.1f, 1.9f, .9f), 115, 10, -15),
+    });
+
+    internal static readonly Form Rat = new(Swing.Posed(new(0, .26f, .24f), 0, 0), new Dictionary<Blow, Path> { [Blow.Bite] = new(new(0, .22f, .1f), new(0, .3f, .26f), 0, 0) });
+
+    internal Swing.Arm AtRest => atRest;
+    internal Swing.Arm Back(Blow blow) => Struck(blow, 0);
+
+    /// <summary>
+    /// The arm this far into the strike. At 1 the weapon points ahead, and past that the swing runs on without counting.
+    /// It goes evenly: what counts begins halfway, so a swing that only sped up at the end would hit while the weapon is still in the air.
+    /// </summary>
+    internal Swing.Arm Struck(Blow blow, float into)
+    {
+        float far = into <= 1 ? into : 1 + (into - 1) * 2;
+        Path path = paths[blow];
+        return Swing.Posed(Vector3.Lerp(path.From, path.To, far), path.Right * (1 - far), path.Up + (path.EndsUp - path.Up) * far);
+    }
+
+    /// <summary>After the hit point the swing runs on a little, and then the arm comes back to rest.</summary>
+    internal Swing.Arm Runs(Blow blow, float into) => into < .25f ? Struck(blow, 1 + into) : Swing.Between(Struck(blow, 1.25f), AtRest, Swing.Eased((into - .25f) / .75f));
+
+    /// <summary>How long the weapon is, so that its tip is as far out at the hit point as the curve has it drawn.</summary>
+    internal float LengthOf(Blow blow, float drawn)
+    {
+        Swing.Arm at = Struck(blow, 1);
+        return MathF.Max(.05f, (drawn - at.Hand.Z) / MathF.Max(.3f, at.Blade.Z));
     }
 }

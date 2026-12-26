@@ -14,7 +14,7 @@ namespace Crossroads.Ring;
 /// </summary>
 internal sealed class RingStore : IDisposable
 {
-    private const string Now = "now", Sets = "sets", Wrong = "wrong";
+    private const string Now = "now", Sets = "sets", Wrong = "wrong", Exercises = "exercises";
 
     /// <summary>How many wrong blows are kept. The oldest goes first.</summary>
     private const int Most = 500;
@@ -56,12 +56,30 @@ internal sealed class RingStore : IDisposable
         Save(Sets, all);
     }
 
-    internal int Note(JsonObject wrong)
+    internal int Note(JsonObject wrong) => Keep(Wrong, WrongOnes, wrong);
+
+    /// <summary>Every blow of the exercises that were done to the end.</summary>
+    internal JsonArray Done => Load(Exercises) as JsonArray ?? [];
+    internal void Note(Exercise exercise)
     {
-        JsonArray all = WrongOnes;
-        all.Add(wrong);
+        JsonArray all = Done;
+        foreach (JsonNode? one in exercise.Written) Keep(Exercises, all, one!.DeepClone());
+    }
+
+    /// <summary>Writes the ten just done down once more, after the last of them was said to be wrong.</summary>
+    internal void Again(Exercise exercise)
+    {
+        JsonArray all = Done;
+        for (int i = Math.Min(exercise.Done, all.Count); i > 0; i--) all.RemoveAt(all.Count - 1);
+        foreach (JsonNode? one in exercise.Written) all.Add(one!.DeepClone());
+        Save(Exercises, all);
+    }
+
+    private int Keep(string key, JsonArray all, JsonNode one)
+    {
+        all.Add(one);
         while (all.Count > Most) all.RemoveAt(0);
-        Save(Wrong, all);
+        Save(key, all);
         return all.Count;
     }
 
