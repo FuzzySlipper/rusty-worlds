@@ -11,6 +11,7 @@ using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
+using RustyWorlds.Saving;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -185,6 +186,18 @@ internal interface IScene : ISightRules, IDisposable
 
     /// <summary>Makes the scene again from what its own save has of it, or null when it has none.</summary>
     Func<IEngineContext, PlayTime, IScene>? Kept() => null;
+
+    /// <summary>What a save of the scene has of it, as text, or null when it has none. <see cref="SceneList.From"/> makes the scene of it again.</summary>
+    string? Written() => null;
+
+    /// <summary>Where the player is, for the list of saves, in a scene with places.</summary>
+    string? Where => null;
+
+    /// <summary>
+    /// What the scene adds to when it saves itself: moments that are bad ones here, such as a fight. It asks for a save when something
+    /// worth one has come about, and says beforehand when hours are about to pass (<see cref="Crossroads.Saving.Saves"/>).
+    /// </summary>
+    void SavesItself(Autosave autosave, Action<string> before) { }
 
     string ISightRules.Self => "player";
 }

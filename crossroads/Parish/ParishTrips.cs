@@ -50,6 +50,11 @@ internal sealed class ParishTrips(ActorId player, Atlas atlas, ParishGround grou
     /// <summary>How many trips have ended, wherever that was.</summary>
     internal int Ended { get; private set; }
 
+    private Trip? begun;
+
+    /// <summary>Whether the player is just being set down after a trip that wasn't through a door. It is for the list of what is told when they come into a place.</summary>
+    internal bool SetsDownFarAway => begun is { Through: null } && Crossings.UnderWay is null;
+
     /// <summary>For a test: why a piece of ground can't be loaded, if it can't.</summary>
     internal Func<Part, string?> Damaged { get; set; } = _ => null;
 
@@ -113,6 +118,8 @@ internal sealed class ParishTrips(ActorId player, Atlas atlas, ParishGround grou
     private void End(in TripEnd end, Action? done = null, bool over = false)
     {
         Ended++;
+        // The one that replaces it has begun by now.
+        if (end.How != TripOutcome.Replaced) begun = null;
         if (end.Arrived || over) done?.Invoke();
         if (end.Arrived) told = null;
         if (end.Arrived || end.How == TripOutcome.Replaced) return;
@@ -132,6 +139,7 @@ internal sealed class ParishTrips(ActorId player, Atlas atlas, ParishGround grou
 
     public IGetsReady MakeReady(Trip trip)
     {
+        begun = trip;
         double leaves = played() + (trip.HoldsWorld ? 0 : Leaving);
         return new Making(ground, roster, ground.Need(ParishMap.PartOf(atlas, trip.To!.Value)), Damaged, () => played() >= leaves, trip.Through is not null);
     }

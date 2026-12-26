@@ -35,6 +35,11 @@
     "needs": [
       "moving-around-screens"
     ],
-    "notes": "Wandering's design treats the ring as the agreed place for new commands while systems are unsettled, so its contents will keep changing. Only the control would move."
+    "notes": "Wandering's design treats the ring as the agreed place for new commands while systems are unsettled, so its contents will keep changing. Only the control would move.",
+    "tasks": [
+      12791
+    ],
+    "design": "docs/screens.md",
+    "release": "0.1.39-dev"
   }
 }

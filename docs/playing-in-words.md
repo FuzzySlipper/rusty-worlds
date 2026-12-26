@@ -58,6 +58,10 @@ Every command has the same plain form: what to do, to whom or what, and how much
 | `hold forward 0.5`, `turn 30` | The plain controls, for testing the controls themselves |
 | `note the wolf slid sideways`, `mark` | Writes something down for later, and takes no time |
 | `reload` | Saves the game and goes on from the save, as if you had left and come back |
+| `save` | Saves the game by hand, over the last one saved by hand |
+| `saves` | Lists the saved games, the newest first, and what each was made for |
+| `load auto-2` | Goes on from that saved game, whichever scene it is of. Without a window, saved games last only as long as the program |
+| `autosave off`, `autosave on` | Whether the game saves itself. [Saving by itself](saving.md) says when it does |
 
 - **Doors, stairs, exits and openings you have seen are places to go,** like people and things. In Tales, models that could only say "north 10" kept catching on corners and lost track of where they had been.
 - **You can go only to what you have seen.** Asking for someone you don't know about is refused. If you don't see them now, you go to where you last saw them, and are told if they have gone. A game can put places on a map (`Thing.OnMap`), such as the nearest river on Crossroads' island. Those you know without having seen them.

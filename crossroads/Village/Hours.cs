@@ -29,7 +29,8 @@ internal sealed class Hours : ITimeRules
     internal const double Term = 30 * VillageMap.Day, CellPace = 5 * VillageMap.Day;
 
     /// <summary>How near an enemy keeps you from lying down, and how far from where you lay is somewhere else.</summary>
-    private const float TooNear = 16, Elsewhere = 12;
+    internal const float TooNear = 16;
+    private const float Elsewhere = 12;
     private readonly Village village;
     private readonly Steady soaks;
     private double weatherTold;

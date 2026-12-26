@@ -182,8 +182,16 @@ internal sealed class StreetScene : IScene
     /// <summary>The street from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<IEngineContext, PlayTime, IScene> Kept()
     {
-        string text = JsonSerializer.Serialize(Save(), Plain);
+        string text = Written();
         return (engine, play) => new StreetScene(engine, play, JsonSerializer.Deserialize<StreetSave>(text, Plain));
+    }
+
+    public string Written() => JsonSerializer.Serialize(Save(), Plain);
+
+    internal static Func<IEngineContext, PlayTime, IScene> From(string text)
+    {
+        StreetSave saved = JsonSerializer.Deserialize<StreetSave>(text, Plain)!;
+        return (engine, play) => new StreetScene(engine, play, saved);
     }
 
     /// <summary>What they have eaten they have still to swallow after a load. What they were in the middle of is lost.</summary>

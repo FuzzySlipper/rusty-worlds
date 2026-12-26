@@ -33,6 +33,13 @@
     "startFrom": "wandering",
     "needs": [
       "remembering-key-presses"
-    ]
+    ],
+    "tasks": [
+      12629,
+      12791
+    ],
+    "design": "docs/actions.md",
+    "release": "0.1.13-dev",
+    "notes": "Since 0.1.39-dev it can also be filled, swapped and emptied by mouse, keys, controller and in words (docs/screens.md), and a pile makes room by itself."
   }
 }

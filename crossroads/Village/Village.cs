@@ -402,6 +402,18 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     /// <summary>Whether someone is the player's enemy or has something against them. A deer is only afraid.</summary>
     internal bool IsEnemy(ActorId who) => Sides.Of(Player, who) == Attitude.Hostile || Ledger.Holds(who, Player) == Attitude.Hostile;
 
+    /// <summary>Whether anybody awake is at an attack, on whomever, or anything flies. No save has either.</summary>
+    internal bool BlowFalls
+    {
+        get
+        {
+            if (Strikes.Shots.Length > 0) return true;
+            foreach (ActorId who in Roster.Awake)
+                if (Roster.TryGet(who, out Actor? actor) && actor.Get<Doing>().Attack is not null) return true;
+            return false;
+        }
+    }
+
     internal bool EnemyWithin(float reach)
     {
         Standing own = Roster.StandingOf(Player);

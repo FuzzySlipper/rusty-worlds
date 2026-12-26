@@ -16,6 +16,7 @@ const STYLE = `
   .crossroads .foot p { margin: 0; }
   .crossroads .notice { position: absolute; top: calc(24px + 3.2em); left: 28px; margin: 0; white-space: pre-line; }
   .crossroads .time { position: absolute; top: 24px; right: 28px; margin: 0; }
+  .crossroads .saving { position: absolute; top: calc(24px + 1.8em); right: 28px; margin: 0; color: #d8a657; }
   .crossroads .use { position: absolute; top: calc(50% + 28px); left: 50%; transform: translateX(-50%); margin: 0; white-space: pre; }
   .crossroads .hotbar { align-self: flex-end; max-width: 28em; margin: 0 0 12px; padding: 6px 4px; list-style: none; text-align: right; background: rgb(16 22 28 / .6); border-radius: 4px; }
   .crossroads .hotbar:empty, .crossroads .hotbar[hidden] { display: none; }
@@ -101,6 +102,8 @@ interface CrossroadsFacts {
   readonly notice: string;
   /** What a scene shows beside its words, as JSON, or ''. */
   readonly panel: string;
+  /** That the game is saved, and what for, or that it couldn't be. Mostly ''. */
+  readonly saving: string;
   readonly use: string;
   /** The pack and what is open beside it, or null when neither is. */
   readonly pack: PackFacts | null;
@@ -134,6 +137,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const keys = document.createElement('p');
   const time = document.createElement('p');
   time.className = 'time';
+  const saving = document.createElement('p');
+  saving.className = 'saving';
   const scenes = document.createElement('p');
   const words = document.createElement('p');
   words.className = 'notice';
@@ -144,7 +149,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const foot = document.createElement('div');
   foot.className = 'foot';
   foot.append(hotbar, scenes, keys);
-  panel.append(style, notice.element, words, aim, use, foot, time);
+  panel.append(style, notice.element, words, aim, use, foot, time, saving);
   root.append(panel);
 
   const typing = mountWordsConsole(root, {
@@ -235,6 +240,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     typedIn = facts.typing;
     ring.show(facts.panel);
     time.textContent = facts.time;
+    saving.textContent = facts.saving;
     use.textContent = facts.use;
     pack.show(facts.pack);
     commands.show(facts.commands);

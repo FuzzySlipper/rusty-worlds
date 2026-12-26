@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Player;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
@@ -13,6 +14,7 @@ using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Places;
 using RustyWorlds.Playing;
+using RustyWorlds.Saving;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -68,6 +70,8 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     private bool crossing;
     private Action<Vector3>? withOrigin;
     private Action<Vector3, float>? setDown;
+    private Autosave? autosave;
+    private Action<string>? before;
 
     internal ParishScene(IEngineContext engine, PlayTime play, ParishSave? saved = null)
     {
@@ -93,7 +97,8 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
             {
                 if (edge.Who == Player) doors!.Memory.Left(edge.Place);
             }),
-            new AsTheyEnter("what you are told", edge => Tell("enter", edge)));
+            new AsTheyEnter("what you are told", edge => Tell("enter", edge)),
+            new AsTheyEnter("what is saved", Save));
         grounds = new Grounds(Atlas, engine.WorldOrigin);
         ground = new ParishGround(world, grounds, Atlas, Ground, part => doors!.Come(part), () => doors!.Things, doorsShut);
         // A spot under a roof has one, whatever the place says: the porch is in the street. Where nothing is loaded the place has to say.
@@ -258,7 +263,11 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
 
     /// <summary>An action that is a trip. What the trip's own rules say against it, the action says.</summary>
     private PlayerAction Trip(string why, string says, string? takes, string[]? choices = null, Func<string>? to = null) =>
-        new(why, says, asked => Trips.Begin(why, asked.To ?? to?.Invoke()))
+        new(why, says, asked =>
+        {
+            if (why == ParishTrips.Journey) before?.Invoke(Saves.SettingOut);
+            Trips.Begin(why, asked.To ?? to?.Invoke());
+        })
         {
             Plain = true, On = choices is null ? ActsOn.Nothing : ActsOn.AChoice, Choices = choices is null ? null : () => choices, Takes = takes,
             Refuses = asked => Loads ? new(RefusalKind.NotReady, "You are on your way.") : Trips.Refuses(Trips.To(why, asked.To ?? to?.Invoke())) is string no ? new(RefusalKind.AgainstTheRules, no) : null,
@@ -267,6 +276,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     /// <summary>So many days go by in one step. Nobody is still coming through the door behind the player after that.</summary>
     private void Rest(double days)
     {
+        before?.Invoke(Saves.Resting);
         now += days * ParishMemory.Day;
         ground.LeaveBehind(Roster);
     }
@@ -304,8 +314,29 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     /// <summary>The parish from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<IEngineContext, PlayTime, IScene> Kept()
     {
-        string text = JsonSerializer.Serialize(new ParishSave(ledger.Read(), now, PlayerCrouches, Trips.Anchor, Trips.Charges, Trips.Owed, doors.Things.Read(), doors.Hammers, doors.Memory.Read(), happenings.Count, [.. happenings.Last]) { Hotbar = Hotbar, OwnCommands = OwnCommands }, Plain);
+        string text = Written();
         return (engine, play) => new ParishScene(engine, play, JsonSerializer.Deserialize<ParishSave>(text, Plain));
+    }
+
+    public string Written() => JsonSerializer.Serialize(new ParishSave(ledger.Read(), now, PlayerCrouches, Trips.Anchor, Trips.Charges, Trips.Owed, doors.Things.Read(), doors.Hammers, doors.Memory.Read(), happenings.Count, [.. happenings.Last]) { Hotbar = Hotbar, OwnCommands = OwnCommands }, Plain);
+
+    internal static Func<IEngineContext, PlayTime, IScene> From(string text)
+    {
+        ParishSave saved = JsonSerializer.Deserialize<ParishSave>(text, Plain)!;
+        return (engine, play) => new ParishScene(engine, play, saved);
+    }
+
+    public string? Where => Roster.Where(Player) is Spot at ? Atlas.Ask(ParishMap.Called, at) : null;
+
+    /// <summary>
+    /// It saves when you come into a place that is called something, or out of one, and before a week passes or a journey begins. It never
+    /// does while somebody is after you, nor while a trip is under way: that one isn't saved.
+    /// </summary>
+    public void SavesItself(Autosave autosave, Action<string> before)
+    {
+        (this.autosave, this.before) = (autosave, before);
+        autosave.NotWhile("a fight", () => IsAfterYou(Wolf) || IsAfterYou(Guard));
+        autosave.NotWhile("being on the way", () => Trips.Crossings.UnderWay is not null);
     }
 
     public void Publish()
@@ -401,6 +432,20 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         }
         string called = Atlas.Ask(ParishMap.Called, new Spot(edge.Place.Name, default)), around = edge.Place.Around is Place outer ? Atlas.Ask(ParishMap.Called, new Spot(outer.Name, default)) : "";
         if (called != around) happenings.Add(new Happening(0, now, what) { With = called });
+    }
+
+    /// <summary>
+    /// From under the sky to under a roof, or back, is going in or out, on foot or through a door. Anywhere else that has another name is
+    /// somewhere to arrive. The squares of the heath are neither.
+    /// </summary>
+    private void Save(Edge edge)
+    {
+        if (edge.Who != Player || edge.From is null || edge.Place != edge.To) return;
+        (string Called, bool Roof) from = Ask(edge.From), to = Ask(edge.To);
+        if (from.Called == to.Called) return;
+        autosave?.Ask(!Trips.SetsDownFarAway && from.Roof != to.Roof ? Saves.InOrOut : Saves.Arriving);
+
+        (string, bool) Ask(Place place) => (Atlas.Ask(ParishMap.Called, new Spot(place.Name, default)), Atlas.Ask(ParishMap.Roof, new Spot(place.Name, default)));
     }
 
     private Spot SpotAt(Vector3 feet)

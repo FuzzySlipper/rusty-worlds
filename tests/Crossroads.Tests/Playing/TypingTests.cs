@@ -120,6 +120,7 @@ public sealed class TypingTests
     [InlineData("containers", "take", RefusalKind.TooFar)]
     [InlineData("containers", "take chest 3", RefusalKind.NoSuchCommand)]
     [InlineData("walking", "reload", RefusalKind.AgainstTheRules)]
+    [InlineData("walking", "save", RefusalKind.AgainstTheRules)]
     public void A_refusal_says_of_which_kind_it_is_and_nothing_has_changed(string scene, string line, RefusalKind kind)
     {
         using Game game = new(marks: true);
@@ -165,6 +166,9 @@ public sealed class TypingTests
     [InlineData("containers", "You can't pick one thing out. From the chest you get the next kind of thing, and from the corpse all you can carry.\nYou can say: chest, corpse.", "go corpse", "take lantern")]
     [InlineData("containers", "You can only put in apples, two at a time.", "go chest", "stow torches")]
     [InlineData("room", "This scene is never saved, so there is nothing to go on from.", "reload")]
+    [InlineData("room", "This scene is never saved.", "save")]
+    [InlineData("room", "There are no saved games.", "saves")]
+    [InlineData("village", "mine: village, by hand, after 0:00 of play.", "save", "saves")]
     [InlineData("room", "A bare room with a post in it", "start room")]
     [InlineData("village", "As expected: health over 0.5.", "expect health over 0.5")]
     [InlineData("village", "Not as expected: health under 0.5.", "expect health under 0.5")]

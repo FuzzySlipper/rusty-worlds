@@ -122,7 +122,7 @@ public sealed class KeysAndWordsTests
         Assert.Null(stage.Ask(new("pause")));
         string stood = All(stage);
         string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
-        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "deal", "use-place", "move", "split", "sort", "arrange", "what-counted", "wrong"]).Except(stage.Hands?.Words.Names ?? []));
+        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "deal", "use-place", "move", "split", "sort", "arrange", "what-counted", "wrong"]).Except(stage.Hands?.Words.Names ?? []));
         // The list grows as they come to know of things.
         HashSet<string> done = [];
         while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
@@ -421,8 +421,8 @@ public sealed class KeysAndWordsTests
                 "turn" => new("turn", Much: 15),
                 "wait" => new("wait", Much: .5),
                 "go" => new("go", "south", 1),
-                // Whether the world waits is what the rest is measured by, and another scene begins in the air.
-                "world" or "pause" or "start" or "restart" or "reload" or "island" => default,
+                // Whether the world waits is what the rest is measured by, another scene begins in the air, and saving does nothing to this one.
+                "world" or "pause" or "start" or "restart" or "reload" or "save" or "saves" or "load" or "autosave" or "island" => default,
                 "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
                 "drop" or "put" when scene is "wagon" or "causeway" => new(action.Name, "beans"),
                 PackPlaces.Name => new(action.Name, Much: 1),

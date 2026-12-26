@@ -33,9 +33,10 @@
     "needs": [
       "moving-around-screens"
     ],
-    "notes": "Worlds has it within the page of the pack with two sides, src/ui/worlds-pack.ts. Dragging onto a hotbar comes with #12791.",
+    "notes": "Worlds has it within the pages of the pack with two sides, the hotbar and the ring of commands: src/ui/worlds-pack.ts, worlds-hotbar.ts and worlds-commands.ts. Dragging onto the hotbar came with 0.1.39-dev.",
     "tasks": [
-      12790
+      12790,
+      12791
     ],
     "design": "docs/screens.md",
     "release": "0.1.38-dev"
