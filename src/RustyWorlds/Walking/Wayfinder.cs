@@ -387,7 +387,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// <summary>
     /// What a walker makes for on its way to the next place of its route. The Engine has checked the line from where one cell is
     /// stood in to where the next is, and not the one from where the walker is. Beside the end of a wall that one may lead into
-    /// the wall. Then the walker goes to where its own cell is stood in, and on from there.
+    /// the wall. Then the walker goes to the nearest place on the line that was checked, and on from there; or, if the way to that
+    /// isn't clear either, to where its own cell is stood in.
     /// </summary>
     private Vector3 MakesFor(BodySize body, Vector3 floor, Vector3 own, Vector3 next, Vector3 goal, ulong grid, float stride, WalkRoute? kept)
     {
