@@ -298,6 +298,12 @@ public sealed class Ledger<TKept, TNotes>(IActorMaker<TKept, TNotes> maker) : Le
 
     internal override void Make(Line line, Actor actor) => maker.Make(line.Id, actor, line.Origin, ((Line<TKept, TNotes>)line).Kept, ((Line<TKept, TNotes>)line).Notes);
     internal override void Keep(Line line, Actor actor) => ((Line<TKept, TNotes>)line).Kept = maker.Read(line.Id, actor, line.Origin);
+    /// <summary>
+    /// What is written of somebody's parts, or null when nothing is. For somebody here it may be old: their parts say how they are now.
+    /// It is for reading only.
+    /// </summary>
+    public TKept? KeptOf(ActorId who) => ((Line<TKept, TNotes>)Line(who)).Kept;
+
     internal override void DropKept(Line line) => ((Line<TKept, TNotes>)line).Kept = null;
     internal override void Unmake(Line line, Actor actor) => maker.Unmake(line.Id, actor);
 }

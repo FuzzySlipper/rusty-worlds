@@ -1,0 +1,119 @@
+using System.Numerics;
+using Rusty.Engine.Entities;
+using RustyWorlds.Actors;
+using RustyWorlds.Walking;
+
+namespace RustyWorlds.Developing;
+
+/// <summary>
+/// Answers who somebody is, where, what they are doing and why, near or far. It says itself what the roster and the ledger have of them,
+/// asks their mind if that <see cref="IExplains"/>, and then whatever else the game gives it. It changes nothing: for somebody
+/// away it tells what is written, and doesn't have what happened to them since worked out.
+/// </summary>
+/// <param name="roster">Who is here.</param>
+/// <param name="ledger">Everybody.</param>
+/// <param name="name">What somebody is called.</param>
+/// <param name="time">How the game says a moment of its clock.</param>
+/// <param name="player">Whom <c>nearest</c> and <c>ahead</c> are counted from.</param>
+/// <param name="others">What else has something to say, in the order in which it is asked.</param>
+public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string> name, Func<double, string> time, Func<ActorId> player, params IReadOnlyList<IExplains> others)
+{
+    /// <summary>The nearest one, and the one most nearly before the player, in place of a name.</summary>
+    public const string Nearest = "nearest", Ahead = "ahead";
+
+    /// <summary>How far off somebody ahead may be in metres, and how far to the side, as the cosine of the angle: fifteen degrees.</summary>
+    private const float Far = 60, Aside = .966f;
+
+    public string NameOf(ActorId who) => name(who);
+
+    /// <summary>Everybody the ledger knows: those here with the nearest first, and then the others by name.</summary>
+    public IReadOnlyList<ActorId> Everybody =>
+    [
+        .. roster.Here.OrderBy(FromPlayer).ThenBy(name, StringComparer.Ordinal),
+        .. ledger.Lines.Where(line => !line.Over && roster.PresenceOf(line.Id) == Presence.Away).Select(line => line.Id).OrderBy(name, StringComparer.Ordinal),
+    ];
+
+    /// <summary>Whom somebody means: by name, by number, <see cref="Nearest"/> or <see cref="Ahead"/>. Null when it is nobody.</summary>
+    public ActorId? Find(string said)
+    {
+        ActorId you = player();
+        if (said is Nearest or Ahead)
+        {
+            if (roster.PresenceOf(you) == Presence.Away) return null;
+            Standing own = roster.StandingOf(you);
+            Vector3 way = Facing.Forward(own.Yaw);
+            ActorId[] others = [.. roster.Here.Where(who => who != you && FromPlayer(who) <= Far).OrderBy(FromPlayer)];
+            if (said == Nearest) return others.Length > 0 ? others[0] : null;
+            (ActorId Who, float To)[] ahead = [.. others.Select(who => (who, Toward(roster.StandingOf(who).Feet - own.Feet, way))).Where(one => one.Item2 >= Aside)];
+            return ahead.Length > 0 ? ahead.MaxBy(one => one.To).Who : null;
+        }
+        foreach (ActorId who in Everybody) if (string.Equals(name(who), said, StringComparison.OrdinalIgnoreCase)) return who;
+        return ulong.TryParse(said, out ulong number) && ledger.Knows(new ActorId(number)) ? new ActorId(number) : null;
+    }
+
+    /// <summary>Everything there is to say of somebody.</summary>
+    public Inspected Of(ActorId who)
+    {
+        Inspected of = new(who, roster.TryGet(who, out Actor? actor) ? actor : null, roster.Now, name, time);
+        ActorOrigin origin = ledger.OriginOf(who);
+        of.Add(About.Who, $"{name(who)}, {origin.Kind switch { OriginKind.Made => "made here", OriginKind.Born => $"born to {origin.Name}", _ => $"always there as {origin.Name}" }}, number {who.Value}");
+        Fate fate = ledger.FateOf(who);
+        of.Add(About.Is, fate == Fate.Alive ? "alive" : $"{fate.ToString().ToLowerInvariant()} since {time(ledger.FateSince(who))}");
+        if (actor is not null) Here(of, actor, fate);
+        else Away(of);
+        if (actor?.TryGet(out IMind? mind) == true && fate == Fate.Alive && mind is IExplains knows) knows.Explain(of);
+        foreach (IExplains other in others) other.Explain(of);
+        return of;
+    }
+
+    private void Here(Inspected of, Actor actor, Fate fate)
+    {
+        ActorId who = of.Who;
+        Standing one = roster.StandingOf(who);
+        string far = who == player() || float.IsInfinity(FromPlayer(who)) ? "" : $", {FromPlayer(who):0.0} m from the player";
+        of.Add(About.Where, $"here{Place(one.Place)} at {Point(roster.Where(who)!.Value.Feet)}, facing {Degrees(one.Yaw):0}°{far}");
+        if (roster.PresenceOf(who) == Presence.Asleep) of.Add(About.Does, "asleep: they take no part in the steps");
+        if (actor.TryGet(out OutOfSight? hidden)) of.Add(About.Where, $"out of sight: {hidden.Why}");
+        if (Sent(ledger.WhereaboutsOf(who)) is string sent) of.Add(About.Where, sent);
+        if (fate != Fate.Alive || !actor.TryGet(out Doing? doing)) return;
+        if (doing.Attack is not Attack attack) of.Add(About.Does, doing.Now.ToString().ToLowerInvariant());
+        else
+        {
+            of.Add(About.Does, $"{attack.Name}, {doing.Into:0.0} of {attack.Whole:0.0} s, {(doing.Into < attack.WindUp ? "still coming" : "it has fallen")}");
+            if (doing.At is ActorId at) of.Add(About.After, name(at));
+        }
+    }
+
+    private void Away(Inspected of)
+    {
+        Whereabouts? written = ledger.WhereaboutsOf(of.Who);
+        of.Add(About.Where, roster.Where(of.Who) is Spot spot ? $"away{Place(spot.Place)} at {Point(spot.Feet)}" : written is null ? "away, at home, where their day has them" : "away");
+        if (Sent(written) is string sent) of.Add(About.Where, sent);
+    }
+
+    private string? Sent(Whereabouts? written) => written?.Kind switch
+    {
+        WhereKind.Company => $"in the company of {name(written.With!.Value)}",
+        WhereKind.Directed => $"where {written.Why} has them",
+        WhereKind.Nowhere => $"nowhere: {written.Why}",
+        _ => null,
+    };
+
+    /// <summary>How far somebody here is from the player, or without end when they are on other ground.</summary>
+    private float FromPlayer(ActorId who)
+    {
+        if (roster.PresenceOf(player()) == Presence.Away) return float.PositiveInfinity;
+        (Standing own, Standing one) = (roster.StandingOf(player()), roster.StandingOf(who));
+        return roster.SameGround(own.Place, one.Place) ? Vector3.Distance(own.Feet, one.Feet) : float.PositiveInfinity;
+    }
+
+    private static float Toward(Vector3 off, Vector3 way)
+    {
+        off.Y = 0;
+        return off.LengthSquared() < .0001f ? 1 : Vector3.Dot(Vector3.Normalize(off), way);
+    }
+
+    private static string Place(string place) => place.Length == 0 ? "" : $" in {place}";
+    private static string Point(Vector3 at) => $"{at.X:0.0} {at.Y:0.0} {at.Z:0.0}";
+    private static float Degrees(float yaw) => (yaw * 180 / MathF.PI % 360 + 360) % 360;
+}

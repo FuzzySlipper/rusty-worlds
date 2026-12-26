@@ -1,3 +1,5 @@
+using RustyWorlds.Developing;
+
 namespace RustyWorlds.Actors;
 
 /// <summary>Someone standing in at a post, as a game saves it. A post its usual holder fills isn't saved.</summary>
@@ -23,7 +25,7 @@ public interface IPostRules
 /// The posts of a place, such as its shopkeeper and the guard at its gate, apart from the people who fill them. Each has a
 /// usual holder and sometimes someone standing in, who steps back when the usual one can fill it again.
 /// </summary>
-public sealed class Posts(Ledger ledger, IPostRules rules)
+public sealed class Posts(Ledger ledger, IPostRules rules) : IExplains
 {
     private readonly Dictionary<string, Post> posts = [];
 
@@ -39,6 +41,18 @@ public sealed class Posts(Ledger ledger, IPostRules rules)
         ActorId who = ledger.Know(usual);
         if (!posts.TryGetValue(post, out Post? found)) posts.Add(post, new Post(who));
         else if (found.Usual != who) posts[post] = new Post(who) { StandIn = found.StandIn };
+    }
+
+    /// <summary>Which posts somebody holds, or would if they could.</summary>
+    public void Explain(Inspected of)
+    {
+        ArgumentNullException.ThrowIfNull(of);
+        foreach ((string post, Post one) in posts)
+        {
+            ActorId? holds = Holder(post);
+            if (holds == of.Who) of.Add(About.Does, $"holds the post '{post}'{(one.Usual == of.Who ? "" : $", standing in for {of.Name(one.Usual)}")}");
+            else if (one.Usual == of.Who) of.Add(About.Does, $"doesn't hold their post '{post}' now{(holds is ActorId other ? $": {of.Name(other)} does" : "")}");
+        }
     }
 
     public ActorId Usual(string post) => posts[post].Usual;
@@ -81,7 +95,12 @@ public sealed class Posts(Ledger ledger, IPostRules rules)
     public void Restore(IEnumerable<PostEntry> entries)
     {
         foreach (PostEntry entry in entries)
-            if (posts.TryGetValue(entry.Post, out Post? post)) post.StandIn = entry.StandIn;
+        {
+            if (!posts.TryGetValue(entry.Post, out Post? post)) continue;
+            // Known from here on, for the save of the people leaves out whoever is as they were, and asking who holds a post makes nobody known.
+            ledger.Know(entry.StandIn);
+            post.StandIn = entry.StandIn;
+        }
     }
 
     private bool Fills(string post, ActorId who) => rules.Fills(post, who, ledger.AtHome(who));

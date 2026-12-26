@@ -46,6 +46,8 @@ internal sealed class StreetScene : IScene
     public WalkGround Ground => Street.Ground;
     public WalkGrid Grid => Street.Grid;
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) => Street.Overlays(engine);
+    public Inspector? Inspector => Street.Inspector;
+    public Minds? Minds => Street.Minds;
     public string PlayersPlace => Street.Roster.StandingOf(Street.Player).Place;
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }

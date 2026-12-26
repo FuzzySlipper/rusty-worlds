@@ -1,5 +1,6 @@
 using System.Numerics;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 
 namespace Crossroads.Village;
 
@@ -36,7 +37,7 @@ internal static class Looking
 /// would fight, the bold go for whoever did it if they can tell who that was, and anyone else runs for the inn and keeps in
 /// until it has been quiet for a while.
 /// </summary>
-internal sealed class Townsperson(string who, float braves, bool bold = false) : IMind
+internal sealed class Townsperson(string who, float braves, bool bold = false) : IMind, IExplains
 {
     /// <summary>How long they stay wary, in the village's time: twenty seconds of play.</summary>
     internal const double Wary = 20 * Village.Pace;
@@ -44,19 +45,27 @@ internal sealed class Townsperson(string who, float braves, bool bold = false) :
     private bool indoors, hurt;
     private ActorId? hurtBy;
     private double calmAt;
+    // Whom they fight, for whoever works on the game.
+    private ActorId? fights;
 
     public Wish Choose(Knowing knowing)
     {
         if (hurt) (hurt, calmAt) = (false, knowing.Now + Wary);
         bool wary = knowing.Now < calmAt;
-        if (!indoors && Looking.Foe(knowing, braves) is Seen foe) return Looking.Fight(knowing, foe, 1.4f);
+        Seen? near = indoors ? null : Looking.Foe(knowing, braves);
+        fights = near?.Who;
+        if (near is Seen foe) return Looking.Fight(knowing, foe, 1.4f);
         if (wary)
             foreach (Seen other in knowing.Others)
             {
                 if (other.Who != hurtBy) continue;
                 // Peace has been made.
                 if (other.Feeling != Attitude.Hostile) (wary, calmAt) = (false, 0);
-                else if (bold && !indoors && other.Fate == Fate.Alive) return Looking.Fight(knowing, other, 1.4f);
+                else if (bold && !indoors && other.Fate == Fate.Alive)
+                {
+                    fights = other.Who;
+                    return Looking.Fight(knowing, other, 1.4f);
+                }
             }
         (Spot spot, bool inside) = VillageMap.DayOf(who, knowing.Now);
         float pace = .5f;
@@ -72,15 +81,37 @@ internal sealed class Townsperson(string who, float braves, bool bold = false) :
         if (news is { Kind: NewsKind.Hurt, Who: ActorId by }) (hurt, hurtBy) = (true, by);
     }
 
+    public void Explain(Inspected of)
+    {
+        bool wary = of.Now < calmAt;
+        if (fights is ActorId foe)
+        {
+            of.Add(About.After, of.Name(foe));
+            of.Add(About.Why, foe == hurtBy ? $"{of.Name(foe)} has hurt them" : $"{of.Name(foe)} came within {braves:0} m");
+        }
+        else of.Add(About.Why, wary ? $"{(hurtBy is ActorId by ? of.Name(by) : "somebody")} has hurt them, so they keep to the inn" : indoors ? "their day has them indoors" : "it is where their day has them");
+        if (wary) of.Add(About.Next, $"they calm down at {of.Time(calmAt)}");
+    }
+
     public Spot? WhereBy(in Spot last, double elapsed, double now) => VillageMap.DayOf(who, now).Spot;
 }
 
 /// <summary>Keeps by someone, and fights beside them.</summary>
-internal sealed class Follower(ActorId leader) : IMind
+internal sealed class Follower(ActorId leader) : IMind, IExplains
 {
+    private ActorId? fights;
+
+    public void Explain(Inspected of)
+    {
+        of.Add(About.Why, fights is ActorId foe ? $"{of.Name(foe)} came within 9 m" : $"they keep by {of.Name(leader)}");
+        if (fights is ActorId other) of.Add(About.After, of.Name(other));
+    }
+
     public Wish Choose(Knowing knowing)
     {
-        if (Looking.Foe(knowing, 9) is Seen foe) return Looking.Fight(knowing, foe, 1.4f);
+        Seen? near = Looking.Foe(knowing, 9);
+        fights = near?.Who;
+        if (near is Seen foe) return Looking.Fight(knowing, foe, 1.4f);
         foreach (Seen other in knowing.Others)
             if (other.Who == leader) return Looking.To(knowing, other.Feet, 1, 2.2f);
         return new Wish();
@@ -88,16 +119,26 @@ internal sealed class Follower(ActorId leader) : IMind
 }
 
 /// <summary>Goes after whatever it is hostile to, and otherwise round its haunts, one after another.</summary>
-internal sealed class Hunter(float sight, params Vector3[] haunts) : IMind
+internal sealed class Hunter(float sight, params Vector3[] haunts) : IMind, IExplains
 {
     private int next;
+    private ActorId? hunts;
+
+    public void Explain(Inspected of)
+    {
+        of.Add(About.Why, hunts is ActorId prey ? $"{of.Name(prey)} is within {sight:0} m" : haunts.Length == 0 ? "nothing is near and there is nowhere to go" : $"nobody is within {sight:0} m, so they go round");
+        if (hunts is ActorId other) of.Add(About.After, of.Name(other));
+        else if (haunts.Length > 0) of.Add(About.Next, $"{haunts[next].X:0} {haunts[next].Z:0}, haunt {next + 1} of {haunts.Length}, after {Rounds} rounds");
+    }
 
     /// <summary>How many times it has been round and found nobody.</summary>
     internal int Rounds { get; private set; }
 
     public Wish Choose(Knowing knowing)
     {
-        if (Looking.Foe(knowing, sight) is Seen foe)
+        Seen? near = Looking.Foe(knowing, sight);
+        hunts = near?.Who;
+        if (near is Seen foe)
         {
             Rounds = 0;
             return Looking.Fight(knowing, foe, 1.4f);
@@ -120,8 +161,15 @@ internal sealed class HerdSense(Vector3 pasture)
 }
 
 /// <summary>Grazes with its herd, and runs from what comes near or has hurt it. When one takes fright, all do.</summary>
-internal sealed class Grazer(HerdSense herd, int place) : IMind
+internal sealed class Grazer(HerdSense herd, int place) : IMind, IExplains
 {
+    public void Explain(Inspected of)
+    {
+        bool afraid = of.Now < herd.CalmAt;
+        of.Add(About.Why, afraid ? $"one of the herd took fright at something by {herd.Threat.X:0} {herd.Threat.Z:0}" : "nothing has frightened the herd, so it grazes");
+        if (afraid) of.Add(About.Next, $"they calm down at {of.Time(herd.CalmAt)}");
+    }
+
     private ActorId? hurtBy;
     private bool hurt;
 

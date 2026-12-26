@@ -194,6 +194,10 @@ internal interface IScene : ISightRules, IDisposable
     IEnumerable<IOverlay> Overlays(IEngineContext engine) => [new GridOverlay(() => Grid, Ground.Barriers), .. Usable is var (uses, player) ? [new ThingsOverlay(uses, () => player)] : Array.Empty<IOverlay>()];
     string PlayersPlace => "";
 
+    /// <summary>Who answers a developer who asks about anybody here or away, and whose decisions can be followed. Null where there is nobody to ask about.</summary>
+    Inspector? Inspector => null;
+    Minds? Minds => null;
+
     /// <summary>What a tool reads of the scene, or null when there is nothing to say.</summary>
     JsonObject? Observe();
 

@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Roads;
 
@@ -25,7 +26,7 @@ namespace RustyWorlds.Roads;
 /// // Before hours pass at once:
 /// journeys.BackToTheRoad();
 /// </code></example>
-public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules)
+public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) : IExplains
 {
     /// <summary>What <see cref="IRosterRules.Directed"/> is given for whoever holds the reins of a journey.</summary>
     public const string Director = "journeys";
@@ -53,6 +54,19 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules)
                 if (one.Next is double at && !(at >= next)) next = at;
             named = true;
             return next;
+        }
+    }
+
+    /// <summary>What somebody travels with, how far it has come, and when it stops next.</summary>
+    public void Explain(Inspected of)
+    {
+        ArgumentNullException.ThrowIfNull(of);
+        foreach (Journey one in all)
+        {
+            if (!one.People.Contains(of.Who)) continue;
+            of.Add(About.Does, $"{(one.People[0] == of.Who ? "has the reins of" : "travels with")} {one.Name}, {one.At(of.Now):0} of {one.Road.Length:0} m along {one.Road.Name}{(one.InPlay ? "" : ", with nobody near")}");
+            if (one.Held is Held held) of.Add(About.Why, $"{one.Name} is held up by {held.By}{held.Kind switch { Halt.Gate => ", a gate", Halt.NoWayBack => ", with no way back to its road", _ => "" }}");
+            if (one.Next is double at) of.Add(About.Next, $"{one.Name} comes to {(one.Passed < one.Road.Gates.Count ? one.Road.Gates[one.Passed].Name : "the end of its road")} at {of.Time(at)}");
         }
     }
 
