@@ -55,10 +55,11 @@ jobs:
       # Worlds' source and Crossroads each pin an Engine. They differ only while an Engine move is under way.
       - name: Get rusty and the pinned Engine
         if: "!steps.before.outputs.passed"
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           pin() { sed -nE 's|.*<RustyEnginePackageVersion>(.*)</RustyEnginePackageVersion>.*|\1|p' "$1"; }
-          curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/FuzzySlipper/rusty-engine/main/scripts/install-rusty.sh |
-            bash -s -- --version "$(pin Directory.Build.props)"
+          scripts/get-rusty.sh "$(pin Directory.Build.props)"
           "$HOME/.local/bin/rusty" install --project crossroads
 
       - name: Check
