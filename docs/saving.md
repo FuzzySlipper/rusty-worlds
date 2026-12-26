@@ -69,7 +69,8 @@ A game can also use the reasons and the good moments without any slots. Wanderin
 These two can't wait for a good moment, because something is about to happen. So the game asks for one now.
 
 - **Before a rest or a journey:** if the last save is fresh or the moment is bad, there is none, and the rest begins all the same. The rest begins once the state has been taken. Writing goes on meanwhile. The game asks once it is sure that you may rest at all, and before it gives up a rest that was broken off.
-- **On quitting:** the shortest time doesn't count. If the moment is bad, there is none, and the game can tell the player how old the last one is before they leave.
+- **On quitting:** the shortest time doesn't count. If the moment is bad or it can't be written, there is none, and the player has to hear of it: before they leave, or the next time they begin.
+- **On a full disk nobody can write that the last save failed.** So Crossroads writes at the beginning that a game is open, and takes that back once it was saved on quitting. If it still says so the next time, the player is told, and which save is the newest. That holds after a crash too.
 - **One that is still being written is finished first.** Only then does the game ask for the last one, and it closes once that is written.
 - **A game that has broken down never saves on its way out.** Neither does one that is still loading or on its title page. It would write over a good save with a broken one.
 

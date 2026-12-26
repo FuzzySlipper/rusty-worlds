@@ -52,6 +52,12 @@ internal sealed class Saves : IDisposable
     internal const double Often = 120, LeastApart = 20;
 
     private const string Failed = "The game couldn't be saved. What was saved before is still there.";
+    // Whether a game that can be saved was begun here and not saved as it was closed. It is written while that still works, and taken back by a save on
+    // quitting: on a full disk nobody could write that the last save failed.
+    private const string Open = "open";
+    private static readonly byte[] yes = [1], no = [0];
+    private bool noted;
+
     private const double ShownFor = 3, FailureShownFor = 10;
     private static readonly AutosaveSlots slots = new("auto", 3);
 
@@ -69,6 +75,12 @@ internal sealed class Saves : IDisposable
         (this.stage, this.store) = (stage, store);
         kept = [.. slots.Names.Append(ByHand).Select(slot => SavedGame.Of(store.Read(slot))).OfType<SavedGame>().OrderBy(game => game.Number)];
         number = kept is [.., SavedGame last] ? last.Number : 0;
+        if (store.Read(Open) is [1])
+        {
+            Lost = $"The game wasn't saved when it was last closed. {(kept is [.., SavedGame newest] ? $"The newest save is {newest.InWords}" : "There is no saved game")}.";
+            // Until they go on with a game, for they may not look at once.
+            sign = (Lost, double.PositiveInfinity);
+        }
         Autosave = Make();
     }
 
@@ -80,6 +92,9 @@ internal sealed class Saves : IDisposable
 
     /// <summary>For trying it out: nothing can be written, as on a full disk.</summary>
     internal bool Fails { get; set; }
+
+    /// <summary>That the game wasn't saved when it was closed the last time, by a full disk, a crash or a bad moment, and what there is instead. Null when it was.</summary>
+    internal string? Lost { get; }
 
     /// <summary>Every saved game, the oldest first.</summary>
     internal IReadOnlyList<SavedGame> Kept => kept;
@@ -105,7 +120,16 @@ internal sealed class Saves : IDisposable
         stage.Scene.SavesItself(autosave, Before);
         // The first save of a scene takes up to a fifth of a second, and later ones a ten-thousandth. So the first is made here, where a scene begins and
         // nobody walks yet, and thrown away.
-        if (SceneList.IsSaved(scene) && tried.Add(scene)) _ = Take(ByHand, []).Bytes;
+        if (SceneList.IsSaved(scene))
+        {
+            if (tried.Add(scene)) _ = Take(ByHand, []).Bytes;
+            if (sign.Text == Lost) sign = ("", 0);
+            if (!noted && !Fails)
+            {
+                store.Note(Open, yes);
+                noted = true;
+            }
+        }
         return autosave;
     }
 
@@ -130,15 +154,22 @@ internal sealed class Saves : IDisposable
         if (writing is null && Autosave.Now(reason) is { } reasons) Write(reasons);
     }
 
-    /// <summary>The game is about to close. It comes back once everything is written.</summary>
+    /// <summary>The game is about to close. It comes back once everything is written. If the last save can't be made, the player is told when they next begin (<see cref="Lost"/>).</summary>
     internal void Quit()
     {
         // The Engine writes what is under way before it writes this.
         if (writing is { } before) Ended(!Fails && store.Write(before.Game.Slot, before.Game.Bytes));
-        if (Autosave.Now(Quitting, evenSoSoon: true) is not { } reasons) return;
-        SavedGame game = Take(slots.Next(Used), reasons) with { Number = ++number };
-        writing = (game, Autosave);
-        Ended(!Fails && store.Write(game.Slot, game.Bytes));
+        // Whoever has switched it off, or ends in a scene that is never saved, misses nothing.
+        if (IsOn && SceneList.IsSaved(stage.Name))
+        {
+            if (Autosave.Now(Quitting, evenSoSoon: true) is not { } reasons) return;
+            SavedGame game = Take(slots.Next(Used), reasons) with { Number = ++number };
+            writing = (game, Autosave);
+            bool done = !Fails && store.Write(game.Slot, game.Bytes);
+            Ended(done);
+            if (!done) return;
+        }
+        if (noted) store.Write(Open, no);
     }
 
     /// <summary>Saves by hand. Whether it was written.</summary>

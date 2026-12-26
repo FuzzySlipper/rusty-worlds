@@ -15,6 +15,7 @@ using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
 using RustyWorlds.Roads;
+using RustyWorlds.Saving;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -264,6 +265,9 @@ internal sealed class WagonScene : IScene
     }
 
     public string Written() => JsonSerializer.Serialize(Save(), Plain);
+
+    /// <summary>The gunner's blow comes by the clock and not by an attack, so nothing else tells of it.</summary>
+    public void SavesItself(Autosave autosave, Action<string> before) => autosave.NotWhile("a blow", () => Game.Fight?.Now.BlowFalls is not null);
 
     internal static Func<IEngineContext, PlayTime, IScene> From(string text, CausewayStart? causeway = null)
     {

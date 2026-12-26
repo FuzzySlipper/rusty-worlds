@@ -17,6 +17,9 @@ internal interface ISaveStore : IDisposable
     /// <summary>Whether what was begun last is written, or null while it is under way.</summary>
     bool? Written { get; }
 
+    /// <summary>Writes something small beside the game. Nobody asks whether that worked.</summary>
+    void Note(string name, byte[] what);
+
     /// <summary>Writes, and comes back once it is done. False when it couldn't be.</summary>
     bool Write(string slot, byte[] save);
 }
@@ -29,6 +32,7 @@ internal sealed class InMemory : ISaveStore
     public bool Lasts => false;
     public byte[]? Read(string slot) => slots.GetValueOrDefault(slot);
     public void Begin(string slot, byte[] save) => slots[slot] = save;
+    public void Note(string name, byte[] what) => slots[name] = what;
     public bool? Written => true;
 
     public bool Write(string slot, byte[] save)
@@ -81,6 +85,7 @@ internal sealed class OnDisk : ISaveStore
     }
 
     public void Begin(string slot, byte[] save) => ticket = disk.Save(new PersistenceSaveRequest(store, slot, PersistenceRevisionGuard.Any, 0, save, true)).Ticket;
+    public void Note(string name, byte[] what) => disk.Save(new PersistenceSaveRequest(store, name, PersistenceRevisionGuard.Any, 0, what, true));
 
     public bool? Written
     {

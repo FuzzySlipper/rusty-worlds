@@ -1,10 +1,12 @@
 using System.Text.RegularExpressions;
+using Crossroads.Causeway;
 using Crossroads.Parish;
 using Crossroads.Player;
 using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Tests.Parish;
 using Crossroads.Tests.Scenes;
+using Crossroads.Wagon;
 using Rusty.Engine.Testing;
 using RustyWorlds.Playing;
 
@@ -119,6 +121,70 @@ public sealed class SavesItselfTests : IDisposable
         Assert.Equal(["auto-1: arriving"], Autosaves(stage));
     });
 
+    /// <summary>They have put the gun out of action, and its gunner strikes back by the clock, which is no attack of anybody's. It waits until that is over, and is made if they got away.</summary>
+    [Fact]
+    public void Nothing_is_saved_while_the_gunner_strikes() => TripsTests.Play((stage, _) =>
+    {
+        TripsTests.Do(stage, "start causeway");
+        FightSave Fight() => ((WagonScene)stage.Scene).Game.Fight!.Now;
+        TripsTests.Pass(stage, 1300);
+        stage.Player.Place(new(-6, .75f, -34.9f), 0);
+        TripsTests.Pass(stage, 30);
+        TripsTests.Do(stage, "disable gun");
+        for (int i = 0; Fight().BlowFalls is null; i++)
+        {
+            Assert.True(i < 300, "The gunner never struck.");
+            TripsTests.Pass(stage, 1);
+        }
+        stage.Player.Place(new(-6, .75f, -28), 0);
+        TripsTests.Pass(stage, 30);
+        Assert.Equal((true, false, true), (Fight().BlowFalls is not null, stage.Play.UnderWay.Any(), stage.Scene.Held is null));
+        stage.Saves.Autosave.Ask(Saves.Arriving);
+        TripsTests.Pass(stage, 5);
+        stage.Saves.Quit();
+        Assert.Equal(("a blow", 0), (stage.Saves.Autosave.NotNow, stage.Saves.Kept.Count));
+        TripsTests.Pass(stage, 200);
+        Assert.Equal((null, null), (Fight().BlowFalls, stage.Scene.Held));
+        Assert.Equal(["auto-1: arriving"], Autosaves(stage));
+    });
+
+    /// <summary>The game is closed and can't be saved: the disk is full, they are falling, or it breaks down. Then nobody is there to be told, so they are when they next begin, and only that once.</summary>
+    [Theory]
+    [InlineData("disk")]
+    [InlineData("fall")]
+    [InlineData("crash")]
+    public void Whoever_was_not_saved_as_the_game_closed_is_told_the_next_time(string why)
+    {
+        InAProgram(stage =>
+        {
+            Assert.Equal((null, ""), (stage.Saves.Lost, stage.Saves.Sign));
+            TripsTests.Do(stage, "start village");
+            TripsTests.Pass(stage, 30);
+            TripsTests.Do(stage, "save");
+            if (why == "disk") TripsTests.Do(stage, "autosave fails");
+            if (why == "fall")
+            {
+                TripsTests.Do(stage, "jump");
+                TripsTests.Pass(stage, 5);
+            }
+            if (why != "crash") stage.Saves.Quit();
+            Assert.Equal(Saves.ByHand, Assert.Single(stage.Saves.Kept).Slot);
+        });
+        InAProgram(stage =>
+        {
+            Assert.StartsWith("The game wasn't saved when it was last closed. The newest save is mine: village, by hand,", stage.Saves.Lost);
+            stage.Saves.Shown(60);
+            Assert.Equal(stage.Saves.Lost, stage.Saves.Sign);
+            TripsTests.Do(stage, "saves");
+            Assert.StartsWith("The game wasn't saved when it was last closed. mine:", ((ITypedGame)stage).Outcome);
+            TripsTests.Do(stage, "load mine");
+            Assert.Equal("", stage.Saves.Sign);
+            TripsTests.Pass(stage, 30);
+            stage.Saves.Quit();
+        });
+        InAProgram(stage => Assert.Equal((null, 2), (stage.Saves.Lost, stage.Saves.Kept.Count)));
+    }
+
     /// <summary>Nothing can be written: they are told once, the old ones are still there, and what was due is saved once it works again.</summary>
     [Fact]
     public void A_save_that_cant_be_written_costs_none_of_the_others() => InAProgram(stage =>
@@ -172,6 +238,7 @@ public sealed class SavesItselfTests : IDisposable
         });
         InAWindow((product, window) =>
         {
+            Assert.Null(product.Stage.Saves.Lost);
             Assert.Equal((Saves.Quitting, "village"), (Assert.Single(Assert.Single(product.Stage.Saves.Kept).Reasons), product.Stage.Saves.Kept[0].Scene));
             Assert.Null(product.Stage.Ask(new("load", "auto-1")));
             Assert.Equal("village", product.Stage.Name);

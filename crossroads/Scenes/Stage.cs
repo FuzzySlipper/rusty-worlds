@@ -851,7 +851,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             Plain = true, WhileHeld = true, Refuses = _ => SceneList.IsSaved(Name) ? null : new(RefusalKind.AgainstTheRules, "This scene is never saved."),
         },
         new("saves", "Lists the saved games, the newest first, and what each was made for.", _ =>
-            outcome = Saves.Kept.Count == 0 ? "There are no saved games." : string.Join("; ", Saves.Kept.Reverse().Select(game => game.InWords)) + ".") { Plain = true, WhileHeld = true },
+            outcome = $"{(Saves.Lost is null ? "" : "The game wasn't saved when it was last closed. ")}{(Saves.Kept.Count == 0 ? "There are no saved games." : string.Join("; ", Saves.Kept.Reverse().Select(game => game.InWords)) + ".")}") { Plain = true, WhileHeld = true },
         new("load", "Goes on from a saved game, whichever scene it is of.", asked => Load(asked.To!))
         {
             Plain = true, On = ActsOn.AChoice, NeedsOne = true, Choices = () => Saves.Kept.Reverse().Select(game => game.Slot), WhileHeld = true,
