@@ -373,15 +373,16 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     }
 
     /// <summary>
-    /// What becomes of a blow that has met you. A guard that is on its way up has until the hit point, because the smear meets you a few
-    /// hundredths before what you see and hear, and a guard that is up at the hit point has to stop it.
+    /// What becomes of a blow that has met you. The smear meets you a little before what you see and hear, and a guard that is up at the hit
+    /// point has to stop it, also one that you ask for only now. So as long as one could still be up by then, nothing is settled.
     /// </summary>
     private void Settles(bool last)
     {
         (bool blade, float ahead, float aside, double at) = met!.Value;
         Guarded guarded = fight.Yours.Meets(Feet, now!.Foe.Costs[now.Blow], out float off);
-        if (guarded == Guarded.Down && !last && fight.Yours.Does == YourDoing.Raising) return;
-        (now.Guard, now.GuardOff, now.Covers, now.HeldBack) = (guarded, off, fight.Values.Guard.Covers, fight.Yours.WasHeldBack);
+        // One that is up but doesn't cover you there may still turn to him.
+        if (guarded is Guarded.Down or Guarded.Aside && !last && fight.Yours.Soonest <= HitsIn + 1e-4f) return;
+        (now.Guard, now.GuardOff, now.HeldBack) = (guarded, off, fight.Yours.WasHeldBack);
         bool holds = guarded is Guarded.Stopped or Guarded.Broke;
         Over(guarded == Guarded.Stopped ? Came.Stopped : guarded == Guarded.Broke ? Came.Broke : blade ? Came.Blade : Came.Smear, ahead, aside);
         now.Ended = holds ? BlowInto : at;
@@ -398,7 +399,12 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         fight.Miss(this);
     }
 
-    private void Over(Came came, float ahead, float aside) => (now!.Came, now.Ended, now.Ahead, now.Aside) = (came, BlowInto, ahead, aside);
+    private void Over(Came came, float ahead, float aside)
+    {
+        (now!.Came, now.Ended, now.Ahead, now.Aside) = (came, BlowInto, ahead, aside);
+        // A slider of yours works at once, so what decided about your guard are your values as they are now.
+        now.Values[RingValues.You] = fight.Values.WriteOf(RingValues.You);
+    }
 
     /// <summary>How far ahead of him and to his right you are.</summary>
     private void Where(out float ahead, out float aside)

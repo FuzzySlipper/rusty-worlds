@@ -32,8 +32,15 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
 
     /// <summary>His values as they were when it began. A slider that is moved meanwhile counts from the next blow on.</summary>
     internal FoeValues Foe => foe;
-    /// <summary>And all the values as they were then, for whoever says later that this blow was wrong.</summary>
+    /// <summary>
+    /// And all the values as they were then, for whoever says later that this blow was wrong. Only your own are those from its end: your
+    /// guard goes by its sliders at once, and here have to be the ones that decided.
+    /// </summary>
     internal JsonObject Values => values;
+
+    /// <summary>How far to either side your guard covered you, in degrees, and whether it was only a chance.</summary>
+    internal float Covers => (float)(double)values[RingValues.You]!["guard.covers"]!;
+    internal bool Diced => (bool)values[RingValues.You]!["dagger.dice"]!;
     internal Curve Curve { get; } = foe.Curves[blow];
 
     /// <summary>Which of them struck it.</summary>
@@ -62,7 +69,6 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
     /// <summary>What became of the blow at your guard, how far to your right he stood of where you looked, in degrees, and what kept your guard down.</summary>
     internal Guarded Guard { get; set; }
     internal float GuardOff { get; set; }
-    internal float Covers { get; set; }
 
     /// <summary>When it ceased to count again, or null.</summary>
     internal double? Down { get; set; }

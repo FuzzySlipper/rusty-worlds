@@ -46,9 +46,75 @@ public sealed class GuardTests
                 Seen seen = Next(fight, now => Wants(fight, now, guard.Rises * guard.CountsFrom + (late ? -.002f : .002f)), step: 1f / 2000);
                 Assert.True(late == seen.Came is Came.Blade or Came.Smear, $"{blow} {late}: {seen.Says}");
                 if (!late) continue;
-                for (int i = 0; i < 100; i++) Goes(fight, 1f / 2000);
+                // The hit may be told a hair before you press, and what you do then still belongs to it.
+                for (int i = 0; i < 300; i++)
+                {
+                    Wants(fight, seen, guard.Rises * guard.CountsFrom - .002f);
+                    Goes(fight, 1f / 2000);
+                }
                 Assert.Contains("Your guard was 0.01 s late: you asked for it only 0.10 s before the hit point.", seen.Says);
             }
+    }
+
+    /// <summary>
+    /// A smear can be far ahead of the hit point, and touch you a fifth of a second before it. A guard that you ask for only then, or that turns to
+    /// him only then, is as good as an early one, if it is up by the hit point. Once none could be up any more, the hit is told at once.
+    /// </summary>
+    [Fact]
+    public void Until_the_hit_point_a_guard_can_still_come()
+    {
+        foreach ((float before, bool turns, bool stops) in ((float, bool, bool)[])[(.15f, false, true), (.106f, false, true), (.102f, false, false), (.02f, false, false), (.4f, true, true)])
+        {
+            RingFight fight = Begins(RingValues.Sword, Blow.Thrust);
+            foreach ((string name, float to) in ((string, float)[])[("strike", .5f), ("thrust.climax", 4), ("comesTo", 2.4f), ("threatens", 2.4f)]) Slide(fight, name, to, RingValues.Sword);
+            fight.Begin(new(0, 0, -2.4f), default);
+            Fighter he = fight.Foes[0];
+            double told = 0;
+            Seen seen = Next(fight, now =>
+            {
+                told = he.BlowInto;
+                Wants(fight, now, before);
+            }, step: 1f / 2000, looks: him => turns && he.HitsIn is not < .03f ? Turned(him, 90) : him);
+            Assert.True(stops == (seen.Came == Came.Stopped), $"{before} {turns}: {seen.Says}");
+            if (stops) continue;
+            // It met you long before, and is told as soon as nothing could stop it any more.
+            Assert.True(seen.Ended < seen.Over - .15, $"{seen.Ended} {seen.Over}");
+            if (before < .1f) Assert.Equal(seen.Over - fight.Values.Guard.Rises * fight.Values.Guard.CountsFrom, told, .002);
+        }
+    }
+
+    /// <summary>Your sliders work at once, also in the middle of his blow. What V shows and X writes down are the ones that decided it.</summary>
+    [Fact]
+    public void What_is_written_down_are_the_rules_that_decided()
+    {
+        RingFight fight = Begins(RingValues.Sword, Blow.Above);
+        Slide(fight, "strike", .2f, RingValues.Sword);
+        fight.Yours.Asks(true);
+        Seen seen = Next(fight, now =>
+        {
+            if (fight.Foes[0].BlowInto > .2) Slide(fight, "guard.covers", 30);
+            // One of his own counts only from his next blow on.
+            Slide(fight, "warning", 1, RingValues.Sword);
+        }, looks: him => Turned(him, 45));
+        Assert.Contains("and it covers 30.", seen.Says);
+        Assert.Equal(30, (double)RingPanel.Of(seen)!["guard"]!["covers"]!);
+        Assert.Equal(30, (double)seen.Values[RingValues.You]!["guard.covers"]!);
+        Assert.NotEqual(1, (double)seen.Values[RingValues.Sword]!["warning"]!);
+        // And moving one afterwards changes nothing about it.
+        Slide(fight, "guard.covers", 90);
+        Assert.Equal(30, (double)seen.Values[RingValues.You]!["guard.covers"]!);
+
+        fight = Begins(RingValues.Sword, Blow.Above);
+        fight.Yours.Asks(true);
+        seen = Next(fight, now =>
+        {
+            if (fight.Foes[0].BlowInto <= .2) return;
+            Slide(fight, "dagger.dice", 1);
+            Slide(fight, "dagger.chance", 0);
+        });
+        Assert.Equal(Guarded.Dice, seen.Guard);
+        Assert.True((bool)RingPanel.Of(seen)!["guard"]!["dice"]!);
+        Assert.True((bool)seen.Values[RingValues.You]!["dagger.dice"]!);
     }
 
     [Theory]
@@ -430,7 +496,7 @@ public sealed class GuardTests
 
     private static void Wants(RingFight fight, Seen now, float before)
     {
-        if (!fight.Yours.Holds && fight.Foes[0].BlowInto >= now.Over - before) fight.Yours.Asks(true);
+        if (!fight.Yours.Holds && fight.Clock - now.Started >= now.Over - before) fight.Yours.Asks(true);
     }
 
     /// <summary>Lets time pass until his next blow is over. You stand still, and look at him unless something else is said.</summary>

@@ -131,6 +131,26 @@ internal sealed class YourSide(RingFight fight, uint dice)
         }
     }
 
+    /// <summary>How soon your guard could count if you asked for it now, in seconds. While it is on its way that is when it will.</summary>
+    internal float Soonest
+    {
+        get
+        {
+            if (Counts) return 0;
+            float breath = !Winded ? 0 : Dagger.Flickers ? Back(AsInDagger.Winded) : Back(Values.Breath.Again);
+            float swing = Does switch
+            {
+                YourDoing.Warning when Dagger.SwingHolds || !Guard.BreaksOff || Into > Guard.CommitsAt * Warning + 1e-5f => Warning - Into + (Dagger.SwingHolds || Guard.CutsRecovery ? 0 : Recovery),
+                YourDoing.Recovery when !Dagger.SwingHolds && !Guard.CutsRecovery => Recovery - Into,
+                _ => 0,
+            };
+            // As long as your arms don't come down further meanwhile.
+            return MathF.Max(breath, swing) + (Dagger.Gap ? 0 : MathF.Max(0, Guard.CountsFrom - Height) * Rises);
+
+            float Back(float to) => MathF.Max(0, Values.Breath.Pause - spared) + MathF.Max(0, to - Breath) / MathF.Max(.001f, Values.Breath.Back);
+        }
+    }
+
     /// <summary>What you are at in a word, and how much of it is over, from 0 to 1.</summary>
     internal (string Is, float Over) State => Does switch
     {

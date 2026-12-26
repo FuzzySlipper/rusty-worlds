@@ -45,7 +45,7 @@ internal static class RingPanel
         // Your guard: when you asked for it and when it counted, how far it covers, what kept it down, and every moment of the key.
         ["guard"] = new JsonObject
         {
-            ["asked"] = At(blow.Asked), ["counted"] = At(blow.Counted), ["down"] = At(blow.Down), ["covers"] = Round((float)(double)blow.Values[RingValues.You]!["guard.covers"]!), ["dice"] = (bool)blow.Values[RingValues.You]!["dagger.dice"]!,
+            ["asked"] = At(blow.Asked), ["counted"] = At(blow.Counted), ["down"] = At(blow.Down), ["covers"] = Round(blow.Covers), ["dice"] = blow.Diced,
             ["came"] = $"{blow.Guard}", ["off"] = Round(blow.GuardOff), ["heldBack"] = blow.HeldBack, ["keys"] = new JsonArray([.. blow.Keys.Select(one => (JsonNode)new JsonArray(Math.Round(one.At, 3), one.What))]),
         },
     };

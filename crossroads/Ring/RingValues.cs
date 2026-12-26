@@ -431,13 +431,16 @@ internal sealed class RingValues
     internal JsonObject Write()
     {
         JsonObject all = new() { ["enemy"] = Who, ["second"] = Second, ["counts"] = Way, ["camera"] = Camera };
-        foreach (IGrouping<string, Dial> owner in All.GroupBy(dial => dial.Owner))
-        {
-            JsonObject its = [];
-            foreach (Dial dial in owner) its[dial.Name] = dial.Switch ? this[dial] >= .5f : Math.Round(this[dial], 3);
-            all[owner.Key] = its;
-        }
+        foreach (string owner in All.Select(dial => dial.Owner).Distinct()) all[owner] = WriteOf(owner);
         return all;
+    }
+
+    /// <summary>What belongs to one enemy, to you or to the ring.</summary>
+    internal JsonObject WriteOf(string owner)
+    {
+        JsonObject its = [];
+        foreach (Dial dial in All) if (dial.Owner == owner) its[dial.Name] = dial.Switch ? this[dial] >= .5f : Math.Round(this[dial], 3);
+        return its;
     }
 
     /// <summary>Takes them from such a text. What it doesn't say, or says of something there is no more, stays as it is.</summary>
