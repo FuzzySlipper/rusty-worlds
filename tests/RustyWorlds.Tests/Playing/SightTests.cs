@@ -36,7 +36,15 @@ internal sealed class Yard : ISightRules, IBarrierRules
     internal Vector3 Forward { get; set; } = -Vector3.UnitZ;
     internal Gaze Gaze => new(Eyes, Forward);
 
-    public void About(List<Thing> things) => things.AddRange(Things);
+    /// <summary>What else is about, such as what is on the player's map.</summary>
+    internal Action<List<Thing>> Also { get; set; } = _ => { };
+
+    public void About(List<Thing> things)
+    {
+        things.AddRange(Things);
+        Also(things);
+    }
+
     public bool Hides(in Gaze from, in Thing thing) => Dark && Vector3.Distance(from.Eyes, thing.Middle) > 4 || OnlyAhead && from.Behind(thing.Middle);
     public void HappenedSince(long number, List<Happening> happenings) => All.Since(number, happenings);
 

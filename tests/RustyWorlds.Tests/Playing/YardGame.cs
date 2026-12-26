@@ -1,5 +1,6 @@
 using System.Numerics;
 using RustyWorlds.Between;
+using RustyWorlds.Maps;
 using RustyWorlds.Playing;
 using RustyWorlds.Tests.Walking;
 using RustyWorlds.Time;
@@ -63,6 +64,9 @@ internal sealed class YardGame : ITypedGame
 
     /// <summary>Whether ground is still loading, and no time passes until it is there.</summary>
     public bool Loads { get; set; }
+
+    /// <summary>The player's maps, in a yard that has any.</summary>
+    public MapBook? Maps { get; set; }
 
     public string Scene => "yard";
     public double Played { get; private set; }
