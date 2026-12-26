@@ -330,12 +330,12 @@ Dagger's lead asked that every number be Dagger's own, so that the original's ru
 | --- | --- |
 | An enemy sees at once whatever is before it, within 102.4 m, if nothing is between | Sight gets through whole up to 102.4 m and not at all beyond. One look is enough. The half second is nothing, and so is chance. The corner of the eye counts in full, out to the side. Light and crouching aren't among the influences |
 | It hears you within 25 m while you move, if it had noticed you already and nothing is between | Your steps carry 25 m, and only somebody who knows about you listens to them. A wall stops them outright |
-| Otherwise, within 25.6 m, one roll in each minute of the game. Slower than half your walking speed, only in every second minute | A sum of its own, asked at each full minute. Your chance to stay hidden, in a hundred, is your skill × 2 × distance / 25.6 m. With a skill of 50 and at 12.8 m that is 50 |
+| Otherwise, within 25.6 m, one roll in each minute of the game. Slower than half your walking speed, only in every second minute | A sum of its own, asked once in each minute, at the first moment in it at which you are within reach. Your chance to stay hidden, in a hundred, is your skill × 2 × distance / 25.6 m. With a skill of 50 and at 12.8 m that is 50 |
 | An enemy who has met you before notices you there without a roll, while you move at more than that speed | An influence: met before, so it is enough at once |
 | This goes round walls, not through a shut door, and only as far as 25.6 m on foot | The way a sound goes round corners |
-| Nobody sees you invisible. If you blend in, 8 in a hundred do, and as a shade 4, drawn anew each minute. Some creatures see through all of it | An influence of Dagger's on what gets through, with its own draw at each full minute |
+| Nobody sees you invisible. If you blend in, 8 in a hundred do, and as a shade 4, drawn anew each minute. Some creatures see through all of it | An influence of Dagger's on what gets through, with a draw of its own for each minute |
 
-**So it can be written, and it stays the same however time is cut,** because the rolls fall on fixed minutes of the clock. It needs two things from Worlds: that the half second can be nothing, and that a game can bring a sum of its own.
+**So it can be written, and it stays the same however time is cut,** because each draw belongs to its minute of the clock and not to a step. It needs two things from Worlds: that the half second can be nothing, and that a game can bring a sum of its own.
 
 **What it can't have is a warning.** Whoever is seen at once was never nearly seen, so nobody looks uneasy first. That is what the [second question](#questions-for-patch) is about. Going from one to the other means changing numbers, not code.
 
