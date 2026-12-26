@@ -1,0 +1,463 @@
+using System.Numerics;
+using System.Text.Json;
+using RustyWorlds.Actors;
+using RustyWorlds.Between;
+using RustyWorlds.Noticing;
+using RustyWorlds.Playing;
+using RustyWorlds.Tests.Walking;
+using RustyWorlds.Walking;
+using Watching = RustyWorlds.Noticing.Noticing;
+
+namespace RustyWorlds.Tests.Noticing;
+
+/// <summary>A floor with somebody on watch in its middle, who looks north, and whoever passes before them.</summary>
+internal sealed class Watch : INoticingRules
+{
+    internal static readonly JsonSerializerOptions Plain = new() { IncludeFields = true, NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };
+    internal const string Guard = "guard", Thief = "thief";
+
+    internal Watch(Barriers barriers, Taking? by = null)
+    {
+        (this.barriers, By) = (barriers, by ?? new Taking { Chance = 0 });
+        (Knows, Notices) = Anew();
+    }
+
+    private readonly Barriers barriers;
+    internal Taking By { get; }
+    internal List<Watcher> Watching { get; } = [new(Guard, new(new(0, 1.65f, 0), -Vector3.UnitZ))];
+    internal List<Subject> There { get; } = [];
+    internal Knowledge Knows { get; private set; }
+    internal Watching Notices { get; private set; }
+    internal float Rain { get; set; } = 1;
+    internal float RoundIt { get; set; } = float.PositiveInfinity;
+    internal double Now { get; private set; }
+    internal List<string> Told { get; } = [];
+    internal bool Everybody { get; set; }
+
+    public void Watchers(List<Watcher> watchers) => watchers.AddRange(Watching);
+    public void Subjects(List<Subject> subjects) => subjects.AddRange(There);
+    public bool Minds(in Watcher watcher, in Subject subject) => Everybody || subject.Thing.Id == Thief || subject.Thing.Kind != ThingKind.Someone;
+    public void Hears(in Watcher watcher, in Sound sound, float metres, Influences influences) => influences.Add("rain", Rain);
+    public Account Knows_(string of, double at) => new(of, "seen") { At = at };
+    Account INoticingRules.Knows(in Watcher watcher, in Subject subject, double at) => Knows_(subject.Thing.Id, at);
+    Taking INoticingRules.By(string watcher) => By;
+    public float Round(Vector3 from, Vector3 to, float within) => RoundIt;
+
+    private (Knowledge, Watching) Anew()
+    {
+        Knowledge knowledge = new(new Memory());
+        return (knowledge, new Watching(this, barriers, knowledge));
+    }
+
+    /// <summary>Puts somebody so far before the guard, walking unless it is said otherwise.</summary>
+    internal void Put(float metres, float speed = 1.5f, float light = 1, bool crouched = false, string id = Thief) => At(new(0, 0, -metres), speed, light, crouched, id);
+
+    internal void At(Vector3 feet, float speed = 1.5f, float light = 1, bool crouched = false, string id = Thief)
+    {
+        There.RemoveAll(one => one.Thing.Id == id);
+        There.Add(new(new(id, ThingKind.Someone, feet, new(.3f, crouched ? 1.1f : 1.75f))) { Speed = speed, Light = light, Crouched = crouched });
+    }
+
+    internal void Step(double seconds)
+    {
+        Now += seconds;
+        Notices.Step(Now);
+        Hear();
+    }
+
+    /// <summary>Notes what has changed, in the order in which it did.</summary>
+    internal void Hear()
+    {
+        foreach (Change change in Notices.Changes) Told.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{change.At:0.000} {change.Watcher} {change.Of} {change.Is}{(change.Learned is Learned known ? $" {known.How} {known.Account.What}" : "")}"));
+    }
+
+    /// <summary>Goes on in sixtieths of a second until the guard has got as far as this, and says how long it took. Endless after five minutes.</summary>
+    internal double Until(Awareness how)
+    {
+        double from = Now;
+        while (Now - from < 300)
+        {
+            Step(1 / 60.0);
+            if (Notices.HowMuch(Guard, Thief) >= how) return Now - from;
+        }
+        return double.PositiveInfinity;
+    }
+
+    internal void SaveAndLoad()
+    {
+        string save = JsonSerializer.Serialize((Knows.Read(Now), Notices.Read()), Plain);
+        (Knows, Notices) = Anew();
+        (KnowledgeState known, IReadOnlyList<Noticer> noticed) = JsonSerializer.Deserialize<(KnowledgeState, IReadOnlyList<Noticer>)>(save, Plain);
+        Knows.Restore(known);
+        Notices.Restore(noticed);
+    }
+
+    internal static void Run(Action<Watch> test, Solid[]? walls = null, Taking? by = null) => Bed.Run(walls ?? [], bed => test(new(new Barriers(bed.Engine.Spatial, bed.Session), by)));
+}
+
+public sealed class NoticingTests
+{
+    // A wall 4 metres before the guard with a doorway in it, 2 metres wide.
+    private static readonly Solid[] Doorway = [new(new(-8, 0, -4.2f), new(-1, 3, -4)), new(new(1, 0, -4.2f), new(8, 3, -4))];
+    private static readonly Vector3 InIt = new(0, 0, -5), BesideIt = new(3, 0, -5);
+
+    /// <summary>The table of the page, but that somebody begins to look up to half a second later.</summary>
+    [Theory]
+    [InlineData("walking", .5, .5, 2, 11)]
+    [InlineData("running", .5, .5, .6, 2.7)]
+    [InlineData("crouched", .5, 1.6, 8, double.PositiveInfinity)]
+    [InlineData("night", 1.2, 5.7, 160, double.PositiveInfinity)]
+    [InlineData("night crouched", 4.5, 57, double.PositiveInfinity, double.PositiveInfinity)]
+    [InlineData("lantern", .5, .6, 2.5, 16)]
+    public void It_takes_as_long_as_the_page_says(string how, double at5, double at10, double at20, double at40) => Watch.Run(watch =>
+    {
+        float[] metres = [5, 10, 20, 40];
+        double[] seconds = [at5, at10, at20, at40];
+        for (int i = 0; i < 4; i++)
+        {
+            watch.Put(metres[i], how == "running" ? 4.5f : 1.5f, how.StartsWith("night", StringComparison.Ordinal) ? .1f : how == "lantern" ? .8f : 1, how.Contains("crouched", StringComparison.Ordinal));
+            double took = watch.Until(Awareness.Knows);
+            if (double.IsPositiveInfinity(seconds[i])) Assert.Equal(seconds[i], took);
+            else Assert.InRange(took, seconds[i] * .85 - .05, seconds[i] * 1.15 + .55);
+            watch.Notices.Forget(Watch.Guard);
+        }
+    });
+
+    [Fact]
+    public void Nothing_counts_from_behind_and_a_third_from_the_side() => Watch.Run(watch =>
+    {
+        watch.At(new(0, 0, 3), light: .1f);
+        Assert.Equal(double.PositiveInfinity, watch.Until(Awareness.Uneasy));
+        Assert.Contains("behind their back × 0", watch.Notices.Explain(Watch.Guard, Watch.Thief)!.ToString(), StringComparison.Ordinal);
+        watch.Put(20);
+        double ahead = watch.Until(Awareness.Knows);
+        watch.Notices.Forget(Watch.Guard);
+        watch.At(new(20, 0, 0));
+        Assert.InRange(watch.Until(Awareness.Knows) / ahead, 2.5, 4.5);
+    });
+
+    [Fact]
+    public void Whoever_steps_back_out_of_the_doorway_was_felt_and_not_known() => Watch.Run(watch =>
+    {
+        watch.At(InIt);
+        double uneasy = watch.Until(Awareness.Uneasy);
+        Assert.InRange(uneasy, 0, .52);
+        while (watch.Now < uneasy + .3) watch.Step(1 / 60.0);
+        watch.At(BesideIt);
+        for (int i = 0; i < 60 * 21; i++) watch.Step(1 / 60.0);
+        Assert.Empty(watch.Knows.Of(Watch.Guard, watch.Now));
+        Assert.Equal(Awareness.Unaware, watch.Notices.HowMuch(Watch.Guard, Watch.Thief));
+        // Whoever stays is known half a second after.
+        watch.At(InIt);
+        watch.Until(Awareness.Uneasy);
+        Assert.InRange(watch.Until(Awareness.Knows), .48, .52);
+    }, Doorway);
+
+    [Fact]
+    public void Nobody_ever_knows_without_being_uneasy_for_half_a_second_however_somebody_steps_in_and_out_and_however_late_the_looks() => Watch.Run(watch =>
+    {
+        Random random = new(5);
+        int known = 0, felt = 0;
+        for (int night = 0; night < 1000; night++)
+        {
+            double since = double.NaN;
+            bool inIt = false;
+            for (double ends = watch.Now + 3; watch.Now < ends;)
+            {
+                if (random.Next(12) == 0) inIt = !inIt;
+                watch.At(inIt ? InIt : BesideIt);
+                // Now and then a machine stands still for a while.
+                watch.Step(random.Next(20) == 0 ? random.NextDouble() * .9 : 1 / 60.0);
+                foreach (Change change in watch.Notices.Changes)
+                {
+                    if (change.Is == Awareness.Uneasy && change.Was != Awareness.Uneasy) (since, felt) = (change.At, felt + 1);
+                    if (change.Is != Awareness.Knows) continue;
+                    known++;
+                    Assert.True(change.At - since >= .5 - 1e-6, $"{change.At - since}");
+                    Assert.True(inIt);
+                }
+            }
+            watch.Notices.Forget(Watch.Guard);
+        }
+        Assert.True(known > 200 && felt > known * 1.5, $"{known} of {felt}");
+    }, Doorway);
+
+    [Fact]
+    public void The_same_night_comes_out_the_same_in_pieces_cut_at_random_and_with_a_save_after_each()
+    {
+        string whole = Night(null, save: false);
+        Assert.Contains("Knows", whole, StringComparison.Ordinal);
+        for (int seed = 1; seed <= 3; seed++) Assert.Equal(whole, Night(new(seed), save: seed == 3));
+
+        // A thief who stands somewhere else every few seconds, before three who look, with a sound now and then.
+        static string Night(Random? cuts, bool save)
+        {
+            List<string> told = [];
+            Watch.Run(watch =>
+            {
+                Random events = new(11);
+                watch.Watching.Add(new("sleeper", new(new(6, 1.65f, -9), Vector3.UnitZ)) { Looks = false });
+                watch.Watching.Add(new("dog", new(new(-9, .5f, -12), Vector3.UnitX)));
+                for (int i = 0; i < 120; i++)
+                {
+                    double next = watch.Now + 1 + events.NextDouble() * 4;
+                    // The looks fall on moments of the clock, so a place in the night has to begin between two steps in each run.
+                    watch.At(new(events.Next(-12, 12), 0, events.Next(-18, -6)), events.Next(2) == 0 ? 0 : 1.5f, events.Next(3) == 0 ? .8f : .1f, events.Next(2) == 0);
+                    if (events.Next(4) == 0) watch.Notices.Sounds(new(Watch.Thief, watch.There[0].Thing.Feet, 12, new("steps", "steps") { At = watch.Now }), watch.Now);
+                    while (watch.Now < next)
+                    {
+                        watch.Step(Math.Min(next - watch.Now, cuts is null ? 1.9 : cuts.NextDouble() * .4));
+                        if (save) watch.SaveAndLoad();
+                    }
+                }
+                told = [.. watch.Told.OrderBy(one => double.Parse(one[..one.IndexOf(' ', StringComparison.Ordinal)], System.Globalization.CultureInfo.InvariantCulture)).ThenBy(one => one, StringComparer.Ordinal)];
+                foreach (string who in (string[])[Watch.Guard, "sleeper", "dog"]) told.AddRange(watch.Knows.Tell(who, watch.Now));
+            }, Doorway, new Taking());
+            return string.Join('\n', told);
+        }
+    }
+
+    /// <summary>
+    /// Somebody walks past a guard at a distance, a thousand times. Near him it is looked at eight times a second, and far away it is worked out from how long
+    /// each second of the way brings how much. Both let as many by.
+    /// </summary>
+    [Fact]
+    public void In_a_thousand_nights_as_many_get_past_near_as_far()
+    {
+        List<string> table = [];
+        Watch.Run(watch =>
+        {
+            foreach ((string how, float light, bool crouched, float speed) in ((string, float, bool, float)[])[("day", 1, false, 1.5f), ("day crouched", 1, true, 1.2f), ("night", .1f, false, 1.5f), ("night crouched", .1f, true, 1.2f)])
+                foreach (float past in (float[])[4, 8, 12, 16])
+                {
+                    int near = 0, far = 0;
+                    const int Nights = 60;
+                    for (int night = 0; night < Nights; night++)
+                    {
+                        watch.Notices.Forget(Watch.Guard);
+                        double from = watch.Now;
+                        bool caught = false;
+                        List<(double, float)> way = [];
+                        for (int i = 0; i * .125 * speed < 24; i++)
+                        {
+                            watch.At(new(i * .125f * speed - 12, 0, -past), speed, light, crouched);
+                            Influences all = new();
+                            Influencing.Sight(watch.Watching[0], watch.There[0], Vector3.Distance(watch.Watching[0].From.Eyes, watch.There[0].Thing.Middle), all);
+                            way.Add((.125, all.All));
+                            watch.Step(.125);
+                            caught |= watch.Notices.HowMuch(Watch.Guard, Watch.Thief) == Awareness.Knows;
+                        }
+                        near += caught ? 1 : 0;
+                        far += double.IsPositiveInfinity(Aware.Ahead(way, Watching.Enough(Watch.Guard, Watch.Thief, from, watch.By), watch.By).Knows) ? 0 : 1;
+                        watch.Step(30.7);
+                    }
+                    table.Add($"{how} {past} m: {near * 100 / Nights} near, {far * 100 / Nights} far");
+                    Assert.True(Math.Abs(near - far) <= Nights * .05 + 1, table[^1]);
+                }
+        }, by: new Taking());
+        Assert.Contains("day 4 m: 100 near, 100 far", table);
+        Assert.Contains("night crouched 16 m: 0 near, 0 far", table);
+        if (Environment.GetEnvironmentVariable("NOTICING_FIGURES") is string file) File.WriteAllLines(file, table);
+    }
+
+    [Fact]
+    public void Without_chance_it_is_the_same_distance_every_time()
+    {
+        double[] distances = [Nearest(0), Nearest(1000), Nearest(5000)];
+        Assert.InRange(distances.Max() - distances.Min(), 0, .01);
+
+        // How near somebody may walk by at night until the guard knows, found by halving.
+        static double Nearest(double later)
+        {
+            (float near, float far) = (2, 25);
+            Watch.Run(watch =>
+            {
+                watch.Step(later);
+                while (far - near > .005f)
+                {
+                    float past = (near + far) / 2;
+                    bool caught = false;
+                    for (int i = 0; i < 128; i++)
+                    {
+                        watch.At(new(i * .1875f - 12, 0, -past), light: .1f);
+                        watch.Step(.125);
+                        caught |= watch.Notices.HowMuch(Watch.Guard, Watch.Thief) == Awareness.Knows;
+                    }
+                    (near, far) = caught ? (past, far) : (near, past);
+                    watch.Notices.Forget(Watch.Guard);
+                    watch.Step(16);
+                }
+            });
+            return near;
+        }
+    }
+
+    [Fact]
+    public void One_sound_is_enough_from_nearby_and_several_from_further_off_and_rain_drowns_them() => Watch.Run(watch =>
+    {
+        void Step_(float metres) => watch.Notices.Sounds(new(Watch.Thief, new(0, 0, metres), 12, new("steps", "steps") { At = watch.Now }), watch.Now);
+        // Behind their back, where nobody sees anything.
+        Step_(5);
+        Assert.Equal(Awareness.Uneasy, watch.Notices.HowMuch(Watch.Guard, Watch.Thief));
+        watch.Step(.4);
+        Assert.Empty(watch.Knows.Of(Watch.Guard, watch.Now));
+        watch.Step(.2);
+        Assert.Equal((How.Heard, "steps"), (watch.Knows.Of(Watch.Guard, watch.Now)[0].How, watch.Knows.Of(Watch.Guard, watch.Now)[0].Account.What));
+        watch.Knows.Forget(Watch.Guard);
+        watch.Notices.Forget(Watch.Guard);
+
+        Step_(10);
+        watch.Step(1);
+        Assert.Equal(Awareness.Unaware, watch.Notices.HowMuch(Watch.Guard, Watch.Thief));
+        for (int i = 0; i < 4; i++) { Step_(10); watch.Step(.5); }
+        Assert.Single(watch.Knows.Of(Watch.Guard, watch.Now));
+        watch.Knows.Forget(Watch.Guard);
+        watch.Notices.Forget(Watch.Guard);
+
+        watch.Rain = .4f;
+        for (int i = 0; i < 20; i++) { Step_(5); watch.Step(.5); }
+        Assert.Empty(watch.Knows.Of(Watch.Guard, watch.Now));
+        // Loading while it dawns on them loses nothing.
+        watch.Rain = 1;
+        Step_(3);
+        watch.Step(.2);
+        watch.SaveAndLoad();
+        watch.Step(.4);
+        Assert.Single(watch.Knows.Of(Watch.Guard, watch.Now));
+    });
+
+    [Fact]
+    public void A_sound_and_a_shape_count_together() => Watch.Run(watch =>
+    {
+        watch.Put(10, light: .1f);
+        double alone = watch.Until(Awareness.Uneasy);
+        watch.Notices.Forget(Watch.Guard);
+        watch.Notices.Sounds(new(Watch.Thief, new(0, 0, -10), 12, new("steps", "steps") { At = watch.Now }), watch.Now);
+        Assert.True(watch.Until(Awareness.Uneasy) < alone * .6);
+    });
+
+    [Fact]
+    public void A_wall_deadens_a_sound_unless_there_is_a_way_round_it() => Watch.Run(watch =>
+    {
+        float Heard()
+        {
+            watch.Notices.Forget(Watch.Guard);
+            watch.Notices.Sounds(new(Watch.Thief, new(0, 0, -4), 12, new("steps", "steps") { At = watch.Now }), watch.Now);
+            return watch.Notices.Of(Watch.Guard, Watch.Thief)?.Share ?? 0;
+        }
+        float through = Heard();
+        watch.RoundIt = 5;
+        Assert.True(through is > 0 and < 1 && Heard() == 1, $"{through}");
+        Assert.Contains("round the corner", watch.Notices.Of(Watch.Guard, Watch.Thief)!.Why!.ToString(), StringComparison.Ordinal);
+    }, [new(new(-8, 0, -2.2f), new(8, 3, -2))]);
+
+    [Fact]
+    public void Somebody_struck_knows_at_once_and_what_somebody_does_is_seen_by_those_who_know_them_there() => Watch.Run(watch =>
+    {
+        watch.At(new(0, 0, 1));
+        watch.Notices.Touches(Watch.Guard, Watch.Thief, 0);
+        Assert.Equal((Awareness.Knows, How.Felt), (watch.Notices.HowMuch(Watch.Guard, Watch.Thief), watch.Knows.Of(Watch.Guard, 0)[0].How));
+
+        watch.Knows.Forget(Watch.Guard);
+        watch.Notices.Forget(Watch.Guard);
+        watch.Put(10);
+        watch.Until(Awareness.Knows);
+        watch.Notices.Shows(Watch.Thief, new("bread", "taken") { By = Watch.Thief, At = watch.Now, Happening = 9 }, 1, watch.Now);
+        Assert.Equal(Watch.Thief, watch.Knows.GoesBy(Watch.Guard, "bread", watch.Now).Goes!.Account.By);
+
+        // In the dark there is a flash, and a moment later they know of a shot and not whose.
+        watch.Notices.Forget(Watch.Guard);
+        watch.Put(18, 0, .1f);
+        watch.Notices.Shows(Watch.Thief, new("shot", "shot") { By = Watch.Thief, At = watch.Now, Happening = 10 }, 60, watch.Now);
+        Assert.Null(watch.Knows.GoesBy(Watch.Guard, "shot", watch.Now).Goes);
+        watch.Step(.6);
+        Assert.Null(watch.Knows.GoesBy(Watch.Guard, "shot", watch.Now).Goes!.Account.By);
+    });
+
+    /// <summary>In a street by day somebody walking is never noticed beyond 67 metres. The open country has more to it than that.</summary>
+    [Fact]
+    public void In_the_open_and_against_the_sky_and_together_they_are_seen_from_much_further_and_by_a_sentry_twice_as_far()
+    {
+        Watcher anybody = new("guard", new(default, -Vector3.UnitZ)), sentry = anybody with { Keen = true };
+        Subject one = new(new("thief", ThingKind.Someone, new(0, 0, -15), new(.3f, 1.75f))) { Speed = 1.5f };
+        Assert.Equal(["67 134", "201 402", "402 805", "636 1273", "2012 4025"],
+            ((Subject[])[one, one with { Against = Backdrop.Bare }, one with { Against = Backdrop.Sky }, one with { Against = Backdrop.Bare, Many = 10 }, one with { Against = Backdrop.Bare, Many = 100 }])
+                .Select(subject => $"{Never(anybody, subject):0} {Never(sentry, subject):0}"));
+
+        static float Never(in Watcher watcher, in Subject subject)
+        {
+            Influences all = new();
+            Influencing.Sight(watcher, subject, Influencing.ASecond, all);
+            return Influencing.Never(all.All, new());
+        }
+    }
+
+    [Fact]
+    public void Everything_that_anybody_knows_can_be_followed_back_to_somebodys_senses() => Watch.Run(watch =>
+    {
+        Random random = new(3);
+        for (int i = 1; i < 12; i++) watch.Watching.Add(new($"p{i}", new(new(random.Next(-15, 15), 1.65f, random.Next(-15, 15)), new(random.Next(-3, 4), 0, 1))));
+        for (int i = 0; i < 400; i++)
+        {
+            watch.At(new(random.Next(-15, 15), 0, random.Next(-15, 15)), light: random.Next(2) == 0 ? .1f : 1);
+            watch.Step(.5);
+            string who = watch.Watching[random.Next(12)].Id, other = watch.Watching[random.Next(12)].Id;
+            if (watch.Knows.Of(who, watch.Now) is { Count: > 0 } knows) watch.Knows.Hears(other, who, knows[random.Next(knows.Count)].Account, How.Told, watch.Now);
+        }
+        Learned[] all = [.. watch.Watching.SelectMany(one => watch.Knows.Of(one.Id, watch.Now))];
+        Assert.True(all.Count(one => one.From is not null) > 10);
+        foreach (Learned one in all.Where(one => one.From is not null)) Assert.Contains(watch.Knows.Of(one.Account.Began, watch.Now), first => first.Own);
+    });
+
+    [Fact]
+    public void Of_two_carts_with_a_downpour_between_them_only_the_later_marks_are_left_however_late_and_after_a_save()
+    {
+        // It rained from 100 to 200. A mark lasts a day at best.
+        static float Left(Trace trace, double now) => trace.At < 200 && now > 100 ? Math.Clamp((float)(1 - (Math.Min(now, 200) - Math.Max(trace.At, 100)) / 50), 0, 1) : now - trace.At < 86400 ? 1 : 0;
+        Traces road = new(Left);
+        road.Leaves("wheels", 50, new("road", default), happening: 1);
+        road.Leaves("wheels", 250, new("road", default), happening: 2);
+        List<(Trace Trace, float Left)> found = [];
+        Traces loaded = new(Left);
+        loaded.Restore(JsonSerializer.Deserialize<TracesState>(JsonSerializer.Serialize(road.Read(), Watch.Plain), Watch.Plain)!);
+        foreach (Traces one in (Traces[])[road, loaded])
+        {
+            found.Clear();
+            one.Find(5000, found);
+            Assert.Equal(2, Assert.Single(found).Trace.Happening);
+        }
+        found.Clear();
+        road.Find(100000, found);
+        Assert.Empty(found);
+    }
+
+    [Fact]
+    public void A_hundred_in_the_street_cost_no_new_memory_and_no_more_lines_than_allowed() => Watch.Run(watch =>
+    {
+        Random random = new(4);
+        watch.Everybody = true;
+        watch.Watching.Clear();
+        for (int i = 0; i < 100; i++)
+        {
+            Vector3 at = new(random.Next(-19, 19), 0, random.Next(-19, 19));
+            watch.Watching.Add(new($"p{i}", new(at + new Vector3(0, 1.65f, 0), new(random.Next(-3, 4), 0, 1))));
+            watch.At(at, 0, .02f, id: $"p{i}");
+        }
+        for (int i = 0; i < 600; i++) watch.Notices.Step(i / 60.0);
+        int most = 0, quiet = 0;
+        long made = 0;
+        for (int i = 600; i < 1200; i++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            watch.Notices.Step(i / 60.0);
+            most = Math.Max(most, watch.Notices.Lines);
+            if (watch.Notices.Changes.Count > 0) continue;
+            made += GC.GetAllocatedBytesForCurrentThread() - before;
+            quiet++;
+        }
+        Assert.True(quiet > 100, $"{quiet} of 600 steps in which nobody learned anything");
+        Assert.InRange(made, 0, 1024);
+        // One who has begun to look looks at everybody.
+        Assert.InRange(most, 1, 300);
+    });
+}

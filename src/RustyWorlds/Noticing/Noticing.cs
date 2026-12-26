@@ -1,0 +1,491 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using RustyWorlds.Actors;
+using RustyWorlds.Between;
+using RustyWorlds.Playing;
+
+namespace RustyWorlds.Noticing;
+
+/// <summary>Somebody who can notice things.</summary>
+/// <param name="Id">Who, by their <see cref="Thing.Id"/>.</param>
+/// <param name="From">Where their eyes and ears are, and which way they face.</param>
+public readonly record struct Watcher(string Id, Gaze From)
+{
+    /// <summary>Whether their eyes are open. Somebody asleep only hears.</summary>
+    public bool Looks { get; init; } = true;
+
+    /// <summary>Whether they are on the lookout and do nothing else: a sentry, a hunter.</summary>
+    public bool Keen { get; init; }
+}
+
+/// <summary>Something that can be noticed for as long as it is there: a person, a fire, an open door, a gap on a shelf.</summary>
+/// <param name="Thing">What it is, and where.</param>
+public readonly record struct Subject(Thing Thing)
+{
+    /// <summary>How fast it moves, in metres a second.</summary>
+    public float Speed { get; init; }
+
+    /// <summary>Whether somebody makes themselves small. That they are lower then is in their body.</summary>
+    public bool Crouched { get; init; }
+
+    /// <summary>How much light is on it: 1 by day, .1 at night. It is the same for whoever looks, so the game works it out once.</summary>
+    public float Light { get; init; } = 1;
+
+    /// <summary>How many go close together as this one thing, such as a troop on the march.</summary>
+    public int Many { get; init; } = 1;
+
+    /// <summary>What is behind it.</summary>
+    public Backdrop Against { get; init; }
+}
+
+/// <summary>What somebody sees behind a thing. In a street there is much else to look at, and on a bare field there is nothing.</summary>
+public enum Backdrop
+{
+    /// <summary>Houses, people, trees, rock.</summary>
+    Much,
+
+    /// <summary>A meadow, a beach, a plain road.</summary>
+    Bare,
+
+    /// <summary>The sky, for whoever stands on a ridge or a wall.</summary>
+    Sky,
+}
+
+/// <summary>What a game says of who notices what.</summary>
+public interface INoticingRules
+{
+    /// <summary>Adds everybody who can notice something here, and everything there is to be noticed. Both are asked at every step, so they give plain values.</summary>
+    void Watchers(List<Watcher> watchers);
+    void Subjects(List<Subject> subjects);
+
+    /// <summary>Whether this matters to them at all. A neighbour on her way to the well is nothing to notice. It is asked first and most often.</summary>
+    bool Minds(in Watcher watcher, in Subject subject);
+
+    /// <summary>
+    /// Adds what makes it easier or harder for them to see this, beside what stands in between. A game that wants Worlds' own begins with
+    /// <see cref="Influencing.Sight"/>, and one that doesn't leaves that out.
+    /// </summary>
+    void Sees(in Watcher watcher, in Subject subject, float metres, Influences influences) => Influencing.Sight(watcher, subject, metres, influences);
+
+    /// <summary>Adds what makes it easier or harder for them to hear something, beside what stands in between: asleep, rain.</summary>
+    void Hears(in Watcher watcher, in Sound sound, float metres, Influences influences) { }
+
+    /// <summary>What they can say of it once they know: who it is to them, and where. At night and from afar that may be no more than "somebody".</summary>
+    Account Knows(in Watcher watcher, in Subject subject, double at);
+
+    /// <summary>Where something is, in its place.</summary>
+    Spot? SpotOf(in Thing thing) => thing.Place is string place ? new Spot(place, thing.Feet) : null;
+
+    /// <summary>
+    /// How many metres a sound has to go round walls and through open doors, or endlessly many when there is no way or it is further than
+    /// that. It is asked only when something stands in the way.
+    /// </summary>
+    float Round(Vector3 from, Vector3 to, float within) => float.PositiveInfinity;
+
+    /// <summary>How somebody takes things in.</summary>
+    Taking By(string watcher) => new();
+}
+
+/// <summary>Something that is heard once and is over.</summary>
+/// <param name="By">Who or what made it, by <see cref="Thing.Id"/>. What they have already taken in of that one counts towards it.</param>
+/// <param name="Where">Where it was made.</param>
+/// <param name="Carries">How far off it can be heard with nothing in between, in metres.</param>
+/// <param name="Says">What there is to know of it for somebody who only hears it. It names nobody, unless they know the voice.</param>
+public readonly record struct Sound(string By, Vector3 Where, float Carries, Account Says);
+
+/// <summary>Somebody has got further in noticing something, or has lost it.</summary>
+/// <param name="Watcher">Who.</param>
+/// <param name="Of">What of, by its <see cref="Thing.Id"/>.</param>
+/// <param name="Was">How it was before.</param>
+/// <param name="Is">How it is now.</param>
+/// <param name="Learned">What they know since now, if that is new.</param>
+/// <param name="At">When.</param>
+public readonly record struct Change(string Watcher, string Of, Awareness Was, Awareness Is, Learned? Learned, double At);
+
+/// <summary>What was heard or seen in a moment by somebody who only knows what it was a little later.</summary>
+public sealed record Dawns(string Of, Account Account, How How, double At);
+
+/// <summary>What a save has of one who notices things.</summary>
+public sealed record Noticer(string Who, long Looked, IReadOnlyList<Aware> Of, IReadOnlyList<Dawns> Dawns);
+
+/// <summary>
+/// Who takes in what. Everybody near enough to something that matters to them looks at it now and then, listens, and after a while knows of it,
+/// and that goes into <see cref="Knowledge"/>. The player is a thing here like any other. They notice nothing here: what is in their picture they
+/// see, and what sounds they hear.
+/// <para>Whose turn it is to look follows from the world's clock and from nothing else, so it doesn't matter how a second is cut up. How much is
+/// enough is drawn once, from who it is and when it began.</para>
+/// <para>What they do about it is no business of its own. The game reads <see cref="Changes"/> after each step, and asks <see cref="Of(string, string)"/>.</para>
+/// </summary>
+/// <param name="rules">What the game says of who notices what.</param>
+/// <param name="barriers">What stands in the way of a look, and how much of a sound is left behind it.</param>
+/// <param name="knowledge">Where it goes what they know.</param>
+public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge knowledge)
+{
+    /// <summary>How often in a second somebody looks at what makes them uneasy, or would within a second.</summary>
+    public const int Often = 8;
+
+    // They look at everything else at one of so many of these.
+    private const int Seldom = 4;
+
+    private const ulong Seed = 14695981039346656037;
+
+    // One that is heard at half the distance is enough for anybody.
+    private const float OneIsEnough = 1.25f;
+
+    private readonly Dictionary<string, Mind> minds = new(StringComparer.Ordinal);
+    private readonly List<Watcher> watchers = [];
+    private readonly List<Subject> subjects = [];
+    private readonly Influences influences = new();
+    private readonly List<Change> changes = [];
+    private int first;
+
+    /// <summary>One who notices, and everything they have begun to take in.</summary>
+    private sealed class Mind
+    {
+        internal Mind(string who) => Hash = Mixed(Seed, who);
+
+        internal readonly ulong Hash;
+        internal readonly Dictionary<string, Aware> Of = new(StringComparer.Ordinal);
+        internal readonly List<Dawns> Dawns = [];
+        internal long Looked = long.MinValue;
+
+        /// <summary>When they look for the so-manieth time.</summary>
+        internal double When(long look) => (look + Hash % 1024 / 1024.0) / Often;
+        internal long Last(double at) => (long)Math.Floor(at * Often - Hash % 1024 / 1024.0 + 1e-9);
+        internal bool LooksAtAll(long look) => (look + (long)(Hash >> 32) % Seldom) % Seldom == 0;
+    }
+
+    public Knowledge Knowledge => knowledge;
+
+    /// <summary>How many lines may be drawn in one step before the others have to wait for the next.</summary>
+    public int MostLines { get; init; } = 100;
+
+    /// <summary>How many were drawn in the last one.</summary>
+    public int Lines { get; private set; }
+
+    /// <summary>Who has got further or has lost something since the last step began, in order.</summary>
+    public IReadOnlyList<Change> Changes => changes;
+
+    /// <summary>How far somebody has got in noticing something, or null when none of it has reached them or all of it has faded.</summary>
+    public Aware? Of(string watcher, string thing) => minds.TryGetValue(watcher, out Mind? mind) && mind.Of.TryGetValue(thing, out Aware? aware) ? aware : null;
+    public Awareness HowMuch(string watcher, string thing) => Of(watcher, thing)?.How ?? Awareness.Unaware;
+
+    /// <summary>Everything that somebody has begun to take in.</summary>
+    public IEnumerable<Aware> Of(string watcher) => minds.TryGetValue(watcher, out Mind? mind) ? mind.Of.Values : [];
+
+    /// <summary>Everybody who looks has done so up to now. What was heard or happened in between has been told already.</summary>
+    /// <param name="at">The time by the game's clock, in seconds.</param>
+    public void Step(double at)
+    {
+        changes.Clear();
+        Gather();
+        Lines = 0;
+        for (int i = 0; i < watchers.Count; i++)
+        {
+            int which = (first + i) % watchers.Count;
+            if (Lines >= MostLines)
+            {
+                // Whoever has to wait is the first next time.
+                first = which;
+                return;
+            }
+            ref readonly Watcher watcher = ref CollectionsMarshal.AsSpan(watchers)[which];
+            Mind mind = Its(watcher.Id);
+            long last = mind.Last(at);
+            if (mind.Looked == long.MinValue) mind.Looked = last - 1;
+            // Hours have passed in one go, and nobody was looked at in them.
+            if (last - mind.Looked > Often * 2) Fade(mind, watcher.Id, last - 1);
+            while (mind.Looked < last)
+            {
+                // One thing after another, however long the step was.
+                Dawn(mind, watcher.Id, mind.When(mind.Looked + 1));
+                Look(mind, watcher, ++mind.Looked);
+            }
+            Dawn(mind, watcher.Id, at);
+        }
+        first = 0;
+    }
+
+    private void Gather()
+    {
+        watchers.Clear();
+        subjects.Clear();
+        rules.Watchers(watchers);
+        rules.Subjects(subjects);
+    }
+
+    private Mind Its(string who) => CollectionsMarshal.GetValueRefOrAddDefault(minds, who, out _) ??= new Mind(who);
+
+    private void Look(Mind mind, in Watcher watcher, long look)
+    {
+        double at = mind.When(look);
+        bool all = mind.LooksAtAll(look);
+        Taking by = rules.By(watcher.Id);
+        foreach (ref readonly Subject subject in CollectionsMarshal.AsSpan(subjects))
+        {
+            string id = subject.Thing.Id;
+            if (id == watcher.Id || !watcher.Looks || !rules.Minds(watcher, subject)) continue;
+            mind.Of.TryGetValue(id, out Aware? aware);
+            float metres = Vector3.Distance(watcher.From.Eyes, subject.Thing.Middle), brings = Brings(watcher, subject, metres);
+            if (aware is null && (brings <= by.Fades || !all && brings < 1)) continue;
+            if (brings > 0)
+            {
+                Showing shows = Sight.Shown(barriers, watcher.From.Eyes, subject.Thing);
+                Lines += shows == Showing.Whole ? 1 : 2;
+                if (shows == Showing.Top) influences.Add("half hidden", .5f);
+                brings = shows == Showing.Nothing ? 0 : shows == Showing.Top ? brings * .5f : brings;
+            }
+            if (aware is null)
+            {
+                if (brings <= by.Fades) continue;
+                aware = Begins(mind, id, at, by);
+            }
+            Awareness was = aware.How;
+            aware.Look(at, brings, by);
+            // Where it went they still know for a moment after they have lost it.
+            if (brings > 0 || aware.How == Awareness.Knows) aware.Where = subject.Thing.Feet;
+            if (aware.How == Awareness.Knows && was == Awareness.Knows) knowledge.Keeps(watcher.Id, aware.Number, at, rules.SpotOf(subject.Thing));
+            else if (aware.How != was) Changed(watcher, subject, aware, was, metres, brings, at);
+        }
+        foreach ((string id, Aware aware) in mind.Of)
+        {
+            // What is gone, or doesn't matter to them any more, or can't be seen by somebody asleep.
+            if (aware.Looked < at)
+            {
+                Awareness was = aware.How;
+                aware.Look(at, 0, by);
+                if (aware.How != was) changes.Add(new(watcher.Id, id, was, aware.How, null, at));
+            }
+            if (aware.Gone(by)) mind.Of.Remove(id);
+        }
+    }
+
+    private void Changed(in Watcher watcher, in Subject subject, Aware aware, Awareness was, float metres, float brings, double at)
+    {
+        Learned? learned = null;
+        if (aware.How > was) aware.Why = new(How.Saw, metres, brings, (float)aware.Enough, [.. influences.Each]);
+        if (aware.How == Awareness.Knows)
+        {
+            learned = knowledge.Learns(watcher.Id, rules.Knows(watcher, subject, at), How.Saw, at);
+            aware.Number = learned.Account.Number;
+        }
+        changes.Add(new(watcher.Id, subject.Thing.Id, was, aware.How, learned, at));
+    }
+
+    /// <summary>How much of it would come in in each second, if nothing stood in between.</summary>
+    private float Brings(in Watcher watcher, in Subject subject, float metres)
+    {
+        influences.Clear();
+        rules.Sees(watcher, subject, metres, influences);
+        return influences.All;
+    }
+
+    /// <summary>
+    /// How much is enough for somebody this time. Which occasion it is follows from when it began, so nothing is drawn again after a save, and it is
+    /// the same near and far.
+    /// </summary>
+    public static double Enough(string watcher, string of, double began, in Taking by) => Enough(Mixed(Seed, watcher), of, began, by);
+
+    private static double Enough(ulong watcher, string of, double began, in Taking by) =>
+        1 + by.Chance * ((Mixed(Mixed(watcher, of), (ulong)(long)Math.Round(began * 1000)) >> 11) * (2.0 / (1ul << 53)) - 1);
+
+    private static Aware Begins(Mind mind, string of, double at, in Taking by)
+    {
+        Aware aware = new() { Of = of, Looked = at, Enough = Enough(mind.Hash, of, at, by) };
+        mind.Of.Add(of, aware);
+        return aware;
+    }
+
+    /// <summary>
+    /// Something sounds. Whoever is near enough hears it, asleep or not, and may only know a moment later what it was. It is told when it happens, before
+    /// the step ends in which it did.
+    /// </summary>
+    public void Sounds(in Sound sound, double at)
+    {
+        ArgumentNullException.ThrowIfNull(sound.Says);
+        Gather();
+        foreach (ref readonly Watcher watcher in CollectionsMarshal.AsSpan(watchers))
+        {
+            if (watcher.Id == sound.By) continue;
+            float metres = Vector3.Distance(watcher.From.Eyes, sound.Where);
+            influences.Clear();
+            rules.Hears(watcher, sound, metres, influences);
+            float carries = sound.Carries * influences.All;
+            if (metres >= carries) continue;
+            float piece = Piece(watcher, sound, metres, carries);
+            if (piece <= 0) continue;
+            Mind mind = Its(watcher.Id);
+            Taking by = rules.By(watcher.Id);
+            if (!mind.Of.TryGetValue(sound.By, out Aware? aware)) aware = Begins(mind, sound.By, at, by);
+            Awareness was = aware.How;
+            bool enough = aware.Take(at, piece);
+            if (was != Awareness.Knows) aware.Where = sound.Where;
+            if (aware.How != was)
+            {
+                aware.Why = new(How.Heard, metres, piece, (float)aware.Enough, [.. influences.Each]);
+                changes.Add(new(watcher.Id, sound.By, was, aware.How, null, at));
+            }
+            if (enough) mind.Dawns.Add(new(sound.By, sound.Says, How.Heard, Math.Max(at, aware.Since + by.Warns)));
+        }
+    }
+
+    /// <summary>How much of what is enough a sound brings: all of it within half the distance it carries, and nothing at the end of that. It comes the louder of two ways.</summary>
+    private float Piece(in Watcher watcher, in Sound sound, float metres, float carries)
+    {
+        // What sounds at somebody's feet sounds a little above the floor.
+        Vector3 from = sound.Where + Vector3.UnitY * .3f;
+        float left = barriers.Heard(from, watcher.From.Eyes), far = left > 0 ? metres / left : float.PositiveInfinity;
+        Lines += 2;
+        if (left < 1)
+        {
+            float round = rules.Round(from, watcher.From.Eyes, MathF.Min(far, carries));
+            if (round < far) far = round;
+            influences.Add(round <= far ? "round the corner" : "through a wall", metres / far);
+        }
+        return Math.Clamp(2 * (1 - far / carries), 0, 1) * OneIsEnough;
+    }
+
+    /// <summary>
+    /// Somebody does something that can be seen, in one moment. Whoever has them before their eyes sees it, and who it was if they know them there. Whoever hadn't
+    /// noticed them may do so by this. What there is to hear of it is told beside this (<see cref="Sounds"/>), and they keep the better of the two.
+    /// </summary>
+    /// <param name="by">Who did it, by <see cref="Thing.Id"/>.</param>
+    /// <param name="account">What there is to know of it for somebody who sees it all. Its <see cref="Account.By"/> is left out for those who don't know who it is.</param>
+    /// <param name="plain">How much it catches the eye. 1 is somebody walking.</param>
+    /// <param name="at">When.</param>
+    public void Shows(string by, Account account, float plain, double at)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        Gather();
+        int which = subjects.FindIndex(one => one.Thing.Id == by);
+        if (which < 0) return;
+        ref readonly Subject subject = ref CollectionsMarshal.AsSpan(subjects)[which];
+        foreach (ref readonly Watcher watcher in CollectionsMarshal.AsSpan(watchers))
+        {
+            if (watcher.Id == by || !watcher.Looks || !rules.Minds(watcher, subject)) continue;
+            Taking taking = rules.By(watcher.Id);
+            float metres = Vector3.Distance(watcher.From.Eyes, subject.Thing.Middle), brings = Brings(watcher, subject, metres) * plain;
+            Awareness was = HowMuch(watcher.Id, by);
+            if (brings <= (was == Awareness.Unaware ? taking.Fades : 0)) continue;
+            Lines += 2;
+            Showing shows = Sight.Shown(barriers, watcher.From.Eyes, subject.Thing);
+            if (shows == Showing.Nothing) continue;
+            if (shows == Showing.Top) brings *= .5f;
+            if (was == Awareness.Knows)
+            {
+                changes.Add(new(watcher.Id, by, was, was, knowledge.Learns(watcher.Id, account, How.Saw, at), at));
+                continue;
+            }
+            Mind mind = Its(watcher.Id);
+            if (!mind.Of.TryGetValue(by, out Aware? aware)) aware = Begins(mind, by, at, taking);
+            bool enough = aware.Take(at, brings);
+            aware.Where = subject.Thing.Feet;
+            if (aware.How != was)
+            {
+                aware.Why = new(How.Saw, metres, brings, (float)aware.Enough, [.. influences.Each]);
+                changes.Add(new(watcher.Id, by, was, aware.How, null, at));
+            }
+            if (enough) mind.Dawns.Add(new(by, account with { By = null }, How.Saw, Math.Max(at, aware.Since + taking.Warns)));
+        }
+    }
+
+    /// <summary>Somebody is touched or struck, and knows at once by whom.</summary>
+    public void Touches(string watcher, string thing, double at)
+    {
+        Gather();
+        int who = watchers.FindIndex(one => one.Id == watcher), what = subjects.FindIndex(one => one.Thing.Id == thing);
+        if (who < 0 || what < 0) return;
+        Mind mind = Its(watcher);
+        if (!mind.Of.TryGetValue(thing, out Aware? aware)) aware = Begins(mind, thing, at, rules.By(watcher));
+        Awareness was = aware.How;
+        aware.Touch(at);
+        aware.Where = subjects[what].Thing.Feet;
+        if (was == Awareness.Knows) return;
+        aware.Why = new(How.Felt, 0, 1, (float)aware.Enough, []);
+        Learned learned = knowledge.Learns(watcher, rules.Knows(watchers[who], subjects[what], at), How.Felt, at);
+        aware.Number = learned.Account.Number;
+        changes.Add(new(watcher, thing, was, Awareness.Knows, learned, at));
+    }
+
+    /// <summary>What they heard or saw a moment ago they now know.</summary>
+    private void Dawn(Mind mind, string who, double at)
+    {
+        for (int i = 0; i < mind.Dawns.Count; i++)
+        {
+            Dawns one = mind.Dawns[i];
+            if (one.At > at) continue;
+            mind.Dawns.RemoveAt(i--);
+            Awareness how = mind.Of.TryGetValue(one.Of, out Aware? aware) ? aware.How : Awareness.Unaware;
+            changes.Add(new(who, one.Of, how, how, knowledge.Learns(who, one.Account, one.How, one.At), one.At));
+        }
+    }
+
+    private void Fade(Mind mind, string who, long upTo)
+    {
+        double at = mind.When(upTo);
+        Taking by = rules.By(who);
+        foreach ((string id, Aware aware) in mind.Of)
+        {
+            aware.Look(at, 0, by);
+            if (aware.How == Awareness.Knows) aware.How = Awareness.Uneasy;
+            if (aware.Sum <= 0) mind.Of.Remove(id);
+        }
+        mind.Looked = upTo;
+    }
+
+    /// <summary>
+    /// Why somebody would or wouldn't notice something as things are now: what counts, how much comes in, and how much is enough. It is for whoever works on the
+    /// game, and changes nothing. Null when one of them isn't here or it doesn't matter to them.
+    /// </summary>
+    public Reason? Explain(string watcher, string thing)
+    {
+        Gather();
+        int who = watchers.FindIndex(one => one.Id == watcher), what = subjects.FindIndex(one => one.Thing.Id == thing);
+        if (who < 0 || what < 0 || !rules.Minds(watchers[who], subjects[what])) return null;
+        float metres = Vector3.Distance(watchers[who].From.Eyes, subjects[what].Thing.Middle), brings = Brings(watchers[who], subjects[what], metres);
+        if (!watchers[who].Looks) influences.Add("eyes shut", 0);
+        else if (Sight.Shown(barriers, watchers[who].From.Eyes, subjects[what].Thing) is var shows and not Showing.Whole) influences.Add(shows == Showing.Top ? "half hidden" : "behind something", shows == Showing.Top ? .5f : 0);
+        return new(How.Saw, metres, Math.Min(brings, influences.All), (float)(Of(watcher, thing)?.Enough ?? 1), [.. influences.Each]);
+    }
+
+    /// <summary>Somebody notices nothing any more, and what they had begun to take in is gone: they are dead, or have left for good.</summary>
+    public void Forget(string watcher) => minds.Remove(watcher);
+
+    /// <summary>The scene's origin has moved, so everything lies this much further on.</summary>
+    public void MoveOrigin(Vector3 by)
+    {
+        foreach (Mind mind in minds.Values) foreach (Aware aware in mind.Of.Values) aware.Where += by;
+    }
+
+    /// <summary>For a save: how much of what everybody has taken in, since when they have been uneasy, and what their last look found. What they know is in <see cref="Knowledge"/>.</summary>
+    public IReadOnlyList<Noticer> Read() => [.. minds.Where(one => one.Value.Looked > long.MinValue).Select(one => new Noticer(one.Key, one.Value.Looked, [.. one.Value.Of.Values.Select(aware => aware.Copy())], [.. one.Value.Dawns]))];
+
+    /// <summary>Goes on from a save. Nobody gets a second chance by it, and nobody loses their warning.</summary>
+    public void Restore(IReadOnlyList<Noticer> state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        minds.Clear();
+        foreach (Noticer one in state)
+        {
+            Mind mind = Its(one.Who);
+            mind.Looked = one.Looked;
+            foreach (Aware aware in one.Of) mind.Of.Add(aware.Of, aware.Copy());
+            mind.Dawns.AddRange(one.Dawns);
+        }
+    }
+
+    // The same on every machine and in every run, which HashCode isn't.
+    private static ulong Mixed(ulong with, string word)
+    {
+        foreach (char letter in word) with = (with ^ letter) * 1099511628211;
+        return Mixed(with, 0ul);
+    }
+
+    private static ulong Mixed(ulong with, ulong number)
+    {
+        ulong mixed = with + number + 0x9E3779B97F4A7C15;
+        mixed = (mixed ^ (mixed >> 30)) * 0xBF58476D1CE4E5B9;
+        mixed = (mixed ^ (mixed >> 27)) * 0x94D049BB133111EB;
+        return mixed ^ (mixed >> 31);
+    }
+}
