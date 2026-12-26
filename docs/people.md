@@ -1,6 +1,6 @@
 # People
 
-This is a proposal. Nothing on this page is built until Patch agrees to it. The [six questions for him](#questions-for-patch) come after everything he needs to read. What follows them is for whoever builds it. It goes together with [noticing](noticing.md), which says how somebody comes to know something.
+Patch agreed to this page on 2026-12-26 ("Yes to all, build"). [What he decided](#what-patch-has-decided) comes after everything he needed to read, and what follows that is for whoever builds it. Crossroads comes first, in [two steps](#what-crossroads-has-to-show): the clerk's note is being built (#12843), and the night in the street comes after he has played the scene from [noticing](noticing.md). That page goes together with this one and says how somebody comes to know something. Neither game changes until he agrees to that too.
 
 **The idea:** a person is an [actor](actors.md) with a life: a home, work, a day, people of their own and somebody they serve. Where they are at any hour follows from that life and from what has happened to them. What they do about something follows from what they know, never from what is true. Word goes from one to another as fast as somebody carries it, and what they feel has reasons they can name.
 
@@ -181,16 +181,18 @@ If you had held up the brother at the well, the guard would have come all the sa
 
 The times are those of a world in which a second is a second. In Wandering a day takes 20 minutes, so a run down the street is half an hour on its clock. That does no harm: ways are counted in seconds of play, as [journeys](journeys.md) are, and talk in hours of the world.
 
-## Questions for Patch
+## What Patch has decided
 
-1. **Does a family hold it against you only once somebody has told them?** In Dagger the whole family knows at once today. Suggested, for all games: only when they hear of it. You can then get away before word does, or talk to them first, and a deed that nobody saw stays yours, as today. Whoever lives in the same house hears of it the same evening.
-2. **May what people tell each other be wrong?** Suggested: yes, everywhere. It loses detail on the way, and somebody can guess wrongly or lie. In Dagger the court still goes by those who saw it and not by talk, so no rumour puts you in prison. In the new game it is half the fun.
-3. **Do Wandering's people come to know you?** How deep that goes is open in its design. Suggested: yes, in a small way. They know you again, remember a kindness and a fright, and tell news of what has really happened. Nobody becomes your enemy, and there are no feuds.
-4. **Is fear something of its own beside liking?** Suggested: yes. Then a town can obey a lord it hates, and somebody can give way to you and still tell on you later. If one line from hate to love is enough for you, everything here gets a little simpler.
-5. **Must whatever is sent have somebody you can meet and stop?** Suggested: yes for what somebody sends on purpose, such as a rider, a letter or a girl who runs for the guard. Gossip goes by itself at the speed of travellers, with nobody to stop. A person for every rumour would fill the roads with messengers.
-6. **How much may happen to people without a cause you could find?** Suggested: nothing. They move, fall out, lose their work or take over a shop because something happened, and somebody can tell you what. Nobody marries, has children or ages by themselves. That keeps it at Ultima 7. A game can add more later.
+On 2026-12-26 he was asked these six questions, and took all six suggestions:
 
-**What stays as you decided it:** townspeople can be downed and never killed by chance, wherever a game protects them. They turn to you only when you talk to them, and nobody stands facing a corner. They use doors and shops from the start. Beds and tools come with their day, and that is here.
+1. **A family holds something against you only once somebody has told them,** in all games. In Dagger the whole family knows at once today. You can get away before word does, or talk to them first, and a deed that nobody saw stays yours, as today. Whoever lives in the same house hears of it the same evening.
+2. **What people tell each other may be wrong,** everywhere. It loses detail on the way, and somebody can guess wrongly or lie. In Dagger the court still goes by those who saw it and not by talk, so no rumour puts you in prison.
+3. **Wandering's people come to know you, in a small way.** They know you again, remember a kindness and a fright, and tell news of what has really happened. Nobody becomes your enemy, and there are no feuds.
+4. **Fear is something of its own beside liking.** So a town can obey a lord it hates, and somebody can give way to you and still tell on you later.
+5. **Whatever is sent on purpose has somebody you can meet and stop:** a rider, a letter, a girl who runs for the guard. Gossip goes by itself at the speed of travellers, with nobody to stop. A person for every rumour would fill the roads with messengers.
+6. **Nothing happens to people without a cause you could find.** They move, fall out, lose their work or take over a shop because something happened, and somebody can tell you what. Nobody marries, has children or ages by themselves. That keeps it at Ultima 7. A game can add more later.
+
+**What stays as he decided it before:** townspeople can be downed and never killed by chance, wherever a game protects them. They turn to you only when you talk to them, and nobody stands facing a corner. They use doors and shops from the start. Beds and tools come with their day, and that is here.
 
 **Two features of this piece were to stay with the games,** as the feature list has it: who lives in a town, and who takes over. The first does. Of the second only the small part comes here that the list itself names: a post, who holds it, and the day it passes on.
 
@@ -258,7 +260,7 @@ What the pieces that aren't designed yet will want from here:
 - **Its finer day,** with yard, work, midday, errand, stroll and evening, is the shape of the shared one. When it finds the weather bad stays its own.
 - **Fear says of what.** People run in from a blow as today, and also from a creature or a blast, and they know who struck if they saw it. How many run and for how long stays as it is.
 - **The shopkeeper asks the same question as everyone.** At night nobody serves, or somebody opens up if you knock. That is its lead's to say.
-- **They remember you,** if Patch wants it.
+- **They remember you,** a little.
 - **News is about something:** a storm down the coast, a flood, an explorer who has come in. Its three explorers can carry it, because they walk from town to town anyway.
 - What its people do to each other stays small. There is little villainy there by design, and no wars.
 
@@ -266,7 +268,7 @@ What the pieces that aren't designed yet will want from here:
 
 ## What Crossroads has to show
 
-Two small steps, and neither begins before Patch agrees. Before the second comes the scene to play from [noticing](noticing.md#getting-past-to-play), in the same street: you alone, getting past a guard, a sleeper and a dog.
+Two small steps. Before the second comes the scene to play from [noticing](noticing.md#getting-past-to-play), in the same street: you alone, getting past a guard, a sleeper and a dog.
 
 ### First, the clerk's true and useless note
 
@@ -345,7 +347,7 @@ Each becomes a test in Worlds before a game switches. More of them, about walkin
 
 ## Left out
 
-- **A life that goes on by itself:** falling in love, having children, growing old, getting rich. A game can add moments of its own on the clock, and nothing here stands in the way. See the [sixth question](#questions-for-patch).
+- **A life that goes on by itself:** falling in love, having children, growing old, getting rich. A game can add moments of its own on the clock, and nothing here stands in the way. See the [sixth decision](#what-patch-has-decided).
 - **Needs** such as hunger that drive people from hour to hour. The day has a meal in it because the list says so.
 - **Real conversations between people.** You see two who stand together, and what one knew the other knows.
 - **What a crowd does as a crowd,** such as a panic in a gate. That belongs to walking.
