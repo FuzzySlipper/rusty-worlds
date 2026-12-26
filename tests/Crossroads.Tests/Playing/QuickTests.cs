@@ -94,7 +94,7 @@ public sealed class QuickTests
             Presses(how, KeyboardControl.Space, ControllerButton.Button0);
             GoTo(7, how == "keys" ? KeyboardControl.ArrowRight : ControllerButton.Button15);
             Presses(how, KeyboardControl.Space, ControllerButton.Button0);
-            Presses(how, KeyboardControl.KeyQ, ControllerButton.Button1);
+            Presses(how, KeyboardControl.Backspace, ControllerButton.Button1);
         }
 
         void Empty(string how)
@@ -113,7 +113,7 @@ public sealed class QuickTests
             }
             GoTo(7, how == "keys" ? KeyboardControl.ArrowRight : ControllerButton.Button15);
             Presses(how, KeyboardControl.Delete, ControllerButton.Button3);
-            Presses(how, KeyboardControl.KeyQ, ControllerButton.Button1);
+            Presses(how, KeyboardControl.Backspace, ControllerButton.Button1);
         }
 
         // From the ring, where filling the hotbar is one of the lines.
@@ -273,7 +273,7 @@ public sealed class QuickTests
         window.Send(Page("hotbar", new { act = "let-go" }));
         window.Tap(KeyboardControl.Backspace);
         Assert.Equal(("Commands", true), (quick.Commands.Title, quick.Commands.IsOpen));
-        window.Tap(KeyboardControl.KeyQ);
+        window.Tap(KeyboardControl.Backspace);
         Assert.False(quick.IsOpen);
         // The game has the keys at once.
         window.Tap(KeyboardControl.KeyP);
@@ -390,7 +390,7 @@ public sealed class QuickTests
         window.Send(Page("hotbar", new { act = "choose", row = 0, place = 6, key = "pack" }));
         window.Update(60);
         Assert.Equal((0, 6), (stage.Quick!.Fills.Row, stage.Quick.Fills.Place));
-        window.Tap(KeyboardControl.KeyQ);
+        window.Tap(KeyboardControl.Backspace);
         window.Update(60);
         Assert.Equal((false, true, down), (stage.Quick.IsOpen, stage.Hands.IsLooking, stage.Hands.Search.Chosen));
     });

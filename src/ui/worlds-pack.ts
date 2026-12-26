@@ -4,7 +4,11 @@ export interface PackSideFacts {
   readonly holds: string;
   readonly columns: number;
   readonly hasPlaces: boolean;
+  /** What the button for sorting says, or '' for the page's own word. */
+  readonly sort: string;
   readonly places: readonly (PackPlaceFacts | null)[];
+  /** What stands in the corner of each place whatever lies there, or ''. */
+  readonly marks: readonly string[];
   /** While something is carried: why each place won't take it, or ''. */
   readonly whyNot: readonly string[];
 }
@@ -45,6 +49,8 @@ export interface PackRequest {
   readonly place?: number;
   readonly key?: string | null;
   readonly many?: number;
+  /** The end of a drag, after which nothing stays in the hand that can't be put down there. */
+  readonly dragged?: boolean;
   readonly half?: boolean;
   readonly verb?: string;
   readonly words?: string;
@@ -120,6 +126,7 @@ interface Holding {
 
 interface Cell {
   readonly element: HTMLElement;
+  readonly mark: HTMLElement;
   readonly text: HTMLElement;
   readonly count: HTMLElement;
   readonly about: HTMLElement;
@@ -131,7 +138,7 @@ interface Cell {
  * element stays the same one while its place is there, which keeps a press that has begun.
  *
  * It has no look of its own beyond where things stand. The game styles these classes: `worlds-pack`, `side`, `list`, `places`,
- * `place` with `chosen`, `carried`, `takes` and `cannot`, `uses`, `use` with `doing`, `cannot` and `minded`, `said`, `keys`, `in-hand`.
+ * `place` with `chosen`, `carried`, `takes` and `cannot`, and in it `mark`, `text`, `count` and `about` with `why`, `uses`, `use` with `doing`, `cannot` and `minded`, `said`, `keys`, `in-hand`.
  *
  * No element takes the focus. The Engine gives a page's focused button the controller, and the game's own keys work this page.
  */
@@ -159,6 +166,8 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   let pressed: Pressed | null = null;
   let heldTimer = 0;
   let clicked: { readonly at: Spot; readonly when: number } | null = null;
+  // What the pointer is over while something is dragged.
+  let over: Spot | null = null;
 
   const button = (className: string, parent: HTMLElement, act: () => void): HTMLElement => {
     const made = make('div', className, parent);
@@ -196,6 +205,9 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   const inHand = make('div', 'in-hand', element);
   inHand.hidden = true;
   Object.assign(inHand.style, { position: 'fixed', pointerEvents: 'none' });
+  const held = make('span', 'held', inHand);
+  // Why it can't lie where the pointer is. It stands beside the pointer, where they look.
+  const against = make('span', 'why', inHand);
   root.append(element);
 
   const cellOf = (target: EventTarget | null): { side: Side; place: number; cell: Cell | null } | null => {
@@ -225,13 +237,16 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     if (use) options.ask({ ...use, held });
   };
 
+  const showWhy = (): void => set(against, (over && facts?.carried && (over.own ? facts.own : facts.open)?.whyNot[over.place]) || '');
   const follow = (event: PointerEvent): void => {
     inHand.style.left = `${event.clientX}px`;
     inHand.style.top = `${event.clientY}px`;
+    over = spotOf(document.elementFromPoint(event.clientX, event.clientY));
+    showWhy();
   };
   const release = (): Pressed | null => {
     const was = pressed;
-    pressed = null;
+    pressed = over = null;
     inHand.hidden = true;
     if (was?.on.hasPointerCapture?.(was.pointer)) was.on.releasePointerCapture(was.pointer);
     return was;
@@ -294,7 +309,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     }
     if (at.own && options.onto?.drop(event.clientX, event.clientY, at.key!)) return;
     const to = spotOf(document.elementFromPoint(event.clientX, event.clientY));
-    options.ask(to ? { act: 'put', ...to, carries: at.key } : { act: 'let-go' });
+    options.ask(to ? { act: 'put', ...to, carries: at.key, dragged: true } : { act: 'let-go' });
   };
   const onMenu = (event: Event): void => event.preventDefault();
   element.addEventListener('pointerdown', onDown);
@@ -318,6 +333,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     set(its.title, now.title);
     set(its.holds, now.holds);
     its.sort.hidden = !now.hasPlaces;
+    set(its.sort, now.sort || labels.sort);
     its.element.classList.toggle('list', !now.hasPlaces);
     its.places.style.gridTemplateColumns = `repeat(${now.columns}, minmax(0, 1fr))`;
     while (its.cells.length > now.places.length) its.cells.pop()!.element.remove();
@@ -326,15 +342,19 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
       if (!cell) {
         const whole = make('div', 'place', its.places);
         whole.setAttribute('role', 'option');
-        cell = { element: whole, text: make('span', 'text', whole), count: make('span', 'count', whole), about: make('span', 'about', whole) };
+        cell = { element: whole, mark: make('span', 'mark', whole), text: make('span', 'text', whole), count: make('span', 'count', whole), about: make('span', 'about', whole) };
         its.cells.push(cell);
       }
       set(cell.text, there?.text ?? '');
       set(cell.count, there && there.count > 0 ? String(there.count) : '');
-      set(cell.about, there?.about ?? '');
       const chosen = all.onOwn === its.own && all.chosen === place;
       const whyNot = now.whyNot[place];
       const carried = all.carried !== null && all.carried.own === its.own && all.carried.key === there?.key;
+      // Where they are with something in hand that can't lie there, the place itself says why.
+      const says = chosen && whyNot && !carried;
+      set(cell.mark, now.marks[place] ?? '');
+      set(cell.about, says ? whyNot : (there?.about ?? ''));
+      cell.about.classList.toggle('why', Boolean(says));
       if (chosen && !cell.element.classList.contains('chosen')) cell.element.scrollIntoView?.({ block: 'nearest' });
       cell.element.classList.toggle('chosen', chosen);
       cell.element.classList.toggle('empty', there === null);
@@ -409,7 +429,8 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
         one.classList.toggle('minded', use.minded);
       });
       set(keys, now.keys);
-      set(inHand, now.carried ? `${now.carried.words}${now.many > 1 ? ` ${now.many}` : ''}` : '');
+      set(held, now.carried ? `${now.carried.words}${now.many > 1 ? ` ${now.many}` : ''}` : '');
+      showWhy();
       if (!was) {
         element.hidden = false;
         options.opened?.(true);

@@ -85,9 +85,9 @@ internal static class Keys
         AnotherUse = new("another-use", "Something else with it", KeyboardControl.KeyF, ControllerButton.Button3) { SecondKey = PointerButton.Middle, Group = "With something open", Sets = [Open] },
         OtherSide = new("other-side", "The other side, or another map", KeyboardControl.KeyX, ControllerButton.Button5) { Group = "With something open", Sets = [Open, Filling, OnMap] },
         SortPack = new("sort-pack", "Sort it", KeyboardControl.KeyZ, ControllerButton.Button10) { Group = "With something open", Sets = [Open] },
-        Close = new("close", "Let go of it, or close", KeyboardControl.KeyQ, ControllerButton.Button1) { Group = "With something open", Sets = [.. shown, Filling, OnMap] },
+        Close = new("close", "Let go of it, or close", KeyboardControl.Backspace, ControllerButton.Button1) { Group = "With something open", Sets = [.. shown, Filling, OnMap] },
         ToHotbar = new("to-hotbar", "Put it on the hotbar", KeyboardControl.KeyB, ControllerButton.Button11) { Group = "With something open", Sets = [Open, Ringed] },
-        TakeOff = new("take-off", "Take it off the hotbar or the map", KeyboardControl.Delete, ControllerButton.Button3) { SecondKey = KeyboardControl.Backspace, Group = "With something open", Sets = [Filling, OnMap] },
+        TakeOff = new("take-off", "Take it off the hotbar or the map", KeyboardControl.Delete, ControllerButton.Button3) { Group = "With something open", Sets = [Filling, OnMap] },
 
         MapAway = new("map-away", "Put the map away", KeyboardControl.KeyM) { Group = "With something open", Sets = [OnMap] },
 

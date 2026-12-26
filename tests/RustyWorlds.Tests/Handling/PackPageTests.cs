@@ -167,6 +167,42 @@ public sealed class PackPageTests : IPackWords
         }
     }
 
+    /// <summary>The button of the mouse is up, so what can't lie there goes back. With a click or a key it stays in their hand.</summary>
+    [Fact]
+    public void A_drag_that_is_refused_leaves_nothing_in_the_hand()
+    {
+        Open();
+        string apple = Key(false, 0), coin = Key(true, 0);
+        foreach (bool dragged in (bool[])[false, true])
+        {
+            Assert.Null(Do(new { act = "pick", own = false, place = 0, key = apple }));
+            Assert.Equal("Something else lies there.", Do(new { act = "put", own = true, place = 0, key = coin, carries = apple, dragged }));
+            Assert.Equal(dragged, Search.Carried is null);
+            Search.LetGo();
+        }
+        // Nor when something else lies there by now.
+        Assert.Null(Do(new { act = "pick", own = false, place = 0, key = apple }));
+        Assert.NotNull(Do(new { act = "put", own = true, place = 0, key = "gone", carries = apple, dragged = true }));
+        Assert.Null(Search.Carried);
+    }
+
+    /// <summary>What stands in the corner of a place is told whatever lies there, and what the button for sorting leaves alone.</summary>
+    [Fact]
+    public void The_places_have_their_marks_and_the_button_its_words()
+    {
+        marks = true;
+        Search.ShowPack();
+        UiValueBuilder values = new();
+        page.Write(values, Search);
+        string text = Encoding.UTF8.GetString(values.Utf8);
+        foreach (string told in (string[])["no. 1", "no. 2", "Sort from 3 on"]) Assert.Contains(told, text);
+        Assert.DoesNotContain("no. 3", text);
+    }
+
+    private bool marks;
+    public string Mark(Search search, bool own, int place) => marks && own && place < 2 ? $"no. {place + 1}" : "";
+    public string Sort(Search search, bool own) => marks && own ? "Sort from 3 on" : "";
+
     /// <summary>However hastily it is dropped: they go on carrying it, and the button for it has to be held.</summary>
     [Fact]
     public void A_drop_is_never_a_theft()

@@ -20,6 +20,9 @@ public sealed class SearchSide
     /// <summary>How many stand in a row. In a list that is one.</summary>
     public int Columns => Its?.Layout?.Columns ?? 1;
 
+    /// <summary>How many places at the front sorting leaves alone (<see cref="PackLayout.SortsFrom"/>).</summary>
+    public int SortsFrom => Its?.Layout?.SortsFrom ?? 0;
+
     /// <summary>Whether things lie where they were put, and one can go to a free place.</summary>
     public bool HasPlaces => Its?.Layout is not null;
 

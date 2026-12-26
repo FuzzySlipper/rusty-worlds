@@ -37,14 +37,14 @@ function page() {
     window, pack, asked, had, opened, places,
     take: () => asked.splice(0),
     down: (part, more) => part.send('pointerdown', { pointerId: 1, button: 0, buttons: 1, clientX: 100, clientY: 100, ...more }),
-    move: (part, x, more) => part.send('pointermove', { pointerId: 1, buttons: 1, clientX: x, clientY: 100, ...more }),
+    move: (part, x, more = {}, over = null) => { under = over; return part.send('pointermove', { pointerId: 1, buttons: 1, clientX: x, clientY: 100, ...more }); },
     up: (part, over = null) => { under = over; return part.send('pointerup', { pointerId: 1, button: 0, buttons: 0, clientX: 0, clientY: 0, timeStamp: window.now }); },
   };
 }
 
 const thing = (key, count = 1, about = '') => ({ key, text: key, count, about });
-const own = (...places) => ({ title: 'Your pack', holds: '', columns: 3, hasPlaces: true, places, whyNot: [] });
-const list = (...places) => ({ title: 'Chest', holds: '', columns: 1, hasPlaces: false, places, whyNot: [] });
+const own = (...places) => ({ title: 'Your pack', holds: '', columns: 3, hasPlaces: true, sort: '', places, marks: [], whyNot: [] });
+const list = (...places) => ({ title: 'Chest', holds: '', columns: 1, hasPlaces: false, sort: '', places, marks: [], whyNot: [] });
 let revision = 0;
 /** Everything as it is sent when something on the two sides has changed. */
 const facts = ({ open = list(thing('apple', 6), thing('coin', 8)), own: mine = own(thing('bread', 2), null, null), ...more } = {}) => ({
@@ -78,10 +78,10 @@ test('it is a drag only after a little way, and ends where the button comes up',
   // The game answers, and everything is drawn anew under their hand.
   pack.show(facts({ carried: { own: false, key: 'apple', words: 'Apples' }, own: { ...own(thing('bread', 2), null, null), whyNot: ['Something else lies there.', '', ''] } }));
   assert.equal(places(0)[0], apple);
-  assert.equal(pack.element.find('in-hand')[0].textContent, 'Apples 6');
+  assert.equal(pack.element.find('held')[0].textContent, 'Apples 6');
   assert.deepEqual(places(1).map((one) => [one.classList.contains('takes'), one.classList.contains('cannot'), one.title]), [[false, true, 'Something else lies there.'], [true, false, ''], [true, false, '']]);
   up(apple, places(1)[1].children[0]);
-  assert.deepEqual(take(), [{ act: 'put', own: true, place: 1, key: null, carries: 'apple' }]);
+  assert.deepEqual(take(), [{ act: 'put', own: true, place: 1, key: null, carries: 'apple', dragged: true }]);
   assert.equal(pack.element.find('in-hand')[0].hidden, true);
 });
 
@@ -201,7 +201,7 @@ test('what lies there is sent once, and a page that lacks it asks', () => {
   pack.show(all);
   assert.deepEqual(had, [{ act: 'have', revision: all.revision }]);
   pack.show({ ...all, sides: null, chosen: 1 });
-  assert.deepEqual([places(0).map((one) => one.classList.contains('chosen')), places(0)[1].children[0].textContent, had.length], [[false, true], 'coin', 1]);
+  assert.deepEqual([places(0).map((one) => one.classList.contains('chosen')), places(0)[1].find('text')[0].textContent, had.length], [[false, true], 'coin', 1]);
   // Something else lies there now, and that was told to somebody else.
   pack.show({ ...all, sides: null, revision: all.revision + 1 });
   assert.deepEqual(take(), [{ act: 'want' }]);
@@ -223,4 +223,31 @@ test('elements stay the same ones, so a press that has begun counts', () => {
   pack.show(facts({ open: null }));
   assert.equal(pack.element.find('side')[0].hidden, true);
   assert.equal(pack.element.find('use')[0], use);
+});
+
+test('a place has its number whatever lies there, and says why something in the hand has no place in it', () => {
+  const { pack, places, down, move } = page();
+  const mine = (whyNot = []) => ({ ...own(thing('bread', 2, 'weighs 2'), null, thing('ring')), sort: 'Sort from 2 on', marks: ['1', '2 rest', ''], whyNot });
+  pack.show(facts({ own: mine() }));
+  const said = (name) => places(1).map((place) => place.find(name)[0].textContent);
+  assert.deepEqual(said('mark'), ['1', '2 rest', '']);
+  assert.deepEqual(pack.element.find('sort').map((one) => one.textContent), ['Sort', 'Sort from 2 on']);
+  assert.deepEqual(said('about'), ['weighs 2', '', '']);
+  // With the keys they stand on the place, and it says so there.
+  const against = ['Something else lies there.', '', 'Something else lies there.'];
+  const carried = { own: false, key: 'apple', words: 'Apples' };
+  pack.show(facts({ own: mine(against), carried, onOwn: true, chosen: 0 }));
+  assert.deepEqual(said('about'), ['Something else lies there.', '', '']);
+  // With the pointer it stands beside what they drag.
+  const apple = places(0)[0];
+  pack.show(facts({ own: mine() }));
+  down(apple);
+  move(apple, 200);
+  pack.show(facts({ own: mine(against), carried }));
+  const beside = () => pack.element.find('in-hand')[0].find('why')[0].textContent;
+  assert.equal(beside(), '');
+  move(apple, 210, {}, places(1)[2]);
+  assert.equal(beside(), 'Something else lies there.');
+  move(apple, 220, {}, places(1)[1]);
+  assert.equal(beside(), '');
 });

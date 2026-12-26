@@ -17,7 +17,9 @@ internal sealed record Held(HeldStack[] Stacks, HeldTool[] Tools)
     public override string ToString() => this == Nothing ? "nothing" : string.Join(", ", [.. Stacks.Select(stack => $"{stack.Quantity} {stack.Item}"), .. Tools.Select(tool => $"{tool.Item} no. {tool.Mark}")]);
 }
 
-internal readonly record struct HeldStack(string Item, ulong Quantity);
+
+/// <summary>So many of one kind. A pile that isn't called after what it is has its own name, by which it is found again where it lay.</summary>
+internal readonly record struct HeldStack(string Item, ulong Quantity, string? Pile = null);
 internal readonly record struct HeldTool(string Item, int Mark);
 
 /// <summary>
@@ -55,7 +57,7 @@ internal sealed class Packs : IContentRules
             marks.Add(entity, tool.Mark);
             made.Add(new ItemState(entity, Of(ItemDefinitionId.Parse(tool.Item))));
         }
-        containers.Restore(pack, new ContainerContents([.. held.Stacks.Select(stack => new InventoryStack(InventoryStackId.Parse(stack.Item), ItemDefinitionId.Parse(stack.Item), stack.Quantity))], made));
+        containers.Restore(pack, new ContainerContents([.. held.Stacks.Select(stack => new InventoryStack(InventoryStackId.Parse(stack.Pile ?? stack.Item), ItemDefinitionId.Parse(stack.Item), stack.Quantity))], made));
         return pack;
     }
 
@@ -67,16 +69,15 @@ internal sealed class Packs : IContentRules
             [.. contents.UniqueItems.Select(item => new HeldTool(item.Definition.Id.Value, marks[item.Entity])).OrderBy(tool => tool.Mark)]);
     }
 
-    internal bool Has(Container pack, string tool) => store.View(pack.Owner).UniqueItems.Any(item => item.Definition.Value == tool);
-
-    /// <summary>Moves everything from one pack to another and says what went.</summary>
-    internal Held Empty(Container from, Container to)
+    /// <summary>The same pile by pile, and everything in the order in which it lies there again once this has been opened.</summary>
+    internal Held ReadPiles(Container pack)
     {
-        Held had = Read(from);
-        using ContainerEdit edit = containers.Edit();
-        edit.MoveAll(from, to, WhenFull.RefuseAll);
-        return edit.Publish() ? had : Held.Nothing;
+        ContainerContents contents = containers.Read(pack);
+        return new Held([.. contents.Stacks.Select(stack => new HeldStack(stack.Definition.Value, stack.Quantity, stack.Id.Value == stack.Definition.Value ? null : stack.Id.Value))],
+            [.. contents.UniqueItems.Select(item => new HeldTool(item.Definition.Id.Value, marks[item.Entity]))]);
     }
+
+    internal bool Has(Container pack, string tool) => store.View(pack.Owner).UniqueItems.Any(item => item.Definition.Value == tool);
 
     /// <summary>Moves one kind of thing.</summary>
     internal bool Move(Container from, Container to, string item, ulong quantity)

@@ -99,7 +99,7 @@ public sealed class VenomTests
         Crossroads.Village.Village Village() => ((VillageScene)stage.Scene).Village;
         window.Update(60);
         Village().Take(Village().Of("wolf-1"), "venom", 1);
-        foreach (KeyboardControl key in (KeyboardControl[])[KeyboardControl.KeyI, KeyboardControl.ArrowDown, KeyboardControl.KeyE])
+        foreach (KeyboardControl key in (KeyboardControl[])[KeyboardControl.KeyI, KeyboardControl.ArrowRight, KeyboardControl.KeyE])
         {
             window.Send(Window.Edge(key, InputEdge.Pressed), Window.Edge(key, InputEdge.Released));
             window.Update(2);

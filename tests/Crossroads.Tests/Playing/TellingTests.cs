@@ -127,6 +127,8 @@ public sealed class TellingTests
         ActorId deer = play.Village.Roster.Here.First(who => play.Village.Ledger.OriginOf(who).Kind == OriginKind.Born);
         play.Village.Harm.Hurt(deer, Blow.Everything("bow", play.Village.Player));
         play.Village.Search(deer);
+        play.Village.Leave(deer, "venison");
+        play.Village.Search(deer);
         return deer;
     }
 
@@ -144,7 +146,7 @@ public sealed class TellingTests
             kinds.Add(one.What);
             if (Names.IsMatch(VillageWords.Say(one))) naming++;
             Says(VillageWords.Say(one with { Who = Unseen(one.Who), By = Unseen(one.By) }));
-            Says($"{one.What} {one.With} {one.Why} {one.Sound}", but: one.What is "wolf" or "stopped" ? "wolf" : one.What == "search" ? "nothing" : null);
+            Says($"{one.What} {one.With} {one.Why} {one.Sound}", but: one.What is "wolf" or "stopped" ? "wolf" : null);
         }
 
         static string? Unseen(string? who) => who is null or "player" ? who : Sight.Someone;

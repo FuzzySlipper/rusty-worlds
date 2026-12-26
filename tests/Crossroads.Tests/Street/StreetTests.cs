@@ -404,7 +404,7 @@ public sealed partial class StreetTests
         ProductInputEvent use = with == "controller" ? Pad(ControllerButton.Button2, InputEdge.Pressed) : Key(KeyboardControl.KeyE, InputEdge.Pressed);
         long before = street.Happened;
         Open();
-        Press(with switch { "controller" => Pad(ControllerButton.Button1, InputEdge.Pressed), _ => Key(KeyboardControl.KeyQ, InputEdge.Pressed) });
+        Press(with switch { "controller" => Pad(ControllerButton.Button1, InputEdge.Pressed), _ => Key(KeyboardControl.Backspace, InputEdge.Pressed) });
         Assert.Null(product.Stage.Hands!.Key.Showing);
         Assert.Equal(before, street.Happened);
 

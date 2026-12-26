@@ -260,7 +260,7 @@ public sealed class PressesTests
         window.Send(Edge(KeyboardControl.KeyW, InputEdge.Pressed), Stick(-1), Edge(KeyboardControl.KeyK, InputEdge.Pressed));
         window.Update(60);
         Assert.True(stage.Hands!.IsOpen);
-        Tap(window, KeyboardControl.KeyQ);
+        Tap(window, KeyboardControl.Backspace);
         window.Update(60);
         Assert.False(stage.Hands.IsOpen);
         Assert.Equal(stood, stage.Player.Feet);
@@ -291,7 +291,7 @@ public sealed class PressesTests
         Vector3 stood = stage.Player.Feet;
         float yaw = stage.Player.YawDegrees;
         ProductInputEvent back = stick ? Stick(1) : Edge(KeyboardControl.KeyS, InputEdge.Pressed);
-        ProductInputEvent[] shut = [Edge(KeyboardControl.KeyQ, InputEdge.Pressed), Edge(KeyboardControl.KeyQ, InputEdge.Released)];
+        ProductInputEvent[] shut = [Edge(KeyboardControl.Backspace, InputEdge.Pressed), Edge(KeyboardControl.Backspace, InputEdge.Released)];
         window.Send(after ? [.. shut, back] : [back, .. shut]);
         window.Update(60);
         Assert.False(stage.Hands!.IsOpen);

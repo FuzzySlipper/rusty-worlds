@@ -93,7 +93,14 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     public string PutAll { get; init; } = "Put everything in";
     public string IsShut { get; init; } = "It is shut.";
 
-    /// <summary>What is said of a place that something else lies in, of one that such a thing never lies in, and of a pack with no free place left.</summary>
+    /// <summary>
+    /// How many places stand in a row, and how many there are at least, in whatever a game says nothing of
+    /// (<see cref="HoldsThings.Layout"/>). What only gives things away has no more rows than it needs.
+    /// </summary>
+    public int InARow { get; init; } = 4;
+    public int AtLeast { get; init; } = 12;
+
+    /// <summary>What is said of a place that something else lies in, of one in which nothing can lie, and of a pack with no free place left.</summary>
     public string IsTaken { get; init; } = "Something else lies there.";
     public string IsNoPlace { get; init; } = "It has no place there.";
     public string IsFull { get; init; } = "There is no free place left.";
@@ -200,16 +207,25 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
             return true;
         }
         if (things.IsHere(thing) || things.IsGone(thing)) return false;
-        (double? filled, string written) = things.KeptOf(thing, "holds") is string kept ? HoldsThings.Hear(kept) : (null, "");
+        (double? filled, string written, string? places) = things.KeptOf(thing, "holds") is string kept ? HoldsThings.Hear(kept) : (null, "", null);
         return For(thing, written, container =>
         {
+            InventoryView before = containers.Store.View(container.Owner);
             if (!Change(container, change)) return false;
             string now = rules.Write(container);
             // One that somebody put down and that has nothing in it any more is gone.
             if (now.Length == 0 && written.Length > 0 && Things.WasPutDown(thing)) things.Remove(thing);
-            else things.Keep(thing, "holds", filled is null && now.Length == 0 ? null : HoldsThings.Say(filled, now));
+            else things.Keep(thing, "holds", filled is null && now.Length == 0 ? null : HoldsThings.Say(filled, now, places is null ? null : Stay(places, before, containers.Store.View(container.Owner))));
             return true;
         });
+    }
+
+    /// <summary>What is still there lies where it did, and what is new gets a place when somebody looks.</summary>
+    private static string Stay(string places, InventoryView before, InventoryView now)
+    {
+        string[] were = places.Split(',');
+        List<object> all = [.. before.Stacks.Select(stack => (object)stack.Id), .. before.UniqueItems.Select(item => (object)item.Entity)];
+        return string.Join(',', now.Stacks.Select(stack => (object)stack.Id).Concat(now.UniqueItems.Select(item => (object)item.Entity)).Select(one => all.IndexOf(one) is >= 0 and int at && at < were.Length ? were[at] : "-1"));
     }
 
     /// <summary>The same for what somebody carries, wherever they are. False too when they carry nothing at all to put it in.</summary>
@@ -586,7 +602,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         onto = null;
         if (what is not { Of: Lot lot, Onto: int place } || to.Layout is null) return null;
         IReadOnlyList<Lot?> places = to.Places;
-        if (NoPlaceFor(lot, to, place)) return IsNoPlace;
+        if (IsNone(to, place)) return IsNoPlace;
         if (places[place] is Lot there)
         {
             onto = there.Stack;
@@ -596,9 +612,8 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         return null;
     }
 
-    /// <summary>In a container with slots stacks lie in those, and single items after them.</summary>
-    private static bool NoPlaceFor(in Lot lot, HoldsThings its, int place) =>
-        place < 0 || place >= its.Places.Count || its.Container.Slots is { } slots && lot.Stack is not null != place < slots.Count;
+    /// <summary>In a container with slots everything lies in those. What the game has put there besides only waits for one.</summary>
+    private static bool IsNone(HoldsThings its, int place) => place < 0 || place >= its.Places.Count || its.Container.Slots is { } slots && place >= slots.Count;
 
     private InventoryStackId Unused(HoldsThings its)
     {
@@ -606,11 +621,11 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         return Container.NumberedStacks().First(id => lots.All(lot => lot.Stack != id));
     }
 
-    /// <summary>What has gone where somebody meant it to lies there, also where that isn't one of the container's slots.</summary>
+    /// <summary>What has gone where somebody meant it to lies there. A stack in a slot does by itself.</summary>
     private static void Lay(HoldsThings to, in Portion what, List<Handed> hands)
     {
-        if (what.Onto is int place && to.Layout is PackLayout layout && !(place < to.Container.Slots?.Count))
-            foreach (Handed handed in hands) layout.Put(handed.Stack, handed.Unique, place);
+        if (what.Onto is int place && to.Layout is PackLayout layout)
+            foreach (Handed handed in hands) if (handed.Unique is not null || to.Container.Slots is null) layout.Put(handed.Stack, handed.Unique, place);
     }
 
     /// <summary>
@@ -645,8 +660,10 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     internal string? WhyNotThere(in Lot lot, ulong many, int place)
     {
         HoldsThings its = lot.Its!;
-        if (NoPlaceFor(lot, its, place)) return IsNoPlace;
-        return its.Places[place] is not Lot there || there.Is(lot) || many == lot.Count || Joins(lot, there, Its(lot)) ? null : IsTaken;
+        if (IsNone(its, place)) return IsNoPlace;
+        if (its.Places[place] is not Lot there || there.Is(lot) || Joins(lot, there, Its(lot))) return null;
+        // What lies there goes where this comes from, if that is a place at all.
+        return many == lot.Count && !(there.Stack is not null && IsNone(its, Of(its, lot))) ? null : IsTaken;
     }
 
     internal Mark Its(in Lot lot) => containers.Marks is not ItemMarks marks ? Mark.None : lot.Unique is EntityId one ? marks.Of(one) : marks.Of(new StackPlace(lot.In, lot.Stack!));
@@ -666,34 +683,55 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         if (!its.TryFind(lot, out Lot now)) return "There is nothing left of it.";
         if (TooMany(new(now, many), now) is string few) return few;
         if (WhyNotThere(now, many, place) is string why) return why;
-        Lot? lies = its.Places[place];
-        if (lies is Lot same && same.Is(now)) return null;
-        if (its.Container.Slots is { } slots && now.Stack is not null)
-        {
-            if (!Rearrange(its, now, slots[place], many)) return IsTaken;
-        }
-        else if (lies is Lot there)
-        {
-            if (!Joins(now, there, Its(now))) layout.Swap(now, there);
-            else if (!Rearrange(its, now, there.Stack!, many)) return IsTaken;
-        }
-        else if (many == now.Count) layout.Put(now.Stack, now.Unique, place);
-        else
-        {
-            InventoryStackId id = Unused(its);
-            if (!Rearrange(its, now, id, many)) return IsTaken;
-            layout.Put(id, null, place);
-        }
+        if (its.Places[place] is Lot same && same.Is(now)) return null;
+        if (!Lie(its, layout, now, place, many, joins: true)) return IsTaken;
         its.Touch();
         return null;
     }
 
-    /// <summary>All of a pile goes to another slot of the same pack, onto nothing or in exchange for what lies there, also when that is more of the same.</summary>
-    internal bool Shift(HoldsThings its, in Lot lot, InventoryStackId onto)
+    /// <summary>All of a pile or a single thing goes to another place of the same pack, onto nothing or in exchange for what lies there, also when that is more of the same.</summary>
+    internal bool Shift(HoldsThings its, in Lot lot, int place)
     {
-        if (!Rearrange(its, lot, onto, lot.Count, joins: false)) return false;
-        its.Touch();
-        return true;
+        bool done = its.Layout is PackLayout layout ? !IsNone(its, place) && WhyNotThere(lot, lot.Count, place) is null && Lie(its, layout, lot, place, lot.Count, joins: false)
+            : lot.Stack is not null && its.Container.Slots is { } slots && Rearrange(its, lot, slots[place], lot.Count, joins: false);
+        if (done) its.Touch();
+        return done;
+    }
+
+    private static int Of(HoldsThings its, in Lot lot)
+    {
+        IReadOnlyList<Lot?> places = its.Places;
+        for (int i = 0; i < places.Count; i++) if (places[i] is Lot there && there.Is(lot)) return i;
+        return -1;
+    }
+
+    /// <summary>Has so many of a lot lie in another place. A stack in a slot lies where its slot is, and the layout has the place of everything else.</summary>
+    private bool Lie(HoldsThings its, PackLayout layout, in Lot lot, int place, ulong many, bool joins)
+    {
+        Lot? lies = its.Places[place];
+        if (joins && lies is Lot same && Joins(lot, same, Its(lot))) return Rearrange(its, lot, same.Stack!, many);
+        IReadOnlyList<InventoryStackId>? slots = its.Container.Slots;
+        if (many < lot.Count)
+        {
+            InventoryStackId id = slots is null ? Unused(its) : slots[place];
+            if (!Rearrange(its, lot, id, many)) return false;
+            if (slots is null) layout.Put(id, null, place);
+            return true;
+        }
+        if (slots is null || lot.Stack is null && lies?.Stack is null)
+        {
+            if (lies is Lot there) layout.Swap(lot, there);
+            else layout.Put(lot.Stack, lot.Unique, place);
+            return true;
+        }
+        if (lot.Stack is not null && lies?.Unique is null) return Rearrange(its, lot, slots[place], many, joins: joins);
+        // A stack and a single thing change places. The single one goes first, or its slot isn't free.
+        int from = Of(its, lot);
+        (Lot stack, Lot single, int to, int back) = lot.Stack is null ? (lies!.Value, lot, from, from) : (lot, lies!.Value, place, place);
+        layout.Put(null, single.Unique, lot.Stack is null ? place : from);
+        if (Rearrange(its, stack, slots[to], stack.Count)) return true;
+        layout.Put(null, single.Unique, back);
+        return false;
     }
 
     private bool Rearrange(HoldsThings its, in Lot lot, InventoryStackId onto, ulong many, bool joins = true)
@@ -704,15 +742,14 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     }
 
     /// <summary>Divides a pile: so many of it go to the next free place. Null when that is done, or in a sentence why not.</summary>
-    public string? Divide(in Lot lot, ulong many) => WhyNotDivide(lot, many) ?? Arrange(lot, many, lot.Its!.Layout!.Free(0));
+    public string? Divide(in Lot lot, ulong many) => WhyNotDivide(lot, many) ?? Arrange(lot, many, lot.Its!.Layout!.Free(lot.Its, lot));
 
     internal string? WhyNotDivide(in Lot lot, ulong many)
     {
         if (lot.Its is not { Layout: PackLayout layout } its || lot.Together is not null) throw new ArgumentException("Only what lies in a place can be divided.", nameof(lot));
         if (lot.Count < 2) return "There is only one of it.";
         if (many == 0 || many >= lot.Count) return $"There are {lot.Count} of it, and at least one has to stay.";
-        int places = its.Places.Count, free = layout.Free(0);
-        return free >= places || NoPlaceFor(lot, its, free) ? IsFull : null;
+        return IsNone(its, layout.Free(its, lot)) ? IsFull : null;
     }
 
     /// <summary>
@@ -731,18 +768,23 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         List<Lot> order = [.. its.Places.Skip(layout.SortsFrom).OfType<Lot>().Order(Comparer<Lot>.Create((one, other) =>
             rules.Compare(one, other) is not 0 and int by ? by : string.CompareOrdinal(one.Item.Value, other.Item.Value) is not 0 and int kind ? kind : other.Count.CompareTo(one.Count)))];
         IReadOnlyList<InventoryStackId>? slots = its.Container.Slots;
-        int next = Math.Max(layout.SortsFrom, slots?.Count ?? 0);
-        foreach (Lot lot in order) if (slots is null || lot.Stack is null) layout.Put(lot.Stack, lot.Unique, next++);
+        // What is too much for the slots is a single thing, and waits behind them.
+        for (int i = order.Count - 1; slots is not null && i >= 0 && order.Count > slots.Count - layout.SortsFrom; i--)
+        {
+            if (order[i].Unique is null) continue;
+            layout.Forget(order[i]);
+            order.RemoveAt(i);
+        }
+        for (int i = 0; i < order.Count; i++) if (slots is null || order[i].Stack is null) layout.Put(order[i].Stack, order[i].Unique, layout.SortsFrom + i);
         if (slots is not null)
         {
             using ContainerEdit edit = containers.Edit();
             Dictionary<InventoryStackId, InventoryStackId> now = [];
             HashSet<InventoryStackId> held = [.. its.Lots.Where(lot => lot.Stack is not null).Select(lot => lot.Stack!)];
-            int slot = layout.SortsFrom;
-            foreach (Lot lot in order)
+            for (int i = 0; i < order.Count; i++)
             {
-                if (lot.Stack is not InventoryStackId was || slot >= slots.Count) continue;
-                InventoryStackId from = Now(was), to = slots[slot++];
+                if (order[i] is not { Stack: InventoryStackId was } lot) continue;
+                InventoryStackId from = Now(was), to = slots[layout.SortsFrom + i];
                 if (from == to) continue;
                 edit.Rearrange(its.Container, from, to, lot.Count);
                 // What lay there lies where this came from. When both are the same thing, the fuller one is there and the other here, which comes to that as well.

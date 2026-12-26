@@ -254,11 +254,12 @@ public sealed class ContainerEdit : IDisposable
         if (Refusal != ContainerStop.None) return new ContainerMove(quantity, 0, ContainerStop.EditRefused, [], []);
 
         EntityId owner = within.Owner;
-        IReadOnlyList<InventoryStack> held = Inventory.View(owner).Stacks;
+        InventoryView contents = Inventory.View(owner);
+        IReadOnlyList<InventoryStack> held = contents.Stacks;
         InventoryStack moving = held.FirstOrDefault(one => one.Id == stack), there = held.FirstOrDefault(one => one.Id == onto);
         if (moving.Quantity < quantity) return No(ContainerStop.SourceShort);
         if (stack == onto) return new ContainerMove(quantity, quantity, ContainerStop.None, [], []);
-        if (within.Slots is not null && !within.Slots.Contains(onto)) return No(ContainerStop.Slots);
+        if (within.Slots is not null && !within.Slots.Contains(onto) || within.IsLainOn(contents, onto)) return No(ContainerStop.Slots);
 
         StackPlace from = new(owner, stack), to = new(owner, onto);
         (DetailsSource Source, Mark Mark) its = (Origin(from), MarkOf(from)), other = (Origin(to), MarkOf(to));
@@ -452,6 +453,7 @@ public sealed class ContainerEdit : IDisposable
             StackPlace target = new(to.Owner, id);
             if (to.Slots is not null && !to.Slots.Contains(id)) continue;
             bool joins = held.TryGetValue(id, out InventoryStack there);
+            if (!joins && (to.IsFull(held.Count, contents) || to.IsLainOn(contents, id))) continue;
             if (joins && (there.Definition != stack.Definition || there.Quantity >= stackLimit || mark != MarkOf(target) || !CanJoin(source, Origin(target)))) continue;
 
             ulong amount = Math.Min(left, stackLimit - there.Quantity);
@@ -474,9 +476,15 @@ public sealed class ContainerEdit : IDisposable
 
         // The edit knows what the item weighs now, also when it was added or given another weight in this same edit.
         _ = Inventory.TryGetItem(item.Entity, out ItemState? state);
-        if (Room(to, Inventory.View(to.Owner), state!.CapacityCosts) == 0)
+        InventoryView contents = Inventory.View(to.Owner);
+        if (Room(to, contents, state!.CapacityCosts) == 0)
         {
             Note(ref stop, ContainerStop.Limit);
+            return false;
+        }
+        if (to.IsFull(contents.Stacks.Count, contents))
+        {
+            Note(ref stop, ContainerStop.Slots);
             return false;
         }
         Inventory.TransferUnique(item.Entity, from.Owner, to.Owner);

@@ -38,11 +38,13 @@ internal sealed class Larder : IContentRules
     {
         Pack pack = new(game.Of(who).Entity, this) { Carries = carries, Whose = who, Slots = places == 0 ? null : [.. Enumerable.Range(1, places).Select(place => InventoryStackId.Parse($"place.{place}"))] };
         Containers.Restore(pack, new([], []));
-        game.Of(who).Give(pack.Its = new HoldsThings(game.Contents, pack, who) { Look = Search, Layout = layout });
+        game.Of(who).Give(pack.Its = new HoldsThings(game.Contents, pack, who) { Look = Search, Layout = layout, IsList = layout is null });
         return pack;
     }
 
-    internal HoldsThings Chest(params (ItemDefinition Item, ulong Count)[] first) => new(game.Contents) { Look = Look, LookEmpty = Empty, Fills = filling => Put(filling, first) };
+    /// <summary>A chest that is shown as a list, and one with places, as they are when a game says nothing.</summary>
+    internal HoldsThings Chest(params (ItemDefinition Item, ulong Count)[] first) => new(game.Contents) { Look = Look, LookEmpty = Empty, IsList = true, Fills = filling => Put(filling, first) };
+    internal HoldsThings Placed(params (ItemDefinition Item, ulong Count)[] first) => new(game.Contents) { Look = Look, LookEmpty = Empty, Fills = filling => Put(filling, first) };
     internal HoldsThings Bag(params (ItemDefinition Item, ulong Count)[] first) => new(game.Contents) { Look = Look, Whole = Whole, GoesWhenEmpty = true, Fills = first.Length == 0 ? null : filling => Put(filling, first) };
 
     internal void Put(in Filling filling, params (ItemDefinition Item, ulong Count)[] first)

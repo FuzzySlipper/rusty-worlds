@@ -36,6 +36,7 @@ strike wolf-2
 expect told wolf-2 dies
 go wolf-1
 search wolf-1
+take all
 expect pack 3 bandage, 1 venom
 smear venom
 expect told There is venom on your weapons

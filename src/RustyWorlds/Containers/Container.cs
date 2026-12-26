@@ -15,9 +15,24 @@ public class Container(EntityId owner)
 
     /// <summary>
     /// The only stacks this container may hold, in the order they fill, or null for as many as arrive. Unique items take
-    /// no slot; limit them with a measure.
+    /// no slot; limit them with a measure. Where things lie in places (<see cref="Handling.HoldsThings.Layout"/>) each of them
+    /// takes one like a stack does, and when the slots are full nothing more goes in.
     /// </summary>
     public IReadOnlyList<InventoryStackId>? Slots { get; init; }
+
+    /// <summary>What shows it in places, in which a unique item takes a slot too, or null for a container by itself.</summary>
+    internal Handling.HoldsThings? ShownBy { get; set; }
+
+    /// <summary>Whether a unique item lies in one of the slots.</summary>
+    internal bool IsLainOn(InventoryView contents, InventoryStackId slot)
+    {
+        if (Slots is null || contents.UniqueItems.Count == 0 || ShownBy?.Layout is not { } layout) return false;
+        foreach (UniqueInventoryItem item in contents.UniqueItems) if (layout.PlaceOf(item.Entity) is >= 0 and int at && at < Slots.Count && Slots[at] == slot) return true;
+        return false;
+    }
+
+    /// <summary>Whether every slot is taken, by so many stacks and the unique items in here.</summary>
+    internal bool IsFull(int stacks, InventoryView contents) => Slots is not null && stacks + contents.UniqueItems.Count >= Slots.Count && ShownBy?.Layout is not null;
 
     /// <summary>Whether this kind of item may go in at all.</summary>
     public virtual bool Takes(ItemDefinition item) => true;
@@ -57,7 +72,7 @@ public class Container(EntityId owner)
         if (Slots is not null)
         {
             foreach (InventoryStackId slot in Slots)
-                if (!held.ContainsKey(slot)) yield return slot;
+                if (!held.ContainsKey(slot) && !IsLainOn(contents, slot)) yield return slot;
             yield break;
         }
 

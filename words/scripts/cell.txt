@@ -26,6 +26,7 @@ go deer-4
 strike deer-4
 expect told deer-4 dies
 search deer-4
+take all
 expect pack 3 bandage, 2 venison
 eat venison
 expect told You turn pale

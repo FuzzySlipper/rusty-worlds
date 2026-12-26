@@ -40,7 +40,7 @@ public sealed class KeysAndWordsTests
         if (stage.Hotbar is null) left = [.. left.Except(["hotbar", "commands", "arrange"])];
         else listed = [.. listed, "hotbar", "commands"];
         // These are for a pack with places, which not everyone has.
-        if (!stage.Scene.PackIsLaidOut) left = [.. left.Except(["move", "split", "sort"])];
+        if (stage.Hands?.Search is null) left = [.. left.Except(["move", "split", "sort"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -417,6 +417,7 @@ public sealed class KeysAndWordsTests
     {
         stage.Play.Waits = true;
         Settle();
+        bool inVillage = stage.Scene is VillageScene;
         // The list grows as they come to know of things.
         HashSet<string> done = [];
         while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
@@ -432,9 +433,11 @@ public sealed class KeysAndWordsTests
                 "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
                 "drop" or "put" when scene is "wagon" or "causeway" => new(action.Name, "beans"),
                 PackPlaces.Name => new(action.Name, Much: 1),
-                "move" => new(action.Name, scene == "street" ? "bread" : "beans", 3),
-                "split" => new(action.Name, scene == "street" ? "bread" : "beans", 1),
+                "move" => new(action.Name, InThePack(), 3),
+                "split" => new(action.Name, InThePack(), 1),
                 "sort" => new(action.Name),
+                "take" when inVillage => new(action.Name, "venison"),
+                "put" when inVillage => new(action.Name, "bandage"),
                 "apply" => new(action.Name, "bandage"),
                 "smear" => new(action.Name, "venom"),
                 "eat" => new(action.Name, "venison"),
@@ -442,7 +445,7 @@ public sealed class KeysAndWordsTests
             };
             // Under the rules in which anyone can die nobody lies there beaten.
             if (asked == default || scene == "village-mortal" && action.Name == "aid") continue;
-            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene is "wagon" or "causeway" ? OnTheRoad(action.Name) : action.Name switch { "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
+            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene is "wagon" or "causeway" ? OnTheRoad(action.Name) : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -451,6 +454,7 @@ public sealed class KeysAndWordsTests
                 // The ring has just brought them to the spot it knows.
                 case "anchor": Assert.Null(stage.Ask(new("go", "south", 1))); Settle(); break;
                 case "put":
+                case "take" when inVillage:
                     Assert.Null(stage.Ask(new("search", by)));
                     Settle();
                     break;
@@ -458,6 +462,7 @@ public sealed class KeysAndWordsTests
                 case "room": Village().Take(Village().Keeper, "coin", 1); break;
                 case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;
                 case "smear": Village().Take(Village().Of("wolf-1"), "venom", 1); break;
+                case "sort" when inVillage: Assert.Null(stage.Ask(new("move", "bandage", 3))); break;
                 case "apply": Village().Harm.Hurt(Village().Player, new Blow(5, "a fall")); break;
                 case "eat" when scene != "street": Village().Take(Village().Ledger.Know(Village().Ledger.KnowHerd(Crossroads.Village.Village.Deer, 0).Members.First()), "venison", 1); break;
                 case "peace" or "surrender": Village().Ledger.Hold(Village().Guard, Village().Player, Attitude.Hostile); break;
@@ -472,11 +477,13 @@ public sealed class KeysAndWordsTests
             Assert.True(stage.Ask(asked) is null, $"{asked}: {stage.Refused?.Why}");
             Assert.Equal((asked, action.Takes), (asked, stage.Play.ByHand ? "time by hand" : stage.Play.TakenBy));
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
-            // Where there is nothing to use, that is only an answer, and so is what they carry.
-            if (action.Name is not ("pack" or "arrange" or Stage.MapAction) && (action.Name != "deal" || stage.Hands is not null)) Assert.NotEqual((asked, before), (asked, All(stage)));
+            // Where there is nothing to use, that is only an answer, and so is what they carry, or what a body in the village has.
+            if (action.Name is not ("pack" or "arrange" or Stage.MapAction) && !(inVillage && action.Name == "search") && (action.Name != "deal" || stage.Hands is not null)) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
         }
+
+        string InThePack() => scene == "street" ? "bread" : scene is "wagon" or "causeway" ? "beans" : "bandage";
 
         // Where each thing of the street can be done, with its people standing still and out of the way.
         string? InTheStreet(string verb)
@@ -737,6 +744,7 @@ public sealed class KeysAndWordsTests
         Beside();
         Assert.Equal($"{Name()} is dead already.", stage.Ask(new("strike", Name()))?.Why);
         Assert.Null(stage.Ask(new("search", Name())));
+        Assert.Null(stage.Ask(new("take", "all")));
         Assert.Contains("venison", $"{village.PackOf(village.Player)}");
 
         string Name() => stage.Sight.Known.Single(one => one.Thing.Id == "deer-4").Thing.Name;

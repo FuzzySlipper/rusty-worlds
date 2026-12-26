@@ -130,6 +130,8 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
                 Stayed = used.Hands is { Stayed: > 0 } hands ? $"{hands.Stayed} stayed where they were. {hands.WhyStayed}" : null;
                 if (carried is { } up && used.What is { Of: Lot lot } && lot.Is(up.Lot)) carried = null;
                 Read(byThem: true);
+                // Over there it leaves its place free, and they go on with the next, as in a list that moves up.
+                if (used.Thing == Showing && Side.HasPlaces && carried is null && Line is null) GoOn();
             }
         }
         else if (uses.TryGet(used.Thing, out Usable thing) && thing.Actor.TryGet(out HoldsThings? its) && its.Look is Use look
@@ -140,7 +142,42 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
             its.Open();
             (Showing, made, IsOpen) = (thing.Id, thing.Actor.Entity, true);
             Read(byThem: true);
+            Choose(ofOwn: false, First(inside));
         }
+    }
+
+    /// <summary>The next place with something in it, round the end, or where they are when there is none.</summary>
+    private void GoOn()
+    {
+        int count = Side.Places.Count, from = Math.Clamp(chosen, 0, Math.Max(0, count - 1));
+        for (int i = 1; i < count; i++)
+        {
+            if (Side.Places[(from + i) % count] is null) continue;
+            string? stayed = Stayed;
+            Choose(OnOwn, (from + i) % count);
+            Stayed = stayed;
+            return;
+        }
+    }
+
+    /// <summary>Where they begin on a side: at the first thing there. Whoever carries something begins where it can be put, on a pile of the same if there is one.</summary>
+    private int First(SearchSide side)
+    {
+        int free = -1;
+        for (int i = 0; i < side.Places.Count; i++)
+        {
+            bool taken = side.Places[i] is not null;
+            if (carried is not { } up)
+            {
+                if (taken) return i;
+            }
+            else if ((taken ? side.Places[i]!.Value.Lot.Item == up.Lot.Item : free < 0) && WhyNotThere(side == own, i) is null)
+            {
+                if (taken) return i;
+                free = i;
+            }
+        }
+        return Math.Max(0, free);
     }
 
     /// <summary>Opens their own pack, and leaves open what is open besides.</summary>
@@ -150,7 +187,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         if (Pack is null) return new(RefusalKind.AgainstTheRules, "You carry nothing to look into.");
         IsOpen = true;
         Read(byThem: true);
-        Choose(ofOwn: true, 0);
+        Choose(ofOwn: true, First(own));
         return null;
     }
 
@@ -247,7 +284,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>Goes over to the other side: from what is open to their own pack, or back.</summary>
     public void Turn()
     {
-        if (Showing is not null) Choose(!OnOwn, 0);
+        if (Showing is not null) Choose(!OnOwn, First(OnOwn ? inside : own));
     }
 
     /// <summary>Chooses one line, or one place.</summary>
@@ -352,6 +389,9 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         if (over.WhyNot is not null || !side.HasPlaces || side.Its is not HoldsThings to) return over.WhyNot;
         return Showing is string about && uses.TryGet(about, out Usable usable) && uses.AskingOf(who, usable) is Asking asking ? contents.WhyNotThere(asking, over.Verb, up.Lot, up.Many, to, place) : contents.IsNoPlace;
     }
+
+    /// <summary>From which place on sorting changes anything on a side, counted from 1, or null when it is all of them.</summary>
+    public int? OnlySortsFrom(bool ofOwn) => (ofOwn ? own : inside).SortsFrom is > 0 and int first ? first + 1 : null;
 
     /// <summary>
     /// Sorts the side they are on, in the game's order. Whoever carries something lets go of it first. A list has an order already.
@@ -616,10 +656,14 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
             Across(up.Lot, up.Many, up.OfOwn);
             return;
         }
-        if (Line is not SearchLine line) return;
-        Add(Showing, line);
-        if (OnOwn) Add(Self, line);
-        if (Side.Lines.Count < 2 || Showing is not string about || !uses.TryGet(about, out Usable open)) return;
+        // In a free place there is still everything else to take. What they carry they mean by itself.
+        if (Line is SearchLine line)
+        {
+            Add(Showing, line);
+            if (OnOwn) Add(Self, line);
+        }
+        else if (lost || OnOwn) return;
+        if (Side.Lines.Count < (Line is null ? 1 : 2) || Showing is not string about || !uses.TryGet(about, out Usable open)) return;
         uses.Of(who, open, asked, Portion.Everything);
         foreach (Use use in asked) if (use.Verb.Name == (OnOwn ? contents.Put : contents.Take).Verb.Name) Add(about, open, use, Portion.Everything, All, null);
     }

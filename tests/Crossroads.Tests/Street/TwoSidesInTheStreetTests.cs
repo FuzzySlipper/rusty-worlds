@@ -38,9 +38,9 @@ public sealed partial class StreetTests
         search.More(3);
         Assert.Equal(("Buy 4 (4 coins)", "You haven't enough coins."), (search.Says(0), search.Offered[0].WhyNot));
         // The whole pile says what it weighs and is worth, however many of it they mean.
-        Assert.Contains($"weighs {had}, worth {had}", stage.Scene.About(search.Open.Places[search.Chosen]!.Value.Lot));
+        Assert.Contains($"weighs {had}, costs {had}", stage.Scene.About(search.Open.Places[search.Chosen]!.Value.Lot));
         search.More(-2);
-        Assert.Contains($"weighs {had}, worth {had}", stage.Scene.About(search.Open.Places[search.Chosen]!.Value.Lot));
+        Assert.Contains($"weighs {had}, costs {had}", stage.Scene.About(search.Open.Places[search.Chosen]!.Value.Lot));
         // With room for one more, two are too many for a sale, and no place lights up for them.
         Assert.True(street.Contents.Change(street.Player, (edit, pack) => street.Goods.Put(edit, pack, StreetGoods.Bread, StreetGoods.Carries - 1)));
         search.Update();
@@ -103,11 +103,12 @@ public sealed partial class StreetTests
         window.Send(Page(new { act = "close" }));
         window.Update(1);
         Assert.False(search.IsOpen);
-
-        static ProductInputEvent Page(object data) => new()
-        {
-            Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes(PackPage.Intent.Name),
-            PayloadContract = Encoding.UTF8.GetBytes(PackPage.Intent.PayloadContract), PayloadData = JsonSerializer.SerializeToUtf8Bytes(data),
-        };
     });
+
+    /// <summary>What the page asks for when somebody clicks on it.</summary>
+    private static ProductInputEvent Page(object data) => new()
+    {
+        Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes(PackPage.Intent.Name),
+        PayloadContract = Encoding.UTF8.GetBytes(PackPage.Intent.PayloadContract), PayloadData = JsonSerializer.SerializeToUtf8Bytes(data),
+    };
 }

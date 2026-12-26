@@ -41,6 +41,10 @@ const STYLE = `
   .worlds-pack .place { display: grid; grid-template-columns: 1fr auto; gap: 0 6px; align-content: start; min-height: 6.2em; padding: 5px 7px; box-sizing: border-box; overflow: hidden; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; }
   .worlds-pack .list .place { min-height: 0; }
   .worlds-pack .place .about { grid-column: 1 / -1; }
+  .worlds-pack .place .mark { grid-column: 1 / -1; min-height: 1.25em; color: #d8a657; font-size: .8em; line-height: 1.25; }
+  .worlds-pack .place .mark:empty { display: none; }
+  .worlds-pack .place .about.why { color: #e8b9a0; }
+  .worlds-pack .in-hand .why:not(:empty) { display: block; color: #7a1f10; font-size: .85em; }
   .worlds-pack .place.empty { background: #1a2026; }
   .worlds-pack .place.takes { border-color: #5d7f5a; }
   .worlds-pack .place.cannot { opacity: .45; }

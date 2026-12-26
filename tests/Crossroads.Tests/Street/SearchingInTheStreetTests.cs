@@ -49,7 +49,8 @@ public sealed partial class StreetTests
         if (with != "mouse")
         {
             // Back at the apples, and four of them.
-            Press(with == "keys" ? Key(KeyboardControl.ArrowUp, default) : Pad(ControllerButton.Button12, default));
+            // They have gone on to the coins, and between the two the bread's place is free.
+            for (int i = 0; i < 2; i++) Press(with == "keys" ? Key(KeyboardControl.ArrowLeft, default) : Pad(ControllerButton.Button14, default));
             for (int i = 0; i < 2; i++) Press(with == "keys" ? Key(KeyboardControl.Minus, default) : Pad(ControllerButton.Button6, default));
             Assert.Contains($"{does}: Take 4 (the neighbour's)\n", product.Stage.Hands.Shown);
             Do();
@@ -60,7 +61,7 @@ public sealed partial class StreetTests
         Assert.Contains($"{does}: Take everything (the neighbour's)\n", product.Stage.Hands.Shown);
         Do();
         Assert.Equal(("6 apple, 2 bread, 8 coin", ""), (street.Carries(street.Player), Lines(search.Inside)));
-        // Once too often puts nothing back.
+        // Once too often puts nothing back, and does nothing.
         Do();
         Assert.Equal("6 apple, 2 bread, 8 coin", street.Carries(street.Player));
         if (with != "mouse")
@@ -70,7 +71,7 @@ public sealed partial class StreetTests
             // The bread was the first thing they took, so it lies in the first place.
             Assert.Equal("bread 2", Lines(search.Inside));
         }
-        Press(with == "controller" ? Pad(ControllerButton.Button1, default) : Key(KeyboardControl.KeyQ, default));
+        Press(with == "controller" ? Pad(ControllerButton.Button1, default) : Key(KeyboardControl.Backspace, default));
         Assert.False(search.IsOpen);
 
         // Their own pack, anywhere.
@@ -91,7 +92,7 @@ public sealed partial class StreetTests
 
         void Use() => Press(with == "controller" ? Pad(ControllerButton.Button2, default) : Key(KeyboardControl.KeyE, default));
         void Do(bool held = true) => Press(with switch { "keys" => Key(KeyboardControl.KeyE, default), "mouse" => Mouse(PointerButton.Primary, default), _ => Pad(ControllerButton.Button2, default) }, held ? 30 : 0);
-        void Next() => Press(with switch { "keys" => Key(KeyboardControl.ArrowDown, default), "mouse" => Mouse(PointerButton.Secondary, default), _ => Pad(ControllerButton.Button13, default) });
+        void Next() => Press(with switch { "keys" => Key(KeyboardControl.ArrowRight, default), "mouse" => Page(new { act = "choose", own = false, place = 1, key = search.Inside[1].Lot.Key }), _ => Pad(ControllerButton.Button15, default) });
 
         void Press(ProductInputEvent key, int updates = 0)
         {

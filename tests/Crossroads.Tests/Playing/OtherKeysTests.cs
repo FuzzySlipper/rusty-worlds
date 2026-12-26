@@ -57,7 +57,7 @@ public sealed class OtherKeysTests
         window.Update(60);
         Assert.Null(stage.Ask(new("deal", "keeper")));
         window.Update(5);
-        Assert.EndsWith("F9 or Left mouse: do it. Up, K: another. Q: close.", stage.Hands!.Shown);
+        Assert.EndsWith("F9 or Left mouse: do it. Up, K: another. Backspace: close.", stage.Hands!.Shown);
 
         // Whoever takes up a controller reads its buttons, and reads the keys again with the mouse in hand.
         window.Send(Window.Edge(ControllerButton.Button1, InputEdge.Pressed), Window.Edge(ControllerButton.Button1, InputEdge.Released));

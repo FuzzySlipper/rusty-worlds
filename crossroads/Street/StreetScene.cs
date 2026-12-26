@@ -57,7 +57,6 @@ internal sealed class StreetScene : IScene
     public IReadOnlyList<RingLine> OnTheRing => [new("Eat an apple", new("eat", "apple")), new("Eat bread", new("eat", "bread"))];
     private Hotbar? own;
     public bool PackHasPlaces => true;
-    public bool PackIsLaidOut => true;
     private StreetSave Save() => Street.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands };
     public string Say(in Lot lot) => Street.Say(lot);
     public string About(in Lot lot) => Street.About(lot);

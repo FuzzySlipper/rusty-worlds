@@ -20,6 +20,14 @@ public interface IPackWords
 
     /// <summary>How full a side is: "7 of 12". Nothing is "".</summary>
     string Holds(Search search, bool own) => "";
+
+    /// <summary>
+    /// What stands in the corner of a place whatever lies there, counted from 0, such as its number on the hotbar. Nothing is "".
+    /// </summary>
+    string Mark(Search search, bool own, int place) => "";
+
+    /// <summary>What the button for sorting a side says. With "" the page has its own word. Say there what it leaves alone.</summary>
+    string Sort(Search search, bool own) => "";
 }
 
 /// <summary>
@@ -38,7 +46,7 @@ public sealed class PackPage(IPackWords words)
     /// <summary>What is said to a mere click on what somebody would mind (<see cref="UseKey.HoldForIt"/>).</summary>
     public string HoldForIt { get; init; } = "Somebody would mind that. Hold the button if you mean it.";
 
-    private uint[] cells = [], marks = [], uses = [];
+    private uint[] cells = [], corners = [], marks = [], uses = [];
     // What lies on the two sides, as it was written the last time, its number, and which number the page has.
     private readonly UiValueBuilder sides = new();
     private StructuredValueNode[] nodes = [];
@@ -110,12 +118,13 @@ public sealed class PackPage(IPackWords words)
     {
         SearchSide side = own ? search.Mine : search.Open;
         int count = side.Places.Count;
-        if (cells.Length != count) (cells, marks) = (new uint[count], new uint[count]);
+        if (cells.Length != count) (cells, corners, marks) = (new uint[count], new uint[count], new uint[count]);
         for (int i = 0; i < count; i++)
         {
             cells[i] = side.Places[i] is SearchLine line
                 ? values.Object(("key", values.String(line.Lot.Key)), ("text", values.String(words.Call(line))), ("count", values.Number(line.Lot.Unique is null ? line.Lot.Count : 0)), ("about", values.String(words.About(line))))
                 : values.Null();
+            corners[i] = values.String(side.HasPlaces ? words.Mark(search, own, i) : "");
             if (search.Carried is not null) marks[i] = values.String(search.WhyNotThere(own, i) ?? "");
         }
         return values.Object(
@@ -123,7 +132,9 @@ public sealed class PackPage(IPackWords words)
             ("holds", values.String(words.Holds(search, own))),
             ("columns", values.Number(side.Columns)),
             ("hasPlaces", values.Boolean(side.HasPlaces)),
+            ("sort", values.String(side.HasPlaces ? words.Sort(search, own) : "")),
             ("places", values.Array(cells)),
+            ("marks", values.Array(corners)),
             // Only while they carry something: why each place won't take it, or "".
             ("whyNot", values.Array(search.Carried is null ? [] : marks)));
     }
@@ -163,13 +174,22 @@ public sealed class PackPage(IPackWords words)
         }
         // They may have let go of it by now, or carry something else.
         if (asked.Act is "put" or "use" && search.Carried?.Key != asked.Carries) return new(RefusalKind.Changed, "It isn't there any more.");
-        if (search.Point(asked.Own, asked.Place, asked.Key) is Refusal gone) return gone;
+        if (search.Point(asked.Own, asked.Place, asked.Key) is Refusal gone)
+        {
+            if (asked.Dragged) search.LetGo();
+            return gone;
+        }
         switch (asked.Act)
         {
             case "choose": return null;
             case "pick": return search.Carried is null ? search.PickUp(asked.Half) : null;
             // What somebody would mind stays in their hand, and the button for it is there to be held.
-            case "put": return search.CarriesOwn != search.OnOwn && search.Offered.Count > 0 && IsMinded(search.Offered[search.Doing]) ? new(RefusalKind.AgainstTheRules, HoldForIt) : search.PutDown();
+            case "put" when search.CarriesOwn != search.OnOwn && search.Offered.Count > 0 && IsMinded(search.Offered[search.Doing]): return new(RefusalKind.AgainstTheRules, HoldForIt);
+            case "put":
+                Refusal? refused = search.PutDown();
+                // The button of the mouse is up, so what was dragged can't stay in their hand: it lies where it was.
+                if (refused is not null && asked.Dragged) search.LetGo();
+                return refused;
             case "use":
                 int use = 0;
                 while (use < search.Offered.Count && (search.Offered[use].Verb.Name != asked.Verb || search.Says(use) != asked.Words)) use++;
@@ -193,9 +213,10 @@ public sealed class PackPage(IPackWords words)
 /// <param name="Words">See there.</param>
 /// <param name="Held">Whether they held the button down, as they have to for what somebody would mind.</param>
 /// <param name="Carries">What they carried then, by its key, for "put" and "use", or null for nothing.</param>
+/// <param name="Dragged">Whether "put" is the end of a drag. What can't lie there goes back then.</param>
 /// <param name="Revision">For "have", the number of the two sides that the page has now.</param>
 internal sealed record PackRequest(string Act, bool Own = false, int Place = -1, string? Key = null, int Many = 0, bool Half = false, string? Verb = null, string? Words = null, bool Held = false,
-    string? Carries = null, int Revision = 0);
+    string? Carries = null, bool Dragged = false, int Revision = 0);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(PackRequest))]

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Crossroads.Player;
 using Crossroads.Scenes;
@@ -17,7 +18,11 @@ using RustyWorlds.Walking;
 namespace Crossroads.Village;
 
 /// <summary>What the village keeps of someone: only what isn't as it was to begin with.</summary>
-internal sealed record Changes(double? Health = null, Held? Pack = null, string? Side = null, ConditionState? On = null);
+internal sealed record Changes(double? Health = null, Held? Pack = null, string? Side = null, ConditionState? On = null)
+{
+    /// <summary>In which places of their pack everything lies, if that isn't one after the other. Only the player puts it anywhere.</summary>
+    public string? Laid { get; init; }
+}
 
 /// <summary>
 /// Everything a save has of the village, as plain values, in two parts that may be written down at different moments.
@@ -80,6 +85,8 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     private static readonly ActorOrigin PlayerOrigin = ActorOrigin.Named("player"), Cousin = ActorOrigin.Seeded(VillageMap.Village, "cousin");
     private static readonly string[] People = ["guard", "keeper", "folk-1", "folk-2", "folk-3", "folk-4"], Wolves = ["wolf-1", "wolf-2"];
 
+    private static readonly Verb LookIn = new("search", "Looks what a body has.");
+    private static readonly Use Searches = new(LookIn, "Search"), FindsNothing = new(LookIn, "Search (nothing left)");
     private static readonly Verb AskForARoom = new("room", "Hires a room at the inn for a day, for a coin."), SetOut = new("travel", "Sets out for the town and back. It takes about a day.") { Takes = OnTheRoad };
 
     /// <summary>What a journey takes time for, as the play time has it.</summary>
@@ -476,8 +483,19 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     string? IUseRules.WhyNothing(in Asking asking) => asking.Of.Person is ActorId who ? VillageWords.NoDealing(this, who) : null;
     void IUseRules.Warn(string what) => Warned.Add(what);
 
-    /// <summary>The player has been told by the part that did it, with what it alone knows, such as what a body had. The list they have open hears of it here.</summary>
-    void IUseRules.Told(in Used used) => Opened?.Told(used);
+    /// <summary>The player has been told by the part that did it. What went from a body to them or back is told here, and what they have open hears of it.</summary>
+    void IUseRules.Told(in Used used)
+    {
+        Opened?.Told(used);
+        if (used.Hands is Handover hands && Called(used.Thing) is ActorId body && body != used.Who) Told(body, hands);
+    }
+
+    internal void Told(ActorId body, Handover hands)
+    {
+        bool took = Roster.TryGet(Player, out Actor? player) && hands.Went.Any(one => one.To == player.Entity);
+        Tell(took ? "take" : "put", body, NameOf(Player), string.Join(", ", hands.Went.GroupBy(one => one.Item.Value).Select(kind => $"{kind.Aggregate(0ul, (sum, one) => sum + one.Count)} {kind.Key}")), hands.WhyStayed);
+        if (took) Got();
+    }
 
     private static string? Did(Action what)
     {
@@ -492,15 +510,6 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Fate.Down => "You are down. Rest until you can get up.",
         _ => "You are dead.",
     };
-
-    /// <summary>Takes everything a body has. What was taken is gone from it for good.</summary>
-    internal Held Search(ActorId body)
-    {
-        using Visit from = Roster.Visit(body), to = Roster.Visit(Player);
-        Held had = packs.Empty(from.Actor.Get<Container>(), to.Actor.Get<Container>());
-        Got();
-        return had;
-    }
 
     internal bool Take(ActorId from, string item, ulong quantity)
     {
@@ -785,7 +794,14 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         if (kept?.Health is double health) actor.Get<StatsComponent>().GetTrack(ruleset.Health).SetCurrent(health);
         Container pack = packs.Open(actor.Entity, kept?.Pack ?? StartingPack(origin));
         actor.Add(pack);
-        if (origin == PlayerOrigin) actor.Give(new HoldsThings(Contents, pack, who)).Give(new PackUses(Contents, new Dressing(this)));
+        // Everyone has a pack like the player's. In anyone else's one looks when they are dead.
+        if (origin == PlayerOrigin)
+        {
+            HoldsThings own = new(Contents, pack, who);
+            actor.Give(own).Give(new PackUses(Contents, new Dressing(this)));
+            if (kept?.Laid is string laid) own.Layout!.Restore(own, [.. laid.Split(',').Select(place => int.Parse(place, CultureInfo.InvariantCulture))]);
+        }
+        else actor.Give(new HoldsThings(Contents, pack, who) { Look = Searches, LookEmpty = FindsNothing });
         actor.Add(new Stride());
         actor.Add(new Doing());
         actor.Add(MindOf(trade, Ledger.WhereaboutsOf(who)?.With));
@@ -795,9 +811,11 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     public Changes? Read(ActorId who, Actor actor, ActorOrigin origin)
     {
         Track health = actor.Get<StatsComponent>().GetTrack(ruleset.Health);
-        Held pack = packs.Read(actor.Get<Container>());
+        HoldsThings its = Contents.PackOf(actor)!;
+        Held pack = origin == PlayerOrigin ? packs.ReadPiles(its.Container) : packs.Read(its.Container);
+        IReadOnlyList<int> laid = origin == PlayerOrigin ? its.Layout!.Read(its) : [];
         string side = actor.Get<Side>().Name;
-        Changes changes = new(health.Current < health.MaximumValue ? health.Current : null, pack.Equals(StartingPack(origin)) ? null : pack, side == SideOf(KindOf(origin)) ? null : side, Condition.Read(actor));
+        Changes changes = new(health.Current < health.MaximumValue ? health.Current : null, pack.Equals(StartingPack(origin)) ? null : pack, side == SideOf(KindOf(origin)) ? null : side, Condition.Read(actor)) { Laid = laid.SequenceEqual(Enumerable.Range(0, laid.Count)) ? null : string.Join(',', laid) };
         return changes == new Changes() ? null : changes;
     }
 

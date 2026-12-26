@@ -112,7 +112,8 @@ internal static class VillageWords
         ["down"] = one => Does(one.Who, "go down", "goes down"),
         ["up"] = one => Does(one.Who, "get up", "gets up"),
         ["death"] = one => Does(one.Who, "die", "dies"),
-        ["search"] = one => $"You search {one.Who} and {(one.With == "nothing" ? "find nothing" : $"take {one.With}")}.",
+        ["take"] = one => $"You take {one.With} from {one.Who}.{(one.Why is null ? "" : $" {one.Why}")}",
+        ["put"] = one => $"You leave {one.With} with {one.Who}.{(one.Why is null ? "" : $" {one.Why}")}",
         ["bandage"] = one => $"You put on {one.With}, and have {one.Much:0%} health.",
         ["help"] = one => $"You give {one.Who} a hand{(one.Why == "up" ? "" : ", but they still can't get up")}.",
         ["peace"] = one => $"{one.Who} makes peace with you.",
@@ -147,7 +148,8 @@ internal static class VillageWords
 
     private const string Player = "player";
 
-    internal static string Say(Happening one) => Sentences[one.What](one);
+    // An older save may still tell of a body that was searched and emptied in one.
+    internal static string Say(Happening one) => one.What == "search" ? $"You search {one.Who}." : Sentences[one.What](one);
     private static string Subject(string? name) => name == Player ? "You" : name!;
     private static string Object(string? name) => name == Player ? "you" : name!;
     private static string Whose(string? name) => name == Player ? "Your" : $"{name}'s";

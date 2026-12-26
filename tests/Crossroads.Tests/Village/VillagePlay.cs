@@ -6,6 +6,7 @@ using Crossroads.Village;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
+using RustyWorlds.Handling;
 using RustyWorlds.Time;
 
 namespace Crossroads.Tests.Village;
@@ -149,4 +150,25 @@ internal sealed class VillagePlay : IDisposable
     }
 
     private Crossroads.Village.Village Start(VillageSave? saved, double hour) => new(engine, world.Session, homely ? new HomelyRules { Toil = toil } : new MortalRules(seed: 7), Play, saved, hour);
+}
+
+/// <summary>What a test has the player do with a body, wherever they are.</summary>
+internal static class Bodies
+{
+    /// <summary>The player takes everything it has, as with "Take everything", or puts something with it.</summary>
+    internal static Held Search(this Crossroads.Village.Village village, ActorId body)
+    {
+        Held had = village.PackOf(body);
+        Hand(village, body, village.Player, Portion.Everything);
+        return had;
+    }
+
+    internal static void Leave(this Crossroads.Village.Village village, ActorId body, string item) => Hand(village, village.Player, body,
+        new(village.Roster.TryGet(village.Player, out Rusty.Engine.Entities.Actor? player) ? Contents.PackOf(player)!.Lots.First(lot => lot.Item.Value == item) : default, 1));
+
+    private static void Hand(Crossroads.Village.Village village, ActorId from, ActorId to, in Portion what)
+    {
+        using RustyWorlds.Actors.Visit giver = village.Roster.Visit(from), taker = village.Roster.Visit(to);
+        if (village.Contents.Give(Contents.PackOf(giver.Actor)!, Contents.PackOf(taker.Actor)!, what) is Handover hands) village.Told(from == village.Player ? to : from, hands);
+    }
 }

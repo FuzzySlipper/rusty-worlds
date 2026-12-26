@@ -146,7 +146,7 @@ public sealed class MapTests
             Vector2 centre = stage.Map.Centre;
             window.Tap(KeyboardControl.ArrowLeft);
             Assert.True(stage.Map.Centre.X < centre.X);
-            window.Tap(KeyboardControl.KeyQ);
+            window.Tap(KeyboardControl.Backspace);
             Assert.False(stage.Map.IsOpen);
         }
     });

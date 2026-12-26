@@ -188,7 +188,7 @@ public sealed class BandageTests
         Assert.Contains(Refuses, stage.Hands!.Shown);
         Tap(window, KeyboardControl.KeyE);
         Assert.Equal((true, true, "3 bandage"), (stage.Paused, village.Attacking, $"{village.PackOf(village.Player)}"));
-        Tap(window, KeyboardControl.KeyQ);
+        Tap(window, KeyboardControl.Backspace);
         Tap(window, KeyboardControl.KeyP);
         window.Update(Blow);
         Assert.False(village.Attacking);
@@ -346,8 +346,51 @@ public sealed class BandageTests
         Held had = village.Search(village.Keeper);
         Assert.Null(stage.Ask(new("pack")));
         Assert.Equal(3 + had.Tools.Length, stage.Hands!.Search!.Own.Count);
-        Assert.DoesNotContain(stage.Actions.All, action => action.Name is "drop" or "put" or "take");
+        Assert.DoesNotContain(stage.Actions.All, action => action.Name == "drop");
         Assert.Empty(village.Warned);
+    });
+
+    /// <summary>A body has places like everything else that is opened: one drags from it and to it, and what they have lies where they put it, also in a save.</summary>
+    [Fact]
+    public void A_body_is_searched_like_a_chest_and_the_pack_keeps_its_places() => Play("village-mortal", stage =>
+    {
+        Crossroads.Village.Village village = Of(stage);
+        // Beside the stall, where nothing is in the way.
+        village.Roster.Walk(village.Keeper, stage.Player.Feet with { Y = 0 } + new Vector3(0, 0, -1.2f), 0);
+        for (int blow = 0; blow < 20 && village.Ledger.FateOf(village.Keeper) != Fate.Dead; blow++)
+        {
+            village.Harm.Hurt(village.Keeper, RustyWorlds.Actors.Blow.Everything("a fall"));
+            for (int i = 0; i < 5; i++) stage.Step(default, 1f / 60);
+        }
+        Assert.Equal(Fate.Dead, village.Ledger.FateOf(village.Keeper));
+        stage.Sight.Look(stage.Player.Gaze, stage.Played);
+        Assert.Null(stage.Ask(new("search", "keeper")));
+        Search search = stage.Hands!.Search!;
+        Assert.Equal(("6 apple, 12 coin, hammer no. 1", true, true), ($"{village.PackOf(village.Keeper)}", search.Open.HasPlaces, search.Mine.HasPlaces));
+        // Half the apples to the sixth place, the hammer to the second and back again.
+        Drag(false, 0, true, 5, half: true);
+        Drag(false, 2, true, 1);
+        Drag(true, 1, false, 7);
+        Assert.Contains(village.Happenings, one => one is { What: "put", With: "1 hammer" });
+        Assert.Contains(village.Happenings, one => one is { What: "take", With: "3 apple" });
+        Assert.Null(stage.Ask(new("take", "all")));
+        Assert.Equal(Held.Nothing, village.PackOf(village.Keeper));
+        Assert.Null(stage.Ask(new("split", "apple", 2)));
+        string laid = Laid();
+        stage.Reload();
+        village = Of(stage);
+        Assert.Equal(laid, Laid());
+
+        void Drag(bool own, int from, bool toOwn, int to, bool half = false)
+        {
+            search.Choose(own, from);
+            Assert.Null(search.PickUp(half));
+            search.Choose(toOwn, to);
+            Assert.Null(search.PutDown());
+        }
+
+        string Laid() => village.Roster.TryGet(village.Player, out Rusty.Engine.Entities.Actor? player)
+            ? string.Join(" | ", Contents.PackOf(player)!.Places.Select(there => there is Lot lot ? $"{lot.Item.Value} {lot.Count}" : "-")) : "";
     });
 
     private static Crossroads.Village.Village Of(Stage stage) => ((VillageScene)stage.Scene).Village;

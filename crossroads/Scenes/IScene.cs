@@ -99,9 +99,6 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Whether the player's pack has places, which can be used by their numbers.</summary>
     bool PackHasPlaces => false;
 
-    /// <summary>Whether things lie in places in it, and can be put somewhere else.</summary>
-    bool PackIsLaidOut => false;
-
     /// <summary>The room the player's body takes from now on, as they crouch or stand up. Their feet stay where they are.</summary>
     void Reshape(BodySize player) { }
 

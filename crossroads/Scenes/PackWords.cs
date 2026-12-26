@@ -11,4 +11,12 @@ internal sealed class PackWords(Stage stage) : IPackWords
     public string Call(in SearchLine line) => line.Name;
     public string About(in SearchLine line) => stage.Scene.About(line.Lot);
     public string Holds(Search search, bool own) => stage.Scene.Holds(own);
+    public string Sort(Search search, bool own) => search.OnlySortsFrom(own) is int from ? $"Sort from {from} on" : "";
+
+    /// <summary>The first places are those of the hotbar, and have its numbers. What a place there asks for besides stands with it as long as nothing lies there.</summary>
+    public string Mark(Search search, bool own, int place)
+    {
+        if (!own || place >= stage.Scene.OfThePack || stage.Quick is not Quick quick) return "";
+        return quick.Bar.IsTaken(place + 1) ? $"{place + 1} {quick.Fills.Says(0, place + 1)}" : $"{place + 1}";
+    }
 }

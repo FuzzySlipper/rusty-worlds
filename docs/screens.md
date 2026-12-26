@@ -111,10 +111,13 @@ Words can't tell whether a screen looks right or whether a button is in the righ
 ## The pack, and what lies beside it
 
 - **A game says what limits a pack:** places, weight, or both. In Wandering the places are real, and when they are full nothing more fits. In Dagger only the weight counts, and places are for keeping order. What fits is settled by the containers that Worlds has already.
+- **The pack is one, whatever lies in it.** A pile and a single thing, such as a key, go to any place and from any place, and change with whatever lies there. No part of it has rules of its own.
 - **A thing stays where you put it,** also in a save. What you find goes onto a pile of the same, or into the next free place. Two things can change places, and a pile can be divided or joined.
-- **One press sorts it,** in the game's order.
+- **One press sorts it,** in the game's order. If the first places are the hotbar's, they have its numbers, and sorting can leave them alone. The button then says where it begins.
 - **Nothing is ever hidden.** If there is more than the screen has places for, there is another row. That is new in Dagger. Its pack has 80 places, and what is beyond them lies in a list below without an order of its own. The save then has to keep those places too.
-- **A chest, a body, a sled, a shop and a companion all use the same view with two sides.** Each side says how full it is. With a pile you choose how many, and a price is the game's for that many. What can't go across stays where it is and says why. Who minds is said beforehand, as in [things](things.md#whose-it-is).
+- **A chest, a body, a sled, a shop and a companion all use the same view with two sides, and both have places.** You drag from either to the other, onto a pile or into a free place, all of it or half. What lies there keeps its place too, also in a save. A game can have a list instead, for example for a shop with a hundred goods.
+- **One press still takes everything.** Whoever takes one thing after the other goes on to the next by themselves.
+- **Each side says how full it is.** With a pile you choose how many, and a price is the game's for that many. What can't go across stays where it is and says why, at the place itself or beside what you drag. Who minds is said beforehand, as in [things](things.md#whose-it-is).
 - **The figure in its clothes, the tabs and what a click does first** stay each game's.
 
 ## The hotbar
@@ -136,7 +139,7 @@ What a place on it can hold is on the page about [actions](actions.md#the-hotbar
 - **A line can open another ring,** and Back returns to the first.
 - **What is on it is the game's,** and every line is something from the list of actions. The first ring stays as the game made it, so that your hand always finds the same thing in the same direction.
 - **Lines of your own go on a second ring** that opens from the first. It has up to eight, and you fill it like the hotbar.
-- **In Crossroads** Q opens it, or pushing in the left stick, or the side button of the mouse. The same key goes one step back. Straight up is your pack, and straight down the pause.
+- **In Crossroads** Q opens it, or pushing in the left stick, or the side button of the mouse. The same key goes one step back. Straight up is your pack, and straight down the pause. Backspace goes back or closes on every screen about things in the world, so Q never closes anything else.
 
 ## Compass and maps
 
@@ -183,7 +186,7 @@ These are lines in [the options menu](#the-options-menu), and every screen follo
 
 ## How it plays out
 
-- **You search a chest with a controller.** You go down the list, press on the arrows, choose 20 of 60, and they are in your pack. The lamp is dim, and as you step onto it you read that it is nailed to the wall.
+- **You search a chest with a controller.** You go to the arrows, press on them, choose 20 of 60, and they are in your pack. The lamp is dim, and as you step onto it you read that it is nailed to the wall.
 - **You sort your pack in Wandering, and a wolf comes.** You see it move behind the screen, and go back once. The game has the keys at once.
 - **You read a book on a ship.** The bell rings, you close it, and at night it opens on the same page.
 - **You make the text larger,** and the letter that had one page has two.
@@ -307,7 +310,7 @@ Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar, a rin
 - **Nothing gets lost.** While you are on a line, the list is redrawn, the line disappears, another screen opens on top and closes again.
 - **The world and the screens.** Each one with each of the three lines, with a fight going on behind it, and only that line is changed between them. The time that passes is what time's list says, to the step. An arrow in the air lands behind the pack that waits, and hangs there behind a screen that holds the world. The same bandage gives the same list of what happened, step for step, in play, behind a pack that waits and in a pause, by key, by hotbar and in words. A blow that was already coming lands while you put it on. Behind a screen that holds the world it is refused, and says why.
 - **At half and at three times the size,** chosen in the options menu while another screen is open beneath it, and with large text in the smallest window, nothing is cut off and everything can be reached.
-- **A pack with places and a pack with weight** beside a chest, and more things than there are places. For the first, hold Y and press 8 for the street, and use the shop's shelf or the barrel. For the second, hold Y and press - for the road, and use the wagon or the store at its end. You carry beans there: H and Space divide them, and when the row is full there is another.
+- **A pack with places and a pack with weight** beside a chest, and more things than there are places. For the first, hold Y and press 8 for the street, and use the shop's shelf or the barrel. A body in the village is searched the same way. For the second, hold Y and press - for the road, and use the wagon or the store at its end. You carry beans there: H and Space divide them, and when the row is full there is another.
 - **Something on the hotbar where bread lies.** With a full pack, a formula put on place 3 changes nothing and says why. With one place free it goes there, and after saving and loading the bread is there once and 3 still casts. Beside it stands a hotbar that holds requests only.
 - **From one kind of screen to the other.** With another key for choosing in the pack, you hold a direction while a question or a page comes up, and go back. Each press counts for one screen, the held direction does nothing there until you have let go, the line at the bottom names the right keys, and you are back on the same line of the pack. The menu's key still leads from the pack to the options when going back has no key at all.
 - **A load that fails** at each of its steps.

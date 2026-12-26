@@ -24,8 +24,8 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     private readonly Contents contents;
     private bool IsPack => Person is not null;
     private Container? container;
-    // What was in it when it was put away, in the game's own words, until somebody asks.
-    private string? written;
+    // What was in it when it was put away, in the game's own words, and in which places, until somebody asks.
+    private string? written, laid;
     // Whether anybody has opened it or anything has gone in or out. Until then it is saved as it was, though the words may have
     // had to know what is in it.
     private bool touched;
@@ -36,7 +36,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     public HoldsThings(Contents contents) => this.contents = contents ?? throw new ArgumentNullException(nameof(contents));
 
     /// <summary>For a person, whose pack the game makes along with them, saves and lets go of. Others get at it once they are dead.</summary>
-    public HoldsThings(Contents contents, Container pack, ActorId whose) : this(contents) => (container, Person) = (pack ?? throw new ArgumentNullException(nameof(pack)), whose);
+    public HoldsThings(Contents contents, Container pack, ActorId whose) : this(contents) => (container, Person) = (Lays(pack ?? throw new ArgumentNullException(nameof(pack))), whose);
 
     /// <summary>To look inside, which moves nothing. Left out, nobody looks into it: it is a single thing, or something that is only taken whole.</summary>
     public Use? Look { get; init; }
@@ -48,13 +48,31 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     public Use? Whole { get; init; }
 
     /// <summary>
-    /// The places it shows what it holds in, for a pack or a chest in which things lie where they were put. Each has one of its own.
-    /// Left out, it is a list.
+    /// The places it shows what it holds in, where things lie as they were put. Each thing or person has one of its own. Left out,
+    /// it has as many as <see cref="Contents.InARow"/> and <see cref="Contents.AtLeast"/> say. Null where it is a list
+    /// (<see cref="IsList"/>).
     /// </summary>
-    public PackLayout? Layout { get; init; }
+    public PackLayout? Layout
+    {
+        get => IsList ? null : field ??= new PackLayout(contents.InARow, TakesIn ? contents.AtLeast : 0);
+        init;
+    }
+
+    /// <summary>
+    /// Whether it is shown as a list, one line for each thing, in an order of its own and without places: for a shop with a hundred
+    /// goods, say.
+    /// </summary>
+    public bool IsList { get; init; }
+
+    /// <summary>The slots of its container in the order in which something new of a kind would be offered them.</summary>
+    internal IEnumerable<InventoryStackId> FillOrder(ItemDefinitionId item)
+    {
+        Container its = Container;
+        return its.FillOrder(contents.Containers.Store.View(its.Owner), new InventoryStack(Container.NumberedStacks().First(), item, 1));
+    }
 
     internal Mark MarkOf(in Lot lot) => contents.Its(lot);
-    internal bool Shift(in Lot lot, InventoryStackId onto) => contents.Shift(this, lot, onto);
+    internal bool Shift(in Lot lot, int place) => contents.Shift(this, lot, place);
 
     /// <summary>What lies in each place of <see cref="Layout"/>, row by row, or null where nothing does. Without one there are no places.</summary>
     public IReadOnlyList<Lot?> Places => Layout?.Of(this, contents.Revision) ?? [];
@@ -166,9 +184,30 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     internal Container Wake()
     {
         if (container is not null) return container;
-        container = contents.Make(this, written);
+        container = Lays(contents.Make(this, written));
         (written, readAt) = (null, null);
+        if (laid is not null) Layout?.Restore(Of(container), container.Slots, Hear(laid));
+        laid = null;
         return container;
+
+        static int[] Hear(string laid) => [.. laid.Split(',').Select(place => int.Parse(place, CultureInfo.InvariantCulture))];
+    }
+
+    private Container Lays(Container its)
+    {
+        its.ShownBy = this;
+        return its;
+    }
+
+    /// <summary>Where everything lies in it, as a save has it, or null when that is one after the other or it is a list.</summary>
+    private string? SaysPlaces()
+    {
+        if (container is null) return laid;
+        // Nothing has been put anywhere in what nobody has opened.
+        if (IsList || Filled is null && Fills is not null) return null;
+        IReadOnlyList<int> places = Layout!.Read(this);
+        for (int i = 0; i < places.Count; i++) if (places[i] != i) return string.Join(',', places);
+        return null;
     }
 
     internal bool Awake => container is not null;
@@ -183,7 +222,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     internal void Sleep()
     {
         if (container is null || IsPack) return;
-        written = contents.Write(container);
+        (written, laid) = (contents.Write(container), SaysPlaces());
         contents.Retire(container);
         container = null;
     }
@@ -268,25 +307,30 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
         if (Filled is not null && !touched) return untouched;
         string? now = container is not null ? contents.Write(container) : written;
         // As long as nobody has opened it there is nothing to say, but for what somebody has put there.
-        return Filled is null && string.IsNullOrEmpty(now) ? null : Say(Filled, now ?? "");
+        return Filled is null && string.IsNullOrEmpty(now) ? null : Say(Filled, now ?? "", SaysPlaces());
     }
 
     public void Restore(string kept)
     {
-        (double? filled, string its) = Hear(kept);
+        (double? filled, string its, string? places) = Hear(kept);
         if (container is not null) contents.Retire(container);
-        (Filled, written, container, touched) = (filled, its, null, filled is not null);
+        (Filled, written, laid, container, touched) = (filled, its, places, null, filled is not null);
+        // Nothing lies where it did before.
+        Layout?.Restore([], null, []);
         contents.LookAgain();
     }
 
-    internal static string Say(double? filled, string written) => $"{filled?.ToString("R", CultureInfo.InvariantCulture) ?? "-"} {written}";
+    // When it was filled, in which places everything lies if that needs saying, and what it is: "12.5@3,0 ...".
+    internal static string Say(double? filled, string written, string? places) =>
+        $"{filled?.ToString("R", CultureInfo.InvariantCulture) ?? "-"}{(places is null ? "" : $"@{places}")} {written}";
 
-    internal static (double? Filled, string Written) Hear(string kept)
+    internal static (double? Filled, string Written, string? Places) Hear(string kept)
     {
         ArgumentNullException.ThrowIfNull(kept);
         int space = kept.IndexOf(' ');
         if (space < 1) throw new FormatException($"nothing holds \"{kept}\"");
-        return (space == 1 && kept[0] == '-' ? null : double.Parse(kept.AsSpan(0, space), CultureInfo.InvariantCulture), kept[(space + 1)..]);
+        int at = kept.IndexOf('@', 0, space), when = at < 0 ? space : at;
+        return (when == 1 && kept[0] == '-' ? null : double.Parse(kept.AsSpan(0, when), CultureInfo.InvariantCulture), kept[(space + 1)..], at < 0 ? null : kept[(at + 1)..space]);
     }
 
     public void Show(List<Fact> facts)

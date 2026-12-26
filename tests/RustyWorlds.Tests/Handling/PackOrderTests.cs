@@ -154,16 +154,13 @@ public sealed class PackOrderTests
         Assert.Null(Search.PutDown());
         Assert.Equal((new Asked("put", "apple", 1), "torch 2 | - | - | - | apple 10 | -"), (game.Asks[^1], Laid(Search.Mine)));
 
-        // A single thing takes no slot, so it lies after them.
+        // A single thing goes wherever a pile does.
         At(own: false, 1);
         Search.PickUp();
-        At(own: true, 1);
-        Assert.Equal(("It has no place there.", "It has no place there."), (Search.WhyNotThere(ofOwn: true, 1), Search.PutDown()?.Why));
-        Assert.NotNull(Search.Carried);
-        Search.LetGo();
-        At(own: false, 1);
-        Assert.Null(Search.Do());
-        Assert.Equal("torch 2 | - | - | - | apple 10 | - | hammer | - | -", Laid(Search.Mine));
+        Assert.Equal(("Something else lies there.", null), (Search.WhyNotThere(ofOwn: true, 0), Search.WhyNotThere(ofOwn: true, 1)));
+        At(own: true, 2);
+        Assert.Null(Search.PutDown());
+        Assert.Equal("torch 2 | - | hammer | - | apple 10 | -", Laid(Search.Mine));
     }
 
     [Fact]
@@ -349,7 +346,7 @@ public sealed class PackOrderTests
     [InlineData(false)]
     public void One_press_sorts_it_and_joins_the_piles(bool slots)
     {
-        Larder.Pack pack = larder.PackFor(game.Player, 200, slots ? 6 : 0, new PackLayout(3, 6) { SortsFrom = 1 });
+        Larder.Pack pack = larder.PackFor(game.Player, 200, slots ? 9 : 0, new PackLayout(3, 6) { SortsFrom = 1 });
         larder.Put(pack, Larder.Torch, 4);
         Search.ShowPack();
         larder.Put(pack, Larder.Coin, 9);
@@ -364,7 +361,7 @@ public sealed class PackOrderTests
         ulong carries = (ulong)pack.Its!.Lots.Sum(lot => (long)lot.Count);
         Assert.Null(Search.Sort());
         string[] laid = Laid(Search.Mine).Split(" | ");
-        Assert.Equal(slots ? "torch 4 | apple 10 | apple 3 | apple-2 2 | coin 9 | - | hammer | - | -" : "torch 4 | apple 10 | apple 3 | apple-2 2 | coin 9 | hammer | - | - | -", string.Join(" | ", laid));
+        Assert.Equal("torch 4 | apple 10 | apple 3 | apple-2 2 | coin 9 | hammer | - | - | -", string.Join(" | ", laid));
         Assert.Equal((3, carries), (Search.Chosen, (ulong)pack.Its.Lots.Sum(lot => (long)lot.Count)));
         Assert.Equal("Mara", larder.Makers.TryGet(new(pack.Owner, Search.Mine.Places[3]!.Value.Lot.Stack!), out string? by) ? by : null);
         string once = Laid(Search.Mine);

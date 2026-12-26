@@ -42,7 +42,7 @@ internal sealed class Hands
         Words = new UseActions(actions, sight, uses, Key, who, Search) { Held = () => HeldBy(Looking, null), HeldFromPack = () => HeldBy(Looking, Stage.PauseKey) };
 
         if (scene.PackHasPlaces) Places = new PackPlaces(actions, Words, uses, who);
-        if (Search is not null && scene.PackIsLaidOut) _ = new PackOrder(actions, Words, scene.Contents!, Search);
+        if (Search is not null) _ = new PackOrder(actions, Words, scene.Contents!, Search);
 
         string? HeldBy(string but, string? orBut) => play.HeldBy is string by && by != but && by != orBut ? $"The world is held by {by}." : null;
     }
@@ -242,7 +242,7 @@ internal sealed class Hands
             return all.Append(minded ? "" : $"{Name(Keys.PickUp)}: put it down. ").Append($"{Name(Keys.Close)}: let go.").ToString();
         }
         all.Append($"{Name(Keys.PickUp)}: pick it up. {Name(Keys.PickHalf)}: half of it. ");
-        if ((search.OnOwn ? search.Mine : search.Open).HasPlaces) all.Append($"{Name(Keys.SortPack)}: sort. ");
+        if ((search.OnOwn ? search.Mine : search.Open).HasPlaces) all.Append($"{Name(Keys.SortPack)}: sort{(search.OnlySortsFrom(search.OnOwn) is int from ? $" from place {from} on" : "")}. ");
         if (search.OnOwn && search.Mine.Lines.Count > 0 && scene.Hotbar is not null) all.Append($"{Name(Keys.ToHotbar)}: put it on the hotbar. ");
         return all.Append($"{Name(Keys.Close)}: close.").ToString();
     }
