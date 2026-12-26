@@ -65,7 +65,8 @@ public sealed class ShutDoors(IDoors doors) : IGridCells
     // Each grid's cells as last handed in, which say what these doors close there.
     private readonly Dictionary<ulong, GridCells> closed = [];
     private SpatialEntityCollider[] shut = [], near = [];
-    private ulong? shutAt;
+    private SpatialBox[] leaves = [];
+    private ulong? shutAt, leavesAt;
 
     public ulong Revision => doors.Revision;
 
@@ -81,6 +82,18 @@ public sealed class ShutDoors(IDoors doors) : IGridCells
                     foreach ((Vector3 min, Vector3 max) in door.Upright()) now.Add(new SpatialEntityCollider(door.Key, min, max, 0, 0, true, true, false));
             (shut, near, shutAt) = ([.. now], new SpatialEntityCollider[now.Count], doors.Revision);
             return shut;
+        }
+    }
+
+    /// <summary>The shut doors as whole boxes, however askew they stand, as the Engine's light knows them.</summary>
+    internal ReadOnlyMemory<SpatialBox> Leaves
+    {
+        get
+        {
+            if (leavesAt == doors.Revision) return leaves;
+            // The Engine turns the other way.
+            (leaves, leavesAt) = ([.. from door in doors.All where door.Shut select new SpatialBox(door.Key, door.Min, door.Max, -door.Turn)], doors.Revision);
+            return leaves;
         }
     }
 

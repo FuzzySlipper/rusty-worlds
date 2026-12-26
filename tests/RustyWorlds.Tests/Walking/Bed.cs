@@ -210,8 +210,8 @@ internal sealed class TestDoors(params Door[] doors) : IDoors
 
     internal void Set(ulong key, bool shut)
     {
-        int index = Array.FindIndex(doors, door => door.Key == key);
-        doors[index] = doors[index] with { Shut = shut };
+        for (int i = 0; i < doors.Length; i++)
+            if (doors[i].Key == key) doors[i] = doors[i] with { Shut = shut };
         Revision++;
     }
 }

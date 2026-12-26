@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Rusty.Engine;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Playing;
@@ -28,7 +29,7 @@ public readonly record struct Subject(Thing Thing)
     /// <summary>Whether somebody makes themselves small. That they are lower then is in their body.</summary>
     public bool Crouched { get; init; }
 
-    /// <summary>How much light is on it: 1 by day, .1 at night. It is the same for whoever looks, so the game works it out once.</summary>
+    /// <summary>How much light is on it: 1 by day, .1 at night. A game that gives its <see cref="INoticingRules.Lights"/> leaves this out, and it is worked out from those.</summary>
     public float Light { get; init; } = 1;
 
     /// <summary>How many go close together as this one thing, such as a troop on the march.</summary>
@@ -57,6 +58,18 @@ public interface INoticingRules
     /// <summary>Adds everybody who can notice something here, and everything there is to be noticed. Both are asked at every step, so they give plain values.</summary>
     void Watchers(List<Watcher> watchers);
     void Subjects(List<Subject> subjects);
+
+    /// <summary>
+    /// The lights that burn here now, as they are drawn, in the session's coordinates. How much of them falls on everything there is to be noticed is
+    /// then asked of the Engine, all in one call and only in a step in which somebody looks. Walls and shut doors stop those that ask for shadows. Left
+    /// alone, everything is as light as <see cref="Subjects"/> says.
+    /// </summary>
+    ReadOnlyMemory<LightDescriptor> Lights => default;
+
+    /// <summary>How light that makes something, from 0 to 1. A game whose day is brighter or darker than usual says so here, and so does one that has a thing shine by itself.</summary>
+    /// <param name="subject">What the light falls on.</param>
+    /// <param name="luminance">How much of the <see cref="Lights"/> falls on it.</param>
+    float Lit(in Subject subject, float luminance) => Influencing.Lit(luminance);
 
     /// <summary>Whether this matters to them at all. A neighbour on her way to the well is nothing to notice. It is asked first and most often.</summary>
     bool Minds(in Watcher watcher, in Subject subject);
@@ -160,8 +173,10 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
     private readonly List<Subject> subjects = [];
     private readonly Influences influences = new();
     private readonly List<Change> changes = [];
+    private SpatialLightPoint[] places = [];
     private int first;
     private long steps;
+    private bool lit;
 
     /// <summary>One who notices, and everything they have begun to take in.</summary>
     private sealed class Mind
@@ -271,6 +286,21 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
         subjects.Clear();
         rules.Watchers(watchers);
         rules.Subjects(subjects);
+        lit = false;
+    }
+
+    /// <summary>Finds how light everything is, once somebody looks at any of it.</summary>
+    private void Light()
+    {
+        if (lit) return;
+        lit = true;
+        ReadOnlyMemory<LightDescriptor> lights = rules.Lights;
+        if (lights.Length == 0 || subjects.Count == 0) return;
+        if (places.Length < subjects.Count) places = new SpatialLightPoint[subjects.Count * 2];
+        Span<Subject> all = CollectionsMarshal.AsSpan(subjects);
+        for (int i = 0; i < all.Length; i++) places[i] = new(all[i].Thing.Middle);
+        ReadOnlySpan<SpatialLightSample> samples = barriers.Lit(places.AsMemory(0, all.Length), lights).Span;
+        for (int i = 0; i < all.Length; i++) all[i] = all[i] with { Light = rules.Lit(all[i], samples[i].Luminance) };
     }
 
     private Mind Its(string who) => CollectionsMarshal.GetValueRefOrAddDefault(minds, who, out _) ??= new Mind(who);
@@ -284,6 +314,7 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
         {
             string id = subject.Thing.Id;
             if (id == watcher.Id || !watcher.Looks || !rules.Minds(watcher, subject)) continue;
+            Light();
             mind.Of.TryGetValue(id, out Aware? aware);
             float metres = Vector3.Distance(watcher.From.Eyes, subject.Thing.Middle), brings = Brings(watcher, subject, metres);
             if (aware is null && (brings <= by.Fades || !all && brings < 1)) continue;
@@ -441,6 +472,7 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
         foreach (ref readonly Watcher watcher in CollectionsMarshal.AsSpan(watchers))
         {
             if (watcher.Id == by || !watcher.Looks || !rules.Minds(watcher, subject)) continue;
+            Light();
             Taking taking = rules.By(watcher.Id);
             float metres = Vector3.Distance(watcher.From.Eyes, subject.Thing.Middle), brings = Brings(watcher, subject, metres) * plain;
             Awareness was = HowMuch(watcher.Id, by);
@@ -473,6 +505,7 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
         Gather();
         int who = watchers.FindIndex(one => one.Id == watcher), what = subjects.FindIndex(one => one.Thing.Id == thing);
         if (who < 0 || what < 0) return;
+        Light();
         Mind mind = Its(watcher);
         if (!mind.Of.TryGetValue(thing, out Aware? aware)) aware = Begins(mind, thing, at, rules.By(watcher));
         Awareness was = aware.How;
@@ -507,6 +540,7 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
         Gather();
         int who = watchers.FindIndex(one => one.Id == watcher), what = subjects.FindIndex(one => one.Thing.Id == thing);
         if (who < 0 || what < 0 || !rules.Minds(watchers[who], subjects[what])) return null;
+        Light();
         float metres = Vector3.Distance(watchers[who].From.Eyes, subjects[what].Thing.Middle), brings = Brings(watchers[who], subjects[what], metres);
         if (!watchers[who].Looks) influences.Add("eyes shut", 0);
         else if (Sight.Shown(barriers, watchers[who].From.Eyes, subjects[what].Thing) is var shows and not Showing.Whole) influences.Add(shows == Showing.Top ? "half hidden" : "behind something", shows == Showing.Top ? .5f : 0);

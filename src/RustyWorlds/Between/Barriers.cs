@@ -63,6 +63,9 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
 
     private static readonly SpatialQueryFilter Anything = new(uint.MaxValue, uint.MaxValue);
 
+    /// <summary>How far toward the sun or the moon something can stand in their light, in metres.</summary>
+    private const float TowardSun = 60;
+
     internal ISpatialService Spatial => spatial;
     internal SpatialSession Session => session;
     internal ShutDoors? Doors => doors;
@@ -127,6 +130,16 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
         SpatialHit last = Cast(to, -way, length);
         return rules?.Left(first, last.Present ? last : first) ?? .5f;
     }
+
+    /// <summary>
+    /// How much of these lights falls on each point from every side, as the Engine adds it up: walls and shut doors stop those that ask for shadows. All of
+    /// it is one call. What bounces off a wall isn't in it.
+    /// </summary>
+    /// <param name="at">The points, in the session's coordinates.</param>
+    /// <param name="lights">The lights, as they are drawn.</param>
+    /// <returns>One for each point, in their order.</returns>
+    public ReadOnlyMemory<SpatialLightSample> Lit(ReadOnlyMemory<SpatialLightPoint> at, ReadOnlyMemory<LightDescriptor> lights) =>
+        spatial.SampleLight(new SpatialLightRequest(session, at, lights, doors?.Leaves ?? default, TowardSun));
 
     private SpatialHit Cast(Vector3 from, Vector3 along, float length) =>
         spatial.CastRay(new SpatialRaycastRequest(session, from, along, length, Anything, doors?.Near(from, from + along * length) ?? default, default, default));

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Rusty.Engine;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Handling;
@@ -29,8 +30,7 @@ internal sealed class Night : INoticingRules, IKnowingRules
     /// <summary>What they know something of: noises, somebody who is out, and the bread.</summary>
     internal const string Noise = "noise", Prowler = "prowler", Bread = "bread", Cries = "cries", Barks = "barks";
 
-    /// <summary>The lantern is what makes him easy to get past: one sees where he is. It also shows whoever is near him.</summary>
-    private const float LanternTo = 6.5f, Moonlight = .1f, Stride = .9f;
+    private const float Moonlight = .1f, Stride = .9f;
 
     private readonly Street street;
     private readonly StreetTime time;
@@ -109,14 +109,18 @@ internal sealed class Night : INoticingRules, IKnowingRules
     public void Subjects(List<Subject> subjects)
     {
         if (Standing(Player) is { Fate: Fate.Alive } you && !Sleeps && Now >= freeUntil)
-            subjects.Add(new(new(Player, ThingKind.Someone, you.Feet, you.Body)) { Speed = speed, Crouched = you.Body.Height < 1.5f, Light = Light(you.Middle) });
+            subjects.Add(new(new(Player, ThingKind.Someone, you.Feet, you.Body)) { Speed = speed, Crouched = you.Body.Height < 1.5f });
         // A shutter that stands open at night, and what is missing on the shelf behind it.
         if (IsNight && !street.Opening("shutter").Shut)
-            subjects.Add(new(new("shutter", ThingKind.Place, StreetMap.Shutter.Centre with { Y = 1 }, new(.6f, 1.2f))) { Light = Light(StreetMap.Shutter.Centre + new Vector3(.5f, 0, 0)) });
+            subjects.Add(new(new("shutter", ThingKind.Place, StreetMap.Shutter.Centre with { Y = 1 }, new(.6f, 1.2f))));
         left.Clear();
         Traces.Find(Now, left);
-        if (left.Count > 0) subjects.Add(new(new(Gap, ThingKind.Something, StreetMap.Gap.Centre with { Y = 1.02f }, new(.25f, .3f))) { Light = Sky });
+        if (left.Count > 0) subjects.Add(new(new(Gap, ThingKind.Something, StreetMap.Gap.Centre with { Y = 1.02f }, new(.25f, .3f))));
     }
+
+    /// <summary>What makes somebody easy to see is the same light that the player sees them in.</summary>
+    public ReadOnlyMemory<LightDescriptor> Lights => NightLights.Now(lights, this);
+    private readonly LightDescriptor[] lights = new LightDescriptor[NightLights.Count];
 
     /// <summary>Nobody minds who is about by day, or stays on their own straw, unless they come after them there. A gap says something only to somebody who knows how full the shelf was. The neighbour sleeps, and only hears.</summary>
     public bool Minds(in Watcher watcher, in Subject subject) => subject.Thing.Id switch
@@ -222,14 +226,10 @@ internal sealed class Night : INoticingRules, IKnowingRules
 
     internal bool HasSeen(string who, string whom) => Notices.HowMuch(who, whom) == Awareness.Knows;
 
-    /// <summary>How much light is on a spot: that of the sky, and of every lamp that shines on it past the walls.</summary>
-    internal float Light(Vector3 at)
-    {
-        Span<Lamp> lamps = [new(StreetMap.InnLamp, 5), new(Lantern, LanternTo, 1.2f), new(StreetMap.Window, KeeperIsUp && !street.Hours.ShopHours ? 3.5f : 0, .7f)];
-        return Lamplight.On(street.Ground.Barriers, at, Sky, lamps);
-    }
+    /// <summary>Whether the keeper has her candle lit.</summary>
+    internal bool Candle => KeeperIsUp && !street.Hours.ShopHours;
 
-    /// <summary>Where the watchman's lantern hangs, in his right hand before him.</summary>
+    /// <summary>Where the watchman's lantern hangs, in his right hand before him. It makes him easy to get past, because one sees where he is, and it shows whoever is near him.</summary>
     internal Vector3 Lantern => Standing(Guard) is Standing guard ? guard.Feet + Facing.Forward(guard.Yaw) * .7f + Facing.Forward(guard.Yaw + MathF.PI / 2) * .35f + Vector3.UnitY * 1.05f : default;
 
     internal void Step(float seconds, double played, Vector3 feet)

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
+using Rusty.Engine;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Developing;
@@ -115,7 +116,14 @@ internal sealed class Watch : INoticingRules
         Notices.Restore(noticed);
     }
 
-    internal static void Run(Action<Watch> test, Solid[]? walls = null, Taking? by = null) => Bed.Run(walls ?? [], bed => test(new(new Barriers(bed.Engine.Spatial, bed.Session), by)));
+    /// <summary>Whatever burns here. With nothing, everything is as light as it is said to be.</summary>
+    internal LightDescriptor[] Burning { get; set; } = [];
+    public ReadOnlyMemory<LightDescriptor> Lights => Burning;
+
+    internal Barriers Barriers => barriers;
+
+    internal static void Run(Action<Watch> test, Solid[]? walls = null, Taking? by = null, IDoors? doors = null) =>
+        Bed.Run(walls ?? [], bed => test(new(new Barriers(bed.Engine.Spatial, bed.Session, doors is null ? null : new ShutDoors(doors)), by)));
 }
 
 public sealed class NoticingTests
@@ -563,6 +571,40 @@ public sealed class NoticingTests
         Assert.Contains("round the corner", watch.Notices.Of(Watch.Guard, Watch.Thief)!.Why!.ToString(), StringComparison.Ordinal);
     }, [new(new(-8, 0, -2.2f), new(8, 3, -2))]);
 
+    private static LightDescriptor Lamp(Vector3 at, bool throwsShadows = true) => new(LightKind.Point, Vector3.One, 6, true, at, Vector3.Zero, true, 9, 2, 0, 0, throwsShadows ? LightShadowIntent.Requested : LightShadowIntent.Disabled);
+
+    /// <summary>What makes somebody easy to see are the lights that are drawn, up to a wall and a shut door.</summary>
+    [Fact]
+    public void Whoever_stands_in_the_light_of_a_lamp_is_seen_and_not_behind_a_wall_or_a_shut_door_from_it()
+    {
+        // One door of two leaves, which so have the same key.
+        TestDoors doors = new(new Door(7, new(-1, 0, -4.15f), new(0, 3, -4.05f), Shut: false), new Door(7, new(0, 0, -4.15f), new(1, 3, -4.05f), Shut: false));
+        Watch.Run(watch =>
+        {
+            // The lamp is beyond the wall, in line with the doorway, and they stand on the guard's side of it.
+            watch.Burning = [LightDescriptor.Hemisphere(Vector3.One, Vector3.One, .26f), Lamp(new(0, 1.5f, -7))];
+            float inTheDoorway = Dark(new(0, 0, -3)), besideIt = Dark(new(3, 0, -3));
+            Assert.Equal(.1f, besideIt, .001f);
+            // Four metres from it, a sixteenth of it is left, and a little less near the end of its reach.
+            Assert.InRange(inTheDoorway, .1f + 6 / 16f / Influencing.Daylight * .85f, .1f + 6 / 16f / Influencing.Daylight);
+            doors.Set(7, shut: true);
+            Assert.Equal(.1f, Dark(new(0, 0, -3)), .001f);
+            Assert.Equal(.1f, Dark(new(-.4f, 0, -3)), .001f);
+            Assert.Equal(.1f, Dark(new(.4f, 0, -3)), .001f);
+            watch.Burning[1] = Lamp(new(0, 1.5f, -7), throwsShadows: false);
+            Assert.Equal(inTheDoorway, Dark(new(0, 0, -3)), .001f);
+            // With no lights it is what the game says.
+            watch.Burning = [];
+            Assert.Equal(.5f, Dark(new(0, 0, -3)));
+
+            float Dark(Vector3 feet)
+            {
+                watch.At(feet, light: .5f);
+                return watch.Notices.Explain(Watch.Guard, Watch.Thief)!.Each.Single(one => one.Name == "dark").Factor;
+            }
+        }, Doorway, doors: doors);
+    }
+
     [Fact]
     public void Somebody_struck_knows_at_once_and_what_somebody_does_is_seen_by_those_who_know_them_there() => Watch.Run(watch =>
     {
@@ -662,8 +704,10 @@ public sealed class NoticingTests
         Assert.Empty(found);
     }
 
-    [Fact]
-    public void A_hundred_in_the_street_cost_no_new_memory_and_no_more_lines_than_allowed() => Watch.Run(watch =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_hundred_in_the_street_cost_no_new_memory_and_no_more_lines_than_allowed(bool lamps) => Watch.Run(watch =>
     {
         Random random = new(4);
         watch.Everybody = true;
@@ -674,6 +718,9 @@ public sealed class NoticingTests
             watch.Watching.Add(new($"p{i}", new(at + new Vector3(0, 1.65f, 0), new(random.Next(-3, 4), 0, 1))));
             watch.At(at, 0, .02f, id: $"p{i}");
         }
+        // Dark, but for two lamps that hardly light anybody. The Engine answers with a new list, once in a step, and that is all.
+        int answer = lamps ? 100 * 24 + 24 : 0;
+        watch.Burning = lamps ? [LightDescriptor.Hemisphere(Vector3.One, Vector3.One, .05f), Lamp(new(-19, 2, -19)) with { Range = 1 }, Lamp(new(19, 2, 19)) with { Range = 1 }] : [];
         for (int i = 0; i < 600; i++) watch.Notices.Step(i / 60.0);
         int most = 0, quiet = 0, none = 0;
         for (int i = 600; i < 1200; i++)
@@ -683,7 +730,7 @@ public sealed class NoticingTests
             most = Math.Max(most, watch.Notices.Lines);
             if (watch.Notices.Changes.Count > 0) continue;
             quiet++;
-            if (GC.GetAllocatedBytesForCurrentThread() == before) none++;
+            if (GC.GetAllocatedBytesForCurrentThread() - before <= answer) none++;
         }
         Assert.True(quiet > 100, $"{quiet} of 600 steps in which nobody learned anything");
         // The count for a thread is out now and then, when the collector works during a step for the tests beside this one.
@@ -702,8 +749,12 @@ public sealed class NoticingTests
         string? file = Environment.GetEnvironmentVariable("RUSTY_WORLDS_TIMING");
         List<string> lines = [];
         double now = 0;
-        foreach ((string what, int people, bool everybody) in ((string, int, bool)[])[("four who look for one", 4, false), ("a hundred who look for one", 100, false), ("a hundred who look for each other", 100, true)])
+        foreach ((string what, int people, bool everybody, int lamps) in ((string, int, bool, int)[])[("four who look for one", 4, false, 0), ("a hundred who look for one", 100, false, 0), ("a hundred who look for one, 3 lamps", 100, false, 3), ("a hundred who look for one, 8 lamps", 100, false, 8),
+            ("a hundred who look for each other", 100, true, 0), ("a hundred who look for each other, 3 lamps", 100, true, 3), ("a hundred who look for each other, 8 lamps", 100, true, 8)])
         {
+            Random burns = new(7);
+            watch.Burning = [.. Enumerable.Range(0, lamps).Select(_ => Lamp(new(burns.Next(-15, 15), 2.2f, burns.Next(-15, 15))) with { Range = 7 })];
+            if (lamps > 0) watch.Burning = [LightDescriptor.Hemisphere(Vector3.One, Vector3.One, .2f), .. watch.Burning];
             Random random = new(4);
             watch.Watching.Clear();
             watch.There.Clear();
