@@ -274,10 +274,10 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 
     private void DrawDays(Drawing on)
     {
-        foreach (string who in (string[])[.. People, "cousin"])
+        foreach (ActorId one in Roster.Here)
         {
-            ActorId one = Ledger.Know(who == "cousin" ? Cousin : ActorOrigin.Seeded(VillageMap.Village, who));
-            if (Roster.PresenceOf(one) == Presence.Away) continue;
+            string who = NameOf(one);
+            if (who != "cousin" && !Array.Exists(People, name => name == who)) continue;
             (Spot spot, bool indoors) = VillageMap.DayOf(who, Roster.Now);
             Vector3 there = Roster.InScene(spot.Place, spot.Feet), feet = Roster.StandingOf(one).Feet;
             on.Mark(there, .5f, Ink.Asked);

@@ -1,4 +1,5 @@
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Tests.Actors;
 
@@ -56,6 +57,23 @@ public sealed class PostTests
         game.Harm.KillOnPurpose(guard, "the story");
         posts.Review();
         Assert.Equal(game.Ledger.Know(Cousin), posts.Holder(Watch));
+    }
+
+    /// <summary>Whoever stands in unchanged isn't in the save of the people, only in that of the posts.</summary>
+    [Fact]
+    public void Asking_who_somebody_is_after_a_save_makes_nobody_known()
+    {
+        (Hamlet game, Posts posts, _) = Founded(null, null);
+        game.Roster.Send(posts.Usual(Watch), Whereabouts.Nowhere("arrested"));
+        posts.Review();
+        (game, posts, _) = Founded(game.Ledger.Read(), posts.Read());
+        ActorId guard = posts.Usual(Watch);
+        Inspector inspector = new(game.Roster, game.Ledger, who => game.Ledger.OriginOf(who).Name, at => $"{at}", () => guard, posts);
+        ActorId[] before = [.. inspector.Everybody];
+        string[] told = [.. inspector.Of(guard).Lines.Select(one => one.Line)];
+        Assert.Contains($"doesn't hold their post '{Watch}' now: captain does", told);
+        Assert.Equal(before, inspector.Everybody);
+        Assert.Equal(2, before.Length);
     }
 
     private static (Hamlet, Posts, Rules) Founded(LedgerState<Kept, string>? saved, IReadOnlyList<PostEntry>? standIns)

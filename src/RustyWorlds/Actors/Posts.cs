@@ -95,7 +95,12 @@ public sealed class Posts(Ledger ledger, IPostRules rules) : IExplains
     public void Restore(IEnumerable<PostEntry> entries)
     {
         foreach (PostEntry entry in entries)
-            if (posts.TryGetValue(entry.Post, out Post? post)) post.StandIn = entry.StandIn;
+        {
+            if (!posts.TryGetValue(entry.Post, out Post? post)) continue;
+            // Known from here on, for the save of the people leaves out whoever is as they were, and asking who holds a post makes nobody known.
+            ledger.Know(entry.StandIn);
+            post.StandIn = entry.StandIn;
+        }
     }
 
     private bool Fills(string post, ActorId who) => rules.Fills(post, who, ledger.AtHome(who));
