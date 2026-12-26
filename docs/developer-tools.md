@@ -28,7 +28,7 @@ Every command that does something also says whether it was done.
 
 ## The menu
 
-**The key left of the 1 opens it,** at the right of the game, and closes it. Escape closes it too. In Crossroads you can give it another key in the options. The game has to run with `rusty dev --live-debug`, and otherwise the key tells you so.
+**The key left of the 1 opens it,** at the right of the game, and closes it. Escape closes it too. With the mouse alone, click "Developer" at the top right, which is there while the mouse is free. After a click on Close it stays free until you click into the game. In Crossroads you can give it another key in the options. The game has to run with `rusty dev --live-debug`, and otherwise the key tells you so.
 
 | Tab | What is in it |
 | --- | --- |

@@ -187,3 +187,37 @@ test('it has the cursor back when another screen over it closes, and only while 
   assert.deepEqual([it.takesBack(), it.hasKeys(), keys.splice(0)], [false, false, ['game, by a click']]);
   it.dispose();
 });
+
+test('with only the mouse in hand one opens it, closes it and opens it again, while the pointer is free', async () => {
+  const { it, keys, shells, document, all, root } = menu();
+  await settled();
+  const [opener] = all('opener'), host = root.children.find((part) => part.classList.contains('worlds-developer'));
+  assert.deepEqual([opener.hidden, shells.length], [false, 0]);
+  opener.send('click');
+  await settled();
+  assert.deepEqual([opener.hidden, shells[0].isOpen, keys.splice(0)], [true, true, ['page']]);
+  // Closed with the shell's own button. The game gets the keys, but not the pointer.
+  document.listeners.pointerdown({ target: host });
+  shells[0].close();
+  assert.deepEqual([opener.hidden, keys.splice(0)], [false, ['game, by a click']]);
+  document.pointerLockElement = {};
+  document.listeners.pointerlockchange();
+  assert.equal(opener.hidden, true);
+  document.pointerLockElement = null;
+  document.listeners.pointerlockchange();
+  assert.equal(opener.hidden, false);
+  // With the key one goes straight back into the game.
+  await it.toggle();
+  document.listeners.keydown({ key: '`', target: host });
+  await it.toggle();
+  assert.deepEqual(keys, ['page', 'game']);
+  it.dispose();
+  assert.equal(all('opener').length, 0);
+});
+
+test('a game that takes no commands has no button for it', async () => {
+  const { it, all } = menu({ link: { catalog: async () => ({ available: false, commands: [] }), execute: async () => { throw new Error('No.'); } } });
+  await settled();
+  assert.equal(all('opener')[0].hidden, true);
+  it.dispose();
+});

@@ -35,8 +35,8 @@ export interface DeveloperMenuOptions<Panel> {
   /** What the game has beside this in the shell: panels of its own, or more of the Engine's. */
   readonly panels?: readonly Panel[];
   /**
-   * Gives the keys back to the game: `context.ui.setInteractionMode('gameplay')`, then `context.ui.focusGameplay()`. After a click into the
-   * game leave out the second, for the Engine does that for the click. Asked for twice, the pointer is let go for a moment, and the
+   * Gives the keys back to the game: `context.ui.setInteractionMode('gameplay')`, then `context.ui.focusGameplay()`. After a click leave out
+   * the second, for the Engine does that for the click into the game, whether it was this one or comes next. Asked for twice, the pointer is let go for a moment, and the
    * options menu opens as if by Escape.
    */
   readonly focusGame: (clicked: boolean) => void;
@@ -118,10 +118,16 @@ const STYLE = `
   .worlds-developer__answer.wrong { color: #ffb4ab; }
   .worlds-developer__commands { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
   .worlds-developer__commands .worlds-developer__page { flex: 1; min-height: 0; padding: 0; }
+  .worlds-developer__opener { position: absolute; top: 0; right: 28px; margin: 0; padding: 1px 12px 2px; font: 12px/1.4 system-ui, sans-serif; color: #e5e7eb; background: #14161acc; border: 1px solid #4b5563; border-top: 0; border-radius: 0 0 5px 5px; cursor: pointer; }
+  .worlds-developer__opener:hover { border-color: #d8a657; }
+  .worlds-developer__opener[hidden] { display: none; }
 `;
 
 /** How often it looks how things stand while a page is to be seen. Closed, it never does. */
 const LOOK_MS = 1000;
+
+/** How often it asks a game that has just begun whether it takes commands, and how many times. */
+const ASKS_MS = 2000, ASKS = 15;
 
 /** How many commands the console offers for what is typed. */
 const MOST_OFFERED = 12;
@@ -151,6 +157,8 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
   let shell: MenuShell | null = null;
   let deciding: Promise<void> | null = null;
   let keys = false, disposed = false;
+  // Whether what was done last was done with the mouse.
+  let byMouse = false;
 
   const make = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, name = '', text = ''): HTMLElementTagNameMap[Tag] => {
     const made = document.createElement(tag);
@@ -175,7 +183,15 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
   const note = make('p', 'note');
   note.setAttribute('role', 'status');
   note.hidden = true;
-  root.append(style, host, note);
+  // For whoever has only the mouse in hand. Once the game has the pointer nobody could click on it.
+  const opener = button('Developer', () => void toggle());
+  opener.className = 'worlds-developer__opener';
+  opener.setAttribute('data-rusty-ui-interactive', '');
+  opener.hidden = true;
+  let takesCommands = false;
+  let asking: ReturnType<typeof setTimeout> | undefined;
+  const offer = (): void => { opener.hidden = !takesCommands || shell?.isOpen === true || document.pointerLockElement != null; };
+  root.append(style, opener, host, note);
 
   /** Gives a command. The game's script says of a developer's that it was given, for it is no longer only a player's game. */
   async function give(command: string): Promise<CommandResult> {
@@ -476,23 +492,40 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
   // While the page has the keys the game doesn't take a click. It gets them before it hears of the click, and takes the pointer with it.
   const onPointerDown = (event: Event): void => {
     if (shell?.isOpen !== true) return;
+    byMouse = true;
     if (isIn(event.target)) takeKeys();
     else if (!isOnScreen(event.target)) giveBackKeys(true);
   };
   document.addEventListener('pointerdown', onPointerDown, true);
   // The page may have the cursor nowhere, such as after a click on something that went away. Its Escape is the menu's all the same.
   const onKeyDown = (event: KeyboardEvent): void => {
+    byMouse = false;
     if (event.key !== 'Escape' || !keys || shell?.isOpen !== true || isElsewhere(event.target)) return;
     event.preventDefault();
     event.stopPropagation();
     shell.close();
   };
   document.addEventListener('keydown', onKeyDown, true);
+  document.addEventListener('pointerlockchange', offer);
   // What is typed here is no key of the game, nor of anything else on its page.
   host.addEventListener('keydown', (event) => event.stopPropagation());
 
+  /** Why the game has no menu, or null. */
+  function whyNot(): Promise<string | null> {
+    return link.catalog().then(({ available, commands }) => available && commands.some((one) => one.name === 'menu.data') ? null : 'the game takes no commands', (problem: unknown) => problem instanceof Error ? problem.message : String(problem));
+  }
+
+  /** Shows the button once the game takes commands. Whoever plays it as it is given to players never sees one. */
+  async function ask(left: number): Promise<void> {
+    takesCommands = await whyNot() === null;
+    if (disposed) return;
+    offer();
+    if (!takesCommands && left > 1) asking = setTimeout(() => void ask(left - 1), ASKS_MS);
+  }
+  void ask(ASKS);
+
   async function open(): Promise<void> {
-    const refused = await link.catalog().then(({ available, commands }) => available && commands.some((one) => one.name === 'menu.data') ? null : 'the game takes no commands', (problem: unknown) => problem instanceof Error ? problem.message : String(problem));
+    const refused = await whyNot();
     if (disposed) return;
     note.hidden = refused === null;
     if (refused !== null) {
@@ -505,7 +538,9 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
       side: 'right',
       onClose: () => {
         host.hidden = true;
-        giveBackKeys(false);
+        // After a click the pointer stays free, for the button. The next click into the game takes it.
+        giveBackKeys(byMouse);
+        offer();
       },
       panels: [
         { kind: 'product', title: 'Menu', mount: mountPages },
@@ -518,22 +553,25 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
     takeKeys();
     host.hidden = false;
     await shell.open();
+    offer();
     host.focus();
     followConsole();
   }
 
-  return {
-    toggle() {
-      if (shell?.isOpen === true) {
-        if (keys && !isElsewhere(document.activeElement)) shell.close();
-        else {
-          takeKeys();
-          host.focus();
-        }
-        return Promise.resolve();
+  function toggle(): Promise<void> {
+    if (shell?.isOpen === true) {
+      if (keys && !isElsewhere(document.activeElement)) shell.close();
+      else {
+        takeKeys();
+        host.focus();
       }
-      return deciding ??= open().finally(() => { deciding = null; });
-    },
+      return Promise.resolve();
+    }
+    return deciding ??= open().finally(() => { deciding = null; });
+  }
+
+  return {
+    toggle,
     hasKeys: () => keys,
     takesBack() {
       if (!keys || shell?.isOpen !== true) return false;
@@ -544,8 +582,11 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
       disposed = true;
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('pointerlockchange', offer);
+      clearTimeout(asking);
       shell?.dispose();
       style.remove();
+      opener.remove();
       host.remove();
       note.remove();
     },
