@@ -59,6 +59,9 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
     /// <summary>Whether the keys belong to the console. The game reads none of them then, and lets go of any that is held when this changes.</summary>
     public bool TakesKeys => IsOpen && (AtTheLine || run is not null);
 
+    /// <summary>Whether it plays a script, which goes at the speed that was asked for with it.</summary>
+    public bool PlaysScript => run is not null;
+
     /// <summary>The game so far as a script that plays it again, as far as it can be repeated.</summary>
     public IReadOnlyList<string> Script => typist?.Script ?? [];
 

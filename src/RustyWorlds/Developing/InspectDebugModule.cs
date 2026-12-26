@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Rusty.Engine.Debugging;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
@@ -14,6 +15,10 @@ public sealed class InspectDebugModule(Func<Inspector?> inspector, Func<Minds?> 
 
     [DebugCommand("people.inspect", Description = "Everything about one of them, near or far: where, what they are doing and why, whom they are after, what they know and what comes next. Give a name, a number, nearest or ahead.")]
     public DebugCommandResult Inspect(string who) => Ask(one => one.Find(who) is ActorId found ? DebugCommandResult.Success(one.Of(found).ToString()) : Nobody(who));
+
+    [DebugCommand("people.data", Description = "The same as data for a tool. Give a name, a number, nearest, ahead, or all for everybody.")]
+    public DebugCommandResult Data(string who) => Ask(one => who == "all" ? DebugCommandResult.Success(new JsonArray([.. one.Everybody.Select(one.Data)]).ToJsonString())
+        : one.Find(who) is ActorId found ? DebugCommandResult.Success(one.Data(found).ToJsonString()) : Nobody(who));
 
     [DebugCommand("people.follow", Description = "Keep what one of them decides from now on, for people.inspect to tell. Give a name, a number, nearest, ahead or off.")]
     public DebugCommandResult Follow(string who) => Ask(one =>

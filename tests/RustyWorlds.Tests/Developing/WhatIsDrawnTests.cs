@@ -43,6 +43,11 @@ public sealed class WhatIsDrawnTests
         game.Harm.Hurt(guard, new Blow(100, "a fall"));
         seen.Draw(place: Hamlet.Gate);
         Assert.Contains(seen.Words("people"), line => line.StartsWith("guard, d"));
+        // The dead aren't asleep as well, though they take no part in the steps either.
+        game.Roster.Sleep(guard);
+        game.Roster.Step(game.Roster.Now);
+        seen.Draw(place: Hamlet.Gate);
+        Assert.DoesNotContain(seen.Words("people"), line => line.StartsWith("guard") && line.Contains("asleep"));
     }
 
     [Fact]

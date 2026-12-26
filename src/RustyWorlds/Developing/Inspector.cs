@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Walking;
@@ -25,6 +26,8 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
     private const float Far = 60, Aside = .966f;
 
     public string NameOf(ActorId who) => name(who);
+    public ActorId Player => player();
+    internal Roster Roster => roster;
 
     /// <summary>Everybody the ledger knows: those here with the nearest first, and then the others by name.</summary>
     public IReadOnlyList<ActorId> Everybody =>
@@ -51,6 +54,29 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
         return ulong.TryParse(said, out ulong number) && ledger.Knows(new ActorId(number)) ? new ActorId(number) : null;
     }
 
+    /// <summary>
+    /// The same as data, for a tool: who it is, whether they are here, and where they are: in their place, and in the scene if that is on the same ground as the player. Each line
+    /// has what it answers, and is in the words of the other answer.
+    /// </summary>
+    public JsonObject Data(ActorId who)
+    {
+        bool here = roster.PresenceOf(who) != Presence.Away;
+        Standing? standing = here ? roster.StandingOf(who) : null;
+        Spot? spot = roster.Where(who);
+        string? place = standing?.Place ?? spot?.Place, players = roster.PresenceOf(player()) == Presence.Away ? null : roster.StandingOf(player()).Place;
+        Vector3? feet = standing?.Feet ?? (spot is Spot at && players is not null && roster.SameGround(at.Place, players) ? roster.InScene(at.Place, at.Feet) : null);
+        Vector3? own = standing is Standing one ? roster.InPlace(one.Place, one.Feet) : spot?.Feet;
+        return new()
+        {
+            // A number of this size doesn't survive as a number in every language.
+            ["name"] = name(who), ["number"] = $"{who.Value}", ["here"] = here, ["place"] = place, ["inPlace"] = Point(own), ["feet"] = Point(feet),
+            ["yawDegrees"] = (standing?.Yaw ?? spot?.Yaw) * 180 / MathF.PI,
+            ["lines"] = new JsonArray([.. Of(who).Lines.Select(one => new JsonObject { ["about"] = one.About.ToString().ToLowerInvariant(), ["line"] = one.Line })]),
+        };
+
+        static JsonArray? Point(Vector3? at) => at is Vector3 point ? new(point.X, point.Y, point.Z) : null;
+    }
+
     /// <summary>Everything there is to say of somebody.</summary>
     public Inspected Of(ActorId who)
     {
@@ -72,7 +98,7 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
         Standing one = roster.StandingOf(who);
         string far = who == player() || float.IsInfinity(FromPlayer(who)) ? "" : $", {FromPlayer(who):0.0} m from the player";
         of.Add(About.Where, $"here{Place(one.Place)} at {Point(roster.Where(who)!.Value.Feet)}, facing {Degrees(one.Yaw):0}°{far}");
-        if (roster.PresenceOf(who) == Presence.Asleep) of.Add(About.Does, "asleep: they take no part in the steps");
+        if (fate == Fate.Alive && roster.PresenceOf(who) == Presence.Asleep) of.Add(About.Does, "asleep: they take no part in the steps");
         if (actor.TryGet(out OutOfSight? hidden)) of.Add(About.Where, $"out of sight: {hidden.Why}");
         if (Sent(ledger.WhereaboutsOf(who)) is string sent) of.Add(About.Where, sent);
         if (fate != Fate.Alive || !actor.TryGet(out Doing? doing)) return;

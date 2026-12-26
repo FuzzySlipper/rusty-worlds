@@ -16,6 +16,7 @@ public sealed class InspectingTests
     [Theory]
     [InlineData("raid")]
     [InlineData("street")]
+    [InlineData("night")]
     [InlineData("parish")]
     [InlineData("wagon")]
     [InlineData("note")]
@@ -47,6 +48,7 @@ public sealed class InspectingTests
     [Theory]
     [InlineData("village")]
     [InlineData("street")]
+    [InlineData("night")]
     [InlineData("parish")]
     [InlineData("wagon")]
     [InlineData("note")]
@@ -63,6 +65,8 @@ public sealed class InspectingTests
             Inspector inspector = product.Stage.Scene.Inspector!;
             ActorId[] before = [.. inspector.Everybody];
             foreach (ActorId who in before) Assert.NotEmpty(inspector.Of(who).Lines);
+            // A tool can read of everybody, near or far.
+            foreach (ActorId who in before) Assert.Equal(inspector.NameOf(who), (string?)System.Text.Json.Nodes.JsonNode.Parse(inspector.Data(who).ToJsonString())!["name"]);
             Assert.Equal(before, inspector.Everybody);
         }
     });

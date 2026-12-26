@@ -72,6 +72,7 @@ public sealed class OverlaysTests
         Seen seen = new(new Counted("one", asked), new Counted("other", asked));
         Assert.Equal("On: one.", seen.Commands.On("one").Message);
         Assert.Equal("one (on): What one shows.\nother (off): What other shows.", seen.Commands.List().Message);
+        Assert.Equal("""[{"name":"one","shows":"What one shows.","on":true},{"name":"other","shows":"What other shows.","on":false}]""", seen.Commands.Data().Message);
         DebugCommandResult missing = seen.Commands.On("third");
         Assert.Equal((DebugCommandStatus.InvalidArguments, "There is no overlay 'third' here. There is one, other."), (missing.Status, missing.Message));
         Assert.Equal("On: one, other.", seen.Commands.On("all").Message);

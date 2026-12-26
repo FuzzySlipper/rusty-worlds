@@ -198,6 +198,8 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public WalkGround Ground { get; }
     public WalkGrid? Grid => ground.Here?.Grid;
     public string PlayersPlace => Loads ? "" : Roster.StandingOf(Player).Place;
+    public string PlaceAt(Vector3 feet) => PlayersPlace;
+    public BodySize? BodyOf(ActorId who) => BodyOf(ledger.OriginOf(who));
     public Inspector? Inspector => field ??= new(Roster, ledger, who => ledger.OriginOf(who).Name, at => $"{at:0} s", () => Player, folk);
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) =>
     [
@@ -503,7 +505,10 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public Spot Innermost(in Spot at) => Atlas.Innermost(at);
     public Vector3 SceneOffset(string place) => grounds.SceneOffset(place);
 
-    public void Make(ActorId who, Actor actor, ActorOrigin origin, object? kept, object? notes) => actor.Add(new Body(origin.Name switch { "dog" => ParishFolk.Hound, "wolf" => ParishFolk.Beast, "guard" => ParishFolk.Tall, _ => PlayerCrouches ? Crouched : Person }));
+    public void Make(ActorId who, Actor actor, ActorOrigin origin, object? kept, object? notes) => actor.Add(new Body(BodyOf(origin)));
+
+    private BodySize BodyOf(ActorOrigin origin) => origin.Name switch { "dog" => ParishFolk.Hound, "wolf" => ParishFolk.Beast, "guard" => ParishFolk.Tall, _ => PlayerCrouches ? Crouched : Person };
+
     public object? Read(ActorId who, Actor actor, ActorOrigin origin) => null;
 
     public void Dispose() => world.Dispose();

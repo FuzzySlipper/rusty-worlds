@@ -45,6 +45,17 @@ public sealed class PlayTimeTests
     }
 
     [Fact]
+    public void A_developers_command_finds_the_world_free_and_everything_after_it_finds_it_held()
+    {
+        Game game = new(waits: true) { Menu = true, Loading = true, Paused = true };
+        Assert.Equal(((string?)null, (string?)null), game.Play.Unheld(() => (game.Play.HeldBy, game.Play.HeldFast)));
+        Assert.Equal(("a menu", "a menu"), (game.Play.HeldBy, game.Play.HeldFast));
+        Assert.Throws<InvalidOperationException>(() => game.Play.Unheld<int>(() => throw new InvalidOperationException()));
+        Assert.Equal("a menu", game.Play.HeldBy);
+        Assert.Equal(0, game.Update(5));
+    }
+
+    [Fact]
     public void A_world_that_runs_goes_on_by_itself_and_one_that_waits_only_for_as_long_as_you_do_something()
     {
         Assert.Equal(100, new Game(waits: false).Update(100));

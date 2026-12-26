@@ -61,6 +61,8 @@ internal sealed class StreetScene : IScene
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) => Street.Overlays(engine);
     public Inspector? Inspector => Street.Inspector;
     public Minds? Minds => Street.Minds;
+    public string PlaceAt(Vector3 feet) => PlayersPlace;
+    public BodySize? BodyOf(ActorId who) => Street.BodyOf(Street.Ledger.OriginOf(who));
     public string PlayersPlace => Street.Roster.StandingOf(Street.Player).Place;
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }

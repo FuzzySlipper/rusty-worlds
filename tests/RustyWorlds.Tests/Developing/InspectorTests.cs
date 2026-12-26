@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using Rusty.Engine.Debugging;
 using RustyWorlds.Actors;
 using RustyWorlds.Developing;
@@ -62,6 +63,21 @@ public sealed class InspectorTests
         Assert.Contains("after  captain", told);
         Assert.Contains("is     alive", told);
         Assert.Equal("next   their supper", told[^1]);
+    }
+
+    [Fact]
+    public void A_tool_gets_the_same_as_data_near_and_far()
+    {
+        JsonNode told = JsonNode.Parse(commands.Data("guard").Message)!;
+        Assert.Equal(("guard", $"{guard.Value}", true, "gate", -4f), ((string?)told["name"], (string?)told["number"], (bool)told["here"]!, (string?)told["place"], (float)told["feet"]![2]!));
+        Assert.Contains(told["lines"]!.AsArray(), line => (string?)line!["about"] == "next" && (string?)line["line"] == "their supper");
+        game.Grounds[Hamlet.Mill] = Ground.Elsewhere;
+        game.Roster.Send(guard, Whereabouts.At(new Spot(Hamlet.Mill, new Vector3(3, 0, 3))));
+        game.Roster.Step(1);
+        told = JsonNode.Parse(commands.Data("guard").Message)!;
+        Assert.Equal((false, "mill", 3f, null), ((bool)told["here"]!, (string?)told["place"], (float)told["inPlace"]![0]!, told["feet"]));
+        Assert.Equal(inspector.Everybody.Select(who => names[who]), JsonNode.Parse(commands.Data("all").Message)!.AsArray().Select(one => (string)one!["name"]!));
+        Assert.Equal(DebugCommandStatus.InvalidArguments, commands.Data("somebody").Status);
     }
 
     [Fact]
