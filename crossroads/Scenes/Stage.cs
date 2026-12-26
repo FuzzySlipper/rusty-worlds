@@ -203,9 +203,10 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private Set now;
     private Set? coming;
 
-    // The last of what it brought to be drawn, and how many updates have asked for it.
+    // The last of what it brought to be drawn, how many updates have asked for it, and how many since it was drawn.
     private ulong? brought;
-    private int looked;
+    private int looked, shown;
+    private const int PicturesBehind = 8;
 
     /// <summary>Shows another scene, at once or by way of the loading screen. The one now playing is left only when the other stands, and not at all if that fails.</summary>
     /// <param name="then">What there is to say and to put back once the player is in it.</param>
@@ -242,7 +243,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
                 Enter(next, then);
             }),
             // Until then the picture is still that of the scene they came from.
-            Step(null, "The first picture is drawn", () => (brought, looked) = (null, 0), () => !IsDrawn()),
+            Step(null, "The first picture is drawn", () => (brought, looked, shown) = (null, 0, 0), () => !IsDrawn()),
         ], failure =>
         {
             GiveUp();
@@ -267,14 +268,16 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>
     /// Whether the renderer has drawn everything the scene had brought when it was entered. The Engine numbers that by the call that brought it,
     /// and ground and plants are counted only from the call after, so the number is taken then, and once: a scene that brings
-    /// something new every update would never be drawn otherwise.
+    /// something new every update would never be drawn otherwise. What is said on the page is there some pictures sooner than the picture it was
+    /// said with, up to six on den-agents, so the screen stays a little longer than that. The Engine doesn't tell a page which picture it shows.
     /// </summary>
     private bool IsDrawn()
     {
         if (looked++ == 0) return false;
         ResourcePreparationReadout prepared = engine.Graphics.ReadResourcePreparation();
         brought ??= prepared.LastBatch;
-        return prepared.CompletedBatch >= brought;
+        if (prepared.CompletedBatch >= brought) shown++;
+        return shown > PicturesBehind;
     }
 
     private void Fail(string? at)

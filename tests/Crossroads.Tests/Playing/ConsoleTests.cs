@@ -147,7 +147,8 @@ public sealed class ConsoleTests
     {
         product.Console.Type("start village");
         long number = product.Console.Type("go keeper");
-        window.Update(5);
+        // The village loads first, and then they are on their way.
+        window.Update(30);
         product.Stage.Start("raid");
         window.Update(5);
         Assert.Contains(product.Console.Since(number).Entries, entry => entry.To == number && entry.Says.StartsWith("Another scene began before that was done."));
@@ -165,7 +166,7 @@ public sealed class ConsoleTests
 
         // While a script plays, the same ends it.
         product.Console.Play(["start village", "wait 5", "wait 5"], new ScriptPace { Until = "start" });
-        window.Update(20);
+        window.Update(40);
         product.Stage.Start("room");
         window.Update(5);
         Assert.Null(product.Console.Since(0).Script);

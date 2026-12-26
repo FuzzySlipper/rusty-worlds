@@ -30,6 +30,10 @@
     "startFrom": "dagger",
     "needs": [
       "moving-around-screens"
-    ]
+    ],
+    "tasks": [
+      12793
+    ],
+    "design": "docs/screens.md"
   }
 }

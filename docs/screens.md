@@ -159,6 +159,8 @@ What a place on it can hold is on the page about [actions](actions.md#the-hotbar
 - **It goes when the first picture is ready,** and not before.
 - **If something fails, you are where you were,** and you are told why.
 - **It works with both ways of loading:** in steps between two pictures, as in Dagger, and in the background, as in Wandering.
+- **The old scene stays whole until the new one stands.** That is why a failure costs nothing, and why both are in memory for a moment.
+- **You can try it in Crossroads:** hold Y and press 0 for the island. It takes a few seconds, and longer the first time. In the line you type in, "loading slow" makes every step last a second longer, and "loading fast" ends that. "loading fails-making", "loading fails-ground" and "loading fails-arriving" have the next one fail at that step, and then you go anywhere.
 
 It holds the world by a line in time's list, like any other screen.
 
@@ -304,7 +306,7 @@ These are wrong today. They were read in the code, and nobody has tried them. A 
 
 ## What Crossroads has to show
 
-Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar, a ring, a compass, maps of the parish and its cellar, and the Engine's options menu already. It would gain a notice on a board, a book in the inn, notes, and a loading screen between scenes.
+Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar, a ring, a compass, maps of the parish and its cellar, and the Engine's options menu already. So it has a notice on a board, a book in the inn, notes, and a loading screen between scenes.
 
 - **Each screen four times:** with the mouse alone, the keys alone, a controller alone, and in words. The same comes of it.
 - **With other keys.** Every key of a screen about things in the world is changed, and each still does the same. The fixed ones still work the options menu when all others are taken away.
@@ -359,6 +361,6 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 | Ring | `radial.ts` | `command-radial.ts`, and `radial.ts` for formulas | `src/RustyWorlds/Commands/`, `src/RustyWorlds.Presentation/CommandsPage.cs`, `src/ui/worlds-commands.ts`, `crossroads/Scenes/Quick.cs` |
 | Compass | `hud.ts` | `compass.ts` | `src/RustyWorlds/Maps/Compass.cs`, `src/RustyWorlds.Presentation/CompassPage.cs`, `src/ui/worlds-compass.ts` |
 | Maps | `maps.ts`, `atlas.ts`, `world-map.ts`; `src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonDiscovery.cs` | `map.ts`, `world.ts` | `src/RustyWorlds/Maps/`, `src/RustyWorlds.Presentation/MapPage.cs`, `src/ui/worlds-map.ts`, `crossroads/Parish/ParishMaps.cs`; for the letters `src/RustyWorlds/Playing/SeenGround.cs` |
-| Loading | `loading.ts`; `src/WorldRpg.Kit/Presentation/LoadingScreen.cs` | `loading.ts` | None |
+| Loading | `loading.ts`; `src/WorldRpg.Kit/Presentation/LoadingScreen.cs` | `loading.ts` | `src/RustyWorlds/Loading/`, `src/RustyWorlds.Presentation/LoadingPage.cs`, `src/ui/worlds-loading.ts` |
 | Books and notes | `notebook.ts`, `journal.ts`; `src/WorldRpg.Rulesets.Daggerfall/Text/DaggerfallBookNotebook.cs` | None | `src/RustyWorlds/Reading/`, `src/RustyWorlds.Presentation/JournalPage.cs`, `src/ui/worlds-journal.ts` |
 | Size | `scale.ts` | The Engine's menu | None. Engine: `render/packages/options-menu` |

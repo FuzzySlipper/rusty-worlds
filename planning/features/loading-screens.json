@@ -31,6 +31,10 @@
     "plan": "planned",
     "reason": "Dagger's version has no Dagger in it: it takes a list of named steps and runs them one at a time. Every game that loads a world needs a click to be answered at once and a failure to leave the player where they were, and both are easy to get wrong.",
     "startFrom": "dagger",
-    "notes": "Worlds says its parts don't run a loop or a schedule of their own. This fits if the game calls it once per update, as Dagger's does."
+    "tasks": [
+      12793
+    ],
+    "design": "docs/screens.md",
+    "notes": "The game calls it once per update, so it runs no loop of its own. The game itself holds the world and swaps the scenes."
   }
 }
