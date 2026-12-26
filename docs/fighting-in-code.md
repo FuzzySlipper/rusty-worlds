@@ -112,7 +112,7 @@ Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it
 | | `Afflictions/DaggerfallDiseasePolicy.cs` | Disease, day by day | Keep, at step 7 |
 | | `Quests/DaggerfallQuestFoes.cs` | Deaths a quest wants | Keep, as a deliberate death with a reason |
 | | `Session/DaggerfallSession.Update.cs` | A court sentence sets health to 1 directly | Keep, on the exception list or on the road |
-| | `DaggerfallActorRoster.cs` | Health is set to 0 when somebody who is recorded as dead is put back, in two places | Keep, on the exception list. Nobody is hurt there |
+| | `Actors/DaggerfallActorRoster.cs` | Health is set to 0 when somebody who is recorded as dead is put back, in two places | Keep, on the exception list. Nobody is hurt there |
 | **Guard** | `DaggerfallContactGuard.cs` | Yours only, from every side, and a blow that it stops costs nothing | Move, for anyone |
 | **Pushes** | `DaggerfallStrikes.cs`, `Kit/Actors/ActorReactions.cs` | Only from you, straight away from you, and never at you | Move, for anyone, the way of the blade |
 | | `Kit/Presentation/EnemySplatCrowd.cs` | How the dead fall, away from whoever killed them | Keep the drawing. The way comes from the blow |
