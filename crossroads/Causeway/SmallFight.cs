@@ -12,7 +12,14 @@ namespace Crossroads.Causeway;
 /// <summary>What is otherwise than usual when the causeway begins.</summary>
 /// <param name="Gun">Whether there is a gun on the hill.</param>
 /// <param name="Loads">How many updates ground takes to load that comes near. None, and it is there at once.</param>
-internal sealed record CausewayStart(bool Gun = true, int Loads = 0);
+/// <param name="Note">Whether it is the morning of the clerk's note instead, with nothing but words in the air (<see cref="ClerksNote"/>).</param>
+internal sealed record CausewayStart(bool Gun = true, int Loads = 0, bool Note = false)
+{
+    internal static readonly CausewayStart OfTheNote = new(Gun: false, Note: true);
+
+    internal RoadPlan Plan => Note ? NoteMap.Plan : CausewayMap.Plan;
+    internal Scenes.Box[] Boxes => Note ? NoteMap.Boxes : CausewayMap.Boxes;
+}
 
 /// <summary>The gun is to fire then, at that.</summary>
 internal readonly record struct Order(double At, string Target);
@@ -90,7 +97,7 @@ internal sealed class SmallFight(WagonGame game, CausewayStart start, FightSave?
     {
         HasGun = start.Gun,
         Orders = start.Gun ? [new(CausewayMap.At(9, 14, 58), CausewayMap.Gatehouse), new(CausewayMap.At(9, 22, 50), WagonMap.Store)] : [],
-        CheckpointOpens = CausewayMap.At(9, 19, 30),
+        CheckpointOpens = start.Note ? null : CausewayMap.At(9, 19, 30),
         Counts = CausewayMap.At(9, 25),
     };
 
@@ -155,7 +162,8 @@ internal sealed class SmallFight(WagonGame game, CausewayStart start, FightSave?
         Now = Now with { Counts = null };
         if (!IsUp(Clerk)) return;
         Now = Now with { Counted = game.InTheStore };
-        game.Tell("counts", WagonMap.Store, CausewayMap.Clerk, much: Now.Counted, at: at);
+        Happening count = game.Tell("counts", WagonMap.Store, CausewayMap.Clerk, much: Now.Counted, at: at);
+        game.Note?.Counted(count);
         game.Journeys.SetOut(CausewayMap.Clerk, CausewayMap.Walk, CausewayMap.Walk.Length / Walks, game.Of(Clerk));
     });
 
@@ -213,5 +221,6 @@ internal sealed class SmallFight(WagonGame game, CausewayStart start, FightSave?
     {
         Now = Now with { OnTheBoard = Now.Counted };
         game.Tell("on the board", CausewayMap.Board, CausewayMap.Clerk, much: Now.Counted, at: at);
+        game.Note?.OnTheBoard(at);
     }
 }

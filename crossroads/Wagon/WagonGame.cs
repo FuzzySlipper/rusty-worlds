@@ -51,6 +51,9 @@ internal sealed record WagonSave(LedgerState<Kept, string> People, ThingsState T
 
     /// <summary>What there is of the fight beside the road, in the scene that has one.</summary>
     public FightSave? Fight { get; init; }
+
+    /// <summary>What there is of the morning of the clerk's note, in the scene that is about it.</summary>
+    public NoteSave? Note { get; init; }
 }
 
 /// <summary>
@@ -146,10 +149,11 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     /// <param name="causeway">For the causeway, how it begins. Without it this is the wagon's road alone.</param>
     internal WagonGame(IEngineContext engine, SpatialSession session, PlayTime play, WagonSave? saved = null, double pace = 1, int guards = 2, GateTimes gate = default, CausewayStart? causeway = null)
     {
-        plan = causeway is null ? WagonMap.Plan : CausewayMap.Plan;
+        plan = causeway?.Plan ?? WagonMap.Plan;
         takes = causeway?.Loads ?? 0;
         gateway = plan.Road.Gates.ToList().FindIndex(one => one.Name == WagonMap.Gate);
         if (causeway is not null) Fight = new SmallFight(this, causeway, saved?.Fight);
+        if (causeway?.Note == true) (Note, guards, gate) = (new ClerksNote(this, saved?.Note), 0, NoteMap.Gate);
         (Play, Pace, this.guards, this.gate) = (play, pace, guards, saved?.Gate ?? gate);
         Shut = new ShutDoors(closed);
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
@@ -204,6 +208,8 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
             }),
             new Due("journeys", () => Journeys.NextAt, Journeys.SettleAt),
             .. Fight is null ? (Timed[])[] : [Fight.Gun, Fight.Shells, Fight.Fire, Fight.Count],
+            // Whatever has reached the factor by the moment at which he decides, he goes by.
+            .. Note is null ? (Timed[])[] : [Note.Bell, Note.Decision],
             // The player is about to see all of it again.
             new AtAStop("everyone", _ =>
             {
@@ -261,6 +267,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         Contents.Change(WagonMap.Wagon, (edit, its) => edit.Add(its, WagonGoods.Grain.Id, WagonGoods.Room, WhenFull.RefuseAll));
         foreach (Vector3 at in WagonMap.Logs) PutDown(WagonMap.Log, new Spot(WagonMap.Place, at));
         Fight?.Begin();
+        Note?.Begin();
         Journeys.SetOut(WagonMap.Wagon, plan.Road, Speed / Pace, [.. new[] { Driver, First, Second }.Take(1 + guards).Select(Ledger.Know)]);
     }
 
@@ -302,6 +309,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     internal Clock Clock { get; }
     internal PlayTime Play { get; }
     internal SmallFight? Fight { get; }
+    internal ClerksNote? Note { get; }
     internal double Pace { get; }
     internal ShutDoors Shut { get; }
     internal WalkGround Walkable { get; }
@@ -368,7 +376,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     /// <summary>How full the player's pack is.</summary>
     internal string HowFull => Roster.TryGet(Player, out Actor? you) && Contents.PackOf(you) is HoldsThings pack ? $"weighs {pack.Lots.Aggregate(0ul, (sum, lot) => sum + WagonGoods.Weighs(lot.Item) * lot.Count)} of {WagonGoods.Carries}" : "";
 
-    internal WagonSave Save() => new(Ledger.Read(), Things.Read(), Clock.Read(), Journeys.Read(), gate, loads, happenings.Count, [.. happenings.Last], Uses.Owed(Player)) { Fight = Fight?.Now };
+    internal WagonSave Save() => new(Ledger.Read(), Things.Read(), Clock.Read(), Journeys.Read(), gate, loads, happenings.Count, [.. happenings.Last], Uses.Owed(Player)) { Fight = Fight?.Now, Note = Note?.Now };
 
     /// <summary>What there is of the moment and is in no save: where everyone stands, and what they are at.</summary>
     internal IEnumerable<string> Now()
@@ -487,6 +495,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         if (Fight is null) return;
         ComesWithItsGround(WagonMap.Store, WagonMap.Bin, GiveStore);
         Fight.SeeToThings();
+        Note?.SeeToThings();
     }
 
     private bool Leads(ActorId who)
@@ -695,7 +704,8 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         Contents.Change(WagonMap.Wagon, (_, its) => has = goods.Count(its, WagonGoods.Grain));
         if (has > 0) Contents.Change(WagonMap.Store, (edit, its) => went = edit.Add(its, WagonGoods.Grain.Id, has, WhenFull.MoveWhatFits).Added);
         if (went > 0) Contents.Change(WagonMap.Wagon, (edit, its) => edit.Use(its, WagonGoods.Grain.Id, went));
-        Tell("arrived", WagonMap.Wagon, much: went, of: has, at: moment);
+        Happening arrived = Tell("arrived", WagonMap.Wagon, much: went, of: has, at: moment);
+        Note?.Delivered(arrived);
     }
 
     public void Ended(Journey journey, in Spot stands, double moment)
@@ -779,7 +789,9 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         if (gate.Shut == shut) return;
         gate = gate with { Shut = shut };
         if (!byHand) Tell(shut ? "shuts" : "opens", WagonMap.Gate);
-        if (!shut) Journeys.TryAgain(WagonMap.Gate);
+        if (shut) return;
+        Note?.Opens(Roster.Now);
+        Journeys.TryAgain(WagonMap.Gate);
     }
 
     /// <summary>
@@ -826,7 +838,11 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         numbers.AddTrack(Health, new Track(full));
         if (kept?.Health is double health) numbers.GetTrack(Health).SetCurrent(health);
         actor.Add(numbers);
-        if (origin != PlayerOrigin) return;
+        if (origin != PlayerOrigin)
+        {
+            Note?.Give(actor, origin.Name);
+            return;
+        }
         HoldsThings pack = new(Contents, goods.Pack(actor.Entity, kept?.Pack ?? InPack), who) { Layout = new PackLayout(WagonGoods.InARow) };
         actor.Give(pack);
         pack.Layout.Restore(pack, kept?.Laid);
@@ -937,14 +953,14 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         if (used.How == UsedHow.Began) return;
         happenings.Add(new Happening(0, Clock.Now, used.How == UsedHow.Done ? "done" : "failed")
         {
-            Who = used.Thing, By = NameOf(used.Who), With = used.Verb.Name, Why = used.Why ?? (used.Hands is Handover hands ? WagonGoods.Say(hands.Went.Select(one => (one.Item, one.Count))) : used.Thing == CausewayMap.Board ? CausewayWords.Note(Fight!.Now) : null),
+            Who = used.Thing, By = NameOf(used.Who), With = used.Verb.Name, Why = used.Why ?? (used.Hands is Handover hands ? WagonGoods.Say(hands.Went.Select(one => (one.Item, one.Count))) : used.Thing == CausewayMap.Board ? Note?.Board() ?? CausewayWords.Note(Fight!.Now) : used.Verb == ClerksNote.Asks ? Note!.Answer(used.Thing) : null),
         });
     }
 
     string? ITimeRules.HeldBy => Play.HeldBy;
 
-    internal void Tell(string what, string? who = null, string? by = null, string? with = null, double? much = null, double? of = null, double? at = null, (string Sound, Vector3 Where)? heard = null) =>
-        happenings.Add(new Happening(0, at ?? Roster.Now, what) { Who = who, By = by, With = with, Much = much, Of = of, Sound = heard?.Sound, Where = heard?.Where ?? default, Carries = heard is null ? 0 : Loud });
+    internal Happening Tell(string what, string? who = null, string? by = null, string? with = null, double? much = null, double? of = null, double? at = null, (string Sound, Vector3 Where)? heard = null, string? why = null) =>
+        happenings.Add(new Happening(0, at ?? Roster.Now, what) { Who = who, By = by, With = with, Why = why, Much = much, Of = of, Sound = heard?.Sound, Where = heard?.Where ?? default, Carries = heard is null ? 0 : Loud });
 
     /// <summary>The wagon as something that closes the way of whoever walks, while it stands.</summary>
     private sealed class StandingWagon : IDoors

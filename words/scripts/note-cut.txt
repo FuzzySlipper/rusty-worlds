@@ -1,0 +1,25 @@
+# The same morning with the bell's rope cut, over the wall of the yard. The factor has only the note to go by, and sends another wagon.
+start note
+go gate
+go bell
+cut bell
+expect told You cut the rope of the bell
+wait 50
+expect told The clerk counts what is in the store: 0
+rest 185
+expect told The gate opens
+go storekeeper
+wait 30
+expect told no bell rings
+expect not told a stroke of a bell
+ask storekeeper
+expect told I pulled the rope at 09:28:20, and the bell didn't ring
+reload
+go factor
+wait 30
+expect told the second wagon goes
+ask factor
+expect told the store was empty at 09:25:00, and I have heard of nothing that came later
+go board
+read board
+expect told the second wagon goes to the store

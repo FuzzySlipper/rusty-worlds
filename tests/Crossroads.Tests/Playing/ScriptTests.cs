@@ -44,6 +44,10 @@ public sealed class ScriptTests
     [Fact]
     public void A_shot_that_comes_down_far_away_goes_as_its_script_expects() => Play(Script("causeway-far"), marks: false);
 
+    /// <summary>The clerk's note with the bell's rope cut. With the bells it is the scene's own script.</summary>
+    [Fact]
+    public void With_the_rope_cut_the_clerks_note_goes_as_its_script_expects() => Play(Script("note-cut"), marks: false);
+
     /// <summary>Whoever has the yard's wall before them hears the gun, and is told of no gun that they saw.</summary>
     [Fact]
     public void A_gun_that_nobody_sees_is_heard() => Play(["start causeway", "go yard", "wait 30", "wait news", "expect told You hear a gun fire", "expect not told flashes"], marks: false);

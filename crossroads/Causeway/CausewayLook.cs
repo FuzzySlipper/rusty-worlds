@@ -37,6 +37,11 @@ internal static class CausewayLook
         foreach (Box end in CausewayMap.ParapetEnds) draw(end, 0);
         draw(fight.CheckpointOpens is null ? CausewayMap.BarUp : CausewayMap.Bar, 0);
         if (fight.OnTheBoard is not null) draw(CausewayMap.Paper(Paper), 0);
+        if (game.Note is ClerksNote note)
+        {
+            NoteMap.Draw(note.Swung(now), note.Cut, draw);
+            if (note.Order is not null) draw(NoteMap.Order, 0);
+        }
         Box bin = WagonMap.Bin;
         if (fight.Hit.Contains(WagonMap.Store)) draw(new Box(bin.Centre - Vector3.UnitY * .2f, bin.Size + new Vector3(.04f, -.35f, .04f), Char), 0);
         if (fight.Fire is not null)
