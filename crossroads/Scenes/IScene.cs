@@ -190,6 +190,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <param name="key">What the player calls the key for something and then what it does, or nothing when it has no key.</param>
     string Notice(Func<InputAction, string, string> key);
 
+    /// <summary>Told once the overlays are this scene's, for one whose own actions switch one of them.</summary>
+    void Draws(Overlays drawn) { }
+
     /// <summary>What a developer can have drawn over the scene, and the place the player is in, whose people and things that shows.</summary>
     IEnumerable<IOverlay> Overlays(IEngineContext engine) => [new GridOverlay(() => Grid, Ground.Barriers), .. Usable is var (uses, player) ? [new ThingsOverlay(uses, () => player)] : Array.Empty<IOverlay>()];
     string PlayersPlace => "";

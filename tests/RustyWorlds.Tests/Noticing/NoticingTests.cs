@@ -3,8 +3,10 @@ using System.Numerics;
 using System.Text.Json;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Developing;
 using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
+using RustyWorlds.Tests.Actors;
 using RustyWorlds.Tests.Walking;
 using RustyWorlds.Walking;
 using Stopwatch = System.Diagnostics.Stopwatch;
@@ -128,6 +130,51 @@ public sealed class NoticingTests
             else Assert.InRange(took, seconds[i] * .85 - .05, seconds[i] * 1.15 + .55);
             watch.Notices.Forget(Watch.Guard);
         }
+    });
+
+    [Fact]
+    public void Whoever_works_on_the_game_sees_and_is_told_how_far_somebody_has_got() => Watch.Run(watch =>
+    {
+        Developing.Seen seen = new(new NoticingOverlay(watch.Notices, id => id == Watch.Thief ? "you" : id));
+        seen.Overlays.Switch("noticing", true);
+        Hamlet hamlet = new();
+        ActorId guard = hamlet.Roster.Make(ActorOrigin.Made("guard"), new Spot(Hamlet.Gate, default));
+        hamlet.Roster.Step(hamlet.Roster.Now);
+        Inspector inspector = new(hamlet.Roster, hamlet.Ledger, _ => "guard", at => $"{at:0}", () => guard, new WhatTheySense(watch.Notices, _ => Watch.Guard, Watch.Thief));
+
+        seen.Draw();
+        Assert.Equal(["guard: nothing"], seen.Words("noticing"));
+        Assert.Equal(["thief as things are now: nothing that they mind"], Told());
+
+        watch.Put(20);
+        watch.Until(Awareness.Uneasy);
+        seen.Draw();
+        Aware aware = watch.Notices.Of(Watch.Guard, Watch.Thief)!;
+        Assert.Equal([$"guard: you, uneasy, {aware.Share * 100:0} %"], seen.Words("noticing"));
+        Assert.NotEmpty(seen.Of("noticing", Ink.Coming));
+        Assert.StartsWith($"thief: uneasy, {aware.Share * 100:0} % since {aware.Since:0}, last at 0.0 0.0 -20.0. It was seen from 20 m", Told()[0]);
+        // What it says of how long it will take comes true.
+        string now = Told()[1];
+        Assert.StartsWith("thief as things are now: 20 m", now);
+        double said = double.Parse(now.Split("they know in ")[1].Split(' ')[0], CultureInfo.InvariantCulture);
+        Assert.InRange(watch.Until(Awareness.Knows), said - .3, said + .3);
+
+        seen.Draw();
+        Assert.Equal(["guard: you, knows"], seen.Words("noticing"));
+        Assert.NotEmpty(seen.Of("noticing", Ink.Refused));
+        Assert.Single(Told());
+
+        // Behind them they are noticed no more, however long they stand there.
+        watch.Put(-20);
+        watch.Step(200);
+        Assert.EndsWith("so they never know", Told()[^1]);
+        // Asleep, one sees nothing.
+        watch.Watching[0] = watch.Watching[0] with { Looks = false };
+        watch.Step(1);
+        seen.Draw();
+        Assert.Equal(["guard: nothing, eyes shut"], seen.Words("noticing"));
+
+        string[] Told() => [.. inspector.Of(guard).Lines.Where(line => line.About == About.Senses).Select(line => line.Line)];
     });
 
     [Fact]

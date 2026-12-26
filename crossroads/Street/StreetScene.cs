@@ -59,6 +59,12 @@ internal sealed class StreetScene : IScene
     public WalkGround Ground => Street.Ground;
     public WalkGrid Grid => Street.Grid;
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) => Street.Overlays(engine);
+    public void Draws(Overlays drawn) => overlays = drawn;
+    private Overlays? overlays;
+
+    /// <summary>The overlay that shows what each has taken in. The night has a key for it, because it is there to be tried with that.</summary>
+    private const string Taken = "noticing";
+    private bool Heads => overlays?.On.Contains(Taken) == true;
     public Inspector? Inspector => Street.Inspector;
     public Minds? Minds => Street.Minds;
     public string PlaceAt(Vector3 feet) => PlayersPlace;
@@ -97,10 +103,10 @@ internal sealed class StreetScene : IScene
         !night.IsNight ? "It is morning. " : $"The bell has rung, and nobody may be out. {(Street.HasBread(Street.Player) ? "You have a loaf: back to your straw with it, and sleep. " : "Get a loaf from the shelf in the shop, over the counter behind the shutter, and back to your straw. ")}",
         night.Caught > 0 ? $"You were caught {(night.Caught == 1 ? "once" : $"{night.Caught} times")}. " : "",
         $"\n{Street.LastSaid}",
-        $"\n{key(Scenes.Keys.Heads, panel.Heads ? " hides how much each has taken in. " : " shows over each head how much they have taken in. ")}{key(Scenes.Keys.Why, panel.Why ? " hides why. " : " says why. ")}{key(Scenes.Keys.Follow, panel.Follows ? " hides who knows what. " : " says who knows what by now. ")}",
+        $"\n{key(Scenes.Keys.Heads, Heads ? " hides how much each has taken in. " : " shows over each head how much they have taken in. ")}{key(Scenes.Keys.Why, panel.Why ? " hides why. " : " says why. ")}{key(Scenes.Keys.Follow, panel.Follows ? " hides who knows what. " : " says who knows what by now. ")}",
         $"\n{key(Scenes.Keys.Marks, night.Marks ? " takes the mark away at the edge of the picture. " : " puts the mark back at the edge of the picture. ")}{key(Scenes.Keys.Rain, night.Rain ? " stops the rain." : " has it rain, which drowns steps.")}");
 
-    public string Panel => Night is null || flown ? "" : panel.Write(Night, Eyes, looking, AtNight.FieldOfViewDegrees);
+    public string Panel => Night is null || flown ? "" : panel.Write(Night, Eyes, looking);
     private Vector3 Eyes => feet + Vector3.UnitY * ((size?.Height ?? AtNight.Height) - AtNight.EyeBelowTop);
     private bool flown;
     public void SeenFrom(Vector3? eyes) => flown = eyes is not null;
@@ -119,7 +125,7 @@ internal sealed class StreetScene : IScene
         // Whoever types it is told in any case, and the picture shows it until it is asked for again.
         actions.Add(Asks("heads", "Shows over each head how much of you they have taken in, or hides it.", () =>
         {
-            panel.Heads = !panel.Heads;
+            overlays?.Switch(Taken, !Heads);
             return string.Join('\n', Night.People[..3].Select(night.WhyNot));
         }));
         actions.Add(Asks("why", "Says in a sentence why somebody last noticed you, and how it stands with each of them now.", () =>

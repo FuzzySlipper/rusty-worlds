@@ -268,7 +268,11 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private void DrawOver(int steps)
     {
         IScene scene = stage.Scene;
-        if (drawnOver != scene) overlays.Are((drawnOver = scene).Overlays(engine));
+        if (drawnOver != scene)
+        {
+            overlays.Are((drawnOver = scene).Overlays(engine));
+            scene.Draws(overlays);
+        }
         if (overlays.On.Count == 0) return;
         Vector3 eyes = stage.View.Eyes;
         overlays.Draw(scene.PlayersPlace, stage.View.IsUp ? eyes with { Y = scene.GroundUnder(eyes) ?? eyes.Y } : stage.Player.Feet, steps, fromWithin: !stage.View.IsUp);

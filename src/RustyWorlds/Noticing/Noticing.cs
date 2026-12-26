@@ -200,6 +200,15 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
     /// <summary>Everything that somebody has begun to take in.</summary>
     public IEnumerable<Aware> Of(string watcher) => minds.TryGetValue(watcher, out Mind? mind) ? mind.Of.Values : [];
 
+    /// <summary>Everybody here who can notice something, as the game says it now. It is for whoever works on the game, and changes nothing.</summary>
+    public IReadOnlyList<Watcher> Watching()
+    {
+        Gather();
+        return [.. watchers];
+    }
+
+    internal Taking TakingOf(string watcher) => rules.By(watcher);
+
     /// <summary>
     /// Everybody who looks has done so up to now. What was heard or happened in between has been told already. However long ago the last step was, every look
     /// that was due since then is made, and finds things as they are now. When so much time has passed at once that this wouldn't be true,

@@ -386,7 +386,7 @@ Two small scenes: one to play, and one to read. The one to play is the trial for
 The [street](things.md#what-crossroads-has-to-show) that is there already, after dark. A guard makes his round with a lantern, the shopkeeper sleeps above her shop, and a dog lies by the inn. You want a loaf from the shop, and you want to be gone.
 
 - **Sight, sound and one trace:** the gap on the shelf. One influence is the scene's own: rain that drowns your steps, on a switch.
-- **You see it on them, and at the edge of the picture.** One key shows over each head what they have taken in so far, and another says why, in a sentence.
+- **You see it on them, and at the edge of the picture.** One key shows over each head what they have taken in so far, and another says why, in a sentence. The first is the overlay `noticing`, which every game that uses this can have ([developer tools](developer-tools.md#overlays)).
 - **Afterwards you follow it:** who heard the shutter, what the dog did, and what the shopkeeper finds in the morning.
 - **A low wall hides only those who crouch.** On your own straw nobody minds you, unless they came after you. If the guard catches you, he takes the loaf and brings you home.
 

@@ -43,6 +43,7 @@ What is on stays on when another scene begins, if that scene has it too. While t
 | `doors` | Every door, open or shut, and whether walkers have a way through it. Red words are a door where the two don't agree: shut with a way through, or open without one |
 | `grid` | Where walkers can stand about you. A red cross is closed to them, for example by water. A red line is where the grid would lead somebody through a wall |
 | `ways` | The way everyone is on, where to, and how the search for it went |
+| `noticing` | Which way everybody looks, how much they have taken in of what, and where they think it is. Orange is uneasy, red knows, grey has their eyes shut. Only where a scene uses [noticing](noticing.md), so far `night`, where a key switches it too |
 
 You don't see yourself in `people` and `bodies` unless the view flies, because it would only be in your way. The village has one of its own, `days`: where everybody would be at this hour, by their day.
 
@@ -82,7 +83,7 @@ In Crossroads all of that is about twenty lines.
 
 - The list of sets and the switching in `DaggerfallDebugOverlays.cs`, and the commands for it in `DeveloperInspection.cs`.
 - The drawing of `interaction`, `people`, `doors`, `swing` and most of `actors`. Of `DaggerfallNavigationOverlay.cs`, the cells and the ways.
-- It keeps its own: people's services, portals, the site's markers, what creatures sense, and the last probe. It also keeps `bodies`, because its characters have a hit shape for each limb and Worlds has one for a whole body.
+- It keeps its own: people's services, portals, the site's markers, what creatures sense (until they notice things by Worlds' noticing), and the last probe. It also keeps `bodies`, because its characters have a hit shape for each limb and Worlds has one for a whole body.
 - Its panel keeps its tick boxes too.
 
 A game can only have the overlay of a part that it uses. Until Dagger's doors are Worlds' doors, for example, it draws its own.
@@ -149,7 +150,14 @@ is     alive
        health 90 of 90
 ```
 
-Two more kinds of line come where there is something to say. `knows` is everything they know, from whom and how sure they are. `next` is what comes: when they go to bed, when a poison ends, when their wagon reaches the gate.
+Three more kinds of line come where there is something to say. `senses` is what somebody has taken in and what gave it away, and whether they would notice you as things are now. This is the watchman of the scene `night`:
+
+```
+senses player: knows, last at 0.0 0.0 2.0. It was seen from 3 m, distance × 27.57, still × 0.5, lamplight × 0.65
+       dog: uneasy, 94 % since 23:06, last at -4.7 0.0 5.1. It was heard from 6 m
+```
+
+`knows` is everything they know, from whom and how sure they are. `next` is what comes: when they go to bed, when a poison ends, when their wagon reaches the gate.
 
 **It is the same for somebody far away.** They are told by what is written of them, and the answer says that they are away. What time has done to them since isn't worked out for the question. So asking changes nothing, however often you do it.
 
@@ -157,7 +165,7 @@ It can't say why somebody finds no way to where they want to go. The overlay `wa
 
 ### Adding lines
 
-Anything that knows more about people can add its own, by `IExplains`. In Worlds that is done by what somebody decides, their posts, whatever is at work in their body, their journey, and what they know (`WhatTheyKnow`). A mind of the game that is an `IExplains` is asked too, for its reasons. The rest a game gives like this:
+Anything that knows more about people can add its own, by `IExplains`. In Worlds that is done by what somebody decides, their posts, whatever is at work in their body, their journey, what they have taken in (`WhatTheySense`), and what they know (`WhatTheyKnow`). A mind of the game that is an `IExplains` is asked too, for its reasons. The rest a game gives like this:
 
 ```csharp
 new Explains(of => of.Add(About.Is, $"carrying {Carries(of.Who)}"))
