@@ -103,6 +103,32 @@ public sealed class ShutDoorTests
         }
     });
 
+    /// <summary>
+    /// Round the corner of a wall a walker comes through a cell with no way on, and keeps to the way it was on. A door that shuts
+    /// across that way just then ends it: the walker goes round by the other side of the leaf, and doesn't stand before it.
+    /// </summary>
+    [Fact]
+    public void A_door_that_shuts_across_the_way_round_a_corner_holds_nobody_there() =>
+        Bed.Run([new(new(1.529f, 0, -4.802f), new(3.061f, 3, -2.729f))], bed =>
+        {
+            Vector3 from = new(4.41f, 0, -4.069f), to = -from, middle = new(2.912f, 0, -2.124f), half = new(.8f, 0, .05f);
+            TestDoors doors = new(new Door(7, middle - half, middle + half + Vector3.UnitY * 2.5f, Shut: false));
+            ShutDoors shut = new(doors);
+            WalkGrid grid = bed.Grid(1, Min, Max, .8, Bed.Person, corners: true, shut);
+            Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules { Backoff = new(8, 64) });
+            Figure figure = new(1, from, Bed.Person);
+            for (int step = 1; step <= 700; step++)
+            {
+                if (step == 42)
+                {
+                    doors.Set(7, shut: true);
+                    grid.Update();
+                }
+                figure.Place(ways.Step(figure.Walker, new WalkRequest(to, Stride, Seconds, [1], 8192, (ulong)step)));
+            }
+            Assert.True(Figures.Planar(figure.Feet - to) < .3f, $"It stands at {figure.Feet}, the leaf at {middle}.");
+        });
+
     /// <summary>What a door closes never cuts off a passage as narrow as 1 m with the door in its side.</summary>
     [Theory]
     [InlineData(.5)]

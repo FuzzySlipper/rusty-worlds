@@ -222,6 +222,10 @@ keeps its body out of other bodies, chases a target and takes its turn in melee.
 - **One derived grid class.** The game gives it a grid id, a box, a body size and
   the point its walkers aim for. A game may keep several, one for each body size
   or space.
+- **Several grids go in order of trust.** A walker's own grid comes first, and one
+  that knows less of the walls after it. When the first that holds both the
+  walker and its goal has no way between them, there is none: a coarser one
+  can't overrule it. The others are for ground that the first doesn't hold.
 - **One owner of a grid's blocked and costly cells.** Doors, deep water, fords
   and sealed doorways each contribute their part, and the owner publishes them
   together. The Engine replaces the whole set each time, so two writers would
