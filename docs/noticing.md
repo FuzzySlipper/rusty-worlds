@@ -1,6 +1,6 @@
 # Noticing
 
-This is a proposal, and nothing on it is built (#12834). Patch asked for it on 2026-12-26: a developed system for perception, for sneaking and just as much for how things in Chaos and Opportunity play into each other. [Five questions](#questions-for-patch) at the end are his to answer. The numbers are first guesses.
+Patch asked for this on 2026-12-26: a developed system for perception, for sneaking and just as much for how things in Chaos and Opportunity play into each other. He [agreed to it the same day](#what-patch-has-decided). What its trial needs is built (#12844) and can be played: the [street at night](#getting-past-to-play) in Crossroads. [What isn't built yet](#what-isnt-built-yet) is listed. No game uses it so far. The numbers are first guesses, and the street is there to find better ones.
 
 **The idea:** something gives itself away. Somebody takes it in, or doesn't. From then on they know something: what, where, since when, how sure they are, and how they learned it. That is the same for a guard who hears a shot, a wolf that smells blood, a shopkeeper who finds a loaf missing and a scout who sees dust. You sneaking past is one case of it.
 
@@ -82,9 +82,30 @@ For someone awake who looks your way, the seconds from their first glimpse of yo
 
 - **They are uneasy for at least half a second before they know,** however near you are, and you see or hear it on them. [Stepping into a doorway](#stepping-into-a-doorway) shows how. Only touching or striking somebody skips it. How long it is, is a number of the game's, and it can be nothing.
 - **"Never beyond" isn't a set distance.** It is where less comes in than fades. Run, or light a lamp, and it moves. Whatever lies beyond it doesn't have to be looked at, which also keeps the cost down.
+- **It is for a street or a wood,** where there is much to look at. [In the open](#in-the-open) one is seen much farther off.
 - **From the corner of the eye it takes about three times as long,** and behind their back they see nothing. They still hear.
 - **Something short comes in one piece:** a step, a creak, a shot. Within half the distance it carries, one is enough for somebody awake. Farther off it takes several, so running past is noticed and a single step may not be.
 - **How much somebody takes in depends on them too:** asleep, drunk, busy, on guard, or already looking for you.
+
+### In the open
+
+A sentry on a wall sees a walker on a bare field much farther off than 67 metres, and Chaos has battles at several hundred. Four things make it so, and each is an influence with a name:
+
+| By day, somebody walking is never noticed beyond | An ordinary look | On the lookout |
+| --- | ---: | ---: |
+| **In a street,** with much to look at behind them | 67 m | 134 m |
+| **On a bare field** | 201 m | 402 m |
+| **Against the sky,** on a ridge or a wall | 402 m | 805 m |
+| **Ten together on a field** | 636 m | 1,273 m |
+| **A hundred together on a field** | 2,012 m | 4,025 m |
+
+- **What is behind them counts most.** On bare ground there is nothing else to see, so the distance is three times as long, and against the sky six times.
+- **Somebody on the lookout sees twice as far.** That is a sentry on duty, or a guard who has been alarmed. It is also a reason to post one.
+- **Many together are one large thing.** Ten bring ten times as much, so they are seen about three times as far off.
+- **Size, movement, light and crouching count as before.** Whoever keeps still is seen from about two thirds as far off.
+- **The game says what is behind somebody.** Worlds can't tell a field from a market, or whether somebody lies in high grass.
+
+These are first numbers, tried against each other and not yet in a game.
 
 ### Stepping into a doorway
 
@@ -92,6 +113,7 @@ Nobody is looked at all the time, so it has to be settled what counts between tw
 
 1. **Nothing counts before the first look that finds you.** How long you had been standing there by then makes no difference.
 2. **Time between two looks counts only if both found you,** and then at the lesser of the two. If the second finds a wall between you, that stretch counts for nothing, and what there was begins to fade. Whoever slips behind a post and out again between two looks was never missed.
+   However long a step was, every look that was due in it is made. Only when hours pass at once does the game say that nobody looked, and then what there was fades.
 3. **If the first glimpse is so good that they would know within a second, they are uneasy at once.** Otherwise they become uneasy at half of enough.
 4. **They know half a second after becoming uneasy at the earliest,** and only if that look still finds you. Until then the sum stops just short of enough. Something that is over in a moment, such as a shot or a flash, needn't be there any more: half a second later they know what they heard or saw.
 
@@ -119,7 +141,7 @@ A guard is calm and looks your way. It is day, and you walk into a doorway 5 met
 Everybody is **unaware**, **uneasy** or **knows**, towards each thing. Uneasy means: something is there, over there somewhere.
 
 - **What somebody uneasy does is the game's:** listen, call out, come and look.
-- **Fighting asks for this.** A blow counts for more against someone who doesn't know about you, and here is the answer to whether they do. [A question below](#questions-for-patch) is what uneasy counts as.
+- **Fighting asks for this.** A blow counts for more against someone who doesn't know about you, and here is the answer to whether they do. As long as somebody is only uneasy, it is still a blow against somebody unaware, [as Patch decided](#what-patch-has-decided). The two aren't joined yet.
 
 ### What a game adds
 
@@ -224,9 +246,11 @@ So it goes like this:
 1. **Only what matters to somebody is looked at.** A neighbour on her way to the well is nothing to notice. An enemy, a stranger at night, a fire or a body is. The game says what.
 2. **The cheap questions come first:** near enough, before their eyes, lit? Only then is a line drawn.
 3. **Not in every step.** Somebody looks eight times a second at whatever makes them uneasy, and at whatever is so near and plain that they would know within a second. At everything else they look twice a second. Not all look in the same step, and whose turn it is goes by the world's clock, so a slow machine sees the same. Looking less often can make somebody notice up to about half a second later, or miss a glimpse shorter than that. It never lets them know without the warning.
-4. **At most a hundred lines in a step,** together. That is 0.1 to 0.6 ms. If more are due, they come a step later, and none is dropped. A late look follows the [same rules](#stepping-into-a-doorway), so it can't take the warning away either.
+4. **At a hundred lines nobody else begins to look in that step.** Whoever has begun looks at everything that is due, so it can be a few more. What is left comes a step later, and none is dropped. A late look follows the [same rules](#stepping-into-a-doorway), so it can't take the warning away either.
 5. **A battle is one noise.** A volley is one bang, and whoever knows there is shooting over there doesn't need to be asked about each shot. A company has a few pairs of eyes and not a hundred.
 6. **It uses no new memory in a step** in which nobody learns anything.
+
+Measured like this, between plain walls: a hundred people who look out for one take about 0.005 ms in a step. A hundred who all look out for each other take 0.16 ms, one step in a hundred more than 0.3 ms, with about 300 lines in each. That last case is more than any scene should ask for. (The machine was busy again.)
 
 What somebody knows takes about a hundred bytes for each thing. A hundred people with thirty things each would be about 300 KB. That is an estimate.
 
@@ -307,10 +331,10 @@ What two bells mean, whom somebody trusts and what they want stays with Chaos.
 | **Worlds** | The sum and what is enough, the influences it brings, the record and how it fades, near and far, what may be asked when, asking and following |
 | **Each game** | How plain each thing is, its own influences and numbers, what matters to whom, how long things are remembered, the signs, and everything anybody does about it |
 
-**Two gaps in the Engine,** which become tasks for it if Patch agrees to this page:
+**Two gaps in the Engine,** which are tasks for it now (rusty-engine #12847 and #12848):
 
-- **Light at a spot** can be asked only where the ground is made of cubes. It counts the lamps and the sun it is given, and nothing that bounces off a wall. For the trial Worlds can add up the lamps itself, with a line from each.
-- **Its way of a sound round corners** knows walls, but not the doors Worlds has shut. For the trial the paths people walk by will do. They close with a door, and Dagger already uses them for this.
+- **Light at a spot** can be asked, but one spot at a time, and in a call made for ground of cubes. It counts the lamps and the sun it is given, and nothing that bounces off a wall. It doesn't know the doors Worlds has shut, so light would shine through them. Until then Worlds adds up the lamps itself, with a line from each that stops at a shut door.
+- **Its way of a sound round corners** knows walls, but not the doors Worlds has shut. Until then a game says how far round it is, for instance by the paths people walk by. They close with a door, and Dagger already uses them for this.
 
 It already answers whether a line is free, and how much is seen through smoke, in rooms and in the open. It can also say how hard it rained at a place at any hour, but only from the fronts the game still gives it. So a game keeps a front for as long as there are traces it may have rained on.
 
@@ -337,7 +361,7 @@ Dagger's lead asked that every number be Dagger's own, so that the original's ru
 
 **So it can be written, and it stays the same however time is cut,** because each draw belongs to its minute of the clock and not to a step. It needs two things from Worlds: that the half second can be nothing, and that a game can bring a sum of its own.
 
-**What it can't have is a warning.** Whoever is seen at once was never nearly seen, so nobody looks uneasy first. That is what the [second question](#questions-for-patch) is about. Going from one to the other means changing numbers, not code.
+**What it can't have is a warning.** Whoever is seen at once was never nearly seen, so nobody looks uneasy first. That is what the [second answer](#what-patch-has-decided) is about. Going from one to the other means changing numbers, not code.
 
 ## Fixes that must not be lost
 
@@ -355,7 +379,7 @@ Dagger's lead asked that every number be Dagger's own, so that the original's ru
 
 ## What Crossroads has to show
 
-Two small scenes: one to play, and one to read. The one to play is the trial for this page.
+Two small scenes: one to play, and one to read. The one to play is the trial for this page. Both are built.
 
 ### Getting past, to play
 
@@ -364,6 +388,11 @@ The [street](things.md#what-crossroads-has-to-show) that is there already, after
 - **Sight, sound and one trace:** the gap on the shelf. One influence is the scene's own: rain that drowns your steps, on a switch.
 - **You see it on them, and at the edge of the picture.** One key shows over each head what they have taken in so far, and another says why, in a sentence.
 - **Afterwards you follow it:** who heard the shutter, what the dog did, and what the shopkeeper finds in the morning.
+- **A low wall hides only those who crouch.** On your own straw nobody minds you, unless they came after you. If the guard catches you, he takes the loaf and brings you home.
+
+It is the scene `night`. Its guard, dog and shopkeeper are uneasy for 1.2 seconds before they know, and not half a second. With half a second, "Who's there?" and "Stop!" were almost one.
+
+A made-up thief who sets out at every third second of the guard's round shows how hard it is. Running straight there, they were never unnoticed, and mostly caught. Creeping straight there they got the loaf unnoticed 2 times in 14, and creeping round behind the wall 7 times in 14, in the rain 8.
 
 This is where you find out whether it feels fair, and which numbers are right. The [night in the street](people.md#then-a-night-in-the-street) on the People page is the same street and comes after it, with more people and with a shot.
 
@@ -398,12 +427,22 @@ What this page has to show there is that the factor's **reason** is right, and n
 - Reading faces, and guessing what another person knows.
 - Following a trail for miles by smell.
 
-## Questions for Patch
+## What isn't built yet
 
-1. **How much chance?** I suggest a quarter more or less time than usual, and none for the creatures of Wandering that are meant as puzzles.
-2. **Should enemies in Dagger need a moment to see you even when you stand in front of them,** with light, crouching and running counting, and a torch in your hand too? Today they see you at once, up to 100 metres away, as in the original. I suggest yes. At 10 metres by day it is half a second, so you would notice it mostly at night and from afar.
-3. **Do you want a mark at the edge of the picture** for somebody getting uneasy? I suggest yes, with a switch and on at first. Heads, voices and ears are there in any case.
-4. **Does a blow count as one against somebody unaware while he is only uneasy?** I suggest yes, until he knows where you are. Otherwise the half second before he is sure would take your blow away.
-5. **Do people remember whom they merely saw pass?** I suggest yes, for a day and roughly. Then you can ask in the morning who was in the street, and so can the guard about you.
+- **Hours that pass at once** can be worked out for one person and one thing (`Aware.Ahead`), but nothing puts it on the clock's list yet. In the street at night the hours until morning are gone through in steps.
+- **A place that knows for its people,** and what far-off actors take in.
+- **The blow against somebody unaware,** and whom you know about yourself, in fighting.
+- **Smell and touch as senses with rules of their own.** A game can give a smell as a sound that carries with the wind.
+- **Dagger and Wandering.** Nothing changes in either for now.
+
+## What Patch has decided
+
+He was asked on 2026-12-26 and agreed to every suggestion ("Yes to all, build"):
+
+1. **How much chance?** A quarter more or less than usual, and none for the creatures of Wandering that are meant as puzzles.
+2. **Enemies in Dagger will need a moment to see you even when you stand in front of them,** with light, crouching and running counting, and a torch in your hand too. Today they see you at once, up to 100 metres away, as in the original. At 10 metres by day it is half a second, so you would notice it mostly at night and from afar.
+3. **There is a mark at the edge of the picture** for somebody getting uneasy, with a switch and on at first. Heads, voices and ears are there in any case.
+4. **A blow counts as one against somebody unaware while he is only uneasy,** until he knows where you are. Otherwise the half second before he is sure would take your blow away.
+5. **People remember whom they merely saw pass,** for a day and roughly. Then you can ask in the morning who was in the street, and so can the guard about you.
 
 Whether people may be wrong about each other, and suspect somebody who didn't do it, was asked [on the People page](people.md#what-patch-has-decided), and he has said yes.
