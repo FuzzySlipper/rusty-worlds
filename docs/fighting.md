@@ -302,6 +302,7 @@ Near you a soldier has a body, and his blow has to meet someone. Far away he is 
 **All of this is new.** Today a save in Worlds forgets a blow and an arrow too, and says so when you load. Only the small fight waits for your arrow before days pass. Elsewhere in Crossroads you are refused a rest, on the road while you strike or your arrow flies, and in the village while an enemy is near.
 
 - **A blow under way is saved:** which one, since when, whether he has committed himself, and to which way and place, whom it has met already, which side is deciding it, and whether that is over. A blow that has missed and one that hasn't reached anyone yet have both met nobody, and only the second may still hit. After loading, it goes on from there. If you were drawing back a heavy blow and aren't holding the key any more, it is dropped, as it is when the window loses the keys.
+- **So are its dice.** What a blow rolls depends on who strikes and which of their blows it is, and not on how long the game has been running. So a loaded fight goes on as it would have.
 - **An arrow in the air is saved:** where it is, how fast, whose, and what it does.
 - **So are a stagger, a push and a fall,** or a save would set a stunned orc back on his feet.
 - **So is a guard** that has begun: how far it has risen, how long it has to stay up at least, and what it costs. If you tapped it before you saved, it still catches the axe after loading. Whether you hold the key is asked again.

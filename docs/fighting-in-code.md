@@ -64,19 +64,21 @@ person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastHold = .37f });
 
 ## What Dagger has today
 
-Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it, so what follows from numbers alone says so. **Keep** means that it is Dagger's own. **Move** means that Worlds does it for everybody. **Delete** means that it is old, unused, or a second way to do the same thing.
+Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it, so what follows from numbers alone says so. Its lead added to it. **Keep** means that it is Dagger's own. **Move** means that Worlds does it for everybody. **Delete** means that it is old, unused, or a second way to do the same thing.
 
 ### Ideas that are half mixed
 
 1. **Two clocks.** Your swing has a clock of its own, and beside it an older cooldown of 0.1 seconds that never matters. An enemy has only the cooldown. Going by the numbers, it ends before his motion does: 1.2 seconds against 1.32 for people, 1.5 against 1.85 for large ones. So his next blow can begin while the last is still ending.
-2. **A target picked beforehand, and a blade that has to meet somebody.** As you press, a cone in front of you picks a target. Later the swing finds its own. The first one still decides whether your swing also bashes a door, even when the blade misses that person. An enemy breaks off his blow when the one he picked steps out of reach, but his box hits whoever is in it.
+2. **A target picked beforehand, and a blade that has to meet somebody.** As you press, a cone in front of you picks a target. Later the swing finds its own. The first one still decides whether your swing also bashes a door, even when the blade misses that person. The key for the dice and the Wabbajack read it too, so they have to change before it can go. An enemy breaks off his blow when the one he picked steps out of reach, but his box hits whoever is in it.
 3. **A flinch that stops nothing.** An enemy you hit shows it, and his own blow still lands. Only a stagger or a fall stops it. A quick cut staggers a man of ordinary weight only at a strength of about 100. That a light hit doesn't stop a blow can stay, as in Dark Messiah. But then his blow has to stay visible under the flinch, or you are hit by something you couldn't see.
 4. **Remains of a roll to hit.** The step is still there, and nothing in the game calls it.
 5. **Two ways to find a body.** Yours are lines along a cut that stop at the first one. An enemy's is one box at one moment, for all in it.
-6. **Times from the old flat figures.** Blows have times of their own. Shots and flinches still last as long as the old pictures did.
+6. **Times from the old flat figures.** Blows have times of their own. Shots and flinches still last as long as the old pictures did, and the old figure picks which of several motions a blow uses, for the new bodies too.
 7. **Arrows and spells fly in two separate systems,** each with its own test whether the way is free.
 8. **An enemy's spell has no warning.** Yours takes 0.3 seconds. His leaves at once, and the motion comes after it.
 9. **Much is the player's alone:** guard, push, stagger, critical blows, striking the unaware, and paying stamina. How many parts of a monster's attack land goes by your reflexes, even when it attacks another monster.
+10. **Two ways to decide how an enemy fights.** The old one serves nearly everyone, and inside it a switch chooses between two sets of movement. The newer one serves the battlemage, the ranger and the grizzly bear.
+11. **Dice that a save doesn't know.** Most of a fight's rolls are drawn by the count of steps since the game was started, and a save doesn't keep that. So a fight that is loaded probably rolls differently (#12449).
 
 ### Every place, and what becomes of it
 
@@ -112,21 +114,22 @@ Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it
 | **Guard** | `DaggerfallContactGuard.cs` | Yours only, from every side, and a blow that it stops costs nothing | Move, for anyone |
 | **Pushes** | `DaggerfallStrikes.cs`, `Kit/Actors/ActorReactions.cs` | Only from you, straight away from you, and never at you | Move, for anyone, the way of the blade |
 | | `Kit/Presentation/EnemySplatCrowd.cs` | How the dead fall, away from whoever killed them | Keep the drawing. The way comes from the blow |
+| **Throws the dice** | `DaggerfallCombatRules.cs`, `DaggerfallContactMitigation.cs`, `DaggerfallActorActivities.cs` | By the count of steps, which a save loses | Each blow brings its own dice, by who strikes and which of their blows it is. Both are saved |
 | **Asks whether it is the player** | Many places in and around `Combat/` | Many only look something up in another place when it is about you: your weapon, your body, your blow under way | Those go. The rest are rules of Dagger's about you, such as your race, your curse or who falls ill, and stay as steps |
 
 Where no folder is given, it is `src/WorldRpg.Rulesets.Daggerfall/Combat/`. `Kit/` is `src/WorldRpg.Kit/`, and the other folders are beside `Combat/`.
 
-**Nothing in the game calls these any more:** the roll to hit and everything that only it used, `ResolveExplicit` and `ResolveExplicitMelee`, and the start of a blow inside `PursuitCoordinator`. Tests still use some of it, in close to fifty places, and have to be rewritten.
+**Nothing in the game calls these any more:** the roll to hit and everything that only it used, `ResolveExplicit` and `ResolveExplicitMelee`, and the start of a blow inside `PursuitCoordinator`. Two switches in `Kit/Combat` are always on in Dagger, so their other side goes as well: `untargetedSwingsWaitForImpact` and `impactsOutliveTheirTarget`. Tests still use some of it, in close to fifty places, and have to be rewritten.
 
 ### Flat figures, and who could show a guard
 
-Patch is nearly right that no flat figure can fight any more. Every creature and every kind of fighter has a new body. Two townspeople are still flat and marked as able to fight, a summoner and a necromancer, and nobody has looked whether they ever do. Townspeople who are drawn into a feud or a convoy keep their looks, and those have no motion for a blow.
+Patch is nearly right that no flat figure can fight any more. Every creature and every kind of fighter has a new body. Two townspeople are still flat and marked as able to fight, a summoner and a necromancer, and nobody has looked whether they ever do. Townspeople who are drawn into a feud keep their looks, perhaps those in a convoy too, and those have no motion for a blow. And whoever turns the new bodies off sees flat figures everywhere.
 
-**No body has a motion for blocking yet.** People already stand in a pose cut from a sword and shield guard, and there are unused block motions for them among the assets. For creatures with a skeleton of their own nothing was found. So people could have the switch first.
+**No body has a motion for blocking yet.** People already stand in a pose cut from a sword and shield guard, and there are unused block motions for them among the assets. For creatures with a skeleton of their own nothing was found. So people could have the switch first. New motions come from Asset Studio, and making new bodies is paused there at the moment.
 
 ### Questions from it for Dagger, later
 
-None of these holds up the design: whether traps go on ignoring armour, whether an enemy pays the full price of a spell as you do (today any magicka at all is enough), and which of the two tactics stays.
+None of these holds up the design: whether traps go on ignoring armour, whether an enemy pays the full price of a spell as you do (today any magicka at all is enough), and which of the two tactics stays. Turning between two blows (rusty-dagger #12778) waits for the open question.
 
 ## Fixes that must not be lost
 
