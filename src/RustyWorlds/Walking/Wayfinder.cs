@@ -399,14 +399,21 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             kept?.KeepClearLine(floor, next);
             return next;
         }
-        if (!ends) return ToOwn();
+        if (!ends) return ToLine(next);
         // A goal close behind the end of a wall: by where its cell is stood in, as if the route ended there.
         Vector3 last = kept?.LastStand ?? ground.Ask(grid, goal, goal, 1f, 1).Start;
         if (Bodies.Planar(own - last) > Rounded)
-            return Bodies.FromLine(floor, own, last) <= Rounded || ground.ClearWay(body, floor, last) ? last : ToOwn();
+            return Bodies.FromLine(floor, own, last) <= Rounded || ground.ClearWay(body, floor, last) ? last : ToLine(last);
         // The wall ends in the goal's own cell, or the goal lies where the body doesn't fit.
-        return Bodies.FromLine(floor, own, next) > Rounded && ground.ClearWay(body, own, next) ? ToOwn() : Slid(next, 0f);
+        return Bodies.FromLine(floor, own, next) > Rounded && ground.ClearWay(body, own, next) ? ToLine(next) : Slid(next, 0f);
 
+        // To the nearest place on the line that is clear, and not to where the cell is stood in: from there it would leave the
+        // line again at the same spot, and go to and fro for ever. A wall it touches already is no wall in the way.
+        Vector3 ToLine(Vector3 to)
+        {
+            Vector3 line = Bodies.OnLine(floor, own, to);
+            return ground.ClearWay(body, floor, line, ground.InWall(body, floor)) ? line : ToOwn();
+        }
         // Even its own cell may be stood in round the corner from it. A body wider than the grid's stands there with part of it in the wall.
         Vector3 ToOwn() => Slid(own, ground.InWall(body, own));
         Vector3 Slid(Vector3 place, float allowed) => ground.AlongWalls(body, Bodies.Within(floor, place, stride), MathF.Max(allowed, ground.InWall(body, floor)));
