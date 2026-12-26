@@ -329,6 +329,19 @@ public sealed class NoticingTests
     });
 
     [Fact]
+    public void Whoever_hears_a_cry_has_it_from_whoever_cried_also_when_loaded_before_it_dawned_on_them() => Watch.Run(watch =>
+    {
+        const string crier = "crier";
+        watch.Knows.Learns(crier, new("theft", "theft") { Who = Watch.Thief, At = watch.Now }, How.Saw, watch.Now);
+        watch.Notices.Sounds(new(crier, new(0, 0, 4), 12, watch.Knows.Of(crier, watch.Now)[0].Account) { Tells = true }, watch.Now);
+        watch.Step(.2);
+        watch.SaveAndLoad();
+        watch.Step(.4);
+        Learned told = Assert.Single(watch.Knows.Of(Watch.Guard, watch.Now));
+        Assert.Equal((How.Told, crier, Watch.Thief), (told.How, told.From, told.Account.Who));
+    });
+
+    [Fact]
     public void A_sound_and_a_shape_count_together() => Watch.Run(watch =>
     {
         watch.Put(10, light: .1f);
