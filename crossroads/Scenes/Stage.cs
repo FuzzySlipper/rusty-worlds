@@ -97,6 +97,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>Whether a developer has changed this game in a way that play couldn't. It doesn't save itself then.</summary>
     internal Meddling Meddling { get; } = new();
 
+    /// <summary>How fast a developer has the world go.</summary>
+    internal Pace Pace => field ??= new(Meddling);
+
     /// <summary>What the player can see and hear. It looks only when something is asked for by name, or someone reads.</summary>
     internal Sight Sight => now.Sight;
 
@@ -326,7 +329,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             Saves.Begin();
             then();
             Fail(FailsArriving);
-            if (!same) Meddling.Begin();
+            if (!same)
+            {
+                Meddling.Begin();
+                Pace.Begin();
+            }
         }
         catch
         {
@@ -966,6 +973,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees, crouched: scene.PlayerCrouches);
         play.Holds(PauseKey, () => Paused, alsoByHand: false);
+        Pace.Governs(play);
         play.Holds("the way to another scene", () => Loading is { IsOpen: true });
         play.Takes(Walking, () => player.Moving || holding is not null || going is { UnderWay: true } || !StandsStill && held.Movement != Vector2.Zero, canAct: true);
         play.Takes("a jump or a fall", () => player.InTheAir, canAct: true);

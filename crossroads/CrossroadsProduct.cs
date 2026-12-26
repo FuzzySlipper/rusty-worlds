@@ -75,14 +75,16 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         bool loads = stage.Loads(update.Input), began = loads || Keys(update.Input, (float)facts.HostElapsedSeconds);
         // A scene chosen now starts on the next update, with no keys held.
         stepSeconds = (float)facts.FixedDeltaSeconds;
-        if (!began) console.Go(facts.AdmittedStepCount, step);
+        // A script that is played has a speed of its own.
+        uint steps = console.PlaysScript ? facts.AdmittedStepCount : stage.Pace.Steps(stage.Play, facts.AdmittedStepCount, facts.HostElapsedSeconds);
+        if (!began) console.Go(steps, step);
         // What is loading comes on also in an update with no step in it, as while the world is held for it.
         if (!loads && facts.AdmittedStepCount == 0) stage.Meanwhile();
         // The Engine is told only when it changes, and updates us either way once it has been told anything.
         double rate = stage.Play.Rate;
         if (rate != facts.GameplayRate) engine.GameplayTime.SetRate(rate);
         stage.Saves.Shown(facts.HostElapsedSeconds);
-        Publish((facts.SimulationStep + facts.AdmittedStepCount) * facts.FixedDeltaSeconds, (int)facts.AdmittedStepCount);
+        Publish((facts.SimulationStep + facts.AdmittedStepCount) * facts.FixedDeltaSeconds, (int)steps);
         broken = false;
         return ProductUpdateResult.None;
     }
@@ -135,6 +137,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new OverlaysDebugModule(overlays));
         Jumps jumps = new(new Jumping(stage));
         registrar.Register(new JumpDebugModule(() => jumps, stage.Meddling));
+        registrar.Register(new PaceDebugModule(stage.Pace, () => stage.Play));
         registrar.Register(new InspectDebugModule(() => stage.Scene.Inspector, () => stage.Scene.Minds));
         RingDebugModule ring = new(() => stage);
         registrar.Register(ring);

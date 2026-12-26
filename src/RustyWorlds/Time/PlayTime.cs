@@ -31,6 +31,7 @@ public enum Behind
 /// play.Takes("your arrow", () => player.Arrow is not null, canAct: true);
 ///
 /// // Every update, for as many steps as there are to take:
+/// uint steps = play.Steps(facts.AdmittedStepCount);
 /// for (uint i = 0; i &lt; steps &amp;&amp; play.Goes; i++)
 /// {
 ///     world.Step(seconds);
@@ -46,6 +47,8 @@ public sealed class PlayTime
     private readonly List<Change> changes = [];
     private Func<bool>? until;
     private double byHand;
+    // What is left of a step that a faster world would have taken.
+    private double over;
     // The screen that is left out while something is asked.
     private string? left;
     // Whether a developer's word is being carried out, whatever holds the world.
@@ -171,9 +174,24 @@ public sealed class PlayTime
 
     /// <summary>
     /// What to set the Engine's gameplay rate to: 0 while the world stands still, and else its speed. The Engine goes no faster
-    /// than 1. It changes how soon the next step comes and never how long a step is.
+    /// than 1, and what is above that comes by more steps in one update (<see cref="Steps"/>). It changes how soon the next step comes and never how long a step is.
     /// </summary>
     public double Rate => Goes ? Math.Min(Speed, 1) : 0;
+
+    /// <summary>
+    /// How many steps to take in this update. In a world that goes faster than 1 it is more than there was time for, and each is as long
+    /// as ever, so that the same things happen as at its own pace. Said once in each update.
+    /// </summary>
+    /// <param name="admitted">For how many there was time.</param>
+    /// <param name="most">The most in one update, or a world that can't keep up would have less and less time for the picture. It is never fewer than there was time for.</param>
+    public uint Steps(uint admitted, uint most = 60)
+    {
+        double wanted = admitted * Math.Max(Speed, 1) + (Speed > 1 ? over : 0);
+        // Eight times an eighth of a step is one, whatever the last digit says.
+        uint steps = (uint)Math.Min(Math.Floor(wanted + 1e-9), Math.Max(most, admitted));
+        over = wanted - steps is var left and > 0 and < 1 ? left : 0;
+        return steps;
+    }
 
     /// <summary>Something that holds the world still while it is so: a menu, a conversation, ground that is still loading, the pause key.</summary>
     /// <param name="name">What it is, for whoever asks why the world stands still.</param>

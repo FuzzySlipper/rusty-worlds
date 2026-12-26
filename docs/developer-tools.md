@@ -2,14 +2,14 @@
 
 Patch asked for this on 2026-12-26: the most useful developer tools of both games, in Worlds, so that every game has them. Crossroads tries them first, and neither game changes yet.
 
-There are four, and a game can take each by itself. Three are built, and the time speeds aren't yet.
+There are four, and a game can take each by itself.
 
 | | What it is for |
 | --- | --- |
 | [Overlays](#overlays) | Drawing what is normally hidden over the game |
 | [Jumping about](#jumping-about) | Going to a person or a place, and putting somebody somewhere |
 | [Inspecting anyone](#inspecting-anyone) | One answer to who this is, what they are doing and why |
-| Time speeds | The world at up to sixty times its pace, and one step at a time |
+| [Time speeds](#time-speeds) | The world at up to sixty times its pace, and one step at a time |
 
 All of them are developer commands. You type them in [the line in the window](playing-in-words.md#the-line-in-the-window), or a tool sends them. A script in which one was used says so, and whoever plays blind doesn't get them.
 
@@ -157,3 +157,30 @@ A game makes one `Inspector` for its people and registers `InspectDebugModule`. 
 **Dagger:** `actor.inspect` and `actor.trace`, with the parts of `DaggerfallActorInspection.cs` that write who somebody is, their numbers, effects and target. Its lines about attacks, spells, guard duty and social standing stay, as lines of its own. Its answer is JSON today and this one is text, so whatever reads that has to change. The commands that change somebody, such as `actor.passive`, `actor.kill` and `ai.freeze`, stay as they are.
 
 **Wandering:** the lines of `craft.people.inspect` and `craft.people.live` that say where somebody is and what they do. `craft.creatures.why` stays: it says why a creature finds no way, which is another question.
+
+## Time speeds
+
+| You type | What it does |
+| --- | --- |
+| `time.speed 10` | Has the world go ten times as fast. It takes anything from 0 to 60, so `0.25` is a quarter as fast, and `1` is its own pace |
+| `time.speed 0` | Stops it |
+| `time.step 1` | Stops it, but for one step. A second has sixty |
+| `time.now` | Says how fast it goes, and what holds it if something does |
+
+**Faster is more steps, and never longer ones.** So the same things happen as at the world's own pace, down to the last digit: a raid that takes a minute is over in a second and ends the same way. You go faster too, so let go of the keys.
+
+**A full scene may not reach sixty.** At most sixty steps are taken for one picture, so that there is time left to draw. `time.now` then says how fast it really goes.
+
+**What holds the world still holds it.** A menu does, and so does the line in the window in a game that waits for you. Close it, and the world goes at the speed you asked for. A script that is played has its own speed.
+
+**A game that went faster no longer saves itself,** as after a jump, because hours of it have passed that nobody played. Slower, stopping and single steps don't count. The next game you start or load goes at its own pace again.
+
+### What a game does for it
+
+It makes one `Pace`, gives it each `PlayTime` it makes, and registers `PaceDebugModule`. In its update it takes as many steps as `Pace.Steps` says, instead of as many as there was time for. That is five lines in Crossroads.
+
+### What each game would delete
+
+**Wandering:** `SimulationTimeControl.cs` and `TimeDebugModule.cs`, about 350 lines without the weather, which keeps its own command until #12850. Its faster time isn't the same as this. It takes steps of up to a quarter of a second, so that what happens can differ from ordinary play. With ordinary steps its towns may not reach sixty times on a slow machine, and that has to be measured there first.
+
+**Dagger:** nothing, for it has no such command.
