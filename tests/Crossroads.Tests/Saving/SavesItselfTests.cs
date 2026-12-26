@@ -47,6 +47,20 @@ public sealed class SavesItselfTests : IDisposable
         Assert.Equal(mine, stage.Saves.In(Saves.ByHand)!.Bytes);
     });
 
+    /// <summary>On foot into the cave and out again, with no door and no journey. The mouth of the cave is on the heath, which they come to first.</summary>
+    [Fact]
+    public void Going_in_and_coming_out_are_saved() => TripsTests.Play((stage, _) =>
+    {
+        TripsTests.Pass(stage, 1300);
+        foreach (string to in new[] { "cave-mouth", "east", "cave-mouth" })
+        {
+            TripsTests.Do(stage, $"go {to}");
+            TripsTests.Pass(stage, 1300);
+        }
+        Assert.Equal(["auto-1: arriving", "auto-2: going in or out", "auto-3: going in or out"], Autosaves(stage));
+        Assert.Equal([ParishMap.Heath, ParishMap.Cave, ParishMap.Heath], stage.Saves.Kept.Select(game => game.Where));
+    });
+
     /// <summary>Every one of them can be gone on from, also in a program that begins anew, and the world is then the one that was saved.</summary>
     [Fact]
     public void Each_can_be_loaded_after_the_game_was_closed()
