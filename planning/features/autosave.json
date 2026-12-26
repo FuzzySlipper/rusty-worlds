@@ -34,6 +34,7 @@
     "design": "docs/saving.md",
     "tasks": [
       12805
-    ]
+    ],
+    "release": "0.1.40-dev"
   }
 }
