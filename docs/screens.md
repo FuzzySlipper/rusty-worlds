@@ -1,6 +1,6 @@
 # Screens
 
-This is a proposal. Nothing on this page is built until Patch agrees to it, except where it says that Crossroads has it already. What he has to decide is six short [questions](#questions-for-patch) near the end. Everything from [fixes that must not be lost](#fixes-that-must-not-be-lost) up to them is for whoever builds it. It follows the page about [actions](actions.md).
+Patch agreed on 2026-12-25 to build this in Worlds and to try it in Crossroads (#12788). Both game leads looked for holes in it first, and what they found is worked in. Neither game changes until Patch agrees to that too. What he has decided is at [the end](#what-patch-has-decided). Everything from [fixes that must not be lost](#fixes-that-must-not-be-lost) up to there is for whoever builds it. It follows the page about [actions](actions.md).
 
 **The idea:** a screen is a view of what the game says, and whatever you can press on it asks for something on the list of [actions](actions.md). How a screen looks is each game's own. How you move round it, pick something up, divide a pile, turn a page and close it again is the same everywhere, and is written once.
 
@@ -25,7 +25,7 @@ What it has to do as a screen:
 
 - **It is a screen like any other.** Everything under [what every screen does](#what-every-screen-does) holds for it too, and it doesn't stop the world itself. The game says that, as for the others.
 - **You reach it from the title, from the pause and from a map,** and Back returns you to where you were.
-- **What helps you see and read is chosen there.** The size of the interface and the camera's movement are in it from the start. Larger text and stronger contrast aren't, and neither game has them. They follow once Patch has said [which comes first](#questions-for-patch). Every other screen goes by what is chosen there, also those from Worlds.
+- **What helps you see and read is chosen there.** The size of the interface and the camera's movement are in it from the start. Larger text and stronger contrast aren't, and neither game has them. Larger text comes [first](#what-patch-has-decided), and contrast later. Every other screen goes by what is chosen there, also those from Worlds.
 - **Every line of it can be read and changed in words,** with the same limits and the same reasons.
 
 ## What every screen does
@@ -65,13 +65,19 @@ There are two kinds of screen. What tells them apart is who knows which line you
 
 ## A screen and the world
 
-**A screen never stops the world. It has one line in [time's list](time.md#does-the-world-move) at most.** The game writes there, once for each screen, whether the world is held while it is open. Nothing on the screen knows about that or asks for it, and no other part of the game asks whether a screen is open.
+**A screen never stops the world. It has one line in [time's list](time.md#does-the-world-move) at most.** The game writes there, once for each screen, what the world does while it is open. Nothing on the screen knows about that or asks for it, and no other part of the game asks whether a screen is open. So a game can change its mind by changing that one line.
 
-- **In a world that waits, opening, reading and choosing take no time.** But a screen that doesn't hold the world doesn't stop what is under way either: an arrow in the air still lands, and then the world waits again. Behind one that does hold it, the arrow hangs there until the last such screen has closed.
-- **In a world that runs, the game chooses.** Dagger's screens all hold it. Wandering's pack doesn't, so a wolf can find you while you sort it. This is a [question](#questions-for-patch).
+| The line says | What happens behind the screen | For example |
+| --- | --- | --- |
+| Nothing | The world goes on as it would without the screen | A pack that a wolf can catch you with |
+| It waits | It stands still while you look, sort and read. What takes time lets that time pass, with the screen still open, and then the world waits again | A pack in which you can think in peace |
+| It is held | No time passes at all. What would take time is refused, and says why | The options menu, loading, the title, a question you have to answer |
+
+- **Looking is free, and doing takes its time.** Going through your pack is like looking about you. Eating, drinking or bandaging takes as long as it does anywhere else, and everybody else gets that time too.
+- **A deed is the same wherever you ask for it:** by key, by hotbar, in words, with the pack open or shut, and also in a pause. It begins the same, takes the same time, and the same things break it off. So nobody drinks ten potions in one moment, and a blow that was already coming can land while you bandage.
+- **What is under way goes on behind a screen that only waits.** An arrow in the air still lands, and then the world waits again. Behind one that holds the world it hangs there until the last such screen has closed.
 - **The world can go on behind a screen, and you see it.** What the screen shows follows, without your losing your place.
 - **The hours can go on while nothing moves.** On Dagger's travel map the clock runs as the party marches, and nobody in the world takes a step. So its line says two things: play is held, and the journey moves the [clock](time.md). Another screen or a message on top stops the journey too.
-- **What takes time takes it afterwards.** What you do on a screen that holds the world is done at once. If the game says that it takes time, that passes when you come back. [Actions](actions.md#in-a-world-that-waits) says how.
 
 ## In words
 
@@ -82,7 +88,7 @@ A screen gives out the same things in words that it draws: its title, its tabs, 
 | | In words |
 | --- | --- |
 | Pack, chest, sled, shop | What lies there, how many, whose it is and what it costs. Take, put, split, sort. Crossroads has most of it |
-| Hotbar and ring | Doing what lies there needs no words of its own, since each line is something you could type. What lies where can be read, set, swapped and emptied, and none of that does it. The same words are for a ring of your own, if there is [one](#questions-for-patch) |
+| Hotbar and ring | Doing what lies there needs no words of its own, since each line is something you could type. What lies where can be read, set, swapped and emptied, and none of that does it. The same words are for [the ring of your own](#the-command-ring) |
 | Compass | The answers already say it: "the mill, ahead to the left, 120 m, north-east" |
 | Map | The places you know, with how far and which way, your marks and notes, and the plan drawn with letters that `map` gives today |
 | Books, letters, notes | Read it, next page, write a note, change it, take it out |
@@ -127,7 +133,8 @@ What a place on it can hold is on the page about [actions](actions.md#the-hotbar
 - **A tap opens it and it stays.** Or you hold the key, point, and let go. The press that opened it doesn't close it, and a mouse lying still doesn't overrule the stick.
 - **What can't be done now is dim, and the middle says why.**
 - **A line can open another ring,** and Back returns to the first.
-- **What is on it is the game's,** and every line is something from the list of actions. Whether you can add lines of your own is a [question](#questions-for-patch).
+- **What is on it is the game's,** and every line is something from the list of actions. The first ring stays as the game made it, so that your hand always finds the same thing in the same direction.
+- **Lines of your own go on a second ring** that opens from the first. It has up to eight, and you fill it like the hotbar.
 
 ## Compass and maps
 
@@ -156,6 +163,7 @@ Patch asked for one plain way to handle longer text, since Wandering will have b
 - **A book, a letter, a notice on a board and a note of your own are all the same thing:** a text with a title, perhaps a writer, and pages.
 - **You read it page by page,** and it opens again where you stopped, also after a load. If the text is made larger the pages change, so what is kept is the spot in the text and not the number of a page.
 - **The journal is where you find it again.** The game says what goes in and under which headings: quests, people, places, books.
+- **Every letter, notice and book you have read goes in by itself,** so a clue isn't lost because you put the letter down. Who has the book itself doesn't change.
 - **You can write notes,** change them, put them in order and take them out. Taking one out asks first. A note on a map is one of them, with a place.
 - **The books, how a page looks and what a quest writes** stay in the game.
 
@@ -166,7 +174,7 @@ These are lines in [the options menu](#the-options-menu), and every screen follo
 - **The whole interface** fits the window by itself, or is set from half to three times the size, as in both games now.
 - **Text alone** can be made larger. Then lines break and lists scroll, and nothing is cut off.
 - **Less movement** is one setting for everything that sways, slides or flashes, from the camera to the bars.
-- **Stronger contrast** is another.
+- **Stronger contrast** is another. It comes after the rest, because each game's look has to be made for it.
 - **Colour is never the only sign.** What is red also has a mark or a word.
 - **Every control has a name that a screen reader can say.** Dagger has most of that.
 
@@ -182,7 +190,7 @@ These are lines in [the options menu](#the-options-menu), and every screen follo
 
 - **The Engine:** drawing a page over the game, passing pictures of the game's state to it and choices back, who has the pointer, and the size of a page. It also has [the options menu](#the-options-menu) and moving round a page, by the first six rules under [what every screen does](#what-every-screen-does). All of this exists. Larger text and stronger contrast would be new lines in its menu.
 - **Worlds:** what stands on that: [moving round](#which-keys-work-a-screen) the screens about things in the world, by the same six rules, the view with two sides, picking up and putting down, the pack, filling the hotbar, the ring, compass and maps, loading, books and notes, and every screen in words. It comes as small parts, and a game can use one without the others. Each part says what is what, and the game gives it its look.
-- **Each game:** its screens and what is on them, every word, every picture, which of them hold the world, and how it passes its state to them.
+- **Each game:** its screens and what is on them, every word, every picture, what the world does behind each of them, and how it passes its state to them.
 
 Character, spells, talking, shops, crafting, the journal's contents, the title, pause, death and help stay with the games. They use the same parts.
 
@@ -190,8 +198,8 @@ Character, spells, talking, shops, crafting, the journal's contents, the title, 
 
 - **Dagger is the starting point** for dragging, the pack, loading, maps, and books and notes. Its place that names sixteen screens becomes one line beside each screen. One of the sixteen, the game menu, stands for about ten pages, among them the pack, character, journal, travel, rest, wagon and saving. It is taken apart first. Chests, shops and storage can be dragged to and from. The compass gets quest goals and places, if Patch wants them there.
 - **In Dagger the Engine's options menu takes the place of its own,** which has pages for game, input and video. What only Dagger has, such as its covered figures, stays as a line that it adds. Its other pages then use the Engine's part for moving round. Wandering has done both.
-- **In Dagger, Escape would go back one step,** as B does already, if Patch wants that. It is [question 6](#questions-for-patch).
-- **Wandering is the starting point** for the compass, half a pile, and the ring, where a controller can also hold, point and let go. It gains sorting, typing by controller, moving about a map by controller, and books. The three checks for pause, talking and the map go away. Its store at an outpost and its caches can use the two-sided view from the first day.
+- **In Dagger, Escape goes back one step,** as B does already.
+- **Wandering is the starting point** for the compass, half a pile, and the ring, where a controller can also hold, point and let go. It gains sorting, typing by controller, moving about a map by controller, books, and a map of its caves that draws itself. The three checks for pause, talking and the map go away. Its store at an outpost and its caches can use the two-sided view from the first day.
 
 When Wandering's keys moved to the shared list, some things were left for its switch to these screens:
 
@@ -201,9 +209,9 @@ When Wandering's keys moved to the shared list, some things were left for its sw
 | The world map by controller | You move about it, zoom, set marks and press its buttons with the same keys as on any [map](#compass-and-maps) |
 | Character, fieldcraft, journal and conversations by controller | They stay Wandering's own, on the Engine's part that they use already. Each is played through once with a controller alone, and what doesn't work is mended, beginning with [conversations](#left-for-the-switch-to-fix) |
 | Dragging things to the hotbar and choosing the place | [The hotbar](#the-hotbar) |
-| Changing what is on the command ring | [Question 5](#questions-for-patch) |
-| Larger text and stronger contrast | [Question 4](#questions-for-patch) |
-| Whether opening the pack stops the world | [Question 1](#questions-for-patch) |
+| Changing what is on the command ring | [A second ring](#the-command-ring) with lines of your own |
+| Larger text and stronger contrast | [Larger text first](#easier-to-see-and-to-read), and contrast later |
+| Whether opening the pack stops the world | [One line](#a-screen-and-the-world) that the game can change at any time |
 
 ## In what order it is built
 
@@ -294,7 +302,7 @@ Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar and th
 - **Each screen four times:** with the mouse alone, the keys alone, a controller alone, and in words. The same comes of it.
 - **With other keys.** Every key of a screen about things in the world is changed, and each still does the same. The fixed ones still work the options menu when all others are taken away.
 - **Nothing gets lost.** While you are on a line, the list is redrawn, the line disappears, another screen opens on top and closes again.
-- **The world and the screens.** Each one in a world that runs and in one that waits, held and not held, with a fight going on behind it. The time that passes is what time's list says, to the step. In the world that waits, an arrow lands behind the pack that doesn't hold it, and hangs in the air behind the one that does. A bandage used in a pause heals at once and costs its two seconds once, also when you save and load in between.
+- **The world and the screens.** Each one with each of the three lines, with a fight going on behind it, and only that line is changed between them. The time that passes is what time's list says, to the step. An arrow in the air lands behind the pack that waits, and hangs there behind a screen that holds the world. The same bandage gives the same list of what happened, step for step, in play, behind a pack that waits and in a pause, by key, by hotbar and in words. A blow that was already coming lands while you put it on. Behind a screen that holds the world it is refused, and says why.
 - **At half and at three times the size,** chosen in the options menu while another screen is open beneath it, and with large text in the smallest window, nothing is cut off and everything can be reached.
 - **A pack with places and a pack with weight** beside one chest, and more things than there are places.
 - **Something on the hotbar where bread lies.** With a full pack, a formula put on place 3 changes nothing and says why. With one place free it goes there, and after saving and loading the bread is there once and 3 still casts. Beside it stands a hotbar that holds requests only.
@@ -314,14 +322,18 @@ A screen that is closed does no work. One that is open is drawn again only when 
 - **Travelling by map.** That belongs to travel.
 - **Other languages.** Neither game has them.
 
-## Questions for Patch
+## What Patch has decided
 
-1. **Should the world go on behind Wandering's pack, crafting and journal?** Today it does when you open them while you play. Opened from the pause, they hold it. In Dagger nothing moves behind any screen. Suggested: leave both games as they are, since looking into a pack with a wolf about suits Wandering. Whoever wants peace can pause first. One thing comes with that: what you use in a pause works at once, and its time passes afterwards. So a bandage can heal you before a blow that was already coming, and costs you its two seconds after it. If that is too easy for Wandering, the pack could be only for looking and sorting while the game is paused.
-2. **Should Wandering have a map of its caves that draws itself?** Its caves are far easier to get lost in than Dagger's halls, and getting lost may be the point. Suggested: yes, showing only what you have seen. The game can still ask for something in return, such as paper to draw on.
-3. **What goes into the journal by itself?** Suggested: every letter, notice and book you have read, in both games, so that a clue can't be lost because you put the letter down. Who has the book itself doesn't change.
-4. **Which help for seeing and reading comes first?** Suggested: larger text, less movement, and never colour alone. Stronger contrast comes after that, because each game's look has to be made for it.
-5. **Should you be able to put lines of your own on the command ring?** With a controller you go along the hotbar one place at a time, and the ring gets you anywhere in one move. Suggested: yes, but on a ring of their own that opens from the first one, with up to eight lines and filled like the hotbar. The first ring stays as the game made it, so that your hand always finds the same thing in the same direction.
-6. **Should Escape in Dagger's menu go back one step?** Today it closes the whole menu at once, and B on the controller goes back one step. In Wandering both go back one step. Suggested: one step for both in Dagger too, so that Escape means the same everywhere. Whoever is used to leaving with one press then sometimes needs two.
+On 2026-12-25:
+
+1. **What the world does behind a screen is easy for a game to set,** and is no important distinction for now. A pause doesn't change how a deed works: looking round your pack is like looking about you and takes no time, and eating or bandaging lets its time pass. Before that this page had such a deed done at once and its time owed.
+2. **Wandering's caves get a map that draws itself,** showing only what you have seen. The game can still ask for something in return, such as paper to draw on.
+3. **Every letter, notice and book you have read goes into the journal by itself,** in both games.
+4. **Larger text, less movement and never colour alone come first.** Stronger contrast comes after that.
+5. **You can put lines of your own on a second command ring,** up to eight. The first ring stays as the game made it.
+6. **Escape goes back one step in Dagger's menu too,** so that it means the same everywhere. Whoever is used to leaving with one press sometimes needs two.
+
+What these say about the games happens once they switch. That still needs his yes for each game.
 
 ## Where it is in the code
 
