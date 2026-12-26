@@ -37,6 +37,7 @@
     "piece": "weather",
     "core": "From the weather here to what falls: how much, how big, how slanted, and under which roofs it doesn't.",
     "design": "docs/weather.md",
+    "release": "0.1.50-dev",
     "tasks": [
       12850
     ],

@@ -39,6 +39,7 @@
     "piece": "weather",
     "core": "Weather as fronts that move over the land, worked out from the seed and the clock. Each game says which kinds come in which season and climate, and how much of it to use.",
     "design": "docs/weather.md",
+    "release": "0.1.50-dev",
     "tasks": [
       12850
     ],

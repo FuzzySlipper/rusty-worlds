@@ -33,6 +33,7 @@
     "piece": "weather",
     "core": "What is coming, for the horizon, the map and a planned route. It follows from the fronts.",
     "design": "docs/weather.md",
+    "release": "0.1.50-dev",
     "tasks": [
       12850
     ],
