@@ -110,8 +110,8 @@ internal sealed class PlayerBody : IDisposable
     /// <summary>Everything there is to the body and the view, to the last digit.</summary>
     internal string Everything => $"{Position} {motion.ControlledVelocity} {motion.ExternalVelocity} {motion.Grounded} {motion.Stance} {crouches} {jumpPending} {look.YawRadians:R} {look.PitchRadians:R}";
 
-    /// <summary>Whether it is off the floor, or about to leave it for a jump that was asked for.</summary>
-    internal bool InTheAir => jumpPending || !motion.Grounded && !Swims;
+    /// <summary>Whether it is off the floor, or about to leave it for a jump that was asked for. Stuck between steep faces it hangs still, and can jump from there.</summary>
+    internal bool InTheAir => jumpPending || !motion.Grounded && !motion.Wedged && !Swims;
     internal float YawDegrees => look.YawRadians * 180 / MathF.PI;
     internal float PitchDegrees => look.PitchRadians * 180 / MathF.PI;
 
