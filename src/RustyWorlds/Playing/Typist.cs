@@ -75,6 +75,9 @@ public interface ITypedGame
     /// </summary>
     string? Loading => null;
 
+    /// <summary>Goes on without what that screen waits for, when it says that it doesn't come. False when it says no such thing.</summary>
+    bool GoOn() => false;
+
     /// <summary>What the player has laid ready, in a game that has a hotbar, and the ring of commands of their own. Whoever types can read and fill both.</summary>
     Hotbar? Hotbar => null;
     Hotbar? OwnCommands => null;
@@ -233,7 +236,7 @@ public sealed class Typist
     /// </summary>
     internal bool Cut()
     {
-        if (!UnderWay) return true;
+        if (!UnderWay || Elsewhere()) return true;
         ending = true;
         Go();
         return !UnderWay;
@@ -549,10 +552,12 @@ public sealed class Typist
     private Now Stand()
     {
         facts.Clear();
-        sight.Rules.Here(facts);
+        // Where something is loading there is nothing to see yet, and the scene they came from may be gone.
+        bool there = !Loads;
+        if (there) sight.Rules.Here(facts);
         double played = game.Played;
         List<Shown> sees = [], knows = [];
-        foreach (Sighting one in sight.Known)
+        if (there) foreach (Sighting one in sight.Known)
         {
             if (one.InView) sees.Add(Of(one, played));
             else if (!sight.Missing(one)) knows.Add(Of(one, played));

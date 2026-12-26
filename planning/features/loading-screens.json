@@ -32,7 +32,8 @@
     "reason": "Dagger's version has no Dagger in it: it takes a list of named steps and runs them one at a time. Every game that loads a world needs a click to be answered at once and a failure to leave the player where they were, and both are easy to get wrong.",
     "startFrom": "dagger",
     "tasks": [
-      12793
+      12793,
+      12872
     ],
     "design": "docs/screens.md",
     "release": "0.1.44-dev",

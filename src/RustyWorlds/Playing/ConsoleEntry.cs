@@ -27,7 +27,7 @@ public sealed record ConsoleEntry(long Number, EntryKind Kind, string Says)
     /// <summary>For an answer, the number of the line it answers, or null for a line of a script.</summary>
     public long? To { get; init; }
 
-    /// <summary>Whether it is no good news: a line that was refused, or a script that isn't as it says. Null when it is neither.</summary>
+    /// <summary>Whether it is no good news: a line that was refused, a script that isn't as it says, or a fault the game noticed. Null when it is none of these.</summary>
     public bool? Wrong { get; init; }
 }
 
