@@ -183,8 +183,8 @@ internal sealed class Hands
             if (search.Many > 1 && !search.MeansAll) all.Append(' ').Append(search.Many);
             if (whose >= 0) all.Append(use.Words[whose..]);
             if (use.WhyNot is string why) all.Append(": ").Append(why);
-            // In the middle of a blow the key does nothing. While they are kept by what they have used, that stands there by itself.
-            else if (play.BusyWith is not null && !IsKept) all.Append(": You are still at something else.");
+            // In the middle of a blow the key does nothing. While their hands are at something, that stands there by itself.
+            else if (play.BusyWith is not null && AtIt is null) all.Append(": You are still at something else.");
             all.Append('\n');
             if (search.Offered.Count > 1) all.Append(Name(Keys.AnotherUse)).Append(": ").Append(search.Offered[(search.Doing + 1) % search.Offered.Count].Words).Append(" instead. ");
         }

@@ -198,7 +198,11 @@ public sealed class BandageTests
         // What they have put on takes its time, which stands there already.
         Tap(window, KeyboardControl.KeyE);
         Assert.Equal("2 bandage", $"{village.PackOf(village.Player)}");
-        Assert.Contains(Offers + "What you have done takes 1.5 s.", stage.Hands!.Shown);
+        Assert.Contains(Offers + "Still at it: 1.", stage.Hands!.Shown);
+        // It passes there and then, and the pack offers the next one.
+        window.Update(Bandage + 1);
+        Assert.Equal((true, "The world is held by the pause key."), (stage.Paused, stage.TimeInWords));
+        Assert.DoesNotContain("Still at it", stage.Hands!.Shown);
     });
 
     [Fact]
