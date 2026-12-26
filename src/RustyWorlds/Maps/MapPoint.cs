@@ -10,7 +10,7 @@ namespace RustyWorlds.Maps;
 /// <param name="Name">What the player calls it.</param>
 /// <param name="Kind">Of what kind it is, in the game's own word, for a page that draws kinds differently.</param>
 /// <param name="At">Where it is, in the map's coordinates.</param>
-public readonly record struct Landmark(string Id, string Name, string Kind, Vector3 At)
+public readonly record struct MapPoint(string Id, string Name, string Kind, Vector3 At)
 {
     /// <summary>From how far off the compass shows it, in metres. The map shows it from anywhere.</summary>
     public float ShowsFrom { get; init; } = 500;
@@ -61,7 +61,7 @@ public interface IMapRules
     IReadOnlyList<MapSheet> Maps { get; }
 
     /// <summary>Adds what there is to point to on a map, but for the player's own marks. What they don't know of is left out.</summary>
-    void PointTo(string map, List<Landmark> into);
+    void PointTo(string map, List<MapPoint> into);
 
     /// <summary>Why there is no map where they are, in a sentence.</summary>
     string WhyNone => "You have no map of this place.";

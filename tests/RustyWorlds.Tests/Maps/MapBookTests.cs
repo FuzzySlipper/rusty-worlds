@@ -55,9 +55,9 @@ public sealed class MapBookTests
         Assert.Equal(3, again.Marks[^1].Number);
     }
 
-    private static List<Landmark> On(MapBook book, string map)
+    private static List<MapPoint> On(MapBook book, string map)
     {
-        List<Landmark> all = [];
+        List<MapPoint> all = [];
         book.All(map, all);
         return all;
     }

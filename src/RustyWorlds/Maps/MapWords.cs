@@ -69,7 +69,7 @@ internal static class MapWords
 
         IReadOnlyList<Pointed> Points(string map, bool all)
         {
-            List<Landmark> on = [];
+            List<MapPoint> on = [];
             book.All(map, on);
             IEnumerable<Pointed> points = on.Where(one => all || new Vector2(one.At.X - here.Feet.X, one.At.Z - here.Feet.Z).Length() <= one.ShowsFrom)
                 .Select(one => new Pointed(one.Id, one.Kind) { Called = one.Name.Equals(one.Id, StringComparison.OrdinalIgnoreCase) ? null : one.Name, At = map == here.Map ? Bearing.Of(one.At - here.Feet, here.Yaw) : null });
@@ -83,9 +83,9 @@ internal static class MapWords
                 return (here.Feet + Bearing.Toward(words[3].ToLowerInvariant()) * (float)far, 4);
             if (words.Length > 3 && words[2].Equals(At, StringComparison.OrdinalIgnoreCase))
             {
-                List<Landmark> on = [];
+                List<MapPoint> on = [];
                 book.All(here.Map!, on);
-                foreach (Landmark one in on) if (one.Id.Equals(words[3], StringComparison.OrdinalIgnoreCase)) return (one.At, 4);
+                foreach (MapPoint one in on) if (one.Id.Equals(words[3], StringComparison.OrdinalIgnoreCase)) return (one.At, 4);
                 if (Sight.Meant(words[3], game.Sight.Known.Select(one => one.Thing.Name)) is [string known] && game.Sight.Knows(known, out Sighting there)) return (there.Thing.Feet - game.Feet + here.Feet, 4);
             }
             return (here.Feet, 2);

@@ -12,7 +12,7 @@ namespace RustyWorlds.Maps;
 /// <param name="Words">What it says.</param>
 public sealed record MapMark(int Number, string Map, Vector3 At, string Words)
 {
-    /// <summary>Which landmark it is, and what it is called when somebody types: "mark-3".</summary>
+    /// <summary>Which <see cref="MapPoint"/> it is, and what it is called when somebody types: "mark-3".</summary>
     public string Id => $"mark-{Number}";
 }
 
@@ -37,7 +37,7 @@ public sealed class MapBook(IMapRules rules, MapBookState? was = null)
     /// <summary>What a mark's words are told of when they are too long, and how many letters they can have.</summary>
     public const int MostLetters = 120;
 
-    /// <summary>What a mark is as a <see cref="Landmark.Kind"/>.</summary>
+    /// <summary>What a mark is as a <see cref="MapPoint.Kind"/>.</summary>
     public const string MarkKind = "mark";
 
     private readonly List<MapMark> marks = [.. was?.Marks ?? []];
@@ -65,19 +65,19 @@ public sealed class MapBook(IMapRules rules, MapBookState? was = null)
     }
 
     /// <summary>What there is to point to on a map, the player's own marks among it. This is the one list.</summary>
-    public void All(string map, List<Landmark> into)
+    public void All(string map, List<MapPoint> into)
     {
         ArgumentNullException.ThrowIfNull(into);
         rules.PointTo(map, into);
         foreach (MapMark mark in marks) if (mark.Map == map) into.Add(Of(mark));
     }
 
-    private readonly Dictionary<int, Landmark> made = [];
+    private readonly Dictionary<int, MapPoint> made = [];
 
     // Made once for each, since the compass asks at every update.
-    private Landmark Of(MapMark mark)
+    private MapPoint Of(MapMark mark)
     {
-        if (!made.TryGetValue(mark.Number, out Landmark one)) made[mark.Number] = one = new Landmark(mark.Id, mark.Words, MarkKind, mark.At) { Mark = mark.Number };
+        if (!made.TryGetValue(mark.Number, out MapPoint one)) made[mark.Number] = one = new MapPoint(mark.Id, mark.Words, MarkKind, mark.At) { Mark = mark.Number };
         return one;
     }
 
@@ -156,7 +156,7 @@ public sealed class MapBook(IMapRules rules, MapBookState? was = null)
         if (rules.Here.Map is not string map) return;
         told.Clear();
         All(map, told);
-        foreach (Landmark one in told)
+        foreach (MapPoint one in told)
         {
             int there = things.FindIndex(thing => thing.Id == one.Id);
             if (there >= 0) things[there] = things[there] with { OnMap = true };
@@ -164,7 +164,7 @@ public sealed class MapBook(IMapRules rules, MapBookState? was = null)
         }
     }
 
-    private readonly List<Landmark> told = [];
+    private readonly List<MapPoint> told = [];
 
     private static Refusal? Unfit(string words) => string.IsNullOrWhiteSpace(words) ? new(RefusalKind.AgainstTheRules, "There is nothing written on it.")
         : words.Length > MostLetters ? new(RefusalKind.AgainstTheRules, $"That is too long for a mark. It holds {MostLetters} letters.") : null;

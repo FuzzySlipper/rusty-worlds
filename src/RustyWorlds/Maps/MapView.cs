@@ -21,7 +21,7 @@ public sealed class MapView(MapBook book)
     /// <summary>How near the cross something has to be to be meant, as a share of what is seen across.</summary>
     private const float Reach = .045f;
 
-    private readonly List<Landmark> all = [];
+    private readonly List<MapPoint> all = [];
     private Vector2 held, stick;
     private float heldFor;
     private int word;
@@ -53,16 +53,16 @@ public sealed class MapView(MapBook book)
     public int? Asks { get; private set; }
 
     /// <summary>Everything there is to point to on this map, as of the last <see cref="Look"/>.</summary>
-    public IReadOnlyList<Landmark> Shown => all;
+    public IReadOnlyList<MapPoint> Shown => all;
 
     /// <summary>What lies at the cross, the nearest to it, or null.</summary>
-    public Landmark? Chosen
+    public MapPoint? Chosen
     {
         get
         {
-            Landmark? nearest = null;
+            MapPoint? nearest = null;
             float least = Across * Reach;
-            foreach (Landmark one in all)
+            foreach (MapPoint one in all)
                 if (Vector2.Distance(Flat(one.At), Cross) is var off && off <= least) (nearest, least) = (one, off);
             return nearest;
         }
@@ -118,7 +118,7 @@ public sealed class MapView(MapBook book)
         bool same = Sheet.Id == sheet.Id && Across > 0;
         Sheet = sheet;
         Gather();
-        (Vector2 least, Vector2 most) = Whole(landmarks: false);
+        (Vector2 least, Vector2 most) = Whole(points: false);
         MapPlace here = book.Rules.Here;
         // Of a map of somewhere else they see all there is.
         Centre = Cross = here.Map == sheet.Id ? Flat(here.Feet) : (least + most) / 2;
@@ -142,7 +142,7 @@ public sealed class MapView(MapBook book)
 
         bool Has(int number)
         {
-            foreach (Landmark one in all) if (one.Mark == number) return true;
+            foreach (MapPoint one in all) if (one.Mark == number) return true;
             return false;
         }
     }
@@ -218,7 +218,7 @@ public sealed class MapView(MapBook book)
     {
         if (!IsOpen || IsDragged) return;
         Vector2 stays = about ?? Cross;
-        (Vector2 least, Vector2 most) = Whole(landmarks: true);
+        (Vector2 least, Vector2 most) = Whole(points: true);
         float to = Math.Clamp(Across * MathF.Pow(ZoomBy, -steps), Least, MathF.Max(Least, MathF.Max(most.X - least.X, most.Y - least.Y) * 1.25f));
         Centre = Within(stays + (Centre - stays) * (to / Across));
         Across = to;
@@ -232,14 +232,17 @@ public sealed class MapView(MapBook book)
         Cross = Within(at);
     }
 
-    /// <summary>They mean one of what there is to point to, by which it is, and the map goes there.</summary>
-    public Refusal? Point(string id)
+    /// <summary>They mean one of what there is to point to.</summary>
+    /// <param name="id">Which one it is.</param>
+    /// <param name="follow">Whether the map goes there. After a click on it, it stays where it is.</param>
+    public Refusal? Point(string id, bool follow = true)
     {
-        foreach (Landmark one in all)
+        foreach (MapPoint one in all)
         {
             if (one.Id != id) continue;
             End();
-            Centre = Cross = Flat(one.At);
+            Cross = Flat(one.At);
+            if (follow) Centre = Cross;
             return null;
         }
         return new(RefusalKind.Changed, "It isn't on the map any more.");
@@ -285,7 +288,7 @@ public sealed class MapView(MapBook book)
             Gather();
             return no;
         }
-        if (Chosen is not Landmark one) return new(RefusalKind.AgainstTheRules, "There is no mark there.");
+        if (Chosen is not MapPoint one) return new(RefusalKind.AgainstTheRules, "There is no mark there.");
         if (one.Mark is not int own) return new(RefusalKind.AgainstTheRules, $"{one.Name} isn't a mark of yours.");
         Asks = own;
         return null;
@@ -298,9 +301,9 @@ public sealed class MapView(MapBook book)
         {
             if (!IsOpen) return "";
             if (Asks is int number)
-                foreach (Landmark one in all) if (one.Mark == number) return $"Take out '{one.Name}'?";
+                foreach (MapPoint one in all) if (one.Mark == number) return $"Take out '{one.Name}'?";
             if (IsWriting) return Writes is null ? "What shall stand there?" : "What shall stand there instead?";
-            if (Chosen is not Landmark at) return "";
+            if (Chosen is not MapPoint at) return "";
             MapPlace here = book.Rules.Here;
             return here.Map == Sheet.Id ? $"{at.Name}, {Bearing.Of(at.At - here.Feet, here.Yaw) switch { { Far: < 1 } => "where you are", var way => $"{Distance.Say(way.Far)}, {way.Wind}" }}" : at.Name;
         }
@@ -309,13 +312,13 @@ public sealed class MapView(MapBook book)
     private void End() => (IsDragged, IsWriting, Writes, Asks) = (false, false, null, null);
 
     /// <summary>All that is on the map: what is drawn, what has been seen, where they are, and what there is to point to.</summary>
-    private (Vector2 Least, Vector2 Most) Whole(bool landmarks)
+    private (Vector2 Least, Vector2 Most) Whole(bool points)
     {
         (Vector2 least, Vector2 most) = Sheet.Least == Sheet.Most ? (new(float.PositiveInfinity), new(float.NegativeInfinity)) : (Sheet.Least, Sheet.Most);
         if (book.Seen(Sheet.Id)?.Bounds is var (from, to)) (least, most) = (Vector2.Min(least, from), Vector2.Max(most, to));
         MapPlace here = book.Rules.Here;
         if (here.Map == Sheet.Id) Takes(Flat(here.Feet));
-        if (landmarks) foreach (Landmark one in all) Takes(Flat(one.At));
+        if (points) foreach (MapPoint one in all) Takes(Flat(one.At));
         return least.X <= most.X ? (least, most) : (default, default);
 
         void Takes(Vector2 point) => (least, most) = (Vector2.Min(least, point), Vector2.Max(most, point));
@@ -323,7 +326,7 @@ public sealed class MapView(MapBook book)
 
     private Vector2 Within(Vector2 point)
     {
-        (Vector2 least, Vector2 most) = Whole(landmarks: true);
+        (Vector2 least, Vector2 most) = Whole(points: true);
         return Vector2.Clamp(point, least, most);
     }
 
