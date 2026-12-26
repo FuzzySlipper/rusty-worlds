@@ -27,6 +27,11 @@ internal sealed class StreetGoods(EntityStore entities, Ownership whose, ItemMar
     /// <summary>How many places the player's pack has. That is more than ever are full.</summary>
     internal const int Places = 12;
 
+    /// <summary>How many of them stand in a row.</summary>
+    internal const int InARow = 4;
+
+    internal static ulong Weighs(ItemDefinitionId item) => Of(item).CapacityCosts.Where(cost => cost.Metric == Goods.Weight).Aggregate(0ul, (sum, cost) => sum + cost.Units);
+
     internal ItemContainers Containers { get; } = new(new InventoryStore(), Of, marks: marks);
 
     /// <summary>Somebody's pack with what was written of it, and with so many places if it has any. What lies in one that is laid ready is spent last.</summary>

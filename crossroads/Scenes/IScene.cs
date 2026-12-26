@@ -75,6 +75,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Whether the player's pack has places, which can be used by their numbers.</summary>
     bool PackHasPlaces => false;
 
+    /// <summary>Whether things lie in places in it, and can be put somewhere else.</summary>
+    bool PackIsLaidOut => false;
+
     /// <summary>The room the player's body takes from now on, as they crouch or stand up. Their feet stay where they are.</summary>
     void Reshape(BodySize player) { }
 
@@ -130,6 +133,11 @@ internal interface IScene : ISightRules, IDisposable
 
     /// <summary>A line of a list as it is shown, such as "apple 5".</summary>
     string Say(in Lot lot) => $"{lot.Item.Value} {lot.Count}";
+
+    /// <summary>The same without how many, whatever there is to say of it besides, and how full the player's pack or what they have open is.</summary>
+    string Call(in Lot lot) => lot.Item.Value;
+    string About(in Lot lot) => "";
+    string Holds(bool own) => "";
 
     /// <summary>One admitted step of everything in the scene but the player.</summary>
     void Step(float seconds, Vector3 playerFeet);

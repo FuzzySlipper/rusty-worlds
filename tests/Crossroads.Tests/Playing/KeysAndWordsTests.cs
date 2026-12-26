@@ -36,6 +36,8 @@ public sealed class KeysAndWordsTests
         string[] byButton = [.. stage.Keys.Where(key => stage.Controls.Label(key.Action, true).Length > 0).SelectMany(key => key.Actions), .. Keys.Moved.Where(moved => moved.Name.EndsWith("stick")).Select(moved => moved.Asked.Do)];
         string[] asked = [.. byKey, .. byButton];
         string[] listed = [.. stage.Actions.All.Select(action => action.Name), "keys", .. Typist.Asides.Select(aside => aside.Form.Split(' ')[0])], left = [.. Keys.LeftOut.Select(one => one.Name)];
+        // These are for a pack with places, which not everyone has.
+        if (!stage.Scene.PackIsLaidOut) left = [.. left.Except(["move", "split", "sort"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -117,7 +119,7 @@ public sealed class KeysAndWordsTests
         Assert.Null(stage.Ask(new("pause")));
         string stood = All(stage);
         string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
-        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "deal", "use-place"]).Except(stage.Hands?.Words.Names ?? []));
+        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "deal", "use-place", "move", "split", "sort"]).Except(stage.Hands?.Words.Names ?? []));
         // The list grows as they come to know of things.
         HashSet<string> done = [];
         while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
@@ -420,6 +422,9 @@ public sealed class KeysAndWordsTests
                 "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
                 "drop" or "put" when scene is "wagon" or "causeway" => new(action.Name, "beans"),
                 PackPlaces.Name => new(action.Name, Much: 1),
+                "move" => new(action.Name, "bread", 3),
+                "split" => new(action.Name, "bread", 1),
+                "sort" => new(action.Name),
                 "apply" => new(action.Name, "bandage"),
                 "smear" => new(action.Name, "venom"),
                 "eat" => new(action.Name, "venison"),
@@ -494,6 +499,11 @@ public sealed class KeysAndWordsTests
                 // Hungry, and near enough to be fed.
                 case "feed": Bread(); street.Roster.Walk(street.Of("fox"), new(3, 0, 6), 0); stage.Player.Place(new(3, .05f, 8), 0); break;
                 // From their own pack, or into the barrel. Nothing else lies in the first place.
+                case "move" or "split" or "sort":
+                    Assert.True(street.Contents.Change(street.Player, (edit, pack) => { edit.Empty(pack); street.Goods.Put(edit, pack, StreetGoods.Bread, 2); }));
+                    // Out of its place, so that there is something to sort.
+                    if (verb == "sort") Assert.Null(stage.Ask(new("move", "bread", 3)));
+                    break;
                 case "drop" or "eat" or "put" or PackPlaces.Name:
                     if (verb == PackPlaces.Name) Assert.True(street.Contents.Change(street.Player, (edit, pack) => edit.Empty(pack)));
                     Bread();

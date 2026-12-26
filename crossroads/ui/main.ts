@@ -2,6 +2,7 @@ import { createLiveDebugHttpTransport, mountLiveDebugPanel } from '@rusty-engine
 import { addOptionsMenu } from '@rusty-engine/options-menu';
 import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
 import { mountWordsConsole } from './worlds/words-console.js';
+import { mountPack, PACK_CONTRACT, PACK_INTENT, type PackFacts } from './worlds/worlds-pack.js';
 import { worldsNotice, type WorldsNoticeFacts } from './worlds/worlds-notice.js';
 
 const STYLE = `
@@ -20,6 +21,37 @@ const STYLE = `
   .crossroads .hotbar .chosen { border-right-color: #d8a657; background: rgb(216 166 87 / .35); color: #fff; }
   .crossroads .hotbar .chosen.cannot { color: #e4dccb; }
   .crossroads .aim { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #f2eee4; }
+  .worlds-pack { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 24px; box-sizing: border-box; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: rgb(8 12 16 / .45); cursor: default; }
+  .worlds-pack[hidden], .worlds-pack [hidden] { display: none !important; }
+  .worlds-pack .sides { display: flex; gap: 16px; align-items: flex-start; max-width: 100%; }
+  .worlds-pack .side, .worlds-pack .foot { background: rgb(16 22 28 / .92); border: 1px solid #3b444c; border-radius: 6px; padding: 12px; box-sizing: border-box; }
+  .worlds-pack .side { width: min(30em, 45vw); }
+  .worlds-pack .side.chosen { border-color: #d8a657; }
+  .worlds-pack .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+  .worlds-pack .title { flex: 1; margin: 0; font-size: 1.1em; }
+  .worlds-pack .holds, .worlds-pack .about, .worlds-pack .keys { color: #a9a69d; font-size: .85em; }
+  .worlds-pack .places { display: grid; grid-auto-rows: 1fr; gap: 6px; max-height: 50vh; overflow: auto; }
+  .worlds-pack .places[data-nothing]:not([data-nothing=""])::after { content: attr(data-nothing); color: #a9a69d; }
+  .worlds-pack .place { display: grid; grid-template-columns: 1fr auto; gap: 0 6px; align-content: start; min-height: 5em; padding: 5px 7px; box-sizing: border-box; overflow: hidden; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; }
+  .worlds-pack .list .place { min-height: 0; }
+  .worlds-pack .place .about { grid-column: 1 / -1; }
+  .worlds-pack .place.empty { background: #1a2026; }
+  .worlds-pack .place.takes { border-color: #5d7f5a; }
+  .worlds-pack .place.cannot { opacity: .45; }
+  .worlds-pack .place.carried { opacity: .5; border-style: dashed; border-color: #a9a69d; }
+  .worlds-pack .place.chosen { border-color: #d8a657; opacity: 1; }
+  .worlds-pack .foot { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; align-items: center; width: min(62em, 92vw); }
+  .worlds-pack .said { grid-column: 1 / -1; min-height: 1.4em; margin: 0; color: #e8b9a0; }
+  .worlds-pack .keys { grid-column: 1 / -1; min-height: 2.8em; margin: 0; }
+  .worlds-pack .amount, .worlds-pack .uses { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .worlds-pack .many { min-width: 2em; text-align: center; }
+  .worlds-pack [role=button] { padding: 3px 10px; background: #2f3942; border: 1px solid #4a545d; border-radius: 4px; cursor: pointer; }
+  .worlds-pack .use.doing { border-color: #d8a657; }
+  .worlds-pack .use.minded { color: #e8b9a0; }
+  .worlds-pack .use.holding { background: #6b4a2a; }
+  .worlds-pack .use.cannot { color: #a9a69d; }
+  .worlds-pack .close { grid-column: 3; }
+  .worlds-pack .in-hand { transform: translate(12px, 12px); padding: 3px 8px; background: #d8a657; color: #14191d; border-radius: 4px; }
 `;
 
 /** The key left of the 1. What is printed on it nobody types in the line, so that it closes it as well. */
@@ -31,6 +63,8 @@ interface CrossroadsFacts {
   readonly time: string;
   readonly notice: string;
   readonly use: string;
+  /** The pack and what is open beside it, or null when neither is. */
+  readonly pack: PackFacts | null;
   /** Whether a list, a chest or the pack is open, which has all the keys and names them itself. */
   readonly open: boolean;
   /** What lies on the number keys, and why it can't be used now, or ''. */
@@ -90,6 +124,17 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       ],
     },
   });
+  let packOpen = false;
+  const pack = mountPack(root, {
+    ask: (data) => context.intents?.claim(PACK_INTENT, { kind: 'product-payload', contract: PACK_CONTRACT, data: { ...data } }),
+    // The keys stay with the game, and only the pointer is free.
+    opened: (open) => {
+      packOpen = open;
+      context.ui.setCursorMode(open ? 'unlocked' : 'pointer-lock');
+      // Whoever types or is in the menu has the keyboard there, and gets the game back when they leave it.
+      if (!open && context.ui.interactionMode() === 'gameplay' && context.ui.active()) context.ui.focusGameplay();
+    },
+  });
   const menu = addOptionsMenu(root, { context });
   let typingKeys: readonly string[] = [];
   // Before anything else gets the key, also while the cursor is in the line. There one that types something does only that.
@@ -109,6 +154,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     words.textContent = facts.notice;
     time.textContent = facts.time;
     use.textContent = facts.use;
+    pack.show(facts.pack);
+    aim.hidden = packOpen;
     const lies = JSON.stringify(facts.hotbar);
     if (lies !== onHotbar) {
       onHotbar = lies;
@@ -136,6 +183,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       unsubscribe?.();
       document.removeEventListener('keydown', onKeyDown, true);
       typing.dispose();
+      pack.dispose();
       menu.dispose();
       panel.remove();
     },

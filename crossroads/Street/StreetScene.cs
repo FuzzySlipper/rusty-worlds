@@ -51,8 +51,11 @@ internal sealed class StreetScene : IScene
     public HotbarState Hotbar { get => Street.Hotbar?.Save() ?? field; }
     public void Opens(Hotbar hotbar) => Street.Hotbar = hotbar;
     public bool PackHasPlaces => true;
+    public bool PackIsLaidOut => true;
     private StreetSave Save() => Street.Save() with { Hotbar = Hotbar };
     public string Say(in Lot lot) => Street.Say(lot);
+    public string About(in Lot lot) => Street.About(lot);
+    public string Holds(bool own) => own ? Street.HowFull : "";
     public string Notice(Func<InputAction, string, string> key) => $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}. {Street.ForThePlayer}{Street.Waiting}\n{key(Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Keys.Pack, " shows what you carry.")}";
     public string Place => Keys.Street;
 
@@ -161,6 +164,8 @@ internal sealed class StreetScene : IScene
         ["gate"] = Street.Gate.Shut ? "down" : "up",
         ["things"] = JsonSerializer.SerializeToNode(Street.Things.Read()),
         ["people"] = new JsonArray([.. Street.Now().Select(one => (JsonNode)one)]),
+        // With the place in which each lies.
+        ["pack"] = Street.Roster.TryGet(Street.Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack ? Street.Goods.Write(pack.Container) : null,
         ["happened"] = Street.Happened,
         ["outcome"] = Street.Outcome,
         ["warned"] = new JsonArray([.. Street.Warned.Select(one => (JsonNode)one)]),

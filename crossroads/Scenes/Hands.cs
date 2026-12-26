@@ -5,6 +5,7 @@ using Rusty.Engine.Input;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
+using RustyWorlds.Pressing;
 using RustyWorlds.Time;
 
 namespace Crossroads.Scenes;
@@ -26,6 +27,7 @@ internal sealed class Hands
     private readonly PlayTime play;
     private readonly ViewHelp view;
     private readonly PlayerControls controls;
+    private readonly HeldWay way;
     // Whether the key for things is held, and the one that does what is chosen.
     private bool held, chooses;
 
@@ -35,10 +37,12 @@ internal sealed class Hands
         if (scene.Contents is Contents contents) scene.Opens(Search = new Search(uses, contents, who, ask));
         Pointing = new Pointing(uses, who);
         view = new ViewHelp(Pointing) { Foes = scene.Foes };
+        way = new HeldWay(Go);
         Key = new UseKey(uses, Pointing, who, ask) { Search = Search };
         Words = new UseActions(actions, sight, uses, Key, who, Search) { Held = () => HeldBy(Looking, null), HeldFromPack = () => HeldBy(Looking, Stage.PauseKey) };
 
         if (scene.PackHasPlaces) Places = new PackPlaces(actions, Words, uses, who);
+        if (Search is not null && scene.PackIsLaidOut) _ = new PackOrder(actions, Words, scene.Contents!, Search);
 
         string? HeldBy(string but, string? orBut) => play.HeldBy is string by && by != but && by != orBut ? $"The world is held by {by}." : null;
     }
@@ -65,6 +69,8 @@ internal sealed class Hands
 
     /// <summary>Whether a list or a chest is open, which has keys of its own for as long.</summary>
     internal bool IsOpen => Key.Showing is not null || Search is { IsOpen: true };
+
+    internal bool IsPerson(string thing) => uses.TryGet(thing, out Usable its) && its.Person is not null;
 
     /// <summary>What they have open, of the places that have keys of their own, or null when nothing is.</summary>
     internal string? Place => Key.Showing is not null ? Keys.List : Search is { IsOpen: true } ? Keys.Open : null;
@@ -97,7 +103,13 @@ internal sealed class Hands
         bool down = one.Edge == ActionEdge.Pressed;
         if (one.Action == Keys.Use) held = down;
         else if (one.Action == Keys.Choose) chooses = down;
-        else return down && IsOpen && Moves(one.Action);
+        else if (WayOf(one.Action) is (int right, int below) toward)
+        {
+            if (!down) way.Release(right, below);
+            else if (IsOpen) way.Press(right, below);
+            return down && IsOpen;
+        }
+        else return down && IsOpen && Moves(one.Action, ref refused);
         // One that is taken from them does nothing, as a click does nothing more in the list that it closes.
         if (one.Edge == ActionEdge.Dropped && !held && !chooses) Key.LetGo();
         else refused = Key.Update(held || chooses, 0);
@@ -108,48 +120,52 @@ internal sealed class Hands
     internal bool IsHeld => held;
 
     /// <summary>Told at every update, since a key that is held shows the list after a while.</summary>
-    internal Refusal? Hold(float seconds) => Key.Update(held || chooses, seconds);
+    internal Refusal? Hold(float seconds)
+    {
+        if (IsOpen) way.Step(seconds);
+        else way.Stop();
+        return Key.Update(held || chooses, seconds);
+    }
 
     /// <summary>Forgets what is held, because the keys belong to something else.</summary>
     internal void LetGo()
     {
         (held, chooses) = (false, false);
+        way.Stop();
         Key.LetGo();
     }
 
-    /// <summary>How far they push the stick to go one line on, and how far back it comes before it can go another. A menu of the Engine takes as much.</summary>
-    private const float Pushed = .6f, AtRest = .35f;
-    // Whether the stick has done its one thing and has yet to come back. It may still be pushed from walking when something opens.
-    private bool pushed;
+    /// <summary>The stick for walking does with what is open what the cross does at first.</summary>
+    internal void Push(Vector2 by) => way.Push(by, IsOpen);
 
-    /// <summary>The stick for walking does with what is open what the cross does at first, once each time they push it.</summary>
-    internal void Push(Vector2 by)
+    private static (int Right, int Down)? WayOf(InputAction action) => action == Keys.LineUp ? (0, -1) : action == Keys.LineDown ? (0, 1) : action == Keys.ToLeft ? (-1, 0) : action == Keys.ToRight ? (1, 0) : null;
+
+    /// <summary>One further through the list or what is open. Whoever holds the key stops at the end of the list.</summary>
+    private void Go(int right, int down, bool goesOn)
     {
-        float far = MathF.Max(MathF.Abs(by.X), MathF.Abs(by.Y));
-        bool again = !pushed && far >= Pushed;
-        pushed = far >= (pushed ? AtRest : Pushed);
-        if (again && IsOpen) Moves(MathF.Abs(by.X) > MathF.Abs(by.Y) ? by.X < 0 ? Keys.Fewer : Keys.More : by.Y < 0 ? Keys.LineDown : Keys.LineUp);
+        if (Key.Showing is null) Search?.Go(right, down, goesOn);
+        else if (down != 0 && !(goesOn && (Key.Chosen + down < 0 || Key.Chosen + down >= Key.Shown.Count))) Key.Move(down);
     }
 
     /// <summary>What the other keys do with what is open. False for one that means nothing there.</summary>
-    private bool Moves(InputAction action)
+    private bool Moves(InputAction action, ref Refusal? refused)
     {
         if (Key.Showing is not null)
         {
-            if (action == Keys.LineUp) Key.Move(-1);
-            else if (action == Keys.LineDown) Key.Move(1);
-            else if (action == Keys.Close) Key.Close();
-            else return false;
+            if (action != Keys.Close) return false;
+            Key.Close();
             return true;
         }
         Search search = Search!;
-        if (action == Keys.LineUp) search.Move(-1);
-        else if (action == Keys.LineDown) search.Move(1);
+        if (action == Keys.PickUp) refused = search.PickUp();
+        else if (action == Keys.PickHalf) refused = search.PickUp(half: true);
+        else if (action == Keys.SortPack) refused = search.Sort();
         else if (action == Keys.Fewer) search.More(-1);
         else if (action == Keys.More) search.More(1);
         else if (action == Keys.AnotherUse) search.Another();
         else if (action == Keys.OtherSide) search.Turn();
-        else if (action == Keys.Close || action == Keys.Pack) search.Close();
+        else if (action == Keys.Close) search.Back();
+        else if (action == Keys.Pack) search.Close();
         else return false;
         return true;
     }
@@ -172,36 +188,58 @@ internal sealed class Hands
     private string Lists(Search search)
     {
         StringBuilder all = new();
-        if (search.Showing is string thing) Side($"{(uses.TryGet(thing, out Usable its) && its.Person is not null ? "On" : "In")} the {thing}:", search.Inside, chosen: !search.OnOwn);
-        Side("You carry:", search.Own, chosen: search.OnOwn);
+        if (search.Showing is string thing) Side($"{(IsPerson(thing) ? "On" : "In")} the {thing}:", search.Open, chosen: !search.OnOwn);
+        Side("You carry:", search.Mine, chosen: search.OnOwn);
+        if (search.Carried is Lot lot) all.Append($"In your hand: {search.Many} {scene.Call(lot)}\n");
         if (search.Offered.Count > 0)
         {
             Use use = search.Offered[search.Doing];
-            // How many goes before whose they are: "Take 6 (the neighbour's)".
-            int whose = use.Whose.IsNobody ? -1 : use.Words.LastIndexOf(" (", StringComparison.Ordinal);
-            all.Append(use is { Minded: true, WhyNot: null } ? "Hold " : "").Append(DoesIt).Append(": ").Append(whose < 0 ? use.Words : use.Words[..whose]);
-            if (search.Many > 1 && !search.MeansAll) all.Append(' ').Append(search.Many);
-            if (whose >= 0) all.Append(use.Words[whose..]);
+            all.Append(use is { Minded: true, WhyNot: null } ? "Hold " : "").Append(DoesIt).Append(": ").Append(search.Says(search.Doing));
             if (use.WhyNot is string why) all.Append(": ").Append(why);
             // In the middle of a blow the key does nothing. While their hands are at something, that stands there by itself.
             else if (play.BusyWith is not null && AtIt is null) all.Append(": You are still at something else.");
             all.Append('\n');
-            if (search.Offered.Count > 1) all.Append(Name(Keys.AnotherUse)).Append(": ").Append(search.Offered[(search.Doing + 1) % search.Offered.Count].Words).Append(" instead. ");
         }
         if (AtIt is string at) all.Append(at).Append('\n');
-        return all.Append($"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Fewer)}, {Name(Keys.More)}: fewer, more. ")
-            .Append(search.Showing is null ? "" : $"{Name(Keys.OtherSide)}: {(search.OnOwn ? $"the {search.Showing}" : "your pack")}. ").Append($"{Name(Keys.Close)}: close.").ToString();
+        return all.Append(KeysFor(search)).ToString();
 
-        void Side(string title, IReadOnlyList<SearchLine> lines, bool chosen)
+        void Side(string title, SearchSide side, bool chosen)
         {
-            all.Append(title).Append(lines.Count == 0 ? " nothing\n" : "\n");
-            for (int i = 0; i < lines.Count; i++) all.Append(chosen && i == search.Chosen ? "> " : "   ").Append(scene.Say(lines[i].Lot)).Append('\n');
+            // Of a pack with places the free ones are left out, but for the one they are on.
+            bool any = side.Lines.Count > 0;
+            all.Append(title).Append(any ? "\n" : " nothing\n");
+            for (int i = 0; i < side.Places.Count; i++)
+            {
+                bool here = chosen && i == search.Chosen;
+                if (side.Places[i] is not SearchLine line && !(here && (any || search.Carried is not null))) continue;
+                all.Append(here ? "> " : "   ").Append(side.Places[i] is SearchLine its ? scene.Say(its.Lot) : $"(place {i + 1} is free)").Append('\n');
+            }
         }
     }
 
     /// <summary>What their hands are at, and how long that still takes, or null when it is nothing.</summary>
-    private string? AtIt => uses.TryGetUnderway(who, out Underway at) ? $"{at.Named.Words}: {at.Into:0.0} of {at.Takes:0.#} s"
+    internal string? AtIt => uses.TryGetUnderway(who, out Underway at) ? $"{at.Named.Words}: {at.Into:0.0} of {at.Takes:0.#} s"
         : IsKept ? $"Still at it: {uses.Owed(who):0.0} s" : null;
+
+    /// <summary>The same for the page, where the mouse button is for clicking and what is chosen stands on a button of its own.</summary>
+    internal string DoesWhat(Search search)
+    {
+        if (search.Offered.Count == 0 || search.Offered[search.Doing] is { WhyNot: not null }) return KeysFor(search);
+        return $"{(search.Offered[search.Doing].Minded ? "Hold " : "")}{Name(Keys.Use)}: {search.Says(search.Doing)}. {KeysFor(search)}";
+    }
+
+    /// <summary>What the keys do with what is open, by the names they have now.</summary>
+    internal string KeysFor(Search search)
+    {
+        StringBuilder all = new();
+        if (search.Offered.Count > 1) all.Append(Name(Keys.AnotherUse)).Append(": ").Append(search.Offered[(search.Doing + 1) % search.Offered.Count].Words).Append(" instead. ");
+        all.Append($"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Fewer)}, {Name(Keys.More)}: fewer, more. ");
+        if (search.Showing is not null) all.Append($"{Name(Keys.OtherSide)}: {(search.OnOwn ? $"the {search.Showing}" : "your pack")}. ");
+        if (search.Carried is not null) return all.Append($"{Name(Keys.PickUp)}: put it down. {Name(Keys.Close)}: let go.").ToString();
+        all.Append($"{Name(Keys.PickUp)}: pick it up. {Name(Keys.PickHalf)}: half of it. ");
+        if ((search.OnOwn ? search.Mine : search.Open).HasPlaces) all.Append($"{Name(Keys.SortPack)}: sort. ");
+        return all.Append($"{Name(Keys.Close)}: close.").ToString();
+    }
 
     /// <summary>What is shown under the mark: the list, or what the key would do now and why it can't.</summary>
     internal string Shown

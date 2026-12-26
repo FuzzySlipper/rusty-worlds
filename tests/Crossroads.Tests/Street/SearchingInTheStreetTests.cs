@@ -50,7 +50,7 @@ public sealed partial class StreetTests
         {
             // Back at the apples, and four of them.
             Press(with == "keys" ? Key(KeyboardControl.ArrowUp, default) : Pad(ControllerButton.Button12, default));
-            for (int i = 0; i < 2; i++) Press(with == "keys" ? Key(KeyboardControl.ArrowLeft, default) : Pad(ControllerButton.Button14, default));
+            for (int i = 0; i < 2; i++) Press(with == "keys" ? Key(KeyboardControl.Minus, default) : Pad(ControllerButton.Button6, default));
             Assert.Contains($"{does}: Take 4 (the neighbour's)\n", product.Stage.Hands.Shown);
             Do();
             Assert.Equal("4 apple, 2 bread", street.Carries(street.Player));
@@ -67,7 +67,8 @@ public sealed partial class StreetTests
         {
             Press(with == "keys" ? Key(KeyboardControl.KeyX, default) : Pad(ControllerButton.Button5, default));
             Do();
-            Assert.Equal("apple 6", Lines(search.Inside));
+            // The bread was the first thing they took, so it lies in the first place.
+            Assert.Equal("bread 2", Lines(search.Inside));
         }
         Press(with == "controller" ? Pad(ControllerButton.Button1, default) : Key(KeyboardControl.KeyQ, default));
         Assert.False(search.IsOpen);

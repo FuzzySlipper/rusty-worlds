@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Crossroads.Scenes;
 using Rusty.Engine;
@@ -19,7 +20,8 @@ namespace Crossroads.Street;
 /// <param name="Pack">What is in their pack, or null as long as it is as it was to begin with.</param>
 /// <param name="Fed">Whether they have eaten.</param>
 /// <param name="Learned">How many locks they have picked.</param>
-internal sealed record Kept(string? Pack = null, bool Fed = false, int Learned = 0);
+/// <param name="Laid">Where everything lies in the pack, in the order of <see cref="Pack"/>, or null when it has no places.</param>
+internal sealed record Kept(string? Pack = null, bool Fed = false, int Learned = 0, string? Laid = null);
 
 /// <summary>What somebody of the street has to do with the player.</summary>
 /// <param name="Lends">Whether they have said that the key may be taken.</param>
@@ -147,7 +149,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         {
             Look = LookInside, LookEmpty = Empty, Fills = filling => Goods.Put(filling.Edit, filling.Container, Wares.Coin, 20 + (ulong)filling.Now % 10),
         }).Give(Lid()).Give(new Hidden()).Give(new Belongs(Whose, Owner.Nobody)), Vector3.UnitX);
-        Put("shelf", StreetMap.Shelf, thing => thing.Give(Selling((StreetGoods.Bread, 5), (Wares.Apple, 8))));
+        Put("shelf", StreetMap.Shelf, thing => thing.Give(new ForSale(this)).Give(Selling((StreetGoods.Bread, 5), (Wares.Apple, 8))));
         Put("bag", StreetMap.Bag, thing =>
         {
             ABag(thing, (StreetGoods.Bread, 1));
@@ -288,6 +290,18 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     /// <summary>One line of what the player sees or carries, such as "apple 5 (the shop's)".</summary>
     internal string Say(in Lot lot) => Whose.Says(Player, $"{lot.Item.Value}{(lot.Unique is null ? $" {lot.Count}" : "")}", lot);
 
+    /// <summary>The same without its name: whose it is when it isn't theirs, and what all of it weighs.</summary>
+    internal string About(in Lot lot)
+    {
+        ulong each = StreetGoods.Weighs(lot.Item);
+        string whose = Whose.Says(Player, "", lot).Trim(' ', '(', ')'), weighs = each == 0 ? "" : $"weighs {each * lot.Count}";
+        return whose.Length > 0 && weighs.Length > 0 ? $"{whose}, {weighs}" : whose + weighs;
+    }
+
+    /// <summary>How full the player's pack is.</summary>
+    internal string HowFull => Roster.TryGet(Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack
+        ? $"{pack.Lots.Count(lot => lot.Stack is not null)} of {StreetGoods.Places} places, weighs {pack.Lots.Aggregate(0ul, (sum, lot) => sum + StreetGoods.Weighs(lot.Item) * lot.Count)} of {StreetGoods.Carries}" : "";
+
     internal StreetSave Save() => new(Ledger.Read(), Things.Read(), played, happenings.Count, [.. happenings.Last], Gathers.Read(), Uses.Owed(Player));
 
     /// <summary>The player crouches or stands up, and others see and strike them as tall as they are. Upright they are as tall as anyone here.</summary>
@@ -365,7 +379,14 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         actor.Add(new Being(origin.Name, Hands: origin.Name != "fox"));
         actor.Add(new Body(origin.Name == "fox" ? Small : Person));
         if (origin.Name != "fox")
-            actor.Give(new HoldsThings(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin), who == Player ? StreetGoods.Places : 0, who == Player ? place => Hotbar?.AsksFor(place) == true : null), who) { Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)") }).Give(new PackUses(Contents, food)).Give(new Provisions(Contents));
+        {
+            HoldsThings pack = new(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin), who == Player ? StreetGoods.Places : 0, who == Player ? place => Hotbar?.AsksFor(place) == true : null), who)
+            {
+                Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)"), Layout = who == Player ? new PackLayout(StreetGoods.InARow) : null,
+            };
+            actor.Give(pack).Give(new PackUses(Contents, food)).Give(new Provisions(Contents));
+            if (kept?.Laid is string laid) pack.Layout?.Restore(pack, [.. laid.Split(',').Select(place => int.Parse(place, CultureInfo.InvariantCulture))]);
+        }
         if (origin == PlayerOrigin) actor.Give(new Lockpicks(kept?.Learned ?? 0));
         switch (origin.Name)
         {
@@ -400,8 +421,11 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
 
     public Kept? Read(ActorId who, Actor actor, ActorOrigin origin)
     {
-        string? pack = Contents.PackOf(actor) is HoldsThings its ? Goods.Write(its.Container) : null;
-        Kept now = new(pack == InPack(origin) ? null : pack, actor.TryGet(out Hunger? hunger) && hunger.Fed, actor.TryGet(out Lockpicks? picks) ? picks.Learned : 0);
+        HoldsThings? its = Contents.PackOf(actor);
+        string? pack = its is null ? null : Goods.Write(its.Container);
+        // A stack has its place by its name, and only what lies after those has to be written down.
+        string? laid = its?.Layout is PackLayout layout && its.Lots.Any(lot => lot.Unique is not null) ? string.Join(',', layout.Read(its)) : null;
+        Kept now = new(pack == InPack(origin) ? null : pack, actor.TryGet(out Hunger? hunger) && hunger.Fed, actor.TryGet(out Lockpicks? picks) ? picks.Learned : 0, laid);
         return now == new Kept() ? null : now;
     }
 
