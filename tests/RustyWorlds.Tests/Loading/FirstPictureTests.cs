@@ -8,17 +8,16 @@ public sealed class FirstPictureTests
 {
     private const double Update = 1d / 60, Patience = 30;
 
-    /// <summary>The number is the one at the second look, and what a scene brings after that is not waited for. Then it stays a few updates longer.</summary>
+    /// <summary>The number is the one at the second look, and what a scene brings after that is not waited for.</summary>
     [Fact]
     public void It_waits_for_what_the_scene_brought_and_no_more()
     {
-        Try it = new(behind: 3) { Drawn = 4, Last = 5 };
+        Try it = new() { Drawn = 4, Last = 5 };
         Assert.True(it.Next());
         it.Last = 7;
         Assert.True(it.Next());
         for (it.Last = 8; it.Last < 100; it.Last++) Assert.True(it.Next());
         it.Drawn = 7;
-        Assert.Equal(3, it.UntilOver());
         Assert.False(it.Next());
         Assert.Empty(it.Told);
     }
@@ -95,9 +94,9 @@ public sealed class FirstPictureTests
     {
         private readonly FirstPicture picture;
 
-        internal Try(int behind = 0)
+        internal Try()
         {
-            picture = new(() => new(Drawn, Last, 0, 0), Told.Add) { Behind = behind };
+            picture = new(() => new(Drawn, Last, 0, 0), Told.Add);
             Begin();
         }
 

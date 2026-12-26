@@ -69,7 +69,6 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         this.engine = engine;
         picture = new(drawn ?? (() => engine.Graphics.ReadResourcePreparation()), stands => Warns?.Invoke(stands.InWords(Name), stands.Is == Standstill.Began))
         {
-            Behind = PicturesBehind,
             Words = seconds => $"The picture has been standing still for {seconds} seconds. It can come back after some minutes, and then you are there. If it doesn't, start Crossroads again. If you go on now, you may see where you were before.",
         };
         this.tuning = tuning;
@@ -216,10 +215,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private Set now;
     private Set? coming;
 
-    // Until it is drawn. What is said on the page is there some pictures sooner than the picture it was said with, up to six on den-agents, so
-    // the screen stays a little longer than that. The Engine doesn't tell a page which picture it shows.
+    // Until it is drawn. The page then keeps its cover up until the player sees that picture.
     private readonly FirstPicture picture;
-    private const int PicturesBehind = 8;
 
     // How long the update is that the loading screen has to itself.
     private double passes;

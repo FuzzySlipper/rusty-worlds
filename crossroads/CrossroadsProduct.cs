@@ -284,7 +284,6 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("scenesHelp", values.String(stage.KeysHelp.Scenes)),
             ("typingKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Typing, values.String))),
             ("menuKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Menu, values.String))),
-            ("overlays", values.Array([.. overlays.On.Select(values.String)])),
             // Somebody may have opened the console from outside, and the page shows it then.
             ("typing", values.Boolean(console.IsOpen))));
     }

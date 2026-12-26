@@ -40,11 +40,13 @@ public sealed record PictureStands(Standstill Is, ulong Drawn, ulong Wanted, dou
 /// as long as the renderer gets on, however slowly, and never ends by itself before that. If the renderer's count hasn't moved for as long as the
 /// game has patience, the picture has mostly stopped as well, and whoever went on would see the scene they came from. So the player isn't just let in:
 /// they read what is the matter (<see cref="Trouble"/>) and can choose to go on. It is a fault too, so whoever looks after the game is told.
+/// <para>What the page says is there some pictures sooner than the picture it belongs to. So a page keeps its cover up a little longer, until that
+/// picture is on the screen (<c>shown</c> in <c>ui/worlds-loading.ts</c>).</para>
 /// <para>The Engine numbers what is drawn by the call that brought it, and ground and plants are counted only from the call after. So the number
 /// is taken at the second look, and once: a scene that brings something new every update would never be drawn otherwise.</para>
 /// </summary>
 /// <example><code>
-/// picture = new(() => engine.Graphics.ReadResourcePreparation(), stands => Console.Error.WriteLine(stands.InWords("parish"))) { Behind = 8 };
+/// picture = new(() => engine.Graphics.ReadResourcePreparation(), stands => Console.Error.WriteLine(stands.InWords("parish")));
 ///
 /// // The last of the steps, with the seconds since the last update:
 /// new("The first picture is drawn", picture.Begin, () => picture.Waits(seconds) ? LoadingShare.Unknown with { Trouble = picture.Trouble } : LoadingShare.Over)
@@ -61,12 +63,10 @@ public sealed class FirstPicture
     private readonly Func<ResourcePreparationReadout> prepared;
     private readonly Action<PictureStands> told;
     private readonly double patience = 30;
-    private readonly int behind;
     private ResourcePreparationReadout now;
     private ulong? wanted;
     private ulong drawn;
     private bool looked, stands;
-    private int since;
     private double stood, waited;
 
     /// <param name="prepared">What the renderer says, which is <see cref="IGraphicsService.ReadResourcePreparation"/>.</param>
@@ -85,17 +85,6 @@ public sealed class FirstPicture
         init => patience = value > 0 && double.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Some patience it needs, and it has to end.");
     }
 
-    /// <summary>How many updates it stays longer once everything is drawn, because what the page says is there sooner than its picture.</summary>
-    public int Behind
-    {
-        get => behind;
-        init
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(value);
-            behind = value;
-        }
-    }
-
     /// <summary>What the player reads when the count has stood for so many seconds.</summary>
     public Func<int, string> Words { get; init; } = static seconds => $"The picture has been standing still for {seconds} seconds. It can come back after some minutes. If it doesn't, start the game again.";
 
@@ -106,7 +95,7 @@ public sealed class FirstPicture
     public void Begin()
     {
         Leave();
-        (now, wanted, drawn, looked, since, stood, waited) = (default, null, 0, false, 0, 0, 0);
+        (now, wanted, drawn, looked, stood, waited) = (default, null, 0, false, 0, 0);
     }
 
     /// <summary>Said when the player goes on without it, or when nobody waits for it any more.</summary>
@@ -130,7 +119,7 @@ public sealed class FirstPicture
             Ends(Standstill.Moved);
             (drawn, stood) = (now.CompletedBatch, 0);
         }
-        if (now.CompletedBatch >= wanted) return ++since <= behind;
+        if (now.CompletedBatch >= wanted) return false;
         if (stands || stood < patience) return true;
         stands = true;
         Tell(Standstill.Began);

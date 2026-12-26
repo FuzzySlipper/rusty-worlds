@@ -133,7 +133,6 @@ What a game does once, to have any at all:
 - It makes one `Overlays`, and registers `OverlaysDebugModule` with its other commands.
 - When a scene begins it says which overlays there are, with `Are`. Those of Worlds are made from what the game has anyway: `PeopleOverlay` from its roster, `DoorsOverlay` from its doors.
 - It calls `Draw` once in every update, also while the world is held.
-- Its page calls `followOverlays`. Only the Engine's inspection can have anything drawn, and it has to be told. This goes away with rusty-engine #12852.
 
 In Crossroads all of that is about twenty lines.
 

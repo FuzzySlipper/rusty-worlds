@@ -7,12 +7,14 @@ namespace RustyWorlds.Developing;
 /// The overlays of a game: which there are in the scene it plays, and which a developer has switched on. Nothing of one that is off is worked
 /// out or drawn. One that is on stays on from scene to scene, and is drawn again wherever there is one of its name.
 /// <para>
-/// The Engine keeps each as a set of its own (<see cref="IGraphicsService.PublishOverlaySet"/>), and draws a set only while it is told to
-/// show it. The game's page does that for all that are <see cref="On"/>. Without a page it is <c>engine.inspect.overlay show set NAME</c>.
+/// The Engine keeps each as a set of its own (<see cref="IGraphicsService.PublishOverlaySet"/>), and draws a set only while it is told to show it
+/// (<see cref="IGraphicsService.ShowOverlaySet"/>). It is told when one is switched and not again, so a set that a developer hides with
+/// <c>engine.inspect.overlay hide set NAME</c> stays hidden. A host without live debug draws none.
 /// </para>
 /// </summary>
 /// <param name="publish">What is told of a set that has changed.</param>
-public sealed class Overlays(Action<OverlaySetRequest> publish)
+/// <param name="show">What is told that a set is to be seen from now on, or no longer.</param>
+public sealed class Overlays(Action<OverlaySetRequest> publish, Action<OverlaySetShowRequest> show)
 {
     /// <summary>What stands for all of them.</summary>
     internal const string All = "all";
@@ -22,7 +24,7 @@ public sealed class Overlays(Action<OverlaySetRequest> publish)
     private IOverlay[] here = [];
     private string[]? on;
 
-    public Overlays(IGraphicsService graphics) : this((graphics ?? throw new ArgumentNullException(nameof(graphics))).PublishOverlaySet) { }
+    public Overlays(IGraphicsService graphics) : this((graphics ?? throw new ArgumentNullException(nameof(graphics))).PublishOverlaySet, graphics.ShowOverlaySet) { }
 
     /// <summary>Every overlay there is here, in the order in which they were given.</summary>
     public IReadOnlyList<IOverlay> Here => here;
@@ -52,6 +54,7 @@ public sealed class Overlays(Action<OverlaySetRequest> publish)
         if (on ? !wanted.Add(name) : !wanted.Remove(name)) return true;
         this.on = null;
         if (!on) Clear(overlay);
+        show(new(name, on));
         return true;
     }
 
@@ -60,6 +63,7 @@ public sealed class Overlays(Action<OverlaySetRequest> publish)
     {
         foreach (IOverlay one in here)
             if (wanted.Contains(one.Name)) Clear(one);
+        foreach (string name in wanted) show(new(name, false));
         wanted.Clear();
         on = null;
     }

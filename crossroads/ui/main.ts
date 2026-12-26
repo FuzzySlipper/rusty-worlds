@@ -12,7 +12,6 @@ import { type CompassFacts, mountCompass } from './worlds/worlds-compass.js';
 import { MAP_CONTRACT, MAP_INTENT, type MapFacts, mountMap } from './worlds/worlds-map.js';
 import { LOADING_CONTRACT, LOADING_INTENT, type LoadingFacts, mountLoading } from './worlds/worlds-loading.js';
 import { type JournalFacts, JOURNAL_CONTRACT, JOURNAL_INTENT, mountJournal } from './worlds/worlds-journal.js';
-import { followOverlays } from './worlds/worlds-overlays.js';
 import { worldsNotice, type WorldsNoticeFacts } from './worlds/worlds-notice.js';
 
 const STYLE = `
@@ -169,10 +168,13 @@ const STYLE = `
   .worlds-journal .said { min-height: 1.4em; margin: 0; color: #e8b9a0; }
   .worlds-journal .acts { display: flex; flex-wrap: wrap; gap: 6px; }
   .worlds-journal .keys { min-height: 2.8em; margin: 0; color: #a9a69d; font-size: .85em; }
-  .worlds-loading { z-index: 3; display: flex; justify-content: center; align-items: center; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: #10161c; cursor: default; }
+  .worlds-loading { z-index: 3; box-sizing: border-box; display: flex; justify-content: center; align-items: center; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: #10161c; cursor: default; }
   .worlds-words { z-index: 4; }
   .worlds-loading[hidden] { display: none !important; }
-  .worlds-loading .panel { display: flex; flex-direction: column; gap: 10px; width: min(28em, 80vw); }
+  /* Beside the line in which one types and the developer menu, which lie over it. */
+  .worlds-words:not([hidden]) ~ .worlds-loading { padding-left: calc(clamp(24rem, 40%, 44rem) + 32px); }
+  .worlds-loading:has(~ .worlds-developer:not([hidden])) { padding-right: calc(clamp(26rem, 38%, 40rem) + 16px); }
+  .worlds-loading .panel { display: flex; flex-direction: column; gap: 10px; width: min(28em, 100%); margin: 0 10px; }
   .worlds-loading .title, .worlds-loading .says { margin: 0; }
   .worlds-loading .title { font-size: 1.4em; font-weight: 600; }
   .worlds-loading .says { color: #a9a69d; }
@@ -237,8 +239,6 @@ interface CrossroadsFacts {
   /** The keys that open the developer menu. */
   readonly menuKeys: readonly string[];
   readonly typing: boolean;
-  /** Which overlays a developer has switched on. */
-  readonly overlays: readonly string[];
 }
 
 export const mountProductUi: RustyApplicationUiMount = (root, context) => {
@@ -345,7 +345,6 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     ask: (data) => context.intents?.claim(LOADING_INTENT, { kind: 'product-payload', contract: LOADING_CONTRACT, data: { ...data } }),
     opened: opened('loading'),
   });
-  const showOverlays = followOverlays(createLiveDebugHttpTransport());
   const menu = addOptionsMenu(root, { context });
   const night = mountNight(root);
   const ring = mountRing(root, {
@@ -415,8 +414,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     compass.show(facts.compass);
     map.show(facts.map);
     journal.show(facts.journal);
-    loading.show(facts.loading);
-    showOverlays(facts.overlays);
+    loading.show(facts.loading, () => context.projection?.shown(envelope) ?? Promise.resolve());
     // Said once for all of them, so that from the ring to the pack the pointer stays as it is.
     follow();
     aim.hidden = free;
