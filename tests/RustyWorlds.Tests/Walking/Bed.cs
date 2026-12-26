@@ -113,7 +113,8 @@ internal sealed class Bed : IDisposable
     /// <summary>Makes the ground a slope 40 m square that rises toward -z, from 0 at z 20 to so many metres: by itself 1 m for every 10.</summary>
     internal void LaySlope(float top = 4) => Lay([new(-20, 0, 20), new(20, 0, 20), new(20, top, -20), new(-20, top, -20)], [new(0, 2, 1), new(0, 3, 2)]);
 
-    private void Lay(Vector3[] vertices, Triangle[] triangles) => Engine.Spatial.ReplaceCollision(new CollisionReplaceRequest(Session,
+    /// <summary>Makes these triangles, and nothing else, what is solid.</summary>
+    internal void Lay(Vector3[] vertices, Triangle[] triangles) => Engine.Spatial.ReplaceCollision(new CollisionReplaceRequest(Session,
         new[] { new StaticMeshAsset(1, 0, (uint)vertices.Length, 0, (uint)triangles.Length) }, vertices, triangles,
         new[] { new StaticMeshInstance(2, 1, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One)) }));
 
@@ -148,10 +149,11 @@ internal sealed class Figure(ulong id, Vector3 feet, BodySize body)
 
     internal void Place(in WalkStep step) => (Feet, Yaw) = (step.Feet, step.Yaw);
 
-    /// <summary>Pushes the body toward the step for its time. The Engine's controller owns what it meets.</summary>
-    internal void Push(Bed bed, in WalkStep step, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default)
+    /// <summary>Pushes the body toward the step for its time. The Engine's controller owns what it meets. It is the bed's own body unless another is given.</summary>
+    internal void Push(Bed bed, in WalkStep step, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default, CharacterControllerConfig? body = null)
     {
-        Vector3 up = Vector3.UnitY * (bed.Body.Shape.StandingHeight / 2 + bed.Body.Shape.ContactSkin);
+        CharacterControllerConfig its = body ?? bed.Body;
+        Vector3 up = Vector3.UnitY * (its.Shape.StandingHeight / 2 + its.Shape.ContactSkin);
         Vector3 way = (step.Feet - Feet) with { Y = 0 };
         if (motion is null || step.Kind == WalkKind.SetDown)
         {
@@ -163,7 +165,7 @@ internal sealed class Figure(ulong id, Vector3 feet, BodySize body)
         Yaw = step.Yaw;
         float share = step.Kind == WalkKind.Stay ? 0 : MathF.Min(1, way.Length() / (Bed.Speed * seconds));
         CharacterStepReceipt moved = bed.Engine.Spatial.ProposeCharacterStep(new CharacterStepRequest(bed.Session, centre, motion.Value, default,
-            obstacles, ReadOnlyMemory<CharacterMeshInstance>.Empty, bed.Body,
+            obstacles, ReadOnlyMemory<CharacterMeshInstance>.Empty, its,
             new CharacterControllerCommand(new Vector2(0, share), Facing.Yaw(way, Yaw), false, false, false, Vector3.Zero, Vector3.Zero, seconds, motion.Value.LastCommandSequence + 1)));
         (centre, motion) = (moved.Transform.Translation, moved.Motion);
         Feet = centre - up;

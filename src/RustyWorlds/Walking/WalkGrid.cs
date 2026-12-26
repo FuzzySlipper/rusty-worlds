@@ -135,12 +135,19 @@ public sealed class WalkGrid
     /// <param name="config">
     /// The Engine's own settings: the grid's id, its cells, the body that walks it, and how far above or below a floor a
     /// point may lie and still stand on it. A game whose walkers aim for the middle of a body sets SnapAbove past that.
+    /// The Engine's MaximumDrop stays at 0.4 m whatever step the body has, so a game that sets the step sets the drop with it.
+    /// It also looks for the next floor only one cell up or down: cells lower than a step need more VerticalSearchCells.
     /// </param>
     /// <param name="spatial">The Engine's spatial service.</param>
     /// <param name="session">The session whose collision the grid is derived from.</param>
     /// <param name="parts">Everything that blocks cells or makes them costly on this grid.</param>
+    /// <exception cref="ArgumentException">The grid drops less far than its body steps up, so that walkers would climb what they can't come down.</exception>
     public WalkGrid(ISpatialService spatial, SpatialSession session, CollisionNavigationConfig config, params IGridCells[] parts)
     {
+        float step = config.Character.Surface.MaximumStepHeight;
+        // As floats, because a game that gives both the same number means the same.
+        if ((float)config.MaximumDrop < step)
+            throw new ArgumentException(FormattableString.Invariant($"Walkers on grid {config.GridId} step up {step} m and drop only {config.MaximumDrop:0.###} m, so they would climb what they can't come down. Set MaximumDrop to at least the MaximumStepHeight of its Character."), nameof(config));
         this.spatial = spatial;
         Session = session;
         Config = config;
