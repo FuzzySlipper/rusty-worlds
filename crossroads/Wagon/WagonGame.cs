@@ -97,7 +97,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     private const ulong GridId = 1;
     private const float Runs = 3;
     private static readonly ulong[] Grids = [GridId];
-    private static readonly BodySize Person = new(.3f, 1.75f);
+    internal static readonly BodySize Person = new(.3f, 1.75f);
     internal static readonly BodySize Lying = new(.3f, .3f);
 
     /// <summary>How much health anyone has: two strokes of a sword.</summary>
@@ -463,11 +463,11 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         TellWhatKeepsIt();
     }
 
-    /// <summary>Has the time pass until an hour comes next, as if the player had rested until then. Null when it is that hour, and otherwise why not.</summary>
-    internal string? PassTo(double hour)
+    /// <summary>Has the time pass until an hour comes next, as if the player had rested until then. </summary>
+    internal HourCame PassTo(double hour)
     {
         const double ADay = 24 * 3600;
-        if (Ledger.FateOf(Player) != Fate.Alive) return "You are down.";
+        if (Ledger.FateOf(Player) != Fate.Alive) return HourCame.Refused("You are down.");
         double until = Clock.Now + ((hour * 3600 - Clock.Now) % ADay + ADay) % ADay;
         Journeys.BackToTheRoad();
         // Whatever breaks the rest off happens, and it goes on after that.
@@ -480,7 +480,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         }
         Roster.Step(Clock.Now);
         TellWhatKeepsIt();
-        return until - Clock.Now > 1e-3 ? $"Something keeps you from it. It is {CausewayWords.Hour(Clock.Now)} now." : null;
+        return until - Clock.Now > 1e-3 ? HourCame.BrokenOff($"{(Ledger.FateOf(Player) == Fate.Alive ? "Something keeps you from it." : "You are down.")} It is {CausewayWords.Hour(Clock.Now)} now.") : HourCame.Done;
     }
 
     /// <summary>Moves the player's body, which the game doesn't do itself.</summary>

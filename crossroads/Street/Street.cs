@@ -419,12 +419,15 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         static Vector3 Eyes(in Standing standing) => standing.Feet + Vector3.UnitY * (standing.Body.Height * .9f);
     }
 
+    /// <summary>How much room somebody takes, here or away.</summary>
+    internal static BodySize BodyOf(ActorOrigin origin) => origin.Name == "fox" ? Small : Person;
+
     // Making people.
 
     public void Make(ActorId who, Actor actor, ActorOrigin origin, Kept? kept, Notes? notes)
     {
         actor.Add(new Being(origin.Name, Hands: origin.Name != "fox"));
-        actor.Add(new Body(origin.Name == "fox" ? Small : Person));
+        actor.Add(new Body(BodyOf(origin)));
         if (origin.Name != "fox")
         {
             HoldsThings pack = new(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin), who == Player ? StreetGoods.Places : 0, who == Player ? place => Hotbar?.AsksFor(place) == true : null, who == Player ? place => Hotbar?.IsTaken(place) == true : null), who)

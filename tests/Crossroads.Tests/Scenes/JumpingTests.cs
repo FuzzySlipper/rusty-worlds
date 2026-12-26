@@ -85,6 +85,45 @@ public sealed class JumpingTests
     });
 
     [Fact]
+    public void An_hour_that_is_broken_off_on_the_way_has_changed_the_game() => Loaded.InTheWindow("village", (product, _) =>
+    {
+        Stage stage = product.Stage;
+        Crossroads.Village.Village village = ((VillageScene)stage.Scene).Village;
+        Assert.NotNull(village.Bodies.Give(village.Player, Ailments.Venom, 1000, lasts: 5 * VillageMap.Day, by: village.Of("guard")));
+        double before = village.Hours.Now;
+        DebugCommandResult came = Jumps(stage).Hour(22);
+        Assert.Equal(DebugCommandStatus.InvalidArguments, came.Status);
+        Assert.EndsWith(Meddling.Says, came.Message);
+        Assert.True(village.Hours.Now > before);
+        Assert.True(stage.Meddling.Happened);
+        // Now it is refused before anything happens, and in the next game that doesn't count.
+        stage.Meddling.Begin();
+        before = village.Hours.Now;
+        Assert.StartsWith("You are d", Jumps(stage).Hour(22).Message);
+        Assert.Equal((before, false), (village.Hours.Now, stage.Meddling.Happened));
+    });
+
+    /// <summary>The passage is 1.3 m high. The player crouches in it, and the guard, who is on the heath, is taller than anybody.</summary>
+    [Fact]
+    public void Nobody_is_brought_from_far_away_to_where_only_the_player_fits() => TripsTests.Play((stage, scene) =>
+    {
+        TripsTests.Pass(stage, 30);
+        TripsTests.Do(stage, "crouch");
+        TripsTests.Pass(stage, 5);
+        TripsTests.Arrive(stage, "visit passage");
+        ActorId guard = stage.Scene.Inspector!.Find("guard")!.Value;
+        Assert.Equal(Presence.Away, scene().Roster.PresenceOf(guard));
+        Spot? was = scene().Roster.Where(guard);
+        Vector3 feet = stage.Player.Feet;
+        Assert.Equal("Something solid is in the way.", Last(Jumps(stage).Put("guard", feet.X, feet.Y, feet.Z).Message));
+        Assert.Equal("Something solid is in the way.", Last(Jumps(stage).Bring("guard").Message));
+        TripsTests.Pass(stage, 5);
+        Assert.Equal((was, false), (scene().Roster.Where(guard), stage.Meddling.Happened));
+
+        static string Last(string said) => said[(said.IndexOf(". ", StringComparison.Ordinal) + 2)..];
+    });
+
+    [Fact]
     public void A_game_somebody_jumped_in_saves_itself_only_once_it_is_begun_or_loaded_again() => Loaded.Play("village", stage =>
     {
         stage.Saves.Autosave.Ask(Saves.Arriving);

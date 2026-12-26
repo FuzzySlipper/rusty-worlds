@@ -30,12 +30,39 @@ public interface IJumpRules
     /// <summary>Has the player stand there. Null when they do, or will as soon as the ground is loaded, and otherwise why they can't now.</summary>
     string? Stand(Vector3 feet, float yaw);
 
-    /// <summary>Has the game's time pass until this hour comes next, by the game's own rules and whatever holds the world (<see cref="Time.PlayTime.Unheld"/>). Null when it is that hour, and otherwise why not.</summary>
-    string? PassTo(double hour) => "The hour can't be set here.";
+    /// <summary>Has the game's time pass until this hour comes next, by the game's own rules and whatever holds the world (<see cref="Time.PlayTime.Unheld"/>). </summary>
+    HourCame PassTo(double hour) => HourCame.Refused("The hour can't be set here.");
+
+    /// <summary>
+    /// How much room somebody takes who is away, as they will be made when they come. Null when nobody can say, and then they aren't put
+    /// anywhere. Whoever is here is measured as they stand.
+    /// </summary>
+    BodySize? BodyOf(ActorId who) => null;
 }
 
-/// <summary>What came of a jump: where to, or why nothing was changed.</summary>
-public readonly record struct Jumped(bool Done, string Says);
+/// <summary>What came of having the time pass until an hour.</summary>
+/// <param name="Not">Why it isn't that hour now, or null when it is.</param>
+/// <param name="Changed">Whether some time passed, or anything else came about. Something may have broken it off on the way, and the game isn't as it was then.</param>
+public readonly record struct HourCame(string? Not, bool Changed)
+{
+    /// <summary>It is that hour.</summary>
+    public static HourCame Done => new(null, true);
+
+    /// <summary>It was refused before anything changed.</summary>
+    public static HourCame Refused(string why) => new(why, false);
+
+    /// <summary>It was broken off on the way.</summary>
+    public static HourCame BrokenOff(string why) => new(why, true);
+}
+
+/// <summary>What came of a jump: where to, or why not.</summary>
+/// <param name="Done">Whether it is as was asked.</param>
+/// <param name="Says">What to tell the developer.</param>
+/// <param name="Changed">Whether the game has changed. That may be so although it isn't done (<see cref="HourCame.BrokenOff"/>).</param>
+public readonly record struct Jumped(bool Done, string Says, bool Changed)
+{
+    public Jumped(bool done, string says) : this(done, says, done) { }
+}
 
 /// <summary>
 /// Goes to a person, a door, a thing or a spot, finds them, and puts somebody somewhere, for a developer. Nobody is put where
@@ -121,8 +148,9 @@ public sealed class Jumps(IJumpRules rules)
         if (rules.People is not Inspector people) return new(false, "There is nobody here who could be put anywhere.");
         if (people.Find(name) is not ActorId who) return new(false, $"There is nobody called '{name}'.");
         if (who == people.Player) return new(false, "That is the player. Jump there yourself.");
-        (Vector3 own, float yaw, BodySize usual) = rules.Player;
-        BodySize body = people.Roster.PresenceOf(who) == Presence.Away ? usual : people.Roster.StandingOf(who).Body;
+        (Vector3 own, float yaw, _) = rules.Player;
+        if ((people.Roster.PresenceOf(who) == Presence.Away ? rules.BodyOf(who) : people.Roster.StandingOf(who).Body) is not BodySize body)
+            return new(false, $"{people.NameOf(who)} is away, and nobody can say how much room they take.");
         Landing at = spot is Vector3 said ? rules.Under(said + Vector3.UnitY * Above, body) : InSight();
         if (at.Stop != LandingStop.None) return new(false, $"{people.NameOf(who)} can't stand {(spot is Vector3 there ? $"at {Point(there)}" : "before you")}. {Why(at.Stop)}");
         string place = rules.PlaceAt(at.Feet);
@@ -147,7 +175,8 @@ public sealed class Jumps(IJumpRules rules)
     public Jumped Hour(double hour)
     {
         if (!(hour is >= 0 and < 24)) return new(false, "An hour is from 0 to 24.");
-        return rules.PassTo(hour) is string not ? new(false, not) : new(true, $"It is {(int)hour}:{(int)(hour % 1 * 60):00}.");
+        HourCame came = rules.PassTo(hour);
+        return came.Not is string not ? new(false, not, came.Changed) : new(true, $"It is {(int)hour}:{(int)(hour % 1 * 60):00}.");
     }
 
     private readonly record struct Target(string Name, Vector3 Feet, float Radius, bool Away);

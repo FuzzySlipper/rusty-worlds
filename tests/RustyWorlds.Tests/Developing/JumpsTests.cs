@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rusty.Engine.Debugging;
 using RustyWorlds.Actors;
 using RustyWorlds.Developing;
 using RustyWorlds.Flying;
@@ -18,6 +19,8 @@ public sealed class JumpsTests : IJumpRules
     private readonly Meddling meddling = new();
     private readonly JumpDebugModule commands;
     private string? held;
+    private HourCame hour = HourCame.Refused("You are down.");
+    private BodySize? away = Hamlet.Person;
 
     public JumpsTests()
     {
@@ -49,6 +52,9 @@ public sealed class JumpsTests : IJumpRules
     }
 
     public bool Clear(Vector3 from, Vector3 to) => from.X < 5 == to.X < 5;
+
+    public HourCame PassTo(double to) => hour;
+    public BodySize? BodyOf(ActorId who) => away;
 
     public string? Stand(Vector3 feet, float yaw)
     {
@@ -117,13 +123,41 @@ public sealed class JumpsTests : IJumpRules
         Assert.False(meddling.Happened);
     }
 
+    /// <summary>Under a low beam the player crouches, and whoever comes from far away has to fit there as tall as they are.</summary>
+    [Fact]
+    public void Whoever_is_away_is_measured_as_they_are_and_not_as_the_player()
+    {
+        game.Grounds[Hamlet.Mill] = Ground.Elsewhere;
+        Spot mill = new(Hamlet.Mill, new Vector3(3, 0, 3));
+        game.Roster.Send(guard, Whereabouts.At(mill));
+        game.Roster.Step(1);
+        away = Hamlet.Person with { Radius = 1.5f };
+        Player = (new(3.5f, 0, 0), 0, new(.3f, 1));
+        Assert.Equal("guard can't stand at 3.5 0.0 1.0. Something solid is in the way.", commands.Put("guard", 3.5, 0, 1).Message);
+        away = null;
+        Assert.Equal("guard is away, and nobody can say how much room they take.", commands.Bring("guard").Message);
+        game.Roster.Step(2);
+        Assert.Equal((mill, false), (game.Roster.Where(guard), meddling.Happened));
+    }
+
+    [Fact]
+    public void An_hour_that_is_broken_off_on_the_way_has_changed_the_game_and_a_refused_one_has_not()
+    {
+        Assert.Equal((DebugCommandStatus.InvalidArguments, "You are down."), (commands.Hour(4).Status, commands.Hour(4).Message));
+        Assert.False(meddling.Happened);
+        hour = HourCame.BrokenOff("You are down. It is 3:00 now.");
+        DebugCommandResult came = commands.Hour(4);
+        Assert.Equal((DebugCommandStatus.InvalidArguments, $"You are down. It is 3:00 now. {Meddling.Says}", true), (came.Status, came.Message, meddling.Happened));
+        hour = HourCame.Done;
+        Assert.Equal("It is 4:00.", commands.Hour(4).Message);
+    }
+
     [Fact]
     public void It_is_said_once_that_the_game_no_longer_saves_itself()
     {
         Assert.EndsWith(Meddling.Says, commands.On(1).Message);
         Assert.Equal("You stand at 0.0 0.0 -2.0.", commands.On(1).Message);
         Assert.Equal("jump.on", meddling.By);
-        Assert.Equal("The hour can't be set here.", commands.Hour(4).Message);
         Assert.Equal("An hour is from 0 to 24.", commands.Hour(24).Message);
         meddling.Begin();
         Assert.False(meddling.Happened);
