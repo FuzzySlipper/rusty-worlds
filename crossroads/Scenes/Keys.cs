@@ -144,7 +144,7 @@ internal static class Keys
 
     /// <summary>The scenes in their order, on the number keys while <see cref="Scenes"/> is held. The 0 comes after the 9, for the tenth, and the keys after it.</summary>
     internal static readonly InputAction[] Starts =
-        [.. SceneList.All.Select((scene, i) => new InputAction($"start-{scene.Name}", $"Start {scene.Name}", i switch { 10 => KeyboardControl.Minus, 11 => KeyboardControl.Equal, 12 => KeyboardControl.BracketLeft, 13 => KeyboardControl.BracketRight, 14 => KeyboardControl.Backslash, 15 => KeyboardControl.Semicolon, 16 => KeyboardControl.Quote, 17 => KeyboardControl.Slash, _ => KeyboardControl.Digit0 + (uint)((i + 1) % 10) }) { Group = "Scenes", Sets = [Choosing] })];
+        [.. SceneList.All.Select((scene, i) => new InputAction($"start-{scene.Name}", $"Start {scene.Name}", i switch { 10 => KeyboardControl.Minus, 11 => KeyboardControl.Equal, 12 => KeyboardControl.BracketLeft, 13 => KeyboardControl.BracketRight, 14 => KeyboardControl.Backslash, 15 => KeyboardControl.Semicolon, 16 => KeyboardControl.Quote, 17 => KeyboardControl.Slash, 18 => KeyboardControl.Period, _ => KeyboardControl.Digit0 + (uint)((i + 1) % 10) }) { Group = "Scenes", Sets = [Choosing] })];
 
     /// <summary>All of them, in the order in which the menu has them.</summary>
     internal static readonly InputAction[] All =

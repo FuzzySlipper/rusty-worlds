@@ -1,0 +1,213 @@
+using System.Reflection;
+using Crossroads.Causeway;
+using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
+using Crossroads.Wagon;
+using Rusty.Engine;
+using Rusty.Engine.Input;
+using Rusty.Engine.Testing;
+
+namespace Crossroads.Tests.Causeway;
+
+/// <summary>
+/// The downpour in a window, with its keys: the picture is told of the rain that the rules have, whatever was pressed, and the page says when it comes and
+/// that it has gone. What the Engine draws of that no test sees.
+/// </summary>
+public sealed class DownpourSkyTests
+{
+    private static double At(int hour, int minute, double second = 0) => CausewayMap.At(hour, minute, second);
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Whatever_was_pressed_the_rain_is_back_after_a_new_start(int seed) => InTheWindow("downpour", (product, window, told) =>
+    {
+        KeyboardControl[] keys = [KeyboardControl.KeyV, KeyboardControl.KeyL, KeyboardControl.KeyF, KeyboardControl.KeyF, KeyboardControl.KeyF, KeyboardControl.KeyR, KeyboardControl.KeyP, KeyboardControl.KeyT, KeyboardControl.KeyB, KeyboardControl.Tab];
+        Random random = new(seed);
+        List<string> did = [];
+        for (int round = 0; round < 6; round++)
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                int which = random.Next(keys.Length + 3);
+                did.Add(which < keys.Length ? $"{keys[which]}" : which == keys.Length ? "another scene and back" : which == keys.Length + 1 ? "a save and back to it" : "saved, begun again and loaded");
+                if (which < keys.Length) window.Tap(keys[which]);
+                else if (which == keys.Length)
+                {
+                    window.Start(KeyboardControl.Minus);
+                    window.Update(3);
+                    window.Start(KeyboardControl.Semicolon);
+                }
+                else if (which == keys.Length + 1) product.Stage.Ask(new("reload"));
+                else
+                {
+                    product.Stage.Ask(new("save"));
+                    window.Tap(KeyboardControl.KeyR);
+                    Arrive(product, window);
+                    product.Stage.Ask(new("load", Crossroads.Saving.Saves.ByHand));
+                }
+                Arrive(product, window);
+                window.Update(random.Next(40));
+                Agree(product, told, did);
+            }
+            // The ways to begin again, and none of them depends on what was before it.
+            did.Add($"begins again, way {round % 3}");
+            if (round % 3 == 0) window.Tap(KeyboardControl.KeyR);
+            else window.Start(round % 3 == 1 ? KeyboardControl.Semicolon : KeyboardControl.Period);
+            Arrive(product, window);
+            Assert.Equal(round % 3 == 2 || round % 3 == 0 && product.Stage.Name == "downpour-near" ? At(9, 34) : At(9, 14), RainOf(product).Clock.Now, .1);
+            Agree(product, told, did);
+            while (RainOf(product).Clock.Now < At(9, 37))
+            {
+                window.Tap(KeyboardControl.KeyF);
+                window.Update(3);
+                Agree(product, told, did);
+            }
+            Assert.True(told.Drops > 10_000, Say(product, told, did));
+        }
+    });
+
+    [Fact]
+    public void The_page_says_when_the_rain_comes_and_that_it_has_gone() => InTheWindow("downpour", (product, window, _) =>
+    {
+        WagonGame game = RainOf(product);
+        Dictionary<string, (double First, double Last)> said = [];
+        while (game.Clock.Now < At(10, 5))
+        {
+            (string due, string says) = DownpourWords.Due(game.Rain!, game.Clock.Now);
+            Assert.Contains(says, product.Stage.Scene.Notice((_, text) => text));
+            said[due] = (said.TryGetValue(due, out var was) ? was.First : game.Clock.Now, game.Clock.Now);
+            // What it says is what falls, but for the first and the last drops.
+            Assert.True(due == "here" ? game.Rain!.Here.Air.Rain > 0 : game.Rain!.Here.Air.Rain < Downpour.Over, $"{CausewayWords.Hour(game.Clock.Now)} {says} {game.Rain.Here.Air.Rain}");
+            game.Rest(10);
+        }
+        Assert.Equal(["coming", "here", "over"], said.Keys);
+        Assert.Equal((At(9, 35), At(9, 54)), (Math.Floor(said["here"].First / 60) * 60, Math.Floor(said["here"].Last / 60) * 60));
+        Assert.Contains("begin again", DownpourWords.Due(game.Rain!, game.Clock.Now).Says);
+    });
+
+    [Fact]
+    public void Pushed_away_it_says_that_no_rain_comes_and_a_new_start_has_it_come_again() => InTheWindow("downpour", (product, window, _) =>
+    {
+        Assert.StartsWith("The rain gets here at 09:35, in 21 minutes.", Due());
+        window.Tap(KeyboardControl.KeyL);
+        window.Update(2);
+        Assert.Contains("no rain comes here", Due(), StringComparison.OrdinalIgnoreCase);
+        window.Tap(KeyboardControl.KeyR);
+        Arrive(product, window);
+        Assert.StartsWith("The rain gets here at 09:35", Due());
+        Assert.DoesNotContain("The clock stands", product.Stage.Notice);
+        // Whoever has the world wait has it wait in a new start as well, where no rain ever comes. So that is said.
+        window.Tap(KeyboardControl.KeyT);
+        window.Tap(KeyboardControl.KeyR);
+        Arrive(product, window);
+        window.Update(30);
+        Assert.Equal(At(9, 14), RainOf(product).Clock.Now, .1);
+        Assert.StartsWith("The clock stands, because the world waits for you. T has it go on.", product.Stage.Notice);
+
+        string Due() => DownpourWords.Due(RainOf(product).Rain!, RainOf(product).Clock.Now).Says;
+    });
+
+    /// <summary>What happened before is as if one had been there from the beginning.</summary>
+    [Fact]
+    public void Shortly_before_the_rain_the_morning_is_as_it_would_be_by_then()
+    {
+        string[] mornings = new string[2];
+        foreach ((int i, string scene) in new[] { "downpour", "downpour-near" }.Index())
+            InTheWindow(scene, (product, _, _) =>
+            {
+                WagonGame game = RainOf(product);
+                if (i == 0) game.PassTo(9 + 34 / 60d);
+                Assert.Equal(At(9, 34), game.Clock.Now, .02);
+                mornings[i] = string.Join('\n', game.Happenings.Select(one => $"{one.At:0.0} {one.What} {one.By} {one.With} {one.Much}")) + $"\n{game.Fight!.Now.Burned} {game.Fight.Now.Counted} {game.Rain!.Marks.Count}";
+            });
+        Assert.Equal(mornings[0], mornings[1]);
+    }
+
+    private static WagonGame RainOf(CrossroadsProduct product) => ((WagonScene)product.Stage.Scene).Game;
+
+    private static void InTheWindow(string scene, Action<CrossroadsProduct, Window, Told> play)
+    {
+        using EngineTestHost host = Loaded.Host();
+        (CrossroadsProduct product, Window window, Told told) = host.Call(engine =>
+        {
+            Told told = Told.Of(engine);
+            CrossroadsProduct product = new(told.Engine);
+            Window window = new(engine, product, atOnce: 1);
+            product.Start();
+            window.Send();
+            product.Stage.Start(scene);
+            window.Send();
+            return (product, window, told);
+        });
+        host.Call(_ =>
+        {
+            window.GoOn();
+            using (product) play(product, window, told);
+        });
+    }
+
+    private static void Arrive(CrossroadsProduct product, Window window)
+    {
+        for (int i = 0; product.Stage.Loading!.IsOpen; i++)
+        {
+            Assert.True(i < 200, "It never arrived.");
+            window.Send();
+        }
+    }
+
+    /// <summary>The picture follows within half a second, so at the edge of the rain the two needn't be the same.</summary>
+    private static void Agree(CrossroadsProduct product, Told told, List<string> did)
+    {
+        WagonGame game = RainOf(product);
+        float falls = game.Rain!.Here.Air.Rain;
+        if (falls >= 11) Assert.True(told.Drops > 10_000, Say(product, told, did));
+        if (falls == 0) Assert.True(told.Drops < 1_500, Say(product, told, did));
+        Assert.True(game.Clock.Now - told.Hour * 3600 is > -.01 and < 61, Say(product, told, did));
+    }
+
+    private static string Say(CrossroadsProduct product, Told told, List<string> did) =>
+        $"{told.Drops} drops, told {told.Hour:0.000} h. {product.Stage.Notice} {product.Stage.TimeInWords} After {string.Join(", ", did.TakeLast(20))}.";
+
+    /// <summary>The real Engine, with a note kept of what the picture was last told of the rain and of the hour.</summary>
+    public class Told : DispatchProxy
+    {
+        private object real = null!;
+        private Told notes = null!;
+        private ICameraViewService? view;
+        private IWeatherService? weather;
+
+        internal IEngineContext Engine { get; private set; } = null!;
+        internal uint Drops { get; private set; }
+        internal double Hour { get; private set; }
+
+        internal static Told Of(IEngineContext engine)
+        {
+            Told told = For<IEngineContext>(engine, null, out IEngineContext context);
+            told.Engine = context;
+            For(engine.CameraView, told, out ICameraViewService view);
+            For(engine.Weather, told, out IWeatherService weather);
+            (told.view, told.weather) = (view, weather);
+            return told;
+        }
+
+        private static Told For<T>(T real, Told? notes, out T service) where T : class
+        {
+            service = Create<T, Told>();
+            Told its = (Told)(object)service;
+            (its.real, its.notes) = (real, notes ?? its);
+            return its;
+        }
+
+        protected override object? Invoke(MethodInfo? method, object?[]? arguments)
+        {
+            if (view is not null && method!.ReturnType == typeof(ICameraViewService)) return view;
+            if (weather is not null && method!.ReturnType == typeof(IWeatherService)) return weather;
+            if (arguments is [PrecipitationRequest rain]) notes.Drops = rain.Drops;
+            if (arguments is [WeatherClock clock]) notes.Hour = clock.Hours;
+            return method!.Invoke(real, arguments);
+        }
+    }
+}

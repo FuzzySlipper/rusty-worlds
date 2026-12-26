@@ -14,7 +14,8 @@ namespace Crossroads.Causeway;
 /// <param name="Loads">How many updates ground takes to load that comes near. None, and it is there at once.</param>
 /// <param name="Note">Whether it is the morning of the clerk's note instead, with nothing but words in the air (<see cref="ClerksNote"/>).</param>
 /// <param name="Storm">How the weather comes on the morning of the downpour (<see cref="Downpour"/>), or null on a morning without any.</param>
-internal sealed record CausewayStart(bool Gun = true, int Loads = 0, bool Note = false, Storm? Storm = null)
+/// <param name="From">The hour at which the player comes in, with all that happened before it, or null for the beginning of the morning.</param>
+internal sealed record CausewayStart(bool Gun = true, int Loads = 0, bool Note = false, Storm? Storm = null, double? From = null)
 {
     internal static readonly CausewayStart OfTheNote = new(Gun: false, Note: true);
 
