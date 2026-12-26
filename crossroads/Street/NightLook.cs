@@ -9,7 +9,10 @@ using RustyWorlds.Walking;
 
 namespace Crossroads.Street;
 
-/// <summary>The lights of the night: the moon, the lamp at the inn, the watchman's lantern, and the keeper's candle when she is up. In the morning it gets light.</summary>
+/// <summary>
+/// The lights of the night: the moon, the lamp at the inn, the watchman's lantern, and the keeper's candle when she is up. In the morning it gets light.
+/// They are drawn, and the same ones say how easy somebody is to see. So all but the sky throw shadows.
+/// </summary>
 internal sealed class NightLights : IDisposable
 {
     private static readonly Vector3 Flame = new(1, .72f, .42f);
@@ -19,7 +22,7 @@ internal sealed class NightLights : IDisposable
     internal NightLights(IEngineContext engine)
     {
         this.engine = engine;
-        lights = new (ulong, Light)[5];
+        lights = new (ulong, Light)[Count];
         for (int i = 0; i < lights.Length; i++)
         {
             ulong id = BoxWorld.NextLight();
@@ -27,22 +30,32 @@ internal sealed class NightLights : IDisposable
         }
     }
 
-    internal void Show(Vector3 lantern, float sky, bool candle)
+    internal const int Count = 5;
+
+    internal void Show(Night night)
     {
-        for (int i = 0; i < lights.Length; i++) engine.Graphics.UpdateLight(new(lights[i].Light, new LightRequest(lights[i].Id, false, 0, Of(i, lantern, sky, candle))));
+        for (int i = 0; i < lights.Length; i++) engine.Graphics.UpdateLight(new(lights[i].Light, new LightRequest(lights[i].Id, false, 0, Of(i, night.Lantern, night.Sky, night.Candle))));
+    }
+
+    /// <summary>All of them as they are now, written into the room given for them.</summary>
+    internal static ReadOnlyMemory<LightDescriptor> Now(LightDescriptor[] into, Night night)
+    {
+        Vector3 lantern = night.Lantern;
+        for (int i = 0; i < Count; i++) into[i] = Of(i, lantern, night.Sky, night.Candle);
+        return into;
     }
 
     private static LightDescriptor Of(int which, Vector3 lantern, float sky, bool candle) => which switch
     {
         // Blue by moonlight, and as the sun has it by day.
-        0 => new(LightKind.Directional, Vector3.Lerp(new(.55f, .68f, 1), new(1, .95f, .85f), sky), .16f + 2 * sky * sky, true, Vector3.Zero, Vector3.Normalize(new Vector3(-.5f, -1, -.35f)), false, 0, 0, 0, 0, LightShadowIntent.Disabled),
+        0 => new(LightKind.Directional, Vector3.Lerp(new(.55f, .68f, 1), new(1, .95f, .85f), sky), .16f + 2 * sky * sky, true, Vector3.Zero, Vector3.Normalize(new Vector3(-.5f, -1, -.35f)), true, 40, 0, 0, 0, LightShadowIntent.Requested),
         1 => LightDescriptor.Hemisphere(new Vector3(.45f, .55f, .85f), new Vector3(.2f, .2f, .26f), .22f + 1.2f * sky * sky),
-        2 => Lamp(StreetMap.InnLamp + new Vector3(.25f, 0, 0), 5, 5),
+        2 => Lamp(StreetMap.InnLamp, 5, 5),
         3 => Lamp(lantern, 4, 7),
         _ => Lamp(StreetMap.Window - new Vector3(.7f, 0, 0), candle ? 5 : 0, 4),
     };
 
-    private static LightDescriptor Lamp(Vector3 at, float bright, float reach) => new(LightKind.Point, Flame, bright, bright > 0, at, Vector3.Zero, true, reach, 2, 0, 0, LightShadowIntent.Disabled);
+    private static LightDescriptor Lamp(Vector3 at, float bright, float reach) => new(LightKind.Point, Flame, bright, bright > 0, at, Vector3.Zero, true, reach, 2, 0, 0, LightShadowIntent.Requested);
 
     public void Dispose()
     {

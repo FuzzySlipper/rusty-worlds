@@ -252,10 +252,10 @@ internal sealed class StreetScene : IScene
         Draw(new Box(StreetMap.Shutter.Centre + Vector3.UnitY * (StreetMap.Shutter.Size.Y * (1 - down) / 2), StreetMap.Shutter.Size with { Y = StreetMap.Shutter.Size.Y * down }, StreetMap.Timber));
         if (Night is Night night)
         {
-            lights!.Show(night.Lantern, night.Sky, night.KeeperIsUp && !Street.Hours.ShopHours);
-            Draw(new Box(night.Lantern, new(.16f, .22f, .16f), Flame));
-            Draw(new Box(StreetMap.InnLamp, new(.2f, .26f, .2f), Flame));
-            if (night.KeeperIsUp && !Street.Hours.ShopHours) Draw(new Box(StreetMap.Window - new Vector3(.45f, .35f, .3f), new(.06f, .2f, .06f), Flame));
+            lights!.Show(night);
+            Draw(new Box(night.Lantern, new(.16f, .22f, .16f), Flame) { Shines = true });
+            Draw(new Box(StreetMap.InnLamp, new(.2f, .26f, .2f), Flame) { Shines = true });
+            if (night.Candle) Draw(new Box(StreetMap.Window - new Vector3(.45f, .35f, .3f), new(.06f, .2f, .06f), Flame) { Shines = true });
             if (night.Traces.Read().Each.Count > 0) Draw(StreetMap.Gap);
         }
         Draw(StreetMap.Board);

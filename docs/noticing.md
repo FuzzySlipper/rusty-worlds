@@ -248,9 +248,12 @@ So it goes like this:
 3. **Not in every step.** Somebody looks eight times a second at whatever makes them uneasy, and at whatever is so near and plain that they would know within a second. At everything else they look twice a second. Not all look in the same step, and whose turn it is goes by the world's clock, so a slow machine sees the same. Looking less often can make somebody notice up to about half a second later, or miss a glimpse shorter than that. It never lets them know without the warning.
 4. **At a hundred lines nobody else begins to look in that step.** Whoever has begun looks at everything that is due, so it can be a few more. What is left comes a step later, and none is dropped. A late look follows the [same rules](#stepping-into-a-doorway), so it can't take the warning away either.
 5. **A battle is one noise.** A volley is one bang, and whoever knows there is shooting over there doesn't need to be asked about each shot. A company has a few pairs of eyes and not a hundred.
-6. **It uses no new memory in a step** in which nobody learns anything.
+6. **It uses no new memory in a step** in which nobody learns anything. The one exception is light: the Engine answers with a new list, 24 bytes for each thing there is to notice, in every step in which somebody looks (rusty-engine #12886).
+7. **Light is asked once for everybody,** in one call, and only in a step in which somebody looks.
 
 Measured like this, between plain walls: a hundred people who look out for one take about 0.005 ms in a step. A hundred who all look out for each other take 0.16 ms, one step in a hundred more than 0.3 ms, with about 300 lines in each. That last case is more than any scene should ask for. (The machine was busy again.)
+
+Light adds little. With eight lamps, a hundred people who look out for one take about 0.006 ms, and a hundred who all look out for each other about 0.3 ms. It was the same when Worlds added up the lamps itself (#12860).
 
 What somebody knows takes about a hundred bytes for each thing. A hundred people with thirty things each would be about 300 KB. That is an estimate.
 
@@ -327,14 +330,18 @@ What two bells mean, whom somebody trusts and what they want stays with Chaos.
 
 | | |
 | --- | --- |
-| **Engine** | Whether a line is free, how a sound arrives round corners, how much light falls on a spot, how much gets through smoke. See the gaps below |
+| **Engine** | Whether a line is free, how a sound arrives round corners, how much light falls on a spot, how much gets through smoke. See the gap below |
 | **Worlds** | The sum and what is enough, the influences it brings, the record and how it fades, near and far, what may be asked when, asking and following |
 | **Each game** | How plain each thing is, its own influences and numbers, what matters to whom, how long things are remembered, the signs, and everything anybody does about it |
 
-**Two gaps in the Engine,** which are tasks for it now (rusty-engine #12847 and #12848):
+**Light is what is drawn.** A game gives the lights that burn, as it draws them, and the Engine says how much of them falls on everybody who might be seen. Walls and shut doors stop the lights that throw shadows. So whoever stands in a shadow the player can see is hard to see. What bounces off a wall isn't counted. As much light as on a usual day in the open is 1, and moonlight comes to about a tenth. A game with a brighter or darker day says its own rule (`INoticingRules.Lit`).
 
-- **Light at a spot** can be asked, but one spot at a time, and in a call made for ground of cubes. It counts the lamps and the sun it is given, and nothing that bounces off a wall. It doesn't know the doors Worlds has shut, so light would shine through them. Until then Worlds adds up the lamps itself, with a line from each that stops at a shut door.
-- **Its way of a sound round corners** knows walls, but not the doors Worlds has shut. Until then a game says how far round it is, for instance by the paths people walk by. They close with a door, and Dagger already uses them for this.
+**One gap in the Engine: the way of a sound round corners.** The Engine finds one by itself now, and knows shut doors if it is told of them. It isn't used here yet, for two reasons (rusty-engine #12885):
+
+- **It takes too long.** When somebody stands behind something near the sound, one question took 8 to 14 ms on open ground, and the noise of the shutter at night 29 ms. A picture has 16.7 ms for everything, so a footstep could make the game stutter.
+- **It can be far too long a way.** At some doorways it came out twice as long as it is, and once 16 metres for a way of about 5.
+
+Until that is better, a game says how far round it is, for instance by the paths people walk by. They close with a door, and Dagger already uses them for this.
 
 It already answers whether a line is free, and how much is seen through smoke, in rooms and in the open. It can also say how hard it rained at a place at any hour, but only from the fronts the game still gives it. So a game keeps a front for as long as there are traces it may have rained on.
 
@@ -392,7 +399,9 @@ The [street](things.md#what-crossroads-has-to-show) that is there already, after
 
 It is the scene `night`. Its guard, dog and shopkeeper are uneasy for 1.2 seconds before they know, and not half a second. With half a second, "Who's there?" and "Stop!" were almost one.
 
-A made-up thief who sets out at every third second of the guard's round shows how hard it is. Running straight there, they were never unnoticed, and mostly caught. Creeping straight there they got the loaf unnoticed 2 times in 14, and creeping round behind the wall 7 times in 14, in the rain 8.
+A made-up thief who sets out at every third second of the guard's round shows how hard it is. Running straight there, they were never unnoticed, and mostly caught. Creeping straight there they got the loaf unnoticed once in 14 times, and creeping round behind the wall 7 times in 14, in the rain 8. Before the light came from the lamps as they are drawn (#12860), it was the same but for creeping straight there, which worked twice.
+
+The moon and the lamps throw shadows, and those are the same shadows that hide you.
 
 This is where you find out whether it feels fair, and which numbers are right. The [night in the street](people.md#then-a-night-in-the-street) on the People page is the same street and comes after it, with more people and with a shot.
 

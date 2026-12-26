@@ -245,7 +245,7 @@ public sealed class NightTests
     public void A_cry_tells_where_somebody_is_now() => OnANight(scene =>
     {
         (Crossroads.Street.Street street, Night night) = (scene.Street, scene.Street.Night!);
-        Vector3 first = new(-3.2f, 0, -2.4f), then = new(-3.4f, 0, .2f);
+        Vector3 first = new(-2.4f, 0, -2.4f), then = new(-2.6f, 0, .2f);
         // The watchman is at the far end of his round, or he would have them first.
         for (int i = 0; i < 2000 && night.Watch.Next != 4; i++) scene.Step(Step, StreetMap.AtHome);
         night.GetsUp(night.Now + 60);
@@ -289,7 +289,8 @@ public sealed class NightTests
         Watch? listens = null;
         double saved = 0;
         Vector3 stood = default, ended = default;
-        Vector3 at = new(2.8f, 0, 4.5f);
+        // Ten centimetres to the side two people take something in during the same step, and whose turn is first within one isn't in a save.
+        Vector3 at = new(2.7f, 0, 4.5f);
         OnANight(scene =>
         {
             for (int i = 0; i < 2000; i++)
@@ -309,7 +310,7 @@ public sealed class NightTests
             Assert.True(Vector3.Distance(StreetMap.AtHome, stood) > 1 && Vector3.Distance(Watchman.Round[0].At, stood) > 1);
             for (int i = 0; i < 2000 && scene.Street.Night!.Caught == 0; i++) scene.Step(Step, at);
             parts = Of(scene);
-            // Who has their turn first within one step isn't in a save.
+            // For the same reason he may stand a step's breadth apart.
             Assert.InRange(Vector3.Distance(ended, Where(scene)), 0, .05);
         }, JsonSerializer.Deserialize<StreetSave>(save, Fields));
         Assert.Equal(whole, parts);

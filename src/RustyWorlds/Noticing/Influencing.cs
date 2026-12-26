@@ -16,6 +16,9 @@ public static class Influencing
     /// <summary>What <see cref="Distance"/> is called. A sentence that says how far off it was can leave it out.</summary>
     public const string Far = "distance";
 
+    /// <summary>How much light falls on something in the open by day, as the Engine adds it up, for a sun and a sky as they are usually drawn.</summary>
+    public const float Daylight = 2.6f;
+
     // A person as they stand there.
     private const float Tall = 1.75f, Wide = .6f, Walks = 1.5f, Runs = 4.5f;
 
@@ -67,6 +70,9 @@ public static class Influencing
         if (subject.Against != Backdrop.Much) into.Add(subject.Against == Backdrop.Sky ? "against the sky" : "in the open", subject.Against == Backdrop.Sky ? 36 : 9);
     }
 
+    /// <summary>How light that makes it, from 0 to 1: as large a part of <see cref="Daylight"/> as it is. Moonlight comes to about a tenth.</summary>
+    public static float Lit(float luminance) => Math.Clamp(luminance / Daylight, 0, 1);
+
     /// <summary>From how far off something is never noticed, however long somebody looks, when so much of it comes in at <see cref="ASecond"/>.</summary>
     public static float Never(float atASecond, in Taking by) => ASecond * MathF.Sqrt(atASecond / by.Fades);
 
@@ -76,39 +82,5 @@ public static class Influencing
         if (subject.Thing.Kind != ThingKind.Someone) return;
         float speed = subject.Speed;
         into.Add(speed < .1f ? "still" : speed < Walks ? "slow" : "fast", speed < Walks ? .5f + .5f * speed / Walks : MathF.Min(4, 1 + 2 * (speed - Walks) / (Runs - Walks)));
-    }
-}
-
-/// <summary>A lamp, a fire or a lantern in somebody's hand.</summary>
-/// <param name="At">Where its flame is.</param>
-/// <param name="Reach">How far it lights anything, in metres.</param>
-/// <param name="Bright">How light it is close by. 1 is as light as day.</param>
-public readonly record struct Lamp(Vector3 At, float Reach, float Bright = 1);
-
-/// <summary>
-/// How much light is on something: that of the sky or the room, and of every lamp that shines on it past the walls. It is the sum of the lamps and no
-/// more, without what bounces off a wall.
-/// </summary>
-public static class Lamplight
-{
-    /// <param name="barriers">What stands in the way of the light, as it does in the way of a look.</param>
-    /// <param name="at">Where it is asked, such as the middle of a body.</param>
-    /// <param name="everywhere">How light it is there without any lamp: 1 by day, .1 at night.</param>
-    /// <param name="lamps">The lamps that burn.</param>
-    /// <returns>From 0 to 1.</returns>
-    public static float On(Barriers barriers, Vector3 at, float everywhere, ReadOnlySpan<Lamp> lamps)
-    {
-        ArgumentNullException.ThrowIfNull(barriers);
-        float light = everywhere;
-        foreach (ref readonly Lamp lamp in lamps)
-        {
-            float far = Vector3.Distance(lamp.At, at);
-            if (far >= lamp.Reach || light >= 1) continue;
-            float left = 1 - far / lamp.Reach;
-            // A lamp in somebody's hand is no further from them than their own arm, and isn't hidden from them.
-            if (far > .6f && barriers.Stops(Reaching.Look, lamp.At, at)) continue;
-            light += lamp.Bright * left * left;
-        }
-        return MathF.Min(1, light);
     }
 }

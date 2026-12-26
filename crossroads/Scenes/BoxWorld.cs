@@ -9,6 +9,9 @@ namespace Crossroads.Scenes;
 /// <summary>A box in a scene: its middle, its size in metres and its colour.</summary>
 internal readonly record struct Box(Vector3 Centre, Vector3 Size, Color Color)
 {
+    /// <summary>Whether it is as bright as its colour by itself, like a lamp. It lights nothing round it.</summary>
+    internal bool Shines { get; init; }
+
     /// <summary>The same about its own middle, for something that is used. Without a way it faces, it is used from all sides, and without a reach as far off as a hand goes.</summary>
     internal Shape Shape(Vector3 facing = default, float? reach = null) => new(new Extent(-Size / 2, Size / 2)) { Facing = facing, Reach = reach };
 }
@@ -24,7 +27,7 @@ internal sealed class BoxWorld : IDisposable
     private readonly IEngineContext engine;
     // Everything the scene made, let go in the opposite order.
     private readonly Stack<IDisposable> owned = [];
-    private readonly Dictionary<Color, Appearance> colors = [];
+    private readonly Dictionary<(Color, bool Shines), Appearance> colors = [];
     private readonly List<AppearanceFact> drawn = [];
     // The still boxes. They are the first that are drawn, in the same order.
     private readonly List<StaticMeshInstance> solid = [];
@@ -67,7 +70,7 @@ internal sealed class BoxWorld : IDisposable
         ulong from = lastId + 1;
         foreach (Box box in boxes)
         {
-            if (!colors.TryGetValue(box.Color, out Appearance? appearance)) (shape, appearance) = Cube(box.Color);
+            if (!colors.TryGetValue((box.Color, box.Shines), out Appearance? appearance)) (shape, appearance) = Cube(box.Color, box.Shines);
             Transform pose = new(box.Centre + at, Quaternion.Identity, box.Size);
             drawn.Insert(solid.Count, new AppearanceFact(++lastId, false, 0, pose, appearance, true, RenderLayer.Scene));
             solid.Add(new StaticMeshInstance(lastId, CubeAsset, pose));
@@ -146,7 +149,7 @@ internal sealed class BoxWorld : IDisposable
     /// <summary>The same turned any way, for a limb or a weapon. On the layer for what is in the player's hands it is placed as seen from their eyes.</summary>
     internal void Draw(ulong id, Box box, Quaternion turn, RenderLayer layer = RenderLayer.Scene)
     {
-        if (!colors.TryGetValue(box.Color, out Appearance? appearance)) (_, appearance) = Cube(box.Color);
+        if (!colors.TryGetValue((box.Color, box.Shines), out Appearance? appearance)) (_, appearance) = Cube(box.Color, box.Shines);
         Transform pose = new(box.Centre, turn, box.Size);
         drawn.Add(new AppearanceFact(FirstDrawnId + id, false, 0, pose, appearance, true, layer));
     }
@@ -179,9 +182,9 @@ internal sealed class BoxWorld : IDisposable
     }
 
     /// <summary>A cube one metre on a side, each face with its own corners so its edges stay sharp under the lamp.</summary>
-    private (MeshResource Mesh, Appearance Appearance) Cube(Color color)
+    private (MeshResource Mesh, Appearance Appearance) Cube(Color color, bool shines)
     {
-        Material material = Own(engine.Graphics.CreateMaterial(new MaterialRequest(color, default, .85f, new Color(1, 1, 1, 1), Vector3.Zero, 0, false)));
+        Material material = Own(engine.Graphics.CreateMaterial(new MaterialRequest(color, default, .85f, new Color(1, 1, 1, 1), new(color.R, color.G, color.B), shines ? 1 : 0, false)));
         List<Vector3> corners = [], normals = [];
         List<uint> indices = [];
         foreach (Vector3 normal in new[] { Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ })
@@ -196,7 +199,7 @@ internal sealed class BoxWorld : IDisposable
             ReadOnlyMemory<Vector2>.Empty, indices.ToArray(), new[] { new MeshGroup(0, 0, (uint)indices.Count) },
             new[] { new MeshMaterialBinding(0, material) })));
         Appearance appearance = Own(engine.Graphics.CreateMeshAppearance(mesh));
-        colors.Add(color, appearance);
+        colors.Add((color, shines), appearance);
         return (mesh, appearance);
     }
 }
