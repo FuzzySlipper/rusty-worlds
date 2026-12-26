@@ -5,6 +5,7 @@ using System.Text;
 using Rusty.Engine.Input;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Maps;
+using RustyWorlds.Reading;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -68,12 +69,21 @@ public interface ITypedGame
     /// <summary>Whether something is loading that the world waits for. What was asked for goes on afterwards, as if no time had passed.</summary>
     bool Loads => false;
 
+    /// <summary>
+    /// What the screen between two scenes says while it is there, or null. Lines that are typed then wait until it has gone, also those that only
+    /// read, for there is nothing yet that they could tell of.
+    /// </summary>
+    string? Loading => null;
+
     /// <summary>What the player has laid ready, in a game that has a hotbar, and the ring of commands of their own. Whoever types can read and fill both.</summary>
     Hotbar? Hotbar => null;
     Hotbar? OwnCommands => null;
 
     /// <summary>The player's maps, or null in a game without. Whoever types can read them, and put marks on them.</summary>
     MapBook? Maps => null;
+
+    /// <summary>What the player has read and written, or null in a game without. Whoever types reads it there, and writes notes.</summary>
+    Journal? Journal => null;
 }
 
 /// <summary>
@@ -129,6 +139,9 @@ public sealed class Typist
     // Whether something else was typed meanwhile, whether the scene was left in the middle of it, and whether it began one.
     private bool ending, gone, afresh;
 
+    // Whether another scene is being made that this line has asked for.
+    private bool comes;
+
     /// <param name="game">What is played.</param>
     /// <param name="heading">What the script begins with, as comments, such as the versions it is played on.</param>
     public Typist(ITypedGame game, params string[] heading)
@@ -176,9 +189,9 @@ public sealed class Typist
 
     // The first words of them, which no action may have.
     private static readonly HashSet<string> asides = new(Asides.Select(aside => aside.Form.Split(' ')[0]), StringComparer.Ordinal);
-    internal static bool IsAside(string name) => name == KeyWords.Name || HotbarWords.Has(name) || name == MapWords.Compass || asides.Contains(name);
+    internal static bool IsAside(string name) => name == KeyWords.Name || HotbarWords.Has(name) || name is MapWords.Compass or JournalWords.Journal || asides.Contains(name);
 
-    internal static IReadOnlyList<Command> AsidesOf(ITypedGame game) => [.. Asides, .. game.Controls is null ? (Command[])[] : [KeyWords.Command], .. HotbarWords.For(game), .. MapWords.For(game)];
+    internal static IReadOnlyList<Command> AsidesOf(ITypedGame game) => [.. Asides, .. game.Controls is null ? (Command[])[] : [KeyWords.Command], .. HotbarWords.For(game), .. MapWords.For(game), .. JournalWords.For(game)];
 
     /// <summary>Does what a line asks, with as many steps as that takes.</summary>
     /// <param name="line">What was typed.</param>
@@ -211,7 +224,7 @@ public sealed class Typist
     {
         if (Elsewhere()) return;
         if (UnderWay) Go();
-        if (!game.Loads) End();
+        if (!Loads) End();
     }
 
     /// <summary>
@@ -238,7 +251,7 @@ public sealed class Typist
     /// <summary>Marks can come onto the map and go from it while no time passes, by typing or by hand, and then nothing has looked since.</summary>
     internal void TakeMap()
     {
-        if (game.Loads || game.Sight != sight || game.Maps is not MapBook book || (book, book.Revision) == map) return;
+        if (Loads || game.Sight != sight || game.Maps is not MapBook book || (book, book.Revision) == map) return;
         map = (book, book.Revision);
         sight.TakeMap();
     }
@@ -250,7 +263,7 @@ public sealed class Typist
     {
         TakeMap();
         string[] words = Words(line);
-        return words.Length > 0 && words[0].ToLowerInvariant() is "look" or MapWords.Map or MapWords.Compass or "help" && !MapWords.Changes(words) ? Aside(new Answer(line.Trim(), Stand()), words) : null;
+        return words.Length > 0 && words[0].ToLowerInvariant() is "look" or MapWords.Map or MapWords.Compass or JournalWords.Journal or "help" && !MapWords.Changes(words) && !JournalWords.Changes(words) ? Aside(new Answer(line.Trim(), Stand()), words) : null;
     }
 
     /// <summary>
@@ -273,10 +286,18 @@ public sealed class Typist
     {
         if (game.Sight == sight)
         {
-            if (!unseen || game.Loads) return false;
+            if (!unseen || Loads) return false;
             // No step has been made since they came here.
             LookAbout();
             if (arriving) news.Clear();
+            return false;
+        }
+        if (UnderWay && comes)
+        {
+            // This is where the line itself wanted them to go, and it took a while.
+            comes = false;
+            Arrive();
+            (arriving, afresh) = (true, game.Played == 0);
             return false;
         }
         bool was = gone = UnderWay;
@@ -284,6 +305,8 @@ public sealed class Typist
         Arrive();
         return was;
     }
+
+    private bool Loads => game.Loads || game.Loading is not null;
 
     /// <summary>Whether the last command ended because the scene it was given in was left by hand.</summary>
     internal bool Gone => gone;
@@ -319,17 +342,17 @@ public sealed class Typist
             TakeMap();
             // This one changes something, though not in the world, and a script may want to know that it did.
             string first = words[0].ToLowerInvariant();
-            if (first == KeyWords.Name || HotbarWords.Has(first) || MapWords.Changes(words)) came = aside.Came ?? aside.Refused?.Why ?? "";
+            if (first == KeyWords.Name || HotbarWords.Has(first) || MapWords.Changes(words) || JournalWords.Changes(words)) came = aside.Came ?? aside.Refused?.Why ?? "";
             // To look changes nothing, and the world's marks are written afresh as this game goes.
-            // What lies on the hotbar goes into a save, and a pile of the pack may have moved for it. So do marks on a map.
-            if (first is "note" or "mark" or "expect" or "!" || HotbarWords.Has(first) && words.Length > 2 || MapWords.Changes(words)) script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
+            // What lies on the hotbar goes into a save, and a pile of the pack may have moved for it. So do marks on a map, notes, and how far they have read.
+            if (first is "note" or "mark" or "expect" or "!" || HotbarWords.Has(first) && words.Length > 2 || MapWords.Changes(words) || JournalWords.Changes(words)) script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
             return;
         }
         asked = game.Actions.Read(typed)!.Value;
         if (game.Ask(asked) is Refusal refused)
         {
             if (refused.Kind == RefusalKind.NoSuchCommand && game.Actions.Find(asked.Do) is null)
-                refused = refused with { Meant = [.. refused.Meant, .. AsidesOf(game).Select(one => one.Form.Split(' ')[0])] };
+                refused = refused with { Meant = [.. refused.Meant, .. AsidesOf(game).Select(one => one.Form.Split(' ')[0]).Distinct()] };
             answer = answer with { Refused = refused };
             // Kept only as a comment, since it changed nothing.
             script.Add($"# {line}: {refused.Why}");
@@ -350,6 +373,7 @@ public sealed class Typist
             LookAbout();
         }
         UnderWay = acted = true;
+        comes = game.Loading is not null;
         Go();
     }
 
@@ -405,7 +429,7 @@ public sealed class Typist
     /// <summary>Whether what was asked for goes on, and whether something new ends it.</summary>
     private void Go()
     {
-        if (game.Loads) return;
+        if (Loads) return;
         PlayTime time = game.Time;
         bool goes = time.ByHand || time.TakenBy is not null;
         if (goes && time.HeldBy is string by)
@@ -427,7 +451,7 @@ public sealed class Typist
         if (!goes) End();
     }
 
-    private void End() => UnderWay = arriving = false;
+    private void End() => UnderWay = arriving = comes = false;
 
     /// <summary>A new scene: everything in view is there already, and nothing of the old one is known.</summary>
     private void Arrive()
@@ -440,7 +464,7 @@ public sealed class Typist
         said.Clear();
         feet = began = game.Feet;
         // Where nothing is loaded yet there is nothing to see.
-        if (!(unseen = game.Loads)) LookAbout();
+        if (!(unseen = Loads)) LookAbout();
         news.Clear();
     }
 
@@ -597,6 +621,8 @@ public sealed class Typist
                 return Meant(string.Join('-', Asked.Named(words)), out string name) is Refusal unknown ? answer with { Refused = unknown } : answer with { About = About(name) };
             case MapWords.Map or MapWords.Compass when game.Maps is not null:
                 return MapWords.Do(answer, game, words, ground?.Draw(game.Feet));
+            case JournalWords.Journal when game.Journal is Journal journal:
+                return JournalWords.Do(answer, journal, words);
             case MapWords.Map when rest.Length == 0:
                 return answer with { Map = ground?.Draw(game.Feet) };
             case "help":

@@ -46,9 +46,10 @@ internal sealed class ContainersScene : IScene
     // The time here, which is how long the scene has been played.
     private double played;
 
-    internal ContainersScene(IEngineContext engine)
+    internal ContainersScene(Making making)
     {
-        world = new BoxWorld(engine, Boxes, new Vector3(0, 3, 0));
+        IEngineContext engine = making.Engine;
+        world = making.World(Boxes, new Vector3(0, 3, 0));
         player = PlayerFeet;
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         Show();

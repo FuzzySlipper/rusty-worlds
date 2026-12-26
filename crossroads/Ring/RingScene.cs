@@ -49,10 +49,11 @@ internal sealed class RingScene : IScene
     private int saved, sounded;
     private bool flown, looks;
 
-    internal RingScene(IEngineContext engine, PlayTime play)
+    internal RingScene(Making making)
     {
-        world = new BoxWorld(engine, Boxes);
-        store = new RingStore(engine);
+        (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
+        world = making.World(Boxes);
+        store = making.Own(new RingStore(engine));
         if (store.Last is JsonObject last) Values.Take(last);
         saved = Values.Revision;
         Wrong = store.WrongOnes.Count;
@@ -162,6 +163,9 @@ internal sealed class RingScene : IScene
         Fight.Yours.SeemsCaught();
         return "hit caught";
     }
+
+    /// <summary>One that begins after this one goes on with the values as they are now.</summary>
+    public void GoesOnIn() => Keep();
 
     private void Keep()
     {

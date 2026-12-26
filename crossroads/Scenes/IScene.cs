@@ -10,6 +10,7 @@ using RustyWorlds.Commands;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Maps;
+using RustyWorlds.Reading;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
 using RustyWorlds.Saving;
@@ -87,6 +88,12 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>The player's maps, in a scene that has any.</summary>
     MapBook? Maps => null;
 
+    /// <summary>What the player has read and written, in a scene that has anything to read.</summary>
+    Journal? Journal => null;
+
+    /// <summary>Told how a text is shown to them. False when it isn't, because they play in words, and then it has to be told.</summary>
+    void Shows(Func<string, bool> text) { }
+
     /// <summary>How many places of the hotbar are the first of the pack. The others, and with 0 all of them, only hold requests.</summary>
     int OfThePack => 0;
 
@@ -142,6 +149,15 @@ internal interface IScene : ISightRules, IDisposable
     /// </summary>
     void Meanwhile() { }
 
+    /// <summary>
+    /// Whether the player looks at this scene from here on. It is made while they are still in another, and what the Engine has only one of, such
+    /// as the sky, belongs to the one they are in.
+    /// </summary>
+    void IsSeen(bool seen) { }
+
+    /// <summary>The same scene is about to be made anew. What outlasts it has to be written by then.</summary>
+    void GoesOnIn() { }
+
     /// <summary>Whether something is loading that the world waits for.</summary>
     bool Loads => false;
 
@@ -186,7 +202,7 @@ internal interface IScene : ISightRules, IDisposable
     void Foes(Gaze from, float beside, List<InteractionCandidate> into) { }
 
     /// <summary>Makes the scene again from what its own save has of it, or null when it has none.</summary>
-    Func<IEngineContext, PlayTime, IScene>? Kept() => null;
+    Func<Making, IScene>? Kept() => null;
 
     /// <summary>What a save of the scene has of it, as text, or null when it has none. <see cref="SceneList.From"/> makes the scene of it again.</summary>
     string? Written() => null;

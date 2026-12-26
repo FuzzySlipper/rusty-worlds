@@ -105,6 +105,9 @@ internal sealed class Saves : IDisposable
     /// <summary>Another scene has begun, or the same one anew or from a save. That counts as saved.</summary>
     internal void Begin() => Autosave = Make();
 
+    /// <summary>It hasn't after all, and the one before goes on.</summary>
+    internal void GoBack(Autosave before) => Autosave = before;
+
     private Autosave Make()
     {
         string scene = stage.Name;

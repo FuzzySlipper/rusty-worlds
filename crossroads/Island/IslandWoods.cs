@@ -23,8 +23,9 @@ internal sealed class PlantLooks : IDisposable
         green = engine.Graphics.CreateMaterial(new MaterialRequest(white, default, 1, white, Vector3.Zero, 0, false) with { WindBend = .08f, WindFlutter = .06f });
         clump = engine.Graphics.CreateMeshResource(Clump(green));
         Grass = engine.Graphics.CreateMeshAppearance(clump);
-        engine.CameraView.SetWind(new(Wind, .5f, .5f));
     }
+
+    internal void HaveWind(bool blows) => engine.CameraView.SetWind(blows ? new(Wind, .5f, .5f) : default);
 
     internal PlantLook[] Standing { get; }
     internal Appearance Grass { get; }
@@ -59,7 +60,6 @@ internal sealed class PlantLooks : IDisposable
 
     public void Dispose()
     {
-        engine.CameraView.SetWind(default);
         Grass.Dispose();
         clump.Dispose();
         green.Dispose();

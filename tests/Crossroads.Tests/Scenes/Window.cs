@@ -55,12 +55,17 @@ internal sealed class Window(IEngineContext engine, CrossroadsProduct product, u
     internal static IEnumerable<ActionControl> Of(InputAction action) =>
         action.Follows is InputAction other && action.Key == default && action.Button == default ? Of(other) : ((ActionControl[])[action.Key, action.SecondKey, action.Button]).Where(control => control != default);
 
-    /// <summary>The key of a scene, with the other one held that it needs.</summary>
-    internal void Start(KeyboardControl number)
+    /// <summary>The key of a scene, with the other one held that it needs, and the loading screen after it. The ground of an island takes longer than one call of the Engine.</summary>
+    internal void Start(KeyboardControl number, bool arrives = true)
     {
         Send(Edge(Keys.Scenes.Key, InputEdge.Pressed));
         Tap(number);
         Send(Edge(Keys.Scenes.Key, InputEdge.Released));
+        for (int i = 0; arrives && product.Stage.Loading!.IsOpen; i++)
+        {
+            Assert.True(i < 100, "It never arrived.");
+            Send();
+        }
     }
 
     /// <summary>How many steps the village lives through in so many updates, and in those in which a key goes down and up.</summary>

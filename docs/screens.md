@@ -90,8 +90,8 @@ A screen gives out the same things in words that it draws: its title, its tabs, 
 | Pack, chest, sled, shop | What lies there, how many, whose it is and what it costs. Take, put, split, sort. Crossroads has most of it |
 | Hotbar and ring | Doing what lies there needs no words of its own, since each line is something you could type. What lies where can be read, set, swapped and emptied, and none of that does it. The same words are for [the ring of your own](#the-command-ring) |
 | Compass | "compass" reads it: everything on it, with how far and which way. The other answers say it too: "the mill, ahead to the left, 120 m, north-east" |
-| Map | "map parish" tells what is on that map, with how far and which way, and your marks by their number. "map mark 20 north Danger" puts one there, and "map change 3" and "map remove 3" do the rest. "map" alone draws the ground about you with letters. What is on the map where you are can be walked to: "go pump" |
-| Books, letters, notes | Read it, next page, write a note, change it, take it out |
+| Map | "map parish" tells what is on that map, with how far and which way, and your marks by their number. "map mark 20 north Danger" puts one there, "map change 3" writes something else, and "map remove 3" asks whether to take it off, which "map remove 3 yes" does. "map" alone draws the ground about you with letters. What is on the map where you are can be walked to: "go pump" |
+| Books, letters, notes | "journal" tells what is in it. "journal tides" reads one thing on the page where you stopped, and "next", "back" or a number after it turns the page. "journal write Ask the clerk" writes a note, and "journal change 2" and "journal up 2" do the rest. "journal remove 2" asks first, and "journal remove 2 yes" does it |
 | Questions | The question and its answers. Until one is given, you can only look |
 | Loading | That it is loading, and what. No time passes, and what you typed goes on afterwards |
 | Options | Every line of the options menu, what it is set to and what else it can be. The size of the text too, although words have none |
@@ -139,7 +139,7 @@ What a place on it can hold is on the page about [actions](actions.md#the-hotbar
 - **A line can open another ring,** and Back returns to the first.
 - **What is on it is the game's,** and every line is something from the list of actions. The first ring stays as the game made it, so that your hand always finds the same thing in the same direction.
 - **Lines of your own go on a second ring** that opens from the first. It has up to eight, and you fill it like the hotbar.
-- **In Crossroads** Q opens it, or pushing in the left stick, or the side button of the mouse. The same key goes one step back. Straight up is your pack, and straight down the pause. Backspace goes back or closes on every screen about things in the world, so Q never closes anything else.
+- **In Crossroads** Q opens it, or pushing in the left stick, or the side button of the mouse. The same key goes one step back. Straight up is your pack, and straight down the pause. "More", to the left, leads to waiting until something happens, to starting the scene again and to another scene. Every scene has the ring, and what a scene lacks leaves its direction empty. Backspace goes back or closes on every screen about things in the world, so Q never closes anything else.
 
 ## Compass and maps
 
@@ -159,6 +159,9 @@ What a place on it can hold is on the page about [actions](actions.md#the-hotbar
 - **It goes when the first picture is ready,** and not before.
 - **If something fails, you are where you were,** and you are told why.
 - **It works with both ways of loading:** in steps between two pictures, as in Dagger, and in the background, as in Wandering.
+- **Nothing beneath it stays on the page.** What was open comes back if the loading fails, and what a page still lacks it asks for again.
+- **The old scene stays whole until the new one stands.** That is why a failure costs nothing, and why both are in memory for a moment.
+- **You can try it in Crossroads:** hold Y and press 0 for the island, or open the command ring and choose "More", "Another scene", "island", with a mouse or a controller. It takes a few seconds, and longer the first time. In the line you type in, "loading slow" makes every step last a second longer, and "loading fast" ends that. "loading fails-making", "loading fails-ground" and "loading fails-arriving" have the next one fail at that step, and then you go anywhere.
 
 It holds the world by a line in time's list, like any other screen.
 
@@ -172,6 +175,7 @@ Patch asked for one plain way to handle longer text, since Wandering will have b
 - **Every letter, notice and book you have read goes in by itself,** so a clue isn't lost because you put the letter down. Who has the book itself doesn't change.
 - **You can write notes,** change them, put them in order and take them out. Taking one out asks first. A note on a map is one of them, with a place.
 - **The books, how a page looks and what a quest writes** stay in the game.
+- **You can try it in Crossroads,** in the street: hold Y and press 8. A book lies on the table in the inn, and two notices hang on the board beside the gate. E, X on a controller, or a click reads what you point at. J opens your journal, there and in the parish, or "Your journal" on the command ring. N writes a note and E changes one. With a controller you choose one letter after another, and so you can with the mouse.
 
 ## Easier to see and to read
 
@@ -285,7 +289,7 @@ Each becomes a test before any game switches. The last column says who has it. W
 | A loading screen stays until there is ground to stand on and the scene is drawn, and that takes no time in the world | Dagger #10333, #11001 | Worlds |
 | No button reaches the menu beneath a loading screen | Dagger #10224 | Worlds |
 | The old world can't be played while the new one is being made | Wandering #11784 | Worlds |
-| A picture that was asked for during loading still comes, and until then something stands in its place | Dagger #11218 | Worlds |
+| A picture that was asked for during loading still comes, and until then something stands in its place. In Worlds these are the drawing of a map and the words of a text | Dagger #11218 | Worlds |
 | Messages stay long enough to be read, and a new one doesn't cut off the last | Wandering #11783, #11785 | Worlds |
 | A map moves by keys and by controller too, and going back ends that first | Dagger #10116 | Worlds |
 | Time on the travel map stands still behind the menu, another screen or a message | Dagger #10935 | Worlds |
@@ -303,7 +307,7 @@ These are wrong today. They were read in the code, and nobody has tried them. A 
 
 ## What Crossroads has to show
 
-Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar, a ring, a compass, maps of the parish and its cellar, and the Engine's options menu already. It would gain a notice on a board, a book in the inn, notes, and a loading screen between scenes.
+Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar, a ring, a compass, maps of the parish and its cellar, and the Engine's options menu already. So it has a notice on a board, a book in the inn, notes, and a loading screen between scenes.
 
 - **Each screen four times:** with the mouse alone, the keys alone, a controller alone, and in words. The same comes of it.
 - **With other keys.** Every key of a screen about things in the world is changed, and each still does the same. The fixed ones still work the options menu when all others are taken away.
@@ -358,6 +362,6 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 | Ring | `radial.ts` | `command-radial.ts`, and `radial.ts` for formulas | `src/RustyWorlds/Commands/`, `src/RustyWorlds.Presentation/CommandsPage.cs`, `src/ui/worlds-commands.ts`, `crossroads/Scenes/Quick.cs` |
 | Compass | `hud.ts` | `compass.ts` | `src/RustyWorlds/Maps/Compass.cs`, `src/RustyWorlds.Presentation/CompassPage.cs`, `src/ui/worlds-compass.ts` |
 | Maps | `maps.ts`, `atlas.ts`, `world-map.ts`; `src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonDiscovery.cs` | `map.ts`, `world.ts` | `src/RustyWorlds/Maps/`, `src/RustyWorlds.Presentation/MapPage.cs`, `src/ui/worlds-map.ts`, `crossroads/Parish/ParishMaps.cs`; for the letters `src/RustyWorlds/Playing/SeenGround.cs` |
-| Loading | `loading.ts`; `src/WorldRpg.Kit/Presentation/LoadingScreen.cs` | `loading.ts` | None |
-| Books and notes | `notebook.ts`, `journal.ts`; `src/WorldRpg.Rulesets.Daggerfall/Text/DaggerfallBookNotebook.cs` | None | None |
+| Loading | `loading.ts`; `src/WorldRpg.Kit/Presentation/LoadingScreen.cs` | `loading.ts` | `src/RustyWorlds/Loading/`, `src/RustyWorlds.Presentation/LoadingPage.cs`, `src/ui/worlds-loading.ts` |
+| Books and notes | `notebook.ts`, `journal.ts`; `src/WorldRpg.Rulesets.Daggerfall/Text/DaggerfallBookNotebook.cs` | None | `src/RustyWorlds/Reading/`, `src/RustyWorlds.Presentation/JournalPage.cs`, `src/ui/worlds-journal.ts` |
 | Size | `scale.ts` | The Engine's menu | None. Engine: `render/packages/options-menu` |

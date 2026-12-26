@@ -103,6 +103,21 @@ test('what is drawn is said to be there once, and asked for by a page that has o
   assert.equal(part('meadow'), undefined);
 });
 
+test('a drawing asked for while another scene loads still comes, and until then the map says that it is coming', () => {
+  const { it, take, part } = map();
+  const field = { kind: 'meadow', line: false, points: [0, 0, 5, 0, 5, 5] };
+  // The page has only just come, and what it asks for is lost with everything else that is done while something loads.
+  it.show(facts());
+  assert.deepEqual([take(), part('waits').hidden], [[{ act: 'want' }], false]);
+  it.show(null);
+  // They are where they were, with the map open: it asks again, and says meanwhile that something is missing.
+  it.show(facts());
+  assert.deepEqual([take(), part('waits').hidden, part('meadow')], [[{ act: 'want' }], false, undefined]);
+  it.show(facts({ shapes: [field] }));
+  assert.deepEqual([take(), part('waits').hidden], [[{ act: 'have', revision: 1, seen: 0 }], true]);
+  assert.ok(part('meadow'));
+});
+
 test('a map that draws itself grows by its new pieces', () => {
   const { it, take, part } = map();
   const seen = (since, upTo, tiles) => ({ fine: 0.5, side: 2, storey: 0, since, upTo, tiles });

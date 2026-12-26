@@ -19,7 +19,7 @@ internal readonly record struct Box(Vector3 Centre, Vector3 Size, Color Color)
 /// </summary>
 internal sealed class BoxWorld : IDisposable
 {
-    private const ulong LampId = 1, SkyId = 2, CubeAsset = 1, FirstDrawnId = 1_000_000;
+    private const ulong CubeAsset = 1, FirstDrawnId = 1_000_000;
 
     private readonly IEngineContext engine;
     // Everything the scene made, let go in the opposite order.
@@ -31,6 +31,11 @@ internal sealed class BoxWorld : IDisposable
     private MeshResource? shape;
     private ulong lastId;
 
+    private static long lights;
+
+    /// <summary>A number that no light has had yet, for while a scene is made the one before it still has its own.</summary>
+    internal static ulong NextLight() => (ulong)Interlocked.Increment(ref lights);
+
     internal BoxWorld(IEngineContext engine, ReadOnlySpan<Box> boxes, Vector3? lamp = null, DaySky? sky = null)
     {
         this.engine = engine;
@@ -41,10 +46,10 @@ internal sealed class BoxWorld : IDisposable
             Own(sky);
             return;
         }
-        Own(engine.Graphics.CreateLight(new LightRequest(LampId, false, 0, lamp is Vector3 at
+        Own(engine.Graphics.CreateLight(new LightRequest(NextLight(), false, 0, lamp is Vector3 at
             ? new LightDescriptor(LightKind.Point, new Vector3(1, .84f, .62f), 14, true, at, Vector3.Zero, true, 14, 2, 0, 0, LightShadowIntent.Disabled)
             : new LightDescriptor(LightKind.Directional, new Vector3(1, .95f, .85f), 2.2f, true, Vector3.Zero, Vector3.Normalize(new Vector3(-.5f, -1, -.35f)), false, 0, 0, 0, 0, LightShadowIntent.Disabled))));
-        Own(engine.Graphics.CreateLight(new LightRequest(SkyId, false, 0,
+        Own(engine.Graphics.CreateLight(new LightRequest(NextLight(), false, 0,
             LightDescriptor.Hemisphere(new Vector3(.62f, .72f, .85f), new Vector3(.28f, .25f, .22f), lamp is null ? 1.4f : .7f))));
     }
 

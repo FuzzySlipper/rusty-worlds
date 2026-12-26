@@ -30,18 +30,17 @@ public sealed class OtherKeysTests
         Assert.Equal(["sword"], Blows(stage));
     });
 
-    /// <summary>The help names the keys of the hotbar and the ring of commands only in a scene that has them, on the keyboard and on a controller.</summary>
+    /// <summary>The help names the keys of the hotbar only in a scene that has one, and that of the ring of commands in all, on the keyboard and on a controller.</summary>
     [Theory]
     [InlineData("room")]
     [InlineData("ring")]
     [InlineData("village")]
-    public void The_help_names_the_ring_only_where_its_key_opens_one(string scene) => InTheWindow(scene, (product, window) =>
+    public void The_help_names_only_what_the_scene_has(string scene) => InTheWindow(scene, (product, window) =>
     {
         Stage stage = product.Stage;
         window.Update(60);
         window.Tap(KeyboardControl.KeyQ);
-        bool opens = stage.Quick is { IsOpen: true };
-        Assert.Equal(scene == "village", opens);
+        Assert.True(stage.Quick is { IsOpen: true });
         Says();
         window.Tap(KeyboardControl.Backspace);
         window.Send(new() { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button9, Edge = InputEdge.Pressed }, new() { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button9, Edge = InputEdge.Released });
@@ -50,21 +49,24 @@ public sealed class OtherKeysTests
 
         void Says()
         {
-            Assert.Equal(opens, stage.KeysHelp.Keys.Contains("opens your commands"));
-            Assert.Equal(opens, stage.KeysHelp.Keys.Contains("the hotbar"));
+            Assert.Contains("opens your commands", stage.KeysHelp.Keys);
+            Assert.Equal(scene == "village", stage.KeysHelp.Keys.Contains("the hotbar"));
         }
     });
 
-    /// <summary>M is the map's in the parish and the sliders' in the ring. So the help names a key only where it means that.</summary>
+    /// <summary>M is the map's in the parish and the sliders' in the ring, and J opens the journal or strikes. So the help names a key only where it means that.</summary>
     [Theory]
-    [InlineData("ring", false, false)]
-    [InlineData("village", false, true)]
-    [InlineData("parish", true, true)]
-    public void The_help_names_the_map_and_the_pack_only_where_they_are(string scene, bool map, bool pack) => InTheWindow(scene, (product, window) =>
+    [InlineData("ring", false, false, false)]
+    [InlineData("village", false, true, false)]
+    [InlineData("street", false, true, true)]
+    [InlineData("parish", true, true, true)]
+    public void The_help_names_the_map_and_the_pack_only_where_they_are(string scene, bool map, bool pack, bool journal) => InTheWindow(scene, (product, window) =>
     {
         Stage stage = product.Stage;
         window.Update(5);
         Assert.Equal(map, stage.KeysHelp.Keys.Contains("opens your map"));
+        Assert.Equal(journal, stage.KeysHelp.Keys.Contains("J opens your journal"));
+        Assert.Equal(journal, stage.KeysHelp.Keys.Contains("then uses what you point at"));
         Assert.Contains("P pauses", stage.KeysHelp.Keys);
         window.Send(Window.Edge(ControllerButton.Button9, InputEdge.Pressed), Window.Edge(ControllerButton.Button9, InputEdge.Released));
         Assert.True(stage.Controls.OnController);
@@ -135,7 +137,7 @@ public sealed class OtherKeysTests
         Assert.DoesNotContain("lets one step pass", stage.KeysHelp.Keys);
         Assert.EndsWith("X: do it. D-pad up, D-pad down: another. B: close.", List());
 
-        foreach ((string action, string button) in ((string, string)[])[("restart", "button-10"), ("choose", "button-10"), ("scenes", "button-11"), ("start-raid", "button-0"), ("one-step", "button-4")])
+        foreach ((string action, string button) in ((string, string)[])[("restart", "button-10"), ("choose", "button-7"), ("scenes", "button-11"), ("start-raid", "button-0"), ("one-step", "button-4")])
             Assert.True(stage.Controls.TryBind(action, button, PlayerBindingClash.Take, out _), action);
         Assert.True(stage.Controls.TryUnbind("line-down", "button-13", out _));
         window.Send();
@@ -143,7 +145,7 @@ public sealed class OtherKeysTests
         Assert.StartsWith($"Scenes: {raid} raid. On the keyboard: 1 ", stage.KeysHelp.Scenes);
         Assert.EndsWith($" Hold {scenes} and press what stands before its name. {restart} starts this one again.", stage.KeysHelp.Scenes);
         Assert.Contains($"{stage.Controls.Label(Keys.OneStep, true)} lets one step pass", stage.KeysHelp.Keys);
-        Assert.EndsWith($"X or {restart}: do it. D-pad up, Down on the keyboard: another. B: close.", List());
+        Assert.EndsWith($"X or {stage.Controls.Label(Keys.Choose, true)}: do it. D-pad up, Down on the keyboard: another. B: close.", List());
 
         // What is only on the controller says so to whoever has the keyboard.
         Assert.True(stage.Controls.TryUnbind("restart", "key-r", out _) && stage.Controls.TryUnbind("start-raid", stage.Controls.All.ToArray().Single(one => one.Name == "start-raid").Controls.Split('\n')[0], out _));
@@ -278,22 +280,24 @@ public sealed class OtherKeysTests
         Assert.Contains("strike has the same keys as before.", Told("keys strike reset"));
 
         // One that something else has is named, and changes hands only when they say so.
-        Answer taken = Do("keys strike t");
+        Answer taken = Do("keys pause t");
         Assert.Equal((RefusalKind.AgainstTheRules, "T is already used for World waits or runs."), (taken.Refused!.Kind, taken.Refused.Why));
-        Assert.Equal(["keys strike t take", "keys strike t swap"], taken.Refused.Meant);
-        Assert.Contains("strike has t, j, button-7 now. world has mouse-primary, button-13 now.", Told("keys strike t swap"));
+        Assert.Equal(["keys pause t take", "keys pause t swap"], taken.Refused.Meant);
+        Assert.Contains("world has p, button-13 now. pause has t, button-12 now.", Told("keys pause t swap"));
         // Nor does one go back alone whose key something else has by now.
-        Answer alone = Do("keys strike reset");
-        Assert.Equal((RefusalKind.AgainstTheRules, "Left mouse is already used for World waits or runs."), (alone.Refused!.Kind, alone.Refused.Why));
-        Assert.Equal(["keys strike reset others"], alone.Refused.Meant);
-        Assert.EndsWith("(t, j, button-7)", Told("keys strike"));
-        Assert.Contains("strike has mouse-primary, j, button-7 now. world has t, button-13 now.", Told(alone.Refused.Meant[0]));
+        Answer alone = Do("keys pause reset");
+        Assert.Equal((RefusalKind.AgainstTheRules, "P is already used for World waits or runs."), (alone.Refused!.Kind, alone.Refused.Why));
+        Assert.Equal(["keys pause reset others"], alone.Refused.Meant);
+        Assert.EndsWith("(t, button-12)", Told("keys pause"));
+        Assert.Contains("world has t, button-13 now. pause has p, button-12 now.", Told(alone.Refused.Meant[0]));
         // What has nothing to give for a key can't swap it, only take it.
         Answer nothing = Do("keys pause also t swap");
         Assert.Equal((RefusalKind.AgainstTheRules, "Pause has nothing there to give World waits or runs."), (nothing.Refused!.Kind, nothing.Refused.Why));
         Assert.Equal(["keys pause also t take"], nothing.Refused.Meant);
-        Assert.Contains("strike has t, j, button-7 now. world has mouse-primary, button-13 now.", Told("keys strike t swap"));
-        Assert.Contains("strike has p, j, button-7 now. pause has button-12 now.", Told("keys strike p take"));
+        // A click uses things in the street, so there the left button can't pass to what has its key everywhere.
+        Assert.Equal((RefusalKind.AgainstTheRules, true), (Do("keys strike t swap").Refused!.Kind, Told("keys world").EndsWith("(t, button-13)")));
+        Assert.Contains("world has p, button-13 now. pause has t, button-12 now.", Told("keys pause t swap"));
+        Assert.Contains("strike has p, j, button-7 now. world has button-13 now.", Told("keys strike p take"));
         // What means something only elsewhere is no clash.
         Assert.Contains("strike has o, j, button-7 now.", Told("keys strike o"));
         Assert.Contains("strike has mouse-primary, j, button-7 now. commands has q, mouse-back, button-10 now. world has t, button-13 now. pause has p, button-12 now.", Told("keys reset").Replace("world has t, button-13 now. pause has p, button-12 now. strike", "strike"));

@@ -11,7 +11,7 @@ internal static class KeyHelp
 {
     /// <param name="input">The player's keys.</param>
     /// <param name="sticksSwapped">Whether they walk with the right stick.</param>
-    /// <param name="hotbar">Whether the scene has a hotbar, and with it the ring of commands. In one without, their keys do nothing.</param>
+    /// <param name="hotbar">Whether the scene has a hotbar. In one without, its keys do nothing.</param>
     /// <param name="place">Where the player is (<see cref="Keys"/>). Two things can have the same key, each in a place of its own.</param>
     /// <param name="flies">Whether the view flies about without them, which has some keys of its own.</param>
     internal static string Of(FpsInput input, bool sticksSwapped, bool hotbar, string place, bool flies)
@@ -27,23 +27,23 @@ internal static class KeyHelp
         if (pad)
             return Say(
                 [$"The {(sticksSwapped ? "right" : "left")} stick walks and the other one looks"],
-                [Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), Does(Keys.Use, "uses"), Does(Keys.Pack, "opens your pack"), Does(Keys.Map, "opens your map"), Does(Keys.Strike, "strikes"), Does(Keys.Shoot, "shoots"), Does(Keys.Rest, "rests")],
+                [Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), Does(Keys.Use, "uses"), Does(Keys.Pack, "opens your pack"), Does(Keys.Map, "opens your map"), Does(Keys.Journal, "opens your journal"), Does(Keys.Strike, "strikes"), Does(Keys.Shoot, "shoots"), Does(Keys.Rest, "rests")],
                 OfTheHotbar(),
                 [Does(Keys.OneStep, "lets one step pass"), Does(Keys.HalfSecond, "lets half a second pass"), Does(Keys.UntilReady, "until you can act again"), Does(Keys.UntilNews, "until something happens")],
                 [Does(Keys.Pause, "pauses"), Does(Keys.World, "has the world wait for you or run"), Does(Keys.Type, "lets you play by typing")],
                 [Does(Keys.Fly, "lets the view fly about without you")],
                 ["Menu opens the options, where you can change every button"]);
         return Say(
-            ["Click to look around"],
+            ["Click to look around", Does(Keys.Choose, "then uses what you point at")],
             [Ways("walks"), Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), "Esc opens the options, where you can change every key"],
             [Does(Keys.World, "has the world wait for you or run"), Does(Keys.Pause, "pauses")],
-            [.. OfTheHotbar(), Does(Keys.Map, "opens your map")],
+            [.. OfTheHotbar(), Does(Keys.Map, "opens your map"), Does(Keys.Journal, "opens your journal")],
             [Does(Keys.OneStep, "lets one step pass"), Does(Keys.HalfSecond, "half a second"), Does(Keys.UntilReady, "until you can act again"), Does(Keys.UntilNews, "until something happens")],
             [controls.Label(Keys.Type, false) switch { "" => null, "`" => "The key left of the 1: play by typing", string key => $"{key}: play by typing" }],
             [Does(Keys.Fly, "lets the view fly about without you")],
             ["With a controller, look around with its right stick, and its buttons are explained here"]);
 
-        string?[] OfTheHotbar() => hotbar ? [Does(Keys.PreviousPlace, "and", Keys.NextPlace, "choose on the hotbar"), Does(Keys.UseChosen, "does what is chosen"), Does(Keys.Commands, "opens your commands")] : [];
+        string?[] OfTheHotbar() => [.. hotbar ? (string?[])[Does(Keys.PreviousPlace, "and", Keys.NextPlace, "choose on the hotbar"), Does(Keys.UseChosen, "does what is chosen")] : [], Does(Keys.Commands, "opens your commands")];
 
         string? Does(InputAction action, string what, InputAction? other = null, string and = "")
         {

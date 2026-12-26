@@ -8,6 +8,8 @@ import { COMMANDS_CONTRACT, COMMANDS_INTENT, mountCommands, type CommandsFacts }
 import { HOTBAR_CONTRACT, HOTBAR_INTENT, mountHotbar, type HotbarFacts } from './worlds/worlds-hotbar.js';
 import { type CompassFacts, mountCompass } from './worlds/worlds-compass.js';
 import { MAP_CONTRACT, MAP_INTENT, type MapFacts, mountMap } from './worlds/worlds-map.js';
+import { type LoadingFacts, mountLoading } from './worlds/worlds-loading.js';
+import { type JournalFacts, JOURNAL_CONTRACT, JOURNAL_INTENT, mountJournal } from './worlds/worlds-journal.js';
 import { worldsNotice, type WorldsNoticeFacts } from './worlds/worlds-notice.js';
 
 const STYLE = `
@@ -128,15 +130,55 @@ const STYLE = `
   .worlds-map .cross { width: 22px; height: 22px; background: linear-gradient(#14191d, #14191d) 50% / 1px 100% no-repeat, linear-gradient(#14191d, #14191d) 50% / 100% 1px no-repeat; }
   .worlds-map .north { position: absolute; top: 6px; right: 10px; color: #221d17; font-weight: 700; }
   .worlds-map .north::before { content: "↑ "; }
+  .worlds-map .waits { color: #221d17; font-size: 1.2em; }
   .worlds-map .foot { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; min-height: 4.6em; align-content: start; }
   .worlds-map .said { min-height: 1.4em; margin: 0; }
   .worlds-map .acts, .worlds-map .writing, .worlds-map .ready { display: flex; gap: 6px; align-items: center; }
   .worlds-map .text { width: 18em; padding: 3px 8px; font: inherit; color: #14191d; background: #f2eee4; border: 1px solid #d8a657; border-radius: 4px; }
   .worlds-map .word { min-width: 6em; text-align: center; color: #d5d1c6; }
   .worlds-map .keys { grid-column: 1 / -1; margin: 0; color: #a9a69d; font-size: .85em; }
+  .worlds-journal { display: flex; justify-content: center; align-items: center; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: rgb(8 12 16 / .45); cursor: default; }
+  .worlds-journal[hidden], .worlds-journal [hidden] { display: none !important; }
+  .worlds-journal .panel { display: flex; flex-direction: column; gap: 8px; width: min(46em, 94vw); height: min(92vh, 48em); box-sizing: border-box; padding: 12px; background: rgb(16 22 28 / .96); border: 1px solid #3b444c; border-radius: 6px; }
+  .worlds-journal .head { display: flex; align-items: center; gap: 8px; }
+  .worlds-journal .title { flex: 1; margin: 0; font-size: 1.1em; }
+  .worlds-journal .button { padding: 3px 10px; background: #2f3942; border: 1px solid #4a545d; border-radius: 4px; cursor: pointer; }
+  .worlds-journal .button.cannot { opacity: .45; }
+  .worlds-journal .list, .worlds-journal .nothing, .worlds-journal .reading, .worlds-journal .writing { flex: 1; min-height: 0; }
+  .worlds-journal .list { overflow: auto; }
+  .worlds-journal .nothing { margin: 0; color: #a9a69d; }
+  .worlds-journal .under { margin: 10px 0 4px; font-size: .85em; font-weight: 400; color: #a9a69d; }
+  .worlds-journal .line { padding: 5px 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #232b32; border: 2px solid transparent; border-radius: 4px; margin-bottom: 4px; cursor: pointer; }
+  .worlds-journal .line.chosen { border-color: #d8a657; }
+  .worlds-journal .reading, .worlds-journal .writing { display: flex; flex-direction: column; gap: 8px; }
+  .worlds-journal .by { margin: 0; font-style: italic; color: #a9a69d; }
+  .worlds-journal .sheet { flex: 1; min-height: 0; padding: 0; color: #221d17; background: #e6dcc0; box-shadow: 0 0 0 1.2em #e6dcc0; margin: 1.2em; border-radius: 1px; font: 1.15em/1.55 Georgia, 'Times New Roman', serif; text-shadow: none; }
+  .worlds-journal .pages { display: flex; align-items: center; justify-content: center; gap: 16px; }
+  .worlds-journal .at { min-width: 5em; text-align: center; }
+  .worlds-journal .text { flex: 1; min-height: 5em; resize: none; padding: 8px 10px; font: inherit; color: #14191d; background: #f2eee4; border: 1px solid #d8a657; border-radius: 4px; }
+  .worlds-journal .letters { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+  .worlds-journal .row { display: flex; gap: 4px; }
+  .worlds-journal .letter { min-width: 1.2em; padding: 2px 7px; text-align: center; border-width: 2px; }
+  .worlds-journal .letter.chosen { border-color: #d8a657; }
+  .worlds-journal .letter.on { background: #6b4a2a; }
+  .worlds-journal .foot { display: flex; flex-direction: column; gap: 6px; }
+  .worlds-journal .said { min-height: 1.4em; margin: 0; color: #e8b9a0; }
+  .worlds-journal .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .worlds-journal .keys { min-height: 2.8em; margin: 0; color: #a9a69d; font-size: .85em; }
+  .worlds-loading { z-index: 3; display: flex; justify-content: center; align-items: center; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: #10161c; cursor: default; }
+  .worlds-words { z-index: 4; }
+  .worlds-loading[hidden] { display: none !important; }
+  .worlds-loading .panel { display: flex; flex-direction: column; gap: 10px; width: min(28em, 80vw); }
+  .worlds-loading .title, .worlds-loading .says { margin: 0; }
+  .worlds-loading .title { font-size: 1.4em; font-weight: 600; }
+  .worlds-loading .says { color: #a9a69d; }
+  .worlds-loading .bar { height: 6px; overflow: hidden; background: #2f3942; border-radius: 3px; }
+  .worlds-loading .done { height: 100%; background: #d8a657; border-radius: 3px; }
+  .worlds-loading .moving .done { width: 30%; animation: worlds-loading 1.2s ease-in-out infinite alternate; }
+  @keyframes worlds-loading { from { transform: translateX(0); } to { transform: translateX(233%); } }
   .worlds-commands { background: rgb(8 12 16 / .35); }
   .worlds-commands .ring { position: absolute; left: 50%; top: calc(50% - 5em); transform: translate(-50%, -50%); width: min(66vh, 90vw); height: min(66vh, 90vw); max-height: calc(100vh - 13em); max-width: calc(100vh - 13em); border-radius: 50%; background: rgb(16 22 28 / .93); border: 1px solid #3b444c; }
-  .worlds-commands .line { width: 8.5em; padding: 5px 8px; box-sizing: border-box; text-align: center; background: #232b32; border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
+  .worlds-commands .line { width: max-content; min-width: 5em; max-width: 8.5em; padding: 5px 8px; box-sizing: border-box; text-align: center; background: #232b32; border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
   .worlds-commands .line.empty { width: .5em; height: .5em; padding: 0; border-radius: 50%; }
   .worlds-commands .line.opens .text::after { content: " ›"; }
   .worlds-commands .line.cannot { color: #a9a69d; opacity: .7; }
@@ -171,6 +213,10 @@ interface CrossroadsFacts {
   readonly compass: CompassFacts | null;
   /** The map they have open. */
   readonly map: MapFacts | null;
+  /** The journal, or a book or a notice that they read. */
+  readonly journal: JournalFacts | null;
+  /** What is loading, between two scenes. */
+  readonly loading: LoadingFacts | null;
   /** Whether a list, a chest, the ring or the pack is open, which has all the keys and names them itself. */
   readonly open: boolean;
   /** What lies on the number keys, and why it can't be used now, or ''. */
@@ -264,18 +310,26 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     letGo: () => context.intents?.claim(HOTBAR_INTENT, { kind: 'product-payload', contract: HOTBAR_CONTRACT, data: { act: 'let-go' } }),
   });
   const compass = mountCompass(panel, { label: 'What lies where' });
+  // What is typed on the page is no key of the game.
+  const types = (typing: boolean): void => {
+    if (typing) context.ui.setInteractionMode('interface');
+    else if (context.ui.active()) {
+      context.ui.setInteractionMode('gameplay');
+      context.ui.focusGameplay();
+    }
+  };
   const map = mountMap(root, {
     ask: (data) => context.intents?.claim(MAP_INTENT, { kind: 'product-payload', contract: MAP_CONTRACT, data: { ...data } }),
     opened: opened('map'),
-    // The words of a mark are typed on the page, and none of that is a key of the game.
-    types: (typing) => {
-      if (typing) context.ui.setInteractionMode('interface');
-      else if (context.ui.active()) {
-        context.ui.setInteractionMode('gameplay');
-        context.ui.focusGameplay();
-      }
-    },
+    types,
   });
+  const journal = mountJournal(root, {
+    ask: (data) => context.intents?.claim(JOURNAL_INTENT, { kind: 'product-payload', contract: JOURNAL_CONTRACT, data: { ...data } }),
+    opened: opened('journal'),
+    types,
+  });
+  // It lies over all of these, and the line in which one types over it.
+  const loading = mountLoading(root);
   const menu = addOptionsMenu(root, { context });
   const ring = mountRing(root, {
     mountSliders: mountTunablesPanel,
@@ -309,6 +363,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       commands.show(null);
       filling.show(null);
       map.show(null);
+      journal.show(null);
+      loading.show(null);
       compass.show(null);
       follow();
     }
@@ -326,6 +382,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     filling.show(facts.filling);
     compass.show(facts.compass);
     map.show(facts.map);
+    journal.show(facts.journal);
+    loading.show(facts.loading);
     // Said once for all of them, so that from the ring to the pack the pointer stays as it is.
     follow();
     aim.hidden = free;
@@ -362,6 +420,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       commands.dispose();
       filling.dispose();
       map.dispose();
+      journal.dispose();
+      loading.dispose();
       compass.dispose();
       menu.dispose();
       panel.remove();

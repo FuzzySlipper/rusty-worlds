@@ -8,12 +8,16 @@ export class Part {
     Object.defineProperty(this, 'className', { set: (text) => { names.clear(); for (const name of text.split(' ')) names.add(name); }, get: () => [...names].join(' ') });
   }
   append(...parts) { for (const part of parts) { part.parentElement = this; this.children.push(part); } }
+  replaceChildren(...parts) { for (const one of this.children) one.parentElement = null; this.children = []; this.append(...parts); }
   remove() { this.parentElement.children = this.parentElement.children.filter((one) => one !== this); this.parentElement = null; }
   setAttribute(name, value) { this.attributes[name] = value; if (name === 'class') this.className = value; }
+  getAttribute(name) { return this.attributes[name] ?? null; }
+  removeAttribute(name) { delete this.attributes[name]; }
   get lastChild() { return this.children.at(-1) ?? null; }
   focus() { this.focused = true; }
   blur() { this.focused = false; }
   addEventListener(name, act) { (this.listeners[name] ??= []).push(act); }
+  removeEventListener(name, act) { this.listeners[name] = (this.listeners[name] ?? []).filter((one) => one !== act); }
   getBoundingClientRect() { return this.box; }
   setPointerCapture(id) { this.captured = id; }
   hasPointerCapture(id) { return this.captured === id; }

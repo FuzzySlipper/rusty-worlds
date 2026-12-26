@@ -34,10 +34,10 @@ internal sealed class RoomScene : IScene
     private readonly BoxWorld world;
     private WalkGrid? grid;
 
-    internal RoomScene(IEngineContext engine)
+    internal RoomScene(Making making)
     {
-        world = new BoxWorld(engine, Boxes, new Vector3(0, WallHeight - .5f, 0));
-        Ground = new WalkGround(new Barriers(engine.Spatial, Session));
+        world = making.World(Boxes, new Vector3(0, WallHeight - .5f, 0));
+        Ground = new WalkGround(new Barriers(making.Engine.Spatial, Session));
     }
 
     public SpatialSession Session => world.Session;

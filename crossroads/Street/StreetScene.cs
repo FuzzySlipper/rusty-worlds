@@ -10,6 +10,7 @@ using RustyWorlds.Commands;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
+using RustyWorlds.Reading;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -27,10 +28,10 @@ internal sealed class StreetScene : IScene
     private ulong? shutAt;
     private Vector3 looking = -Vector3.UnitZ;
 
-    internal StreetScene(IEngineContext engine, PlayTime play, StreetSave? saved = null)
+    internal StreetScene(Making making, StreetSave? saved = null)
     {
-        world = new BoxWorld(engine, StreetMap.Boxes);
-        Street = new Street(engine, Session, play, saved);
+        world = making.World(StreetMap.Boxes);
+        Street = new Street(making.Engine, Session, making.Play, saved);
         everyone = new RosterThings(Street.Ledger, Street.Roster, Street.Player, Street.Lying, (who, _) => new Thing(Street.NameOf(who), ThingKind.Someone, default, default));
         Hotbar = saved?.Hotbar ?? new([.. new Asked?[StreetGoods.InARow], new("eat", "apple"), new("pack")]);
         OwnCommands = saved?.OwnCommands;
@@ -54,15 +55,18 @@ internal sealed class StreetScene : IScene
     public HotbarState? OwnCommands { get => own?.Save() ?? field; }
     public void Opens(Hotbar hotbar, Hotbar ownCommands) => (Street.Hotbar, own) = (hotbar, ownCommands);
     public int OfThePack => StreetGoods.InARow;
-    public IReadOnlyList<RingLine> OnTheRing => [new("Eat an apple", new("eat", "apple")), new("Eat bread", new("eat", "bread"))];
+    public IReadOnlyList<RingLine> OnTheRing => [new("Your journal", new(Notebook.OpenAction)), new("Eat an apple", new("eat", "apple"))];
     private Hotbar? own;
     public bool PackHasPlaces => true;
+    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction))];
+    public Journal Journal => Street.Journal;
+    public void Shows(Func<string, bool> text) => Street.Shows = text;
     private StreetSave Save() => Street.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands };
     public string Say(in Lot lot) => Street.Say(lot);
     public string About(in Lot lot) => Street.About(lot);
     public string Holds(bool own) => own ? Street.HowFull : "";
-    public string Notice(Func<InputAction, string, string> key) => $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}. {Street.ForThePlayer}{Street.Waiting}\n{key(Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Keys.Pack, " shows what you carry.")}";
-    public string Place => Keys.Street;
+    public string Notice(Func<InputAction, string, string> key) => $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}. {Street.ForThePlayer}{Street.Waiting}\n{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")}";
+    public string Place => Scenes.Keys.Street;
 
     /// <summary>What the player's body meets beside the walls: every door that is shut.</summary>
     public ReadOnlyMemory<CharacterObstacle> Obstacles
@@ -117,6 +121,7 @@ internal sealed class StreetScene : IScene
         float down = MathF.Max(.15f, 1 - Street.Opening("shutter").Far);
         Draw(new Box(StreetMap.Shutter.Centre + Vector3.UnitY * (StreetMap.Shutter.Size.Y * (1 - down) / 2), StreetMap.Shutter.Size with { Y = StreetMap.Shutter.Size.Y * down }, StreetMap.Timber));
         Draw(StreetMap.Board);
+        Draw(StreetMap.Book);
         Draw(StreetMap.Lever, Street.Things.TryGet("lever", out Actor? lever) && lever.Get<Switch>().On ? new(0, -.35f, 0) : default);
         if (Street.Things.TryGet("key", out Usable _)) Draw(StreetMap.Key);
         if (Street.Things.TryGet("ring", out Usable _)) Draw(StreetMap.Ring);
@@ -179,18 +184,18 @@ internal sealed class StreetScene : IScene
     public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), Plain)}";
 
     /// <summary>The street from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
-    public Func<IEngineContext, PlayTime, IScene> Kept()
+    public Func<Making, IScene> Kept()
     {
         string text = Written();
-        return (engine, play) => new StreetScene(engine, play, JsonSerializer.Deserialize<StreetSave>(text, Plain));
+        return making => new StreetScene(making, JsonSerializer.Deserialize<StreetSave>(text, Plain));
     }
 
     public string Written() => JsonSerializer.Serialize(Save(), Plain);
 
-    internal static Func<IEngineContext, PlayTime, IScene> From(string text)
+    internal static Func<Making, IScene> From(string text)
     {
         StreetSave saved = JsonSerializer.Deserialize<StreetSave>(text, Plain)!;
-        return (engine, play) => new StreetScene(engine, play, saved);
+        return making => new StreetScene(making, saved);
     }
 
     /// <summary>What they have eaten they have still to swallow after a load. What they were in the middle of is lost.</summary>

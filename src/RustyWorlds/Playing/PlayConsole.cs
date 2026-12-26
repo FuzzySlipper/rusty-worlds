@@ -120,6 +120,13 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
             return last;
         }
         long number = Add(EntryKind.Typed, line);
+        if (game.Loading is string what)
+        {
+            LeaveScript($"The script ends at line {run?.Number}, because you typed something yourself.");
+            waiting.Enqueue((number, line));
+            Add(EntryKind.Told, $"{what} What you typed comes after that.");
+            return number;
+        }
         if (Inside(() => typist!.Read(line)) is Answer read)
         {
             LastAnswer = (number, read);
@@ -225,6 +232,7 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
     public void Go(uint steps, Func<bool> step)
     {
         ArgumentNullException.ThrowIfNull(step);
+        if (game.Loading is not null) return;
         if (!IsOpen)
         {
             for (; steps > 0 && step(); steps--) { }
@@ -260,7 +268,7 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         int from = entries.FindIndex(entry => entry.Number > number);
         return new ConsoleState(IsOpen, AtTheLine, last, from < 0 ? [] : [.. entries.Skip(from)])
         {
-            Doing = typist?.Doing, Waits = game.Time.Waits, HeldBy = Inside(() => game.Time.HeldBy), Busy = game.Time.BusyWith, Loads = game.Loads, Played = game.Played, Ended = ended,
+            Doing = typist?.Doing, Waits = game.Time.Waits, HeldBy = Inside(() => game.Time.HeldBy), Busy = game.Time.BusyWith, Loads = game.Loads || game.Loading is not null, Played = game.Played, Ended = ended,
             Script = run is null ? null : new ScriptState(run.Number, run.Line, run.Lines.Count, Speed * Slower)
             {
                 Rests = rests, Mark = rests is not null && IsMark(run.Line) ? marks : null, Wrong = run.Remarks.Count(one => one.Wrong),

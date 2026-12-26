@@ -1,5 +1,7 @@
+using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
+using RustyWorlds.Reading;
 
 namespace Crossroads.Street;
 
@@ -8,10 +10,11 @@ namespace Crossroads.Street;
 /// after another. This file and the line that hangs it on the wall are all there is to it.
 /// </summary>
 /// <param name="says">Has whoever reads it hear the words.</param>
+/// <param name="reads">Told who read which.</param>
 /// <param name="notices">What hangs there.</param>
-internal sealed class NoticeBoard(Action<Asking, string> says, params string[] notices) : IOffersUses, IKeeps, IShows
+internal sealed class NoticeBoard(Action<Asking, string> says, Action<ActorId, Text> reads, params Text[] notices) : IOffersUses, IKeeps, IShows
 {
-    private static readonly Verb Reads = new("read", "Reads the next notice on it.");
+    internal static readonly Verb Reads = new("read", "Reads what is written there. On a board that is the next notice.");
     private int read;
 
     public IReadOnlyList<Verb> Verbs { get; } = [Reads];
@@ -21,8 +24,9 @@ internal sealed class NoticeBoard(Action<Asking, string> says, params string[] n
 
     public string? Do(in Asking asking, Verb verb)
     {
-        says(asking, $"The board says: {notices[read % notices.Length]}");
-        read++;
+        Text notice = notices[read++ % notices.Length];
+        says(asking, $"The board says: \"{notice.Words}\"");
+        reads(asking.Who, notice);
         return null;
     }
 

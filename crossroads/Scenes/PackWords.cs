@@ -16,7 +16,7 @@ internal sealed class PackWords(Stage stage) : IPackWords
     /// <summary>The first places are those of the hotbar, and have its numbers. What a place there asks for besides stands with it as long as nothing lies there.</summary>
     public string Mark(Search search, bool own, int place)
     {
-        if (!own || place >= stage.Scene.OfThePack || stage.Quick is not Quick quick) return "";
-        return quick.Bar.IsTaken(place + 1) ? $"{place + 1} {quick.Fills.Says(0, place + 1)}" : $"{place + 1}";
+        if (!own || place >= stage.Scene.OfThePack || stage.Quick is not { Bar: { } bar, Fills: { } fills }) return "";
+        return bar.IsTaken(place + 1) ? $"{place + 1} {fills.Says(0, place + 1)}" : $"{place + 1}";
     }
 }

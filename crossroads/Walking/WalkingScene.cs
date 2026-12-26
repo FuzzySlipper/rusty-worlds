@@ -41,9 +41,10 @@ internal sealed class WalkingScene : IScene
     // The time here, which is how long the scene has been played.
     private double played;
 
-    internal WalkingScene(IEngineContext engine, bool pushed)
+    internal WalkingScene(Making making, bool pushed)
     {
-        world = new BoxWorld(engine, Hall.Boxes, new Vector3(0, 2.8f, 7));
+        IEngineContext engine = making.Engine;
+        world = making.World(Hall.Boxes, new Vector3(0, 2.8f, 7));
         pack =
         [
             .. Enumerable.Range(0, 5).Select(i => new Creature(10 + (ulong)i, new(i % 3 * 1.2f - 1.2f, 0, -8 - i / 3 * 1.2f), OnFoot)),

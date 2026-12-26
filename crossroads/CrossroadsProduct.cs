@@ -12,6 +12,7 @@ using RustyWorlds;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Maps;
+using RustyWorlds.Reading;
 using RustyWorlds.Playing;
 using RustyWorlds.Presentation;
 
@@ -41,9 +42,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal CrossroadsProduct(IEngineContext engine)
     {
         this.engine = engine;
-        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine));
+        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine)) { Loading = new() };
         console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
-        pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new CompassPage(), new MapPage());
+        pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new CompassPage(), new MapPage(), new JournalPage());
         step = () => stage.Step(stepSeconds);
         stream = engine.Ui.OpenStream(new UiStreamRequest("crossroads", "crossroads.room.v1"));
         projection = new UiProjectionPublisher(engine.Ui, stream);
@@ -64,12 +65,13 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         if (!running || disposed) return ProductUpdateResult.None;
         broken = true;
         ProductUpdateFacts facts = update.Facts;
-        bool began = Keys(update.Input, (float)facts.HostElapsedSeconds);
+        // The way to another scene has the update to itself.
+        bool loads = stage.Loads(update.Input), began = loads || Keys(update.Input, (float)facts.HostElapsedSeconds);
         // A scene chosen now starts on the next update, with no keys held.
         stepSeconds = (float)facts.FixedDeltaSeconds;
         if (!began) console.Go(facts.AdmittedStepCount, step);
         // What is loading comes on also in an update with no step in it, as while the world is held for it.
-        if (facts.AdmittedStepCount == 0) stage.Meanwhile();
+        if (!loads && facts.AdmittedStepCount == 0) stage.Meanwhile();
         // The Engine is told only when it changes, and updates us either way once it has been told anything.
         double rate = stage.Play.Rate;
         if (rate != facts.GameplayRate) engine.GameplayTime.SetRate(rate);
@@ -172,7 +174,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
                 }
                 if (!stage.Press(one)) continue;
                 console.Touched();
-                if (stage.Scene != before) return true;
+                if (stage.Scene != before || stage.Loading!.IsOpen) return true;
             }
             if (!heard) stage.Unheard();
             if (isLast) break;
@@ -200,6 +202,14 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         // What is asked for on a page comes in its order among the keys.
         or InputEventKind.DirectProductPayload or InputEventKind.MappedProductPayload;
 
+    /// <summary>
+    /// What the page has of what is open. Beneath the line in which one types it has none of it, nor beneath what is loading: there nothing takes
+    /// a click or a key, and a drawing that the page asks for once isn't lost with everything else it says meanwhile. It asks when it is shown
+    /// that again.
+    /// </summary>
+    internal (Search? Open, Quick? Quick, MapView? Map, JournalView? Journal) OnPage => console.IsOpen || stage.Loading is { IsOpen: true } ? default
+        : (stage.Hands is { Key.Showing: null, Search: { IsOpen: true } search } ? search : null, stage.Quick, stage.Map is { IsOpen: true } map ? map : null, stage.Notebook is { IsOpen: true } book ? book.View : null);
+
     private void Publish(double worldSeconds)
     {
         // Where they point is worked out last, so that the key does what the words on the screen say.
@@ -207,14 +217,12 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         stage.Player.Publish(worldSeconds, stage.View);
         stage.Scene.Publish();
         values.Clear();
-        Search? open = !console.IsOpen && stage.Hands is { Key.Showing: null, Search: { IsOpen: true } search } ? search : null;
-        Quick? quick = console.IsOpen ? null : stage.Quick;
-        MapView? map = console.IsOpen || stage.Map is not { IsOpen: true } its ? null : its;
+        (Search? open, Quick? quick, MapView? map, JournalView? journal) = OnPage;
         // What is on top says why nothing came of the last thing they did.
         string why = stage.Refused?.Why ?? "";
         bool rings = quick is { Commands.IsOpen: true }, fills = quick is { Fills.IsOpen: true };
         // The compass is put away with a screen open, which has its own lines up there.
-        bool covered = map is not null || rings || fills || stage.Hands is { IsOpen: true };
+        bool covered = map is not null || journal is not null || rings || fills || stage.Hands is { IsOpen: true };
         projection.Publish(values, values.Object(
             ("worlds", SampleNotice.Write(values)),
             ("scene", values.String(stage.Name)),
@@ -223,13 +231,15 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("panel", values.String(stage.View.IsUp ? "" : stage.Scene.Panel)),
             ("saving", values.String(stage.Saves.Sign)),
             // The page draws what is open, and the words under the mark are for the rest.
-            ("use", values.String(stage.View.IsUp || open is not null || rings || fills || map is not null ? "" : stage.Hands?.Shown ?? "")),
+            ("use", values.String(stage.View.IsUp || open is not null || rings || fills || map is not null || journal is not null ? "" : stage.Hands?.Shown ?? "")),
             ("pack", pages.Pack.Write(values, open, fills ? "" : stage.Refused?.Why ?? open?.Stayed ?? stage.Hands?.AtIt ?? "", open is null ? "" : stage.Hands!.DoesWhat(open))),
             ("commands", pages.Commands.Write(values, quick?.Commands, fills ? "" : why, rings ? quick!.KeysHelp : "", rings ? KeyHelp.Buttons(stage.Controls, Scenes.Keys.Commands) : null)),
             // Its places are there to be filled over the pack and the ring as well.
             ("filling", pages.Hotbar.Write(values, quick?.Fills, open is not null || rings, (row, place) => row == 0 ? stage.Controls.Label(Scenes.Keys.Numbers[place - 1]) : $"{place}", fills ? why : "", fills ? quick!.KeysHelp : "")),
             ("compass", pages.Compass.Write(values, stage.View.IsUp || covered ? null : stage.Compass)),
             ("map", pages.Map.Write(values, map, why, map is null ? "" : stage.MapKeysHelp, types: !stage.Controls.OnController)),
+            ("journal", pages.Journal.Write(values, journal, why, journal is null ? "" : stage.Notebook!.KeysHelp, types: !stage.Controls.OnController)),
+            ("loading", LoadingPage.Write(values, stage.Loading!)),
             ("open", values.Boolean(covered)),
             ("hotbar", values.Array(console.IsOpen || stage.View.IsUp ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
             ("help", values.String(stage.KeysHelp.Keys)),
@@ -240,7 +250,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     }
 
     /// <summary>What the page has of its own for the pointer.</summary>
-    internal sealed record Pages(PackPage Pack, CommandsPage Commands, HotbarPage Hotbar, CompassPage Compass, MapPage Map);
+    internal sealed record Pages(PackPage Pack, CommandsPage Commands, HotbarPage Hotbar, CompassPage Compass, MapPage Map, JournalPage Journal);
 
     private DebugCommandResult Observe()
     {

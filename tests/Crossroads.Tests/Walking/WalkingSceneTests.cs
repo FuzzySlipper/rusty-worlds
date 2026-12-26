@@ -178,7 +178,7 @@ public sealed class WalkingSceneTests
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
         {
-            using Watch watch = new(() => new WalkingScene(engine, pushed));
+            using Watch watch = new(() => new WalkingScene(new Making(engine, new()), pushed));
             test(watch);
         });
     }

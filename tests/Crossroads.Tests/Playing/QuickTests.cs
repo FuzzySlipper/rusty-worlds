@@ -51,7 +51,7 @@ public sealed class QuickTests
                 case "keys":
                     Keys_(KeyboardControl.KeyI, KeyboardControl.KeyB);
                     // It names what would happen before they let go of it.
-                    Assert.Equal((true, "eat apple"), (stage.Quick!.Fills.IsOpen, stage.Quick.Fills.Carried?.Asks?.ToString()));
+                    Assert.Equal((true, "eat apple"), (stage.Quick!.Fills!.IsOpen, stage.Quick.Fills!.Carried?.Asks?.ToString()));
                     GoTo(7, KeyboardControl.ArrowRight);
                     Keys_(KeyboardControl.Space, KeyboardControl.KeyI);
                     break;
@@ -84,9 +84,9 @@ public sealed class QuickTests
             Opens(how);
             if (how == "mouse")
             {
-                string five = stage.Quick!.Fills.KeyOf(0, 5)!;
+                string five = stage.Quick!.Fills!.KeyOf(0, 5)!;
                 window.Send(Page("hotbar", new { act = "pick", row = 0, place = 5, key = five }));
-                window.Send(Page("hotbar", new { act = "put", row = 0, place = 7, key = stage.Quick.Fills.KeyOf(0, 7), carries = five }));
+                window.Send(Page("hotbar", new { act = "put", row = 0, place = 7, key = stage.Quick.Fills!.KeyOf(0, 7), carries = five }));
                 window.Send(Page("hotbar", new { act = "close" }));
                 return;
             }
@@ -107,7 +107,7 @@ public sealed class QuickTests
             Opens(how);
             if (how == "mouse")
             {
-                window.Send(Page("hotbar", new { act = "empty", row = 0, place = 7, key = stage.Quick!.Fills.KeyOf(0, 7) }));
+                window.Send(Page("hotbar", new { act = "empty", row = 0, place = 7, key = stage.Quick!.Fills!.KeyOf(0, 7) }));
                 window.Send(Page("hotbar", new { act = "close" }));
                 return;
             }
@@ -126,13 +126,13 @@ public sealed class QuickTests
                 for (int i = 0; i < 4; i++) Presses(how, KeyboardControl.ArrowRight, ControllerButton.Button15);
                 Presses(how, KeyboardControl.KeyE, ControllerButton.Button2);
             }
-            Assert.Equal((how, true, false), (how, stage.Quick!.Fills.IsOpen, stage.Quick.Commands.IsOpen));
+            Assert.Equal((how, true, false), (how, stage.Quick!.Fills!.IsOpen, stage.Quick.Commands.IsOpen));
         }
 
         void GoTo(int place, ActionControl right)
         {
-            for (int i = 0; i < 9 && stage.Quick!.Fills.Place != place; i++) window.Send(Window.Edge(right, InputEdge.Pressed), Window.Edge(right, InputEdge.Released));
-            Assert.Equal((0, place), (stage.Quick!.Fills.Row, stage.Quick.Fills.Place));
+            for (int i = 0; i < 9 && stage.Quick!.Fills!.Place != place; i++) window.Send(Window.Edge(right, InputEdge.Pressed), Window.Edge(right, InputEdge.Released));
+            Assert.Equal((0, place), (stage.Quick!.Fills!.Row, stage.Quick.Fills!.Place));
         }
 
         void Presses(string how, KeyboardControl key, ControllerButton button)
@@ -175,7 +175,7 @@ public sealed class QuickTests
         Assert.Null(stage.Ask(new("reload")));
         Assert.Equal(("pack", "3 apple", "apple"), (stage.Hotbar![1]?.ToString(), Street(stage).Carries(Street(stage).Player), stage.Hotbar.Pack!.At(5)?.Item.Value));
         Assert.Equal("On place 2: wait 2.", Do("commands 2 wait 2").Came);
-        Assert.Equal("wait 2", stage.Quick!.Own[2]?.ToString());
+        Assert.Equal("wait 2", stage.Quick!.Own![2]?.ToString());
         Assert.Equal(["hotbar 1 pack", "commands 2 wait 2"], typist.Script.Where(line => line.StartsWith("hotbar") || line.StartsWith("commands")));
         Assert.True(stage.Played <= played);
         // Half a line finds the rest of itself.
@@ -260,16 +260,16 @@ public sealed class QuickTests
         Assert.Equal("There is nothing on it yet.", stage.Refused?.Why);
         for (int i = 0; i < 7; i++) if (quick.Commands.Pointed != 1) window.Tap(KeyboardControl.ArrowRight);
         window.Tap(KeyboardControl.KeyB);
-        Assert.Equal((true, "rest 6"), (quick.Fills.IsOpen, quick.Fills.Carried?.Asks?.ToString()));
+        Assert.Equal((true, "rest 6"), (quick.Fills!.IsOpen, quick.Fills!.Carried?.Asks?.ToString()));
         window.Tap(KeyboardControl.KeyX);
-        for (int i = 0; i < 9 && quick.Fills.Place != 2; i++) window.Tap(KeyboardControl.ArrowRight);
+        for (int i = 0; i < 9 && quick.Fills!.Place != 2; i++) window.Tap(KeyboardControl.ArrowRight);
         window.Tap(KeyboardControl.Space);
         // The ring is still there, on the same line.
-        Assert.Equal((false, true, 1, "rest 6"), (quick.Fills.IsOpen, quick.Commands.IsOpen, quick.Commands.Pointed, quick.Own[2]?.ToString()));
+        Assert.Equal((false, true, 1, "rest 6"), (quick.Fills!.IsOpen, quick.Commands.IsOpen, quick.Commands.Pointed, quick.Own![2]?.ToString()));
         window.Send(Page("commands", new { act = "choose", line = 2, words = "Your own" }));
         Assert.Equal("Your own", quick.Commands.Title);
         window.Send(Page("commands", new { act = "take", line = 1, words = "rest six hours" }));
-        Assert.True(quick.Fills.IsOpen);
+        Assert.True(quick.Fills!.IsOpen);
         window.Send(Page("hotbar", new { act = "let-go" }));
         window.Tap(KeyboardControl.Backspace);
         Assert.Equal(("Commands", true), (quick.Commands.Title, quick.Commands.IsOpen));
@@ -365,7 +365,7 @@ public sealed class QuickTests
 
         window.Tap(KeyboardControl.KeyQ);
         window.Send(Page("commands", new { act = "take", line = 1, words = "Rest six hours" }));
-        Assert.True(stage.Quick.Fills.IsOpen);
+        Assert.True(stage.Quick.Fills!.IsOpen);
         Crossroads.Village.Village village = ((VillageScene)stage.Scene).Village;
         village.Harm.Hurt(village.Player, Blow.Everything("a fall"));
         window.Update(2);
@@ -389,7 +389,7 @@ public sealed class QuickTests
         int down = stage.Hands.Search.Chosen;
         window.Send(Page("hotbar", new { act = "choose", row = 0, place = 6, key = "pack" }));
         window.Update(60);
-        Assert.Equal((0, 6), (stage.Quick!.Fills.Row, stage.Quick.Fills.Place));
+        Assert.Equal((0, 6), (stage.Quick!.Fills!.Row, stage.Quick.Fills!.Place));
         window.Tap(KeyboardControl.Backspace);
         window.Update(60);
         Assert.Equal((false, true, down), (stage.Quick.IsOpen, stage.Hands.IsLooking, stage.Hands.Search.Chosen));

@@ -255,6 +255,7 @@ public sealed class SavesItselfTests : IDisposable
             Assert.Null(product.Stage.Saves.Lost);
             Assert.Equal((Saves.Quitting, "village"), (Assert.Single(Assert.Single(product.Stage.Saves.Kept).Reasons), product.Stage.Saves.Kept[0].Scene));
             Assert.Null(product.Stage.Ask(new("load", "auto-1")));
+            while (product.Stage.Loading!.IsOpen) window.Send();
             Assert.Equal("village", product.Stage.Name);
             window.Update(2);
         });
