@@ -285,6 +285,30 @@ public sealed class LoadingTests
         }, () => new(drawn, 631, 0, 0));
     }
 
+    /// <summary>The console can be shut and opened again while the screen stands there, whichever scene they came from. The screen is there all the same.</summary>
+    [Fact]
+    public void The_console_can_be_shut_while_it_stands() => Loaded.InTheWindow("room", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        PlayConsole console = product.Console;
+        foreach (string to in (string[])["parish", "street", "village", "parish"])
+        {
+            console.Type($"start {to}");
+            window.Update(33 * 60);
+            Assert.NotNull(stage.Loading!.Facts?.Trouble);
+            console.Close();
+            window.Update(5);
+            Assert.Equal((false, true), (console.IsOpen, stage.Loading.IsOpen));
+            console.Open();
+            window.Update(5);
+            console.Close();
+            window.Tap(KeyboardControl.KeyE);
+            Assert.InRange(UntilGone(stage, window), 1, 4);
+            Assert.Equal(to, stage.Name);
+            window.Update(20);
+        }
+    }, () => new(514, 631, 0, 0));
+
     /// <summary>The Engine's own way of beginning anew doesn't wait for a scene that was on its way in.</summary>
     [Fact]
     public void Beginning_anew_calls_it_off() => Loaded.InTheWindow("room", (product, window) =>

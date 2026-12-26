@@ -236,7 +236,7 @@ public sealed class Typist
     /// </summary>
     internal bool Cut()
     {
-        if (!UnderWay) return true;
+        if (!UnderWay || Elsewhere()) return true;
         ending = true;
         Go();
         return !UnderWay;
@@ -552,10 +552,12 @@ public sealed class Typist
     private Now Stand()
     {
         facts.Clear();
-        sight.Rules.Here(facts);
+        // Where something is loading there is nothing to see yet, and the scene they came from may be gone.
+        bool there = !Loads;
+        if (there) sight.Rules.Here(facts);
         double played = game.Played;
         List<Shown> sees = [], knows = [];
-        foreach (Sighting one in sight.Known)
+        if (there) foreach (Sighting one in sight.Known)
         {
             if (one.InView) sees.Add(Of(one, played));
             else if (!sight.Missing(one)) knows.Add(Of(one, played));
