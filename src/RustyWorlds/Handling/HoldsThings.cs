@@ -47,6 +47,15 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     /// <summary>To take it whole, with whatever fits of what is in it, without looking first. Left out, there is no such use.</summary>
     public Use? Whole { get; init; }
 
+    /// <summary>
+    /// The places it shows what it holds in, for a pack or a chest in which things lie where they were put. Each has one of its own.
+    /// Left out, it is a list.
+    /// </summary>
+    public PackLayout? Layout { get; init; }
+
+    /// <summary>What lies in each place of <see cref="Layout"/>, row by row, or null where nothing does. Without one there are no places.</summary>
+    public IReadOnlyList<Lot?> Places => Layout?.Of(this, contents.Revision) ?? [];
+
     /// <summary>Whether something may be put into it.</summary>
     public bool TakesIn { get; init; } = true;
 

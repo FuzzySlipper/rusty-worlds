@@ -28,6 +28,9 @@ public readonly record struct Lot
     /// <summary>Which single item, or null for a stack.</summary>
     public EntityId? Unique { get; private init; }
 
+    /// <summary>What tells it from everything else in the same container, in one word, for a page that has to say which one it means.</summary>
+    public string Key => Unique is EntityId one ? $"#{one.Value}" : Stack!.Value;
+
     /// <summary>What it is in, by which it is known whose it is.</summary>
     internal HoldsThings? Its { get; }
 
@@ -58,6 +61,12 @@ public readonly record struct Lot
 public readonly record struct Portion(Lot? Of, ulong Many)
 {
     public ulong Many { get; init; } = Of is null && Many > 0 ? throw new ArgumentException($"{Many} of what? Everything is said with Portion.Everything.", nameof(Of)) : Many;
+
+    /// <summary>
+    /// Into which place it should go of a pack or a chest that has some (<see cref="HoldsThings.Places"/>), counted from 0, and no
+    /// other. Null for wherever it fits.
+    /// </summary>
+    public int? Onto { get; init; }
 
     /// <summary>All of a lot.</summary>
     public Portion(Lot of) : this(of, of.Count) { }

@@ -32,6 +32,9 @@ public interface IContentRules
     /// <summary>What a lot is called, in one word, for whoever types: "apple".</summary>
     string Call(in Lot lot) => lot.Item.Value;
 
+    /// <summary>Which of two comes first when a pack is sorted. Left out, it goes by what they are called.</summary>
+    int Compare(in Lot one, in Lot other) => string.CompareOrdinal(Call(one), Call(other));
+
     /// <summary>What becomes of a lot that somebody puts down, as a kind of thing (<see cref="Things.Put"/>), or null for what can't be put down.</summary>
     string? KindOf(in Lot lot) => null;
 
@@ -89,6 +92,11 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     public string TakeAll { get; init; } = "Take everything";
     public string PutAll { get; init; } = "Put everything in";
     public string IsShut { get; init; } = "It is shut.";
+
+    /// <summary>What is said of a place that something else lies in, of one that such a thing never lies in, and of a pack with no free place left.</summary>
+    public string IsTaken { get; init; } = "Something else lies there.";
+    public string IsNoPlace { get; init; } = "It has no place there.";
+    public string IsFull { get; init; } = "There is no free place left.";
 
     /// <summary>What is said of the pack of somebody who can still hold on to it.</summary>
     public string IsAlive { get; init; } = "They wouldn't let you.";
@@ -327,6 +335,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     private struct Trial
     {
         internal (ulong, ulong)? At;
+        internal int Laid;
         internal string Verb;
         internal EntityId From, To;
         internal Portion What;
@@ -345,8 +354,10 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     {
         if (from is null || to is null) return "You have nothing to carry it in.";
         Container source = from.Container, target = to.Container;
+        if (Where(to, what, out _) is string why) return why;
+        int laid = to.Layout?.Revision ?? 0;
         for (int i = 0; i < trials.Length; i++)
-            if (trials[i].At == Revision && trials[i].Verb == verb.Name && trials[i].From == source.Owner && trials[i].To == target.Owner && trials[i].What == what && Holds(trials[i], asking, verb, from, to)) return trials[i].Why;
+            if (trials[i].At == Revision && trials[i].Laid == laid && trials[i].Verb == verb.Name && trials[i].From == source.Owner && trials[i].To == target.Owner && trials[i].What == what && Holds(trials[i], asking, verb, from, to)) return trials[i].Why;
         return Try(asking, verb, from, to, what);
     }
 
@@ -361,7 +372,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         ItemDefinition[] items = [.. Items(source, what).Distinct().Select(containers.Define)];
         trials[nextTrial] = new Trial
         {
-            At = Revision, Verb = verb.Name, From = source.Owner, To = target.Owner, What = what, Why = why,
+            At = Revision, Laid = to.Layout?.Revision ?? 0, Verb = verb.Name, From = source.Owner, To = target.Owner, What = what, Why = why,
             Items = [.. items.Select(item => (item, target.Takes(item), target.StackLimit(item)))],
             Limits = [.. items.SelectMany(item => item.CapacityCosts).Select(cost => cost.Metric).Distinct().Select(measure => (measure, target.Limit(measure)))],
             Goes = [.. (what.Of is Lot lot ? lot.Each : from.Lots).Select(one => LetsGo(source, one))], Marks = [.. marks],
@@ -424,6 +435,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     private Moved Move(ContainerEdit edit, ActorId? who, HoldsThings from, HoldsThings to, in Portion what, List<Handed>? hands, Arriving? arrives)
     {
         Container source = from.Container, target = to.Container;
+        if (Where(to, what, out InventoryStackId? onto) is not null) return new(what.Many, 0, ContainerStop.Slots);
         List<(Lot Lot, ulong Many)> goes = [];
         ulong left = 0;
         if (what.Of is not Lot line)
@@ -440,7 +452,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
             (Mark Mark, Leave? With)? arrived = arrives?.Invoke(lot);
             Owner of = Ownership?.Of(lot) ?? Owner.Nobody;
             ContainerMove move = lot.Unique is EntityId item ? edit.MoveUnique(source, target, item, WhenFull.MoveWhatFits, arrived?.Mark)
-                : edit.MoveStack(source, target, lot.Stack!, many, WhenFull.MoveWhatFits, mark: arrived?.Mark);
+                : edit.MoveStack(source, target, lot.Stack!, many, WhenFull.MoveWhatFits, onto, arrived?.Mark);
             all = new(all.Wanted + move.Wanted, all.Went + move.Moved, all.Stop == ContainerStop.None ? move.Stop : all.Stop);
             foreach (StackMove stack in move.Stacks) hands?.Add(new Handed(stack.Item, stack.Quantity, source.Owner, target.Owner) { Stack = stack.To, Of = of, With = arrived?.With });
             foreach (UniqueInventoryItem one in move.UniqueItems) hands?.Add(new Handed(one.Definition, 1, source.Owner, target.Owner) { Unique = one.Entity, Of = of, With = arrived?.With });
@@ -511,10 +523,12 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         if (from is null || to is null) return "You have nothing to carry it in.";
         bool intoPack = to == PackOf(asking.By);
         Decide(from, to);
+        if (Where(to, what, out _) is string taken) return taken;
         List<Handed> hands = [];
         using ContainerEdit edit = containers.Edit();
         Moved move = Move(edit, asking, verb, from, to, what, hands);
         if (move.Went == 0 || !edit.Publish()) return rules.Why(asking, move.Wanted == 0 ? ContainerStop.SourceShort : move.Stop, intoPack);
+        Lay(to, what, hands);
         from.Touch();
         to.Touch();
         foreach (Handed handed in hands) asking.Hands?.Add(handed);
@@ -533,7 +547,8 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     /// <param name="what">What, and how much of it.</param>
     /// <param name="with">With what leave they have it then: lent, or in trust. With <see cref="Leave.Free"/> it is theirs.</param>
     /// <param name="ends">Whether it is theirs whoever else had a claim to it, because a fence bought it or a court says so.</param>
-    public Handover? Give(HoldsThings from, HoldsThings to, in Portion what, Leave with = Leave.Free, bool ends = false)
+    /// <param name="along">What else has to happen with it or not at all, such as the payment. It refuses by leaving the edit refused.</param>
+    public Handover? Give(HoldsThings from, HoldsThings to, in Portion what, Leave with = Leave.Free, bool ends = false, Action<ContainerEdit>? along = null)
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
@@ -545,13 +560,181 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
             Mark mark = ends ? Mark.None : ownership.Given(lot, from, to, with);
             return (mark, mark.With);
         });
-        if (move.Went == 0 || move.Went < move.Wanted || !edit.Publish()) return null;
+        if (move.Went == 0 || move.Went < move.Wanted) return null;
+        along?.Invoke(edit);
+        if (!edit.Publish()) return null;
+        Lay(to, what, hands);
         from.Touch();
         to.Touch();
         Handover handover = new();
         foreach (Handed handed in hands) handover.Add(handed);
         GoIfEmpty(from);
         return handover;
+    }
+
+    /// <summary>
+    /// Why nothing gets into the place that somebody means, whatever it is and however much, or null when it may. It answers too
+    /// which stack that place is, or null when any will do.
+    /// </summary>
+    private string? Where(HoldsThings to, in Portion what, out InventoryStackId? onto)
+    {
+        onto = null;
+        if (what is not { Of: Lot lot, Onto: int place } || to.Layout is null) return null;
+        IReadOnlyList<Lot?> places = to.Places;
+        if (NoPlaceFor(lot, to, place)) return IsNoPlace;
+        if (places[place] is Lot there)
+        {
+            onto = there.Stack;
+            return there.Item == lot.Item && there.Stack is not null && lot.Stack is not null ? null : IsTaken;
+        }
+        if (lot.Stack is not null) onto = to.Container.Slots is { } slots ? slots[place] : Unused(to);
+        return null;
+    }
+
+    /// <summary>In a container with slots stacks lie in those, and single items after them.</summary>
+    private static bool NoPlaceFor(in Lot lot, HoldsThings its, int place) =>
+        place < 0 || place >= its.Places.Count || its.Container.Slots is { } slots && lot.Stack is not null != place < slots.Count;
+
+    private InventoryStackId Unused(HoldsThings its)
+    {
+        IReadOnlyList<Lot> lots = its.Lots;
+        return Container.NumberedStacks().First(id => lots.All(lot => lot.Stack != id));
+    }
+
+    /// <summary>What has gone where somebody meant it to lies there, also where that isn't one of the container's slots.</summary>
+    private static void Lay(HoldsThings to, in Portion what, List<Handed> hands)
+    {
+        if (what.Onto is int place && to.Layout is PackLayout layout && !(place < to.Container.Slots?.Count))
+            foreach (Handed handed in hands) layout.Put(handed.Stack, handed.Unique, place);
+    }
+
+    /// <summary>
+    /// Whether one more of a lot goes onto what lies in a place already. <paramref name="as"/> is whose it is once it is there. Whether
+    /// the container can hold as much is another question.
+    /// </summary>
+    private bool Joins(in Lot lot, in Lot there, Mark @as)
+    {
+        if (lot.Stack is null || there.Stack is null || lot.Item != there.Item || there.Its is not HoldsThings its) return false;
+        ItemDefinition item = containers.Define(lot.Item);
+        return there.Count < Math.Min(its.Container.StackLimit(item), item.MaximumQuantity) && (containers.Marks?.Of(new StackPlace(there.In, there.Stack)) ?? Mark.None) == @as
+            && containers.AreAlike(new(lot.In, lot.Stack), new(there.In, there.Stack));
+    }
+
+    /// <summary>
+    /// Why a place on the other side wouldn't take a lot that somebody carries over there, by what lies in it, or null. It is asked
+    /// for every place there is, so it tries nothing: whether it can be carried at all is asked once for all of them.
+    /// </summary>
+    internal string? WhyNotThere(in Asking asking, Verb verb, in Lot lot, HoldsThings to, int place)
+    {
+        if (Where(to, new Portion(lot) { Onto = place }, out _) is string why) return why;
+        return to.Places[place] is not Lot there || Joins(lot.At(0), there, MarkOf(asking, verb, lot.At(0), to)) ? null : IsTaken;
+    }
+
+    /// <summary>The same for a place on the side where it lies already.</summary>
+    internal string? WhyNotThere(in Lot lot, ulong many, int place)
+    {
+        HoldsThings its = lot.Its!;
+        if (NoPlaceFor(lot, its, place)) return IsNoPlace;
+        return its.Places[place] is not Lot there || there.Is(lot) || many == lot.Count || Joins(lot, there, Its(lot)) ? null : IsTaken;
+    }
+
+    private Mark Its(in Lot lot) => containers.Marks is not ItemMarks marks ? Mark.None : lot.Unique is EntityId one ? marks.Of(one) : marks.Of(new StackPlace(lot.In, lot.Stack!));
+
+    /// <summary>
+    /// Puts so many of a lot into another place of the same pack or chest: onto nothing, onto a pile of the same as far as they fit,
+    /// or all of it in exchange for what lies there. Nobody does anything by it but tidy up, so it takes no time. Null when that is
+    /// done, or in a sentence why not.
+    /// </summary>
+    /// <param name="lot">One of <see cref="HoldsThings.Places"/>.</param>
+    /// <param name="many">How many of it.</param>
+    /// <param name="place">Where to, counted from 0.</param>
+    public string? Arrange(in Lot lot, ulong many, int place)
+    {
+        if (lot.Its is not { Layout: PackLayout layout } its || lot.Together is not null) throw new ArgumentException("Only what lies in a place has another to go to.", nameof(lot));
+        ArgumentOutOfRangeException.ThrowIfZero(many);
+        if (!its.TryFind(lot, out Lot now)) return "There is nothing left of it.";
+        if (TooMany(new(now, many), now) is string few) return few;
+        if (WhyNotThere(now, many, place) is string why) return why;
+        Lot? lies = its.Places[place];
+        if (lies is Lot same && same.Is(now)) return null;
+        if (its.Container.Slots is { } slots && now.Stack is not null)
+        {
+            if (!Rearrange(its, now, slots[place], many)) return IsTaken;
+        }
+        else if (lies is Lot there)
+        {
+            if (!Joins(now, there, Its(now))) layout.Swap(now, there);
+            else if (!Rearrange(its, now, there.Stack!, many)) return IsTaken;
+        }
+        else if (many == now.Count) layout.Put(now.Stack, now.Unique, place);
+        else
+        {
+            InventoryStackId id = Unused(its);
+            if (!Rearrange(its, now, id, many)) return IsTaken;
+            layout.Put(id, null, place);
+        }
+        its.Touch();
+        return null;
+    }
+
+    private bool Rearrange(HoldsThings its, in Lot lot, InventoryStackId onto, ulong many)
+    {
+        using ContainerEdit edit = containers.Edit();
+        edit.Rearrange(its.Container, lot.Stack!, onto, many);
+        return edit.Publish();
+    }
+
+    /// <summary>Divides a pile: so many of it go to the next free place. Null when that is done, or in a sentence why not.</summary>
+    public string? Divide(in Lot lot, ulong many) => WhyNotDivide(lot, many) ?? Arrange(lot, many, lot.Its!.Layout!.Free(0));
+
+    internal string? WhyNotDivide(in Lot lot, ulong many)
+    {
+        if (lot.Its is not { Layout: PackLayout layout } its || lot.Together is not null) throw new ArgumentException("Only what lies in a place can be divided.", nameof(lot));
+        if (lot.Count < 2) return "There is only one of it.";
+        if (many == 0 || many >= lot.Count) return $"There are {lot.Count} of it, and at least one has to stay.";
+        int places = its.Places.Count, free = layout.Free(0);
+        return free >= places || NoPlaceFor(lot, its, free) ? IsFull : null;
+    }
+
+    /// <summary>
+    /// Sorts what lies in places, in the game's order (<see cref="IContentRules.Compare"/>), and puts piles of the same together. The
+    /// first ones stay as they are when the layout says so (<see cref="PackLayout.SortsFrom"/>).
+    /// </summary>
+    public void Sort(HoldsThings its)
+    {
+        ArgumentNullException.ThrowIfNull(its);
+        if (its.Layout is not PackLayout layout) throw new ArgumentException("It has no places to sort.", nameof(its));
+        // Each onto the first that takes it.
+        for (int place = its.Places.Count - 1; place > layout.SortsFrom; place--)
+            for (int first = layout.SortsFrom; first < place && its.Places[place] is Lot lot; first++)
+                if (its.Places[first] is Lot there && Joins(lot, there, Its(lot))) Rearrange(its, lot, there.Stack!, lot.Count);
+
+        List<Lot> order = [.. its.Places.Skip(layout.SortsFrom).OfType<Lot>().Order(Comparer<Lot>.Create((one, other) =>
+            rules.Compare(one, other) is not 0 and int by ? by : string.CompareOrdinal(one.Item.Value, other.Item.Value) is not 0 and int kind ? kind : other.Count.CompareTo(one.Count)))];
+        IReadOnlyList<InventoryStackId>? slots = its.Container.Slots;
+        int next = Math.Max(layout.SortsFrom, slots?.Count ?? 0);
+        foreach (Lot lot in order) if (slots is null || lot.Stack is null) layout.Put(lot.Stack, lot.Unique, next++);
+        if (slots is not null)
+        {
+            using ContainerEdit edit = containers.Edit();
+            Dictionary<InventoryStackId, InventoryStackId> now = [];
+            HashSet<InventoryStackId> held = [.. its.Lots.Where(lot => lot.Stack is not null).Select(lot => lot.Stack!)];
+            int slot = layout.SortsFrom;
+            foreach (Lot lot in order)
+            {
+                if (lot.Stack is not InventoryStackId was || slot >= slots.Count) continue;
+                InventoryStackId from = Now(was), to = slots[slot++];
+                if (from == to) continue;
+                edit.Rearrange(its.Container, from, to, lot.Count);
+                // What lay there lies where this came from. When both are the same thing, the fuller one is there and the other here, which comes to that as well.
+                foreach (InventoryStackId id in held) if (id != was && Now(id) == to) now[id] = from;
+                now[was] = to;
+            }
+            edit.Publish();
+
+            InventoryStackId Now(InventoryStackId id) => now.GetValueOrDefault(id, id);
+        }
+        its.Touch();
     }
 
     /// <summary>

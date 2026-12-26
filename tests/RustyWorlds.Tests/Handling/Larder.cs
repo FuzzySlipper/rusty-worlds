@@ -34,11 +34,11 @@ internal sealed class Larder : IContentRules
     internal List<EntityId> Destroyed { get; } = [];
 
     /// <summary>Gives somebody a pack that carries so much, with so many places if it has any.</summary>
-    internal Pack PackFor(ActorId who, ulong carries = 20, int places = 0)
+    internal Pack PackFor(ActorId who, ulong carries = 20, int places = 0, PackLayout? layout = null)
     {
         Pack pack = new(game.Of(who).Entity, this) { Carries = carries, Whose = who, Slots = places == 0 ? null : [.. Enumerable.Range(1, places).Select(place => InventoryStackId.Parse($"place.{place}"))] };
         Containers.Restore(pack, new([], []));
-        game.Of(who).Give(pack.Its = new HoldsThings(game.Contents, pack, who) { Look = Search });
+        game.Of(who).Give(pack.Its = new HoldsThings(game.Contents, pack, who) { Look = Search, Layout = layout });
         return pack;
     }
 

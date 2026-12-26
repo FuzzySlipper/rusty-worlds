@@ -178,6 +178,13 @@ public sealed class UseActions
         uses.Begin(who, named);
     }
 
+    /// <summary>What came of something that is done with the pack besides, in words.</summary>
+    internal void Say(string what)
+    {
+        key.Close();
+        (Came, Offered) = (what, null);
+    }
+
     private void Pack(Search search)
     {
         key.Close();

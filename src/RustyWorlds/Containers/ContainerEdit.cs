@@ -235,6 +235,101 @@ public sealed class ContainerEdit : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Moves some of one stack to another place of the same container. Onto nothing it is a stack there, onto one that it can join
+    /// as many go as fit, and with <paramref name="swaps"/> two whole stacks that can't join change places. What isn't let go of
+    /// (<see cref="Container.LetsGo(InventoryStack)"/>) may be moved too: it stays in here. When nothing goes, the edit is refused.
+    /// </summary>
+    public ContainerMove Rearrange(Container within, InventoryStackId stack, InventoryStackId onto, ulong quantity, bool swaps = true)
+    {
+        ArgumentNullException.ThrowIfNull(within);
+        ArgumentNullException.ThrowIfNull(onto);
+        ArgumentOutOfRangeException.ThrowIfZero(quantity);
+        if (Refusal != ContainerStop.None) return new ContainerMove(quantity, 0, ContainerStop.EditRefused, [], []);
+
+        EntityId owner = within.Owner;
+        IReadOnlyList<InventoryStack> held = Inventory.View(owner).Stacks;
+        InventoryStack moving = held.FirstOrDefault(one => one.Id == stack), there = held.FirstOrDefault(one => one.Id == onto);
+        if (moving.Quantity < quantity) return No(ContainerStop.SourceShort);
+        if (stack == onto) return new ContainerMove(quantity, quantity, ContainerStop.None, [], []);
+        if (within.Slots is not null && !within.Slots.Contains(onto)) return No(ContainerStop.Slots);
+
+        StackPlace from = new(owner, stack), to = new(owner, onto);
+        (DetailsSource Source, Mark Mark) its = (Origin(from), MarkOf(from)), other = (Origin(to), MarkOf(to));
+        ulong goes = quantity;
+        try
+        {
+            if (there.Quantity == 0)
+            {
+                Shift(moving, onto, quantity);
+                Arrive(to, its);
+            }
+            else if (Joins() is > 0 and ulong fits)
+            {
+                goes = Math.Min(quantity, fits);
+                if (goes == moving.Quantity) Inventory.MergeFungible(owner, stack, onto);
+                else
+                {
+                    InventoryStackId between = Unused();
+                    Inventory.SplitFungible(owner, stack, between, goes);
+                    Inventory.MergeFungible(owner, between, onto);
+                }
+            }
+            else if (swaps && quantity == moving.Quantity)
+            {
+                InventoryStackId between = Unused();
+                Shift(moving, between, quantity);
+                Shift(there, stack, there.Quantity);
+                Shift(new InventoryStack(between, moving.Definition, quantity), onto, quantity);
+                Gone(from);
+                Gone(to);
+                Arrive(to, its);
+                Arrive(from, other);
+                return new ContainerMove(quantity, quantity, ContainerStop.None, [new(moving.Definition, stack, onto, quantity), new(there.Definition, onto, stack, there.Quantity)], []);
+            }
+            else return No(ContainerStop.Slots);
+        }
+        catch (MechanicsException refusal) when (refusal.Reason == MechanicsRefusal.Capacity)
+        {
+            // A single item is put there anew, and the Engine doesn't take it again into what holds too much already.
+            return No(ContainerStop.Limit);
+        }
+        if (goes == moving.Quantity) Gone(from);
+        return new ContainerMove(quantity, goes, goes < quantity ? ContainerStop.Slots : ContainerStop.None, [new(moving.Definition, stack, onto, goes)], []);
+
+        ulong Joins()
+        {
+            ItemDefinition item = definitions(moving.Definition);
+            ulong most = Math.Min(within.StackLimit(item), item.MaximumQuantity);
+            return there.Definition == moving.Definition && most > there.Quantity && its.Mark == other.Mark && CanJoin(its.Source, other.Source) ? most - there.Quantity : 0;
+        }
+
+        InventoryStackId Unused() => Container.NumberedStacks().First(id => held.All(one => one.Id != id));
+        void Arrive(StackPlace place, (DetailsSource Source, Mark Mark) arriving) => (made[place], marked[place]) = arriving;
+
+        // The Engine splits and merges, and has no word for a whole stack that gets another id.
+        void Shift(InventoryStack what, InventoryStackId id, ulong many)
+        {
+            if (many < what.Quantity) Inventory.SplitFungible(owner, what.Id, id, many);
+            else if (many > 1)
+            {
+                Inventory.SplitFungible(owner, what.Id, id, many - 1);
+                Inventory.MergeFungible(owner, what.Id, id);
+            }
+            else
+            {
+                Inventory.Consume(owner, what.Id, 1);
+                Inventory.Grant(owner, definitions(what.Definition), id, 1);
+            }
+        }
+
+        ContainerMove No(ContainerStop why)
+        {
+            Refuse(why);
+            return new ContainerMove(quantity, 0, why, [], []);
+        }
+    }
+
     /// <summary>Makes every part happen. False, and nothing changes, when any part was refused.</summary>
     /// <exception cref="MechanicsException">The store was changed directly after this edit began. Nothing changes.</exception>
     public bool Publish()
@@ -267,7 +362,7 @@ public sealed class ContainerEdit : IDisposable
     private ContainerMove Move(Container from, Container to, ulong? wanted, Func<InventoryView, IEnumerable<InventoryStack>> offeredStacks,
         Func<InventoryView, IEnumerable<UniqueInventoryItem>> offeredItems, InventoryStackId? onto, WhenFull whenFull, Mark? mark)
     {
-        if (from.Owner == to.Owner) throw new ArgumentException("A move needs two containers. Within one, use the Engine's split and merge.", nameof(to));
+        if (from.Owner == to.Owner) throw new ArgumentException("A move needs two containers. Within one, use Rearrange.", nameof(to));
         if (Refusal != ContainerStop.None) return new ContainerMove(wanted ?? 0, 0, ContainerStop.EditRefused, [], []);
 
         InventoryView offered = Inventory.View(from.Owner);
