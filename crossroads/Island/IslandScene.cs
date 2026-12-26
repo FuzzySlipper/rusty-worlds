@@ -34,6 +34,9 @@ internal sealed class IslandScene : IScene
     private readonly BoxWorld world;
     private readonly DeepWater deep = new();
     private readonly PlayerOptions options;
+    private readonly DaySky sky;
+    // Whether the player looks at this scene, and not at the one that was there before.
+    private bool isSeen;
     // The next island while it is made, and the one there is.
     private Task<MadeIsland>? making;
     private IslandGround? ground;
@@ -60,11 +63,12 @@ internal sealed class IslandScene : IScene
     // The nearest water of each kind, or null where the island has none.
     private readonly (string Name, Vector3? At)[] nearest = [("river", null), ("lake", null), ("coast", null)];
 
-    internal IslandScene(IEngineContext engine, PlayTime play, ulong seed = First)
+    internal IslandScene(Making making, ulong seed = First)
     {
-        (this.engine, this.play) = (engine, play);
-        world = new BoxWorld(engine, [], sky: new DaySky(engine));
-        options = new PlayerOptions(engine, IslandSea.Waves);
+        (engine, play) = (making.Engine, making.Play);
+        sky = new DaySky(engine);
+        world = making.World([], sky: sky);
+        options = making.Own(new PlayerOptions(engine, IslandSea.Waves));
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         play.Holds("the ground that is loading", () => Loads);
         Make(seed);
@@ -315,7 +319,11 @@ internal sealed class IslandScene : IScene
     {
         isDrawn = true;
         // They begin to grow while the ground still loads, about whoever will see them.
-        looks ??= new PlantLooks(engine);
+        if (looks is null)
+        {
+            looks = new PlantLooks(engine);
+            if (isSeen) looks.HaveWind(true);
+        }
         if (ground is not null)
         {
             Vector3 eyes = (arriving ? null : seenFrom) ?? feet;
@@ -333,6 +341,15 @@ internal sealed class IslandScene : IScene
             world.Draw(6, new Box(at + new Vector3(0, .14f, 0) - forward * .27f, new(.24f, .28f, .09f), Muzzle), dog.Yaw);
         }
         world.Publish();
+    }
+
+    /// <summary>The sky, the wind and the sea with its waves are the Engine's, which has one of each.</summary>
+    public void IsSeen(bool seen)
+    {
+        isSeen = seen;
+        sky.IsSeen(seen);
+        looks?.HaveWind(seen);
+        if (seen) ground?.Sea?.Show();
     }
 
     public void Dispose()

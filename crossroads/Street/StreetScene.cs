@@ -28,10 +28,10 @@ internal sealed class StreetScene : IScene
     private ulong? shutAt;
     private Vector3 looking = -Vector3.UnitZ;
 
-    internal StreetScene(IEngineContext engine, PlayTime play, StreetSave? saved = null)
+    internal StreetScene(Making making, StreetSave? saved = null)
     {
-        world = new BoxWorld(engine, StreetMap.Boxes);
-        Street = new Street(engine, Session, play, saved);
+        world = making.World(StreetMap.Boxes);
+        Street = new Street(making.Engine, Session, making.Play, saved);
         everyone = new RosterThings(Street.Ledger, Street.Roster, Street.Player, Street.Lying, (who, _) => new Thing(Street.NameOf(who), ThingKind.Someone, default, default));
         Hotbar = saved?.Hotbar ?? new([.. new Asked?[StreetGoods.InARow], new("eat", "apple"), new("pack")]);
         OwnCommands = saved?.OwnCommands;
@@ -184,18 +184,18 @@ internal sealed class StreetScene : IScene
     public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), Plain)}";
 
     /// <summary>The street from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
-    public Func<IEngineContext, PlayTime, IScene> Kept()
+    public Func<Making, IScene> Kept()
     {
         string text = Written();
-        return (engine, play) => new StreetScene(engine, play, JsonSerializer.Deserialize<StreetSave>(text, Plain));
+        return making => new StreetScene(making, JsonSerializer.Deserialize<StreetSave>(text, Plain));
     }
 
     public string Written() => JsonSerializer.Serialize(Save(), Plain);
 
-    internal static Func<IEngineContext, PlayTime, IScene> From(string text)
+    internal static Func<Making, IScene> From(string text)
     {
         StreetSave saved = JsonSerializer.Deserialize<StreetSave>(text, Plain)!;
-        return (engine, play) => new StreetScene(engine, play, saved);
+        return making => new StreetScene(making, saved);
     }
 
     /// <summary>What they have eaten they have still to swallow after a load. What they were in the middle of is lost.</summary>

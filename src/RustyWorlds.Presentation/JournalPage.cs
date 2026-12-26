@@ -43,6 +43,8 @@ public sealed class JournalPage
             ("chosen", view.Line is { } line ? values.String(line.Id) : values.Null()),
             ("kind", values.String(view.Line is not { } on ? "" : on.Note is not null ? "note" : on.Mark is not null ? "mark" : "text")),
             ("asks", values.Boolean(view.Asks is not null)),
+            // From a book that lies on a table there is nowhere to go back to.
+            ("back", values.Boolean(view.IsWriting || view.IsFromList)),
             ("text", text is null ? values.Null() : values.Object(
                 ("id", values.String(text.Id)),
                 ("revision", values.Number(revision)),

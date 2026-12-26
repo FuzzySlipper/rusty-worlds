@@ -8,11 +8,13 @@ using Rusty.Engine.Input;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
+using RustyWorlds.Loading;
 using RustyWorlds.Maps;
 using RustyWorlds.Reading;
 using RustyWorlds.Playing;
 using RustyWorlds.Presentation;
 using RustyWorlds.Pressing;
+using RustyWorlds.Saving;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -67,11 +69,10 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         // They are the player's and not a scene's, so they stay as they are from one to the next.
         input = new FpsInput(engine, PlayerBody.Reads(tuning, Scenes.Keys.Afoot), Scenes.Keys.All);
         View = new FlyingView(this);
-        (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Quick, Keys) = Make(first, MakerOf(first), waits: false);
-        BeginView();
-        OpenMaps();
-        OpenJournal();
+        now = Make(first, MakerOf(first), waits: false);
+        now.IsSeen(true);
         Belong();
+        BeginView();
         Saves = new Saves(this, saves ?? new InMemory());
     }
 
@@ -79,12 +80,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     internal PlayerControls Controls => input.Controls;
     internal IEnumerable<(InputAction Action, Asked Asked)> WalkingKeys => Scenes.Keys.Ways(input);
 
-    internal string Name { get; private set; }
-    internal IScene Scene { get; private set; }
-    internal PlayerBody Player { get; private set; }
+    internal string Name => now.Name;
+    internal IScene Scene => now.Scene;
+    internal PlayerBody Player => now.Player;
 
     /// <summary>Whether time passes here now, and because of what. Whether the world waits stays chosen from scene to scene.</summary>
-    internal PlayTime Play { get; private set; }
+    internal PlayTime Play => now.Play;
 
     /// <summary>The line for a player who is walking, among what takes time.</summary>
     internal const string Walking = "walking";
@@ -93,39 +94,39 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     internal Saves Saves { get; }
 
     /// <summary>What the player can see and hear. It looks only when something is asked for by name, or someone reads.</summary>
-    internal Sight Sight { get; private set; }
+    internal Sight Sight => now.Sight;
 
     /// <summary>The view that flies about without the player, for looking a place over. While it does, the keys are its own, and the player stands still.</summary>
     internal FlyingView View { get; }
 
     /// <summary>Everything the player can do here, and the keys that ask for it.</summary>
-    internal Actions Actions { get; private set; }
-    internal Key[] Keys { get; private set; }
+    internal Actions Actions => now.Actions;
+    internal Key[] Keys => now.Keys;
 
     /// <summary>What is held and what was pressed a moment too early, from a finger to the list.</summary>
-    internal Presses Presses { get; private set; }
+    internal Presses Presses => now.Presses;
 
     /// <summary>What lies on the number keys, or null in a scene that has no hotbar.</summary>
     internal Hotbar? Hotbar => Quick?.Bar;
 
     /// <summary>The ring of commands, and what fills that and the hotbar, or null in a scene that has no hotbar.</summary>
-    internal Quick? Quick { get; private set; }
+    internal Quick? Quick => now.Quick;
 
     /// <summary>The map the player can open and the compass, or null in a scene that has neither.</summary>
-    internal MapView? Map { get; private set; }
-    internal Compass? Compass { get; private set; }
+    internal MapView? Map => now.Map;
+    internal Compass? Compass => now.Compass;
 
     /// <summary>The map as time has it (<see cref="BehindMap"/>), and as the player is told what has the keys. The action opens it, or puts it away.</summary>
     internal const string TheMap = "your map", MapAction = "open-map";
 
     /// <summary>The journal in the player's hands, or null in a scene without one.</summary>
-    internal Notebook? Notebook { get; private set; }
+    internal Notebook? Notebook => now.Notebook;
 
     /// <summary>What the player has open that has all the keys, by its name, the one on top, or null.</summary>
     private string? Opened => Notebook is { IsOpen: true } ? Notebook.TheJournal : Map is { IsOpen: true } ? TheMap : Quick?.Name ?? (Hands is { IsOpen: true } ? Hands.Looking : null);
 
     /// <summary>What the player uses things with, or null in a scene that has nothing to use.</summary>
-    internal Hands? Hands { get; private set; }
+    internal Hands? Hands => now.Hands;
 
     /// <summary>Why what was last asked for wasn't done, or null if it was.</summary>
     internal Refusal? Refused { get; private set; }
@@ -143,32 +144,32 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     internal PointingTuning? Help { get; set; }
 
     /// <summary>Leaves the scene now playing and starts this one as it always starts.</summary>
-    internal void Start(string name)
-    {
+    /// <param name="shows">Whether the loading screen comes first (<see cref="Loading"/>), or it is done when this comes back.</param>
+    internal void Start(string name, bool shows = false) =>
         // Asked first, so a wrong name leaves the scene now playing alone.
-        Begin(name, MakerOf(name));
-        Played = 0;
-    }
+        Go(name, MakerOf(name), name == Name ? $"The {name} begins again" : $"To the {name}", shows, () => Played = 0);
 
     /// <summary>Saves the scene and goes on from that save alone, as after leaving the game and coming back.</summary>
-    internal void Reload()
+    internal void Reload(bool shows = false)
     {
-        Func<IEngineContext, PlayTime, IScene> kept = Scene.Kept() ?? throw new InvalidOperationException($"The {Name} has no save.");
+        Func<Making, IScene> kept = Scene.Kept() ?? throw new InvalidOperationException($"The {Name} has no save.");
         SightState seen = Sight.Read();
         // Whatever goes on in this moment has no place in a save, and whoever goes on from one should know that.
         List<string> lost = [.. Play.UnderWay];
         lost.RemoveAll(Scene.Keeps);
         foreach (ref readonly Thing thing in Sight.InView) if (Scene.Strikes(thing.Id)) lost.Add($"{thing.Name}'s attack");
-        Begin(Name, kept);
-        Sight.Restore(seen);
-        outcome = $"You go on from the save. {(lost.Count == 0 ? "Nothing that you know of was under way" : $"This was under way, and is lost: {string.Join(", ", lost)}")}.";
+        Go(Name, kept, "Back to the save", shows, () =>
+        {
+            Sight.Restore(seen);
+            outcome = $"You go on from the save. {(lost.Count == 0 ? "Nothing that you know of was under way" : $"This was under way, and is lost: {string.Join(", ", lost)}")}.";
+        });
     }
 
     /// <summary>Leaves the scene now playing and goes on from a saved game. One that can't be read leaves it alone.</summary>
     private void Load(string slot)
     {
         SavedGame game = Saves.In(slot)!;
-        Func<IEngineContext, PlayTime, IScene> make;
+        Func<Making, IScene> make;
         try
         {
             make = SceneList.From(game.Scene, game.Text);
@@ -178,23 +179,165 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             outcome = $"{slot} is damaged, or from another version of Crossroads. You stay where you are.";
             return;
         }
-        Begin(game.Scene, make);
-        Sight.Restore(game.Seen);
-        Played = game.Played;
-        outcome = $"You go on from {game.InWords}.";
+        Go(game.Scene, make, "Back to a saved game", shows: true, () =>
+        {
+            Sight.Restore(game.Seen);
+            Played = game.Played;
+            outcome = $"You go on from {game.InWords}.";
+        });
     }
 
-    private void Begin(string name, Func<IEngineContext, PlayTime, IScene> make)
+    /// <summary>
+    /// What the player reads between two scenes. Null where nobody looks, as in a game in words alone, and then every scene is there as soon as
+    /// it was asked for.
+    /// </summary>
+    internal LoadingScreen? Loading { get; init; }
+
+    /// <summary>For trying it out: the step at which the next way into a scene fails, and whether every step takes long enough to read what it says.</summary>
+    internal string? FailsAt { get; set; }
+    internal bool LoadsSlowly { get; set; }
+    internal const string FailsMaking = "fails-making", FailsOnGround = "fails-ground", FailsArriving = "fails-arriving";
+    private const int SlowFor = 60;
+
+    // The scene the player is in, and the one that is on its way in once it is made.
+    private Set now;
+    private Set? coming;
+
+    /// <summary>Shows another scene, at once or by way of the loading screen. The one now playing is left only when the other stands, and not at all if that fails.</summary>
+    /// <param name="then">What there is to say and to put back once the player is in it.</param>
+    private void Go(string name, Func<Making, IScene> make, string title, bool shows, Action then)
     {
-        Leave();
-        Presses.Forget();
-        (held, holding, going, listens, opened, kept, Paused) = (default, null, null, false, null, false, false);
-        (Name, Scene, Player, Play, Sight, Actions, Presses, Hands, Quick, Keys) = Make(name, make, Play.Waits);
-        BeginView();
-        OpenMaps();
-        OpenJournal();
+        GiveUp();
+        bool waits = Play.Waits;
+        Scene.GoesOnIn();
+        if (!shows || Loading is null)
+        {
+            Enter(Make(name, make, waits), then);
+            return;
+        }
+        // Nothing that is held goes on, and no key does anything until they are there.
+        CallOff();
+        Hands?.LetGo();
+        Quick?.LetGo();
+        Map?.LetGo();
+        Notebook?.LetGo();
+        Loading.Open(title,
+        [
+            Step(FailsMaking, "It is made ready", () => coming = Make(name, make, waits)),
+            Step(FailsOnGround, "The ground is loading", () => { }, () =>
+            {
+                coming!.Scene.Meanwhile();
+                // An island loads only what somebody draws.
+                coming.Scene.Publish();
+                return coming.Scene.Loads;
+            }),
+            Step(null, "You arrive", () =>
+            {
+                Set next = coming!;
+                coming = null;
+                Enter(next, then);
+            }),
+        ], failure =>
+        {
+            GiveUp();
+            // Nobody can do anything about most of it, but whoever reports it should have the words.
+            Refused = new(RefusalKind.Changed, $"That came to nothing, and you are still in the {Name}. {failure.Why.Message}");
+            (outcome, offered, asked) = (Refused.Why, null, null);
+            Belong();
+        });
         Belong();
-        Saves.Begin();
+
+        LoadingStep Step(string? fails, string says, Action does, Func<bool>? loads = null)
+        {
+            int left = LoadsSlowly ? SlowFor : 0;
+            return new(says, () =>
+            {
+                does();
+                Fail(fails);
+            }, () => loads?.Invoke() == true ? LoadingShare.Unknown : left-- > 0 ? LoadingShare.Of(1 - (double)left / SlowFor) : LoadingShare.Over);
+        }
+    }
+
+    private void Fail(string? at)
+    {
+        if (at is null || at != FailsAt) return;
+        // Once is enough, or nobody would come out of here again.
+        FailsAt = null;
+        throw new InvalidOperationException("It was made to fail, to try this out.");
+    }
+
+    /// <summary>Whatever was on its way in isn't wanted any more.</summary>
+    private void GiveUp()
+    {
+        Loading?.Close();
+        coming?.Dispose();
+        coming = null;
+    }
+
+    /// <summary>
+    /// One update of the loading screen. True when it was one, and then the update has nothing else to do: no key means anything, nothing is
+    /// saved and no time passes. What the player pressed meanwhile is over with it.
+    /// </summary>
+    internal bool Loads(ReadOnlySpan<ProductInputEvent> meanwhile)
+    {
+        if (Loading is not { IsOpen: true }) return false;
+        bool loads = Loading.Update();
+        if (!loads) Belong();
+        else input.Consume(meanwhile, 0);
+        return loads;
+    }
+
+    /// <summary>Has the player in this scene from here on. If that fails, they are in the one before as if nothing had been.</summary>
+    private void Enter(Set next, Action then)
+    {
+        Set was = now;
+        (double played, bool paused, Autosave saves) = (Played, Paused, Saves.Autosave);
+        try
+        {
+            Take(next);
+            Paused = false;
+            Saves.Begin();
+            then();
+            Fail(FailsArriving);
+        }
+        catch
+        {
+            Take(was);
+            (Played, Paused) = (played, paused);
+            Saves.GoBack(saves);
+            next.Dispose();
+            throw;
+        }
+        BeginView();
+        was.Dispose();
+    }
+
+    private void Take(Set set)
+    {
+        now.IsSeen(false);
+        Presses.Forget();
+        (held, holding, going, listens, opened, kept) = (default, null, null, false, null, false);
+        now = set;
+        now.IsSeen(true);
+        Belong();
+    }
+
+    /// <summary>A scene with everything that goes with it.</summary>
+    private sealed record Set(string Name, IScene Scene, PlayerBody Player, PlayTime Play, Sight Sight, Actions Actions, Presses Presses, Hands? Hands, Quick? Quick, MapView? Map, Compass? Compass,
+        Notebook? Notebook, Key[] Keys) : IDisposable
+    {
+        /// <summary>Whether the player looks at it, with the eyes they have there.</summary>
+        internal void IsSeen(bool seen)
+        {
+            Player.IsSeen(seen);
+            Scene.IsSeen(seen);
+        }
+
+        public void Dispose()
+        {
+            Player.Dispose();
+            Scene.Dispose();
+        }
     }
 
     /// <summary>Every scene begins with the player's own eyes. The further one sees in it, the faster the view flies at first.</summary>
@@ -207,39 +350,42 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     }
 
     /// <summary>Every scene begins with the map put away.</summary>
-    private void OpenMaps()
+    private MapView? MapOf(IScene scene, PlayTime play, Actions actions)
     {
-        (Map, Compass) = Scene.Maps is MapBook book ? (new MapView(book), new Compass(book)) : (null, null);
-        if (Map is not MapView map) return;
-        Play.Screen(TheMap, () => map.IsOpen, () => BehindMap);
-        Actions.Add(new(MapAction, "Shows your map, or puts it away. In words 'map' tells you what is on it, and 'compass' what lies which way.", _ =>
+        if (scene.Maps is not MapBook book) return null;
+        MapView map = new(book);
+        play.Screen(TheMap, () => map.IsOpen, () => BehindMap);
+        actions.Add(new(MapAction, "Shows your map, or puts it away. In words 'map' tells you what is on it, and 'compass' what lies which way.", _ =>
         {
             if (map.IsOpen) map.Close();
             else map.Open();
             outcome = map.IsOpen ? "You look at your map." : "You put your map away.";
         }) { Plain = true, WhileHeld = true, Refuses = _ => map.IsOpen || map.Book.Sheet(map.Book.Rules.Here.Map) is not null ? null : new(RefusalKind.AgainstTheRules, map.Book.Rules.WhyNone) });
+        return map;
     }
 
     /// <summary>
     /// Every scene begins with the journal shut. A book or a notice that they read in the world opens too, for whoever plays with keys. In words
     /// it is told, and a page that nobody looks at would only keep the keys.
     /// </summary>
-    private void OpenJournal()
+    private Notebook? JournalOf(IScene scene, PlayTime play, Actions actions)
     {
-        Notebook = Scene.Journal is Journal journal ? new(journal, Controls) : null;
-        if (Notebook is not { View: JournalView view }) return;
-        Play.Screen(Notebook.TheJournal, () => view.IsOpen, () => BehindJournal);
-        Actions.Add(new(Notebook.OpenAction, "Opens your journal, or puts it away. In words 'journal' tells you what is in it.", _ =>
+        if (scene.Journal is not Journal journal) return null;
+        Notebook notebook = new(journal, Controls);
+        JournalView view = notebook.View;
+        play.Screen(Notebook.TheJournal, () => view.IsOpen, () => BehindJournal);
+        actions.Add(new(Notebook.OpenAction, "Opens your journal, or puts it away. In words 'journal' tells you what is in it.", _ =>
         {
             if (view.IsOpen) view.Close();
             else view.Open();
             outcome = view.IsOpen ? "You open your journal." : "You put your journal away.";
         }) { Plain = true, WhileHeld = true });
-        Scene.Shows(id => !types && keysOf is null && Typist is not { UnderWay: true } && view.Open(id) is null);
+        scene.Shows(id => !types && keysOf is null && Typist is not { UnderWay: true } && view.Open(id) is null);
+        return notebook;
     }
 
     /// <summary>Starts the scene now playing again.</summary>
-    internal void Reset() => Start(Name);
+    internal void Reset(bool shows = false) => Start(Name, shows);
 
     /// <summary>The one way for the player to do anything, whether a key, a typed word or a test asks.</summary>
     internal Refusal? Ask(Asked asked)
@@ -526,13 +672,13 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     private void Belong()
     {
-        if ((keysOf ?? opened) is string to) Presses.Lose(to);
+        if ((Loading is { IsOpen: true } ? "another scene" : keysOf ?? opened) is string to) Presses.Lose(to);
         else Presses.Regain();
         Controls.Live(Place);
     }
 
     /// <summary>Which of the player's actions mean something now (<see cref="Scenes.Keys"/>), or null when something else has the keys.</summary>
-    private string? Place => keysOf is not null ? null : Notebook?.Place ?? (Map is { IsOpen: true } ? Scenes.Keys.OnMap : null) ?? Quick?.Place ?? Hands?.Place ?? (Controls.Held(Scenes.Keys.Scenes) ? Scenes.Keys.Choosing : View.IsUp ? Scenes.Keys.InFlight : Scene.Place);
+    private string? Place => keysOf is not null || Loading is { IsOpen: true } ? null : Notebook?.Place ?? (Map is { IsOpen: true } ? Scenes.Keys.OnMap : null) ?? Quick?.Place ?? Hands?.Place ?? (Controls.Held(Scenes.Keys.Scenes) ? Scenes.Keys.Choosing : View.IsUp ? Scenes.Keys.InFlight : Scene.Place);
 
     private void Used(Refusal? refused, bool wasOpen)
     {
@@ -583,6 +729,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>An update in which the world makes no step. What is loading comes on all the same, and what waited for it can begin.</summary>
     internal void Meanwhile()
     {
+        if (Loading is { IsOpen: true }) return;
         Load();
         Presses.Stepped(0);
     }
@@ -597,6 +744,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>One step of the player's body and then the rest of the scene, if the world goes on. Returns whether it did.</summary>
     internal bool Step(float seconds)
     {
+        // A typed line may have asked for another scene just now.
+        if (Loading is { IsOpen: true }) return false;
         Load();
         // What waited for the world may be able to begin now, and has it go on.
         if (!Play.Goes) Presses.Stepped(0);
@@ -712,6 +861,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     }
 
     bool ITypedGame.Loads => Scene.Loads;
+    string? ITypedGame.Loading => Loading?.InWords;
     string? ITypedGame.Outcome => outcome ?? (IsOfHands ? Hands!.Words.Came : asked is string last ? Scene.CameOf(last) : null);
     IReadOnlyList<Offer>? ITypedGame.Offered => offered ?? (IsOfHands ? Hands!.Words.Offered : null);
 
@@ -758,29 +908,37 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     public void Dispose()
     {
-        Leave();
+        GiveUp();
+        now.IsSeen(false);
+        now.Dispose();
         Saves.Dispose();
         input.Dispose();
     }
 
-    private void Leave()
-    {
-        Player.Dispose();
-        Scene.Dispose();
-    }
-
-    private static Func<IEngineContext, PlayTime, IScene> MakerOf(string name) => Array.Find(SceneList.All, entry => entry.Name == name).Make ?? throw Unknown(name);
+    private static Func<Making, IScene> MakerOf(string name) => Array.Find(SceneList.All, entry => entry.Name == name).Make ?? throw Unknown(name);
 
     /// <summary>How long a press that came too early is kept, in seconds of play. One that is later still in coming nobody means any more.</summary>
     internal const double Early = .3;
 
-    private (string, IScene, PlayerBody, PlayTime, Sight, Actions, Presses, Hands?, Quick?, Key[]) Make(string name, Func<IEngineContext, PlayTime, IScene> make, bool waits)
+    /// <summary>Makes a scene and all that goes with it, while the one now playing stays as it is. If that fails, nothing of it is left.</summary>
+    private Set Make(string name, Func<Making, IScene> make, bool waits)
     {
         PlayTime play = new() { Waits = waits };
-        IScene scene = make(engine, play);
-        PlayerBody player = new(engine, scene.Session, scene.Body(tuning), input, scene.DrawnTo);
+        using Making making = new(engine, play);
+        IScene scene = make(making);
+        making.Made();
+        making.Own(scene);
+        PlayerBody player = making.Own(new PlayerBody(engine, scene.Session, scene.Body(tuning), input, scene.DrawnTo));
+        Set made = Make(name, scene, player, play);
+        making.Made();
+        return made;
+    }
+
+    private Set Make(string name, IScene scene, PlayerBody player, PlayTime play)
+    {
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees, crouched: scene.PlayerCrouches);
         play.Holds(PauseKey, () => Paused, alsoByHand: false);
+        play.Holds("the way to another scene", () => Loading is { IsOpen: true });
         play.Takes(Walking, () => player.Moving || holding is not null || going is { UnderWay: true } || !StandsStill && held.Movement != Vector2.Zero, canAct: true);
         play.Takes("a jump or a fall", () => player.InTheAir, canAct: true);
         play.Takes("crouching or standing up", () => player.Bending, canAct: true);
@@ -790,10 +948,16 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         {
             player.MoveOrigin(by);
             sight.MoveOrigin(by);
+            if (Scene != scene) return;
             going?.MoveOrigin(by);
             Typist?.MoveOrigin(by);
             View.MoveOrigin(by);
-        }, SetDown);
+        }, (feet, yaw) =>
+        {
+            if (Scene == scene) SetDown(feet, yaw);
+            // They are still on their way, and stand there when they arrive.
+            else player.Place(feet, yaw * 180 / MathF.PI, onFloor: true);
+        });
         // Whoever types has looked already, after the last step.
         Actions actions = new(sight, player.LookAt, () => { if (Typist is null) sight.Look(player.Gaze, Played); })
         {
@@ -818,7 +982,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
                 offered = [.. can.Select(action => new Offer($"{action.Name} {asked.To}", action.Says) { Refused = actions.WouldRefuse(new(action.Name, asked.To))?.Why })];
                 outcome = can.Length == 0 ? "There is nothing you can do with it." : $"{asked.To}: {string.Join(", ", can.Select(action => action.Name))}.";
             }) { Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true, WhileHeld = true });
-            return (name, scene, player, play, sight, actions, presses, null, null, [.. Scenes.Keys.Everywhere(input), .. scene.Keys]);
+            return Whole(null, null, [.. Scenes.Keys.Everywhere(input), .. scene.Keys]);
         }
         Hands hands = new(usable.Uses, usable.Player, scene, actions, sight, play, Controls, Ask);
         play.Takes(Verb.AtIt, () => usable.Uses.Busy(usable.Player));
@@ -844,8 +1008,13 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             }) { Plain = true, WhileHeld = true });
             scene.Opens(hotbar, quick.Own);
         }
-        return (name, scene, player, play, sight, actions, presses, hands, quick,
-            [.. Scenes.Keys.Everywhere(input), .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? (Key[])[] : [Scenes.Keys.ForPack], .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
+        return Whole(hands, quick, [.. Scenes.Keys.Everywhere(input), .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? (Key[])[] : [Scenes.Keys.ForPack], .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
+
+        Set Whole(Hands? hands, Quick? quick, Key[] keys)
+        {
+            MapView? map = MapOf(scene, play, actions);
+            return new(name, scene, player, play, sight, actions, presses, hands, quick, map, map is null ? null : new Compass(map.Book), JournalOf(scene, play, actions), keys);
+        }
     }
 
     /// <summary>Sets the player down somewhere else, by where their feet are and which way they face, in radians.</summary>
@@ -970,14 +1139,14 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         }) { Plain = true, WhileHeld = true },
         new("start", "Leaves this scene and begins another.", asked =>
         {
-            Start(asked.To!);
+            Start(asked.To!, shows: true);
             outcome = Array.Find(SceneList.All, scene => scene.Name == asked.To).Says;
         })
         {
             Plain = true, On = ActsOn.AChoice, NeedsOne = true, Choices = () => SceneList.All.Select(scene => scene.Name), WhileHeld = true,
         },
-        new("restart", "Begins this scene again.", _ => Reset()) { Plain = true, WhileHeld = true },
-        new("reload", "Saves the game and goes on from the save, as if you had left and come back. It says what was under way and is lost.", _ => Reload())
+        new("restart", "Begins this scene again.", _ => Reset(shows: true)) { Plain = true, WhileHeld = true },
+        new("reload", "Saves the game and goes on from the save, as if you had left and come back. It says what was under way and is lost.", _ => Reload(shows: true))
         {
             Plain = true, WhileHeld = true, Refuses = _ => Scene.Kept() is null ? new(RefusalKind.AgainstTheRules, "This scene is never saved, so there is nothing to go on from.") : null,
         },
@@ -997,6 +1166,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             if (asked.To is "fails" or "works") Saves.Fails = asked.To == "fails";
             outcome = $"The game {(Saves.IsOn ? "saves itself" : "doesn't save itself")}{(Saves.Fails ? ", and nothing can be written" : "")}.";
         }) { Plain = true, On = ActsOn.AChoice, Choices = () => ["on", "off", "fails", "works"], WhileHeld = true },
+        new("loading", "To try out the way from one scene to the next, it can be slow enough to read, or the next one can be made to fail at each of its steps.", asked =>
+        {
+            if (asked.To is "slow" or "fast") LoadsSlowly = asked.To == "slow";
+            else if (asked.To is not null) FailsAt = asked.To;
+            outcome = $"Loading is {(LoadsSlowly ? "slow" : "as fast as it can be")}{(FailsAt is null ? "" : ", and comes to nothing the next time")}.";
+        }) { Plain = true, On = ActsOn.AChoice, Choices = () => ["slow", "fast", FailsMaking, FailsOnGround, FailsArriving], WhileHeld = true },
     ];
 
     private static readonly Dictionary<string, Vector2> Ways = new()

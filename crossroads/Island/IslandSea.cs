@@ -40,8 +40,11 @@ internal sealed class IslandSea : IDisposable
             Wind = Wind, Fetch = 40_000, SwellHeight = .9f, SwellPeriod = 8, SwellDirection = Vector2.Normalize(Wind),
         }, new Vector3(0, IslandLand.Sea, 0)));
         oceans.SetCoast(new OceanCoastRequest(ocean, new Vector2(-radius, -radius), IslandCoast.Spacing, (uint)coast.Side, (uint)coast.Side, coast.Bed, ReadOnlyMemory<float>.Empty, coast.Share));
-        oceans.Show(ocean, oceans.PresetLook(OceanWater.Temperate));
+        Show();
     }
+
+    /// <summary>The Engine shows one sea, which is the last it was told of.</summary>
+    internal void Show() => engine.Ocean.Show(ocean, engine.Ocean.PresetLook(OceanWater.Temperate));
 
     /// <summary>
     /// The sea at a point, in the step that comes. The Engine's clock stands still within an update, and altogether where nobody draws the

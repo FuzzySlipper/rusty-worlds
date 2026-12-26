@@ -40,7 +40,7 @@ public sealed class JournalPageTests
         // Opened again it is said afresh, for the page has put it away.
         Do(new { act = "have", revision = 1 });
         view.Close();
-        Assert.Equal("null", Write());
+        Assert.Equal("", Write());
         view.Open("tides");
         Assert.Contains("tide comes", Write());
         Assert.Equal((1, "It goes out."), (journal.SpotIn("tides") / 19, Pages.Read(view.Text!.Words, [0, 19], 1)));

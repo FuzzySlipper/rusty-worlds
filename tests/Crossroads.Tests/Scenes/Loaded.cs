@@ -70,6 +70,21 @@ internal static class Loaded
         return open;
     }
 
+    /// <summary>Goes on with the updates of a window until the loading screen has gone, if there is one, in as many calls of the Engine as that takes.</summary>
+    internal static void Arrive(EngineTestHost host, CrossroadsProduct product, Window window)
+    {
+        Stopwatch waited = Stopwatch.StartNew();
+        while (product.Stage.Loading!.IsOpen)
+        {
+            Assert.True(waited.Elapsed < TimeSpan.FromMinutes(2), "It never loaded.");
+            host.Call(_ =>
+            {
+                window.GoOn();
+                window.Send();
+            });
+        }
+    }
+
     /// <summary>Gives the scene now playing as many calls as it needs, in which no time passes. How long that takes is up to the machine.</summary>
     internal static void Wait(EngineTestHost host, Func<Stage> playing)
     {

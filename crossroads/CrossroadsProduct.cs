@@ -42,7 +42,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal CrossroadsProduct(IEngineContext engine)
     {
         this.engine = engine;
-        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine));
+        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine)) { Loading = new() };
         console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
         pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new CompassPage(), new MapPage(), new JournalPage());
         step = () => stage.Step(stepSeconds);
@@ -65,12 +65,13 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         if (!running || disposed) return ProductUpdateResult.None;
         broken = true;
         ProductUpdateFacts facts = update.Facts;
-        bool began = Keys(update.Input, (float)facts.HostElapsedSeconds);
+        // The way to another scene has the update to itself.
+        bool loads = stage.Loads(update.Input), began = loads || Keys(update.Input, (float)facts.HostElapsedSeconds);
         // A scene chosen now starts on the next update, with no keys held.
         stepSeconds = (float)facts.FixedDeltaSeconds;
         if (!began) console.Go(facts.AdmittedStepCount, step);
         // What is loading comes on also in an update with no step in it, as while the world is held for it.
-        if (facts.AdmittedStepCount == 0) stage.Meanwhile();
+        if (!loads && facts.AdmittedStepCount == 0) stage.Meanwhile();
         // The Engine is told only when it changes, and updates us either way once it has been told anything.
         double rate = stage.Play.Rate;
         if (rate != facts.GameplayRate) engine.GameplayTime.SetRate(rate);
@@ -173,7 +174,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
                 }
                 if (!stage.Press(one)) continue;
                 console.Touched();
-                if (stage.Scene != before) return true;
+                if (stage.Scene != before || stage.Loading!.IsOpen) return true;
             }
             if (!heard) stage.Unheard();
             if (isLast) break;
@@ -233,6 +234,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("compass", pages.Compass.Write(values, stage.View.IsUp || covered ? null : stage.Compass)),
             ("map", pages.Map.Write(values, map, why, map is null ? "" : stage.MapKeysHelp, types: !stage.Controls.OnController)),
             ("journal", pages.Journal.Write(values, journal, why, journal is null ? "" : stage.Notebook!.KeysHelp, types: !stage.Controls.OnController)),
+            ("loading", LoadingPage.Write(values, stage.Loading!)),
             ("open", values.Boolean(covered)),
             ("hotbar", values.Array(console.IsOpen || stage.View.IsUp ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
             ("help", values.String(stage.KeysHelp.Keys)),

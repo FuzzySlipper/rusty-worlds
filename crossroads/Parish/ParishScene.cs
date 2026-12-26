@@ -81,9 +81,10 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     private Autosave? autosave;
     private Action<string>? before;
 
-    internal ParishScene(IEngineContext engine, PlayTime play, ParishSave? saved = null)
+    internal ParishScene(Making making, ParishSave? saved = null)
     {
-        world = new BoxWorld(engine, []);
+        (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
+        world = making.World([]);
         doorsShut = new ShutDoors(closed);
         Ground = new WalkGround(new Barriers(engine.Spatial, Session, doorsShut));
         now = saved?.Played ?? 0;
@@ -333,18 +334,18 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public IReadOnlyList<RingLine> OnTheRing => [new("Your journal", new(Notebook.OpenAction)), new("Your map", new(Stage.MapAction))];
 
     /// <summary>The parish from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
-    public Func<IEngineContext, PlayTime, IScene> Kept()
+    public Func<Making, IScene> Kept()
     {
         string text = Written();
-        return (engine, play) => new ParishScene(engine, play, JsonSerializer.Deserialize<ParishSave>(text, Plain));
+        return making => new ParishScene(making, JsonSerializer.Deserialize<ParishSave>(text, Plain));
     }
 
     public string Written() => JsonSerializer.Serialize(new ParishSave(ledger.Read(), now, PlayerCrouches, Trips.Anchor, Trips.Charges, Trips.Owed, doors.Things.Read(), doors.Hammers, doors.Memory.Read(), happenings.Count, [.. happenings.Last]) { Hotbar = Hotbar, OwnCommands = OwnCommands, Maps = Maps.Save(), Journal = Journal.Save() }, Plain);
 
-    internal static Func<IEngineContext, PlayTime, IScene> From(string text)
+    internal static Func<Making, IScene> From(string text)
     {
         ParishSave saved = JsonSerializer.Deserialize<ParishSave>(text, Plain)!;
-        return (engine, play) => new ParishScene(engine, play, saved);
+        return making => new ParishScene(making, saved);
     }
 
     public string? Where => Roster.Where(Player) is Spot at ? Atlas.Ask(ParishMap.Called, at) : null;

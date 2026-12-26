@@ -149,6 +149,15 @@ internal interface IScene : ISightRules, IDisposable
     /// </summary>
     void Meanwhile() { }
 
+    /// <summary>
+    /// Whether the player looks at this scene from here on. It is made while they are still in another, and what the Engine has only one of, such
+    /// as the sky, belongs to the one they are in.
+    /// </summary>
+    void IsSeen(bool seen) { }
+
+    /// <summary>The same scene is about to be made anew. What outlasts it has to be written by then.</summary>
+    void GoesOnIn() { }
+
     /// <summary>Whether something is loading that the world waits for.</summary>
     bool Loads => false;
 
@@ -193,7 +202,7 @@ internal interface IScene : ISightRules, IDisposable
     void Foes(Gaze from, float beside, List<InteractionCandidate> into) { }
 
     /// <summary>Makes the scene again from what its own save has of it, or null when it has none.</summary>
-    Func<IEngineContext, PlayTime, IScene>? Kept() => null;
+    Func<Making, IScene>? Kept() => null;
 
     /// <summary>What a save of the scene has of it, as text, or null when it has none. <see cref="SceneList.From"/> makes the scene of it again.</summary>
     string? Written() => null;

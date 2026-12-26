@@ -225,6 +225,7 @@ internal static class Keys
         ("deal", "With the key for things held down, you see the list."),
         ("reload", "It is for trying out the save. The window has no menu to save in."),
         .. ((string[])["save", "saves", "load", "autosave"]).Select(one => (one, "The window has no menu to save in. It is typed.")),
+        ("loading", "It is for trying things out, at a keyboard."),
         ("help", "The window shows its keys."),
         ("keys", "The options menu has them."),
         ("move", "With keys you open your pack, pick it up and put it down there."),

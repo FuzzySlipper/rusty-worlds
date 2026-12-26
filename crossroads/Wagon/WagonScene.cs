@@ -42,10 +42,11 @@ internal sealed class WagonScene : IScene
     private Vector3 looking = -Vector3.UnitZ;
     private Hotbar? hotbar, own;
 
-    internal WagonScene(IEngineContext engine, PlayTime play, WagonSave? saved = null, double pace = 1, int guards = 2, GateTimes gate = default, CausewayStart? causeway = null)
+    internal WagonScene(Making making, WagonSave? saved = null, double pace = 1, int guards = 2, GateTimes gate = default, CausewayStart? causeway = null)
     {
         (this.pace, this.guards, this.causeway) = (pace, guards, causeway);
-        world = new BoxWorld(engine, causeway is null ? WagonMap.Boxes : CausewayMap.Boxes);
+        (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
+        world = making.World(causeway is null ? WagonMap.Boxes : CausewayMap.Boxes);
         Game = new WagonGame(engine, Session, play, saved, pace, guards, gate, causeway);
         everyone = new RosterThings(Game.Ledger, Game.Roster, Game.Player, WagonGame.Lying, (who, _) => new Thing(Game.NameOf(who), ThingKind.Someone, default, default));
         Hotbar = saved?.Hotbar ?? new([new("rest", Much: LiesDownFor), new("shoot")]);
@@ -257,10 +258,10 @@ internal sealed class WagonScene : IScene
     public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), Plain)}";
 
     /// <summary>The road from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
-    public Func<IEngineContext, PlayTime, IScene> Kept()
+    public Func<Making, IScene> Kept()
     {
         string text = Written();
-        return (engine, play) => new WagonScene(engine, play, JsonSerializer.Deserialize<WagonSave>(text, Plain), pace, guards, causeway: causeway);
+        return making => new WagonScene(making, JsonSerializer.Deserialize<WagonSave>(text, Plain), pace, guards, causeway: causeway);
     }
 
     public string Written() => JsonSerializer.Serialize(Save(), Plain);
@@ -268,10 +269,10 @@ internal sealed class WagonScene : IScene
     /// <summary>The gunner's blow comes by the clock and not by an attack, so nothing else tells of it.</summary>
     public void SavesItself(Autosave autosave, Action<string> before) => autosave.NotWhile("a blow", () => Game.Fight?.Now.BlowFalls is not null);
 
-    internal static Func<IEngineContext, PlayTime, IScene> From(string text, CausewayStart? causeway = null)
+    internal static Func<Making, IScene> From(string text, CausewayStart? causeway = null)
     {
         WagonSave saved = JsonSerializer.Deserialize<WagonSave>(text, Plain)!;
-        return (engine, play) => new WagonScene(engine, play, saved, causeway: causeway);
+        return making => new WagonScene(making, saved, causeway: causeway);
     }
 
     public void Dispose() => world.Dispose();

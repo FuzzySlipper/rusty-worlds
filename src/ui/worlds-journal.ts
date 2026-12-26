@@ -51,6 +51,8 @@ export interface JournalFacts {
   readonly kind: string;
   /** Whether they are asked if it shall go. */
   readonly asks: boolean;
+  /** Whether going back leads to the list, and not out of the journal. */
+  readonly back: boolean;
   readonly text: JournalTextFacts | null;
   readonly writing: JournalWritingFacts | null;
   readonly said: string;
@@ -418,7 +420,7 @@ export function mountJournal(root: HTMLElement, options: JournalOptions): Mounte
       const name = its?.title ?? (now.writing ? (now.writing.isNew ? labels.fresh : labels.change) : labels.title);
       element.setAttribute('aria-label', name);
       set(title, name);
-      back.hidden = !its && !now.writing;
+      back.hidden = !now.back;
       list.hidden = !now.lines?.length;
       nothing.hidden = now.lines?.length !== 0;
       if (now.lines) {

@@ -122,7 +122,7 @@ public sealed class KeysAndWordsTests
         Assert.Null(stage.Ask(new("pause")));
         string stood = All(stage);
         string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
-        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong"]).Except(stage.Hands?.Words.Names ?? []));
+        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong"]).Except(stage.Hands?.Words.Names ?? []));
         // The list grows as they come to know of things.
         HashSet<string> done = [];
         while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
@@ -363,18 +363,36 @@ public sealed class KeysAndWordsTests
 
         void Both(string what, ProductInputEvent[] taps, Asked? asked, bool late = false, int ahead = 0)
         {
+            int sent = 0;
+            bool begins = false;
+            keys.Call(_ =>
+            {
+                window.GoOn();
+                foreach (ProductInputEvent tap in taps)
+                {
+                    window.Send(tap);
+                    // On the way to another scene no update counts.
+                    if (!begins) sent++;
+                    begins |= product.Stage.Loading!.IsOpen;
+                }
+            });
+            Loaded.Arrive(keys, product, window);
             string byKey = keys.Call(_ =>
             {
                 window.GoOn();
-                foreach (ProductInputEvent tap in taps) window.Send(tap);
-                window.Update(90 - taps.Length);
+                window.Update(90 - sent);
                 return All(product.Stage);
             });
-            string inWords = words.Call(_ =>
+            words.Call(_ =>
             {
                 if (late) ahead++;
                 Live(ahead);
                 Update(asked);
+            });
+            // In words the next scene is there at once, and its ground comes after it.
+            if (begins) Loaded.Wait(words, () => stage);
+            string inWords = words.Call(_ =>
+            {
                 Live(89 - ahead);
                 return All(stage);
             });
@@ -434,7 +452,7 @@ public sealed class KeysAndWordsTests
                 "wait" => new("wait", Much: .5),
                 "go" => new("go", "south", 1),
                 // Whether the world waits is what the rest is measured by, another scene begins in the air, and saving does nothing to this one.
-                "world" or "pause" or "start" or "restart" or "reload" or "save" or "saves" or "load" or "autosave" or "island" => default,
+                "world" or "pause" or "start" or "restart" or "reload" or "save" or "saves" or "load" or "autosave" or "loading" or "island" => default,
                 "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
                 "drop" or "put" when scene is "wagon" or "causeway" => new(action.Name, "beans"),
                 PackPlaces.Name => new(action.Name, Much: 1),
@@ -483,7 +501,7 @@ public sealed class KeysAndWordsTests
             Assert.Equal((asked, action.Takes), (asked, stage.Play.ByHand ? "time by hand" : stage.Play.TakenBy));
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
             // Where there is nothing to use, that is only an answer, and so is what they carry, or what a body in the village has.
-            if (action.Name is not ("pack" or "arrange" or Stage.MapAction or Notebook.OpenAction) && !(inVillage && action.Name == "search") && (action.Name != "deal" || stage.Hands is not null)) Assert.NotEqual((asked, before), (asked, All(stage)));
+            if (action.Name is not ("pack" or "arrange" or "loading" or Stage.MapAction or Notebook.OpenAction) && !(inVillage && action.Name == "search") && (action.Name != "deal" || stage.Hands is not null)) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
         }
@@ -887,7 +905,7 @@ public sealed class KeysAndWordsTests
         get
         {
             TheoryData<string, bool> both = [];
-            foreach ((string Name, string, Func<IEngineContext, RustyWorlds.Time.PlayTime, IScene>) scene in SceneList.All)
+            foreach ((string Name, string, Func<Making, IScene>) scene in SceneList.All)
             {
                 both.Add(scene.Name, false);
                 both.Add(scene.Name, true);

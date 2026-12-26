@@ -69,6 +69,12 @@ public interface ITypedGame
     /// <summary>Whether something is loading that the world waits for. What was asked for goes on afterwards, as if no time had passed.</summary>
     bool Loads => false;
 
+    /// <summary>
+    /// What the screen between two scenes says while it is there, or null. Lines that are typed then wait until it has gone, also those that only
+    /// read, for there is nothing yet that they could tell of.
+    /// </summary>
+    string? Loading => null;
+
     /// <summary>What the player has laid ready, in a game that has a hotbar, and the ring of commands of their own. Whoever types can read and fill both.</summary>
     Hotbar? Hotbar => null;
     Hotbar? OwnCommands => null;
@@ -132,6 +138,9 @@ public sealed class Typist
 
     // Whether something else was typed meanwhile, whether the scene was left in the middle of it, and whether it began one.
     private bool ending, gone, afresh;
+
+    // Whether another scene is being made that this line has asked for.
+    private bool comes;
 
     /// <param name="game">What is played.</param>
     /// <param name="heading">What the script begins with, as comments, such as the versions it is played on.</param>
@@ -215,7 +224,7 @@ public sealed class Typist
     {
         if (Elsewhere()) return;
         if (UnderWay) Go();
-        if (!game.Loads) End();
+        if (!Loads) End();
     }
 
     /// <summary>
@@ -242,7 +251,7 @@ public sealed class Typist
     /// <summary>Marks can come onto the map and go from it while no time passes, by typing or by hand, and then nothing has looked since.</summary>
     internal void TakeMap()
     {
-        if (game.Loads || game.Sight != sight || game.Maps is not MapBook book || (book, book.Revision) == map) return;
+        if (Loads || game.Sight != sight || game.Maps is not MapBook book || (book, book.Revision) == map) return;
         map = (book, book.Revision);
         sight.TakeMap();
     }
@@ -277,10 +286,18 @@ public sealed class Typist
     {
         if (game.Sight == sight)
         {
-            if (!unseen || game.Loads) return false;
+            if (!unseen || Loads) return false;
             // No step has been made since they came here.
             LookAbout();
             if (arriving) news.Clear();
+            return false;
+        }
+        if (UnderWay && comes)
+        {
+            // This is where the line itself wanted them to go, and it took a while.
+            comes = false;
+            Arrive();
+            (arriving, afresh) = (true, game.Played == 0);
             return false;
         }
         bool was = gone = UnderWay;
@@ -288,6 +305,8 @@ public sealed class Typist
         Arrive();
         return was;
     }
+
+    private bool Loads => game.Loads || game.Loading is not null;
 
     /// <summary>Whether the last command ended because the scene it was given in was left by hand.</summary>
     internal bool Gone => gone;
@@ -333,7 +352,7 @@ public sealed class Typist
         if (game.Ask(asked) is Refusal refused)
         {
             if (refused.Kind == RefusalKind.NoSuchCommand && game.Actions.Find(asked.Do) is null)
-                refused = refused with { Meant = [.. refused.Meant, .. AsidesOf(game).Select(one => one.Form.Split(' ')[0])] };
+                refused = refused with { Meant = [.. refused.Meant, .. AsidesOf(game).Select(one => one.Form.Split(' ')[0]).Distinct()] };
             answer = answer with { Refused = refused };
             // Kept only as a comment, since it changed nothing.
             script.Add($"# {line}: {refused.Why}");
@@ -354,6 +373,7 @@ public sealed class Typist
             LookAbout();
         }
         UnderWay = acted = true;
+        comes = game.Loading is not null;
         Go();
     }
 
@@ -409,7 +429,7 @@ public sealed class Typist
     /// <summary>Whether what was asked for goes on, and whether something new ends it.</summary>
     private void Go()
     {
-        if (game.Loads) return;
+        if (Loads) return;
         PlayTime time = game.Time;
         bool goes = time.ByHand || time.TakenBy is not null;
         if (goes && time.HeldBy is string by)
@@ -431,7 +451,7 @@ public sealed class Typist
         if (!goes) End();
     }
 
-    private void End() => UnderWay = arriving = false;
+    private void End() => UnderWay = arriving = comes = false;
 
     /// <summary>A new scene: everything in view is there already, and nothing of the old one is known.</summary>
     private void Arrive()
@@ -444,7 +464,7 @@ public sealed class Typist
         said.Clear();
         feet = began = game.Feet;
         // Where nothing is loaded yet there is nothing to see.
-        if (!(unseen = game.Loads)) LookAbout();
+        if (!(unseen = Loads)) LookAbout();
         news.Clear();
     }
 

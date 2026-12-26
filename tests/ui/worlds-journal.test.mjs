@@ -5,7 +5,7 @@ import { page } from './part.mjs';
 
 const line = (id, name, under) => ({ id, name, under });
 const facts = (more = {}) => ({
-  asked: 0, lines: [line('fox', 'A notice', 'Notices'), line('tides', 'On tides', 'Books'), line('note-1', 'rope', 'Your notes')], chosen: 'fox', kind: 'text', asks: false, text: null, writing: null, said: '', keys: '', ...more,
+  asked: 0, lines: [line('fox', 'A notice', 'Notices'), line('tides', 'On tides', 'Books'), line('note-1', 'rope', 'Your notes')], chosen: 'fox', kind: 'text', asks: false, back: Boolean(more.text ?? more.writing), text: null, writing: null, said: '', keys: '', ...more,
 });
 const text = (more = {}) => ({ id: 'tides', revision: 1, title: 'On tides', by: 'a clerk', words: null, spot: 0, drawn: false, own: false, ...more });
 const writing = (more = {}) => ({ words: '', most: 40, types: true, isNew: true, rows: ['ab', 'cd'], row: 0, column: 0, large: false, ...more });

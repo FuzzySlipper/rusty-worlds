@@ -84,7 +84,7 @@ public sealed class PlayerTests
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
         {
-            using RoomScene room = new(engine);
+            using RoomScene room = new(new Making(engine, new()));
             using FpsInput input = new(engine, PlayerBody.Reads(Tuning, []));
             using PlayerBody player = new(engine, room.Session, Tuning, input);
             player.Place(RoomScene.SpawnFeet, 0);

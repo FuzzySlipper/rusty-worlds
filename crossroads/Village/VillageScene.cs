@@ -37,9 +37,10 @@ internal sealed class VillageScene : IScene
     private (string Deed, Attack With)? asks;
     private (ActorId Who, string Name)? meant;
 
-    internal VillageScene(IEngineContext engine, PlayTime play, IRuleset ruleset, int raiders = 0, VillageSave? saved = null)
+    internal VillageScene(Making making, IRuleset ruleset, int raiders = 0, VillageSave? saved = null)
     {
-        world = new BoxWorld(engine, VillageMap.Boxes);
+        (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
+        world = making.World(VillageMap.Boxes);
         Village = new Village(engine, Session, ruleset, play, saved);
         Hotbar = saved?.Hotbar ?? new([new("strike-hard"), new("shoot"), new("rest", Much: 6), new("apply", "bandage")]);
         OwnCommands = saved?.OwnCommands;
@@ -195,20 +196,20 @@ internal sealed class VillageScene : IScene
     public string Everything() => $"{Village.Hours.Clock.Played:R} {string.Join('\n', Village.Now())} {JsonSerializer.Serialize(Village.Save(), Plain)}";
 
     /// <summary>The village from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
-    public Func<IEngineContext, PlayTime, IScene> Kept()
+    public Func<Making, IScene> Kept()
     {
         string text = Written();
         IRuleset ruleset = Village.Rules;
-        return (engine, play) => new VillageScene(engine, play, ruleset, saved: JsonSerializer.Deserialize<VillageSave>(text, Plain));
+        return making => new VillageScene(making, ruleset, saved: JsonSerializer.Deserialize<VillageSave>(text, Plain));
     }
 
     public string Written() => JsonSerializer.Serialize(Village.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands }, Plain);
 
     /// <summary>The rules begin anew with it, and so do their dice.</summary>
-    internal static Func<IEngineContext, PlayTime, IScene> From(string text, Func<IRuleset> rules)
+    internal static Func<Making, IScene> From(string text, Func<IRuleset> rules)
     {
         VillageSave saved = JsonSerializer.Deserialize<VillageSave>(text, Plain)!;
-        return (engine, play) => new VillageScene(engine, play, rules(), saved: saved);
+        return making => new VillageScene(making, rules(), saved: saved);
     }
 
     public void SavesItself(Autosave autosave, Action<string> before)

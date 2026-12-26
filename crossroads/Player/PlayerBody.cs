@@ -49,7 +49,13 @@ internal sealed class PlayerBody : IDisposable
         engine.Spatial.ValidateCharacterControllerConfig(walking);
         Place(Vector3.Zero, 0);
         camera = engine.CameraView.CreateCamera(Descriptor(new CameraPose(Eyes, PitchDegrees, YawDegrees)));
-        engine.CameraView.SetActiveCamera(camera);
+    }
+
+    /// <summary>Whether what is drawn is seen with their eyes. Another scene has a body of its own, and it is made while this one still looks.</summary>
+    internal void IsSeen(bool seen)
+    {
+        if (seen) engine.CameraView.SetActiveCamera(camera);
+        else engine.CameraView.ClearActiveCamera(new ClearActiveCameraRequest(0));
     }
 
     /// <summary>
@@ -228,11 +234,7 @@ internal sealed class PlayerBody : IDisposable
         (cut, apart) = (false, flies);
     }
 
-    public void Dispose()
-    {
-        engine.CameraView.ClearActiveCamera(new ClearActiveCameraRequest(0));
-        camera.Dispose();
-    }
+    public void Dispose() => camera.Dispose();
 
     /// <summary>A centimetre in a second or less is what is left over from sums, and not movement.</summary>
     private static bool Across(Vector3 velocity) => new Vector2(velocity.X, velocity.Z).LengthSquared() > .0001f;

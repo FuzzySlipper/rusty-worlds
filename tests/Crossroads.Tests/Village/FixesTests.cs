@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Scenes;
 using Crossroads.Village;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Testing;
@@ -86,7 +87,7 @@ public sealed class FixesTests
             string seen = "";
             host.Call(engine =>
             {
-                using VillageScene scene = new(engine, new PlayTime(), new MortalRules(seed: 7), raiders: 6);
+                using VillageScene scene = new(new Making(engine, new()), new MortalRules(seed: 7), raiders: 6);
                 for (int i = 0; i < 600; i++)
                 {
                     scene.Look(-Vector3.UnitZ);
