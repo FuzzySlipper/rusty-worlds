@@ -13,17 +13,17 @@ namespace Crossroads.Causeway;
 internal sealed class DownpourSky : IDisposable
 {
     /// <summary>How far the sun's shadows are drawn, and at what distance hardly anything can be told from the sky on a clear day, in metres.</summary>
-    private const float ShadowsTo = 140, Clear = 16_000;
+    private const float ShadowsTo = 140, Clear = 16_000, ShedReaches = 8;
 
     /// <summary>How far about the player the fronts are drawn, in metres, and how far ahead the Engine has them, in seconds.</summary>
     private const double About = 60_000, Ahead = DownpourSkies.Hour;
 
-    private static readonly Vector3 TowardSun = Vector3.Normalize(new Vector3(.62f, .56f, .48f)), Sunny = new(.36f, .54f, .79f), Grey = new(.22f, .25f, .29f);
+    private static readonly Vector3 TowardSun = Vector3.Normalize(new Vector3(.62f, .56f, .48f)), Sunny = new(.36f, .54f, .79f), Grey = new(.098f, .101f, .107f);
     private static readonly Rainfall Falls = new();
 
     private readonly IEngineContext engine;
     private readonly ulong sunId = BoxWorld.NextLight();
-    private readonly Light sun;
+    private readonly Light sun, open, aside;
     private (double At, double Rate) clock = (double.NaN, 0);
     private double shown = double.NaN;
     private bool seen;
@@ -32,6 +32,11 @@ internal sealed class DownpourSky : IDisposable
     {
         this.engine = engine;
         sun = engine.Graphics.CreateLight(new LightRequest(sunId, false, 0, Sun(1)));
+        // Under a roof the sky doesn't reach. The Engine goes by that for where it rains and what gets wet, and only about the shed is there a roof.
+        open = engine.Graphics.CreateLight(new LightRequest(BoxWorld.NextLight(), false, 0,
+            new LightDescriptor(LightKind.Ambient, new Vector3(.8f, .88f, 1), .12f, true, DownpourMap.ShedAt, Vector3.Zero, true, ShedReaches, 0, 0, 0, LightShadowIntent.Requested)));
+        // What comes in from the side all the same.
+        aside = engine.Graphics.CreateLight(new LightRequest(BoxWorld.NextLight(), false, 0, LightDescriptor.Hemisphere(new Vector3(.7f, .75f, .82f), new Vector3(.5f, .5f, .48f), .5f)));
     }
 
     /// <summary>Gives the view this sky, or takes it away again.</summary>
@@ -78,14 +83,15 @@ internal sealed class DownpourSky : IDisposable
         shown = at;
         skies.Show(eyes.X, eyes.Z, About, at, Ahead);
         WeatherAir air = engine.Weather.Ask(eyes.X, eyes.Z, at / DownpourSkies.Hour);
-        float dull = air.Cover * air.Darkness, thick = DownpourSkies.Hides.Density(air);
-        Vector3 tone = Vector3.Lerp(Sunny, Grey, MathF.Min(1, dull * 1.1f));
+        float dull = MathF.Min(1, MathF.Max(air.Cover * air.Darkness, air.Rain / Pours)), thick = DownpourSkies.Hides.Density(air);
+        Vector3 tone = Vector3.Lerp(Sunny, Grey, dull);
         Color color = new(tone.X, tone.Y, tone.Z, 1);
         ICameraViewService view = engine.CameraView;
         engine.Graphics.UpdateLight(new(sun, new LightRequest(sunId, false, 0, Sun(1 - .92f * dull))));
         view.SetBackgroundColor(new(color));
-        view.SetSkyLight(new(Intensity: float.Lerp(.75f, .5f, dull)));
-        view.SetClouds(new(0, air.Wind, Altitude: 1300, Scale: 1700, Color: Vector3.One, Thickness: 1200, CloudKind.Cumulus, 6) { Wisps = .3f });
+        view.SetSkyLight(new(Intensity: float.Lerp(.75f, 1.8f, dull)));
+        // The Engine takes the cover from the fronts. The one given here stands until its first map of them is there, and on a card that can't hold one.
+        view.SetClouds(new(air.Cover, air.Wind, Altitude: 1300, Scale: 1700, Color: Vector3.One * (1 + .45f * dull), Thickness: 1200, CloudKind.Cumulus, 6) { Wisps = .3f });
         view.SetFog(new(FogMode.ExponentialSquared, color, 0, 0, MathF.Sqrt(thick * thick + 4 / (Clear * Clear))));
         view.SetAtmosphere(new(FogBaseHeight: 0, FogFalloffHeight: 0, HazeColor: color, HazeExponent: 10, SunRadiusDegrees: 1.3f, SunHalo: .3f * (1 - dull)));
         view.SetPrecipitation(Falls.Of(air));
@@ -95,7 +101,15 @@ internal sealed class DownpourSky : IDisposable
     /// <summary>How often it looks what hangs over the player, and how often it tells the Engine the hour again, in seconds of the scene's clock.</summary>
     private const double Looks = .5, Again = 60;
 
+    /// <summary>In so much rain nothing is left of the sun, in millimetres an hour.</summary>
+    private const float Pours = 7;
+
     private static LightDescriptor Sun(float strong) => new(LightKind.Directional, new Vector3(1, .95f, .86f), 2.6f * strong, true, Vector3.Zero, -TowardSun, true, ShadowsTo, 0, 0, 0, LightShadowIntent.Requested, 2048, 0, true);
 
-    public void Dispose() => sun.Dispose();
+    public void Dispose()
+    {
+        aside.Dispose();
+        open.Dispose();
+        sun.Dispose();
+    }
 }

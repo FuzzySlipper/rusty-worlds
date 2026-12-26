@@ -24,6 +24,9 @@ internal static class DownpourMap
     /// <summary>Where the road forks, and where the marks are looked for: a little way into either road.</summary>
     internal static readonly Vector3 ForkAt = new(-30, 0, 0);
     private static readonly Vector3 LeftAt = new(-36, 0, 2.6f), RightAt = new(-36, 0, -2.6f);
+    /// <summary>The middle of the shed, at its roof.</summary>
+    internal static readonly Vector3 ShedAt = new(5.8f, 2.4f, 7.7f);
+
     internal static Vector3 MarksAt(string way) => way == Left ? LeftAt : RightAt;
 
     // To whoever goes west the left is the south.

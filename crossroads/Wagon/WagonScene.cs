@@ -252,7 +252,7 @@ internal sealed class WagonScene : IScene
                     if (Game.Roster.PresenceOf(Game.Of(ActorOrigin.Named(carter))) == Presence.Away && Game.Journeys.TryGet(carter, out _))
                         world.Draw(id++, new Box((cart.Feet with { Y = .87f }) + Facing.Forward(cart.Yaw) * WagonGame.Trace, new(.45f, 1.75f, .45f), Drives), cart.Yaw);
                 }
-            sky!.Show(rain.Skies, Game.Clock.Now, Game.Play.HeldBy is not null ? 0 : hurries ? Hurries : 1, Game.Roster.StandingOf(Game.Player).Feet);
+            sky!.Show(rain.Skies, Game.Clock.Now, Game.Play.Rate * (hurries ? Hurries : 1), Game.Roster.StandingOf(Game.Player).Feet);
         }
 
         void DrawWagon(Vector3 at, float yaw)

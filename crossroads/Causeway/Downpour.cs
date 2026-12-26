@@ -171,7 +171,7 @@ internal sealed class Downpour
             game.Tell("lets go");
             return "Nobody pushes the storm any more. It goes on from where it is.";
         }
-        fronts.Push(DownpourSkies.TheStorm, hours, DownpourSkies.Away, by: "mast");
+        foreach (string front in (string[])[DownpourSkies.TheStorm, DownpourSkies.ItsClouds]) fronts.Push(front, hours, DownpourSkies.Away, by: "mast");
         game.Tell("pushes");
         return "Somebody pushes the storm away to the north. Watch it turn.";
     }
