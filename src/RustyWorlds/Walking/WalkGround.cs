@@ -76,11 +76,12 @@ public sealed class WalkGround(Barriers barriers)
 
     /// <summary>
     /// Whether the capsule a body walks in (<see cref="BodySize.WalksIn"/>) goes straight from one floor to another and touches
-    /// no wall. It is felt for between the shins and the chest, as in <see cref="OutOfWall"/>. Shut doors don't count.
+    /// no wall, or reaches no further into one than <paramref name="allowed"/>. It is felt for between the shins and the chest, as
+    /// in <see cref="OutOfWall"/>. Shut doors don't count.
     /// </summary>
-    internal bool ClearWay(BodySize body, Vector3 first, Vector3 second)
+    internal bool ClearWay(BodySize body, Vector3 first, Vector3 second, float allowed = 0f)
     {
-        float radius = body.WalksIn ?? body.Radius;
+        float radius = MathF.Max(2f * Grazing, (body.WalksIn ?? body.Radius) - allowed);
         float half = MathF.Max(0f, body.Height / 2f - ProbeInset - radius), middle = MathF.Max(body.Height / 2f, radius + ProbeInset);
         Vector3 from = first with { Y = MathF.Max(first.Y, second.Y) + middle }, way = (second - first) with { Y = 0f };
         return !spatial.CastCapsule(new SpatialCapsuleQueryRequest(session, from, half, radius - Grazing, way, 0d, Anything, default, default)).Present;
