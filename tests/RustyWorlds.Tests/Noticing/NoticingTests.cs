@@ -39,7 +39,21 @@ internal sealed class Watch : INoticingRules
     public void Watchers(List<Watcher> watchers) => watchers.AddRange(Watching);
     public void Subjects(List<Subject> subjects) => subjects.AddRange(There);
     public bool Minds(in Watcher watcher, in Subject subject) => Everybody || subject.Thing.Id == Thief || subject.Thing.Kind != ThingKind.Someone;
-    public void Hears(in Watcher watcher, in Sound sound, float metres, Influences influences) => influences.Add("rain", Rain);
+    public void Hears(in Watcher watcher, in Sound sound, float metres, Influences influences)
+    {
+        influences.Add("rain", Rain);
+        if (Outside?.Invoke() is var (hides, air)) hides.Hear(air, influences);
+    }
+
+    public void Sees(in Watcher watcher, in Subject subject, float metres, Influences influences)
+    {
+        Influencing.Sight(watcher, subject, metres, influences);
+        if (Outside?.Invoke() is var (hides, air)) hides.See(air, metres, influences);
+    }
+
+    /// <summary>The weather they are out in, where a test has any.</summary>
+    internal Func<(RustyWorlds.Weather.WeatherHides Hides, Rusty.Engine.WeatherAir Air)>? Outside { get; set; }
+
     /// <summary>What there is to say of what they see. Two that differ in it are two things to know.</summary>
     internal string Says { get; set; } = "seen";
 

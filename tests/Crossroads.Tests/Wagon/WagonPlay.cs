@@ -89,8 +89,9 @@ internal sealed class WagonPlay : IDisposable
     /// <param name="cuts">In how many ways it is cut. One is enough where the player looks on for long, because each step is played there.</param>
     /// <param name="compares">Not where a body that stops before another decides when something happens: that is seen from step to step.</param>
     /// <param name="note">Whether it is the morning of the clerk's note.</param>
+    /// <param name="storm">How the weather comes, on the morning of the downpour.</param>
     /// <returns>What happened when. The player begins far from everything.</returns>
-    internal static string[] OnTheCauseway(Action<WagonPlay> play, bool gun = true, string[]? @as = null, int cuts = 2, bool compares = true, bool note = false)
+    internal static string[] OnTheCauseway(Action<WagonPlay> play, bool gun = true, string[]? @as = null, int cuts = 2, bool compares = true, bool note = false, Storm? storm = null)
     {
         string[]? whole = @as;
         foreach (int? seed in (int?[])[.. @as is null ? [null] : (int?[])[], .. Enumerable.Range(1, cuts)])
@@ -98,7 +99,7 @@ internal sealed class WagonPlay : IDisposable
             using EngineTestHost host = EngineTestHost.Create();
             host.Call(engine =>
             {
-                using WagonPlay one = new(engine, 1, 2, default, seed is int cut ? new Random(cut) : null, new CausewayStart(gun && !note, seed == 2 ? Loading : 0, note)) { Feet = Far };
+                using WagonPlay one = new(engine, 1, 2, default, seed is int cut ? new Random(cut) : null, new CausewayStart(gun && !note, seed == 2 ? Loading : 0, note, storm)) { Feet = Far };
                 play(one);
                 string[] all = one.Trace();
                 whole ??= all;

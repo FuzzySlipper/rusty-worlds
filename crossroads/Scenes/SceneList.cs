@@ -36,7 +36,14 @@ internal static class SceneList
         ("ring", "A room with one man in it who strikes at you, to find out how a blow should count. Every number of it can be changed while you play. After a blow you can hold the world and see from above what counted.", making => new RingScene(making)),
         ("note", "The causeway on another morning, without a gun. The gate is shut. A clerk counts an empty store and writes it down, and the shut gate keeps him in and the grain out. When it opens at 09:28 he sets out with a true note that is of no use any more. The storekeeper rings the bell twice when the grain is there, and at 09:29 the factor at the depot decides whether to send another wagon. You can ask each of them what they know and from whom, and reach over the yard's wall by the bell to cut its rope. Lying down lets half a minute pass at once.", making => new WagonScene(making, causeway: CausewayStart.OfTheNote)),
         ("night", "The street after the bell, when nobody may be out. A watchman goes his round with a lantern, the shopkeeper sleeps above her shop and a dog lies by the inn. Get a loaf out of the shop and be back on your straw with it. They hear steps and shutters, they see you the sooner the more light is on you, and they show it before they know. The page says why, and in the morning who knows what.", making => new StreetScene(making, night: true)),
+        ("downpour", $"{Rain} It is at the depot at 09:36.", making => new WagonScene(making, causeway: Rains(Storm.Comes))),
+        ("downpour-early", $"{Rain} This time it comes sooner, while the store burns.", making => new WagonScene(making, causeway: Rains(Storm.Early))),
+        ("downpour-by-day", "The morning of the downpour without a storm. The weather is drawn from a table instead, one kind for the whole day, and on this one it rains from midnight to midnight. Everybody goes by it in the same way.", making => new WagonScene(making, causeway: Rains(Storm.ByTheDay))),
     ];
+
+    private static CausewayStart Rains(Storm storm) => new(Storm: storm);
+
+    private const string Rain = "The causeway on the morning of the gun, with a storm that comes over the horizon. Behind the depot the road forks, and two carts set out from there, one before the rain and one after it. The people go in when it gets too hard for them. At half past ten a scout looks in the sunshine for the marks of the first. You can push the storm away, have time go faster, and ask everybody.";
 
     private const string Den = "A room, and a corridor north to a den behind a shut door. What lives there comes for you when the door opens. You can't fight, but you can work the door and flood the corridor.",
         Village = "A village in the morning. There are people to deal with, a stall, an inn, and beyond the gateway a moor with deer and wolves. You have a sword and a bow.";
@@ -56,10 +63,13 @@ internal static class SceneList
         "wagon" => WagonScene.From(text),
         "causeway" => WagonScene.From(text, new CausewayStart()),
         "note" => WagonScene.From(text, CausewayStart.OfTheNote),
+        "downpour" => WagonScene.From(text, Rains(Storm.Comes)),
+        "downpour-early" => WagonScene.From(text, Rains(Storm.Early)),
+        "downpour-by-day" => WagonScene.From(text, Rains(Storm.ByTheDay)),
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "wagon" or "causeway" or "note";
+    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day";
 
     internal static bool Has(string name) => Array.Exists(All, scene => scene.Name == name);
 }

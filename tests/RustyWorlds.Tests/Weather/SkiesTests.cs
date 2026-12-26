@@ -53,19 +53,19 @@ public sealed class SkiesTests
         for (int i = 0; told < 1000; i++)
         {
             double x = i * 3100 % 90_000, z = i * 7300 % 70_000, now = i * 5.1 * Hour, until = now + 72 * Hour;
-            foreach (Passing passing in skies.Coming(x, z, now, until))
+            foreach (Stay stay in skies.Coming(x, z, now, until))
             {
                 told++;
                 // Whoever goes there finds it there from the moment that was said, and not before.
-                if (passing.From > now)
+                if (stay.From > now)
                 {
-                    Assert.True(Much(passing.From + 120) >= .3, $"{passing} hasn't come.");
-                    Assert.True(Much(passing.From - 120) < .3, $"{passing} was there before.");
+                    Assert.True(Much(stay.From + 120) >= .3, $"{stay} hasn't come.");
+                    Assert.True(Much(stay.From - 120) < .3, $"{stay} was there before.");
                     near++;
                 }
-                Assert.True(Much((Math.Max(now, passing.From) + passing.Until) / 2) >= .3 - 1e-9);
-                Assert.True(Much(passing.Until + 120) < .3, $"{passing} is still there.");
-                double Much(double at) => skies.At(x, z, at).Fronts.FirstOrDefault(one => one.Front.Id == passing.Front.Id).Much;
+                Assert.True(Much((Math.Max(now, stay.From) + stay.Until) / 2) >= .3 - 1e-9);
+                Assert.True(Much(stay.Until + 120) < .3, $"{stay} is still there.");
+                double Much(double at) => skies.At(x, z, at).Fronts.FirstOrDefault(one => one.Front.Id == stay.Front.Id).Much;
             }
         }
         Assert.True(near > 500);
@@ -106,7 +106,7 @@ public sealed class SkiesTests
         Skies skies = new(engine, fronts, Hour, 60);
         skies.Show(0, 0, 100_000, 101 * Hour, 12 * Hour);
         Assert.Equal(3, skies.At(0, 0, 105 * Hour).Air.Rain, 2);
-        IReadOnlyList<Passing> said = skies.Coming(0, 0, 101 * Hour, 112 * Hour);
+        IReadOnlyList<Stay> said = skies.Coming(0, 0, 101 * Hour, 112 * Hour);
         fronts.Push("storm", 102, new(0, 6000), by: "mast");
         Assert.Equal(0, skies.At(0, 0, 105 * Hour).Air.Rain, 2);
         Assert.Equal(3, skies.At(0, 18_000, 105 * Hour).Air.Rain, 2);

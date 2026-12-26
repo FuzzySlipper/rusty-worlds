@@ -1,0 +1,101 @@
+using System.Numerics;
+using Crossroads.Scenes;
+using Rusty.Engine;
+using RustyWorlds.Presentation;
+using RustyWorlds.Weather;
+
+namespace Crossroads.Causeway;
+
+/// <summary>
+/// The sky over the downpour. The clouds, the rain under them and the wet ground are the Engine's, drawn from the same fronts that the rules go by. This has
+/// the light, the air and what falls round the camera. The view has it while the player is in the scene, and the next one finds the view as it was.
+/// </summary>
+internal sealed class DownpourSky : IDisposable
+{
+    /// <summary>How far the sun's shadows are drawn, and at what distance hardly anything can be told from the sky on a clear day, in metres.</summary>
+    private const float ShadowsTo = 140, Clear = 16_000;
+
+    /// <summary>How far about the player the fronts are drawn, in metres, and how far ahead the Engine has them, in seconds.</summary>
+    private const double About = 60_000, Ahead = DownpourSkies.Hour;
+
+    private static readonly Vector3 TowardSun = Vector3.Normalize(new Vector3(.62f, .56f, .48f)), Sunny = new(.36f, .54f, .79f), Grey = new(.22f, .25f, .29f);
+    private static readonly Rainfall Falls = new();
+
+    private readonly IEngineContext engine;
+    private readonly ulong sunId = BoxWorld.NextLight();
+    private readonly Light sun;
+    private (double At, double Rate) clock = (double.NaN, 0);
+    private double shown = double.NaN;
+    private bool seen;
+
+    internal DownpourSky(IEngineContext engine)
+    {
+        this.engine = engine;
+        sun = engine.Graphics.CreateLight(new LightRequest(sunId, false, 0, Sun(1)));
+    }
+
+    /// <summary>Gives the view this sky, or takes it away again.</summary>
+    internal void IsSeen(bool seen, SpatialSession session)
+    {
+        this.seen = seen;
+        (clock, shown) = ((double.NaN, 0), double.NaN);
+        ICameraViewService view = engine.CameraView;
+        if (seen)
+        {
+            view.SetToneMapping(new(ToneMappingOperator.Neutral, 1));
+            view.SetWetness(new(Wetness: 0, Puddles: .45f));
+            engine.Weather.Show(session, Sunny);
+            return;
+        }
+        engine.Weather.Hide();
+        view.ClearSkyBackground(default);
+        view.SetSkyLight(default);
+        view.SetClouds(new(Coverage: 0, Vector2.Zero, Altitude: 1, Scale: 1, Vector3.One));
+        view.SetFog(new(FogMode.Off, default, 0, 0, 0));
+        view.SetAtmosphere(default);
+        view.SetWetness(new(0, 0));
+        view.SetPrecipitation(default);
+        view.SetToneMapping(new(ToneMappingOperator.None, 1));
+    }
+
+    /// <summary>The sky at a moment, for whoever stands there.</summary>
+    /// <param name="skies">The weather, which gives the Engine the fronts.</param>
+    /// <param name="at">The time, by the scene's clock.</param>
+    /// <param name="rate">How many of its seconds go by in one.</param>
+    /// <param name="eyes">Where they stand.</param>
+    internal void Show(Skies skies, double at, double rate, Vector3 eyes)
+    {
+        if (!seen) return;
+        // The Engine counts on by itself. It is told when the hours jump, and when they go faster or not at all.
+        double off = at - clock.At;
+        if (clock.Rate != rate || !(off >= 0) || off > Again)
+        {
+            engine.Weather.SetClock(new(at / DownpourSkies.Hour, rate / DownpourSkies.Hour));
+            clock = (at, rate);
+        }
+        // What hangs over the player changes slowly.
+        if (Math.Abs(at - shown) < Looks) return;
+        shown = at;
+        skies.Show(eyes.X, eyes.Z, About, at, Ahead);
+        WeatherAir air = engine.Weather.Ask(eyes.X, eyes.Z, at / DownpourSkies.Hour);
+        float dull = air.Cover * air.Darkness, thick = DownpourSkies.Hides.Density(air);
+        Vector3 tone = Vector3.Lerp(Sunny, Grey, MathF.Min(1, dull * 1.1f));
+        Color color = new(tone.X, tone.Y, tone.Z, 1);
+        ICameraViewService view = engine.CameraView;
+        engine.Graphics.UpdateLight(new(sun, new LightRequest(sunId, false, 0, Sun(1 - .92f * dull))));
+        view.SetBackgroundColor(new(color));
+        view.SetSkyLight(new(Intensity: float.Lerp(.75f, .5f, dull)));
+        view.SetClouds(new(0, air.Wind, Altitude: 1300, Scale: 1700, Color: Vector3.One, Thickness: 1200, CloudKind.Cumulus, 6) { Wisps = .3f });
+        view.SetFog(new(FogMode.ExponentialSquared, color, 0, 0, MathF.Sqrt(thick * thick + 4 / (Clear * Clear))));
+        view.SetAtmosphere(new(FogBaseHeight: 0, FogFalloffHeight: 0, HazeColor: color, HazeExponent: 10, SunRadiusDegrees: 1.3f, SunHalo: .3f * (1 - dull)));
+        view.SetPrecipitation(Falls.Of(air));
+        view.SetWind(new(air.Wind, MathF.Min(1, air.Wind.LengthSquared() / 144), .5f));
+    }
+
+    /// <summary>How often it looks what hangs over the player, and how often it tells the Engine the hour again, in seconds of the scene's clock.</summary>
+    private const double Looks = .5, Again = 60;
+
+    private static LightDescriptor Sun(float strong) => new(LightKind.Directional, new Vector3(1, .95f, .86f), 2.6f * strong, true, Vector3.Zero, -TowardSun, true, ShadowsTo, 0, 0, 0, LightShadowIntent.Requested, 2048, 0, true);
+
+    public void Dispose() => sun.Dispose();
+}

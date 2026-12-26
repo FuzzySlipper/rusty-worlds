@@ -26,6 +26,7 @@ public readonly record struct Meeting(Front Front, double At);
 /// hills make of it the Engine says, and it is asked for nothing twice.
 /// <para>All times here are by the game's clock. For the rules the weather changes at fixed moments of it and holds in between, so it doesn't matter into
 /// what pieces the time is cut. The game sets the land, the fair weather and the Engine's clock on <see cref="IWeatherService"/> itself, and has it drawn.</para>
+/// <para>The Engine has one set of fronts, and they are this one's. Whoever makes another for the same Engine goes on with that one alone.</para>
 /// </summary>
 public sealed class Skies
 {
@@ -93,14 +94,14 @@ public sealed class Skies
     /// <param name="at">When.</param>
     /// <param name="covers">How much of it has to cover the place to count, from 0 to 1.</param>
     /// <param name="least">How long it has to do so, by the game's clock.</param>
-    public Passing? Strongest(double x, double z, double at, double covers = 1e-3, double least = 0)
+    public Stay? Strongest(double x, double z, double at, double covers = 1e-3, double least = 0)
     {
         double hours = Moment(at) / hour;
         foreach (Covering one in Over(x, z, hours))
         {
             if (one.Much < covers) break;
-            foreach (Passing passing in one.Front.Over(x, z, covers))
-                if (passing.From <= hours && hours < passing.Until && (passing.Until - passing.From) * hour >= least) return Told(passing);
+            foreach (Stay stay in one.Front.Over(x, z, covers))
+                if (stay.From <= hours && hours < stay.Until && (stay.Until - stay.From) * hour >= least) return Told(stay);
         }
         return null;
     }
@@ -114,7 +115,7 @@ public sealed class Skies
     /// <param name="from">From when.</param>
     /// <param name="to">Until when.</param>
     /// <param name="covers">How much of it has to cover the place to count, from 0 to 1.</param>
-    public IReadOnlyList<Passing> Coming(double x, double z, double from, double to, double covers = .3)
+    public IReadOnlyList<Stay> Coming(double x, double z, double from, double to, double covers = .3)
     {
         near.Clear();
         fronts.Near(x, z, 0, from / hour, to / hour, near);
@@ -250,5 +251,5 @@ public sealed class Skies
         Handed++;
     }
 
-    private Passing Told(Passing passing) => passing with { From = passing.From * hour, Until = passing.Until * hour };
+    private Stay Told(Stay stay) => stay with { From = stay.From * hour, Until = stay.Until * hour };
 }

@@ -261,6 +261,9 @@ How many fronts the Engine can hold at once before it matters hasn't been measur
 - **Which fronts come,** in all three ways, and fronts that a game lays down by hand (`RustyWorlds.Weather`). Wandering's come out as they were: 77 of them, recorded with its own code in four worlds. Dagger's table comes out within its odds over a hundred years.
 - **One answer to what the weather is** (`Skies`), now, before or later: which fronts are over a place, since when and until when, what is coming, what a route meets, and how much has fallen since an hour. A thousand forecasts have been checked against what came.
 - **Pushing** (`PushedFronts`): turning, weakening or strengthening, and calling. It is the only thing in a save.
+- **How much it hides and drowns** (`WeatherHides`), for [noticing](noticing.md) and for the picture from the same numbers. Whoever is hidden from you by the rain is hidden from everybody else as well.
+- **The rain that falls round you** (`Rainfall`): how many drops, how fast and how slanted.
+- **The trial,** in Crossroads. `downpour` is the morning of the table above. In `downpour-early` the storm comes sooner, and `downpour-by-day` has Dagger's way. L pushes the storm away and stops again, V has time go 16 times as fast for everybody but you, and lying down lets five minutes pass. What everybody does, the marks, the sacks and the scout's way come out the same with you near, with you far away, with a save in the rain and with the hours passing at once.
 
 **Found out while building it:**
 
@@ -268,4 +271,8 @@ How many fronts the Engine can hold at once before it matters hasn't been measur
 - **By the day, one climate at a time.** The Engine has no borders between climates: a day of rain in the woods would rain on the desert too. Worlds gives it only the climate asked about. That is enough for the rules. A picture shows the climate you stand in, as in Dagger today.
 - **Passing over, there is hardly ever a gap.** In a hundred years of looking every six hours, there was one moment without any front over a place.
 
-**Not built yet:** lightning.
+**Not built yet:**
+
+- **Lightning.**
+- **Effects as a list of names and numbers,** such as "rain: a journey takes 1.2 times as long". Sight and hearing have their names already. The rest comes with the first game that needs it, because nothing in the trial does.
+- **How many fronts the Engine can hold** before it matters.

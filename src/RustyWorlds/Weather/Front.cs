@@ -13,7 +13,7 @@ public record WeatherKind(string Name, WeatherBrings Brings);
 public readonly record struct FrontPoint(double X, double Z, double Strength);
 
 /// <summary>From when until when a front is over a place, and how much of it covers that at most, from 0 to 1.</summary>
-public readonly record struct Passing(Front Front, double From, double Until, double Most);
+public readonly record struct Stay(Front Front, double From, double Until, double Most);
 
 /// <summary>
 /// One front: a disc of weather whose whole way is laid down when it is born, so where it will be follows from the same rule as where it is. It counts
@@ -74,7 +74,7 @@ public sealed class Front
     /// <summary>How well it lasts over the ground at a place, from 0 to 1, for a front that depends on that. Whoever pushes it off its way changes that too.</summary>
     internal Func<double, double, double>? Holds { get; init; }
 
-    /// <summary>The climate it is the weather of, for one that lies still over all of a climate instead of passing.</summary>
+    /// <summary>The climate it is the weather of, for one that lies still over all of a climate instead of passing over.</summary>
     internal string? Climate { get; init; }
 
     private double Step { get; }
@@ -151,7 +151,7 @@ public sealed class Front
     }
 
     /// <summary>When at least so much of it covers a place, one time after another. Once is the rule, but its way may bend back, or the land weaken it for a while.</summary>
-    public IEnumerable<Passing> Over(double x, double z, double least)
+    public IEnumerable<Stay> Over(double x, double z, double least)
     {
         if (!(least > 0)) throw new ArgumentOutOfRangeException(nameof(least));
         // On each straight piece it can only come once and go once, and only while its middle is near enough. That much is looked at closely.

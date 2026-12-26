@@ -9,7 +9,8 @@ namespace Crossroads.Wagon;
 
 /// <summary>What a scene with this wagon in it is laid out by: its road, the corners of its ground, and where the player begins.</summary>
 /// <param name="Begins">What time it is then, in seconds.</param>
-internal sealed record RoadPlan(Road Road, Vector3 Min, Vector3 Max, Vector3 PlayerStart, double Begins = 0);
+/// <param name="PlayerYaw">Which way the player faces then, in radians.</param>
+internal sealed record RoadPlan(Road Road, Vector3 Min, Vector3 Max, Vector3 PlayerStart, double Begins = 0, float PlayerYaw = 0);
 
 /// <summary>
 /// A road that goes 28 metres east, 28 north and 28 east again. At its second bend it leads through a gate into a walled yard, and
