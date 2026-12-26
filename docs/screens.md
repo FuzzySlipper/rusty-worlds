@@ -91,7 +91,7 @@ A screen gives out the same things in words that it draws: its title, its tabs, 
 | Hotbar and ring | Doing what lies there needs no words of its own, since each line is something you could type. What lies where can be read, set, swapped and emptied, and none of that does it. The same words are for [the ring of your own](#the-command-ring) |
 | Compass | "compass" reads it: everything on it, with how far and which way. The other answers say it too: "the mill, ahead to the left, 120 m, north-east" |
 | Map | "map parish" tells what is on that map, with how far and which way, and your marks by their number. "map mark 20 north Danger" puts one there, and "map change 3" and "map remove 3" do the rest. "map" alone draws the ground about you with letters. What is on the map where you are can be walked to: "go pump" |
-| Books, letters, notes | Read it, next page, write a note, change it, take it out |
+| Books, letters, notes | "journal" tells what is in it. "journal tides" reads one thing on the page where you stopped, and "next", "back" or a number after it turns the page. "journal write Ask the clerk" writes a note, and "journal change 2", "journal up 2" and "journal remove 2" do the rest |
 | Questions | The question and its answers. Until one is given, you can only look |
 | Loading | That it is loading, and what. No time passes, and what you typed goes on afterwards |
 | Options | Every line of the options menu, what it is set to and what else it can be. The size of the text too, although words have none |
@@ -172,6 +172,7 @@ Patch asked for one plain way to handle longer text, since Wandering will have b
 - **Every letter, notice and book you have read goes in by itself,** so a clue isn't lost because you put the letter down. Who has the book itself doesn't change.
 - **You can write notes,** change them, put them in order and take them out. Taking one out asks first. A note on a map is one of them, with a place.
 - **The books, how a page looks and what a quest writes** stay in the game.
+- **You can try it in Crossroads,** in the street: hold Y and press 8. A book lies on the table in the inn, and two notices hang on the board beside the gate. J opens your journal, there and in the parish, or "Your journal" on the command ring. N writes a note and E changes one. With a controller you choose one letter after another, and so you can with the mouse.
 
 ## Easier to see and to read
 
@@ -359,5 +360,5 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 | Compass | `hud.ts` | `compass.ts` | `src/RustyWorlds/Maps/Compass.cs`, `src/RustyWorlds.Presentation/CompassPage.cs`, `src/ui/worlds-compass.ts` |
 | Maps | `maps.ts`, `atlas.ts`, `world-map.ts`; `src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonDiscovery.cs` | `map.ts`, `world.ts` | `src/RustyWorlds/Maps/`, `src/RustyWorlds.Presentation/MapPage.cs`, `src/ui/worlds-map.ts`, `crossroads/Parish/ParishMaps.cs`; for the letters `src/RustyWorlds/Playing/SeenGround.cs` |
 | Loading | `loading.ts`; `src/WorldRpg.Kit/Presentation/LoadingScreen.cs` | `loading.ts` | None |
-| Books and notes | `notebook.ts`, `journal.ts`; `src/WorldRpg.Rulesets.Daggerfall/Text/DaggerfallBookNotebook.cs` | None | None |
+| Books and notes | `notebook.ts`, `journal.ts`; `src/WorldRpg.Rulesets.Daggerfall/Text/DaggerfallBookNotebook.cs` | None | `src/RustyWorlds/Reading/`, `src/RustyWorlds.Presentation/JournalPage.cs`, `src/ui/worlds-journal.ts` |
 | Size | `scale.ts` | The Engine's menu | None. Engine: `render/packages/options-menu` |
