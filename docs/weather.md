@@ -270,7 +270,7 @@ How many fronts the Engine can hold at once before it matters hasn't been measur
 - **A track costs least if it asks less often than the rules do.** The weather changes every ten seconds for the trial's rules, and a track that is days old asks for each quarter of an hour. So a game sets the two apart.
 - **By the day, one climate at a time.** The Engine has no borders between climates: a day of rain in the woods would rain on the desert too. Worlds gives it only the climate asked about. That is enough for the rules. A picture shows the climate you stand in, as in Dagger today.
 - **Passing over, there is hardly ever a gap.** In a hundred years of looking every six hours, there was one moment without any front over a place.
-- **The storm needs a graphics card.** The tower of cloud and the curtain of rain under it are the Engine's volumetric clouds. Drawn by software there is only a flat grey plate. On den-agents' card they took about 0.9 ms of a frame, at 1280 × 720.
+- **The storm needs a graphics card.** The tower of cloud and the curtain of rain under it are the Engine's volumetric clouds. Drawn by software there is only a flat grey plate.
 - **A storm has clouds about it.** Alone, its edge looked cut off. Now a second front without rain goes with it, and is pushed with it. Nobody in the rules notices that one.
 - **Clouds that are given no cover at first may never show** (Engine #12858). The trial gives the cover overhead, which is right in any case.
 
