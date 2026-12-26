@@ -10,6 +10,9 @@ internal sealed record PlayerTuning
     internal float EyeBelowTop { get; init; } = .15f;
     internal float EyeHeight => Height - EyeBelowTop;
     internal float Speed { get; init; } = 4.5f;
+
+    /// <summary>How fast they go crouched, where that is slower.</summary>
+    internal float? CrouchedSpeed { get; init; }
     internal float JumpSpeed { get; init; } = 6.5f;
     internal float Gravity { get; init; } = 20;
     internal float PointerRadiansPerUnit { get; init; } = .002f;

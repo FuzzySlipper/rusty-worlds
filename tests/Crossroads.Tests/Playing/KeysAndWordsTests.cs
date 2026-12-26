@@ -25,6 +25,9 @@ public sealed class KeysAndWordsTests
 {
     private const float Step = 1f / 60;
 
+    /// <summary>What there is to ask and to switch in the street at night.</summary>
+    private static readonly string[] AtNight = ["heads", "why", "follow", "marks", "rain", "knows", "why-not"];
+
     public static TheoryData<string> Names => new(SceneList.All.Select(scene => scene.Name));
 
     [Theory]
@@ -41,6 +44,8 @@ public sealed class KeysAndWordsTests
         else listed = [.. listed, "hotbar", "commands"];
         // These are for a pack with places, which not everyone has.
         if (stage.Hands?.Search is null) left = [.. left.Except(["move", "split", "sort"])];
+        // Only at night there is anybody to get past.
+        if (scene != "night") left = [.. left.Except(AtNight)];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -49,7 +54,7 @@ public sealed class KeysAndWordsTests
         // Each of them means something here, and so has its key here.
         Assert.All(stage.Keys, key => Assert.True(key.Action.Sets.Contains(stage.Scene.Place) || Keys.Starts.Contains(key.Action), key.Name));
         // A controller has fewer buttons, and reaches the rest by the hotbar, or by the list that the one for using things shows.
-        string[] without = [.. Keys.NoButton.Select(one => one.Name).Where(one => one != Notebook.OpenAction || stage.Notebook is not null)];
+        string[] without = [.. Keys.NoButton.Select(one => one.Name).Where(one => (one != Notebook.OpenAction || stage.Notebook is not null) && (scene == "night" || !AtNight.Contains(one)))];
         Assert.Empty(byKey.Except(byButton).Except(without));
         Assert.Empty(without.Intersect(byButton));
         Assert.Empty(without.Except(byKey));
@@ -122,7 +127,7 @@ public sealed class KeysAndWordsTests
         Assert.Null(stage.Ask(new("pause")));
         string stood = All(stage);
         string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
-        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong"]).Except(stage.Hands?.Words.Names ?? []));
+        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong", .. AtNight]).Except(stage.Hands?.Words.Names ?? []));
         // The list grows as they come to know of things.
         HashSet<string> done = [];
         while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
@@ -470,8 +475,11 @@ public sealed class KeysAndWordsTests
                 "apply" => new(action.Name, "bandage"),
                 "smear" => new(action.Name, "venom"),
                 "eat" => new(action.Name, "venison"),
+                "knows" or "why-not" => new(action.Name, "watchman"),
                 _ => new(action.Name),
             };
+            // What one does with the things of the street is tried by day.
+            if (scene == "night" && !AtNight.Contains(action.Name)) continue;
             // Under the rules in which anyone can die nobody lies there beaten.
             if (asked == default || scene == "village-mortal" && action.Name == "aid") continue;
             string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene is "wagon" or "causeway" or "note" ? OnTheRoad(action.Name) : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
@@ -507,7 +515,7 @@ public sealed class KeysAndWordsTests
             Assert.Equal((asked, action.Takes), (asked, stage.Play.ByHand ? "time by hand" : stage.Play.TakenBy));
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
             // Where there is nothing to use, that is only an answer, and so is what they carry, or what a body in the village has.
-            if (action.Name is not ("pack" or "arrange" or "loading" or Stage.MapAction or Notebook.OpenAction) && !(inVillage && action.Name == "search") && (action.Name != "deal" || stage.Hands is not null)) Assert.NotEqual((asked, before), (asked, All(stage)));
+            if (action.Name is not ("pack" or "arrange" or "loading" or Stage.MapAction or Notebook.OpenAction) && !(inVillage && action.Name == "search") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
         }

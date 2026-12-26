@@ -1,6 +1,7 @@
 import { createLiveDebugHttpTransport, mountLiveDebugPanel, mountTunablesPanel } from '@rusty-engine/live-debug';
 import { addOptionsMenu } from '@rusty-engine/options-menu';
 import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
+import { mountNight } from './night.js';
 import { mountRing } from './ring.js';
 import { mountWordsConsole } from './worlds/words-console.js';
 import { mountPack, PACK_CONTRACT, PACK_INTENT, type PackFacts } from './worlds/worlds-pack.js';
@@ -335,6 +336,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const loading = mountLoading(root);
   const showOverlays = followOverlays(createLiveDebugHttpTransport());
   const menu = addOptionsMenu(root, { context });
+  const night = mountNight(root);
   const ring = mountRing(root, {
     mountSliders: mountTunablesPanel,
     link: createLiveDebugHttpTransport(),
@@ -377,7 +379,9 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     notice.show(facts.worlds);
     words.textContent = facts.notice;
     typedIn = facts.typing;
-    ring.show(facts.panel);
+    const atNight = facts.panel.startsWith('{"scene":"night"');
+    ring.show(atNight ? '' : facts.panel);
+    night.show(atNight ? facts.panel : '');
     time.textContent = facts.time;
     saving.textContent = facts.saving;
     use.textContent = facts.use;
@@ -420,6 +424,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       unsubscribe?.();
       document.removeEventListener('keydown', onKeyDown, true);
       ring.dispose();
+      night.dispose();
       typing.dispose();
       pack.dispose();
       commands.dispose();

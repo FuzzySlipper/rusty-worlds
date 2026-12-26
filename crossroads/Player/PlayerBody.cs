@@ -19,7 +19,7 @@ internal sealed class PlayerBody : IDisposable
     private readonly IEngineContext engine;
     private readonly SpatialSession session;
     private readonly PlayerTuning tuning;
-    private readonly CharacterControllerConfig walking;
+    private readonly CharacterControllerConfig walking, crouching;
     private readonly FpsInput input;
     private readonly Camera camera;
     private CharacterMotion motion;
@@ -47,6 +47,8 @@ internal sealed class PlayerBody : IDisposable
             Vertical = standard.Vertical with { Gravity = tuning.Gravity, JumpSpeed = tuning.JumpSpeed },
         };
         engine.Spatial.ValidateCharacterControllerConfig(walking);
+        float slow = tuning.CrouchedSpeed ?? tuning.Speed;
+        crouching = walking with { Ground = walking.Ground with { ForwardSpeed = slow, BackwardSpeed = slow, StrafeSpeed = slow } };
         Place(Vector3.Zero, 0);
         camera = engine.CameraView.CreateCamera(Descriptor(new CameraPose(Eyes, PitchDegrees, YawDegrees)));
     }
@@ -152,7 +154,7 @@ internal sealed class PlayerBody : IDisposable
         // What the last wave gave is theirs, and they lose it as they come to stand.
         if (swam && !Swims) motion = motion with { ControlledVelocity = motion.ControlledVelocity + motion.ExternalVelocity, ExternalVelocity = Vector3.Zero };
         CharacterStepReceipt moved = engine.Spatial.ProposeCharacterStep(new CharacterStepRequest(session, Position, motion, default,
-            obstacles, ReadOnlyMemory<CharacterMeshInstance>.Empty, walking,
+            obstacles, ReadOnlyMemory<CharacterMeshInstance>.Empty, Crouched ? crouching : walking,
             new CharacterControllerCommand(water.Swims, frame.Movement, look.YawRadians, jumpPending, frame.JumpHeld, crouches,
                 water.Carries, Vector3.Zero, seconds, ++commandSequence)));
         jumpPending = bends = false;
