@@ -2,6 +2,7 @@ using System.Globalization;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
 
@@ -99,8 +100,12 @@ internal sealed class DownpourWords : IKnowingRules
 
     private static string Minute(double at) => CausewayWords.Hour(Math.Floor(at / 60) * 60)[..5];
 
-    /// <summary>What the page says all the time: the hour, the weather here, when the rain comes or goes, where the storm is, what is left of the marks, and what one can do.</summary>
-    internal static string Notice(Wagon.WagonGame game, bool hurries, Func<InputAction, string, string> key, string last)
+    /// <summary>What the page says all the time: how things stand, what happened last, and what one can do.</summary>
+    internal static string Notice(Wagon.WagonGame game, Func<InputAction, string, string> key, string last) =>
+        $"{Stands(game, key)}\n{last}\n{key(Scenes.Keys.Rest, " lets five minutes pass at once. ")}{key(Scenes.Keys.Use, " uses what you point at: ask somebody, read the board. ")}";
+
+    /// <summary>The hour, the weather here, when the rain comes or goes, where the storm is, and what is left of the marks.</summary>
+    private static string Stands(Wagon.WagonGame game, Func<InputAction, string, string> key)
     {
         Downpour rain = game.Rain!;
         WeatherAir air = rain.Here.Air;
@@ -109,9 +114,23 @@ internal sealed class DownpourWords : IKnowingRules
         string marks = rain.Marks.Count == 0 ? "no marks at the fork" : string.Join(" and ", rain.Marks.Select(one => $"{Math.Ceiling(one.Left * 100):0} % of the marks on the {one.Trace.What}"));
         // A new start goes on waiting too, and then the rain never comes however often one begins again.
         string stands = game.Play.Waits && !game.Play.Goes ? $"The clock stands, because the world waits for you. {key(Scenes.Keys.World, " has it go on.")}\n" : "";
-        return $"{stands}It is {CausewayWords.Hour(Math.Floor(game.Clock.Now))}, and {Of(air)}{(air.Rain >= .05f ? string.Create(CultureInfo.InvariantCulture, $" ({air.Rain:0.0} mm an hour, one sees {DownpourSkies.Hides.Sees(air):0} m)") : "")}. {Due(rain, game.Clock.Now).Says} {where} There are {marks}. {CausewayWords.Of(game).Split(" Next:")[0].Split(". ", 2)[1]}\n{last}\n"
-            + $"{key(Scenes.Keys.Hurry, hurries ? " lets time go as it does. " : $" has it go {Wagon.WagonScene.Hurries} times as fast. ")}{key(Scenes.Keys.PushStorm, rain.Pushed ? " stops pushing the storm. " : " pushes the storm away. ")}{key(Scenes.Keys.Rest, " lets five minutes pass at once. ")}{key(Scenes.Keys.Use, " uses what you point at: ask somebody, read the board. ")}";
+        return $"{stands}It is {CausewayWords.Hour(Math.Floor(game.Clock.Now))}, and {Of(air)}{(air.Rain >= .05f ? string.Create(CultureInfo.InvariantCulture, $" ({air.Rain:0.0} mm an hour, one sees {DownpourSkies.Hides.Sees(air):0} m)") : "")}. {Due(rain, game.Clock.Now).Says} {where} There are {marks}. {CausewayWords.Of(game).Split(" Next:")[0].Split(". ", 2)[1]}";
     }
+
+    /// <summary>What there is to try out with the weather, in the developer menu.</summary>
+    internal static DeveloperPage Page(Wagon.WagonGame game, Func<bool> hurries) => new("downpour", "The downpour", page =>
+    {
+        Downpour rain = game.Rain!;
+        page.Says(Stands(game, (_, _) => ""));
+        (double? before, string? whyNot) = rain.BeforeTheRain;
+        page.Button("Just before the rain", PageLines.Command("jump.hour", Math.Round((before ?? 0) / 3600 % 24, 4)), "Has the time pass until five minutes before it gets to you.", whyNot);
+        page.Button("Five minutes on", "words.do rest", "You lie down for them, and they pass at once.");
+        double hour = Math.Ceiling(game.Clock.Now / 3600 % 24 * 4) / 4;
+        if (hour < 23.5) page.Slider("Until the hour", $"jump.hour {PageLines.Value}", hour, hour, 23.75, .25, "h");
+        page.Switch($"Time goes {Wagon.WagonScene.Hurries} times as fast", hurries(), "words.do hurry", "words.do hurry", "For everybody but you.");
+        if (rain.CantPush is string cant) page.Says(cant);
+        else page.Switch("Somebody pushes the storm away", rain.Pushed, "words.do push", "words.do push", "To the north, for as long as this is on. It goes on from where it is by then.");
+    });
 
     private static string Way(double x, double z)
     {

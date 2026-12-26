@@ -51,15 +51,17 @@ public sealed class KeysAndWordsTests
         // Only at night there is anybody to get past.
         if (scene != "night") left = [.. left.Except(AtNight)];
         if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
+        if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
+        if (scene != "island") left = [.. left.Except(["island"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
         Assert.All(left, one => Assert.Contains(one, listed));
         Assert.Distinct(stage.Keys.Select(key => key.Name));
         // Each of them means something here, and so has its key here.
-        Assert.All(stage.Keys, key => Assert.True(key.Action.Sets.Contains(stage.Scene.Place) || Keys.Starts.Contains(key.Action), key.Name));
+        Assert.All(stage.Keys, key => Assert.True(key.Action.Sets.Contains(stage.Scene.Place), key.Name));
         // A controller has fewer buttons, and reaches the rest by the hotbar, or by the list that the one for using things shows.
-        string[] without = [.. Keys.NoButton.Select(one => one.Name).Where(one => (one != Notebook.OpenAction || stage.Notebook is not null) && (scene == "night" || !AtNight.Contains(one)) && (IsRainy(scene) || !InTheRain.Contains(one)))];
+        string[] without = [.. Keys.NoButton.Select(one => one.Name).Where(one => (one != Notebook.OpenAction || stage.Notebook is not null))];
         Assert.Empty(byKey.Except(byButton).Except(without));
         Assert.Empty(without.Intersect(byButton));
         Assert.Empty(without.Except(byKey));
@@ -91,7 +93,7 @@ public sealed class KeysAndWordsTests
     [MemberData(nameof(Names))]
     public void No_key_does_anything_that_the_list_does_not_have(string scene) => InTheWindow(scene, (product, window) =>
     {
-        HashSet<ActionControl> listed = [.. product.Stage.Keys.Select(key => key.Action).Concat(product.Stage.WalkingKeys.Select(way => way.Action)).Append(Keys.Type).Append(Keys.Developer).Append(Keys.Fly).Where(action => !Keys.Starts.Contains(action)).SelectMany(Window.Of)];
+        HashSet<ActionControl> listed = [.. product.Stage.Keys.Select(key => key.Action).Concat(product.Stage.WalkingKeys.Select(way => way.Action)).Append(Keys.Type).Append(Keys.Developer).Append(Keys.Fly).SelectMany(Window.Of)];
         window.Update(600);
         string stood = All(product.Stage);
         foreach (KeyboardControl key in Enum.GetValues<KeyboardControl>())

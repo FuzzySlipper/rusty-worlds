@@ -5,6 +5,7 @@ using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Options;
 using RustyWorlds.Between;
+using RustyWorlds.Developing;
 using RustyWorlds.Flying;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
@@ -248,7 +249,16 @@ internal sealed class IslandScene : IScene
     private ulong Meant(Asked asked) => asked.Much is double much ? (ulong)much : Seed % Last + 1;
 
     public string Place => Scenes.Keys.Island;
-    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.AnotherIsland, new Asked("island"))];
+    public IReadOnlyList<DeveloperPage> Pages => pages ??= [new("island", "The island", page =>
+    {
+        string? whyNot = Loads ? "You are still on your way to one." : null;
+        page.Says($"This is island {Seed}.");
+        page.Button("Another island", "words.do island", "The one with the next number.", whyNot);
+        page.Ask("Island", $"words.do \"island {PageLines.Value}\"", $"A number up to {Last}. Each is another one, and always the same.", numbers: true);
+        page.Button("Leave out the plants", "plants.show false", "Trees, shrubs and grass aren't drawn. The trunks stay solid.");
+        page.Button("Draw the plants", "plants.show true");
+    })];
+    private DeveloperPage[]? pages;
     public string? CameOf(string action) => action == "island" ? $"You are on island {Seed} now." : null;
 
     /// <summary>The player has a map in their head: they know where the nearest water of each kind is, and what they have seen on another island they don't see here.</summary>
@@ -294,7 +304,7 @@ internal sealed class IslandScene : IScene
         Here(facts);
         string about = string.Join(", ", facts.Where(fact => fact.Words.Length > 0).Select(fact => fact.Words));
         string near = string.Join(", ", nearest.Where(one => one.At is not null).Select(one => $"{one.Name} {Far(Off(one.At!.Value))} {Bearing.WindOf(Facing.Yaw(one.At.Value - feet))}"));
-        return $"{char.ToUpperInvariant(about[0])}{about[1..]}. {near}. {key(Scenes.Keys.AnotherIsland, ": another island.")}".TrimEnd();
+        return $"{char.ToUpperInvariant(about[0])}{about[1..]}. {near}.";
     }
 
     private static string Far(float metres) => metres < 1000 ? FormattableString.Invariant($"{metres:0} m") : FormattableString.Invariant($"{metres / 1000:0.0} km");

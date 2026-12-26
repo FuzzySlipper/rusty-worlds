@@ -203,22 +203,20 @@ public sealed class HotbarTests
         void Turn(float by) => window.Send(new ProductInputEvent { Kind = InputEventKind.Wheel, Y = by });
     });
 
-    /// <summary>With Y held the numbers start scenes. When the window loses the keyboard meanwhile they are the hotbar's again.</summary>
+    /// <summary>The numbers are the hotbar's wherever there is one, and in a scene without one they do nothing.</summary>
     [Fact]
-    public void The_numbers_belong_to_the_hotbar_unless_Y_is_held() => InTheWindow("village", (product, window) =>
+    public void The_numbers_belong_to_the_hotbar() => InTheWindow("village", (product, window) =>
     {
         Stage stage = product.Stage;
         window.Update(60);
-        window.Send(Edge(Keys.Scenes.Key, InputEdge.Pressed));
-        window.Send(new ProductInputEvent { Kind = InputEventKind.Clear, ClearReason = InputClearReason.FocusLoss });
         Tap(window, KeyboardControl.Digit5);
         window.Update(2);
         Assert.Equal(("village", "Nothing lies on place 5."), (stage.Name, stage.Refused?.Why));
-        window.Start(KeyboardControl.Digit1);
-        Assert.Equal((SceneList.All[0].Name, null), (stage.Name, stage.Hotbar));
+        window.Start("room");
+        Assert.Equal(("room", null), (stage.Name, stage.Hotbar));
         Tap(window, KeyboardControl.Digit2);
         window.Update(2);
-        Assert.Equal((SceneList.All[0].Name, null), (stage.Name, stage.Refused));
+        Assert.Equal(("room", null), (stage.Name, stage.Refused));
     });
 
     private static void GiveApples(Stage stage, ulong many)

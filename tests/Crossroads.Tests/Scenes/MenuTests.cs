@@ -15,7 +15,7 @@ public sealed class MenuTests
         product.RegisterDebugCommands(commands);
         MenuDebugModule menu = commands.All.OfType<MenuDebugModule>().Single();
         HashSet<string> names = [.. commands.All.SelectMany(module => module.GetType().GetMethods()).SelectMany(method => method.GetCustomAttributes(typeof(DebugCommandAttribute), false)).Cast<DebugCommandAttribute>().Select(one => one.Name)];
-        foreach (string scene in (string[])["room", "village", "parish"])
+        foreach (string scene in (string[])["village", "walking", "parish", "night", "downpour"])
         {
             Assert.True(product.Console.Do($"start {scene}").Done);
             for (int i = 0; i < 2000 && product.Stage.Loading!.IsOpen; i++) window.Update(1);
@@ -37,6 +37,33 @@ public sealed class MenuTests
             // To look at them changes nothing.
             Assert.Equal((stood, false), (Window.All(product.Stage), product.Stage.Meddling.Happened));
         }
+    }, () => new(1, 1, 0, 0));
+
+    /// <summary>What is to be tried with the weather can all be done from its page: the time shortly before the rain, and to push the storm away.</summary>
+    [Fact]
+    public void The_downpour_can_be_tried_from_its_page() => Loaded.InTheWindow("downpour", (product, window) =>
+    {
+        Commands commands = new();
+        product.RegisterDebugCommands(commands);
+        MenuDebugModule menu = commands.All.OfType<MenuDebugModule>().Single();
+        window.Update(5);
+        JsonNode before = Line("Just before the rain");
+        Assert.Null((string?)before["whyNot"]);
+        string[] command = ((string)before["command"]!).Split(' ');
+        Assert.Equal("jump.hour", command[0]);
+        Assert.True(commands.All.OfType<JumpDebugModule>().Single().Hour(double.Parse(command[1], System.Globalization.CultureInfo.InvariantCulture)).Succeeded);
+        window.Update(5);
+        Assert.Equal("It is about to rain.", (string?)Line("Just before the rain")["whyNot"]);
+
+        Assert.False((bool)Line("Somebody pushes the storm away")["isOn"]!);
+        Assert.True(product.Console.Do("push").Done);
+        Assert.True((bool)Line("Somebody pushes the storm away")["isOn"]!);
+
+        // The next scene has none of it, and whoever looked at it sees the first page.
+        window.Start("room");
+        Assert.Equal("scenes", (string)JsonNode.Parse(menu.Data("downpour").Message)!["page"]!);
+
+        JsonNode Line(string text) => JsonNode.Parse(menu.Data("downpour").Message)!["lines"]!.AsArray().Single(line => (string)line!["text"]! == text)!;
     }, () => new(1, 1, 0, 0));
 
     /// <summary>Everything in a page that can be given as a command.</summary>

@@ -39,7 +39,7 @@ internal static class KeyHelp
             [Does(Keys.World, "has the world wait for you or run"), Does(Keys.Pause, "pauses")],
             [.. OfTheHotbar(), Does(Keys.Map, "opens your map"), Does(Keys.Journal, "opens your journal")],
             [Does(Keys.OneStep, "lets one step pass"), Does(Keys.HalfSecond, "half a second"), Does(Keys.UntilReady, "until you can act again"), Does(Keys.UntilNews, "until something happens")],
-            [KeyFor(Keys.Developer, "the developer menu"), KeyFor(Keys.Type, "play by typing")],
+            [controls.Label(Keys.Type, false) is { Length: > 0 } types ? $"{types}: play by typing" : null],
             [Does(Keys.Fly, "lets the view fly about without you")],
             ["With a controller, look around with its right stick, and its buttons are explained here"]);
 
@@ -52,9 +52,6 @@ internal static class KeyHelp
             return key.Length == 0 || other is not null && second.Length == 0 ? null : other is null ? $"{key} {what}" : $"{key} {what} {second} {and}";
         }
 
-        // The one left of the 1 looks different on every keyboard.
-        string? KeyFor(InputAction action, string what) => controls.Label(action, false) switch { "" => null, "`" => $"The key left of the 1: {what}", string key => $"{key}: {what}" };
-
         string? Ways(string what)
         {
             string[] keys = [.. ((InputAction[])[input.Forward!, input.Left!, input.Back!, input.Right!]).Select(way => controls.Label(way, pad)).Where(key => key.Length > 0)];
@@ -62,23 +59,18 @@ internal static class KeyHelp
         }
     }
 
-    /// <summary>How to begin another scene.</summary>
+    /// <summary>Which scene this is, and how to begin it again or another.</summary>
     internal static string OfScenes(PlayerControls controls, string now)
     {
-        bool pad = controls.OnController;
-        List<string> here = [], there = [];
-        for (int i = 0; i < Keys.Starts.Length; i++)
-        {
-            string name = SceneList.All[i].Name, key = controls.Label(Keys.Starts[i], pad), other = key.Length > 0 ? "" : controls.Label(Keys.Starts[i], !pad);
-            (other.Length > 0 ? there : here).Add($"{key}{other} {name}{(name == now ? " (now)" : "")}".Trim());
-        }
-        string elsewhere = pad ? "n the keyboard" : "n the controller", hold = Name(controls, Keys.Scenes), again = Name(controls, Keys.Restart);
+        string again = Name(controls, Keys.Restart);
         return Say(
-            [here.Count == 0 ? null : $"Scenes: {string.Join(", ", here)}"],
-            [there.Count == 0 ? null : $"{(here.Count == 0 ? "Scenes o" : "O")}{elsewhere}: {string.Join(", ", there)}"],
-            [hold.Length == 0 ? null : $"Hold {hold} and press what stands before its name"],
+            [$"This is the scene {now}"],
+            [Where(controls) is { Length: > 0 } menu ? $"{menu} opens the developer menu, where you can begin another" : null],
             [again.Length == 0 ? null : $"{again} starts this one again"]);
     }
+
+    /// <summary>The key for the developer menu. The one left of the 1 looks different on every keyboard.</summary>
+    private static string Where(PlayerControls controls) => controls.Label(Keys.Developer, false) switch { "`" => "The key left of the 1", string key => key };
 
     /// <summary>
     /// What the player calls the key for it on what they have in their hands. One that is only on the other says where it is, for a

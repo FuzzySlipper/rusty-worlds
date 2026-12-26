@@ -148,7 +148,7 @@ public sealed class LoadingTests
     public void Another_scene_is_reached_in_all_four_ways(string from) => Loaded.InTheWindow(from, (product, window) =>
     {
         Stage stage = product.Stage;
-        foreach (string how in (string[])["mouse", "controller", "keys", "words"])
+        foreach (string how in (string[])["mouse", "controller", "menu", "words"])
         {
             window.Update(5);
             switch (how)
@@ -165,9 +165,9 @@ public sealed class LoadingTests
                         Tap(ControllerButton.Button2);
                     }
                     break;
-                case "keys":
-                    window.Send(Window.Edge(Keys.Scenes.Key, InputEdge.Pressed));
-                    Tap(KeyboardControl.Digit2);
+                case "menu":
+                    Assert.True(product.Console.Do("start containers").Done);
+                    window.Send();
                     break;
                 default:
                     product.Console.Type("start containers");
@@ -175,7 +175,6 @@ public sealed class LoadingTests
                     break;
             }
             Assert.Equal((how, "To the containers"), (how, stage.Loading!.Facts?.Title));
-            window.Send(Window.Edge(Keys.Scenes.Key, InputEdge.Released));
             UntilGone(stage, window);
             Assert.Equal((how, "containers"), (how, stage.Name));
             if (how == "words") return;
@@ -369,7 +368,7 @@ public sealed class LoadingTests
                 if (!asked)
                 {
                     asked = true;
-                    window.Start(KeyboardControl.Digit0, arrives: false);
+                    window.Start("island", arrives: false);
                 }
                 else window.Update(1);
                 if (stage.Loading!.IsOpen) return false;
@@ -388,11 +387,10 @@ public sealed class LoadingTests
         Assert.Fail("It never came.");
     }
 
-    /// <summary>To the village, with the keys. Counted in updates, for no clock says how long it may take.</summary>
+    /// <summary>To the village. Counted in updates, for no clock says how long it may take.</summary>
     private static void Go(Window window, int updates = 0)
     {
-        window.Send(Window.Edge(Keys.Scenes.Key, InputEdge.Pressed));
-        window.Send(Window.Edge(KeyboardControl.Digit5, InputEdge.Pressed), Window.Edge(KeyboardControl.Digit5, InputEdge.Released), Window.Edge(Keys.Scenes.Key, InputEdge.Released));
+        window.Start("village", arrives: false);
         window.Update(updates);
     }
 
