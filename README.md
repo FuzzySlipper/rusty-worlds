@@ -27,6 +27,7 @@ seen, played and tested without loading any of them.
 - [docs/fighting-in-code.md](docs/fighting-in-code.md): where a game hooks into fighting, and what becomes of Dagger's own code for it. Part of the same proposal.
 - [docs/journeys.md](docs/journeys.md): a wagon that travels on whether or not anybody watches, on trial in Crossroads.
 - [docs/far-fights.md](docs/far-fights.md): a small fight that goes on without you, on trial in Crossroads, and what that shows for a game with distant battles.
+- [docs/weather.md](docs/weather.md): which weather comes when and where, seeing it coming, and what it does to everybody out in it. A proposal.
 - [docs/effects.md](docs/effects.md): how effects wear off, and what hours that pass do to a body, on trial in Crossroads.
 - [docs/saving.md](docs/saving.md): when a game saves by itself, and in which slot, on trial in Crossroads.
 - [planning/](planning/README.md): every feature of both games, and which are meant

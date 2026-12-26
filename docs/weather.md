@@ -1,0 +1,240 @@
+# Weather
+
+This is a proposal, and nothing on it is built (#12841). Patch asked for it on 2026-12-26. [Five questions](#questions-for-patch) are his to answer. They come after everything he needs to read, and what follows them is for whoever builds it. Numbers are first guesses unless the page says where they come from.
+
+**The idea:** weather is a front: a wide patch of rain, snow, fog or sand that is born somewhere, crosses the land and fades. The Engine already knows what a front does over hills, at any place and any hour. Worlds decides which fronts come, and says in one place what they mean for whoever is out in them.
+
+## What you would notice first
+
+- **You see weather coming.** Rain stands on the horizon in the morning and reaches you in the afternoon. It rains in one valley while the next lies in the sun.
+- **What you were told comes true.** "Rain by evening" means rain by evening, unless somebody meddles. Then you can see the clouds turn.
+- **Rain helps you hide, and it hides others from you.** It drowns your steps, fog swallows the guard's lantern, and your tracks are gone afterwards.
+- **The street empties.** A shower sends some people in, a storm nearly all of them.
+- **Thunder comes late,** three seconds for each kilometre, so you can count how far off the storm is.
+- **In Chaos, weather is something to fight with.** The Guild turns a storm away from its harvest and onto the Crown's supply road. The convoy goes by yesterday's bulletin and drives into it.
+
+## Why
+
+- **In Dagger the weather changes at midnight,** for a whole climate at once, and never during the day. Nothing can be seen coming.
+- **Wandering has the fronts already.** They follow from the world's seed and the clock, so nothing is saved and every forecast holds. But no other game can use them.
+- **Weather hardly touches a fight or a chase.** On foot and out of doors, enemies in both games notice you as well in a storm as on a clear day. Each of Wandering's fronts says how far one can see in it, and nothing asks.
+- **Chaos has four fixed moods,** and wants weather that changes a battle, a fire and a trail.
+
+## As much or as little as a game likes
+
+| | What comes | For whom |
+| --- | --- | --- |
+| **1. By the day** | One kind a day for each climate, drawn by the game's odds. It changes at midnight | Dagger as it is today |
+| **2. By the odds, passing over** | The same odds, but the weather travels. It comes up at any hour and differs from place to place. Over the years each climate gets each kind as often as its table says | Dagger, if Patch wants it |
+| **3. By the land** | Each kind is born over land that suits it, drifts with the wind and fades where it doesn't belong | Wandering as it is today, and Chaos |
+
+It is one setting. Whoever asks about the weather doesn't notice which of the three is behind it.
+
+## What is said comes true
+
+Fronts don't change their minds. Where one will be tomorrow follows from the same rule as where it is now. So these can't disagree:
+
+| Where you learn it | What it says |
+| --- | --- |
+| **The horizon** | The clouds themselves, as far as the game draws them. In Wandering that is 150 kilometres |
+| **The map** | Where each front is, and the way it is going |
+| **A planned route** | Which fronts you will meet and when, at the pace you will really have, with nights and rests |
+| **Somebody who knows** | "Rain by evening." It is an account like any other: it says when it was made, and it can be old |
+
+- **Which front comes, and when, is certain. How hard it rains at one spot depends on the hills.** Behind a ridge less falls, and on the slope that faces the wind more. A forecast speaks of the front and not of the spot, so it stays true.
+- **If somebody turns a storm, only what comes after changes.** Whoever looks again sees the new way. Whoever has yesterday's bulletin has yesterday's bulletin. [Noticing](noticing.md) and [people](people.md) carry it like any other news.
+- **How it is shown, and who is told, is the game's.** Chaos may show you only what has been reported to you.
+
+## What the weather does
+
+**There is one answer to "what is the weather here?",** and everybody reads it: journeys, people, creatures, fires, the ground and you.
+
+| What it says | Who reads it, for example |
+| --- | --- |
+| How much rain or snow is falling | People who go in. A fire that goes out. You, getting wet |
+| How far one can see, and how much of a sound gets through | [Noticing](noticing.md), for everybody in the same way |
+| Where the wind comes from and how strong it is | Smells, smoke, flames, waves, boats that stay ashore |
+| How warm it is | Snow or rain, ice, a chill |
+| How wet the ground is | Slippery ground, puddles |
+| How much has fallen here since a given hour | Wheel marks and footprints |
+| Since when it has been like this, and until when | People who wait a while before they go in. A traveller who sits it out |
+| Which fronts are over this place, and how strongly | Journeys, forecasts, and whatever a game invents, such as Wandering's glass storm |
+
+- **The strength of everything is the game's.** Each effect is a line with a name and a number, like "rain: a journey takes 1.2 times as long" in Dagger. A game adds a line in one place or leaves it out. Because it has a name, you can ask why: "You didn't hear him: rain × 0.5".
+- **Several fronts at once add up,** as in Wandering, up to a limit. Only of the rain itself the Engine takes the hardest.
+- **What falls on a spot follows the hills. What belongs to a journey follows the front.** Getting wet, wet ground, fires and people going in ask about the spot, so it isn't dry to look at and wet to walk in. Travel time, provisions, the arrival of a storm, sand and glass go by the front. So a planned journey costs what you were told, and a hill is no shelter from a glass storm. This is what #12358 recommends for Wandering.
+- **A short shower needn't count.** The game says how long the least is that sends people home or changes the music. Dagger's lead asks for that, so that a street doesn't run in and out all day. You still get wet.
+- **A roof is a matter for [places](places.md).** Weather only says what is going on outside.
+
+### Lightning
+
+**Each strike has a moment and a place,** and follows from the front like everything else. So it is the same strike for whoever stands under it, for whoever counts the seconds ten kilometres off, and for hours that passed while you slept. The flash is seen at once, and the thunder takes its time. How often it strikes, how it sounds and what comes of it are the game's.
+
+## When somebody pushes the weather
+
+This is the planner's case for Chaos, and its first:
+
+> The Guild burns fuel at a mast on a hill, to spare its harvest. Over a few hours a storm bends away and goes over the Crown's supply road. Scouts see the cloud bank turning and wire a warning. Who did it they don't know, unless somebody was at the mast. Cut off the fuel or wreck the mast, and the storm goes on from where it is by then.
+
+- **Three things can be done to weather:** call a front, turn one, and make one weaker or stronger.
+- **It lasts as long as its cause.** When the mast falls, the pushing ends. The storm isn't put back.
+- **It isn't a trick of the sky.** A turned storm is an ordinary front. It wets, hides and thunders, and can be forecast from then on.
+- **Who pushes, what it costs and how far it goes are the game's.** A spell and a quest use the same three.
+
+## The past can still be asked
+
+Two carts pass a fork, one before a downpour and one after. A scout comes later, in sunshine. The rain now tells him nothing, and the ground is equally wet under both tracks. What tells them apart is what has fallen there **since each was made**.
+
+- **Each track keeps the hour it was made, and nothing else.** What is left of it is worked out when somebody looks.
+- **Fronts that came by themselves are kept by nobody.** They follow from the seed and the hour, so last week's can be made again whenever somebody asks.
+- **What somebody pushed or called is kept,** in the save, because nothing else would know of it. It stays until the front is gone, and then for as long as the game says a trace can last, but never less than the 16 hours in which the Engine lets wet ground dry. Wandering's footprints are gone after 36 hours, for example, so there two days would do.
+- **Nobody asks further back than that.** Whoever does is told that it isn't known any more, and never that it was dry.
+- **A new version of a game that changes its kinds of weather changes its past too.** That happens to Wandering's forecasts already. It is worth a line in the notes, and no more.
+
+## One small trial in Crossroads
+
+**A downpour over the [causeway](far-fights.md).** The noticing and people pages want their clerk and his bells there too. This comes after that one, on the same ground, and also works without it. New are the sky, a fork behind the depot, a second cart, and a scout.
+
+| Time | What happens |
+| --- | --- |
+| 09:15 | You stand on the ridge. A wall of rain is a good way off, and somebody at the depot says that it will be here soon after half past nine |
+| 09:30 | The first cart takes the left road at the fork. It carries food, and the scout has smelled it from afar |
+| 09:36 | The rain is here. People go in, the road darkens, and from the ridge you no longer see the store |
+| 09:54 | It has passed |
+| 10:00 | The second cart takes the right road |
+| 10:30 | Sunshine. The scout comes to the fork, finds only the marks on the right, and follows the wrong cart |
+
+You can walk about in it, let the hours pass at once, and turn three things:
+
+- **The storm is pushed away at 09:20.** You see it turn. The road stays dry and the scout finds both tracks. The word from the depot was still "soon after half past nine", and it was right when it was given.
+- **The storm comes earlier,** and its hard rain reaches the store at 09:23:30, half a minute into the fire. Two sacks have burnt by then and not five, and the clerk counts twelve.
+- **Dagger's table instead of fronts.** It draws one kind for the day, and everything else reads it in the same way.
+
+**It works if** the marks, the sacks, the scout's choice and who went in are the same with you watching, with you far away, with a save in the rain, and with the hours passing at once.
+
+For you to judge are two things: whether it feels right to see rain coming and be caught in it, and how much it should hide.
+
+**Tested without playing:**
+
+- **A thousand forecasts,** each checked against what comes.
+- **Dagger's table over a hundred years,** the first way to the day and the second within its odds, for each climate and season.
+- **Wandering's fronts,** the same as in the game today for a handful of worlds, down to the hour and the metre.
+- **A push at any moment** changes nothing that was before it.
+
+## Questions for Patch
+
+1. **How much of it does Dagger take?** I suggest the second: its odds stay, and the weather passes over during the day. The first stays there as a setting. Dagger's lead would welcome it.
+2. **Should each new game of Dagger have its own weather?** Today the same day has the same weather in every new game. Its lead takes that for a leftover and not for a plan. I suggest yes.
+3. **Do rain, fog and snow hide you, and hide others from you, in every game?** I suggest yes. Each game says how much. In Wandering, creatures that are meant as puzzles keep their exact distances.
+4. **How far may somebody push the weather?** I suggest that a storm on its way can be turned or weakened, over hours and where others can see it. A new one can be called, but it has to come over the horizon like any other. Nothing appears out of a clear sky, and nobody changes weather that has been. Chaos would have this from the start, and the others only if you want it.
+5. **May lightning hit something?** I suggest yes in Chaos, where it can set a barn on fire. In Dagger and Wandering you would only see and hear it at first. Nobody a game protects is ever killed by it.
+
+## Who owns what
+
+| | |
+| --- | --- |
+| **Engine** | What the hills make of a front: rain, snow, cloud, fog, wind and wet ground, at any place and hour. Drawing all of it. Rain round the camera, wind in trees, flames and rooms, the sea, the glow of a storm cloud |
+| **Worlds** | Which fronts come, by any of the three ways. Which are over a place, how strongly, since when and until when. What a route will meet. Pushing. When lightning strikes and when it is heard. How the strengths of a game's effects come together. Handing the Engine the fronts it needs |
+| **Each game** | Its kinds of weather, where and when they come, and what they are called. Its odds. The strength of every effect. Colours, sounds, music and words. What a forecast looks like and who gets it. Snow that lies, rivers, and whatever grows or suffers from the weather |
+
+**Worlds doesn't wrap the Engine's weather.** A game sets the land, the fair weather and the clock on `engine.Weather` itself, and calls `Show`. Worlds makes the tracks for `SetFronts`, and asks `Ask` for the spot. It works out itself only what the Engine doesn't answer: which front it is, and its moments. For that it has to know how strongly a front covers a place. The Engine uses the same rule as Wandering inside, a disc that is whole in the middle and fades to its edge. A test holds the two together.
+
+**The rain that falls round you** is one small piece that both games write by hand today: from the weather here to how many drops, how large and how slanted. That comes to Worlds. Colours and looks stay.
+
+**The sea** takes a wind, and grows and calms over as long as it is told. So the wind here is all it needs from this page.
+
+### One gap in the Engine
+
+**It has one temperature for the whole world.** Height counts, and a front can bring cold, but the north is as warm as the south. Near the player that does no harm, because the game gives it the temperature there. Ask it about a village far to the north, and it says rain where it should be snow. Until that is mended, Worlds takes from it only how much falls, and asks the game how cold it is there. Wandering does that already. If Patch agrees to this page, a temperature by place becomes a task for the Engine.
+
+## A kind of weather
+
+This is Wandering's list, with two additions:
+
+| | Rain front in Wandering |
+| --- | --- |
+| Where it is born, and where it lasts | Forest, grassland and sea. It dies out over desert |
+| **When** (new) | All year. A game with seasons says more |
+| How wide, how fast, how long | 12 km to each side, 1.5 km an hour, 36 hours |
+| How often | One chance in three, for each 40 km of land and each 12 hours |
+| What it brings, for the Engine | Cloud, rain, wind, cold, fog |
+| What it brings of the game's own | Nothing. For a sandstorm it is sand, and for the glass storm glass |
+| **Strikes an hour** (new) | None so far |
+
+- **What the land is like at a place, the game says,** through one function. Worlds doesn't know what a climate is called, and takes neither a map nor its recipe from the game. Wandering's lead asks for that.
+- **Any size of world works as in Wandering.** A small one gets smaller and slower fronts, so that one takes about as long to pass.
+- **Wandering's fronts stay exactly as they are.** The same seed gives the same ones, and the move is right when a comparison finds no difference.
+
+## Dagger's table
+
+It stays as it is, in Dagger's own file. These are the woodlands, in hundredths:
+
+| | Sunny | Cloudy | Overcast | Fog | Rain | Thunder | Snow |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Winter | 25 | 15 | 20 | 5 | 10 | 0 | 25 |
+| Spring | 35 | 15 | 10 | 5 | 25 | 10 | 0 |
+| Summer | 60 | 20 | 5 | 0 | 10 | 5 | 0 |
+| Autumn | 25 | 15 | 20 | 10 | 20 | 10 | 0 |
+
+**By the day,** Dagger hands over this table, which climate a place has, which season a day is in, and its own die. The draw follows from the day and the climate, so each day comes out as it does now, with its wind. The past needs no save, and somebody weatherwise could tell you about tomorrow.
+
+**Passing over,** the same number from 0 to 99 is drawn for each front and not for each day. The table says what it means: in the woods in summer, up to 59 is sunny, up to 79 cloudy, and 95 and more thunder. A front goes by the line of the climate that its middle is over. So one that brings rain to the woods can bring snow to the mountains, and only clouds to the desert.
+
+- **Fine weather is a front as well,** one that brings nothing. They follow each other without a gap, and the strongest over a place gives it its kind. That is why the shares come out right.
+- **I have worked that out with made-up fronts,** for five lines of the table and 120 years each: 60 kilometres from one to the next, at 2.5 kilometres an hour. Each kind had its share of the hours to within 0.3 in a hundred. The weather changed about once a day, as now, but at any hour. A stretch of one kind lasted 21 hours in the middle, and one in 35 less than three.
+- **Close to a border between climates they mix,** over about the width of a front.
+- **It rains a little more often than the table says,** because each front has a soft edge. Such drizzle doesn't count as rain for people, music and tables.
+- **A place always has one kind, by Dagger's names.** Schedules, music, the sky picture and the travel table all go by that. Beside it come how hard it falls, the wind, and how wet the ground is, as `DaggerfallWeatherConditions` has them today.
+
+**What Dagger would have to change for the second way:** its save holds the weather of six climates, and would hold none. Its travel map asks for each place on the way. Its lead expects old saves from development to break. Snow that lies through the winter stays its own rule.
+
+## Time
+
+- **For the rules the weather changes at fixed moments** of the world's clock, and holds in between. The game says how often: every minute, as Wandering looks today, or every ten seconds in the trial, where a second of play is a second of the world. So eight hours in one go and minute by minute give the same, as [time](time.md) asks. The picture goes on smoothly.
+- **The next change is a line on the clock's list.** Rain that begins at two can wake you, stop a march or reach a fire far away. Worlds finds that moment from the fronts, and looks closer only while one is near.
+- **How long a front will be over a place is known when it comes,** because its way is. So a shower too short to count is passed over from the start, and nobody has to wait and see.
+- **A town is asked about once for all its people,** and so is a field, a fork or a fire. Not every person for themselves.
+- **In a world that waits,** the weather waits too. Its clock stands still with the rest.
+- **Lightning goes by the world's clock, and thunder by seconds of play,** because it is for your ears. A strike that matters, such as one that sets a barn on fire, is a moment on the list.
+- **What time skips, it doesn't lose.** Wet ground, soaked clothes and spoiled tracks come out as if you had been awake.
+
+**Handing it to the Engine:** `SetFronts` replaces all fronts at once. Worlds gives it those near the player and those over the places asked about, for the hours asked about, each with the 16 hours before that the ground stays wet from. One list can hold last Tuesday and tomorrow, because each front knows its own hours.
+
+## In a save
+
+- What somebody called, turned or weakened: what, where, when, by how much, and who did it.
+- Nothing else. The seed and the clock are there already.
+
+## What it costs
+
+The Engine's own page gives a few hundredths of a millisecond for one place and some milliseconds for a thousand. From that:
+
+- **A hundred places every minute** of the world's clock are a few tenths of a millisecond each time.
+- **A track that is three days old** needs what has fallen since. At one question for each quarter of an hour that is 288, or about ten milliseconds. Worlds asks only about the hours in which a front was over the spot, which should be a third or less. Many tracks in one place share the answer.
+- **Finding the fronts** isn't free. In Wandering, working out all those near the player again once took 23 ms, so they are remembered. That stays.
+
+How many fronts the Engine can hold at once before it matters hasn't been measured. The trial should do it.
+
+## What each game would change
+
+- **Wandering:** its choosing of fronts moves here, unchanged. Its kinds, effects, words and pictures stay, and so do the cold, lying snow and rivers. Its lead would keep the forecast for a route and the arrival of a front in the game too. I'd bring the plain question behind them here, "what will be over this way at these hours", because Dagger and Chaos need it as well. The marching stays there. First comes #12358, which connects it to the Engine, and nothing here holds that up.
+- **Dagger:** nothing, until Patch chooses the second way.
+- **Chaos:** begins with the third. Until then it lays a few fronts by hand, as agreed on the board.
+
+## Fixes that must not be lost
+
+| What was fixed | Where |
+| --- | --- |
+| The weather shown is the weather now, also with the map open | Wandering #9738 |
+| Each front that reaches a journey stops it once. Another one over you doesn't hide it, and one that hurts comes first | Wandering #9739 |
+| A forecast for a journey counts the storms that will arrive on the way, and nights | Wandering #9739 |
+| Remembering many fronts never costs one long moment | Wandering #10907 |
+| Time in light rain doesn't count towards how long somebody stays out in a storm | Wandering #11639 |
+
+## Left out
+
+- **Seasons and climates.** Each game has its own and says what they are here.
+- **Snow that lies, rivers and floods.** They read the weather and keep their own count.
+- **Fog in valleys at dawn.** The Engine makes it, it is only to look at, and a game can turn it off.
+- **Weather that is worked out from air and heat.** The Engine's trial found that it looks nearly the same and has to remember much more (#12351).
+- **What fire, smoke and powder do in the wet.** The Engine has the fire near you, and a game has the rest.
