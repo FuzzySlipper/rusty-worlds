@@ -17,7 +17,7 @@ What they do about it is a fourth step and isn't on this page. That belongs to m
 
 ## Why
 
-- **In Dagger an enemy sees at once whatever is in the half of the world before it, out to about 100 metres.** Darkness and crouching change nothing about that. Sneaking counts only out of its sight and within about 25 metres, as one roll in each minute of the game.
+- **In Dagger an enemy sees at once whatever is in the half of the world before it, out to about 100 metres.** Darkness, crouching and a torch in your hand change nothing about that. Sneaking counts only out of its sight and within about 25 metres, as one roll in each minute of the game.
 - **Dagger asks who saw something in four ways.** Enemies, witnesses of a crime, people asleep at home, and bands on the map each have their own. A shut door stops an enemy's eyes and not a witness's.
 - **Its rules for sneaking hold for the player alone.** A companion can't sneak, and enemies judge each other by sight only.
 - **In Wandering a creature sees you at a set distance, all round.** Only those in the mist go by how loud you are.
@@ -43,6 +43,8 @@ There are three kinds:
 - **What is left behind:** a track, blood, a broken lock, smoke over the hill, an empty shelf. It is there like anything else, and it points to something that happened.
 
 **Something missing can be noticed only by someone who knows how it should be.** That is whoever owns it, lives there or was there before, as [things](things.md#whose-it-is) has it. A stranger sees a shelf.
+
+**Something that doesn't happen can be noticed too,** at the moment it was due, by whoever expected it: he didn't come home, the shop is still shut at ten, the wagon is late. Who expects what is on the [People page](people.md).
 
 Each thing says how plain it is to each sense. Nothing has to be given for a sense that doesn't matter:
 
@@ -76,7 +78,7 @@ For someone awake who looks your way, the seconds until they know would be:
 | **At night, crouched** | 4.5 | 57 | never | never | 12 m |
 | **At night, with a lantern** | 0.5 | 0.6 | 2.5 | 16 | 60 m |
 
-- **It takes at least half a second, however near you are.** In that time they are uneasy, and you see or hear it on them. Only touching or striking somebody skips it.
+- **It takes at least half a second, however near you are.** In that time they are uneasy, and you see or hear it on them. Only touching or striking somebody skips it. How long it is, is a number of the game's, and it can be nothing.
 - **"Never beyond" isn't a set distance.** It is where less comes in than fades. Run, or light a lamp, and it moves. Whatever lies beyond it doesn't have to be looked at, which also keeps the cost down.
 - **From the corner of the eye it takes about three times as long,** and behind their back they see nothing. They still hear.
 - **Something short comes in one piece:** a step, a creak, a shot. Within half the distance it carries, one is enough for somebody awake. Farther off it takes several, so running past is noticed and a single step may not be.
@@ -110,7 +112,8 @@ Everybody is **unaware**, **uneasy** or **knows**, towards each thing. Uneasy me
 | **Chaos adds** | Muzzle flash, uniforms | Powder smoke, the noise of a battle | Drill, exhaustion |
 
 - **A game adds one in one place,** without a change to Worlds and without copying the rest. That is what Patch asked for.
-- **It can replace the sum as well,** if it wants a rule of its own. Dagger's roll once a minute could be one.
+- **It can replace the sum as well,** if it wants a rule of its own. Dagger's roll once a minute is one, as [shown below](#daggers-rule-of-today-in-the-new-system).
+- **It says who takes notice of whom at all.** Wandering's hunters and grazing animals mostly leave each other alone in the open, and in its caves creatures go for one another.
 - **Because each has a name, it can be read afterwards:** "running × 3, night × 0.1, your sneaking × 0.6".
 
 ## 3. What they know
@@ -135,7 +138,7 @@ One thing somebody knows has these parts:
 1. **Nobody knows more than reached them.** Whoever only heard it can't say who it was. That is built already for a player who types, and now holds for everyone.
 2. **It doesn't change when the world does.** You leave the barn, and the guard still thinks you are in it, until he looks inside or somebody tells him. For a second or two after losing sight of you he knows which way you went, as anyone would. After that, where you might be grows wider with time.
 3. **When it happened and when they learned it are two things.** An old letter that arrives today doesn't beat what you saw yesterday. If two reports tell of different times, both can be true, and the later state counts, not the later letter.
-4. **If two reports of the same moment disagree, the surer one counts.** The other isn't thrown away, and they can still name it. A report they hardly believe never beats one they are certain of, whatever time it tells of.
+4. **If two reports of the same moment disagree, the surer one counts.** What somebody saw themselves is surer than what they were told. The other report isn't thrown away, and they can still name it. A report they hardly believe never beats one they are certain of, whatever time it tells of.
 5. **The same source counts once.** If two papers print what one man said, that is one man's word, however often it is heard. Each entry remembers who first took it in with their own senses.
 6. **Worlds never draws a conclusion.** That you were in the shop and that a loaf is gone are two things she knows. "So it was you" is a third. The game or [people](people.md) add it, and it says which two it rests on.
 7. **Mistakes have a reason.** Somebody is wrong because it was dark, because it was long ago, because they were lied to, or because they put two things together wrongly. Never because a die said so. Then you can find out why, and set it right.
@@ -146,11 +149,11 @@ One thing somebody knows has these parts:
 
 - **How long it lasts is the game's to say,** by what it is. A wound, a murder or a theft stays. A stranger who passed is gone after a day.
 - **Each person keeps only so many things,** at first thirty. When there are more, the least important goes first.
-- **The feeling can outlast the memory.** Somebody may dislike you and no longer know why. Feelings are on the People page, and each keeps its own short reason.
+- **The feeling can outlast the memory.** Somebody may dislike you for a theft and no longer know which evening it was. Feelings are on the [People page](people.md), and each keeps its own short reason.
 
 ### Losing somebody and looking for them
 
-This needs no rule of its own. A guard knows where you last were. He goes there and looks. If you aren't there, he knows that too, and looks at the nearest places you could have reached. When what he knows has faded, he goes back to his round. Worlds can already walk him there: *search where the target was last seen* is one of the moves of a [pursuer](design.md#walking).
+This needs no rule of its own. A guard knows where you last were. He goes there and looks. If you aren't there, he knows that too, and looks at the nearest places you could have reached. When what he knows has faded, he goes back to his round. How long he looks is the game's to say: in Wandering it is ten seconds. Worlds can already walk him there: *search where the target was last seen* is one of the moves of a [pursuer](design.md#walking).
 
 ### What you know about them
 
@@ -209,6 +212,7 @@ What somebody knows takes about a hundred bytes for each thing. A hundred people
 ## Being seen must never feel arbitrary
 
 - **They show it.** A head that turns, a step that stops, "Who's there?", a hand on the hilt. An animal lifts its head and pricks its ears. Each game has its own signs, and has to have one for uneasy and one for knowing.
+- **Noticing by itself turns nobody round.** Townspeople who stand somewhere glance about a little and turn to you only when you talk to them, as Patch wants it. Signs come from those to whom you matter: a guard at night, not a neighbour at noon.
 - **Whoever you can't see lets you hear it.** Splinter Cell halved the hearing of guards who weren't in the picture, because being caught by them felt unfair. We'd rather not: then it would pay to look away, which [fighting](fighting.md#whom-you-know-about) rules out. Instead they speak up.
 - **A mark at the edge of the picture** can show from which side somebody is getting uneasy, and how far along they are. It is the mark that [fighting](fighting.md#whom-you-know-about) proposes for whoever strikes from outside the picture, and has the same switch.
 - **It can be explained in one sentence,** as [fighting](fighting.md) does it for a blow: "The guard saw you: 12 m, crouched, but in the light of the lantern."
@@ -297,6 +301,23 @@ It already answers whether a line is free, and how much is seen through smoke, i
 - **Wandering gets hearing above ground,** and can let light, wind and rain count. Resting creatures still wake later than those awake. What is a puzzle keeps its exact distances and no chance.
 - **Neither has to take it all at once.** With no chance, no fading and one influence, it does what Wandering does today.
 
+### Dagger's rule of today, in the new system
+
+Dagger's lead asked that every number be Dagger's own, so that the original's rules stay possible. This is the check that they do:
+
+| Today | Written in the new system |
+| --- | --- |
+| An enemy sees at once whatever is before it, within 102.4 m, if nothing is between | Sight gets through whole up to 102.4 m and not at all beyond. One look is enough. The half second is nothing, and so is chance. The corner of the eye counts in full, out to the side. Light and crouching aren't among the influences |
+| It hears you within 25 m while you move, if it had noticed you already and nothing is between | Your steps carry 25 m, and only somebody who knows about you listens to them. A wall stops them outright |
+| Otherwise, within 25.6 m, one roll in each minute of the game. Slower than half your walking speed, only in every second minute | A sum of its own, asked at each full minute. Your chance to stay hidden, in a hundred, is your skill × 2 × distance / 25.6 m. With a skill of 50 and at 12.8 m that is 50 |
+| An enemy who has met you before notices you there without a roll, while you move at more than that speed | An influence: met before, so it is enough at once |
+| This goes round walls, not through a shut door, and only as far as 25.6 m on foot | The way a sound goes round corners |
+| Nobody sees you invisible. If you blend in, 8 in a hundred do, and as a shade 4, drawn anew each minute. Some creatures see through all of it | An influence of Dagger's on what gets through, with its own draw at each full minute |
+
+**So it can be written, and it stays the same however time is cut,** because the rolls fall on fixed minutes of the clock. It needs two things from Worlds: that the half second can be nothing, and that a game can bring a sum of its own.
+
+**What it can't have is a warning.** Whoever is seen at once was never nearly seen, so nobody looks uneasy first. That is what the [second question](#questions-for-patch) is about. Going from one to the other means changing numbers, not code.
+
 ## Fixes that must not be lost
 
 | What was fixed | Where |
@@ -357,7 +378,7 @@ What this page has to show there is that the factor's **reason** is right, and n
 ## Questions for Patch
 
 1. **How much chance?** I suggest a quarter more or less time than usual, and none for the creatures of Wandering that are meant as puzzles.
-2. **Should enemies in Dagger need a moment to see you even when you stand in front of them,** with light, crouching and running counting? Today they see you at once, up to 100 metres away. I suggest yes. At 10 metres by day it is half a second, so you would notice it mostly at night and from afar.
+2. **Should enemies in Dagger need a moment to see you even when you stand in front of them,** with light, crouching and running counting, and a torch in your hand too? Today they see you at once, up to 100 metres away, as in the original. I suggest yes. At 10 metres by day it is half a second, so you would notice it mostly at night and from afar.
 3. **Do you want a mark at the edge of the picture** for somebody getting uneasy? I suggest yes, with a switch and on at first. Heads, voices and ears are there in any case.
 4. **Does a blow count as one against somebody unaware while he is only uneasy?** I suggest yes, until he knows where you are. Otherwise the half second before he is sure would take your blow away.
 5. **Do people remember whom they merely saw pass?** I suggest yes, for a day and roughly. Then you can ask in the morning who was in the street, and so can the guard about you.
