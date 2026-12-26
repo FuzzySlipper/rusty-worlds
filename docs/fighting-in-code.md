@@ -51,7 +51,7 @@ rules.MayBegin = (who, blow) => blow.Is(Musket) && !Loaded(who) ? "not loaded" :
 ```csharp
 // All three: how you are struck at and how you aim are values on whoever plays, and no step asks who that is.
 person.Add(Aims.ByCrosshair);
-person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastHold = .37f });
+person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastTime = .37f });
 ```
 
 **What a game doesn't do beside it:**

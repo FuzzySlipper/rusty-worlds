@@ -161,11 +161,20 @@ internal static class RingLook
         void Draw(Vector3 at, Vector3 size, Color color, Quaternion turned) => world.Draw(id++, new Box(at, size, color), turned, RenderLayer.Viewmodel);
     }
 
-    /// <summary>Lays the strip of a blow on the floor, as far as it counted at that moment, and where you stood.</summary>
+    /// <summary>Lays on the floor what a blow counted in at that moment, a lane or the piece of a ring that goes round with the blade, and where you stood.</summary>
     internal static ulong Floor(BoxWorld world, Seen blow, Moment at, ulong id)
     {
         Vector3 foe = new(at.Foe.X, .012f, at.Foe.Y), ahead = Facing.Forward(at.Yaw);
-        if (at.Reaches > 0) world.Draw(id++, new Box(foe + ahead * (at.Reaches / 2), new(blow.Curve.ToSide * 2, .01f, at.Reaches), Strip), at.Yaw);
+        if (at.Reaches > 0 && Swing.SideOf(blow.Blow) != 0 && blow.Foe.Counts != Counts.AimedAtYou)
+        {
+            const int Rays = 6;
+            for (int i = 0; i <= Rays; i++)
+            {
+                Vector2 to = Vector2.Lerp(at.Far, at.Front, i / (float)Rays) - at.Hand;
+                world.Draw(id++, new Box(new(at.Hand.X + to.X / 2, .012f, at.Hand.Y + to.Y / 2), new(.05f, .01f, to.Length()), Strip), Facing.Yaw(new(to.X, 0, to.Y)));
+            }
+        }
+        else if (at.Reaches > 0) world.Draw(id++, new Box(foe + ahead * (at.Reaches / 2), new(blow.Curve.ToSide * 2, .01f, at.Reaches), Strip), at.Yaw);
         world.Draw(id++, new Box(new(at.You.X, .02f, at.You.Y), new(.16f, .02f, .16f), Yours));
         return id;
     }

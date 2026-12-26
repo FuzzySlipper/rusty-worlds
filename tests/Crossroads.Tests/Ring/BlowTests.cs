@@ -33,7 +33,7 @@ public sealed class BlowTests
     [Fact]
     public void The_curve_begins_at_the_drawn_blade_and_ends_at_the_climax()
     {
-        Curve curve = new(1.4f, 2.2f, .35f);
+        Curve curve = new(1.4f, 2.2f, .35f, 0, 1);
         Assert.Equal([0, 0, 1.4f, 1.8f, 2.2f], ((float[])[0, .49f, .5f, .75f, 1]).Select(into => Swing.Reaches(curve, .5f, into)), (one, other) => MathF.Abs(one - other) < .001f);
     }
 
@@ -54,14 +54,99 @@ public sealed class BlowTests
     [InlineData(nameof(Blow.Above), "back", .2f, false)]
     [InlineData(nameof(Blow.Above), "aside", .07f, true)]
     [InlineData(nameof(Blow.Above), "back", .07f, true)]
+    [InlineData(nameof(Blow.Above), "the other way", .2f, false)]
     [InlineData(nameof(Blow.Thrust), "aside", .2f, false)]
-    [InlineData(nameof(Blow.FromRight), "back", .2f, false)]
+    [InlineData(nameof(Blow.Thrust), "the other way", .2f, false)]
+    // Toward where the swing comes from is into it, at any time. With it is out of it, if you go far enough.
+    [InlineData(nameof(Blow.FromRight), "aside", .3f, true)]
     [InlineData(nameof(Blow.FromRight), "aside", .2f, true)]
+    [InlineData(nameof(Blow.FromRight), "aside", .07f, true)]
+    [InlineData(nameof(Blow.FromRight), "the other way", .25f, false)]
+    [InlineData(nameof(Blow.FromRight), "the other way", .12f, true)]
+    [InlineData(nameof(Blow.FromRight), "back", .2f, false)]
+    [InlineData(nameof(Blow.FromRight), "back", .07f, true)]
     public void A_step_in_time_gets_you_out(string blow, string way, float before, bool hit) => Fight(RingValues.Sword, (fight, values) =>
     {
-        Seen seen = Next(fight, (now, away) => fight.Foes[0].BlowInto > now.Foe.HitsAt - before ? way == "aside" ? Vector3.Cross(away, Vector3.UnitY) * 3.5f : away * 3.5f : Vector3.Zero, Enum.Parse<Blow>(blow));
+        Seen seen = Next(fight, (now, away) => fight.Foes[0].BlowInto > now.Foe.HitsAt - before ? way switch { "aside" => Vector3.Cross(away, Vector3.UnitY), "the other way" => -Vector3.Cross(away, Vector3.UnitY), _ => away } * 3.5f : Vector3.Zero, Enum.Parse<Blow>(blow));
         Assert.True(hit == (seen.Came is Came.Smear or Came.Blade), seen.Says);
     });
+
+    /// <summary>
+    /// The blow that Patch said was wrong when he first played it: he had stepped into a swing from the side, and it missed him. He is walked
+    /// here just as he went then, as seen from the enemy. The same way with the swing gets out of it.
+    /// </summary>
+    [Fact]
+    public void Who_steps_into_a_swing_as_Patch_did_is_hit() => Fight(RingValues.Sword, (fight, values) =>
+    {
+        // To the enemy's right and ahead of him, in metres, from the start of the strike to the hit point.
+        Vector2[] went = [new(.98f, 1.73f), new(1.09f, 1.63f), new(1.18f, 1.52f), new(1.24f, 1.40f)];
+        foreach (int side in (int[])[1, -1])
+        {
+            Seen seen = Next(fight, (_, _) => Vector3.Zero, Blow.FromRight, at: _ =>
+            {
+                Fighter he = fight.Foes[0];
+                if (he.Does != Doing.Strike) return null;
+                float along = Math.Clamp(he.Into / values.Foe.Strike, 0, .999f) * 3;
+                Vector2 there = Vector2.Lerp(went[(int)along], went[(int)along + 1], along % 1);
+                return he.Feet + Swing.Turned(new(there.X * side, 0, there.Y), he.Yaw);
+            });
+            Assert.True(seen.Came == (side == 1 ? Came.Smear : Came.Missed), seen.Says);
+            Assert.Contains(side == 1 ? "You stepped into the swing" : "You went with the swing", seen.Says);
+        }
+    });
+
+    /// <summary>
+    /// Whoever goes straight to the side, and not round him, also gets a little further away. Into the swing that is no way out either, whenever
+    /// one begins, and with it one is out once one has gone far enough.
+    /// </summary>
+    [Fact]
+    public void A_step_straight_to_the_side_into_a_swing_is_punished() => Fight(RingValues.Sword, (fight, values) =>
+    {
+        foreach (int side in (int[])[1, -1])
+        foreach (float before in (float[])[.32f, .25f, .2f, .15f, .1f, .05f])
+        {
+            Vector3 beside = default;
+            Seen seen = Next(fight, (now, _) =>
+            {
+                Fighter he = fight.Foes[0];
+                // Across the way he strikes and a little outward, at Dagger's pace, as one goes who doesn't look quite at him.
+                if (he.BlowInto < now.Foe.HitsAt - before) beside = Swing.Turned(Vector3.Normalize(new(side, 0, .2f)), he.Yaw);
+                return he.BlowInto < now.Foe.HitsAt - before ? Vector3.Zero : beside * 3.5f;
+            }, Blow.FromRight);
+            bool hit = side == 1 || before < .2f;
+            if (side == 1 || before is >= .25f or <= .1f) Assert.True((seen.Came is Came.Smear or Came.Blade) == hit, $"{side} {before}: {seen.Says}");
+        }
+    });
+
+    /// <summary>One from the other side is the same, mirrored: what is into the one is with the other.</summary>
+    [Fact]
+    public void A_swing_counts_where_its_blade_is_from_either_side()
+    {
+        foreach (Blow blow in (Blow[])[Blow.FromRight, Blow.FromLeft])
+        {
+            int from = Swing.SideOf(blow);
+            RingValues values = new();
+            Curve curve = values.Foe.Curves[Blow.FromRight];
+            float? ahead = First(0, 1.8f), into = First(1.2f, 1.5f), with = First(-.9f, 1.7f);
+            Assert.True(into < ahead, $"{blow}: {into} {ahead}");
+            Assert.Null(with);
+            // Before the blade comes by, nobody is met on the far side of it.
+            Assert.True(ahead > .7f, $"{blow}: {ahead}");
+            Assert.Null(First(0, 2.4f));
+
+            float? First(float toward, float far)
+            {
+                for (float into = 0; into <= 1; into += .002f)
+                {
+                    float reaches = Swing.Reaches(curve, values.Foe.GrowsFrom, into);
+                    if (reaches <= 0) continue;
+                    Smear smear = Swing.SmearOf(blow, Form.Man.Struck(blow, into), Form.Man.LengthOf(blow, curve.Drawn), reaches, curve.Leads);
+                    if (smear.From(new(toward * from, far), out _) <= RingFight.Body.Radius) return into;
+                }
+                return null;
+            }
+        }
+    }
 
     /// <summary>A rule and no value: whatever the sliders say, nothing of him turns after he has committed himself, and there is time left.</summary>
     [Theory]
@@ -268,9 +353,14 @@ public sealed class BlowTests
             List<MadeUp.Result> all = MadeUp.All(values, times: 5);
             string says = $"{who} {camera} {name}\n{MadeUp.Say(all)}";
             Assert.All(all.Where(one => one.Does == "stand"), one => Assert.True(one.Hit == 1, says));
-            Assert.All(all.GroupBy(one => one.Blow), blow => Assert.True(blow.Any(one => one.Does is "aside" or "back" && one.Hit == 0), says));
+            Assert.All(all.GroupBy(one => one.Blow), blow => Assert.True(blow.Any(one => one.Does is "right" or "left" or "back" && one.Hit == 0), says));
+            // Into a swing from the side is no way out of it, and with it or back is. At Wandering's pace one can run right through and past its reach.
+            if (camera == "dagger") Assert.All(all.Where(one => one is { Blow: Blow.FromRight, Does: "right" }), one => Assert.True(one.Hit == 1, says));
+            Assert.All(all.Where(one => one is { Blow: Blow.FromRight, Does: "left" or "back" }), one => Assert.True(one.Hit == 0, says));
+            // Out of one from above, a step to either side is enough.
+            Assert.All(all.Where(one => one is { Blow: Blow.Above, Does: "right" or "left" }), one => Assert.True(one.Hit == 0, says));
             // At Wandering's pace, twice as fast, the last tenth of a second is enough for some.
-            if (camera == "dagger") Assert.All(all.Where(one => one.Does == "aside late"), one => Assert.True(one.Hit == 1, says));
+            if (camera == "dagger") Assert.All(all.Where(one => one.Does is "right late" or "left late"), one => Assert.True(one.Hit == 1, says));
         }
     }
 
@@ -281,7 +371,7 @@ public sealed class BlowTests
         RingValues values = new();
         values.Count("dark-messiah");
         List<MadeUp.Result> all = MadeUp.All(values, times: 3);
-        Assert.All(all.Where(one => one.Does == "aside"), one => Assert.True(one.Hit == 1, MadeUp.Say(all)));
+        Assert.All(all.Where(one => one.Does is "right" or "left"), one => Assert.True(one.Hit == 1, MadeUp.Say(all)));
         Assert.All(all.Where(one => one.Does == "back"), one => Assert.True(one.Hit == 0, MadeUp.Say(all)));
     }
 

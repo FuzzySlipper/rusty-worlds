@@ -33,12 +33,13 @@ internal static class RingPanel
     internal static JsonObject? Of(Seen? blow) => blow is null ? null : new()
     {
         ["number"] = blow.Number, ["who"] = blow.Foe.Name, ["counts"] = $"{blow.Foe.Counts}", ["wide"] = Round(blow.Foe.Kind.Body.Radius), ["kind"] = Words.Of(blow.Blow).Says, ["came"] = $"{blow.Came}", ["says"] = blow.Says,
-        ["drawn"] = Round(blow.Curve.Drawn), ["climax"] = Round(blow.Curve.Climax), ["toSide"] = Round(blow.Curve.ToSide),
+        ["drawn"] = Round(blow.Curve.Drawn), ["climax"] = Round(blow.Curve.Climax), ["toSide"] = Round(blow.Curve.ToSide), ["leads"] = Round(blow.Curve.Leads), ["swings"] = Swing.SideOf(blow.Blow) != 0,
         ["warning"] = Round(blow.Foe.Warning), ["holds"] = Round(blow.Foe.Holds), ["hitsAt"] = Round(blow.Foe.HitsAt),
         ["committed"] = blow.Committed is double at ? Math.Round(at, 3) : null, ["ended"] = Math.Round(blow.Ended, 3),
-        // Each moment: when, where he is and which way he faces, how far it counts, his hand, the tip, where you are and which way you look.
+        // Each moment: when, where he is and which way he faces, how far it counts, his hand, the tip, where you are and which way you look, and for a swing how far the blade's line and its front count.
         ["moments"] = new JsonArray([.. blow.Moments.Select(one => (JsonNode)new JsonArray(Math.Round(one.At, 3), Round(one.Foe.X), Round(one.Foe.Y), Round(one.Yaw), Round(one.Reaches),
-            Round(one.Hand.X), Round(one.Hand.Y), Round(one.Tip.X), Round(one.Tip.Y), Round(one.You.X), Round(one.You.Y), Round(one.Looks)))]),
+            Round(one.Hand.X), Round(one.Hand.Y), Round(one.Tip.X), Round(one.Tip.Y), Round(one.You.X), Round(one.You.Y), Round(one.Looks),
+            Round(one.Far.X), Round(one.Far.Y), Round(one.Front.X), Round(one.Front.Y)))]),
     };
 
     private static double Round(float value) => Math.Round(value, 3);

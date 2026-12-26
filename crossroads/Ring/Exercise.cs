@@ -33,7 +33,7 @@ internal sealed class Exercise(string name)
         blows.Add(new()
         {
             ["exercise"] = name, ["who"] = blow.Foe.Name, ["counts"] = $"{blow.Foe.Counts}", ["blow"] = Words.Of(blow.Blow).Name, ["hit"] = hit, ["wrong"] = false,
-            ["drawn"] = Math.Round(blow.Curve.Drawn, 3), ["climax"] = Math.Round(blow.Curve.Climax, 3), ["toSide"] = Math.Round(blow.Curve.ToSide, 3), ["says"] = blow.Says,
+            ["drawn"] = Math.Round(blow.Curve.Drawn, 3), ["climax"] = Math.Round(blow.Curve.Climax, 3), ["toSide"] = Math.Round(blow.Curve.ToSide, 3), ["leads"] = Math.Round(blow.Curve.Leads, 3), ["says"] = blow.Says,
         });
     }
 

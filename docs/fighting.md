@@ -46,7 +46,7 @@ He wants all of a fight's rules in one place, with what is special for a first-p
 - **The same thing is written several times.** In Dagger your blows and an enemy's have separate clocks and find their target in separate ways. In Wandering your blow is a cone with a roll, and a bite only asks whether you are still close.
 - **A save forgets a blow.** Neither game keeps a swing or an arrow. Whoever saves and loads with an axe above their head has escaped it.
 - **Weight counts for half.** In Dagger only your blows push. In Wandering a maul throws a rat and an axe-beak equally far.
-- **Nobody has tried a fight that is half near you and half far away.** The [small fight](far-fights.md#what-it-doesnt-show) left that open, and Chaos needs it before anything else here.
+- **Nobody has tried a battle that is half near you and half far away.** It has been tried with two or three people ([far fights](far-fights.md)), and Chaos needs it before anything else here.
 
 ## A blow
 
@@ -123,51 +123,75 @@ So two things help, and it takes both:
 
 If he only came in, he would have to come up to 1.2 m. If the blow only reached further, it would hit you from 2.4 m with the blade a whole metre short.
 
+### Each blow has its own shape
+
+**That is what gives a blow its character.** Patch, after playing the first ring: "when this collision is handled too nebulously as a cone in fp melee then enemy blows have no character". So there are no cones.
+
+| | Where it counts | What gets you out | What it is like |
+| --- | --- | --- | --- |
+| **From above** | A narrow lane ahead of him | A small step to either side, or back | The easiest to step out of. So it can hit hardest |
+| **Thrust** | A lane that is longer and narrower still | Aside | Reaches farthest |
+| **Swing from the side** | Where the blade is, and a little ahead of it. It goes round with it | Back, or far enough the way it swings. Never toward where it comes from | Catches whoever steps the wrong way |
+
+**Worlds gives the shape. What goes with it is each game's own:** how much it hurts, whether it staggers, what it costs. Each kind of blow has room for all of that. That one from above hurts more than a swing is an example and not a rule.
+
 ### The smear
 
 The check follows the blade, and how far it reaches changes during the strike. This is a blow from above that takes 0.12 seconds to come down:
 
 | | How far it counts, from the middle of him |
 | --- | --- |
-| **First half of the strike** | 1.4 m, exactly as far as the blade is drawn |
-| **Second half** | It shoots forward, from 1.4 to 2.2 m |
+| **First third of the strike** | 1.4 m, exactly as far as the blade is drawn |
+| **After that** | It shoots forward, from 1.4 to 2.2 m |
 | **Hit point** | 2.2 m, once. Then it is over, and the rest of the swing is only drawn |
 
 ![The strike from above at three moments, and where four players stand at the hit point](fighting-smear.svg)
 
-- **It grows forward and never sideways.** It goes the way he committed himself to, in a strip as wide as the blow: 35 cm to either side of its middle. Beside the strip only the drawn blade counts.
+- **A blow that goes straight at you grows forward and never sideways.** It goes the way he committed himself to, in a lane as wide as the blow: 35 cm to either side of its middle. Beside the lane only the drawn blade counts.
+- **A swing from the side carries the blade on along its own line** and goes round with it. Its front runs 16 degrees ahead of the blade, as in a drawn smear. It is all the way out after 0.6 of the strike, before the blade comes to where you stand. Otherwise whoever steps into the swing would slip past the end of it.
 - **The hit point is easy to know.** The weapon is in the middle of your view, its tip about 40 cm in front of your eyes. The sound, the jolt and the harm come then. It never goes through the camera.
 - **It meets you once.** Whoever has been met is on the blow's own list, whether the blade or the smear got them. Whoever walks into the blade is met by it a moment sooner.
-- **What it asks for is the middle of you,** never a shoulder that you can't see. The blade alone may touch any part.
+- **In a lane it asks for the middle of you,** never a shoulder that you can't see. The blade alone may touch any part, and so may the smear of a swing, because it comes across your whole view.
 - **A wall, a post or a shut door** between him and the middle of you stops it.
 - **The length of a step doesn't matter.** The step in which the hit point falls asks at exactly that moment.
 
-What you see, if he is where he means to be:
+What you see, if he is where he means to be and strikes from above:
 
 | You | What happens |
 | --- | --- |
 | **Stand still** | You are hit, always, unless something turns it aside |
 | **Step aside early,** just after he committed himself | The weapon comes down beside you. Missed |
-| **Step aside late,** in the last tenth of a second | You are still in the strip. Hit |
+| **Step aside late,** in the last tenth of a second | You are still in the lane. Hit |
 | **Step back early** | The tip passes well in front of you. Missed, once you are 40 cm further away |
 | **Step back late** | The smear still gets you. Hit |
-| **Go in past his shoulder** | You are beside the strip. Only the blade itself can get you |
+| **Go in past his shoulder** | You are beside the lane. Only the blade itself can get you |
+
+And when he swings from the side:
+
+| You | What happens |
+| --- | --- |
+| **Stand still** | Hit |
+| **Step toward where it comes from,** early or late | You stepped into the swing. Hit, and sooner than if you had stood still |
+| **Step the way it swings, early** | It ends before it gets to you. Missed, once you are 70 cm away |
+| **Step the way it swings, late** | Hit |
+| **Step back early** | It passes in front of you. Missed, once you are half a metre further away |
+| **Step back late** | Hit |
 
 **Each blow has values of its own,** and his arm shows you which is coming:
 
-| | Drawn | At the climax | To either side | What gets you out |
-| --- | --- | --- | --- | --- |
-| **From above** | 1.4 m | 2.2 m | 35 cm | Aside or back |
-| **Thrust** | 1.5 m | 2.4 m | 25 cm | Aside |
-| **Cut from the side** | 1.4 m | 2.0 m | 80 cm | Back |
+| | Drawn | At the climax | How wide | All the way out | Meets you if you stand still |
+| --- | --- | --- | --- | --- | --- |
+| **From above** | 1.4 m | 2.2 m | 35 cm to either side | At the hit point | 0.04 s before the hit point |
+| **Thrust** | 1.5 m | 2.4 m | 25 cm to either side | At the hit point | 0.05 s |
+| **Swing from the side** | 1.4 m | 2.0 m | 16 degrees ahead of the blade | At 0.6 of the strike | 0.02 s |
 
-Together with the moment when it begins to grow, those are all the numbers of the curve. A test draws the strip from them for each step of a strike, and the [ring](#the-ring) shows the same picture.
+Together with the moment when it begins to grow, at 0.35 of the strike, those are all the numbers of the curve. The [ring](#the-ring) shows them from above, moment by moment.
 
 ### When he commits himself
 
 From that moment the direction is fixed and nothing follows you. That is a rule, and no value changes it. When it comes is one of the values for [how he turns](#how-he-turns).
 
-**It has to leave you enough time.** The step that saves you takes 0.1 seconds at Dagger's walking pace, and most people need about a quarter of a second to react. So there have to be about 0.37 seconds between his commitment and the hit point. If he commits himself when his arm is all the way back, today's times in Dagger leave you 0.31 with a person and 0.24 with a beast. Both would have to hold a little longer.
+**It has to leave you enough time.** The step that saves you takes 0.1 seconds at Dagger's walking pace, and most people need about a quarter of a second to react. So there have to be about 0.37 seconds between his commitment and the first moment at which the smear can meet you, which is a little before the hit point. If he commits himself when his arm is all the way back, today's times in Dagger leave you 0.31 with a person and 0.24 with a beast. Both would have to hold a little longer.
 
 ### How he turns
 
@@ -191,10 +215,10 @@ Both sets are first guesses for [the ring](#the-ring).
 
 - **Ground.** Everyone needs room to come in and to go out again. Where he can't go back, he stays and guards.
 - **Corridors and close up.** If you walk right up to him, he uses a short blow without a smear: a shove, the pommel, an elbow. If he has none, he steps back first.
-- **Whoever never stops walking.** In 0.37 seconds you walk 1.3 m, so whoever circles all the time is out of every strip. An enemy may therefore aim ahead: at the place where you would be if you just went on. Then it takes a change to get away, such as stopping or turning round. How far ahead is a value of each enemy, and at first it is nothing.
+- **Whoever never stops walking.** In 0.37 seconds you walk 1.3 m, so whoever circles all the time is out of every lane. An enemy may therefore aim ahead: at the place where you would be if you just went on. Then it takes a change to get away, such as stopping or turning round. How far ahead is a value of each enemy, and at first it is nothing.
 - **Several at once,** and one behind you. Only a few have their turn, and two hit points on you are never closer than 0.3 seconds, or no guard and no step could answer both. More in [whose turn it is](#whose-turn-it-is).
 - **Rats.** Looking straight ahead, you only see a rat from 2.1 m on. It threatens from 2.4 m and leaps 1.4 m, up into your view. So its jaws need only a short smear, from 0.4 to 1.4 m.
-- **Giants.** A head 4 m up only comes into the picture at 3.7 m. He stays there and doesn't come in, because his club is drawn 3.3 m long. His smear goes to 4.1 m, 60 cm to either side. You get away far back, or in past his legs.
+- **Giants.** A head 4 m up only comes into the picture at 3.7 m. He stays there and doesn't come in, because his club is drawn 3.3 m long. His smear goes to 4.1 m, and from above 60 cm to either side. You get away far back, or in past his legs.
 
 ### Two who aren't players
 
@@ -208,7 +232,7 @@ Both sets are first guesses for [the ring](#the-ring).
 | His blow brings him to | 1.8 m | 1.3 m |
 | The smear | As the blow has it | None |
 | What has to be in its way | The middle | Any part of the body |
-| At least between commitment and hit point | 0.37 s | As the motion has it |
+| At least between commitment and the first moment it can count | 0.37 s | As the motion has it |
 | At least between two hit points | 0.3 s | Nothing |
 | A warning from behind | Half as long again, and a sound | As usual |
 
@@ -335,17 +359,17 @@ Near you a soldier has a body, and his blow has to meet someone. Far away he is 
 **Who decides:**
 
 1. **Each person is on one side at a time,** and the roster says which. A save says it too, for it doesn't follow from where they stand. Whoever is here is awake and fights with his blade. Whoever is away is counted for. In a fight nobody is here and asleep, or a blade could meet somebody whom the rule is counting too.
-2. **Two who strike at each other are on the same side.** When one of them comes near you, so does the other. Only missing room keeps both far, never missing ground. While they wait for room their places are kept, or somebody farther off would take one of them and they would never come. The border runs between pairs, never through one. Whoever was only helping against one of them looks for somebody else, or no pair could ever be parted from the whole battle. If his blow is already under way, he can't aim it at anyone else. Then he comes too, or the pair waits until it has fallen, which is a second at most. He begins no new blow at a pair that waits. That last rule hasn't been tried.
+2. **Two who strike at each other are on the same side.** When one of them comes near you, so does the other. Only missing room keeps both far, never missing ground. While they wait for a blade to come to rest their places are kept, or somebody farther off would take one of them and they would never come. The border runs between pairs, never through one. Whoever was only helping against one of them looks for somebody else, or no pair could ever be parted from the whole battle. If his blow is already under way, he can't aim it at anyone else. Then he comes too, or the pair waits until it has fallen, which is a second at most. He begins no new blow at a pair that waits. That last rule hasn't been tried.
 3. **Whoever is far chooses only from those who are far.** If nobody is left there, he walks to where the fight is, and that brings him near.
 4. **Shots do cross.** A volley from the far hill leaves at its moment and comes down at its moment, as the gun's does in the small fight. Whatever ground it crosses on its way decides what it meets there: bodies near you, the rule elsewhere. So you can walk into a ball that was meant for somebody else. It is one shot all the time, also when whoever fired it is dead by then. So a shot binds nobody: two who shoot at each other across the border don't have to be on the same side.
 5. **You are always near.** Whoever has a blow under way at you stays near until it is over, however far you ride. It falls at its moment and misses, because you aren't there. If you are back while the blade is still on its way, it can hit you. No rule is ever asked about you.
-6. **If a game has room for sixty bodies,** the pairs nearest to you get them. The rest of the battle is counted, although you can see it.
+6. **If a game has room for sixty bodies,** the pairs nearest to you get them. Whoever is near and can't leave yet keeps their place, also when somebody else is nearer by now. The rest of the battle is counted, although you can see it.
 
 **What goes over** when someone comes or leaves: health, stamina, effects, ammunition, whom they are fighting, where they stand, and how long until they can strike again. All of that is theirs on both sides already.
 
 **A blow has one moment at which it falls, and keeps it.** If you ride away while a sergeant draws back against a soldier, his blow falls when it would have, and the rule says whether it meets. If you come while one is due in half a second, you see his arm already raised. The same goes for an arrow in the air. So nothing falls twice or never because you came or left, and a duel ends only when one of the two is dead, gone or called away.
 
-**While the blade itself is on its way, nobody changes sides.** That is a tenth of a second or two. Whoever began to decide it finishes it, so that a miss stays a miss, and nobody who was met is met again. Before and after that they cross freely. The ground beneath him stays for as long, and is there again after loading.
+**While the blade itself is on its way, nobody changes sides.** That is a tenth of a second or two. Whoever began to decide it finishes it, so that a miss stays a miss, and nobody who was met is met again. Before and after that they cross freely. The ground beneath him stays for as long, and is there again after loading. If the blow is at you, it stays from when you leave until the blow is over, which was 0.8 seconds at most in the trial. The game has to see to that, because the roster doesn't notice if the ground goes.
 
 **Slow ground decides nothing.** As soon as somebody should come near and their ground isn't ready, the world is held until it is, as on [arriving somewhere](places.md). Whether you can still block mustn't depend on how fast the machine loads. At first the world was only held once you could step in yourself. Between those two distances the loading decided who was asked, and the same blow hit on fast ground and missed on slow. So a game asks for ground well before people come near on it, or play stops often.
 
@@ -523,17 +547,20 @@ Nothing in it decides the final code. If the curve turns out wrong there, that i
 
 **What the made-up player has shown,** with the first guesses:
 
-- **0.37 seconds are too few.** The smear meets you 0.02 to 0.05 seconds before the hit point, and a game decides sixty times a second. When a man with a sword turned sharply, his blow from above could not be escaped at Dagger's pace, neither aside nor back. With 0.40 every blow of every enemy can be, at both games' pace and with both ways of turning. The ring starts with 0.40. The least it allows is still 0.37.
-- **A man's cut from the side doesn't hold you when you step back late.** It counts to 2.0 m and he comes to 1.8, so a third of a metre in the last tenth of a second is enough to get out. When they turned calmly, everyone's other blows still hit then. If it should be the same for all, that cut has to count to about 2.2 m.
+- **Every blow of every enemy can be escaped,** at both games' pace and with both ways of turning. That takes 0.37 seconds before the smear can count, and not just before the hit point. With 0.37 before the hit point, a man's blow from above couldn't be escaped when he turned sharply.
+- **A swing's front may run 17 degrees ahead of the blade and no more.** Beyond that, a step the way it swings no longer gets you out in time at Dagger's pace.
+- **At Wandering's pace, twice as fast,** you can run right through a swing from the side and past its reach, if you go early. Late steps also get you out of blows there that hold you at Dagger's pace.
 - **Aimed at you, as in Dark Messiah,** a step aside never helps and a step back does, just as was measured there.
+
+**What Patch changed by playing it,** on 2026-12-25: he liked how tight the blow from above is, and it stays so. But he stepped into a swing from the side, and it missed him. Every blow counted in a lane then, and the lane of a swing didn't go round with the blade. Now it does. The blow he marked is a test. He also wanted the smear to come earlier, so it begins at 0.35 of the strike and not at half. From above it meets you a little sooner. A swing meets you sooner if you step into it, and when it did before if you stand still.
 
 **State and motion side by side.** Among the sliders for the ring is a switch that writes over his head what he is doing: free, warning, committed, strike, recovery, flinch, stagger or down, with a bar for how much of it is over. Another slider says how long the picture may take to follow when his state changes all at once. And each enemy has the switch for [light hits](#what-somebody-is-doing): he flinches and loses his blow, or goes on with it and you see all of it, with a small jolt. At first he goes on.
 
 What is in it:
 
 - **One enemy at first,** and a choice of who: a man with a sword, one with an axe, a rat, a giant. Then a second one, in front or behind. The camera and your pace are Dagger's, or Wandering's.
-- **Sliders for the curve:** how far the blade is drawn, how far the smear goes, when it begins to grow, how wide the strip is. **And for the rest:** where he threatens from, how far he comes in, how long the warning, the hold and the strike take, how far he aims ahead, how long he waits between blows. And the [four values for turning](#how-he-turns), with both sets to switch between.
-- **After each blow you can hold the world and look at what counted:** the strip from above as in the picture, step by step, with you in it, and beside it what you saw at that moment. A sentence says it too: "Hit by the smear. You were 12 cm inside the strip."
+- **Sliders for the curve:** how far the blade is drawn, how far the smear goes, when it begins to grow, how wide the lane is, and for a swing how far its front runs ahead and when it is all the way out. **And for the rest:** where he threatens from, how far he comes in, how long the warning, the hold and the strike take, how far he aims ahead, how long he waits between blows. And the [four values for turning](#how-he-turns), with both sets to switch between.
+- **After each blow you can hold the world and look at what counted:** where it counted, from above and moment by moment, with you in it, and beside it what you saw. For a hit it opens at the moment it met you. A sentence says it too: "Hit by the smear. You stepped into the swing, by 44 cm."
 - **Four exercises of ten blows each:** stand still, step aside early, step aside late, step back. Then ten where you do as you like.
 - **One key means "that was wrong".** You press it after a hit that you had got away from, or a miss that should have hit. The numbers are right when it is pressed least. The ring can change the values without telling you, so that you judge the blow and not the slider.
 - **Without a smear, for comparison:** he only comes in, or the blow only reaches further. And Dark Messiah's way, aimed at you as you stand at the hit point.

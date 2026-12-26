@@ -24,8 +24,8 @@ export interface RingOptions {
   readonly toPage: () => void;
 }
 
-/** When, his place and facing, how far it counts, his hand, the tip, your place and the way you look. */
-type Moment = readonly [number, number, number, number, number, number, number, number, number, number, number, number];
+/** When, his place and facing, how far it counts, his hand, the tip, your place and the way you look, and for a swing the far ends of the blade's line and of its front. */
+type Moment = readonly [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
 
 interface Blow {
   readonly number: number;
@@ -39,6 +39,8 @@ interface Blow {
   readonly drawn: number;
   readonly climax: number;
   readonly toSide: number;
+  /** Whether it comes round from the side, and counts where the blade is. */
+  readonly swings: boolean;
   readonly hitsAt: number;
   readonly warning: number;
   readonly committed: number | null;
@@ -292,8 +294,19 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
       const r = blow.climax * 100, x = r * Math.sin((72 * Math.PI) / 180), y = -r * Math.cos((72 * Math.PI) / 180);
       const last = blow.moments[blow.moments.length - 1] === at;
       shapes.push(`<path d="M0 0 L${-x} ${y} A${r} ${r} 0 0 1 ${x} ${y} Z" fill="#c8402a" fill-opacity="${last ? 0.45 : 0}" stroke="#d8a657" stroke-dasharray="4 4"/>`);
-    } else shapes.push(`<rect x="${-wide / 2}" y="${-blow.climax * 100}" width="${wide}" height="${blow.climax * 100}" fill="none" stroke="#d8a657" stroke-dasharray="4 4"/>`);
-    if (reaches > 0 && blow.counts !== 'AimedAtYou') {
+    } else if (!blow.swings) shapes.push(`<rect x="${-wide / 2}" y="${-blow.climax * 100}" width="${wide}" height="${blow.climax * 100}" fill="none" stroke="#d8a657" stroke-dasharray="4 4"/>`);
+    let side = wide / 2;
+    if (blow.swings && blow.counts !== 'AimedAtYou') {
+      // Where it has counted and will, faintly, and where it counts now. It goes round with the blade, and its front runs ahead.
+      const wedge = (one: Moment, fill: string): string => {
+        const [hx, hy] = spot(one[5], one[6]), [ax, ay] = spot(one[12], one[13]), [bx, by] = spot(one[14], one[15]);
+        const r = Math.hypot(ax - hx, ay - hy);
+        side = Math.max(side, Math.abs(ax), Math.abs(bx));
+        return `<path d="M${hx} ${hy} L${ax} ${ay} A${r} ${r} 0 0 ${(ax - hx) * (by - hy) - (ay - hy) * (bx - hx) > 0 ? 1 : 0} ${bx} ${by} Z" ${fill}/>`;
+      };
+      for (const one of blow.moments) if (one[4] > 0) shapes.push(wedge(one, 'fill="#d8a657" fill-opacity=".05"'));
+      if (reaches > 0) shapes.push(wedge(at, 'fill="#c8402a" fill-opacity=".6" stroke="#c8402a"'));
+    } else if (reaches > 0 && blow.counts !== 'AimedAtYou') {
       const blade = Math.min(reaches, blow.drawn) * 100;
       shapes.push(`<rect x="${-wide / 2}" y="${-reaches * 100}" width="${wide}" height="${reaches * 100}" fill="#c8402a" fill-opacity=".45"/>`);
       shapes.push(`<rect x="${-wide / 2}" y="${-blade}" width="${wide}" height="${blade}" fill="#c8402a" fill-opacity=".35"/>`);
@@ -308,7 +321,7 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     shapes.push(`<line x1="${yx}" y1="${yy}" x2="${lx}" y2="${ly}" stroke="#7fb4d8" stroke-width="3"/>`);
     shapes.push(`<circle cx="${yx}" cy="${yy}" r="30" fill="#40738f" fill-opacity=".6" stroke="#7fb4d8"/><circle cx="${yx}" cy="${yy}" r="4" fill="#fff"/>`);
     // As far back as it takes to have both in it.
-    const far = Math.max(blow.climax * 100, -yy, 200) + 45, half = Math.max(wide / 2, Math.abs(yx), 150) + 45, low = Math.max(50, yy + 45);
+    const far = Math.max(blow.climax * 100, -yy, 200) + 45, half = Math.max(side, Math.abs(yx), 150) + 45, low = Math.max(50, yy + 45);
     picture.setAttribute('viewBox', `${-half} ${-far} ${half * 2} ${far + low}`);
     picture.style.maxHeight = '36vh';
     picture.innerHTML = shapes.join('');
@@ -422,7 +435,9 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
       } else if (drawn !== `${blow.number} ${blow.moments.length}`) {
         drawn = `${blow.number} ${blow.moments.length}`;
         scrub.max = String(blow.moments.length - 1);
-        scrub.value = scrub.max;
+        // It opens at the moment it met you, and a miss at the hit point.
+        const met = blow.came === 'Blade' || blow.came === 'Smear' ? blow.moments.findIndex((one) => one[0] >= blow.ended - 0.0005) : -1;
+        scrub.value = met < 0 ? scrub.max : String(met);
         says.textContent = `${blow.kind}. ${blow.says}`;
         draw(blow);
       }

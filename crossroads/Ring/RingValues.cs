@@ -6,11 +6,16 @@ using RustyWorlds.Walking;
 
 namespace Crossroads.Ring;
 
-/// <summary>How one kind of blow counts for whoever is struck at in first person. All of it is in metres, from the middle of the one who strikes.</summary>
+/// <summary>
+/// How one kind of blow counts for whoever is struck at in first person, in metres from the middle of the one who strikes. A blow that goes
+/// straight at you counts in a narrow lane ahead of him. A swing from the side counts where its blade is, and a little ahead of it.
+/// </summary>
 /// <param name="Drawn">How far the weapon is drawn at the hit point.</param>
 /// <param name="Climax">How far the blow counts at the hit point.</param>
-/// <param name="ToSide">How far it counts to either side of the way he struck.</param>
-internal readonly record struct Curve(float Drawn, float Climax, float ToSide);
+/// <param name="ToSide">How far it counts to either side of the way he struck, for a blow that goes straight at you.</param>
+/// <param name="Leads">How far the smear runs ahead of the blade, in degrees, for a swing from the side.</param>
+/// <param name="OutAt">How far into the strike it counts as far as it ever does, from 0 to 1, which is the hit point.</param>
+internal readonly record struct Curve(float Drawn, float Climax, float ToSide, float Leads, float OutAt);
 
 /// <summary>How somebody turns while he fights. What no value can change is that he turns no more once he has committed himself.</summary>
 /// <param name="InWarning">How fast he turns in the warning, in degrees a second.</param>
@@ -73,7 +78,7 @@ internal sealed record FoeValues
     /// <summary>When in the strike it begins to reach further than the weapon is drawn, from 0 to 1.</summary>
     internal float GrowsFrom { get; init; }
 
-    /// <summary>How long you have to get away at least, from the moment he commits himself to the hit point.</summary>
+    /// <summary>How long you have to get away at least, from the moment he commits himself until the smear begins to count.</summary>
     internal float Leaves { get; init; }
 
     /// <summary>How long he waits between two blows, and how much longer it can be by chance.</summary>
@@ -91,7 +96,7 @@ internal sealed record FoeValues
     internal float CommitsAt => Turning.Until * Warning;
 
     /// <summary>How long his arm stays back: longer than he would like where you would have too little time.</summary>
-    internal float Holds => MathF.Max(Hold, CommitsAt + Leaves - Warning - Strike);
+    internal float Holds => MathF.Max(Hold, CommitsAt + Leaves - Warning - Strike * (Counts == Counts.AimedAtYou ? 1 : GrowsFrom));
     internal float HitsAt => Warning + Holds + Strike;
 }
 
@@ -142,12 +147,14 @@ internal sealed class RingValues
         foreach (Blow blow in Kind.All[who].Blows)
         {
             (string name, string says) = Words.Of(blow);
-            Curve first = who == Giant ? new(3.3f, 4.1f, blow == Blow.Above ? .6f : 1.6f) : blow switch { Blow.Bite => new(.4f, 1.4f, .3f), Blow.Above => new(1.4f, 2.2f, .35f), Blow.Thrust => new(1.5f, 2.4f, .25f), _ => new(1.4f, 2, .8f) };
+            Curve first = who == Giant ? new(3.3f, 4.1f, .6f, 16, .6f) : blow switch { Blow.Bite => new(.4f, 1.4f, .3f, 0, 1), Blow.Above => new(1.4f, 2.2f, .35f, 0, 1), Blow.Thrust => new(1.5f, 2.4f, .25f, 0, 1), _ => new(1.4f, 2, 0, 16, .6f) };
             yield return new(who, $"{name}.drawn", Curve, $"{says}: drawn, m", first.Drawn, .2f, 4, .05f);
             yield return new(who, $"{name}.climax", Curve, $"{says}: counts at the climax, m", first.Climax, .2f, 5, .05f);
-            yield return new(who, $"{name}.toSide", Curve, $"{says}: to either side, m", first.ToSide, .05f, 2.5f, .05f);
+            if (Swing.SideOf(blow) != 0) yield return new(who, $"{name}.outAt", Curve, $"{says}: is all the way out at, share of the strike", first.OutAt, .2f, 1, .05f);
+            yield return Swing.SideOf(blow) == 0 ? new(who, $"{name}.toSide", Curve, $"{says}: to either side, m", first.ToSide, .05f, 2.5f, .05f)
+                : new(who, $"{name}.leads", Curve, $"{says}: runs ahead of the blade, degrees", first.Leads, 0, 60, 1);
         }
-        yield return new(who, "growsFrom", Curve, "Begins to grow, share of the strike", .5f, 0, .95f, .05f);
+        yield return new(who, "growsFrom", Curve, "Begins to grow, share of the strike", .35f, 0, .95f, .05f);
         yield return new(who, "threatens", Distance, "He threatens from, m", threatens, 1.4f, 5, .05f);
         yield return new(who, "comesTo", Distance, "His blow brings him to, m", comesTo, .7f, 5, .05f);
         yield return new(who, "comesAtMost", Distance, "He comes in at most, m", comes, 0, 3, .05f);
@@ -155,7 +162,7 @@ internal sealed class RingValues
         yield return new(who, "hold", Times, "Arm stays back, s", hold, 0, 1, .01f);
         yield return new(who, "strike", Times, "Strike, s", strike, .04f, .5f, .01f);
         yield return new(who, "recovery", Times, "Recovery, s", recovery, .1f, 2, .05f);
-        yield return new(who, "leaves", Times, "You have at least this long to get away, s", FirstTime, LeastTime, 1, .01f);
+        yield return new(who, "leaves", Times, "You have at least this long before it can count, s", LeastTime, LeastTime, 1, .01f);
         yield return new(who, "waits", Times, "Waits between blows, s", waits, 0, 5, .1f);
         yield return new(who, "waitsLonger", Times, "and by chance up to this much longer, s", .8f, 0, 5, .1f);
         yield return new(who, "turnsInWarning", Turns, "In the warning, degrees a second", Turning.Calm.InWarning, 0, 720, 10);
@@ -191,16 +198,10 @@ internal sealed class RingValues
     ];
 
     /// <summary>
-    /// The least time there may be between his commitment and the hit point: a quarter of a second to see it, and a tenth to step out
-    /// at Dagger's pace. It is a rule, and no slider goes below it.
+    /// The least time there may be between his commitment and the first moment at which the smear can meet you: a quarter of a second to see
+    /// it, and a tenth to step out at Dagger's pace. It is a rule, and no slider goes below it.
     /// </summary>
     internal const float LeastTime = .37f;
-
-    /// <summary>
-    /// The first guess for it. The smear meets you a few hundredths before the hit point, and a game decides sixty times a second, so with the
-    /// least time a made-up player got out of nothing that turned fast. This much is enough.
-    /// </summary>
-    private const float FirstTime = .4f;
 
     private readonly Dictionary<string, float> now = All.ToDictionary(dial => dial.Id, dial => dial.First);
 
@@ -309,7 +310,7 @@ internal sealed class RingValues
         return Ways[Way] switch
         {
             // As near as the weapon needs to be to meet the middle of you.
-            Counts.ComesIn => his with { Counts = Counts.ComesIn, ComesTo = MathF.Max(.8f, drawn - .2f), ComesAtMost = 3, Curves = his.Curves.ToDictionary(one => one.Key, one => one.Value with { Climax = one.Value.Drawn }) },
+            Counts.ComesIn => his with { Counts = Counts.ComesIn, ComesTo = MathF.Max(.8f, drawn - .2f), ComesAtMost = 3, Curves = his.Curves.ToDictionary(one => one.Key, one => one.Value with { Climax = one.Value.Drawn, Leads = 0 }) },
             // As far as it needs to go to meet you where he threatens you from.
             Counts.ReachesFurther => his with { Counts = Counts.ReachesFurther, ComesTo = his.Threatens, ComesAtMost = 0, Curves = his.Curves.ToDictionary(one => one.Key, one => one.Value with { Climax = his.Threatens + .4f }) },
             Counts.AimedAtYou => his with { Counts = Counts.AimedAtYou },
@@ -320,7 +321,9 @@ internal sealed class RingValues
     private FoeValues Plain(string who) => new()
     {
         Name = who,
-        Curves = Kind.All[who].Blows.ToDictionary(blow => blow, blow => new Curve(this[who, $"{Words.Of(blow).Name}.drawn"], this[who, $"{Words.Of(blow).Name}.climax"], this[who, $"{Words.Of(blow).Name}.toSide"])),
+        Curves = Kind.All[who].Blows.ToDictionary(blow => blow, blow => new Curve(this[who, $"{Words.Of(blow).Name}.drawn"], this[who, $"{Words.Of(blow).Name}.climax"],
+            Swing.SideOf(blow) == 0 ? this[who, $"{Words.Of(blow).Name}.toSide"] : 0, Swing.SideOf(blow) == 0 ? 0 : this[who, $"{Words.Of(blow).Name}.leads"],
+            Swing.SideOf(blow) == 0 ? 1 : this[who, $"{Words.Of(blow).Name}.outAt"])),
         Threatens = this[who, "threatens"], ComesTo = this[who, "comesTo"], ComesAtMost = this[who, "comesAtMost"],
         Warning = this[who, "warning"], Hold = this[who, "hold"], Strike = this[who, "strike"], Recovery = this[who, "recovery"],
         GrowsFrom = this[who, "growsFrom"], Leaves = this[who, "leaves"], Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"],

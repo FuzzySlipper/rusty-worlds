@@ -175,7 +175,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (fight.Values.Varies)
         {
             Curve plain = his.Curves[blow];
-            his = his with { Curves = new Dictionary<Blow, Curve> { [blow] = plain with { Climax = MathF.Max(plain.Drawn, plain.Climax * (.85f + .3f * Dice())), ToSide = plain.ToSide * (.7f + .6f * Dice()) } } };
+            his = his with { Curves = new Dictionary<Blow, Curve> { [blow] = plain with { Climax = MathF.Max(plain.Drawn, plain.Climax * (.85f + .3f * Dice())), ToSide = plain.ToSide * (.7f + .6f * Dice()), Leads = plain.Leads * (.7f + .6f * Dice()) } } };
         }
         now = Last = fight.Begins(blow, his, this);
         Now(Doing.Warning);
@@ -207,6 +207,8 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
             Turn(Facing.Yaw((aim - Feet) with { Y = 0 }, Yaw), Values.Turning.InWarning, seconds, Values.CommitsAt - (float)at);
             if (at < Values.CommitsAt - 1e-6) return;
             now.Committed = at;
+            Where(out _, out float aside);
+            now.Began = aside;
             spin = 0;
             from = Feet;
             comes = Math.Clamp(Vector3.Dot((aim - Feet) with { Y = 0 }, Ahead) - Values.ComesTo, 0, Values.ComesAtMost);
@@ -242,31 +244,48 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         // One every hundredth of a second, or in a strike a few thousandths, is as fine as anybody can look at.
         double at = BlowInto;
         if (now!.Moments is [.., var last] && at - last.At < (Does == Doing.Strike ? .004 : .02) && Into < Ends - 1e-6f) return;
-        (Vector3 hand, Vector3 tip) = Weapon(ArmNow());
-        now.Moments.Add(new(at, Flat(Feet), Yaw, reaches, Flat(hand), Flat(tip), Flat(fight.You), Facing.Yaw(fight.Looks)));
+        Swing.Arm arm = ArmNow();
+        (Vector3 hand, Vector3 tip) = Weapon(arm);
+        Smear smear = reaches > 0 && Sweeps ? Smears(arm, reaches) : new(new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z));
+        now.Moments.Add(new(at, Flat(Feet), Yaw, reaches, Flat(hand), Flat(tip), Flat(fight.You), Facing.Yaw(fight.Looks), Flat(InTheRing(new(smear.Far.X, 0, smear.Far.Y))), Flat(InTheRing(new(smear.Front.X, 0, smear.Front.Y)))));
     }
 
-    /// <summary>Whether the blow meets you at this moment: the weapon as it is drawn on any part of you, or the strip on your middle.</summary>
+    /// <summary>Whether his blow comes round from the side, and counts where the blade is.</summary>
+    private bool Sweeps => Swing.SideOf(now!.Blow) != 0 && Values.Counts != Counts.AimedAtYou;
+    private Smear Smears(in Swing.Arm arm, float reaches) => Swing.SmearOf(now!.Blow, arm, Kind.Form.LengthOf(now.Blow, now.Curve.Drawn), reaches, now.Curve.Leads);
+
+    /// <summary>
+    /// Whether the blow meets you at this moment: the weapon as it is drawn on any part of you, or its smear. That is a lane ahead of him, on
+    /// your middle, for a blow that goes straight at you. For a swing from the side it goes round with the blade, and any part of you counts.
+    /// </summary>
     private void Meets(float into, float reaches)
     {
         Where(out float ahead, out float aside);
-        (Vector3 hand, Vector3 tip) = Weapon(Kind.Form.Struck(now!.Blow, into));
+        Swing.Arm arm = Kind.Form.Struck(now!.Blow, into);
+        (Vector3 hand, Vector3 tip) = Weapon(arm);
         bool blade, smear;
         if (Values.Counts == Counts.AimedAtYou)
         {
             // Once, at the hit point, at wherever you are then.
             (blade, smear) = (false, into >= 1 && MathF.Sqrt(ahead * ahead + aside * aside) <= now.Curve.Climax && MathF.Abs(MathF.Atan2(aside, ahead)) <= Seen.ToEitherSide);
         }
+        else if (Sweeps)
+        {
+            bool beyond = false;
+            float gap = reaches > 0 ? Smears(arm, reaches).From(new(aside, ahead), out beyond) - RingFight.Body.Radius : float.PositiveInfinity;
+            (blade, smear) = (RingFight.Touches(hand, tip, fight.You, RingFight.Body), gap <= 0);
+            now.Nears(gap, beyond);
+        }
         else (blade, smear) = (RingFight.Touches(hand, tip, fight.You, RingFight.Body), ahead > 0 && ahead <= reaches && MathF.Abs(aside) <= now.Curve.ToSide);
         if (!blade && !smear || !fight.Free(Middle, fight.YourMiddle)) return;
-        Over(blade || Values.Counts != Counts.AimedAtYou && ahead <= now.Curve.Drawn ? Came.Blade : Came.Smear, ahead, aside);
+        Over(blade || Values.Counts != Counts.AimedAtYou && !Sweeps && ahead <= now.Curve.Drawn ? Came.Blade : Came.Smear, ahead, aside);
         fight.Hit(this, now.Blow);
     }
 
     private void Misses()
     {
         Where(out float ahead, out float aside);
-        bool inStrip = Values.Counts != Counts.AimedAtYou && ahead > 0 && ahead <= now!.Curve.Climax && MathF.Abs(aside) <= now.Curve.ToSide;
+        bool inStrip = Sweeps ? now!.Gap <= 0 : Values.Counts != Counts.AimedAtYou && ahead > 0 && ahead <= now!.Curve.Climax && MathF.Abs(aside) <= now.Curve.ToSide;
         Over(inStrip ? Came.WallBetween : Came.Missed, ahead, aside);
         fight.Miss(this);
     }

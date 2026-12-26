@@ -14,7 +14,9 @@ internal enum Came { UnderWay, Blade, Smear, Missed, WallBetween, BrokenOff }
 /// <param name="Tip">Where the tip of the weapon is.</param>
 /// <param name="You">Where you stand.</param>
 /// <param name="Looks">Which way you look.</param>
-internal readonly record struct Moment(double At, Vector2 Foe, float Yaw, float Reaches, Vector2 Hand, Vector2 Tip, Vector2 You, float Looks);
+/// <param name="Far">For a swing from the side, how far the blade's own line counts, and for any other his hand.</param>
+/// <param name="Front">And how far the front counts that runs ahead of the blade.</param>
+internal readonly record struct Moment(double At, Vector2 Foe, float Yaw, float Reaches, Vector2 Hand, Vector2 Tip, Vector2 You, float Looks, Vector2 Far, Vector2 Front);
 
 /// <summary>One blow of an enemy from its warning to its hit point, with all that decided it. It is what the look from above shows.</summary>
 internal sealed class Seen(int number, Blow blow, FoeValues foe, int by)
@@ -42,6 +44,21 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by)
     internal float Ahead { get; set; }
     internal float Aside { get; set; }
 
+    /// <summary>How far to his right you were when he committed himself. Where you went from there, you went during the blow.</summary>
+    internal float Began { get; set; }
+
+    /// <summary>How near a swing from the side came to your body, in metres, with 0 for a touch, and whether it was too short then and not beside you.</summary>
+    internal float Gap { get; private set; } = float.PositiveInfinity;
+    internal bool Beyond { get; private set; }
+
+    internal void Nears(float gap, bool beyond)
+    {
+        if (gap < Gap) (Gap, Beyond) = (MathF.Max(0, gap), beyond);
+    }
+
+    /// <summary>Less than this to one side is no step, in metres.</summary>
+    private const float AStep = .15f;
+
     /// <summary>What became of it, in a sentence.</summary>
     internal string Says
     {
@@ -54,12 +71,14 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by)
                 float far = MathF.Sqrt(Ahead * Ahead + Aside * Aside);
                 return Came == Came.Smear ? $"Hit. It was aimed at you as you stood at the hit point, {far:0.00} m from him." : far > Curve.Climax ? $"Missed. You were {Centimetres(far - Curve.Climax)} too far away." : "Missed. You were beside or behind him.";
             }
+            int from = Swing.SideOf(blow);
+            if (from != 0 && Came is Came.Blade or Came.Smear or Came.Missed && Foe.Counts != Counts.AimedAtYou) return OfASwing((Aside - Began) * from);
             return Came switch
             {
                 Came.UnderWay => "It is still under way.",
                 Came.BrokenOff => "You broke it off before it came down.",
                 Came.Blade => $"Hit by the blade itself{Early}. You were {Ahead:0.00} m from him.",
-                Came.Smear => $"Hit by the smear{Early}. You were {Centimetres(-beside)} inside the strip, and {Ahead:0.00} m from him.",
+                Came.Smear => $"Hit by the smear{Early}. You were {Centimetres(-beside)} inside the lane, and {Ahead:0.00} m from him.",
                 Came.WallBetween => "Missed. Something solid stood between him and you.",
                 _ when Ahead <= 0 => "Missed. You were beside or behind him.",
                 _ when beside > 0 && beyond > 0 => $"Missed. You were {Centimetres(beside)} too far to his {side}, and {Centimetres(beyond)} too far away.",
@@ -67,6 +86,17 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by)
                 _ => $"Missed. You were {Centimetres(beyond)} too far away.",
             };
         }
+    }
+
+    /// <summary>What became of a swing from the side.</summary>
+    /// <param name="into">How far you went toward where it came from, and below 0 how far you went with it.</param>
+    private string OfASwing(float into)
+    {
+        if (Came != Came.Missed)
+            return $"Hit by the {(Came == Came.Blade ? "blade itself" : "smear")}{Early}. " + (into > AStep ? $"You stepped into the swing, by {Centimetres(into)}."
+                : into < -AStep ? $"You went with the swing, but only {Centimetres(-into)}." : $"You were {MathF.Sqrt(Ahead * Ahead + Aside * Aside):0.00} m from him.");
+        if (Beyond) return $"Missed. {(into < -AStep ? "You went with the swing, and it" : "It")} passed {Centimetres(Gap)} in front of you.";
+        return into < -AStep ? $"Missed. You went with the swing, and it ended {Centimetres(Gap)} short of you." : $"Missed. It passed {Centimetres(Gap)} beside you, to his {(Aside < 0 ? "left" : "right")}.";
     }
 
     private string Early => foe.HitsAt - Ended is > .005 and double early ? $", {early:0.00} s before the hit point" : "";

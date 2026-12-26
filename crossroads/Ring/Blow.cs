@@ -48,13 +48,30 @@ internal static class Swing
 
     /// <summary>
     /// How far the blow counts this far into the strike, from the middle of whoever strikes: nothing beyond the drawn weapon until it begins
-    /// to grow, and then further until the hit point.
+    /// to grow, and then further until it is all the way out. For a blow that goes straight at you that is the hit point. A swing from the
+    /// side is out sooner and then goes round, or whoever steps into it would find it still short.
     /// </summary>
     /// <param name="curve">The curve of the blow.</param>
     /// <param name="growsFrom">When it begins to grow, from 0 to 1.</param>
     /// <param name="into">How far into the strike, from 0 to 1, which is the hit point.</param>
     internal static float Reaches(in Curve curve, float growsFrom, float into) =>
-        into < growsFrom ? 0 : curve.Drawn + (curve.Climax - curve.Drawn) * Math.Clamp((into - growsFrom) / MathF.Max(.001f, 1 - growsFrom), 0, 1);
+        into < growsFrom ? 0 : curve.Drawn + (curve.Climax - curve.Drawn) * Math.Clamp((into - growsFrom) / MathF.Max(.001f, curve.OutAt - growsFrom), 0, 1);
+
+    /// <summary>From which side the weapon comes round: 1 from his right, -1 from his left, and 0 for a blow that goes straight at you.</summary>
+    internal static int SideOf(Blow blow) => blow switch { Blow.FromRight => 1, Blow.FromLeft => -1, _ => 0 };
+
+    /// <summary>
+    /// What a swing from the side counts in at one moment, seen from above: the drawn weapon carried on along its own line, as far from his
+    /// middle as the blow counts then, and from there on ahead of the blade by so many degrees, like the front of a smear that is drawn.
+    /// </summary>
+    internal static Smear SmearOf(Blow blow, in Arm arm, float length, float reaches, float leads)
+    {
+        Vector2 hand = new(arm.Hand.X, arm.Hand.Z), blade = new(arm.Blade.X, arm.Blade.Z), way = Vector2.Normalize(blade);
+        float along = Vector2.Dot(hand, way), under = along * along - hand.LengthSquared() + reaches * reaches;
+        float far = MathF.Max(blade.Length() * length, under > 0 ? MathF.Sqrt(under) - along : 0);
+        (float sin, float cos) = MathF.SinCos(SideOf(blow) * leads * MathF.PI / 180);
+        return new(hand, hand + way * far, hand + new Vector2(way.X * cos - way.Y * sin, way.X * sin + way.Y * cos) * far);
+    }
 
     /// <summary>One arm on the way to another. The blade turns with it.</summary>
     internal static Arm Between(in Arm from, in Arm to, float far)
@@ -71,6 +88,27 @@ internal static class Swing
         (float sinUp, float cosUp) = MathF.SinCos(up * MathF.PI / 180);
         (float sin, float cos) = MathF.SinCos(right * MathF.PI / 180);
         return new(hand, new(sin * cosUp, sinUp, cos * cosUp));
+    }
+}
+
+/// <summary>The piece of a ring that a swing from the side counts in at one moment, seen from above. X is to his right and Y ahead of him.</summary>
+/// <param name="Hand">Where his hand is, about which it turns.</param>
+/// <param name="Far">The far end of the blade's own line.</param>
+/// <param name="Front">The far end of its front, which runs ahead of the blade.</param>
+internal readonly record struct Smear(Vector2 Hand, Vector2 Far, Vector2 Front)
+{
+    /// <summary>How far somebody's middle is from it, in metres, and 0 inside of it. It also says whether they are too far out, and not beside it.</summary>
+    internal float From(Vector2 at, out bool beyond)
+    {
+        Vector2 to = at - Hand, far = Far - Hand, front = Front - Hand;
+        float length = far.Length(), out_ = to.Length(), turn = Cross(far, front);
+        beyond = out_ > length;
+        // Between the blade and the front only the distance counts.
+        if (turn != 0 && Cross(far, to) * turn >= 0 && Cross(to, front) * turn >= 0 && Vector2.Dot(to, far + front) > 0) return MathF.Max(0, out_ - length);
+        return MathF.Min(Line(to, far), Line(to, front));
+
+        static float Cross(Vector2 one, Vector2 other) => one.X * other.Y - one.Y * other.X;
+        static float Line(Vector2 to, Vector2 end) => Vector2.Distance(to, end * Math.Clamp(Vector2.Dot(to, end) / MathF.Max(1e-6f, end.LengthSquared()), 0, 1));
     }
 }
 

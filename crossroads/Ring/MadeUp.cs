@@ -14,8 +14,8 @@ internal static class MadeUp
     /// <summary>What it does, and what share of the blows hit it.</summary>
     internal readonly record struct Result(string Who, Blow Blow, string Does, float Hit);
 
-    /// <summary>What it can do: stand, step aside or back in time, or only in the last tenth of a second.</summary>
-    internal static readonly string[] Deeds = ["stand", "aside", "back", "aside late", "back late"];
+    /// <summary>What it can do: stand, step to the enemy's right, to his left or back in time, or only in the last tenth of a second.</summary>
+    internal static readonly string[] Deeds = ["stand", "right", "left", "back", "right late", "left late", "back late"];
 
     /// <summary>Every kind of blow of the enemy that is chosen, against each deed.</summary>
     internal static List<Result> All(RingValues values, int times = 100)
@@ -48,12 +48,13 @@ internal static class MadeUp
                 double at = he.BlowInto;
                 bool goes = deed switch
                 {
-                    "aside" or "back" => now.Committed is double seen && at >= seen + Reacts,
-                    "aside late" or "back late" => at >= now.Foe.HitsAt - .1,
+                    "right" or "left" or "back" => now.Committed is double seen && at >= seen + Reacts,
+                    "right late" or "left late" or "back late" => at >= now.Foe.HitsAt - .1,
                     _ => false,
                 };
-                // To its left, which is to his right. It is the same way every time, as an arc could make that one worse than the other.
-                if (goes) you += (deed.StartsWith("aside", StringComparison.Ordinal) ? Vector3.Cross(away, Vector3.UnitY) : away) * (speed * step);
+                // His right is where a swing from the right comes from, so that one goes into it and the other with it.
+                Vector3 right = Vector3.Cross(away, Vector3.UnitY);
+                if (goes) you += (deed[0] switch { 'r' => right, 'l' => -right, _ => away }) * (speed * step);
             }
             fight.Step(step, you, you + Vector3.UnitY * 1.6f, -away);
             if (fight.Struck + fight.Missed > 0) return fight.Struck > 0;
@@ -63,5 +64,5 @@ internal static class MadeUp
 
     /// <summary>All of it as lines to read.</summary>
     internal static string Say(IReadOnlyList<Result> all) => string.Join('\n', all.GroupBy(one => one.Blow).Select(blow =>
-        $"{Words.Of(blow.Key).Says}: {string.Join(", ", blow.Select(one => $"{one.Does} {one.Hit:0%}"))}{(blow.Any(one => one.Does is "aside" or "back" && one.Hit < .05f) ? "" : ". NOTHING gets you out of it")}"));
+        $"{Words.Of(blow.Key).Says}: {string.Join(", ", blow.Select(one => $"{one.Does} {one.Hit:0%}"))}{(blow.Any(one => one.Does is "right" or "left" or "back" && one.Hit < .05f) ? "" : ". NOTHING gets you out of it")}"));
 }
