@@ -253,6 +253,25 @@ public sealed class SkiesTests
     });
 
     [Fact]
+    public void Weather_that_a_developer_has_at_once_the_Engine_has_at_once_too_and_nothing_fell_before_it() => With(engine =>
+    {
+        PushedFronts fronts = new(Passing(), Kinds.Rain, Kinds.Downpour);
+        Skies skies = new(engine, fronts, Hour, 10);
+        double now = 300 * Hour + 1234.5, moment = skies.Moment(now);
+        // Until the minute that it begins in, for what falls is measured by those.
+        double minute = Math.Floor(moment / 10) * 10, fell = skies.Fell(0, 0, now - 40 * Hour, minute)!.Value;
+        skies.Show(0, 0, 60_000, now, Hour);
+        fronts.Have(Kinds.Downpour, 0, 0, moment / Hour, 24, 60_000);
+        skies.Show(0, 0, 60_000, now, Hour);
+        Assert.Equal((12, "downpour"), (MathF.Round(skies.At(0, 0, now).Air.Rain, 2), skies.At(0, 0, now).Kind!.Name));
+        Assert.Equal(12, skies.At(3000, 0, now + 20 * Hour).Air.Rain, .01);
+        Assert.Equal(fell, skies.Fell(0, 0, now - 40 * Hour, minute)!.Value, 6);
+        Assert.Equal(12, skies.Fell(0, 0, moment, moment + Hour)!.Value, .05);
+        fronts.Have(null, 0, 0, skies.Moment(now + Hour) / Hour, 24, 60_000);
+        Assert.Equal((0f, null), (skies.At(0, 0, now + Hour).Air.Rain, skies.At(0, 0, now + Hour).Kind));
+    });
+
+    [Fact]
     public void Showing_the_same_weather_again_costs_the_Engine_nothing() => With(engine =>
     {
         PushedFronts fronts = new(Passing(), Kinds.Rain);

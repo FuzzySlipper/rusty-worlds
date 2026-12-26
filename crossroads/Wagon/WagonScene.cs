@@ -88,6 +88,10 @@ internal sealed class WagonScene : IScene
     public Inspector? Inspector => Game.Inspector;
     public string PlaceAt(Vector3 feet) => PlayersPlace;
     public HourCame PassTo(double hour) => Game.PassTo(hour);
+    public IReadOnlyList<string> Weathers => Game.Rain is null ? [] : DownpourSkies.Names;
+    public string? Weather => Game.Rain?.Weather;
+    public string? HaveWeather(string kind) => Game.Rain is Downpour rain ? rain.HaveWeather(kind) : "There is no weather here.";
+    public string WeatherSays => Game.Rain is Downpour rain ? DownpourWords.Weather(rain, Game.Clock.Now) : "";
     public BodySize? BodyOf(ActorId who) => WagonGame.Person;
     public string PlayersPlace => Game.Roster.StandingOf(Game.Player).Place;
     public Vector3 PlayerFeet { get; }
@@ -258,7 +262,7 @@ internal sealed class WagonScene : IScene
                     if (Game.Roster.PresenceOf(Game.Of(ActorOrigin.Named(carter))) == Presence.Away && Game.Journeys.TryGet(carter, out _))
                         world.Draw(id++, new Box((cart.Feet with { Y = .87f }) + Facing.Forward(cart.Yaw) * WagonGame.Trace, new(.45f, 1.75f, .45f), Drives), cart.Yaw);
                 }
-            sky!.Show(rain.Skies, Game.Clock.Now, (Game.Play.Goes ? Game.Play.Speed : 0) * (hurries ? Hurries : 1), Game.Roster.StandingOf(Game.Player).Feet);
+            sky!.Show(rain.Skies, rain.Changed, Game.Clock.Now, (Game.Play.Goes ? Game.Play.Speed : 0) * (hurries ? Hurries : 1), Game.Roster.StandingOf(Game.Player).Feet);
         }
 
         void DrawWagon(Vector3 at, float yaw)

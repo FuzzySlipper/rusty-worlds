@@ -22,6 +22,8 @@ public sealed class JumpsTests : IJumpRules
     private string? held;
     private HourCame hour = HourCame.Refused("You are down.");
     private BodySize? away = Hamlet.Person;
+    private string weather = "fine";
+    private string[] weathers = ["fine", "rain"];
 
     public JumpsTests()
     {
@@ -55,6 +57,15 @@ public sealed class JumpsTests : IJumpRules
     public bool Clear(Vector3 from, Vector3 to) => from.X < 5 == to.X < 5;
 
     public HourCame PassTo(double to) => hour;
+    public IReadOnlyList<string> Weathers => weathers;
+    public string? Weather => weathers.Length > 0 ? weather : null;
+
+    public string? HaveWeather(string kind)
+    {
+        if (held is null) weather = kind;
+        return held;
+    }
+
     public BodySize? BodyOf(ActorId who) => away;
 
     public string? Stand(Vector3 feet, float yaw)
@@ -139,6 +150,23 @@ public sealed class JumpsTests : IJumpRules
         Assert.Equal("guard is away, and nobody can say how much room they take.", commands.Bring("guard").Message);
         game.Roster.Step(2);
         Assert.Equal((mill, false), (game.Roster.Where(guard), meddling.Happened));
+    }
+
+    [Fact]
+    public void The_weather_is_one_of_those_the_game_has_here_and_to_set_it_is_meddling()
+    {
+        Assert.Equal("There is no weather called 'hail' here. There is fine, rain.", commands.Weather("hail").Message);
+        held = "The ground is still loading.";
+        DebugCommandResult not = commands.Weather("rain");
+        Assert.Equal((false, held, false), (not.Succeeded, not.Message, meddling.Happened));
+        held = null;
+        DebugCommandResult so = commands.Weather("Rain");
+        Assert.Equal((true, $"The weather is rain. {Meddling.Says}", "rain", "jump.weather"), (so.Succeeded, so.Message, weather, meddling.By));
+        JsonNode data = JsonNode.Parse(commands.Data().Message)!;
+        Assert.Equal(("rain", "[\"fine\",\"rain\"]"), ((string?)data["weather"], data["weathers"]!.ToJsonString()));
+        weathers = [];
+        Assert.Equal("There is no weather here.", commands.Weather("rain").Message);
+        Assert.Null(JsonNode.Parse(commands.Data().Message)!["weather"]);
     }
 
     [Fact]

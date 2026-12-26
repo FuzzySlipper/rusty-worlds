@@ -207,6 +207,14 @@ internal interface IScene : ISightRules, IDisposable
     string PlaceAt(Vector3 feet) => "";
     HourCame PassTo(double hour) => HourCame.Refused("Here the hour goes only by what is played.");
 
+    /// <summary>The kinds of weather there are here, which it is where the player is, and one of them at once, for the same.</summary>
+    IReadOnlyList<string> Weathers => [];
+    string? Weather => null;
+    string? HaveWeather(string kind) => "The weather can't be set here.";
+
+    /// <summary>How the weather is and what comes, for the menu's page on it.</summary>
+    string WeatherSays => "";
+
     /// <summary>How much room somebody takes who is away, for the same.</summary>
     BodySize? BodyOf(ActorId who) => null;
 

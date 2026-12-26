@@ -31,6 +31,11 @@ internal static class DownpourSkies
         Rain = new("rain", new(Cover: 1, Kind: .1f, Base: 700, Top: 3200, Darkness: .6f, High: .8f, Rain: 6, Fog: 0, FogHeight: 0, Gust: 2, Warmth: -3)),
         Cloudburst = new("cloudburst", new(Cover: 1, Kind: 1.6f, Base: 650, Top: 9000, Darkness: .9f, High: .5f, Rain: 12, Fog: 0, FogHeight: 0, Gust: 9, Warmth: -5));
 
+    /// <summary>What a developer can have at once, for how many hours, and how far about them, in metres: as far as they could see it end.</summary>
+    internal static readonly WeatherKind[] AtOnce = [Fine, Rain, Cloudburst];
+    internal static readonly string[] Names = [.. AtOnce.Select(kind => kind.Name)];
+    internal const double Stays = 24, StaysAbout = 60_000;
+
     /// <summary>What towers about the storm and goes with it. It brings no rain, so for the people it isn't there.</summary>
     private static readonly WeatherKind Towers = new("towers", new(Cover: .75f, Kind: 1.3f, Base: 900, Top: 5500, Darkness: .75f, High: .6f, Rain: 0, Fog: 0, FogHeight: 0, Gust: 0, Warmth: 0));
 
@@ -42,7 +47,7 @@ internal static class DownpourSkies
 
     internal static IFronts Of(Storm storm) => storm switch
     {
-        Storm.ByTheDay => new FrontsByDay((_, _) => "here", (_, day) => day == 0 ? Rain : Table.Of((int)((ulong)day * 0x9E3779B97F4A7C15 >> 32) % 100)),
+        Storm.ByTheDay => new FrontsByDay((_, _) => "here", (_, day) => day == 0 ? Rain : Table.Of((int)(((ulong)day * 0x9E3779B97F4A7C15 >> 32) % 100))),
         _ => new FrontsByHand(Over(storm, TheStorm, Cloudburst, Reaches, core: .8), Over(storm, ItsClouds, Towers, Reaches * 1.9, core: .3)),
     };
 

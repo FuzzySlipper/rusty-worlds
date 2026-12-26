@@ -27,7 +27,11 @@ public sealed record Push(string Front, double From, Vector2 MetresAnHour, doubl
 /// <param name="Lasts">For how many hours.</param>
 /// <param name="Radius">How far it reaches, in metres.</param>
 /// <param name="By">Who called it, by the game's word for it.</param>
-public sealed record CalledFront(string Id, string Kind, double X, double Z, Vector2 MetresAnHour, double Born, double Lasts, double Radius, string? By = null);
+public sealed record CalledFront(string Id, string Kind, double X, double Z, Vector2 MetresAnHour, double Born, double Lasts, double Radius, string? By = null)
+{
+    /// <summary>Whether it is there with all its strength from its first hour to its last (<see cref="PushedFronts.Have"/>), and doesn't grow and fade like any other.</summary>
+    public bool AtOnce { get; init; }
+}
 
 /// <summary>What was done to the weather, for a save. Nothing else of it needs one.</summary>
 public sealed record PushedState(long Count, IReadOnlyList<CalledFront> Called, IReadOnlyList<Push> Pushes, double? KnownSince);
@@ -104,8 +108,48 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
     public Front Call(WeatherKind kind, double x, double z, Vector2 metresAnHour, double born, double lasts, double radius, string? by = null)
     {
         ArgumentNullException.ThrowIfNull(kind);
+        return Calls(kind, new("", kind.Name, x, z, metresAnHour, born, lasts, radius, by));
+    }
+
+    /// <summary>
+    /// Has a kind of weather be over a place from an hour on, at once and out of a clear sky, for a developer or a picture. In play somebody calls a front that
+    /// comes from afar (<see cref="Call"/>). Every other front that is over the place, or would come over it in that time, is gone from then on,
+    /// wherever else it would have gone. What was before that hour stays as it was.
+    /// </summary>
+    /// <param name="kind">Which, or null for the sky as it is between the fronts.</param>
+    /// <param name="x">The place, in metres.</param>
+    /// <param name="z">The same.</param>
+    /// <param name="from">From when. For weather that holds now, that is the moment whose weather it is (<see cref="Skies.Moment"/>), in hours.</param>
+    /// <param name="lasts">For how many hours.</param>
+    /// <param name="radius">How far it reaches, in metres.</param>
+    /// <param name="by">Who did it, by the game's word for it.</param>
+    public void Have(WeatherKind? kind, double x, double z, double from, double lasts, double radius, string? by = null)
+    {
+        if (!(lasts > 0)) throw new ArgumentOutOfRangeException(nameof(lasts));
+        if (!(radius > 0)) throw new ArgumentOutOfRangeException(nameof(radius));
+        if (kind is not null) Known(kind);
+        List<Front> there = [];
+        Near(x, z, 0, from, from + lasts, there);
+        foreach (Front front in there)
+        {
+            pushes.Add(new(front.Id, from - Vanishes, default, -2 / Vanishes, by) { Until = from });
+            Work(front.Id);
+        }
+        if (kind is not null) Calls(kind, new("", kind.Name, x, z, default, from, lasts, radius, by) { AtOnce = true });
+    }
+
+    /// <summary>How long it takes a front to go that has to be gone at an hour, in hours: a second.</summary>
+    private const double Vanishes = 1 / 3600.0;
+
+    private void Known(WeatherKind kind)
+    {
         if (!kinds.Contains(kind)) throw new ArgumentException($"'{kind.Name}' isn't among the kinds that can be called.", nameof(kind));
-        CalledFront one = new($"called {++count}", kind.Name, x, z, metresAnHour, born, lasts, radius, by);
+    }
+
+    private Front Calls(WeatherKind kind, CalledFront call)
+    {
+        Known(kind);
+        CalledFront one = call with { Id = $"called {++count}", Kind = kind.Name };
         called.Add(one);
         Work(one.Id);
         return changed[one.Id];
@@ -156,5 +200,5 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
 
     private Front? Of(CalledFront call) => kinds.FirstOrDefault(kind => kind.Name == call.Kind) is not WeatherKind kind ? null
         : new Front(call.Id, kind, call.Born, call.Lasts,
-            [new(call.X, call.Z, 1), new(call.X + call.MetresAnHour.X * call.Lasts, call.Z + call.MetresAnHour.Y * call.Lasts, 1)], call.Radius) { Grows = .2, Fades = .3 };
+            [new(call.X, call.Z, 1), new(call.X + call.MetresAnHour.X * call.Lasts, call.Z + call.MetresAnHour.Y * call.Lasts, 1)], call.Radius) { Grows = call.AtOnce ? 0 : .2, Fades = call.AtOnce ? 0 : .3 };
 }

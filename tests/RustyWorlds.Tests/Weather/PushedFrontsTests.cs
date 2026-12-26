@@ -79,6 +79,34 @@ public sealed class PushedFrontsTests
         Assert.Throws<ArgumentException>(() => loaded.Call(Kinds.Snow, 0, 0, new(1, 0), 100, 8, 9000));
     }
 
+    /// <summary>Whoever has a kind of weather at once has that and nothing else for as long, near and far, and nothing that was before it is another.</summary>
+    [Fact]
+    public void What_a_developer_has_at_once_is_whole_and_alone_and_leaves_what_was()
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            double from = 200 + i * 7.3;
+            PushedFronts had = new(Own(), Kinds.Rain, Kinds.Downpour);
+            had.Have(Kinds.Downpour, 500, 0, from, 24, 30_000, "developer");
+            foreach (double after in new[] { 0, .001, 5, 23.9 }) Assert.Equal(("downpour", 1), Assert.Single(There(had, from + after)));
+            Assert.DoesNotContain(There(had, from + 24), one => one.Kind == "downpour");
+            foreach (double before in new[] { 90, 15, 3, .01, .0005 }) Assert.Equal(There(Own(), from - before), There(had, from - before));
+            // Another in its place, and then none, also after a save.
+            had.Have(Kinds.Rain, 500, 0, from + 2, 24, 30_000);
+            Assert.Equal("rain", Assert.Single(There(had, from + 2)).Kind);
+            Assert.Equal("downpour", Assert.Single(There(had, from + 1.9)).Kind);
+            had.Have(null, 500, 0, from + 4, 24, 30_000);
+            PushedFronts loaded = new(Own(), Kinds.Rain, Kinds.Downpour);
+            loaded.Restore(JsonSerializer.Deserialize<PushedState>(JsonSerializer.Serialize(had.Read(), Plain), Plain)!);
+            foreach (double at in new[] { 1, 2, 3.9, 4, 20 }) Assert.Equal(There(had, from + at), There(loaded, from + at));
+            foreach (double at in new[] { 4, 9, 27.9 }) Assert.Empty(There(loaded, from + at));
+        }
+        Assert.Throws<ArgumentException>(() => new PushedFronts(Own(), Kinds.Rain).Have(Kinds.Snow, 0, 0, 1, 1, 1));
+
+        static (string Kind, double Much)[] There(IFronts fronts, double hours) =>
+            [.. fronts.Near(500, 0, 0, hours, hours).Select(front => (front.Kind.Name, front.Covers(500, 0, hours))).Where(one => one.Item2 > 0).Order()];
+    }
+
     [Fact]
     public void What_was_done_to_a_front_is_kept_for_as_long_as_the_game_says_and_never_less_than_the_ground_is_wet()
     {

@@ -59,10 +59,19 @@ public sealed class MenuTests
         Assert.True(product.Console.Do("push").Done);
         Assert.True((bool)Line("Somebody pushes the storm away")["isOn"]!);
 
+        // Its weather has a page too, with which one it is now.
+        JsonNode weather = Weather();
+        Assert.Equal("fine", (string?)weather["now"]);
+        Assert.Equal(["jump.weather fine", "jump.weather rain", "jump.weather cloudburst"], GivenIn(new JsonArray(weather.DeepClone())));
+        Assert.True(commands.All.OfType<JumpDebugModule>().Single().Weather("cloudburst").Succeeded);
+        Assert.Equal("cloudburst", (string?)Weather()["now"]);
+
         // The next scene has none of it, and whoever looked at it sees the first page.
         window.Start("room");
+        Assert.DoesNotContain("weather:", menu.List().Message);
         Assert.Equal("scenes", (string)JsonNode.Parse(menu.Data("downpour").Message)!["page"]!);
 
+        JsonNode Weather() => JsonNode.Parse(menu.Data("weather").Message)!["lines"]!.AsArray().Single(line => (string)line!["kind"]! == "choice")!;
         JsonNode Line(string text) => JsonNode.Parse(menu.Data("downpour").Message)!["lines"]!.AsArray().Single(line => (string)line!["text"]! == text)!;
     }, () => new(1, 1, 0, 0));
 
