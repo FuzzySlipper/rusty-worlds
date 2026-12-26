@@ -18,7 +18,7 @@ public sealed class BlowTests
     [Fact]
     public void The_way_a_blow_throws_is_the_way_its_weapon_is_drawn()
     {
-        foreach ((Form form, Blow blow, float drawn) in Kind.All.Values.SelectMany(kind => kind.Blows.Select(blow => (kind.Form, blow, new RingValues()[kind.Name, $"{Crossroads.Ring.Words.Of(blow).Name}.drawn"]))).Append((Form.Man, Blow.FromLeft, 1.4f)))
+        foreach ((Form form, Blow blow, float drawn) in Kind.All.Values.Where(kind => !kind.Shoots).SelectMany(kind => kind.Blows.Select(blow => (kind.Form, blow, new RingValues()[kind.Name, $"{Crossroads.Ring.Words.Of(blow).Name}.drawn"]))).Append((Form.Man, Blow.FromLeft, 1.4f)))
         {
             float length = form.LengthOf(blow, drawn);
             Vector3 way = Vector3.Normalize(Tip(1) - Tip(.98f));
@@ -470,7 +470,7 @@ public sealed class BlowTests
         Assert.All(all.Where(one => one.Does == "back"), one => Assert.True(one.Hit == 0, MadeUp.Say(all)));
     }
 
-    /// <summary>Two of them never hit you at nearly the same time, and the one behind you waits for the other, warns longer and is told apart.</summary>
+    /// <summary>Two of them never hit you at nearly the same time, and the one behind you warns longer and is told apart.</summary>
     [Theory]
     [InlineData(RingValues.InFront)]
     [InlineData(RingValues.Behind)]
@@ -488,8 +488,6 @@ public sealed class BlowTests
                 if (told.What is "hit" or "missed") hits.Add((passed, told.Foe));
                 if (told.What != "draws back behind") continue;
                 Assert.Equal((2, .75f), (told.Foe, fight.Foes[1].Values.Warning));
-                // The first may begin after it, but not have begun before.
-                Assert.True(fight.Foes[0].UnderWay is not { } front || front.Number > fight.Foes[1].UnderWay!.Number);
             }
         }
         Assert.Contains(hits, hit => hit.Who == 1);

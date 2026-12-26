@@ -16,7 +16,7 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
     internal TunablesPage Sliders()
     {
         if (Ring is not { Values: var values } ring) return new("The ring", []) { Notice = "Start the scene ring first." };
-        IEnumerable<Dial> now = RingValues.All.Where(dial => dial.Owner == values.Who || !RingValues.Enemies.Contains(dial.Owner));
+        IEnumerable<Dial> now = RingValues.All.Where(dial => dial.Owner == values.Who || !RingValues.Everybody.Contains(dial.Owner));
         FoeValues foe = values.Foe;
         return new("The ring",
             [.. now.GroupBy(dial => dial.Group).Select((group, i) => new TunableGroup($"group-{i}", group.Key, [.. group.Select(dial =>
@@ -24,9 +24,12 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
         {
             Choosers =
             [
-                new("enemy", "Enemy", values.Who, RingValues.Enemies),
+                new("enemy", "Enemy", values.Who, RingValues.Everybody),
                 new("second", "A second one", values.Second, RingValues.Seconds),
                 new("other", "That one is", values.Other, RingValues.Others),
+                new("third", "A third one", values.Third, RingValues.Seconds),
+                new("thirdIs", "He is", values.ThirdIs, RingValues.Others),
+                new("pressure", "How much comes at you", values.PressureLike, [.. RingValues.Pressures.Keys, Own]),
                 new("hands", "Your hands", values.Hands, RingValues.InHand),
                 new("exercise", "Ten blows", ring.Doing is { Over: false } now10 ? now10.Name : Exercise.None, [Exercise.None, .. Exercise.All.Keys]),
                 new("counts", "What counts", values.Way, [.. RingValues.Ways.Keys]),
@@ -48,6 +51,12 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
             case "enemy": return values.Choose(value) ? null : $"There is no enemy '{value}'.";
             case "second": return values.Joined(value) ? null : $"There is no place '{value}'.";
             case "other": return values.JoinedBy(value) ? null : $"There is no enemy '{value}'.";
+            case "third": return values.Thirds(value) ? null : $"There is no place '{value}'.";
+            case "thirdIs": return values.ThirdBy(value) ? null : $"There is no enemy '{value}'.";
+            case "pressure":
+                if (RingValues.Pressures.TryGetValue(value, out PressureValues much)) values.Press(much);
+                else if (value != Own) return $"There is no set '{value}'.";
+                return null;
             case "hands": return values.Takes(value) ? null : $"You can't have '{value}' in your hands.";
             case "counts": return values.Count(value) ? null : $"There is no way '{value}'.";
             case "exercise":
@@ -108,7 +117,13 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
     public DebugCommandResult Saved() => Ring is { } ring ? DebugCommandResult.Success(ring.Store.Named.ToJsonString(RingStore.Readable)) : NotThere;
 
     [DebugCommand("ring.made-up", Description = "Has a made-up player go through a hundred of each blow of the enemy that is chosen, with the values as they are now, and says how many hit it.")]
-    public DebugCommandResult MadeUpPlayer() => Ring is { } ring ? DebugCommandResult.Success($"{MadeUp.Say(MadeUp.All(ring.Values))}\n{MadeUp.Say(MadeUp.Guards(ring.Values))}") : NotThere;
+    public DebugCommandResult MadeUpPlayer()
+    {
+        if (Ring is not { Values: var values }) return NotThere;
+        // From a shot there is nothing to learn by its reach, and no guard stops it.
+        string blows = values.Foe.Kind.Shoots ? "" : $"{MadeUp.Say(MadeUp.All(values))}\n{MadeUp.Say(MadeUp.Guards(values))}\n";
+        return DebugCommandResult.Success($"{blows}{MadeUp.Say([.. MadeUp.Does.SelectMany(moves => MadeUp.Looking(values, moves))])}");
+    }
 
     [DebugCommand("ring.exercises", Description = "Every blow of the exercises done so far, with what you were asked to do, what came of it, and whether you said it was wrong, as JSON.")]
     public DebugCommandResult Exercises() => Ring is { } ring ? DebugCommandResult.Success(ring.Store.Done.ToJsonString(RingStore.Readable)) : NotThere;

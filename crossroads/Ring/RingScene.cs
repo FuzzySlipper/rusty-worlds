@@ -13,13 +13,13 @@ using RustyWorlds.Walking;
 namespace Crossroads.Ring;
 
 /// <summary>
-/// A room with one enemy in it, to find by trying how a blow should count in first person (docs/fighting.md, "The ring"). The panel beside
+/// A room with up to three enemies in it, to find by trying how a blow should count in first person, and how much may come at once (docs/fighting.md, "The ring"). The panel beside
 /// it changes every number while one plays. Nothing here is what Worlds will have: it is there to find the values, and to show whether the
 /// curve is right.
 /// </summary>
 internal sealed class RingScene : IScene
 {
-    private const float HalfSize = 7, WallHeight = 3, Thickness = .5f;
+    private const float HalfSize = 10, WallHeight = 3, Thickness = .5f;
     internal const string Looks = "the look at what counted", Foe = "fighter";
 
     private static string NameOf(int foe) => foe <= 1 ? Foe : $"{Foe}-{foe}";
@@ -40,11 +40,11 @@ internal sealed class RingScene : IScene
     private readonly BoxWorld world;
     private readonly RingStore store;
     private readonly Happenings happenings = new(kept: 40);
-    private readonly CharacterObstacle[] solid = new CharacterObstacle[2];
+    private readonly CharacterObstacle[] solid = new CharacterObstacle[3];
     private WalkGrid? grid;
     private Vector3 looking = -Vector3.UnitZ, eyes;
-    private readonly float[] walked = new float[2];
-    private readonly Vector3[] were = new Vector3[2];
+    private readonly float[] walked = new float[3];
+    private readonly Vector3[] were = new Vector3[3];
     private double played;
     private int saved, sounded;
     private bool flown, looks;
@@ -113,7 +113,12 @@ internal sealed class RingScene : IScene
         }
     }
 
-    public void Look(Vector3 forward) => looking = forward;
+    public void Look(Vector3 forward)
+    {
+        looking = forward;
+        // Looking round takes no time, so in a world that waits you know about whomever you have looked at.
+        Fight.Pressure.Looks(forward);
+    }
     public void SeenFrom(Vector3? eyes) => flown = eyes is not null;
 
     public void Step(float seconds, Vector3 playerFeet)
@@ -208,13 +213,19 @@ internal sealed class RingScene : IScene
     }
 
     public string Notice(Func<InputAction, string, string> key) => string.Concat(
-        $"{Values.Foe.Kind.Says}{Values.Second switch { RingValues.InFront => $", and {Another} beside", RingValues.Behind => $", and {Another} behind you", _ => "" }}. {(Fight.Foes.Count > 1 ? "They" : Values.Who == RingValues.Rat ? "It" : "He")} hit you {Times(Fight.Struck)} and missed {Times(Fight.Missed)}. You stopped {Fight.Stopped} and hit back {Times(Fight.YouStruck)}.",
+        $"{Values.Foe.Kind.Says}{Beside(2)}{Beside(3)}. {(Fight.Foes.Count > 1 ? "They" : Values.Who == RingValues.Rat ? "It" : "He")} hit you {Times(Fight.Struck)} and missed {Times(Fight.Missed)}. You stopped {Fight.Stopped} and hit back {Times(Fight.YouStruck)}.",
         Doing is { } exercise ? $"\n{exercise.Says}" : "",
         Fight.Last is { Came: not Came.UnderWay } last ? $"\n{Words.Of(last.Blow).Says}: {last.Lines}" : "",
         Fight.YourCame is string yours ? $"\n{yours}" : "",
         $"\n{key(Scenes.Keys.Strike, " strikes, and from above when you hold it. ")}{key(Scenes.Keys.Guard, " guards while you hold it. ")}{key(Scenes.Keys.WhatCounted, Looking ? " goes on. " : " shows what counted. ")}{key(Scenes.Keys.ThatWasWrong, $" says that his blow was wrong ({Wrong} so far).")}");
 
-    private string Another => Values.Other == RingValues.Same ? "another" : Values.FoeOf(2).Kind.Says is var says ? $"{char.ToLowerInvariant(says[0])}{says[1..]}" : "";
+    private string Beside(int number)
+    {
+        if (Values.PlaceOf(number) == RingValues.Alone) return "";
+        string says = Values.FoeOf(number).Kind.Says, who = (number == 2 ? Values.Other : Values.ThirdIs) == RingValues.Same ? "another" : $"{char.ToLowerInvariant(says[0])}{says[1..]}";
+        return $", and {who} {(Values.PlaceOf(number) == RingValues.Behind ? "behind you" : "beside")}";
+    }
+
     private static string Times(int many) => many == 1 ? "once" : $"{many} times";
 
     private (int, bool, bool, int, int, string, string, string, string) shown;
@@ -272,18 +283,20 @@ internal sealed class RingScene : IScene
         }
     }
 
-    /// <summary>Where somebody draws back whom you don't see, in degrees to your right, or nothing. The page marks it at the edge of the picture.</summary>
+    /// <summary>Where somebody draws back whom you don't see, in degrees to your right, for each of them. The page marks it at the edge of the picture.</summary>
     private string Unseen
     {
         get
         {
+            string all = "";
+            if (!Values.Marks) return all;
             foreach (Fighter foe in Fight.Foes)
             {
                 if (foe.UnderWay is not { Came: Came.UnderWay } || !Fight.Unseen(foe)) continue;
                 float off = MathF.IEEERemainder(Facing.Yaw(foe.Feet - Fight.You) - Facing.Yaw(Fight.Looks), MathF.Tau) * 180 / MathF.PI;
-                return $"{MathF.Round(off / 5) * 5:0}";
+                all += string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(all.Length > 0 ? " " : "")}{MathF.Round(off / 5) * 5:0}");
             }
-            return "";
+            return all;
         }
     }
 
@@ -306,6 +319,8 @@ internal sealed class RingScene : IScene
     {
         "draws back" => $"{known.By} draws back.",
         "draws back behind" => $"{known.By} draws back behind you.",
+        "looses" => $"{known.By} looses an arrow.",
+        "fires" => $"{known.By} fires.",
         "hit" => $"{known.By} hits you.",
         "missed" => $"{known.By} misses you.",
         "stopped" => $"Your guard stops {known.By}'s blow.",
@@ -320,8 +335,8 @@ internal sealed class RingScene : IScene
 
     public JsonObject Observe() => new()
     {
-        ["enemy"] = Values.Who, ["second"] = Values.Second, ["other"] = Values.Other, ["hands"] = Values.Hands, ["counts"] = Values.Way, ["exercise"] = Doing?.Says, ["camera"] = Values.Camera, ["turns"] = Values.TurnsLike,
-        ["foes"] = new JsonArray([.. Fight.Foes.Select(foe => (JsonNode)new JsonObject { ["does"] = $"{foe.Does}", ["feet"] = new JsonArray(foe.Feet.X, foe.Feet.Y, foe.Feet.Z), ["yaw"] = foe.Yaw })]),
+        ["enemy"] = Values.Who, ["second"] = Values.Second, ["other"] = Values.Other, ["third"] = Values.Third, ["thirdIs"] = Values.ThirdIs, ["pressure"] = Values.PressureLike, ["pause"] = Math.Round(Fight.Pressure.Left, 2), ["hands"] = Values.Hands, ["counts"] = Values.Way, ["exercise"] = Doing?.Says, ["camera"] = Values.Camera, ["turns"] = Values.TurnsLike,
+        ["foes"] = new JsonArray([.. Fight.Foes.Select(foe => (JsonNode)new JsonObject { ["does"] = $"{foe.Does}", ["feet"] = new JsonArray(foe.Feet.X, foe.Feet.Y, foe.Feet.Z), ["yaw"] = foe.Yaw, ["known"] = Fight.Pressure.Knows(foe) })]),
         ["struck"] = Fight.Struck, ["missed"] = Fight.Missed, ["stopped"] = Fight.Stopped, ["youDo"] = $"{Fight.Yours.Does}", ["guards"] = Fight.Yours.Counts, ["heldBack"] = Fight.Yours.HeldBack, ["breath"] = Math.Round(Fight.Yours.Breath, 1), ["guardTired"] = Fight.Yours.Tired is float tired ? Math.Round(tired, 2) : null, ["youStruck"] = Fight.YouStruck, ["yours"] = Fight.YourCame,
         ["last"] = Fight.Last?.Says, ["looking"] = Looking, ["wrong"] = Wrong,
     };
@@ -332,6 +347,7 @@ internal sealed class RingScene : IScene
     {
         ulong id = 1;
         for (int i = 0; i < Fight.Foes.Count; i++) id = RingLook.Draw(world, Fight.Foes[i], id, walked[i]);
+        foreach (Shot shot in Fight.Shots) id = RingLook.Flying(world, shot, id);
         if (!flown) id = RingLook.Hand(world, Fight.Yours, id, EyeHeight);
         if (Looking && Fight.Last is { Moments: [.., var last] } blow) RingLook.Floor(world, blow, last, id);
         world.Publish();

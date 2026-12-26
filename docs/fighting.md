@@ -37,7 +37,7 @@ Patch, on 2026-12-25:
 
 He also said yes to building [the ring](#the-ring), and to trying the [four border cases](#what-crossroads-has-to-show) with the blows that Worlds has today.
 
-He wants the circle round a fighter moved over from Dagger, and enemies you can't see to strike less often and miss more. It mustn't get cartoonish, and it mustn't pay to look away. [Whose turn it is](#whose-turn-it-is) is the proposal for that, and he hasn't seen it yet.
+He wants the circle round a fighter moved over from Dagger, and enemies you can't see to strike less often and miss more. It mustn't get cartoonish, and it mustn't pay to look away. [Whose turn it is](#whose-turn-it-is) is the proposal for that. It can be tried in [the ring](#several-at-once-in-the-ring), and he hasn't yet.
 
 For an enemy's blow at you he had the idea of the [smear](#the-smear). For [your blow at them](#your-blow-at-them) the crosshair decides who is hit, and the blade which way they go.
 
@@ -436,7 +436,7 @@ The slowed instant of a heavy blow is a line on [time](time.md)'s list.
 
 ## Whose turn it is
 
-**How much comes at you at once, from where, and how you notice it.** All of this is a proposal, and its numbers are guesses.
+**How much comes at you at once, from where, and how you notice it.** All of this is a proposal, and its numbers are guesses. Most of it can be tried in [the ring](#several-at-once-in-the-ring).
 
 What you would notice:
 
@@ -472,9 +472,9 @@ One thing is new for you: whoever picks a place takes one in front of you, if th
 
 1. **Where you look decides who comes next, and not how much comes.** The pause, the first shot that misses and how many may strike at once are the same for all of them, seen or not.
 2. **If you turn your back on all of them,** they are all equal again and the turns go on as before.
-3. **Whoever looks away sees no warning,** and so can't step out of the blow.
+3. **Whoever looks away can't guard and can't strike back.** Your guard covers what is in front of you, and your blow goes where you look. They can still hear a warning and step aside, but against a shot that helps little, because he goes on aiming at them.
 
-That is a test and not a hope. The made-up player fights the same enemies facing them, looking away, looking at the floor and spinning round, and facing them has to come out best.
+That is a test and not a hope. The made-up player fights the same enemies facing them, looking away, looking at the floor and spinning round, and facing them has to come out best. [It does](#several-at-once-in-the-ring).
 
 **Two cases are tried in pairs,** with the same steps and only the eyes different. An archer joins while there is no pause: his first shot misses in both, and his second may hit in both. A swordsman joins during a pause of six seconds: he may begin at the same moment in both, and unseen his blow falls later only by what he holds longer. If anything else differs, the rule is wrong.
 
@@ -488,7 +488,7 @@ That is a test and not a hope. The made-up player fights the same enemies facing
 - **Nobody misses from up close.** Under about 5 metres a miss would look silly. There he keeps aiming at you and waits for his turn, or draws a blade.
 - **Being far away makes it harder.** From a distance that each weapon has, the pause gets longer for him. So does a poor archer's, and a good one's shorter.
 
-**Guns of Wandering's kind are the main case.** They take long to load, so most of the time nobody shoots at all. Then comes a volley, which is mostly noise, smoke and dirt. It counts as one attack, and as many balls in it may hit as the game says, at first one. After that you have the pause, and they have to load again. With bows, shots come one at a time and all the time, and most of them fall in a pause.
+**Guns of Wandering's kind are the main case.** They take long to load, so most of the time nobody shoots at all. Then comes a volley, which is mostly noise, smoke and dirt. It counts as one attack, and as many balls in it may hit as the game says, at first one. After that you have the pause, and they have to load again. With bows, shots come one at a time and all the time. With several archers most of them fall in a pause. A single one needs longer for each shot than his pause lasts, so after his first any may hit.
 
 ### Each game chooses how hard
 
@@ -562,8 +562,6 @@ Patch said yes to it on 2026-12-25. It is a small room in Crossroads, the scene 
 
 Nothing in it decides the final code. If the curve turns out wrong there, that is what it is for.
 
-**A later step,** once the turns above have Patch's yes: a third enemy, an archer and somebody with a gun. From above you see who has a turn, whom you know about, and which shots were meant to miss.
-
 **It can be played.** Hold Y and press `[` in Crossroads, or `scene.start ring` from a tool. It has to run with `rusty dev --live-debug`, or the sliders don't answer.
 
 | Key | What it does |
@@ -572,7 +570,7 @@ Nothing in it decides the final code. If the curve turns out wrong there, that i
 | Right mouse | Your [guard](#the-guard-in-the-ring), for as long as you hold it. A tap is a whole short one |
 | V | Holds the world and shows from above what counted in his last blow, with a slider for the time. V again goes on |
 | X | "That was wrong": writes down the blow, moment by moment, and all the values |
-| M | Moves the mouse to the sliders and back. Above them you choose the enemy, a second one, what is in your hands, ten blows of an exercise, what counts, how he turns, whose guard you have, the camera and saved values. "Try them" sends the made-up player in |
+| M | Moves the mouse to the sliders and back. Above them you choose the enemy, a second and a third one, how much comes at you, what is in your hands, ten blows of an exercise, what counts, how he turns, whose guard you have, the camera and saved values. "Try them" sends the made-up player in |
 | Arrow keys | Up and down choose a value, left and right change it, while you play |
 | T | A world that waits for you, as in every scene |
 
@@ -635,7 +633,7 @@ With the flat cost from before, the guard that was raised in time broke 16 times
 
 What is in it:
 
-- **One enemy at first,** and a choice of who: a man with a sword, one with an axe, one with bare hands, a rat, a giant. Then a second one, in front or behind, of the same kind or another. The camera and your pace are Dagger's, or Wandering's.
+- **One enemy at first,** and a choice of who: a man with a sword, one with an axe, one with bare hands, a rat, a giant, an archer, a man with a gun. Then a second and a third one, in front or behind, of the same kind or another. The camera and your pace are Dagger's, or Wandering's.
 - **Sliders for the curve:** how far the blade is drawn, how far the smear goes, when it begins to grow, how wide the lane is, and for a swing how far its front runs ahead and when it is all the way out. **And for the rest:** where he threatens from, how far he comes in, how long the warning, the hold and the strike take, how far he aims ahead, how long he waits between blows. And the [four values for turning](#how-he-turns), with both sets to switch between.
 - **After each blow you can hold the world and look at what counted:** where it counted, from above and moment by moment, with you in it, and beside it what you saw. For a hit it opens at the moment it met you. A sentence says it too: "Hit by the smear. You stepped into the swing, by 44 cm."
 - **Six exercises of ten blows each:** stand still, step aside early, step aside late, step back, raise your guard as he commits himself, raise it late. Then ten where you do as you like.
@@ -647,6 +645,31 @@ What is in it:
 A made-up player who reacts after a quarter of a second does the same exercises a hundred times over. That shows whether a blow can be escaped at all, and catches it later when somebody changes a time. How it feels only Patch can say.
 
 The ring needs a blow with a commitment, a curve and a hit point, for one enemy. Saving, the far fight and the nine steps aren't needed for it.
+
+### Several at once in the ring
+
+This is for trying [whose turn it is](#whose-turn-it-is). There is an archer, a man with a gun, and a third enemy, each in front of you or at your back.
+
+- **Two sets to choose from,** [adventurous and tactical](#each-game-chooses-how-hard), and a slider for each of their values.
+- **A mark at the edge of the picture** shows where somebody draws back whom you don't see, and you hear him. The mark has a switch.
+- **V shows from above** who has a blow under way, with a bright rim, and whom you don't know about, with a dashed one. A shot is a red line if it was meant to hit you, and a pale dashed one if it was meant to miss. You also read how long no shot may hit you yet.
+- **A sentence says why a shot missed:** "It was meant to miss, because you had just been hit."
+- **Your guard stops no shot.** A game can say that a shield stops an arrow and not a ball, and a test does.
+
+**How the made-up player fares** against a sword, an axe and an archer at its back, for three minutes with the adventurous set. The numbers say how much of its health it loses a minute, in percent:
+
+| | Facing them | Looking away | At the floor | Spinning |
+|---|---|---|---|---|
+| Only stands there | 350 | 353 | 350 | 345 |
+| Steps out of each blow | 37 | 113 | 137 | 68 |
+| Guards and strikes back | 162 | 343 | 180 | 242 |
+
+- **Where you look doesn't change how much comes.** Whoever only stands there loses the same.
+- **Whoever defends themselves does best facing them.** At the floor a guard still works, because it goes by where you face, but nobody hits anything from there.
+- **Against blades alone, ears are enough for a step.** Against one or two men with swords the made-up player steps out of nearly every blow without looking. It gains nothing by it, and can't strike.
+- **Whoever turns and runs sometimes loses less** than if they run backwards. Whoever is behind you warns longer, and that is time to run. Much of it is chance, too: an archer behind the others often has one of them in his way. It isn't a fight, so it is left as it is.
+
+Not in it: the circle around you, shots at things that break or at the edge of your cover, archers who are better or worse, and a volley of which more than one ball may hit.
 
 ## What Crossroads has to show
 

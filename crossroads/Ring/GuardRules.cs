@@ -1,7 +1,7 @@
 namespace Crossroads.Ring;
 
 /// <summary>What somebody has in their hands, and strikes and guards with.</summary>
-internal enum Held { Sword, Axe, Club, Teeth, Nothing }
+internal enum Held { Sword, Axe, Club, Teeth, Nothing, Bow, Gun }
 
 /// <summary>
 /// The first question about a guard: somebody raises it. It comes with the usual answer already in it, and a game changes what it wants.

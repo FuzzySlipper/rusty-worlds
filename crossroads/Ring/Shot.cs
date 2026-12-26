@@ -1,0 +1,71 @@
+using System.Numerics;
+
+namespace Crossroads.Ring;
+
+/// <summary>
+/// An arrow or a ball on its way. Whether it is meant to hit you was settled before it left. Now it flies as it flies: whoever is in its way is
+/// hit, and a wall stops it.
+/// </summary>
+internal sealed class Shot(RingFight fight, Fighter by, Seen seen, Vector3 from, Vector3 way, float speed)
+{
+    /// <summary>No shot goes further than that, in metres.</summary>
+    private const float Furthest = 60;
+
+    /// <summary>How long what is left of it is shown, in seconds.</summary>
+    internal const float Stays = 5;
+
+    private float gone;
+
+    internal Fighter By => by;
+    internal Seen Seen => seen;
+    internal bool IsBall => by.Kind.Holds == Held.Gun;
+    internal Vector3 At { get; private set; } = from;
+    internal Vector3 Way => way;
+    internal bool Flies { get; private set; } = true;
+
+    /// <summary>How long since it came to rest, in seconds.</summary>
+    internal float Rested { get; private set; }
+
+    /// <summary>In how long one that is meant to hit you will, or null.</summary>
+    internal float? HurtsIn => Flies && seen.Shot!.Spared is null ? MathF.Max(0, Vector3.Dot(fight.You - At, way)) / speed : null;
+
+    internal void Step(float seconds)
+    {
+        if (!Flies)
+        {
+            Rested += seconds;
+            return;
+        }
+        float far = speed * seconds, clear = fight.Meets(At, way, far), floor = way.Y < 0 ? -At.Y / way.Y : float.PositiveInfinity;
+        Vector3 end = At + way * far;
+        float you = RingFight.Between(At, end, fight.You, RingFight.Body, out Vector3 on) - RingFight.Body.Radius;
+        seen.Nears(you, beyond: false);
+        // The first thing in its way.
+        float stops = MathF.Min(clear, floor);
+        Fighter? meets = null;
+        bool hurts = you <= 0 && Vector3.Distance(At, on) < stops;
+        if (hurts) stops = Vector3.Distance(At, on);
+        foreach (Fighter other in fight.Foes)
+        {
+            if (other == by || !other.Stands || RingFight.Between(At, end, other.Feet, other.Kind.Body, out Vector3 there) > other.Kind.Body.Radius || Vector3.Distance(At, there) >= stops) continue;
+            (stops, meets, hurts) = (Vector3.Distance(At, there), other, false);
+        }
+        bool over = stops < far;
+        At += way * MathF.Min(far, stops);
+        gone += far;
+        by.Follows(seen, At, way);
+        if (over || gone > Furthest)
+        {
+            Flies = false;
+            fight.Lands(this, hurts, meets);
+        }
+    }
+
+    internal string Everything => $"{At} {way} {Flies} {Rested:R}";
+}
+
+/// <summary>What was settled about a shot before it left.</summary>
+/// <param name="Aim">Where it is aimed.</param>
+/// <param name="Spared">Why it is meant to miss you, or null if it may hit.</param>
+/// <param name="Going">Where you would be then if you went on as you did.</param>
+internal sealed record Aimed(Vector3 Aim, string? Spared, Vector3 Going);

@@ -12,7 +12,7 @@ namespace Crossroads.Ring;
 internal static class RingLook
 {
     private static readonly Color Coat = new(.42f, .20f, .16f, 1), Trousers = new(.24f, .22f, .20f, 1), Skin = new(.80f, .62f, .48f, 1), Palm = new(.44f, .33f, .25f, 1), Steel = new(.78f, .80f, .84f, 1), Dull = new(.40f, .42f, .46f, 1),
-        Wood = new(.40f, .27f, .15f, 1), Bright = new(.98f, .86f, .45f, 1), Strip = new(.85f, .25f, .15f, 1), Yours = new(.25f, .45f, .60f, 1), Sleeve = new(.26f, .32f, .38f, 1), Fur = new(.30f, .25f, .22f, 1);
+        Wood = new(.40f, .27f, .15f, 1), Bright = new(.98f, .86f, .45f, 1), Strip = new(.85f, .25f, .15f, 1), Yours = new(.25f, .45f, .60f, 1), Sleeve = new(.26f, .32f, .38f, 1), Fur = new(.30f, .25f, .22f, 1), Smoke = new(.78f, .77f, .74f, 1), Dirt = new(.32f, .26f, .19f, 1);
 
     private static readonly Vector3 RightShoulder = new(.24f, 1.42f, 0), LeftShoulder = new(-.24f, 1.42f, 0);
 
@@ -21,7 +21,7 @@ internal static class RingLook
     {
         Kind kind = fight.Kind;
         if (kind.Form == Form.Rat) return Rat(world, fight, id, walked);
-        bool axe = kind.Holds == Held.Axe, empty = kind.Holds == Held.Nothing;
+        bool axe = kind.Holds == Held.Axe, empty = kind.Holds == Held.Nothing, bow = kind.Holds == Held.Bow, gun = kind.Holds == Held.Gun;
         // A giant is a man, only larger. His arms and his club are where the fight has them.
         float large = kind.Body.Height / 1.8f;
         (Quaternion lean, float sinks) = Lean(fight);
@@ -38,10 +38,13 @@ internal static class RingLook
         Body(new(0, 1.62f, forward * .5f), new(.22f, .26f, .23f), Skin, Quaternion.Identity);
         Body(new(0, 1.63f, forward * .5f + .12f), new(.14f, .05f, .02f), Trousers, Quaternion.Identity);
 
-        Limb((RightShoulder + new Vector3(0, 0, forward * .4f)) * large, arm.Hand, .11f * large, Coat);
+        // With a bow the left hand is the one in front, and the right draws the string to his chin.
+        float draws = !bow ? 0 : fight.Does == Doing.Warning ? Swing.Eased(fight.Into / (fight.Values.CommitsAt * .8f)) : fight.Does is Doing.Hold ? 1 : 0;
+        Vector3 string_ = arm.Hand - arm.Blade * (.16f + .4f * draws);
+        Limb((RightShoulder + new Vector3(0, 0, forward * .4f)) * large, bow ? string_ : arm.Hand, .11f * large, Coat);
         // With empty hands the left one goes along with the right while he guards, and else it is held before him.
         Vector3 left = Vector3.Lerp(new(-.2f, 1.25f, .34f), arm.Hand * new Vector3(-1, 1, 1), fight.GuardUp);
-        Limb((LeftShoulder + new Vector3(0, 0, forward * .4f)) * large, empty ? left : axe ? arm.Hand - arm.Blade * .25f : new Vector3(-.32f, 1.02f, .22f) * large, .11f * large, Coat);
+        Limb((LeftShoulder + new Vector3(0, 0, forward * .4f)) * large, empty ? left : bow ? arm.Hand : gun ? arm.Hand + arm.Blade * .35f : axe ? arm.Hand - arm.Blade * .25f : new Vector3(-.32f, 1.02f, .22f) * large, .11f * large, Coat);
         // His weapon is as long as the blow has it drawn, which is much the same for all of them.
         float length = kind.Form.LengthOf(fight.UnderWay?.Blow ?? kind.Blows[0], fight.Drawn);
         Color blade = fight.UnderWay is { Committed: not null } ? Bright : Steel;
@@ -57,6 +60,26 @@ internal static class RingLook
             foreach (Vector3 hand in (ReadOnlySpan<Vector3>)[arm.Hand, left])
                 if (fight.AtFirst) Turned(hand + arm.Blade * .06f, new(.1f, .03f, .2f), Skin, arm.Blade);
                 else Turned(hand + arm.Blade * .04f, new(.11f, .11f, .12f), hand == arm.Hand ? fist : Skin, arm.Blade);
+        }
+        else if (bow)
+        {
+            // Two limbs that bend back as he draws, the string, and the arrow while he has one on it.
+            Vector3 across = Vector3.Normalize(Vector3.Cross(Vector3.Cross(arm.Blade, Vector3.UnitY), arm.Blade));
+            foreach (float side in (ReadOnlySpan<float>)[1, -1])
+            {
+                Vector3 end = arm.Hand + across * (side * (.72f - .1f * draws)) - arm.Blade * (.14f + .12f * draws);
+                Limb(arm.Hand, end, .04f, Wood);
+                Limb(end, string_, .012f, Steel);
+            }
+            if (fight.Does is Doing.Warning or Doing.Hold) Limb(string_, string_ + arm.Blade * .72f, .025f, blade);
+        }
+        else if (gun)
+        {
+            Limb(arm.Hand - arm.Blade * .35f, arm.Hand + arm.Blade * .1f, .08f, Wood);
+            Limb(arm.Hand + arm.Blade * .05f, tip, .045f, fight.UnderWay is { Committed: not null } ? Bright : Dull);
+            if (fight.Does == Doing.Recovery && fight.Into < .08f) Turned(tip + arm.Blade * .15f, new(.22f, .22f, .3f), Bright, arm.Blade);
+            // Its smoke hangs before him for a while, and shows where he fired from.
+            else if (fight.Does == Doing.Recovery) Turned(kind.Form.Back(Blow.Shot).Hand + Vector3.UnitZ * (length + .3f + .3f * fight.Into), new Vector3(.25f, .22f, .3f) * (1 + fight.Into), Smoke, Vector3.UnitZ);
         }
         else if (axe)
         {
@@ -132,6 +155,23 @@ internal static class RingLook
         if (much == 0 || way.LengthSquared() < 1e-6f) return (Quaternion.Identity, sinks);
         way = Vector3.Normalize(way);
         return (Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(Vector3.UnitY, way)), much), sinks);
+    }
+
+    /// <summary>Draws what flies, and what is left where it struck: an arrow sticks, and a ball throws up dirt.</summary>
+    internal static ulong Flying(BoxWorld world, Shot shot, ulong id)
+    {
+        Vector3 way = new(shot.Way.X, shot.Way.Y, -shot.Way.Z);
+        if (shot.IsBall)
+        {
+            // It is too fast to be seen, but for a streak behind it.
+            if (shot.Flies) world.Draw(id++, new Box(shot.At - shot.Way * .8f, new(.03f, .03f, 1.6f), Bright), Along(way));
+            else if (shot.Rested < .5f && shot.Seen.Came is not (Came.Shot or Came.AnotherOne)) world.Draw(id++, new Box(shot.At - shot.Way * .1f + Vector3.UnitY * (.5f * shot.Rested), new Vector3(.2f, .26f, .2f) * (1 + shot.Rested * 2), Dirt), Quaternion.Identity);
+            return id;
+        }
+        if (!shot.Flies && shot.Seen.Came is Came.Shot or Came.AnotherOne) return id;
+        world.Draw(id++, new Box(shot.At - shot.Way * .36f, new(.025f, .025f, .72f), Wood), Along(way));
+        world.Draw(id++, new Box(shot.At - shot.Way * .66f, new(.09f, .09f, .12f), Smoke), Along(way));
+        return id;
     }
 
     /// <summary>The turn that has a box's length go along a way that is given as he sees it.</summary>
