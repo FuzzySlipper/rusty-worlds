@@ -55,8 +55,11 @@ There is a list of reasons to be somewhere. The first that applies wins:
 
 - **The order and the lines are the game's.** This is only how it might look. A game that has no feasts leaves the line out. One with prayers at noon puts one in.
 - **Every reason says when it ends,** or what ends it. "Until it has been quiet for an hour" is fine. "Until somebody remembers to send her home" isn't. When its cause is gone, it ends too: nobody waits for a quest that is over.
-- **It doesn't matter who asks or when.** Early or late, who gets one of the inn's ten chairs, and how long somebody stays out in the rain come from their own number and the day. So you may sleep a week, or come from the other side, and it is the same.
+- **It doesn't matter who asks or when.** Early or late, and how long somebody stays out in the rain, come from their own number and the day. So you may sleep a week, or come from the other side, and it is the same.
 - **Nobody is in two places, and no two on one spot.** Every place says how many it holds. When it is full, the rest do the next best thing.
+- **Asking never hands out a place, it only looks up who has one.** The inn's ten chairs are given out in two ways, and both are over before anybody asks:
+  - **For the usual day, to the whole town at once.** For each part of the day, and again when the weather turns, everybody is counted whose day would bring them there, whether or not somebody is looking at them. Their own numbers say who comes first. It is as if nobody had been called away: whoever is keeps their chair, and it stays empty.
+  - **To whoever comes in addition,** because their house is gone or they are on the run. They ask at that moment, in the order of the game's list, and get what is free. If two ask at the same moment, their numbers decide. What they got is saved with their reason to be there. Those chairs are missing from the next part of the day, and one that is given up is free from then on.
 - **When the house is gone,** the game's list says who takes them in: kin, the inn, the temple, the next village. If nobody does, they leave, and are on the road. The [place](places.md) says whether one can still live in it. The same goes for work: a smith without a forge has no post, and an idle day.
 
 **Near you they walk there. Far away they are there.** The answer is the same, and only the legs differ.
@@ -107,9 +110,11 @@ A shot in the street, a theft, a fire, a friend on the ground. Somebody who lear
 
 Gossip in a village, Dagger's news from the next town, word of a storm in Wandering and a dispatch to a commander are then one rule at four sizes.
 
-- **What is told is what the teller knows,** with who told it and when it happened. It never gets better on the way. It may lose something: "the tall pedlar" becomes "a stranger". The record of it is the one on the [noticing](noticing.md) page, and one shot stays one shot, however many tell of it.
-- **It can be wrong,** because somebody guessed, misheard or lied. Nobody else can tell. Two papers that quote each other are still one witness, and whoever asks both where they have it finds that out. A lie is told on purpose, for a reason the game gives.
-- **What happened last counts, and not what was heard last.** Bells at 09:28 count for more than a note from 09:25 that comes in at 09:29. How two accounts are weighed is on the noticing page.
+- **What is told is an account:** what happened, when and where, who did it, and who says so. As a rule it is made from what the teller knows. It never gets better on the way. It may lose something: "the tall pedlar" becomes "a stranger". The record of it is the one on the [noticing](noticing.md) page, and one shot stays one shot, however many tell of it.
+- **It can be wrong,** because somebody guessed, put two things together wrongly, or lied, and never because a die said so. Whoever is told can't tell the difference.
+- **A lie is an account that differs from what the teller knows.** The guest says that the pedlar fired. What he knows himself doesn't change, and it is noted that he said this, and to whom. The guard now has an account of the same shot, with the pedlar in it, from the guest. Why somebody lies is the game's to say.
+- **An account keeps its first source.** Whoever passes it on passes on that it began with the guest. So two papers that quote each other are still one voice, a lie as well as a true word, and whoever asks both where they have it can find that out.
+- **What happened last counts, and not what was heard last.** Bells at 09:28 count for more than a note from 09:25 that comes in at 09:29. How two accounts are weighed is on the [noticing](noticing.md#rules) page: what they hardly believe never outweighs what they are certain of.
 - **A correction changes what they do next.** It doesn't undo what they have done.
 - **People choose whom they tell.** To their own they tell all, to acquaintances some, to strangers what everybody knows. The game says what is worth telling and what is kept back. When somebody keeps something back, you can see that they do.
 - **Creatures can tell too,** if the game says so. A scout that has smelled food brings its den to the trail.
@@ -148,7 +153,7 @@ A feeling goes from one person to **anybody**: you, a neighbour, a family, a tow
 | | A village | A town of hundreds | A country |
 | --- | --- | --- | --- |
 | **Who they are** | Everybody by name | Everybody can be asked, and is somebody when you do | A number, with how many of each trade. Somebody becomes a person when you meet them, or when something hangs on them |
-| **Where they are** | Worked out for everyone | Worked out for those near you, and for whomever somebody asks about | Not at all. The number says how many work, eat, fight or flee |
+| **Where they are** | Worked out for everyone | Worked out for those near you, and for whomever somebody asks about. Only scarce places are given out for the whole town | Not at all. The number says how many work, eat, fight or flee |
 | **Who has heard** | Each by themselves | Those it concerns by themselves. For the others the town's talk: how far has this got? | The town knows it, or the paper, or the commander |
 | **What they do about it** | Each by themselves | Those it concerns, each by themselves. For the others the talk says what it leads to: half of them stay in tonight | The town as one: it shuts its gates |
 
@@ -170,7 +175,7 @@ A summer evening in a street with a shop, an inn and a house. Just after nine a 
 | 21:30 | The guests at the inn know that somebody was shot, by "a stranger" |
 | 22:00 | The grandmother wakes and is told |
 | Next morning | The counter is kept by a cousin. He knows of it and won't serve strangers |
-| A week later | The shopkeeper is back, and remembers who helped. The next village has heard that there was a killing, which there wasn't |
+| A week later | The shopkeeper is back, and remembers who helped. The next village talks of a killing. A traveller had heard of a shot and of a man on the ground, and drew his own conclusion |
 
 If you had held up the brother at the well, the guard would have come all the same, for the bang. He would have looked for the gun and had no name. If you had been miles away, the same people would have done the same with what they knew. Only two things are found out differently near you and far away, as in a [fight](far-fights.md): who saw or heard it, and to the second how long somebody took to get there.
 
@@ -201,7 +206,14 @@ The two pages share one record, which is described in [noticing](noticing.md).
 | Which of two accounts somebody goes by, and why | What they feel, with a few words of its own that outlast the record |
 | Who keeps it: a person, a board, a letter, a town's talk | Who reads it, and who carries it |
 
-**There is one door between them.** Telling hands over what the teller has, who tells it, to whom and at which moment. The hearer then has a record of their own, "told by", never with more in it than the teller had. It needs nobody to have a body, so it is the same far away and while hours pass.
+**There is one door between them.** Telling hands over an account, who tells it, to whom and at which moment. The hearer then has a record of their own, "told by", with no more in it than the account.
+
+- **The account is made here,** and isn't simply the teller's record. It is a copy of that, or a copy with something left out, or for a lie one with something else in it. The teller's own record stays as it is.
+- **It says which happening it is about,** by its number: the guest's false account belongs to the same shot as Mara's true one. A story about something that never happened has no such number.
+- **It has a number of its own and its first source.** A true account began with whoever saw it, and a false one with whoever made it up. Both stay with it through every telling.
+- **The hearer sees neither number.** A developer does, and can follow a lie back to the guest and read beside it what he knew.
+
+It needs nobody to have a body, so it is the same far away and while hours pass.
 
 ## Who owns what
 
@@ -224,8 +236,8 @@ What the pieces that aren't designed yet will want from here:
 
 - **The hours are cut at nothing.** Where somebody is follows from the time alone. What they set out to do, what is told and what a carrier brings have a moment each on the [clock's](time.md) list. All tellings in the world share one line there, which knows the earliest, as journeys do. So one night in one go, in pieces and with a save comes out the same.
 - **At one moment,** whoever arrives arrives first. Then people see one another, then they tell, then they decide, then they leave. Otherwise it would matter who is asked first.
-- **Saved are:** what somebody has set out to do, what they fear and until when, moves, ties that have changed, feelings that aren't what the seed gave them, a town's talk, carriers under way, and posts that have passed on. The [ledger](actors.md) keeps those that belong to one person.
-- **Not saved:** where the day has somebody, who sits on which chair, whether one of hundreds has heard. That is worked out again and has to come out the same.
+- **Saved are:** what somebody has set out to do, what they fear and until when, moves, ties that have changed, places somebody was given in addition, feelings that aren't what the seed gave them, a town's talk, carriers under way, and posts that have passed on. The [ledger](actors.md) keeps those that belong to one person.
+- **Not saved:** where the day has somebody, who sits on which chair on a usual evening, whether one of hundreds has heard. That is worked out again and has to come out the same.
 - **A game that changes its days in a new version** changes where people are after loading, and nothing else.
 
 ## What each game would change
@@ -254,7 +266,7 @@ What the pieces that aren't designed yet will want from here:
 
 ## What Crossroads has to show
 
-Two small steps, both shared with [noticing](noticing.md). Neither begins before Patch agrees.
+Two small steps, and neither begins before Patch agrees. Before the second comes the scene to play from [noticing](noticing.md#getting-past-to-play), in the same street: you alone, getting past a guard, a sleeper and a dog.
 
 ### First, the clerk's true and useless note
 
@@ -270,19 +282,19 @@ It runs on the [causeway](far-fights.md) that Crossroads has already, with four 
 
 **Then with the bell rope cut.** He sends it, on the best he has. In both runs the store holds fourteen, the clerk has written one true note, and the storekeeper can say why the two don't agree. Only his order is written down. No second wagon is needed.
 
-Each is run with you watching, with you far away, with a save after the bells, and with the hour passing at once. What has to agree is the moment of his order **and his reason.** The grain alone would come out right even if he knew everything by magic.
+Each is run with you watching, with you far away, with a save after the bells, and with the hour passing at once. Noticing wants the same scene, so it is built once. What has to agree is the moment of his order **and his reason.** The grain alone would come out right even if he knew everything by magic.
 
 ### Then, a night in the street
 
 `street` has a shop with a counter, an inn, a house, a gate and doors that people use. It gets a household of three, one of them a heavy sleeper, a shopkeeper with a cousin, an innkeeper, a guest, a guard and a dog. What happens is told in the [table above](#how-it-plays-out).
 
-- **The day.** At every hour everyone is where the list has them, watched and unwatched, in one go, in pieces and over a save. Two want the last chair at the inn, and it is always the same one who gets it.
+- **The day.** At every hour everyone is where the list has them, watched and unwatched, in one go, in pieces and over a save. Two want the last chair at the inn, and it is always the same one who gets it: whichever of them is asked about first, with the other one near, far or never asked about, and after loading.
 - **The shot.** Everybody's record and everybody's answer come out as in the table. A test names the first line that differs.
 - **The brother is held up.** The guard comes for the bang, and has no name.
-- **The guest tells it first,** and says that it was somebody else. The guard goes after the wrong one, and Mara is asked in the morning.
-- **You get past somebody,** by day and by night, and then ask them what they noticed. This one is for Patch to play.
+- **The guest tells it first,** and says that it was the pedlar. The guard then has a false account of the same shot, from the guest, and goes after the pedlar. The guest still knows that it was himself. In the morning Mara is asked, and the guard has two accounts with two sources.
+- **You ask them the next day,** each by themselves, what they saw or heard and from whom they have the rest. This is for Patch to play.
 - **A week later** the shopkeeper still minds, one kindness has faded, and the cousin has given the counter back.
-- **The house can't be lived in.** The three sleep at the inn, and one more than it holds goes to the shop.
+- **The house can't be lived in.** The three ask at the inn, where two beds are free, and the third goes to the shop. The same two sleep at the inn whoever is asked about first, also when a guest is called away that evening, and after loading.
 - **Three hundred more** who are only a number, twenty of whom become somebody in turn. What it costs is measured on a machine with nothing else running.
 
 What isn't tried there: a whole country, a crown that passes on, and two powers that act on different reports. That is for the new game once these hold.
@@ -291,7 +303,7 @@ What isn't tried there: a whole country, a crown that passes on, and two powers 
 
 These are reckoned and not measured.
 
-- **Where people are:** somebody's day changes some eight times. In a town of three hundred where a day takes 20 minutes of play, as in Wandering, that is two changes a second. Between them nobody asks. So in most steps this costs nothing. Rain and a shot are the hard cases, when nearly everybody changes within some ten seconds. That is thirty a second.
+- **Where people are:** somebody's day changes some eight times. In a town of three hundred where a day takes 20 minutes of play, as in Wandering, that is two changes a second. Between them nobody asks. So in most steps this costs nothing. Giving out the scarce places asks all three hundred one short question, six or eight times a day. Rain and a shot are the hard cases, when nearly everybody changes within some ten seconds. That is thirty a second.
 - **Ways to go** are the dear part, as Port Lee has shown. At most a few are looked for in one step, and the rest begin a moment later. The aim is that no step of a town takes longer than 2 thousandths of a second for its people's plans.
 - **A happening in the street** asks those near and those it concerns, once each. With fifty people that is fifty short questions, spread over the seconds of their fright.
 - **Talk** in a town is one line for each thing talked about. Two hundred towns with twenty things each are 4,000 lines, and only the next one due is looked at.
