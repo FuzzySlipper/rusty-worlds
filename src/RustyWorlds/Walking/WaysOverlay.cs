@@ -18,6 +18,9 @@ public sealed class WaysOverlay(Func<IEnumerable<(Wayfinder Ways, WalkGrid Grid)
     /// <summary>For how many steps the last way is still drawn of somebody who asks for none any more, for not everyone asks at every step.</summary>
     private const int Lasts = 20;
 
+    /// <summary>How far whoever looks goes in a world that is held before the nearest are chosen again, in metres.</summary>
+    private const float Further = .5f;
+
     private readonly Drawing kept = new();
     private readonly HashSet<Wayfinder> watched = [];
     private readonly List<(float Off, Walked Walked, Wayfinder Ways)> near = [];
@@ -27,7 +30,8 @@ public sealed class WaysOverlay(Func<IEnumerable<(Wayfinder Ways, WalkGrid Grid)
 
     public void Draw(Drawing on)
     {
-        if (on.Steps > 0) Find(on);
+        // A view that flies goes on while the world is held.
+        if (on.Steps > 0 || on.Place != kept.Place || Vector3.Distance(on.At, kept.At) > Further) Find(on);
         else Watch();
         on.Add(kept);
         if (near.Count > most) on.Note($"ways: the nearest {most} of {near.Count}", Ink.Asked);
