@@ -198,12 +198,19 @@ public sealed class RoutingTests
 
     /// <summary>
     /// The wide grid has a hole beside the goal, where something stood when it was derived. The fine one covers the hole and ends
-    /// before the goal, so in the hole no one grid holds both the walker and its goal.
+    /// before the goal, so in the hole no one grid holds both the walker and its goal. All of it is turned by quarters, so they
+    /// come from every side.
     /// </summary>
     [Theory]
-    [InlineData(.5)]
-    [InlineData(.8)]
-    public void A_walker_comes_to_a_goal_close_beside_a_hole_in_its_grid(double fine) => Bed.Run([], bed =>
+    [InlineData(.5, 0)]
+    [InlineData(.5, 1)]
+    [InlineData(.5, 2)]
+    [InlineData(.5, 3)]
+    [InlineData(.8, 0)]
+    [InlineData(.8, 1)]
+    [InlineData(.8, 2)]
+    [InlineData(.8, 3)]
+    public void A_walker_comes_to_a_goal_close_beside_a_hole_in_its_grid(double fine, int quarters) => Bed.Run([], bed =>
     {
         const int places = 4;
         BodySize body = new(.25f, 1.8f);
@@ -212,19 +219,21 @@ public sealed class RoutingTests
         for (int place = 0; place < places * places; place++)
         {
             Vector3 hole = new(place % places / (float)places + .1f, 0, place / places / (float)places + .1f), half = new(1, 0, .3f);
-            bed.Lay(floor, new(hole - half, hole + half + Vector3.UnitY * 3));
+            (Vector3 low, Vector3 high) = Box(hole - half, hole + half + Vector3.UnitY * 3);
+            bed.Lay(floor, new(low, high));
             bed.Grid(2, new(-8, -2, -8), new(8, 4, 8), 1, body, corners: true);
             bed.Lay(floor);
-            bed.Grid(1, new(-8, -2, hole.Z), new(8, 4, 8), fine, body, corners: true);
+            (low, high) = Box(new(-8, -2, hole.Z), new(8, 4, 8));
+            bed.Grid(1, low, high, fine, body, corners: true);
             WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
             for (float across = -2; across <= 2; across += .5f)
             {
-                Vector3 to = hole + new Vector3(across, 0, -1.1f);
-                if (!ground.Routes(2, new(6, 0, 6), to, 8192)) continue;
+                Vector3 to = Turned(hole + new Vector3(across, 0, -1.1f));
+                if (!ground.Routes(2, Turned(new(6, 0, 6)), to, 8192)) continue;
                 for (int from = 0; from < 9; from++)
                 {
                     bool within = from >= 6;
-                    Vector3 at = within ? hole + new Vector3((from - 7) * .6f, 0, .1f) : hole + new Vector3(from * 1.4f - 3.5f, 0, 2.5f);
+                    Vector3 at = Turned(within ? hole + new Vector3((from - 7) * .6f, 0, .1f) : hole + new Vector3(from * 1.4f - 3.5f, 0, 2.5f));
                     // In a hole's own corner the wide grid may still have a cell that nothing joins.
                     if (within && (!ground.Admits(1, at) || ground.Holds(2, at))) continue;
                     if (within) inside++;
@@ -233,11 +242,19 @@ public sealed class RoutingTests
                     Figure figure = new(1, at, body);
                     for (ulong step = 1; step <= 700 && Figures.Planar(figure.Feet - to) >= .05f; step++)
                         figure.Place(ways.Step(figure.Walker, new WalkRequest(to, .022f, 1f / 60, [1, 2], 8192, step)));
-                    Assert.True(Figures.Planar(figure.Feet - to) < .05f, $"It ended at {figure.Feet} from {at} to {to}, by a hole at {hole}.");
+                    Assert.True(Figures.Planar(figure.Feet - to) < .05f, $"It ended at {figure.Feet} from {at} to {to}, by a hole at {Turned(hole)}.");
                 }
             }
         }
         Assert.True(beside > 200 && inside > 50, $"{beside} came by a hole and {inside} began in one.");
+
+        Vector3 Turned(Vector3 at)
+        {
+            for (int i = 0; i < quarters; i++) at = new(at.Z, at.Y, -at.X);
+            return at;
+        }
+
+        (Vector3 Min, Vector3 Max) Box(Vector3 one, Vector3 other) => (Vector3.Min(Turned(one), Turned(other)), Vector3.Max(Turned(one), Turned(other)));
     });
 
     [Fact]
