@@ -151,10 +151,11 @@ public class LandPiecesTests(ITestOutputHelper output)
         for (int k = -90; k < 90; k += 10) land.At(x + k, z - k);
         Assert.Equal(4, made);
 
-        // Asking for what is there costs no memory, even where all four have a share.
+        // Asking for what is there costs no memory, even where all four have a share. .NET's count can be out by some 8 KB, and the smallest
+        // object takes 24 bytes, so one for each question would still be far over this.
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int k = 0; k < 1000; k++) land.At(x + k % 7, z - k % 5);
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 12_000);
 
         // A fifth takes the place of the one that was asked for longest ago.
         land.Piece(West + 5, 0);

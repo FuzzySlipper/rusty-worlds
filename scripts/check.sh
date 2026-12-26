@@ -58,10 +58,12 @@ pack_changed_source() {
 }
 
 if [[ $half != crossroads ]]; then
+    # Both suites build the land package. So it is built once before them, and the land tests then build nothing.
+    dotnet build tests/RustyWorlds.Land.Tests --nologo
     # Right after a release there are none.
     if [[ -d next-release ]]; then beside "Notes for the next release" scripts/release-notes.sh; fi
     beside "Worlds from source" dotnet test tests/RustyWorlds.Tests --nologo
-    beside "Land from source" dotnet test tests/RustyWorlds.Land.Tests --nologo
+    beside "Land from source" dotnet test tests/RustyWorlds.Land.Tests --nologo --no-build
     beside "Shared page controls" page_controls
 fi
 if [[ $half != worlds ]]; then
