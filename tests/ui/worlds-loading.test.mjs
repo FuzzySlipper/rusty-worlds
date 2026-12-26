@@ -52,3 +52,68 @@ test('when it does not get on it says so, and there is a button to go on', () =>
   loading.dispose();
   assert.deepEqual(said.slice(3), [true, false]);
 });
+
+test('it stays until the player sees the picture that belongs to what the game said', async () => {
+  const { root, document } = page();
+  const loading = mountLoading(root, nothing), facts = { title: 'To the parish', says: 'The first picture is drawn', share: null, trouble: null, key: '' };
+  // Whether the game hears nothing of a key, nor of the button of a pointer that it holds, which presses on the game's own picture.
+  const stopped = (target = document.createElement('canvas')) => {
+    const so = ['keydown', 'pointerdown', 'wheel'].map((type) => {
+      let kept = false;
+      document.listeners[type]({ type, target, stopPropagation: () => { kept = true; } });
+      return kept;
+    });
+    assert.ok(so.every((one) => one === so[0]), so.join());
+    return so[0];
+  };
+  const pictures = [], shown = () => new Promise((done) => pictures.push(done));
+  const settled = () => new Promise(setImmediate);
+  loading.show(facts);
+  assert.equal(stopped(), false);
+  loading.show(null, shown);
+  loading.show(null, shown);
+  await settled();
+  assert.deepEqual([loading.element.hidden, pictures.length], [false, 1]);
+  // The game goes on by now, and has no key from beneath the screen. What is typed over it goes where it was typed.
+  const line = document.createElement('input');
+  line.setAttribute('data-rusty-ui-interactive', '');
+  assert.deepEqual([stopped(), stopped(line)], [true, false]);
+  // Whoever let go of a button that the game knows of has let go.
+  assert.equal(document.listeners.pointerup, undefined);
+  // Another scene begins to load meanwhile. The picture of the one before takes nothing away.
+  loading.show({ ...facts, title: 'To the island' });
+  pictures[0]();
+  await settled();
+  assert.deepEqual([loading.element.hidden, loading.element.find('title')[0].textContent, stopped()], [false, 'To the island', false]);
+  loading.show(null, shown);
+  pictures[1]();
+  await settled();
+  assert.deepEqual([loading.element.hidden, stopped()], [true, false]);
+  // Nothing to wait for, and one that can't be waited for.
+  loading.show(null, shown);
+  assert.equal(pictures.length, 2);
+  loading.show(facts);
+  loading.show(null, () => Promise.reject(new Error('Gone.')));
+  await settled();
+  assert.equal(loading.element.hidden, true);
+  loading.dispose();
+  assert.deepEqual(document.listeners, {});
+});
+
+test('nobody is locked out when that picture never comes', (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] });
+  const { root } = page();
+  const said = [];
+  const loading = mountLoading(root, { ask: () => assert.fail(), opened: (open) => said.push(open) });
+  const one = (name) => loading.element.find(name)[0];
+  loading.show({ title: 'To the parish', says: 'The first picture is drawn', share: null, trouble: null, key: 'E' });
+  loading.show(null, () => new Promise(() => {}));
+  context.mock.timers.tick(29_000);
+  assert.deepEqual([one('go-on').hidden, said], [true, []]);
+  context.mock.timers.tick(3000);
+  assert.deepEqual([one('go-on').hidden, one('go-on').textContent, said], [false, 'Go on all the same', [true]]);
+  assert.match(one('trouble').textContent, /for 32 seconds/);
+  one('go-on').send('click');
+  assert.deepEqual([loading.element.hidden, said], [true, [true, false]]);
+  loading.dispose();
+});

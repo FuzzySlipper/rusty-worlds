@@ -21,7 +21,7 @@ internal sealed class StreetTexts : IJournalRules
 
             It doesn't come from the front, as you would expect, with waves that you can see and run from. It comes from both sides and from beneath. First the sand shines. Then there is a thread of water in the ruts, no wider than a bootlace, and you think nothing of it. When the thread is as wide as your hand, you have as long as it takes to boil an egg.
 
-            Twice in a month, when the moon is full and when there is none, the water comes higher than at any other time and goes out further. On those days the stones at the bend lie bare that nobody sees otherwise, and people go out to look at them. I have fetched eleven of these people back. There were twelve.
+            Twice in a month, when the moon is full and when there is none, the water comes higher than at any other time and goes out further. On those days the stones at the bend lie bare, and people go out to look at them. I have fetched eleven of these people back. There were twelve.
             §
             OF THE ROAD
 

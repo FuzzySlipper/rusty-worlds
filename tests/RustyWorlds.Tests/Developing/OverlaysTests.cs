@@ -66,6 +66,27 @@ public sealed class OverlaysTests
         Assert.Empty(seen.Overlays.On);
     }
 
+    /// <summary>The Engine is told once each time one is switched, and not at every update nor for every scene: a developer may have hidden the set themselves meanwhile.</summary>
+    [Fact]
+    public void The_Engine_is_told_what_to_show_when_it_is_switched_and_not_again()
+    {
+        Seen seen = new(new Counted("one", asked), new Counted("other", asked));
+        seen.Overlays.Switch("one", false);
+        Assert.Empty(seen.Shown);
+        seen.Overlays.Switch("one", true);
+        seen.Overlays.Switch("one", true);
+        for (int i = 0; i < 3; i++) seen.Draw();
+        seen.Overlays.Are(new Counted("other", asked));
+        seen.Overlays.Are(new Counted("one", asked), new Counted("other", asked));
+        seen.Draw();
+        Assert.Equal(["one shown"], seen.Shown);
+        seen.Overlays.Switch("one", false);
+        seen.Overlays.Switch("other", true);
+        seen.Overlays.Are();
+        seen.Overlays.AllOff();
+        Assert.Equal(["one shown", "one hidden", "other shown", "other hidden"], seen.Shown);
+    }
+
     [Fact]
     public void The_commands_name_them_all_and_say_what_there_is_instead_of_one_that_is_missing()
     {

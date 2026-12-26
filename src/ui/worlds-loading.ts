@@ -22,18 +22,28 @@ export interface LoadingOptions {
   readonly opened: (open: boolean) => void;
   /** What stands on the button. */
   readonly goOn?: string;
+  /** What the player reads when the last picture doesn't come for so many seconds, though the game says that it is drawn. */
+  readonly words?: (seconds: number) => string;
 }
 
 export interface MountedLoading {
   readonly element: HTMLElement;
-  show(facts: LoadingFacts | null): void;
+  /**
+   * What is loading now. The facts reach the page some pictures sooner than the picture they belong to. So with null the screen stays until `shown`
+   * resolves, unless something else begins to load meanwhile: `() => context.projection.shown(envelope)`. Without `shown` it goes at once.
+   */
+  show(facts: LoadingFacts | null, shown?: () => Promise<void>): void;
   dispose(): void;
 }
 
+/** For how many seconds the last picture may keep the player waiting before there is a button to go on without it. */
+const PATIENCE = 30;
+
 /**
  * The screen between two scenes. It covers the whole page, and no click on it reaches what lies beneath, which may be the old scene, the
- * new one half made, or a menu. The keys are the game's to keep back. Whoever has the page read to them hears what is being done.
- * Only when it doesn't get on is there a button to press. That takes no focus, for the game's own key does the same.
+ * new one half made, or a menu. The keys, and the clicks of a pointer that the game holds, are the game's to keep back while it loads.
+ * While only the last picture is waited for this does it, because the game goes on by then. Whoever has the page read to them hears what is
+ * being done. Only when it doesn't get on is there a button to press. That takes no focus, for the game's own key does the same.
  *
  * The game styles these classes: `worlds-loading`, `panel`, `title`, `says`, `bar` with `moving` while nobody can tell how far it is, and
  * `done`, which is as wide as what is done of it, and `trouble` with `go-on`, its button. The background has to hide everything behind it.
@@ -62,7 +72,13 @@ export function mountLoading(root: HTMLElement, options: LoadingOptions): Mounte
   const goOn = make('div', 'go-on', panel);
   goOn.setAttribute('role', 'button');
   goOn.hidden = trouble.hidden = true;
-  const goesOn = (): void => options.ask({ act: 'go-on' });
+  // Counts up with every answer to `show`, so that a picture which comes too late takes nothing away.
+  let turn = 0, awaited = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const goesOn = (): void => {
+    if (awaited) goes();
+    else options.ask({ act: 'go-on' });
+  };
   goOn.addEventListener('click', goesOn);
   let stands = false;
   // What is done to the screen is done by nobody else.
@@ -72,26 +88,73 @@ export function mountLoading(root: HTMLElement, options: LoadingOptions): Mounte
     event.preventDefault();
   };
   for (const kind of kept) element.addEventListener(kind, keep, { passive: false });
+  // A pointer that the game holds presses on the game's own picture, wherever the screen lies, and a key goes to the page. So both are met
+  // before anything else hears of them. Letting go is never kept back: the game may know of the press. What lies over the screen gets its own.
+  const pressed = ['keydown', 'pointerdown', 'click', 'dblclick', 'wheel'];
+  const onPressed = (event: Event): void => {
+    const target = event.target as Element | null;
+    if (!awaited || target?.closest?.('[data-rusty-ui-interactive]') != null || target !== null && element.contains(target) && event.type !== 'keydown') return;
+    // What the browser itself does with it stays, such as reloading the page with a key.
+    event.stopPropagation();
+  };
+  for (const kind of pressed) document.addEventListener(kind, onPressed, { capture: true, passive: true });
+
+  function isStuck(words: string | null): void {
+    if (stands !== (words !== null)) {
+      stands = words !== null;
+      goOn.hidden = trouble.hidden = !stands;
+      options.opened(stands);
+      // It is read aloud when it appears. The time in it counts on, and nobody wants to hear every second.
+      trouble.setAttribute('aria-live', 'assertive');
+      trouble.textContent = words ?? '';
+    } else if (words !== null && trouble.textContent !== words) {
+      trouble.setAttribute('aria-live', 'off');
+      trouble.textContent = words;
+    }
+  }
+
+  function named(key: string): void {
+    const label = `${options.goOn ?? 'Go on all the same'}${key === '' ? '' : ` (${key})`}`;
+    if (goOn.textContent !== label) goOn.textContent = label;
+  }
+
+  function goes(): void {
+    turn++;
+    awaited = false;
+    clearInterval(timer);
+    isStuck(null);
+    element.hidden = true;
+  }
+
+  /** The game is there, and its picture is on the way. */
+  function staysUntil(shown: () => Promise<void>): void {
+    awaited = true;
+    isStuck(null);
+    // The game's key does nothing here any more.
+    named('');
+    const mine = ++turn;
+    let seconds = 0;
+    timer = setInterval(() => {
+      if (++seconds >= PATIENCE) isStuck((options.words ?? ((so) => `The picture has been standing still for ${so} seconds. It can come back after some minutes. If it doesn't, start the game again.`))(seconds));
+    }, 1000);
+    const here = (): void => { if (mine === turn) goes(); };
+    // One that can't say so is no reason to keep anybody waiting.
+    shown().then(here, here);
+  }
 
   return {
     element,
-    show(facts) {
-      element.hidden = facts === null;
-      const words = facts?.trouble ?? null;
-      if (stands !== (words !== null)) {
-        stands = words !== null;
-        goOn.hidden = trouble.hidden = !stands;
-        options.opened(stands);
-        // It is read aloud when it appears. The time in it counts on, and nobody wants to hear every second.
-        trouble.setAttribute('aria-live', 'assertive');
-        trouble.textContent = words ?? '';
-      } else if (words !== null && trouble.textContent !== words) {
-        trouble.setAttribute('aria-live', 'off');
-        trouble.textContent = words;
+    show(facts, shown) {
+      if (facts === null) {
+        if (element.hidden || awaited && shown !== undefined) return;
+        if (shown === undefined) goes();
+        else staysUntil(shown);
+        return;
       }
-      if (!facts) return;
-      const label = `${options.goOn ?? 'Go on all the same'}${facts.key === '' ? '' : ` (${facts.key})`}`;
-      if (goOn.textContent !== label) goOn.textContent = label;
+      if (awaited) goes();
+      element.hidden = false;
+      isStuck(facts.trouble);
+      named(facts.key);
       if (title.textContent !== facts.title) title.textContent = facts.title;
       if (says.textContent !== facts.says) says.textContent = facts.says;
       bar.setAttribute('aria-label', facts.title);
@@ -106,7 +169,8 @@ export function mountLoading(root: HTMLElement, options: LoadingOptions): Mounte
       done.style.width = `${percent}%`;
     },
     dispose() {
-      if (stands) options.opened(false);
+      goes();
+      for (const kind of pressed) document.removeEventListener(kind, onPressed, { capture: true });
       goOn.removeEventListener('click', goesOn);
       for (const kind of kept) element.removeEventListener(kind, keep);
       element.remove();
