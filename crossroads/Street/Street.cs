@@ -40,6 +40,9 @@ internal sealed record StreetSave(LedgerState<Kept, Notes> People, ThingsState T
 
     /// <summary>What the player has read, and their notes.</summary>
     public JournalState? Journal { get; init; }
+
+    /// <summary>What the night has besides: who has noticed what, and what they know of it.</summary>
+    public NightSave? Night { get; init; }
 }
 
 /// <summary>
@@ -62,6 +65,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     private readonly ClosedWays closed = new();
     private readonly Eating food = new();
     private readonly Locks locks;
+    private readonly StreetTime time;
     private readonly WalkGrid grid;
     private readonly Wayfinder ways;
     private readonly Nearby about = new();
@@ -72,8 +76,9 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     private bool said;
     private ulong step;
 
-    internal Street(IEngineContext engine, SpatialSession session, PlayTime play, StreetSave? saved = null)
+    internal Street(IEngineContext engine, SpatialSession session, PlayTime play, StreetSave? saved = null, bool night = false)
     {
+        time = night ? StreetTime.Night : StreetTime.Day;
         Shut = new ShutDoors(closed);
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
         grid = new WalkGrid(engine.Spatial, session, engine.Spatial.DefaultCollisionNavigationConfig() with
@@ -82,7 +87,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
             CellSize = .25,
             Character = standard with { Shape = standard.Shape with { StandingHeight = Person.Height, Radius = Person.Radius } },
         }, Shut);
-        grid.Derive(new Vector3(StreetMap.West, -1, StreetMap.North), new Vector3(StreetMap.East, 3, StreetMap.South));
+        grid.Derive(new Vector3(StreetMap.West, -1, StreetMap.North), new Vector3(StreetMap.East, night ? StreetMap.LoftFloor + 2 : 3, StreetMap.South));
         Ground = new WalkGround(new Barriers(engine.Spatial, session, Shut));
         ways = new Wayfinder(Ground, new WalkRules { KeepApart = new BodiesApart(about, new()), Footing = new Footing(Ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
 
@@ -91,8 +96,8 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         Things = new Things(Store, this, Warned.Add) { Floor = Ground, Makes = MakeLying };
         Ledger = new Ledger<Kept, Notes>(this);
         // Somebody lies dead outside the wall before anything has happened.
-        if (saved is null) Ledger.Restore(new(0, [new(Of("traveller"), Ledger.OriginOf(Of("traveller"))) { Fate = Fate.Dead }]));
-        else
+        if (saved is null && !night) Ledger.Restore(new(0, [new(Of("traveller"), Ledger.OriginOf(Of("traveller"))) { Fate = Fate.Dead }]));
+        else if (saved is not null)
         {
             Ledger.Restore(saved.People);
             Things.Restore(saved.Things);
@@ -108,12 +113,14 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         People people = new(Roster, Lying, NameOf);
         Uses = new Uses(Ledger, Roster, Ground.Barriers, this, Things, people) { Ownership = Whose, Play = play };
         Doorways = new Doorways(closed, Things, people, Ground.Barriers, StreetMap.Street);
-        Hours = new StreetLocks(() => ShopKeeper, Of("neighbour"), () => StreetLocks.Begins + played / StreetLocks.SecondsAnHour);
-        locks = new Locks(Things, () => StreetLocks.Begins + played / StreetLocks.SecondsAnHour, Hours) { Turns = (new(new("lock", "Locks it."), "Lock"), new(new("unlock", "Unlocks it."), "Unlock")) };
+        Hours = new StreetLocks(() => ShopKeeper, Of("neighbour"), () => time.At(played));
+        locks = new Locks(Things, () => time.At(played), Hours) { Turns = (new(new("lock", "Locks it."), "Lock"), new(new("unlock", "Unlocks it."), "Unlock")) };
 
         Player = Ledger.Know(PlayerOrigin);
-        Roster.Send(Player, Whereabouts.At(Ledger.WhereaboutsOf(Player)?.Spot ?? new Spot(StreetMap.Street, StreetMap.PlayerStart)));
-        Roster.Belong(StreetMap.Street, [Living("keeper", StreetMap.Counter), Living("neighbour", StreetMap.AtWell), Living("fox", StreetMap.Den), Living("traveller", StreetMap.Lies)]);
+        if (night) Night = new Night(this, time, saved?.Night);
+        Roster.Send(Player, Whereabouts.At(Ledger.WhereaboutsOf(Player)?.Spot ?? (night ? new Spot(StreetMap.Street, StreetMap.AtHome, -MathF.PI / 2) : new Spot(StreetMap.Street, StreetMap.PlayerStart))));
+        Roster.Belong(StreetMap.Street, night ? [Living("keeper", StreetMap.InLoft), Living("neighbour", StreetMap.AtChest), Living(Night.Guard, Watchman.Round[0].At), Living(Night.Dog, StreetMap.DogLies)]
+            : [Living("keeper", StreetMap.Counter), Living("neighbour", StreetMap.AtWell), Living("fox", StreetMap.Den), Living("traveller", StreetMap.Lies)]);
         Roster.Step(played);
         Gathers = new Gathers(Uses, Player, (thing, refusal) => Tell("said", NameOf(Player), $"You leave the {thing} where they are: {refusal.Why}"));
         if (saved is not null)
@@ -141,8 +148,13 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
             .Give(new Bar(Vector3.UnitX, new(new("bar", "Puts the bar across it."), "Bar it"), new(new("unbar", "Takes the bar off."), "Take the bar off"), "It is barred.")));
         Way(StreetLocks.Shop, StreetMap.ShopDoor.Box, Door(StreetMap.ShopDoor), door => Locked(door, StreetLocks.Shop));
         // The shutter is as good as a door of the shop, and has the same lock.
-        Way("shutter", StreetMap.Shutter, new Openable(Doorways, ToOpen with { Carries = 10 }, ToShut with { Carries = 10 }) { Takes = 1.5f, Begins = true, WhenOpen = StreetMap.RolledUpShape },
-            shutter => shutter.Give(locks.Of(StreetLocks.Shop)).Give(new Belongs(Whose, StreetOwners.Shop)));
+        Way("shutter", StreetMap.Shutter, new Openable(Doorways, ToOpen with { Carries = 10 }, ToShut with { Carries = 10 }) { Takes = 1.5f, Begins = Night is null, WhenOpen = StreetMap.RolledUpShape },
+            shutter =>
+            {
+                // Tonight she has forgotten to lock it.
+                if (Night is null) shutter.Give(locks.Of(StreetLocks.Shop));
+                shutter.Give(new Belongs(Whose, StreetOwners.Shop));
+            });
         Put("board", StreetMap.Board, thing => thing.Give(new NoticeBoard(Say, ReadsNotice, StreetTexts.Gate, StreetTexts.Bag)), Vector3.UnitZ);
         Put("book", StreetMap.Book, thing => thing.Give(new OneUse(new(NoticeBoard.Reads, "Read the book"), ReadsBook)));
         Put("chest", StreetMap.Chest, thing => thing.Give(Holding((StreetGoods.Bread, 2), (Wares.Apple, 6), (Wares.Coin, 8))).Give(Lid()).Give(new Writing("Painted on the lid is \"Mine. Hands off.\"", Player)));
@@ -169,6 +181,12 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         Put("key", StreetMap.Key, thing => Alone(thing, "Take the key", StreetGoods.HouseKey).Give(new Belongs(Whose, StreetOwners.House)));
         Put("coins", StreetMap.Coins, thing => Alone(thing, "Pick up the coins", Wares.Coin, 3).Give(new Belongs(Whose, Owner.Of(Of("traveller")))).Add(new ComesByItself(Take.Name)));
 
+        if (Night is Night tonight)
+        {
+            Put("straw", StreetMap.Straw, thing => thing.Give(new OneUse(new(new("sleep", "Sleeps on it until just before the shop opens."), "Sleep until morning"), _ => tonight.Sleep())));
+            foreach ((string id, Box box) in ((string, Box)[])[("wall", StreetMap.Wall), ("wall-end", StreetMap.WallEnd), ("crates", StreetMap.Crates)]) Put(id, box, static _ => { });
+        }
+
         void Put(string id, Box box, Action<Actor> make, Vector3 facing = default) => Things.Add(id, new Spot(StreetMap.Street, box.Centre), box.Shape(facing), make);
         void Way(string id, Box box, Openable opens, Action<Actor>? make = null) => Put(id, box, thing =>
         {
@@ -186,7 +204,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         // else has put there, or sold to it, stays.
         HoldsThings Selling(params (ItemDefinition Item, ulong Count)[] goods) => new(Contents)
         {
-            Look = LookInside, LookEmpty = Empty, FillsAgain = last => StreetLocks.Morning(last) < StreetLocks.Morning(played),
+            Look = LookInside, LookEmpty = Empty, FillsAgain = last => time.Morning(last) < time.Morning(played),
             Fills = filling => Fill(filling, [.. goods.Select(one => (one.Item, one.Count - Math.Min(one.Count, Goods.Unmarked(filling.Container, one.Item))))]),
         };
         Openable Door(Leaf leaf) => new(Doorways, ToOpen with { Carries = 6 }, ToShut with { Carries = 6 }) { Takes = .8f, WhenOpen = leaf.WhenOpen };
@@ -241,6 +259,9 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     internal StreetGoods Goods { get; }
     internal Contents Contents { get; }
 
+    /// <summary>What there is to the night, when it is that which the player has to get past.</summary>
+    internal Night? Night { get; }
+
     /// <summary>Whose everything here is.</summary>
     internal Ownership Whose { get; }
     internal HoldsThings Shelf => Contents.TryGet("shelf", out HoldsThings? its) ? its : throw new InvalidOperationException("There is no shelf.");
@@ -270,6 +291,9 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     internal string Outcome => happenings.Last.LastOrDefault(one => one.What != StreetWords.Noticed) is Happening last ? StreetWords.Say(last) : "";
     internal string ForThePlayer => happenings.Last.LastOrDefault(one => one.What == "said" || one.By == NameOf(Player)) is Happening last
         ? string.Join(' ', happenings.Last.Where(one => one == last || one.Number > last.Number && one.What == StreetWords.Noticed && one.Who == NameOf(Player)).Select(StreetWords.Say)) : "";
+
+    /// <summary>What somebody said last, or what the player was told.</summary>
+    internal string LastSaid => happenings.Last.LastOrDefault(one => one.What == "said") is Happening last ? StreetWords.Say(last) : "";
 
     /// <summary>One of the things here that open and shut.</summary>
     internal Openable Opening(string thing) => Things.TryGet(thing, out Actor? its) ? its.Get<Openable>() : throw new InvalidOperationException($"There is no {thing}.");
@@ -313,7 +337,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     internal string HowFull => Roster.TryGet(Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack
         ? $"{pack.Lots.Count} of {StreetGoods.Places} places, weighs {pack.Lots.Aggregate(0ul, (sum, lot) => sum + StreetGoods.Weighs(lot.Item) * lot.Count)} of {StreetGoods.Carries}" : "";
 
-    internal StreetSave Save() => new(Ledger.Read(), Things.Read(), played, happenings.Count, [.. happenings.Last], Gathers.Read(), Uses.Owed(Player)) { Journal = Journal.Save() };
+    internal StreetSave Save() => new(Ledger.Read(), Things.Read(), played, happenings.Count, [.. happenings.Last], Gathers.Read(), Uses.Owed(Player)) { Journal = Journal.Save(), Night = Night?.Save(played) };
 
     /// <summary>The player crouches or stands up, and others see and strike them as tall as they are. Upright they are as tall as anyone here.</summary>
     internal void Reshape(BodySize player) => Roster.Reshape(Player, new Body(player.Height < Person.Height ? player : Person));
@@ -364,6 +388,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         Uses.Step(seconds);
         Gathers.Step();
         Contents.Step();
+        Night?.Step(seconds, played, playerFeet);
         foreach (string who in (ReadOnlySpan<string>)["neighbour", "keeper", "cousin"]) Knows(who);
         // Somebody of the family takes over the shop when its keeper is gone.
         if (ShopKeeper == Of("cousin") && Ledger.WhereaboutsOf(ShopKeeper) is null) Roster.Send(ShopKeeper, Whereabouts.At(new Spot(StreetMap.Street, StreetMap.AtBed)));
@@ -388,7 +413,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         Whose.Claimed(who, pack, claimed);
         for (int i = claimed.Count - 1; i >= 0; i--) if (claimed[i].Unique is null || Whose.MarkOf(claimed[i]).With is not (Leave.No or Leave.Found)) claimed.RemoveAt(i);
         Notes notes = Ledger.NotesOf(who) ?? Nothing;
-        if (claimed.Count > 0 == notes.Knows || claimed.Count > 0 && !Sees(who, Player, 6)) return;
+        if (claimed.Count > 0 == notes.Knows || claimed.Count > 0 && !(Night is null ? Sees(who, Player, 6) : Night.HasSeen(name, NameOf(Player)))) return;
         Ledger.Note(who, Plain(notes with { Knows = claimed.Count > 0 }));
         if (claimed.Count > 0) Tell("said", name, $"The {name} looks at you and says: \"That {claimed[0].Item.Value} is not yours. Give it back.\"");
     }
@@ -405,13 +430,31 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         static Vector3 Eyes(in Standing standing) => standing.Feet + Vector3.UnitY * (standing.Body.Height * .9f);
     }
 
+    /// <summary>What the player has of somebody else's goes back to where it lay: the watchman has found it on them.</summary>
+    internal string? GivesBack()
+    {
+        if (!Roster.TryGet(Player, out Actor? player) || Contents.PackOf(player) is not HoldsThings pack) return null;
+        Whose.Claimed(Of("keeper"), pack, claimed);
+        List<(ItemDefinitionId, ulong)> back = [];
+        foreach (Lot lot in claimed.ToArray()) if (Contents.Give(pack, Shelf, new(lot)) is Handover given) back.AddRange(given.Went.Select(one => (one.Item, one.Count)));
+        return back.Count == 0 ? null : StreetGoods.Say(back);
+    }
+
+    /// <summary>Something that happens in the night which nobody has done to anything: a bark, a cry.</summary>
+    internal Happening Happens(string what, string by, string sound, float carries, Vector3 where, string? says = null)
+    {
+        happenings.Add(new Happening(0, played, what) { By = by, Sound = sound, Carries = carries, Where = where, Why = says });
+        return happenings.Last[^1];
+    }
+
     // Making people.
 
     public void Make(ActorId who, Actor actor, ActorOrigin origin, Kept? kept, Notes? notes)
     {
-        actor.Add(new Being(origin.Name, Hands: origin.Name != "fox"));
-        actor.Add(new Body(origin.Name == "fox" ? Small : Person));
-        if (origin.Name != "fox")
+        bool animal = origin.Name is "fox" or Night.Dog;
+        actor.Add(new Being(origin.Name, Hands: !animal));
+        actor.Add(new Body(animal ? Small : Person));
+        if (!animal)
         {
             HoldsThings pack = new(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin), who == Player ? StreetGoods.Places : 0, who == Player ? place => Hotbar?.AsksFor(place) == true : null, who == Player ? place => Hotbar?.IsTaken(place) == true : null), who)
             {
@@ -426,10 +469,11 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
             case "keeper" or "cousin":
                 // They open the shop in the morning, and at night they lock it and go to the inn to sleep.
                 Room shop = StreetMap.Rooms[0];
-                actor.Add<IMind>(new Rounds(new Comings(Things), () => Hours.ShopHours ? 0 : 1,
+                Rounds rounds = new(new Comings(Things), () => Hours.ShopHours ? 0 : 1,
                     new Duty([new(shop.Out, 0, "shop-door", "unlock") { Unless = () => !locks.Of(StreetLocks.Shop).Locked }, new(StreetMap.Counter, 20, "shutter", "open") { Unless = () => !Opening("shutter").Shut }],
                         [new(StreetMap.AtBarrel, 2, "barrel", "open"), new(StreetMap.AtBarrel, 1, "barrel", "shut"), new(StreetMap.AtBoard, 1, "board", "read"), new(StreetMap.Counter, 30)]),
-                    new Duty([new(StreetMap.Counter, 1, "shutter", "shut") { Unless = () => Opening("shutter").Shut }, LeftOpen("shop-door", shop.Out), new(shop.Out, 0, "shop-door", "lock") { Unless = () => locks.Of(StreetLocks.Shop).Locked }, new(StreetMap.AtBed, 0, "bed", "lie")], [])));
+                    new Duty([new(StreetMap.Counter, 1, "shutter", "shut") { Unless = () => Opening("shutter").Shut }, LeftOpen("shop-door", shop.Out), new(shop.Out, 0, "shop-door", "lock") { Unless = () => locks.Of(StreetLocks.Shop).Locked }, new(StreetMap.AtBed, 0, "bed", "lie")], []));
+                actor.Add<IMind>(Night is null ? rounds : new Sleeper(Night, rounds));
                 actor.Give(new OneUse(new(Talk, $"Talk to the {origin.Name}"), by => Said(by, IsGiven(by, who) || HasBread(by.Who) ? "\"That's my bread, but keep it. The fox gets it otherwise.\"" : "\"I left my bag in the street. Mind the fox, if you raise the gate.\"")))
                     .Give(new Counter(this, who)).Give(new TakesBack(this, who));
                 break;
@@ -444,6 +488,12 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
                 actor.Give(new OneUse(new(Talk, "Talk to the neighbour"), by => Said(by, "\"Somebody at the inn hid something behind the bed.\"")))
                     .Give(new Lends(this, who))
                     .Give(new TakesBack(this, who));
+                break;
+            case Night.Guard:
+                actor.Add<IMind>(new Watchman(Night!));
+                break;
+            case Night.Dog:
+                actor.Add<IMind>(new Watchdog(Night!));
                 break;
             case "fox":
                 actor.Give(new Hunger(Contents) { Fed = kept?.Fed == true });
@@ -500,14 +550,14 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
 
     public void Carry(ActorId who, Actor actor, in Wish wish, float seconds)
     {
-        if (wish is { Do: string verb, With: string thing }) Uses.Begin(who, thing, verb, actor.TryGet(out IMind? mind) && mind is Rounds { Item: string item } ? new Portion(Own(thing, who, item), 1) : null);
+        if (wish is { Do: string verb, With: string thing }) Uses.Begin(who, thing, verb, actor.TryGet(out IMind? mind) && (mind as Rounds ?? (mind as Sleeper)?.Day) is { Item: string item } ? new Portion(Own(thing, who, item), 1) : null);
         Walker walker = Roster.WalkerOf(who);
         Vector3 feet = walker.Feet;
         float yaw = wish.Look is Vector3 look ? Facing.Yaw(look) : Roster.StandingOf(who).Yaw;
         if (wish.Way == Way.To && !Uses.Busy(who))
         {
             Roster.Near(StreetMap.Street, feet, 3, about);
-            WalkStep next = ways.Step(walker, new WalkRequest(wish.Toward, 1.8f * seconds, seconds, Grids, 8192, step));
+            WalkStep next = ways.Step(walker, new WalkRequest(wish.Toward, (NameOf(who) == Night.Guard ? Watchman.Runs : 1.8f) * wish.Pace * seconds, seconds, Grids, 8192, step));
             if (next.Kind is not (WalkKind.Straight or WalkKind.Stay)) (feet, yaw) = (next.Feet, next.Yaw);
         }
         Roster.Walk(who, feet, yaw);
@@ -527,7 +577,8 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     /// <summary>Whoever has hands and looks on notices it. How well anybody does is another matter.</summary>
     public void Notice(in Asking asking, in Use use, List<ActorId> by)
     {
-        foreach (ActorId who in Roster.Here) if (who != asking.Who && who != Player && NameOf(who) != "fox" && Sees(who, asking.Who, 12)) by.Add(who);
+        foreach (ActorId who in Roster.Here)
+            if (who != asking.Who && who != Player && NameOf(who) != "fox" && (Night is null ? Sees(who, asking.Who, 12) : Night.HasSeen(NameOf(who), NameOf(asking.Who)))) by.Add(who);
     }
 
     public float Order(in Usable thing) => thing.Person is null ? 0 : 1;
@@ -557,6 +608,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
             Much = used is { What: not null, Hands: Handover some } ? some.Went.Sum(one => (double)one.Count) : null,
             Sound = heard ? StreetWords.SoundOf(used.Verb.Name) : null, Where = used.Where, Carries = used.Carries,
         });
+        Night?.Used(used, heard, happenings.Last[^1]);
         // Each has it by themselves, so that nobody is told of somebody whom they don't see.
         if (used.How != UsedHow.Done || !used.Begun)
             foreach (ActorId who in used.Noticed) happenings.Add(new Happening(0, played, StreetWords.Noticed) { Who = NameOf(used.Who), By = NameOf(who) });
@@ -576,5 +628,5 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         return null;
     }
 
-    private void Tell(string what, string who, string why) => happenings.Add(new Happening(0, played, what) { Who = who, Why = why });
+    internal void Tell(string what, string who, string why) => happenings.Add(new Happening(0, played, what) { Who = who, Why = why });
 }

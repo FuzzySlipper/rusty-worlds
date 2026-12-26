@@ -91,7 +91,11 @@ public interface INoticingRules
 /// <param name="Where">Where it was made.</param>
 /// <param name="Carries">How far off it can be heard with nothing in between, in metres.</param>
 /// <param name="Says">What there is to know of it for somebody who only hears it. It names nobody, unless they know the voice.</param>
-public readonly record struct Sound(string By, Vector3 Where, float Carries, Account Says);
+public readonly record struct Sound(string By, Vector3 Where, float Carries, Account Says)
+{
+    /// <summary>Whether it is a cry that says something. Whoever hears it is then told by whoever cries what they know (<see cref="Account"/>), and hasn't only heard a noise.</summary>
+    public bool Tells { get; init; }
+}
 
 /// <summary>Somebody has got further in noticing something, or has lost it.</summary>
 /// <param name="Watcher">Who.</param>
@@ -103,7 +107,11 @@ public readonly record struct Sound(string By, Vector3 Where, float Carries, Acc
 public readonly record struct Change(string Watcher, string Of, Awareness Was, Awareness Is, Learned? Learned, double At);
 
 /// <summary>What was heard or seen in a moment by somebody who only knows what it was a little later.</summary>
-public sealed record Dawns(string Of, Account Account, How How, double At);
+public sealed record Dawns(string Of, Account Account, How How, double At)
+{
+    /// <summary>Who told them of it, if it was a cry.</summary>
+    public string? From { get; init; }
+}
 
 /// <summary>What a save has of one who notices things.</summary>
 public sealed record Noticer(string Who, long Looked, IReadOnlyList<Aware> Of, IReadOnlyList<Dawns> Dawns);
@@ -325,7 +333,7 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
                 aware.Why = new(How.Heard, metres, piece, (float)aware.Enough, [.. influences.Each]);
                 changes.Add(new(watcher.Id, sound.By, was, aware.How, null, at));
             }
-            if (enough) mind.Dawns.Add(new(sound.By, sound.Says, How.Heard, Math.Max(at, aware.Since + by.Warns)));
+            if (enough) mind.Dawns.Add(new(sound.By, sound.Says, sound.Tells ? How.Told : How.Heard, Math.Max(at, aware.Since + by.Warns)) { From = sound.Tells ? sound.By : null });
         }
     }
 
@@ -416,7 +424,7 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
             if (one.At > at) continue;
             mind.Dawns.RemoveAt(i--);
             Awareness how = mind.Of.TryGetValue(one.Of, out Aware? aware) ? aware.How : Awareness.Unaware;
-            changes.Add(new(who, one.Of, how, how, knowledge.Learns(who, one.Account, one.How, one.At), one.At));
+            changes.Add(new(who, one.Of, how, how, one.From is string teller ? knowledge.Hears(who, teller, one.Account, one.How, one.At) : knowledge.Learns(who, one.Account, one.How, one.At), one.At));
         }
     }
 

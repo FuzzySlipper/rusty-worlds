@@ -118,6 +118,45 @@ internal static class StreetMap
         Chest, Barrel, Well, Bed, Table, InnTable,
     ];
 
+    // The night has more to it: a floor above the shop with a window to the street, where its keeper sleeps, a lamp at the inn, and something to hide behind.
+    internal const float LoftFloor = High + .15f;
+    internal static readonly Vector3 AtHome = new(8.4f, 0, 8.9f), DogLies = new(-4.7f, 0, 5.1f), InLoft = new(-7.6f, LoftFloor, -.6f), AtWindow = new(-6.1f, LoftFloor, -1.5f), Window = new(-5.5f, LoftFloor + 1.4f, -1.5f), InnLamp = new(-5.2f, 2.2f, 5.7f);
+    internal static readonly Box Straw = Solid(new(9.6f, 0, 8.4f), new(11.4f, .3f, 10.2f), Sack), Gap = Solid(new(-6.2f, 1.02f, -2.9f), new(-5.85f, 1.24f, -2.6f), Dark);
+
+    /// <summary>What hides somebody who crouches. In words one goes to it by its name.</summary>
+    internal static readonly Box Wall = Solid(new(4.2f, 0, -.4f), new(4.45f, 1.25f, 6.8f), Stone), WallEnd = Solid(new(4.2f, 0, -4.4f), new(4.45f, 1.25f, -2.3f), Stone), Crates = Solid(new(.4f, 0, -4.5f), new(1.4f, 1.3f, -3.7f), Timber);
+
+    /// <summary>Whether that is where the player sleeps tonight. There they may be.</summary>
+    internal static bool IsHome(Vector3 at) => at is { X: > 7.5f, Z: > 7.5f };
+
+    /// <summary>Whether somebody up there is asked for, and not somebody in the shop.</summary>
+    internal static bool IsLoft(Vector3 at) => at.Y > High && Rooms[0].Has(at with { X = MathF.Min(at.X, -5.7f) });
+
+    internal static readonly Box[] AtNight =
+    [
+        .. Boxes, Straw,
+        // Its floor, but for the opening over the stairs along the back wall.
+        Solid(new(-9.25f, High, -4.5f), new(-5.5f, LoftFloor, 1.5f), Timber),
+        Solid(new(-11, High, -4.5f), new(-9.25f, LoftFloor, -3), Timber),
+        Solid(new(-9.25f, LoftFloor, -3), new(-9.1f, LoftFloor + .9f, 1.2f), Timber),
+        .. Enumerable.Range(0, 14).Select(step => Solid(new(-10.7f, LoftFloor * step / 14, .5f - (step + 1) * .25f), new(-9.25f, LoftFloor * (step + 1) / 14, .5f - step * .25f), Timber)),
+        Solid(new(-11, High, -4.5f), new(-10.7f, 4.9f, 1.5f), Plaster),
+        Solid(new(-11, LoftFloor, -4.5f), new(-5.5f, 4.9f, -4.2f), Plaster),
+        Solid(new(-11, High, 1.2f), new(-5.5f, 4.9f, 1.5f), Plaster),
+        Solid(new(-5.8f, LoftFloor, -4.2f), new(-5.5f, 4.9f, -2.3f), Plaster),
+        Solid(new(-5.8f, LoftFloor, -.7f), new(-5.5f, 4.9f, 1.2f), Plaster),
+        Solid(new(-5.8f, LoftFloor, -2.3f), new(-5.5f, LoftFloor + .9f, -.7f), Plaster),
+        Solid(new(-5.8f, LoftFloor + 1.9f, -2.3f), new(-5.5f, 4.9f, -.7f), Plaster),
+        Solid(new(-11, 4.9f, -4.5f), new(-5.4f, 5, 1.6f), Timber),
+        Solid(new(-8.6f, LoftFloor, .2f), new(-6.8f, LoftFloor + .45f, 1.1f), Linen),
+        // A low wall before the neighbour's house, behind which only those are hidden who crouch, with a way through before the door.
+        Wall, WallEnd,
+        // A cart in the street, and crates along the wall.
+        Crates,
+        Solid(new(-.9f, 0, 4.8f), new(1, 1.35f, 5.8f), Timber),
+        Solid(new(-3.8f, 0, -4.4f), new(-2.9f, 1.4f, -3.4f), Timber),
+    ];
+
     /// <summary>The three walls of a house that have no opening: its back, and those either side.</summary>
     private static Box[] Walls(float west, float east, float north, float south, Color color) =>
     [
