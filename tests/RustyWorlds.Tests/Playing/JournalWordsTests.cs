@@ -51,11 +51,18 @@ public sealed class JournalWordsTests
         Assert.Equal("It is the first already.", game.Type("journal up note-2").Refused!.Why);
         game.Type("journal change 1 Dry now");
         Assert.Equal("Your note: Dry now", game.Type("journal note-1").Came);
-        Assert.Equal("No longer in your journal: note-2, 'Ask the clerk'.", game.Type("journal remove 2").Came);
-        Assert.Equal(RefusalKind.NothingByThatName, game.Type("journal remove 2").Refused!.Kind);
+        // It asks first, and nothing is lost by a wrong number, by saying no, or by what isn't an answer.
+        Assert.Equal("Take note-2, 'Ask the clerk' out of your journal for good? 'journal remove 2 yes' does it, and 'journal remove 2 no' leaves it.", game.Type("journal remove 2").Came);
+        Assert.Equal("It stays in your journal: note-2, 'Ask the clerk'.", game.Type("journal remove 2 no").Came);
+        Assert.Equal(RefusalKind.NoSuchCommand, game.Type("journal remove 2 perhaps").Refused!.Kind);
+        Assert.Equal(["Ask the clerk", "Dry now"], journal.Notes.Select(one => one.Words));
+        Assert.DoesNotContain(game.Typist.Script, line => line.Contains("journal remove"));
+        Assert.Equal("No longer in your journal: note-2, 'Ask the clerk'.", game.Type("journal remove 2 yes").Came);
+        Assert.Contains("journal remove 2 yes", game.Typist.Script);
+        Assert.Equal(RefusalKind.NothingByThatName, game.Type("journal remove 2 yes").Refused!.Kind);
         Assert.NotNull(game.Type("journal write").Refused);
         Assert.Equal(["Dry now"], journal.Notes.Select(one => one.Words));
-        Assert.Contains(game.Typist.Script, line => line.StartsWith("# journal remove 2:"));
+        Assert.Contains(game.Typist.Script, line => line.StartsWith("# journal remove 2 yes:"));
     });
 
     [Fact]

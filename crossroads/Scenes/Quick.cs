@@ -13,10 +13,10 @@ namespace Crossroads.Scenes;
 using Ring = RustyWorlds.Commands.Ring;
 
 /// <summary>
-/// What the player reaches quickly, in a scene that has a hotbar: the ring of commands, the ring of their own behind it, and filling
-/// both that and the hotbar. While one of the two is open it has the keys, also over an open pack.
+/// What the player reaches quickly: the ring of commands, and in a scene with a hotbar the ring of their own behind it, and filling both
+/// that and the hotbar. While one of the two is open it has the keys, also over an open pack.
 /// <para>The first ring is Crossroads' own, with two directions for what the scene has to add. It stays as it is, so that the same is
-/// always found in the same direction.</para>
+/// always found in the same direction, and what a scene hasn't got leaves its direction empty.</para>
 /// </summary>
 internal sealed class Quick
 {
@@ -29,7 +29,7 @@ internal sealed class Quick
     private readonly PlayerControls controls;
     private readonly HeldWay way;
 
-    /// <param name="bar">The hotbar.</param>
+    /// <param name="bar">The hotbar, in a scene that has one.</param>
     /// <param name="own">What lies on the ring of their own, to begin with or as a save has it.</param>
     /// <param name="scene">What the scene adds to the first ring, two lines at most.</param>
     /// <param name="search">What they have open, from which something can be laid on the hotbar.</param>
@@ -37,40 +37,48 @@ internal sealed class Quick
     /// <param name="wouldRefuse">Why something wouldn't be done once the ring has closed.</param>
     /// <param name="call">What a request or a pile is called.</param>
     /// <param name="controls">The player's keys.</param>
-    internal Quick(Hotbar bar, HotbarState? own, IReadOnlyList<RingLine> scene, Search? search, Action<Asked> press, Func<Asked, Refusal?> wouldRefuse, Func<Asked?, Lot?, string> call, PlayerControls controls)
+    internal Quick(Hotbar? bar, HotbarState? own, IReadOnlyList<RingLine> scene, Search? search, Action<Asked> press, Func<Asked, Refusal?> wouldRefuse, Func<Asked?, Lot?, string> call, PlayerControls controls)
     {
         this.controls = controls;
         Bar = bar;
-        Own = new(OwnPlaces, press, wouldRefuse, own) { Pack = bar.Pack };
+        if (bar is not null)
+        {
+            Own = new(OwnPlaces, press, wouldRefuse, own) { Pack = bar.Pack };
+            Fills = new(new("the hotbar", bar), new("your own commands", Own)) { Search = search, Call = call };
+        }
+        Ring more = new("More",
+            new RingLine("Wait until something happens", new("wait", "news")),
+            RingLine.To(new("Another scene", [.. SceneList.All.Select(one => new RingLine(one.Name, new("start", one.Name)))])),
+            new RingLine("Start this one again", new("restart")));
         Ring first = new("Commands",
-            new RingLine("Your pack", new("pack")),
+            search is null ? null : new RingLine("Your pack", new("pack")),
             scene.ElementAtOrDefault(0),
-            RingLine.To(Ring.Of("Your own", Own, asked => call(asked, asked is { Do: PackPlaces.Name, Much: double place } ? bar.Pack?.At((int)place) : null))),
-            new RingLine("Fill the hotbar", new(FillAction)),
+            Own is null ? null : RingLine.To(Ring.Of("Your own", Own, asked => call(asked, asked is { Do: PackPlaces.Name, Much: double place } ? bar!.Pack?.At((int)place) : null))),
+            bar is null ? null : new RingLine("Fill the hotbar", new(FillAction)),
             new RingLine("Pause", new("pause")),
             new RingLine("World waits or runs", new("world")),
-            new RingLine("Wait until something happens", new("wait", "news")),
+            RingLine.To(more),
             scene.ElementAtOrDefault(1));
         Commands = new(first, press, wouldRefuse);
-        Fills = new(new("the hotbar", bar), new("your own commands", Own)) { Search = search, Call = call };
         way = new HeldWay(Go);
     }
 
     /// <summary>The action that shows the hotbar to be filled, which is a line of the ring.</summary>
     internal const string FillAction = "arrange";
 
-    internal Hotbar Bar { get; }
-    internal Hotbar Own { get; }
+    internal Hotbar? Bar { get; }
+    internal Hotbar? Own { get; }
     internal CommandRing Commands { get; }
-    internal Arranging Fills { get; }
+    internal Arranging? Fills { get; }
 
-    internal bool IsOpen => Fills.IsOpen || Commands.IsOpen;
+    internal bool IsOpen => IsFilled || Commands.IsOpen;
+    private bool IsFilled => Fills is { IsOpen: true };
 
     /// <summary>Which of the two has the keys, as the player is told, or null.</summary>
-    internal string? Name => Fills.IsOpen ? Filling : Commands.IsOpen ? TheRing : null;
+    internal string? Name => IsFilled ? Filling : Commands.IsOpen ? TheRing : null;
 
     /// <summary>The same as one of the places that have keys of their own.</summary>
-    internal string? Place => Fills.IsOpen ? Keys.Filling : Commands.IsOpen ? Keys.Ringed : null;
+    internal string? Place => IsFilled ? Keys.Filling : Commands.IsOpen ? Keys.Ringed : null;
 
     /// <summary>
     /// One of the player's actions began or ended. True when it is for the ring or the filling, and then for nothing else. Why nothing
@@ -89,6 +97,7 @@ internal sealed class Quick
         }
         if (one.Action == Keys.ToHotbar)
         {
+            if (Fills is null) return IsOpen;
             if (down) refused = Commands.IsOpen ? Commands.Line is RingLine line ? Fills.Take(line) : Fills.Take((RingLine?)null) : Fills.Take();
             return true;
         }
@@ -101,7 +110,7 @@ internal sealed class Quick
         if (!IsOpen) return false;
         // What was held for a blow ends as ever. The key for things would do something with what lies beneath.
         if (!down) return one.Action == Keys.Use || one.Action == Keys.Choose;
-        if (Fills.IsOpen)
+        if (Fills is { IsOpen: true })
         {
             if (one.Action == Keys.PickUp) refused = Fills.PickUp();
             else if (one.Action == Keys.TakeOff) refused = Fills.Empty();
@@ -118,8 +127,8 @@ internal sealed class Quick
     /// <summary>The stick for walking points on the ring, and goes along the rows while they are filled.</summary>
     internal void Push(Vector2 by)
     {
-        Commands.Push(Fills.IsOpen ? default : by);
-        way.Push(by, Fills.IsOpen);
+        Commands.Push(IsFilled ? default : by);
+        way.Push(by, IsFilled);
     }
 
     /// <summary>Told at every update, since a key that is held goes on.</summary>
@@ -138,14 +147,14 @@ internal sealed class Quick
 
     internal void Close()
     {
-        Fills.Close();
+        Fills?.Close();
         Commands.Close();
         way.Stop();
     }
 
     private void Go(int right, int down, bool goesOn)
     {
-        if (Fills.IsOpen) Fills.Go(right, down, goesOn);
+        if (Fills is { IsOpen: true }) Fills.Go(right, down, goesOn);
         else Commands.Go(right != 0 ? right : down);
     }
 
@@ -155,14 +164,14 @@ internal sealed class Quick
         get
         {
             StringBuilder all = new();
-            if (Fills.IsOpen)
+            if (Fills is { IsOpen: true })
             {
                 all.Append($"{Name(Keys.ToLeft)}, {Name(Keys.ToRight)}: another place. {Name(Keys.OtherSide)}: the other row. ");
                 return all.Append(Fills.Carried is null ? $"{Name(Keys.PickUp)}: pick it up. {Name(Keys.TakeOff)}: take it off. {Name(Keys.Close)}: done." : $"{Name(Keys.PickUp)}: put it here. {Name(Keys.Close)}: let go.").ToString();
             }
             if (controls.OnController) all.Append("Point with the stick. ");
             else all.Append($"Point with the mouse. {Name(Keys.ToRight)}, {Name(Keys.ToLeft)}: round. ");
-            return all.Append($"{Name(Keys.Use)}: do it. {Name(Keys.ToHotbar)}: put it on the hotbar. {Name(Keys.RingBack)}: back.").ToString();
+            return all.Append($"{Name(Keys.Use)}: do it. {(Fills is null ? "" : $"{Name(Keys.ToHotbar)}: put it on the hotbar. ")}{Name(Keys.RingBack)}: back.").ToString();
 
             string Name(InputAction action) => KeyHelp.Name(controls, action) is { Length: > 0 } key ? key : "no key";
         }

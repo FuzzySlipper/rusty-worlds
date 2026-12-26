@@ -11,7 +11,7 @@ internal static class KeyHelp
 {
     /// <param name="input">The player's keys.</param>
     /// <param name="sticksSwapped">Whether they walk with the right stick.</param>
-    /// <param name="hotbar">Whether the scene has a hotbar, and with it the ring of commands. In one without, their keys do nothing.</param>
+    /// <param name="hotbar">Whether the scene has a hotbar. In one without, its keys do nothing.</param>
     /// <param name="flies">Whether the view flies about without them, which has some keys of its own.</param>
     internal static string Of(FpsInput input, bool sticksSwapped, bool hotbar, bool flies)
     {
@@ -42,7 +42,7 @@ internal static class KeyHelp
             [Does(Keys.Fly, "lets the view fly about without you")],
             ["With a controller, look around with its right stick, and its buttons are explained here"]);
 
-        string?[] OfTheHotbar() => hotbar ? [Does(Keys.PreviousPlace, "and", Keys.NextPlace, "choose on the hotbar"), Does(Keys.UseChosen, "does what is chosen"), Does(Keys.Commands, "opens your commands")] : [];
+        string?[] OfTheHotbar() => [.. hotbar ? (string?[])[Does(Keys.PreviousPlace, "and", Keys.NextPlace, "choose on the hotbar"), Does(Keys.UseChosen, "does what is chosen")] : [], Does(Keys.Commands, "opens your commands")];
 
         string? Does(InputAction action, string what, InputAction? other = null, string and = "")
         {

@@ -129,17 +129,82 @@ public sealed class LoadingTests
         stood = Window.All(stage);
         window.Send(Window.Edge(KeyboardControl.KeyW, InputEdge.Pressed), new() { Kind = InputEventKind.PointerDelta, X = 40, Y = 5 });
         foreach (KeyboardControl key in (KeyboardControl[])[KeyboardControl.KeyJ, KeyboardControl.KeyQ, KeyboardControl.KeyI, KeyboardControl.KeyR, KeyboardControl.KeyP]) window.Tap(key);
-        window.Send(new ProductInputEvent()
-        {
-            Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes("worlds.commands"),
-            PayloadContract = Encoding.UTF8.GetBytes("worlds.commands.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(new { act = "choose", line = 0, words = "Your journal" }),
-        });
+        window.Send(Page(new { act = "choose", line = 0, words = "Your journal" }));
         window.Update(5);
         Assert.True(stage.Loading.IsOpen);
         Assert.Equal(("street", played, stood, yaw, false), (stage.Name, stage.Played, Window.All(stage), stage.Player.YawDegrees, stage.Paused));
         Assert.Equal((false, false, false), (stage.Notebook!.IsOpen, stage.Quick!.IsOpen, stage.Hands!.IsOpen));
         product.Shutdown();
         Assert.Equal((Saves.Quitting, "street"), (stage.Saves.Kept[^1].Reasons[0], stage.Saves.Kept[^1].Scene));
+    });
+
+    /// <summary>
+    /// With the mouse alone, a controller alone, the keys alone and in words they go to another scene, from one with a hotbar and from one
+    /// without. The update in which they choose shows the screen.
+    /// </summary>
+    [Theory]
+    [InlineData("room")]
+    [InlineData("street")]
+    public void Another_scene_is_reached_in_all_four_ways(string from) => Loaded.InTheWindow(from, (product, window) =>
+    {
+        Stage stage = product.Stage;
+        foreach (string how in (string[])["mouse", "controller", "keys", "words"])
+        {
+            window.Update(5);
+            switch (how)
+            {
+                case "mouse":
+                    Tap(PointerButton.Back);
+                    foreach (string line in (string[])["More", "Another scene", "containers"]) window.Send(Page(new { act = "choose", line = Line(line), words = line }));
+                    break;
+                case "controller":
+                    Tap(ControllerButton.Button10);
+                    foreach (string line in (string[])["More", "Another scene", "containers"])
+                    {
+                        for (int i = 0; i < 20 && stage.Quick!.Commands.Pointed != Line(line); i++) Tap(ControllerButton.Button15);
+                        Tap(ControllerButton.Button2);
+                    }
+                    break;
+                case "keys":
+                    window.Send(Window.Edge(Keys.Scenes.Key, InputEdge.Pressed));
+                    Tap(KeyboardControl.Digit2);
+                    break;
+                default:
+                    product.Console.Type("start containers");
+                    window.Send();
+                    break;
+            }
+            Assert.Equal((how, "To the containers"), (how, stage.Loading!.Facts?.Title));
+            window.Send(Window.Edge(Keys.Scenes.Key, InputEdge.Released));
+            UntilGone(stage, window);
+            Assert.Equal((how, "containers"), (how, stage.Name));
+            if (how == "words") return;
+            stage.Start(from);
+        }
+
+        void Tap(ActionControl key) => window.Send(Window.Edge(key, InputEdge.Pressed), Window.Edge(key, InputEdge.Released));
+        int Line(string words) => stage.Quick!.Commands.Shown().ToList().FindIndex(one => one?.Words == words);
+    });
+
+    /// <summary>
+    /// What was open isn't on the page beneath the screen, where a key could still reach it and what the page asks for is lost. It is there again
+    /// when nothing came of the loading, and then the page asks anew (tests/ui/worlds-map.test.mjs).
+    /// </summary>
+    [Fact]
+    public void What_is_open_is_put_aside_meanwhile() => Loaded.InTheWindow("street", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(5);
+        window.Tap(KeyboardControl.KeyJ);
+        Assert.Same(stage.Notebook!.View, product.OnPage.Journal);
+        (stage.LoadsSlowly, stage.FailsAt) = (true, Stage.FailsOnGround);
+        Assert.Null(stage.Ask(new("start", "village")));
+        window.Update(1);
+        Assert.Equal((true, true), (stage.Loading!.IsOpen, stage.Notebook.IsOpen));
+        Assert.Equal(default, product.OnPage);
+        UntilGone(stage, window);
+        Assert.Equal(("street", true), (stage.Name, stage.Refused is not null));
+        Assert.Same(stage.Notebook.View, product.OnPage.Journal);
     });
 
     /// <summary>The Engine's own way of beginning anew doesn't wait for a scene that was on its way in.</summary>
@@ -228,6 +293,13 @@ public sealed class LoadingTests
         window.Send(Window.Edge(KeyboardControl.Digit5, InputEdge.Pressed), Window.Edge(KeyboardControl.Digit5, InputEdge.Released), Window.Edge(Keys.Scenes.Key, InputEdge.Released));
         window.Update(updates);
     }
+
+    /// <summary>What the page of the ring sends for a click.</summary>
+    private static ProductInputEvent Page(object click) => new()
+    {
+        Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes("worlds.commands"),
+        PayloadContract = Encoding.UTF8.GetBytes("worlds.commands.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(click),
+    };
 
     private static int UntilGone(Stage stage, Window window)
     {

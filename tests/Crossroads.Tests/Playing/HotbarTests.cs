@@ -79,7 +79,7 @@ public sealed class HotbarTests
         string first = Of(stage);
         Assert.Null(stage.Hotbar!.Put(5, new("wait", Much: 2)));
         Assert.Null(stage.Hotbar.Put(6, null));
-        Assert.Null(stage.Quick!.Own.Put(3, new("wait", Much: 3)));
+        Assert.Null(stage.Quick!.Own!.Put(3, new("wait", Much: 3)));
         stage.GoAlong(2);
         GiveApples(stage, 2);
         string changed = Of(stage);
@@ -93,7 +93,7 @@ public sealed class HotbarTests
         while (stage.Scene.Loads) stage.Scene.Meanwhile();
         Assert.Equal(first, Of(stage));
 
-        static string Of(Stage stage) => JsonSerializer.Serialize(new { Saved = stage.Hotbar!.Save(), Own = stage.Quick!.Own.Save(), Shown = stage.OnHotbar().Select(place => $"{place}") });
+        static string Of(Stage stage) => JsonSerializer.Serialize(new { Saved = stage.Hotbar!.Save(), Own = stage.Quick!.Own!.Save(), Shown = stage.OnHotbar().Select(place => $"{place}") });
     });
 
     /// <summary>A place reads as one would say it, and is asked for as it is typed.</summary>

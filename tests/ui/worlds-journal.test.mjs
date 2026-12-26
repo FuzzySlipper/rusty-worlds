@@ -81,6 +81,18 @@ test('a page that has only just been loaded asks for the words, and one that is 
   assert.deepEqual(take(), [{ act: 'have', revision: 4 }, { act: 'breaks', revision: 4, where: [0] }]);
 });
 
+test('words asked for while another scene loads still come, and until then the sheet says that they are coming', () => {
+  const { it, take, sheet } = journal();
+  const open = (more) => facts({ lines: null, text: text({ revision: 3, drawn: true, ...more }) });
+  it.show(open());
+  assert.deepEqual([take(), sheet.textContent], [[{ act: 'want' }], 'It is coming']);
+  it.show(null);
+  it.show(open());
+  assert.deepEqual([take(), sheet.textContent], [[{ act: 'want' }], 'It is coming']);
+  it.show(open({ words: 'one' }));
+  assert.equal(sheet.textContent, 'one');
+});
+
 test('the wheel turns one page for each notch', () => {
   const { it, take, sheet } = journal();
   it.show(facts({ lines: null, text: text({ words: 'one' }) }));

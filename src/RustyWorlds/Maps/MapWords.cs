@@ -21,11 +21,11 @@ internal static class MapWords
         yield return new($"{Map} [which]", "Tells what is on one of your maps: 'map cellar'.");
         yield return new($"{Map} {Mark} [where] <words>", "Puts a mark of your own on the map, with what you write on it: 'map mark Left is water' where you stand, 'map mark 20 north Way on' so many metres off, or 'map mark at well Good water'.");
         yield return new($"{Map} {Change} <number> <words>", "Writes something else on a mark of yours: 'map change 2 Dry now'.");
-        yield return new($"{Map} {Remove} <number>", "Takes a mark of yours off the map: 'map remove 2'.");
+        yield return new($"{Map} {Remove} <number>", "Asks whether to take a mark of yours off the map for good. 'map remove 2 yes' does it.");
     }
 
     /// <summary>Whether a line changes what is on a map, and doesn't only read it.</summary>
-    internal static bool Changes(string[] words) => words.Length > 1 && words[0].Equals(Map, StringComparison.OrdinalIgnoreCase) && words[1].ToLowerInvariant() is Mark or Change or Remove;
+    internal static bool Changes(string[] words) => words.Length > 1 && words[0].Equals(Map, StringComparison.OrdinalIgnoreCase) && words[1].ToLowerInvariant() is Mark or Change or Remove && !Certain.Asks(words, Remove);
 
     /// <summary>Does what a line asks that begins with one of the two.</summary>
     /// <param name="answer">The answer so far.</param>
@@ -58,7 +58,12 @@ internal static class MapWords
             if (!int.TryParse(words[2].StartsWith("mark-", StringComparison.OrdinalIgnoreCase) ? words[2][5..] : words[2], NumberStyles.None, CultureInfo.InvariantCulture, out int number)) return Refuse(NoMark(words[2]));
             MapMark? was = book.Marks.FirstOrDefault(one => one.Number == number);
             if (was is null) return Refuse(NoMark(words[2]));
-            if (what == Remove) return words.Length > 3 ? Refuse(new(RefusalKind.NoSuchCommand, "It isn't asked for in this way.") { Meant = [$"{Map} {Remove} {number}"] }) : book.Remove(number) is Refusal gone ? Refuse(gone) : answer with { Came = $"No longer on your map: {Of(was)}.", Points = [] };
+            bool? sure = Certain.Answer(words, out bool known);
+            if (what == Remove && !known) return Refuse(new(RefusalKind.NoSuchCommand, "It isn't asked for in this way.") { Meant = [$"{Map} {Remove} {number}"] });
+            // As with a note: it can't be put back, so a wrong number mustn't cost them another mark.
+            if (what == Remove && sure is null) return answer with { Came = $"Take {Of(was)} off your map for good? '{Map} {Remove} {number} {Certain.Yes}' does it, and '{Map} {Remove} {number} {Certain.No}' leaves it.", Points = [] };
+            if (what == Remove && sure is false) return answer with { Came = $"It stays on your map: {Of(was)}.", Points = [] };
+            if (what == Remove) return book.Remove(number) is Refusal gone ? Refuse(gone) : answer with { Came = $"No longer on your map: {Of(was)}.", Points = [] };
             return book.Change(number, string.Join(' ', words[3..])) is Refusal no ? Refuse(no) : answer with { Came = $"On your map: {Of(book.Marks.First(one => one.Number == number))}.", Points = [] };
         }
         string name = string.Join(' ', words[1..]);

@@ -20,11 +20,11 @@ internal static class JournalWords
         yield return new($"{Journal} {Write} <words>", "Writes a note: 'journal write Ask the clerk about the key'.");
         yield return new($"{Journal} {Change} <number> <words>", "Writes something else in a note of yours: 'journal change 2 The clerk has it'.");
         yield return new($"{Journal} {Up} <number>", "Puts a note further up among your notes, and 'journal down 2' further down.");
-        yield return new($"{Journal} {Remove} <number>", "Takes a note of yours out: 'journal remove 2'.");
+        yield return new($"{Journal} {Remove} <number>", "Asks whether to take a note of yours out for good. 'journal remove 2 yes' does it.");
     }
 
-    /// <summary>Whether a line changes anything, as also reading does, for they go on where they stopped. Only the list by itself doesn't.</summary>
-    internal static bool Changes(string[] words) => words.Length > 1 && words[0].Equals(Journal, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether a line changes anything, as also reading does, for they go on where they stopped. Only the list doesn't, nor what asks first.</summary>
+    internal static bool Changes(string[] words) => words.Length > 1 && words[0].Equals(Journal, StringComparison.OrdinalIgnoreCase) && !Certain.Asks(words, Remove);
 
     /// <summary>A page as it is told, which they have read up to then.</summary>
     internal static string Page(Text text, IReadOnlyList<int> starts, int page) =>
@@ -45,7 +45,11 @@ internal static class JournalWords
             string name = words[2].StartsWith("note-", StringComparison.OrdinalIgnoreCase) ? words[2][5..] : words[2];
             if (!int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out int number) || journal.Notes.FirstOrDefault(one => one.Number == number) is not Note was)
                 return Refuse(new(RefusalKind.NothingByThatName, $"There is no note '{words[2]}' of yours.") { Meant = [Journal] });
-            if (what != Change && words.Length > 3) return Refuse(new(RefusalKind.NoSuchCommand, "It isn't asked for in this way.") { Meant = [$"{Journal} {what} {number}"] });
+            bool? sure = Certain.Answer(words, out bool known);
+            if (what != Change && (what == Remove ? !known : words.Length > 3)) return Refuse(new(RefusalKind.NoSuchCommand, "It isn't asked for in this way.") { Meant = [$"{Journal} {what} {number}"] });
+            // It can't be written back, so a wrong number mustn't cost them another note.
+            if (what == Remove && sure is null) return Came($"Take {Of(was)} out of your journal for good? '{Journal} {Remove} {number} {Certain.Yes}' does it, and '{Journal} {Remove} {number} {Certain.No}' leaves it.");
+            if (what == Remove && sure is false) return Came($"It stays in your journal: {Of(was)}.");
             Refusal? why = what switch { Change => journal.Change(number, string.Join(' ', words[3..])), Remove => journal.Remove(number), _ => journal.Move(number, what == Up ? -1 : 1) };
             if (why is not null) return Refuse(why);
             return Came(what switch

@@ -43,7 +43,7 @@ internal static class Keys
 
     /// <summary>Wherever the player walks about, and while they choose a scene: they needn't stop for that. A view that flies about goes by the same keys.</summary>
     internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Ring, InFlight, Choosing];
-    private static readonly string[] scenes = [.. Afoot[..^1]], things = [Village, Street, Parish, Wagon], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling, OnMap, OnJournal, Lettering];
+    private static readonly string[] scenes = [.. Afoot[..^1]], walked = [.. Afoot[..^2]], things = [Village, Street, Parish, Wagon], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling, OnMap, OnJournal, Lettering];
 
     /// <summary>How many places the hotbar has.</summary>
     internal const int Places = 9;
@@ -65,7 +65,7 @@ internal static class Keys
         PreviousPlace = new("previous-place", "The place before", WheelDirection.Up, ControllerButton.Button14) { Group = "Hotbar", Sets = things },
         NextPlace = new("next-place", "The next place", WheelDirection.Down, ControllerButton.Button15) { Group = "Hotbar", Sets = things },
 
-        Commands = new("commands", "Your commands (hold, point and let go)", KeyboardControl.KeyQ, ControllerButton.Button10) { SecondKey = PointerButton.Back, Group = "Commands", Sets = [.. things, Ringed] },
+        Commands = new("commands", "Your commands (hold, point and let go)", KeyboardControl.KeyQ, ControllerButton.Button10) { SecondKey = PointerButton.Back, Group = "Commands", Sets = [.. walked, Ringed] },
         RingBack = new("commands-back", "Back to the ring before, or close", KeyboardControl.Backspace, ControllerButton.Button1) { Group = "Commands", Sets = [Ringed] },
 
         World = new("world", "World waits or runs", KeyboardControl.KeyT, ControllerButton.Button13) { Group = "Time", Sets = scenes },
@@ -75,7 +75,8 @@ internal static class Keys
         UntilReady = new("until-ready", "Until you can act again", KeyboardControl.KeyG) { Group = "Time", Sets = scenes },
         UntilNews = new("until-news", "Until something happens", KeyboardControl.KeyB) { Group = "Time", Sets = scenes },
 
-        Choose = new("choose", "Do what is chosen", PointerButton.Primary) { Group = "With something open", Sets = chosen },
+        // Where nothing is struck, a click uses what they point at, as the key for things does.
+        Choose = new("choose", "Do what is chosen, or use", PointerButton.Primary) { Group = "With something open", Sets = [.. chosen, Street, Parish] },
         LineUp = new("line-up", "The line above", KeyboardControl.ArrowUp, ControllerButton.Button12) { Group = "With something open", Sets = gone },
         LineDown = new("line-down", "The line below", KeyboardControl.ArrowDown, ControllerButton.Button13) { SecondKey = PointerButton.Secondary, Group = "With something open", Sets = gone },
         ToLeft = new("to-left", "To the left", KeyboardControl.ArrowLeft, ControllerButton.Button14) { Group = "With something open", Sets = [Open, Ringed, Filling, OnMap, OnJournal, Lettering] },
@@ -195,8 +196,8 @@ internal static class Keys
     /// <summary>Everything on the list that has a key and no button on a controller, and why. A test finds any that is missing here.</summary>
     internal static readonly (string Name, string Why)[] NoButton =
     [
-        ("start", "It is for trying things out, at a keyboard."),
-        ("restart", "It is for trying things out, at a keyboard."),
+        ("start", "It is for trying things out. The ring has it."),
+        ("restart", "It is for trying things out. The ring has it."),
         (Notebook.OpenAction, "No button is free wherever there is a journal. The ring has it."),
     ];
 

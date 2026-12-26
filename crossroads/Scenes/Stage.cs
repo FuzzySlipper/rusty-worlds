@@ -579,7 +579,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             (ulong, bool, string, string?, bool) now = (engine.PlayerOptions.Read().Revision, Controls.OnController, Name, keysOf, View.IsUp);
             if (helpFor == now) return help;
             helpFor = now;
-            return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped, Quick is not null, View.IsUp), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name));
+            return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped, Hotbar is not null, View.IsUp), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name));
         }
     }
 
@@ -641,7 +641,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     /// <summary>Which line they are on in what is open, on each of the screens.</summary>
     private (string?, int?, int, int, int?, bool?, int?, string?, int) Line =>
-        (Quick?.Commands.Title, Quick?.Commands.Pointed, Quick?.Fills.Row ?? 0, Quick?.Fills.Place ?? 0, Hands?.Search?.Chosen, Hands?.Search?.OnOwn, Hands?.Key.Chosen, Notebook?.View.Line?.Id, Notebook?.View.Page ?? 0);
+        (Quick?.Commands.Title, Quick?.Commands.Pointed, Quick?.Fills?.Row ?? 0, Quick?.Fills?.Place ?? 0, Hands?.Search?.Chosen, Hands?.Search?.OnOwn, Hands?.Key.Chosen, Notebook?.View.Line?.Id, Notebook?.View.Page ?? 0);
 
     /// <summary>Whoever goes on to another line, with a stick or a key that is held, isn't told any more why the last one didn't work.</summary>
     private void Moved((string?, int?, int, int, int?, bool?, int?, string?, int) from)
@@ -704,9 +704,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     private void Used(Refusal? refused, bool wasOpen)
     {
-        if (refused is not null) refusedAt = (refused, Hands!.Pointing.At?.Id);
+        if (refused is not null) refusedAt = (refused, Hands?.Pointing.At?.Id);
         // The words under the mark go by where they point, and what was refused before is no longer worth saying once a list opens.
-        if (refused is not null || Hands!.Key.Showing is not null && !wasOpen) (outcome, asked, Refused) = (null, null, refused);
+        if (refused is not null || Hands?.Key.Showing is not null && !wasOpen) (outcome, asked, Refused) = (null, null, refused);
     }
 
     /// <summary>The keys belong to something else from now on. What was held ends, and what was only pressed too early is forgotten.</summary>
@@ -744,7 +744,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         // Whoever falls sees what became of them, and not a ring in front of it. They can open it again and look.
         if (Scene.Held is not null && !kept) Quick?.Close();
         kept = Scene.Held is not null;
-        if (Quick?.Fills.Update() is Refusal gone) (outcome, asked, Refused) = (null, null, gone);
+        if (Quick?.Fills?.Update() is Refusal gone) (outcome, asked, Refused) = (null, null, gone);
         if (Hands.Search?.Update() is Refusal closed) (outcome, asked, Refused, refusedAt) = (null, null, closed, (closed, Hands.Pointing.At?.Id));
     }
 
@@ -1004,33 +1004,38 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
                 offered = [.. can.Select(action => new Offer($"{action.Name} {asked.To}", action.Says) { Refused = actions.WouldRefuse(new(action.Name, asked.To))?.Why })];
                 outcome = can.Length == 0 ? "There is nothing you can do with it." : $"{asked.To}: {string.Join(", ", can.Select(action => action.Name))}.";
             }) { Plain = true, On = ActsOn.WhatIsSeen, NeedsOne = true, WhileHeld = true });
-            return Whole(null, null, [.. Scenes.Keys.Everywhere(input), .. scene.Keys]);
+            return Whole(null, Ringing(null, null), [.. Scenes.Keys.Everywhere(input), .. scene.Keys]);
         }
         Hands hands = new(usable.Uses, usable.Player, scene, actions, sight, play, Controls, Ask);
         play.Takes(Verb.AtIt, () => usable.Uses.Busy(usable.Player));
         play.Screen(Hands.Looking, () => hands.IsLooking, () => BehindLooking);
         player.Helped = (by, seconds, walks) => hands.Turn(player, Help, by, seconds, walks);
         Hotbar? hotbar = scene.Hotbar is HotbarState lies ? new(Scenes.Keys.Places, presses.Press, actions.WouldRefuse, lies) { Pack = hands.Places, OfThePack = scene.OfThePack } : null;
-        Quick? quick = null;
-        if (hotbar is not null)
+        Quick quick = Ringing(hotbar, hands.Search);
+        if (quick is { Fills: { } fills, Own: { } own })
         {
-            quick = new(hotbar, scene.OwnCommands, scene.OnTheRing, hands.Search, press: chosen =>
+            play.Screen(Quick.Filling, () => fills.IsOpen, () => BehindCommands);
+            actions.Add(new(Quick.FillAction, "Shows the hotbar and your own commands, to change what lies where. In words 'hotbar' and 'commands' do that at once.", _ =>
+            {
+                if (fills.IsOpen) fills.Close();
+                else fills.Open();
+                outcome = fills.IsOpen ? "You see your hotbar and your own commands." : "You are done with the hotbar.";
+            }) { Plain = true, WhileHeld = true });
+            scene.Opens(hotbar!, own);
+        }
+        return Whole(hands, quick, [.. Scenes.Keys.Everywhere(input), .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? (Key[])[] : [Scenes.Keys.ForPack], .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
+
+        Quick Ringing(Hotbar? hotbar, Search? search)
+        {
+            Quick quick = new(hotbar, scene.OwnCommands, scene.OnTheRing, search, press: chosen =>
             {
                 // The ring has closed, and what it asks for is pressed as if it had never been there.
                 HandOver();
                 presses.Press(chosen);
             }, asked => play.Without(Quick.TheRing, () => actions.WouldRefuse(asked)), Call, Controls);
             play.Screen(Quick.TheRing, () => quick.Commands.IsOpen, () => BehindCommands);
-            play.Screen(Quick.Filling, () => quick.Fills.IsOpen, () => BehindCommands);
-            actions.Add(new(Quick.FillAction, "Shows the hotbar and your own commands, to change what lies where. In words 'hotbar' and 'commands' do that at once.", _ =>
-            {
-                if (quick.Fills.IsOpen) quick.Fills.Close();
-                else quick.Fills.Open();
-                outcome = quick.Fills.IsOpen ? "You see your hotbar and your own commands." : "You are done with the hotbar.";
-            }) { Plain = true, WhileHeld = true });
-            scene.Opens(hotbar, quick.Own);
+            return quick;
         }
-        return Whole(hands, quick, [.. Scenes.Keys.Everywhere(input), .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? (Key[])[] : [Scenes.Keys.ForPack], .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
 
         Set Whole(Hands? hands, Quick? quick, Key[] keys)
         {

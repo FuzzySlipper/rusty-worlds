@@ -99,6 +99,8 @@ export interface MapLabels {
   readonly close: string;
   readonly write: string;
   readonly cancel: string;
+  /** What stands on the sheet until the drawing has come. */
+  readonly waits: string;
   readonly north: string;
 }
 
@@ -138,7 +140,7 @@ export function outline(squares: string, side: number, mark: string): string {
  *
  * It has no look of its own beyond where things stand. The game styles these classes: `worlds-map`, `panel`, `head`, `title`, `sheet` with
  * `pulled`, `land` and in it `shape` with the kind the game gave it, `tiles` with `beneath` for another storey, `floor`, `low` and `wall`, `point`
- * with its kind and `chosen`, `pip`, `name`, `here`, `cross`, `said`, `keys`, `writing` with `text` and `ready`, and every `button`.
+ * with its kind and `chosen`, `pip`, `name`, `here`, `cross`, `waits`, `said`, `keys`, `writing` with `text` and `ready`, and every `button`.
  *
  * No element takes the focus but the line in which words are typed, and only when the game says that they have a keyboard before them.
  */
@@ -147,7 +149,7 @@ export function mountMap(root: HTMLElement, options: MapOptions): MountedMap {
   const view = document.defaultView;
   const labels: MapLabels = {
     nearer: 'Nearer', further: 'Further off', other: 'Another map', mark: 'Put a mark', change: 'Write something else', remove: 'Take it out', sure: 'Yes, take it out',
-    close: 'Close', write: 'Done', cancel: 'Never mind', north: 'N', ...options.labels,
+    close: 'Close', write: 'Done', cancel: 'Never mind', waits: 'The map is coming', north: 'N', ...options.labels,
   };
   const make = (kind: string, className: string, parent?: HTMLElement): HTMLElement => {
     const element = document.createElement(kind);
@@ -205,6 +207,10 @@ export function mountMap(root: HTMLElement, options: MapOptions): MountedMap {
   };
   const here = stands(make('span', 'here', over));
   const cross = stands(make('span', 'cross', over));
+  const waits = stands(make('p', 'waits', sheet));
+  Object.assign(waits.style, { left: '50%', top: '30%', margin: '0', pointerEvents: 'none' });
+  waits.textContent = labels.waits;
+  waits.hidden = true;
   const foot = make('div', 'foot', panel);
   const said = make('p', 'said', foot);
   said.setAttribute('role', 'status');
@@ -469,8 +475,9 @@ export function mountMap(root: HTMLElement, options: MapOptions): MountedMap {
         drawSeen(now.seen);
         hasSeen = now.seen.upTo;
       }
-      // Said once for each. A page that has only just come has nothing, and asks for it.
+      // Said once for each, and again when the map was put away and is shown again, as while another scene loads. A page that has only just come has nothing, and asks for it.
       const lacks = (now.shapes === null && hasShapes !== now.revision) || (now.seen !== null && now.seen.since > hasSeen);
+      waits.hidden = !lacks;
       const news = lacks ? `want ${now.revision} ${now.seen?.since}` : now.shapes || (now.seen && now.seen.since < hasSeen) ? `have ${hasShapes} ${hasSeen}` : '';
       if (news && news !== told) options.ask(lacks ? { act: 'want', map: now.map } : { act: 'have', map: now.map, revision: hasShapes!, seen: hasSeen });
       if (news) told = news;

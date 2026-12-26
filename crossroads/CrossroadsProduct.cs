@@ -202,6 +202,14 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         // What is asked for on a page comes in its order among the keys.
         or InputEventKind.DirectProductPayload or InputEventKind.MappedProductPayload;
 
+    /// <summary>
+    /// What the page has of what is open. Beneath the line in which one types it has none of it, nor beneath what is loading: there nothing takes
+    /// a click or a key, and a drawing that the page asks for once isn't lost with everything else it says meanwhile. It asks when it is shown
+    /// that again.
+    /// </summary>
+    internal (Search? Open, Quick? Quick, MapView? Map, JournalView? Journal) OnPage => console.IsOpen || stage.Loading is { IsOpen: true } ? default
+        : (stage.Hands is { Key.Showing: null, Search: { IsOpen: true } search } ? search : null, stage.Quick, stage.Map is { IsOpen: true } map ? map : null, stage.Notebook is { IsOpen: true } book ? book.View : null);
+
     private void Publish(double worldSeconds)
     {
         // Where they point is worked out last, so that the key does what the words on the screen say.
@@ -209,10 +217,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         stage.Player.Publish(worldSeconds, stage.View);
         stage.Scene.Publish();
         values.Clear();
-        Search? open = !console.IsOpen && stage.Hands is { Key.Showing: null, Search: { IsOpen: true } search } ? search : null;
-        Quick? quick = console.IsOpen ? null : stage.Quick;
-        MapView? map = console.IsOpen || stage.Map is not { IsOpen: true } its ? null : its;
-        JournalView? journal = console.IsOpen || stage.Notebook is not { IsOpen: true } book ? null : book.View;
+        (Search? open, Quick? quick, MapView? map, JournalView? journal) = OnPage;
         // What is on top says why nothing came of the last thing they did.
         string why = stage.Refused?.Why ?? "";
         bool rings = quick is { Commands.IsOpen: true }, fills = quick is { Fills.IsOpen: true };

@@ -55,14 +55,18 @@ public sealed class MapWordsTests
         Assert.Equal([(feet, "Left is water"), (feet - Vector3.UnitZ * 20, "Way on"), (new Vector3(20, 0, 0), "Good water")], game.Maps!.Marks.Select(one => (one.At, one.Words)));
         Assert.Contains("  mark-1 'Left is water': here", AnswerWords.Of(game.Type("map")));
         game.Type("map change 1 Dry now");
-        game.Type("map remove mark-2");
+        // It asks first, as with a note.
+        Assert.Equal("Take mark-2, 'Way on' off your map for good? 'map remove 2 yes' does it, and 'map remove 2 no' leaves it.", game.Type("map remove mark-2").Came);
+        Assert.Equal("It stays on your map: mark-2, 'Way on'.", game.Type("map remove mark-2 no").Came);
+        Assert.Equal(3, game.Maps.Marks.Count);
+        game.Type("map remove mark-2 yes");
         Assert.Equal(["Dry now", "Good water"], game.Maps.Marks.Select(one => one.Words));
-        Assert.Equal(RefusalKind.NothingByThatName, game.Type("map remove 2").Refused!.Kind);
+        Assert.Equal(RefusalKind.NothingByThatName, game.Type("map remove 2 yes").Refused!.Kind);
         Assert.Equal(RefusalKind.AgainstTheRules, game.Type("map mark").Refused!.Kind);
         // It is in the script, since it changes something, and what was refused only as a comment.
-        Assert.Contains("map remove mark-2", game.Typist.Script);
+        Assert.Contains("map remove mark-2 yes", game.Typist.Script);
         Assert.DoesNotContain("map", game.Typist.Script);
-        Assert.Contains(game.Typist.Script, line => line.StartsWith("# map remove 2:"));
+        Assert.Contains(game.Typist.Script, line => line.StartsWith("# map remove 2 yes:"));
     });
 
     [Fact]
@@ -77,7 +81,7 @@ public sealed class MapWordsTests
         // It is off the map at once, whether they typed that or did it by hand, and nothing they see is changed by it.
         double played = game.Played;
         string sees = string.Join(' ', game.Type("look").Now.Sees.Select(one => one.Name));
-        Assert.DoesNotContain(game.Type("map remove 1").Now.Knows, one => one.Name == "mark-1");
+        Assert.DoesNotContain(game.Type("map remove 1 yes").Now.Knows, one => one.Name == "mark-1");
         Assert.NotNull(game.Type("go mark-1").Refused);
         Assert.Null(game.Maps!.Add(Atlas.Field, new(12, 0, 10), "Here again"));
         Assert.Contains(game.Type("look").Now.Knows, one => one.Name == "mark-2");

@@ -128,6 +128,7 @@ const STYLE = `
   .worlds-map .cross { width: 22px; height: 22px; background: linear-gradient(#14191d, #14191d) 50% / 1px 100% no-repeat, linear-gradient(#14191d, #14191d) 50% / 100% 1px no-repeat; }
   .worlds-map .north { position: absolute; top: 6px; right: 10px; color: #221d17; font-weight: 700; }
   .worlds-map .north::before { content: "↑ "; }
+  .worlds-map .waits { color: #221d17; font-size: 1.2em; }
   .worlds-map .foot { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; min-height: 4.6em; align-content: start; }
   .worlds-map .said { min-height: 1.4em; margin: 0; }
   .worlds-map .acts, .worlds-map .writing, .worlds-map .ready { display: flex; gap: 6px; align-items: center; }

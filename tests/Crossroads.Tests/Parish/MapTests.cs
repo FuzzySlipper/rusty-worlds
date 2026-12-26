@@ -101,7 +101,13 @@ public sealed class MapTests
                     Page(new { act = "remove", map = ParishMaps.Land });
                     Page(new { act = "close", map = ParishMaps.Land });
                     break;
-                default: Types($"map remove {number}"); break;
+                default:
+                    // It asks first.
+                    Types($"map remove {number}");
+                    Types($"map remove {number} no");
+                    Assert.Single(book.Marks);
+                    Types($"map remove {number} yes");
+                    break;
             }
             Assert.Equal((how, 0, false), (how, book.Marks.Count, map.IsOpen));
         }

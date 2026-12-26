@@ -67,8 +67,10 @@ public sealed class JournalInTheStreetTests
                     Buttons(ControllerButton.Button5);
                     break;
                 case "mouse":
-                    window.Send(Window.Edge(KeyboardControl.KeyE, InputEdge.Pressed), Window.Edge(KeyboardControl.KeyE, InputEdge.Released));
+                    // A click uses what they point at, where nothing is struck.
+                    window.Send(Window.Edge(PointerButton.Primary, InputEdge.Pressed), Window.Edge(PointerButton.Primary, InputEdge.Released));
                     window.Update(2);
+                    Assert.Equal((book, false), (view.Text?.Id, view.IsFromList));
                     Page(new { act = "turn", steps = 1 });
                     Page(new { act = "close" });
                     window.Send(Window.Edge(PointerButton.Back, InputEdge.Pressed), Window.Edge(PointerButton.Back, InputEdge.Released));
@@ -123,7 +125,13 @@ public sealed class JournalInTheStreetTests
                     Page(new { act = "remove" });
                     Page(new { act = "close" });
                     break;
-                default: Types($"journal remove {number}"); break;
+                default:
+                    // It asks first.
+                    Types($"journal remove {number}");
+                    Types($"journal remove {number} no");
+                    Assert.Single(journal.Notes);
+                    Types($"journal remove {number} yes");
+                    break;
             }
             Assert.Equal((how, 0, false), (how, journal.Notes.Count, view.IsOpen));
             // Nobody walked with the keys that turned the pages.

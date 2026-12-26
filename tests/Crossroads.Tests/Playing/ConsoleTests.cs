@@ -87,7 +87,7 @@ public sealed class ConsoleTests
                     Do(line);
                 }
             }
-            foreach (string line in (string[])["look", "map", "compass", "map mark Here", "map remove 1", "help", "help go", "note a word", "mark", "within 0.1 wait 3", "expect not dragon", "dance", "restart"])
+            foreach (string line in (string[])["look", "map", "compass", "map mark Here", "map remove 1", "map remove 1 yes", "help", "help go", "note a word", "mark", "within 0.1 wait 3", "expect not dragon", "dance", "restart"])
             {
                 lines.Add(line);
                 Do(line);

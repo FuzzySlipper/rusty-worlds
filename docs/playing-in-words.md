@@ -54,7 +54,7 @@ Every command has the same plain form: what to do, to whom or what, and how much
 | `use place 3` | Uses one of whatever lies in the third place of your pack, where a pack has places. It is what a place on the hotbar asks for when it belongs to the pack |
 | `hotbar`, `hotbar 3 eat bread`, `hotbar 3 swap 5`, `hotbar 3 empty` | Tells what lies on the hotbar, puts something there, has two places change, or takes something off. It takes no time and does nothing of what lies there. `commands` is the same for the ring of your own |
 | `compass`, `map parish` | In a game with maps: tells which way everything lies that the compass points to, or what is on one of the maps. `go pump` walks to what is on the map where you are |
-| `map mark Left is water`, `map mark 20 north Way on`, `map change 2 Dry now`, `map remove 2` | Puts a mark of yours on the map where you stand or so many metres off, writes something else on it, or takes it off. It takes no time |
+| `map mark Left is water`, `map mark 20 north Way on`, `map change 2 Dry now`, `map remove 2 yes` | Puts a mark of yours on the map where you stand or so many metres off, writes something else on it, or takes it off for good. Without the yes it asks first. It takes no time |
 | `rest 6`, `door` | The scene's own actions |
 | `wait 0.5`, `wait ready`, `wait news` | Lets time pass: so long, until you can act again, or until you notice something happen |
 | `hold forward 0.5`, `turn 30` | The plain controls, for testing the controls themselves |

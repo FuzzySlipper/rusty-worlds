@@ -84,6 +84,8 @@ export interface JournalOptions {
 export interface JournalLabels {
   readonly title: string;
   readonly nothing: string;
+  /** What stands on the sheet until the words have come. */
+  readonly waits: string;
   /** Before whoever wrote it. */
   readonly by: string;
   readonly page: (page: number, pages: number) => string;
@@ -187,7 +189,7 @@ export function mountJournal(root: HTMLElement, options: JournalOptions): Mounte
   const document = root.ownerDocument;
   const view = document.defaultView;
   const labels: JournalLabels = {
-    title: 'Your journal', nothing: 'There is nothing in it yet.', by: 'by ', page: (page, pages) => `${page} of ${pages}`, before: 'Page before', next: 'Next page', read: 'Read it', fresh: 'A new note',
+    title: 'Your journal', nothing: 'There is nothing in it yet.', waits: 'It is coming', by: 'by ', page: (page, pages) => `${page} of ${pages}`, before: 'Page before', next: 'Next page', read: 'Read it', fresh: 'A new note',
     change: 'Write in it', up: 'Up', down: 'Down', remove: 'Take it out', sure: 'Yes, take it out', back: 'Back', close: 'Close', keep: 'Keep it', cancel: 'Never mind', below: ['Space', 'New line', 'Large', 'Take back'],
     ...options.labels,
   };
@@ -438,6 +440,7 @@ export function mountJournal(root: HTMLElement, options: JournalOptions): Mounte
         by.hidden = its.by === '';
         set(by, `${labels.by}${its.by}`);
         if (has === its.revision) lay(its);
+        else set(sheet, labels.waits);
       }
 
       writing.hidden = !now.writing;
