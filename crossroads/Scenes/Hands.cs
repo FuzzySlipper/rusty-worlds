@@ -136,9 +136,9 @@ internal sealed class Hands
     }
 
     /// <summary>The stick for walking does with what is open what the cross does at first.</summary>
-    internal void Push(Vector2 by) => way.Push(by, IsOpen);
+    internal void Push(Vector2 by, bool isCovered) => way.Push(by, IsOpen && !isCovered);
 
-    private static (int Right, int Down)? WayOf(InputAction action) => action == Keys.LineUp ? (0, -1) : action == Keys.LineDown ? (0, 1) : action == Keys.ToLeft ? (-1, 0) : action == Keys.ToRight ? (1, 0) : null;
+    internal static (int Right, int Down)? WayOf(InputAction action) => action == Keys.LineUp ? (0, -1) : action == Keys.LineDown ? (0, 1) : action == Keys.ToLeft ? (-1, 0) : action == Keys.ToRight ? (1, 0) : null;
 
     /// <summary>One further through the list or what is open. Whoever holds the key stops at the end of the list.</summary>
     private void Go(int right, int down, bool goesOn)
@@ -243,6 +243,7 @@ internal sealed class Hands
         }
         all.Append($"{Name(Keys.PickUp)}: pick it up. {Name(Keys.PickHalf)}: half of it. ");
         if ((search.OnOwn ? search.Mine : search.Open).HasPlaces) all.Append($"{Name(Keys.SortPack)}: sort. ");
+        if (search.OnOwn && search.Mine.Lines.Count > 0 && scene.Hotbar is not null) all.Append($"{Name(Keys.ToHotbar)}: put it on the hotbar. ");
         return all.Append($"{Name(Keys.Close)}: close.").ToString();
     }
 

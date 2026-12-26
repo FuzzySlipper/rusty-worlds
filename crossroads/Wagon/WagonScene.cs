@@ -8,6 +8,7 @@ using Rusty.Engine.Entities;
 using Rusty.Engine.Input;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
+using RustyWorlds.Commands;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
@@ -38,7 +39,7 @@ internal sealed class WagonScene : IScene
     private CharacterObstacle[] solid = [];
     private (ulong Doors, Placed? Wagon) solidAt;
     private Vector3 looking = -Vector3.UnitZ;
-    private Hotbar? hotbar;
+    private Hotbar? hotbar, own;
 
     internal WagonScene(IEngineContext engine, PlayTime play, WagonSave? saved = null, double pace = 1, int guards = 2, GateTimes gate = default, CausewayStart? causeway = null)
     {
@@ -47,6 +48,7 @@ internal sealed class WagonScene : IScene
         Game = new WagonGame(engine, Session, play, saved, pace, guards, gate, causeway);
         everyone = new RosterThings(Game.Ledger, Game.Roster, Game.Player, WagonGame.Lying, (who, _) => new Thing(Game.NameOf(who), ThingKind.Someone, default, default));
         Hotbar = saved?.Hotbar ?? new([new("rest", Much: LiesDownFor), new("shoot")]);
+        OwnCommands = saved?.OwnCommands;
         play.Takes("your attack", () => Game.Attacking);
         play.Takes("your arrow", () => Game.ArrowFlies, canAct: true);
         play.Holds("ground that is loading", () => Loads);
@@ -68,12 +70,14 @@ internal sealed class WagonScene : IScene
     public string About(in Lot lot) => $"weighs {WagonGoods.Weighs(lot.Item) * lot.Count}";
     public string Holds(bool own) => own ? Game.HowFull : "";
     public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
-    public void Opens(Hotbar hotbar) => this.hotbar = hotbar;
+    public HotbarState? OwnCommands { get => own?.Save() ?? field; }
+    public void Opens(Hotbar hotbar, Hotbar ownCommands) => (this.hotbar, own) = (hotbar, ownCommands);
+    public IReadOnlyList<RingLine> OnTheRing => [new("Rest", new("rest", Much: LiesDownFor)), new("Shoot", new("shoot"))];
     public bool Loads => Game.WaitsForGround;
     public void Meanwhile() => Game.Meanwhile();
     public void MovesPlayer(Action<Vector3> withOrigin, Action<Vector3, float> to) => Game.MovesPlayer = to;
     public string? Held => Game.Ledger.FateOf(Game.Player) == Fate.Down ? "You are down, and can only look. Rest, and you will wake at the depot days later." : null;
-    private WagonSave Save() => Game.Save() with { Hotbar = Hotbar };
+    private WagonSave Save() => Game.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands };
 
     /// <summary>What the player's body meets beside the walls: the gate while it is shut, and the wagon.</summary>
     public ReadOnlyMemory<CharacterObstacle> Obstacles

@@ -33,6 +33,11 @@
     "needs": [
       "moving-around-screens"
     ],
-    "notes": "Task 12369 covers only the six small controls, so this would be a later step. It would go well with moving items between containers, since that move already touches the same screens."
+    "notes": "Worlds has it within the page of the pack with two sides, src/ui/worlds-pack.ts. Dragging onto a hotbar comes with #12791.",
+    "tasks": [
+      12790
+    ],
+    "design": "docs/screens.md",
+    "release": "0.1.38-dev"
   }
 }

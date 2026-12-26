@@ -38,6 +38,11 @@
     "startFrom": "dagger",
     "needs": [
       "moving-items-between-containers"
-    ]
+    ],
+    "tasks": [
+      12790
+    ],
+    "design": "docs/screens.md",
+    "release": "0.1.38-dev"
   }
 }

@@ -207,9 +207,9 @@ public sealed class OtherKeysTests
         window.Tap(KeyboardControl.Backquote);
         window.Update(2);
         Assert.False(product.Console.IsOpen);
-        Assert.True(product.Stage.Controls.TryBind("type", "mouse-back", PlayerBindingClash.Refuse, out _));
+        Assert.True(product.Stage.Controls.TryBind("type", "mouse-forward", PlayerBindingClash.Refuse, out _));
         window.Send(Window.Edge(KeyboardControl.KeyW, InputEdge.Pressed));
-        window.Send(Window.Edge(PointerButton.Back, InputEdge.Pressed), Window.Edge(PointerButton.Back, InputEdge.Released));
+        window.Send(Window.Edge(PointerButton.Forward, InputEdge.Pressed), Window.Edge(PointerButton.Forward, InputEdge.Released));
         Assert.Empty(product.Stage.KeysHelp.Typing);
         Assert.True(product.Console.IsOpen);
         Vector3 stood = product.Stage.Player.Feet;
@@ -229,7 +229,7 @@ public sealed class OtherKeysTests
         Assert.Contains("keys start-room: Start room (1)", Told("keys"));
         Assert.Contains("strike has m, j, button-7 now.", Told("keys strike m"));
         Assert.Contains("strike has m, up, button-7 now.", Told("keys strike also up"));
-        Assert.Contains("strike has m, up, button-10 now.", Told("keys strike button-10"));
+        Assert.Contains("strike has m, up, button-10 now. commands has q, mouse-back now.", Told("keys strike button-10 take"));
         Assert.Contains("strike has up, button-10 now.", Told("keys strike not m"));
         Assert.Contains("strike has mouse-primary, j, button-7 now.", Told("keys strike reset"));
         Assert.Contains("strike has the same keys as before.", Told("keys strike reset"));
@@ -253,7 +253,7 @@ public sealed class OtherKeysTests
         Assert.Contains("strike has p, j, button-7 now. pause has button-12 now.", Told("keys strike p take"));
         // What means something only elsewhere is no clash.
         Assert.Contains("strike has o, j, button-7 now.", Told("keys strike o"));
-        Assert.Contains("strike has mouse-primary, j, button-7 now. world has t, button-13 now. pause has p, button-12 now.", Told("keys reset").Replace("world has t, button-13 now. pause has p, button-12 now. strike", "strike"));
+        Assert.Contains("strike has mouse-primary, j, button-7 now. commands has q, mouse-back, button-10 now. world has t, button-13 now. pause has p, button-12 now.", Told("keys reset").Replace("world has t, button-13 now. pause has p, button-12 now. strike", "strike"));
 
         Assert.Contains("You hold it for crouch.", Told("keys crouch hold"));
         Assert.Contains("crouch down", Told("help crouch") + "crouch down");

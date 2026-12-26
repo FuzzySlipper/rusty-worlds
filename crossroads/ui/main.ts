@@ -4,6 +4,8 @@ import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
 import { mountRing } from './ring.js';
 import { mountWordsConsole } from './worlds/words-console.js';
 import { mountPack, PACK_CONTRACT, PACK_INTENT, type PackFacts } from './worlds/worlds-pack.js';
+import { COMMANDS_CONTRACT, COMMANDS_INTENT, mountCommands, type CommandsFacts } from './worlds/worlds-commands.js';
+import { HOTBAR_CONTRACT, HOTBAR_INTENT, mountHotbar, type HotbarFacts } from './worlds/worlds-hotbar.js';
 import { worldsNotice, type WorldsNoticeFacts } from './worlds/worlds-notice.js';
 
 const STYLE = `
@@ -16,7 +18,7 @@ const STYLE = `
   .crossroads .time { position: absolute; top: 24px; right: 28px; margin: 0; }
   .crossroads .use { position: absolute; top: calc(50% + 28px); left: 50%; transform: translateX(-50%); margin: 0; white-space: pre; }
   .crossroads .hotbar { align-self: flex-end; max-width: 28em; margin: 0 0 12px; padding: 6px 4px; list-style: none; text-align: right; background: rgb(16 22 28 / .6); border-radius: 4px; }
-  .crossroads .hotbar:empty { display: none; }
+  .crossroads .hotbar:empty, .crossroads .hotbar[hidden] { display: none; }
   .crossroads .hotbar .cannot { color: #a9a69d; }
   .crossroads .hotbar li { border-right: 3px solid transparent; padding: 0 8px; }
   .crossroads .hotbar .chosen { border-right-color: #d8a657; background: rgb(216 166 87 / .35); color: #fff; }
@@ -52,7 +54,41 @@ const STYLE = `
   .worlds-pack .use.holding { background: #6b4a2a; }
   .worlds-pack .use.cannot { color: #a9a69d; }
   .worlds-pack .close { grid-column: 3; }
-  .worlds-pack .in-hand { transform: translate(12px, 12px); padding: 3px 8px; background: #d8a657; color: #14191d; border-radius: 4px; }
+  .worlds-pack .in-hand, .worlds-hotbar .in-hand, .worlds-commands .in-hand { transform: translate(12px, 12px); padding: 3px 8px; background: #d8a657; color: #14191d; border-radius: 4px; }
+  .worlds-pack { padding-bottom: 11.5em; }
+  .worlds-hotbar, .worlds-commands { color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; cursor: default; }
+  .worlds-hotbar[hidden], .worlds-hotbar [hidden], .worlds-commands[hidden], .worlds-commands [hidden] { display: none !important; }
+  .worlds-hotbar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 12px; box-sizing: border-box; }
+  .worlds-hotbar.open { background: rgb(8 12 16 / .45); }
+  .worlds-hotbar .panel { width: min(62em, 96vw); max-height: 100%; overflow: auto; box-sizing: border-box; padding: 8px 12px; background: rgb(16 22 28 / .94); border: 1px solid #3b444c; border-radius: 6px; }
+  .worlds-hotbar .row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .worlds-hotbar .name { flex: 0 0 6em; margin: 0; font-size: .85em; font-weight: 400; color: #a9a69d; }
+  .worlds-hotbar .row.chosen .name { color: #f2eee4; }
+  .worlds-hotbar .places { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
+  .worlds-hotbar .place { min-height: 3.6em; padding: 2px 5px; box-sizing: border-box; overflow: hidden; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; font-size: .85em; line-height: 1.25; }
+  .worlds-hotbar .label { display: block; color: #a9a69d; font-size: .85em; }
+  .worlds-hotbar .place.empty { background: #1a2026; }
+  .worlds-hotbar .place.takes { border-color: #5d7f5a; }
+  .worlds-hotbar .place.cannot { opacity: .45; }
+  .worlds-hotbar .place.carried { opacity: .5; border-style: dashed; border-color: #a9a69d; }
+  .worlds-hotbar .place.chosen, .worlds-hotbar .place.under { border-color: #d8a657; opacity: 1; }
+  .worlds-hotbar .about:not([hidden]) { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 8px; align-items: center; }
+  .worlds-hotbar .said { min-height: 1.4em; margin: 0; color: #e8b9a0; }
+  .worlds-hotbar .keys { grid-column: 1 / -1; margin: 0; color: #a9a69d; font-size: .85em; }
+  .worlds-hotbar:not(.open) [role=button], .worlds-hotbar:not(.open) .keys { display: none; }
+  .worlds-hotbar [role=button] { padding: 3px 10px; background: #2f3942; border: 1px solid #4a545d; border-radius: 4px; cursor: pointer; }
+  .worlds-commands { background: rgb(8 12 16 / .35); }
+  .worlds-commands .ring { position: absolute; left: 50%; top: calc(50% - 5em); transform: translate(-50%, -50%); width: min(66vh, 90vw); height: min(66vh, 90vw); max-height: calc(100vh - 13em); max-width: calc(100vh - 13em); border-radius: 50%; background: rgb(16 22 28 / .93); border: 1px solid #3b444c; }
+  .worlds-commands .line { width: 8.5em; padding: 5px 8px; box-sizing: border-box; text-align: center; background: #232b32; border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
+  .worlds-commands .line.empty { width: .5em; height: .5em; padding: 0; border-radius: 50%; }
+  .worlds-commands .line.opens .text::after { content: " ›"; }
+  .worlds-commands .line.cannot { color: #a9a69d; opacity: .7; }
+  .worlds-commands .line.chosen { border-color: #d8a657; opacity: 1; }
+  .worlds-commands .middle { width: 34%; text-align: center; }
+  .worlds-commands .title { margin: 0; font-size: 1.1em; }
+  .worlds-commands .said { min-height: 2.8em; margin: 0; color: #e8b9a0; font-size: .9em; }
+  .worlds-commands .back { color: #a9a69d; font-size: .85em; }
+  .worlds-commands .keys { position: absolute; top: 10px; left: 31%; right: 31%; margin: 0; text-align: center; color: #d5d1c6; }
 `;
 
 /** The key left of the 1. What is printed on it nobody types in the line, so that it closes it as well. */
@@ -68,7 +104,11 @@ interface CrossroadsFacts {
   readonly use: string;
   /** The pack and what is open beside it, or null when neither is. */
   readonly pack: PackFacts | null;
-  /** Whether a list, a chest or the pack is open, which has all the keys and names them itself. */
+  /** The ring of commands, or null while it is closed. */
+  readonly commands: CommandsFacts | null;
+  /** The places of the hotbar and of their own ring, while something can be put there. */
+  readonly filling: HotbarFacts | null;
+  /** Whether a list, a chest, the ring or the pack is open, which has all the keys and names them itself. */
   readonly open: boolean;
   /** What lies on the number keys, and why it can't be used now, or ''. */
   readonly hotbar: readonly { readonly text: string; readonly whyNot: string; readonly chosen: boolean }[];
@@ -127,16 +167,34 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       ],
     },
   });
-  let packOpen = false;
+  // The keys stay with the game, and only the pointer is free while any of the three is there.
+  const shown = new Set<string>();
+  let free = false;
+  const follow = (): void => {
+    if (free === shown.size > 0) return;
+    free = shown.size > 0;
+    context.ui.setCursorMode(free ? 'unlocked' : 'pointer-lock');
+    // Whoever types or is in the menu has the keyboard there, and gets the game back when they leave it.
+    if (!free && context.ui.interactionMode() === 'gameplay' && context.ui.active()) context.ui.focusGameplay();
+  };
+  const opened = (name: string) => (open: boolean): void => {
+    if (open) shown.add(name);
+    else shown.delete(name);
+  };
+  const filling = mountHotbar(root, {
+    ask: (data) => context.intents?.claim(HOTBAR_INTENT, { kind: 'product-payload', contract: HOTBAR_CONTRACT, data: { ...data } }),
+    opened: opened('filling'),
+  });
   const pack = mountPack(root, {
     ask: (data) => context.intents?.claim(PACK_INTENT, { kind: 'product-payload', contract: PACK_CONTRACT, data: { ...data } }),
-    // The keys stay with the game, and only the pointer is free.
-    opened: (open) => {
-      packOpen = open;
-      context.ui.setCursorMode(open ? 'unlocked' : 'pointer-lock');
-      // Whoever types or is in the menu has the keyboard there, and gets the game back when they leave it.
-      if (!open && context.ui.interactionMode() === 'gameplay' && context.ui.active()) context.ui.focusGameplay();
-    },
+    opened: opened('pack'),
+    onto: filling,
+  });
+  const commands = mountCommands(root, {
+    ask: (data) => context.intents?.claim(COMMANDS_INTENT, { kind: 'product-payload', contract: COMMANDS_CONTRACT, data: { ...data } }),
+    opened: opened('commands'),
+    onto: filling,
+    letGo: () => context.intents?.claim(HOTBAR_INTENT, { kind: 'product-payload', contract: HOTBAR_CONTRACT, data: { act: 'let-go' } }),
   });
   const menu = addOptionsMenu(root, { context });
   const ring = mountRing(root, {
@@ -164,7 +222,12 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
 
   const unsubscribe = context.projection?.subscribe((envelope) => {
     // Another game runs from now on, or this one from the start.
-    if (envelope === null) pack.show(null);
+    if (envelope === null) {
+      pack.show(null);
+      commands.show(null);
+      filling.show(null);
+      follow();
+    }
     if (envelope?.stream !== 'crossroads') return;
     const facts = envelope.value as unknown as CrossroadsFacts;
     notice.show(facts.worlds);
@@ -174,7 +237,12 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     time.textContent = facts.time;
     use.textContent = facts.use;
     pack.show(facts.pack);
-    aim.hidden = packOpen;
+    commands.show(facts.commands);
+    filling.show(facts.filling);
+    // Said once for all three, so that from the ring to the pack the pointer stays as it is.
+    follow();
+    aim.hidden = free;
+    hotbar.hidden = facts.filling !== null;
     const lies = JSON.stringify(facts.hotbar);
     if (lies !== onHotbar) {
       onHotbar = lies;
@@ -204,6 +272,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       ring.dispose();
       typing.dispose();
       pack.dispose();
+      commands.dispose();
+      filling.dispose();
       menu.dispose();
       panel.remove();
     },

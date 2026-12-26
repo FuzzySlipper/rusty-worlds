@@ -52,6 +52,7 @@ Every command has the same plain form: what to do, to whom or what, and how much
 | `eat bread`, `eat apple 3`, `apply bandage` | Uses something out of your pack: one of it, or as many as you say. It is done at once and then keeps you for as long as it takes, three times as long for three, also in a pause or behind an open pack |
 | `move bread 7`, `split bread 2`, `sort` | Tidies up a pack that has places: puts the bread into the seventh, puts two of the pile into the next free one, or sorts all of it. It takes no time, and `pack` says what lies where |
 | `use place 3` | Uses one of whatever lies in the third place of your pack, where a pack has places. It is what a place on the hotbar asks for when it belongs to the pack |
+| `hotbar`, `hotbar 3 eat bread`, `hotbar 3 swap 5`, `hotbar 3 empty` | Tells what lies on the hotbar, puts something there, has two places change, or takes something off. It takes no time and does nothing of what lies there. `commands` is the same for the ring of your own |
 | `rest 6`, `door` | The scene's own actions |
 | `wait 0.5`, `wait ready`, `wait news` | Lets time pass: so long, until you can act again, or until you notice something happen |
 | `hold forward 0.5`, `turn 30` | The plain controls, for testing the controls themselves |

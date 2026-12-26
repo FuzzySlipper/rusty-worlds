@@ -26,7 +26,7 @@ internal static class KeyHelp
             return Say(
                 [$"The {(sticksSwapped ? "right" : "left")} stick walks and the other one looks"],
                 [Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), Does(Keys.Use, "uses"), Does(Keys.Pack, "opens your pack"), Does(Keys.Strike, "strikes"), Does(Keys.Shoot, "shoots"), Does(Keys.Rest, "rests")],
-                [Does(Keys.PreviousPlace, "and", Keys.NextPlace, "choose on the hotbar"), Does(Keys.UseChosen, "does what is chosen")],
+                [Does(Keys.PreviousPlace, "and", Keys.NextPlace, "choose on the hotbar"), Does(Keys.UseChosen, "does what is chosen"), Does(Keys.Commands, "opens your commands")],
                 [Does(Keys.OneStep, "lets one step pass"), Does(Keys.HalfSecond, "lets half a second pass"), Does(Keys.UntilReady, "until you can act again"), Does(Keys.UntilNews, "until something happens")],
                 [Does(Keys.Pause, "pauses"), Does(Keys.World, "has the world wait for you or run"), Does(Keys.Type, "lets you play by typing")],
                 [Does(Keys.Fly, "lets the view fly about without you")],
@@ -35,7 +35,7 @@ internal static class KeyHelp
             ["Click to look around"],
             [Ways("walks"), Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), "Esc opens the options, where you can change every key"],
             [Does(Keys.World, "has the world wait for you or run"), Does(Keys.Pause, "pauses")],
-            [Does(Keys.PreviousPlace, "and", Keys.NextPlace, "choose on the hotbar, where there is one"), Does(Keys.UseChosen, "does what is chosen")],
+            [Does(Keys.PreviousPlace, "and", Keys.NextPlace, "choose on the hotbar, where there is one"), Does(Keys.UseChosen, "does what is chosen"), Does(Keys.Commands, "opens your commands")],
             [Does(Keys.OneStep, "lets one step pass"), Does(Keys.HalfSecond, "half a second"), Does(Keys.UntilReady, "until you can act again"), Does(Keys.UntilNews, "until something happens")],
             [controls.Label(Keys.Type, false) switch { "" => null, "`" => "The key left of the 1: play by typing", string key => $"{key}: play by typing" }],
             [Does(Keys.Fly, "lets the view fly about without you")],
@@ -90,6 +90,10 @@ internal static class KeyHelp
     internal static string[] Codes(PlayerControls controls, string action) =>
         [.. Of(controls, action).Where(key => !key.StartsWith("mouse-") && !key.StartsWith("wheel-") && !key.StartsWith("button-"))
             .Select(key => string.Concat(key.Split('-').Select(part => char.ToUpperInvariant(part[0]) + part[1..])))];
+
+    /// <summary>The buttons of the mouse that an action has now.</summary>
+    internal static IEnumerable<PointerButton> Buttons(PlayerControls controls, InputAction action) =>
+        Of(controls, action.Name).Where(key => key.StartsWith("mouse-")).Select(key => Enum.Parse<PointerButton>(key["mouse-".Length..], ignoreCase: true));
 
     /// <summary>All the keys an action has now, as the Engine writes them.</summary>
     private static string[] Of(PlayerControls controls, string action)

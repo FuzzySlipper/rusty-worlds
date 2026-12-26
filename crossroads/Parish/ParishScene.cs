@@ -8,6 +8,7 @@ using Rusty.Engine.Input;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Commands;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Places;
@@ -22,6 +23,9 @@ internal sealed record ParishSave(LedgerState<object, object> People, double Pla
 {
     /// <summary>What lies on the hotbar, and which place is chosen.</summary>
     public HotbarState? Hotbar { get; init; }
+
+    /// <summary>What lies on the ring of the player's own.</summary>
+    public HotbarState? OwnCommands { get; init; }
 }
 
 /// <summary>
@@ -77,6 +81,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         ledger = new Ledger<object, object>(this);
         if (saved is not null) ledger.Restore(saved.People);
         Hotbar = saved?.Hotbar ?? new([new(ParishTrips.Recall), new("anchor"), new(ParishTrips.Journey), new(ParishTrips.Visit), new(ParishTrips.Unstick), new(ParishTrips.Faint), new("put-down"), new("rest", "week")]);
+        OwnCommands = saved?.OwnCommands;
         Roster = new Roster(store, ledger, this, now);
         Player = ledger.Know(ActorOrigin.Named("player"));
         Dog = ledger.Know(ActorOrigin.Named("dog"));
@@ -290,14 +295,16 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     ];
 
     // Everything else that has a key, so that a controller reaches it.
-    private Hotbar? hotbar;
+    private Hotbar? hotbar, own;
     public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
-    public void Opens(Hotbar hotbar) => this.hotbar = hotbar;
+    public HotbarState? OwnCommands { get => own?.Save() ?? field; }
+    public void Opens(Hotbar hotbar, Hotbar ownCommands) => (this.hotbar, own) = (hotbar, ownCommands);
+    public IReadOnlyList<RingLine> OnTheRing => [new("Recall", new(ParishTrips.Recall)), new("Set out on a journey", new(ParishTrips.Journey))];
 
     /// <summary>The parish from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<IEngineContext, PlayTime, IScene> Kept()
     {
-        string text = JsonSerializer.Serialize(new ParishSave(ledger.Read(), now, PlayerCrouches, Trips.Anchor, Trips.Charges, Trips.Owed, doors.Things.Read(), doors.Hammers, doors.Memory.Read(), happenings.Count, [.. happenings.Last]) { Hotbar = Hotbar }, Plain);
+        string text = JsonSerializer.Serialize(new ParishSave(ledger.Read(), now, PlayerCrouches, Trips.Anchor, Trips.Charges, Trips.Owed, doors.Things.Read(), doors.Hammers, doors.Memory.Read(), happenings.Count, [.. happenings.Last]) { Hotbar = Hotbar, OwnCommands = OwnCommands }, Plain);
         return (engine, play) => new ParishScene(engine, play, JsonSerializer.Deserialize<ParishSave>(text, Plain));
     }
 

@@ -18,11 +18,11 @@ public sealed class HotbarTests
     /// name, one by its place in the pack, blows, a rest and something that is only an answer.
     /// </summary>
     [Theory]
-    [InlineData("street", KeyboardControl.Digit1, "eat apple", false)]
+    [InlineData("street", KeyboardControl.Digit5, "eat apple", false)]
+    [InlineData("street", KeyboardControl.Digit5, "eat apple", true)]
+    [InlineData("street", KeyboardControl.Digit1, "use place 1", false)]
     [InlineData("street", KeyboardControl.Digit1, "eat apple", true)]
-    [InlineData("street", KeyboardControl.Digit2, "use place 1", false)]
-    [InlineData("street", KeyboardControl.Digit2, "eat apple", true)]
-    [InlineData("street", KeyboardControl.Digit3, "pack", false)]
+    [InlineData("street", KeyboardControl.Digit6, "pack", false)]
     [InlineData("village", KeyboardControl.Digit1, "strike hard", false)]
     [InlineData("village", KeyboardControl.Digit1, "strike hard", true)]
     [InlineData("village", KeyboardControl.Digit2, "shoot", false)]
@@ -78,7 +78,8 @@ public sealed class HotbarTests
         while (stage.Scene.Loads) stage.Scene.Meanwhile();
         string first = Of(stage);
         Assert.Null(stage.Hotbar!.Put(5, new("wait", Much: 2)));
-        Assert.Null(stage.Hotbar.Put(1, null));
+        Assert.Null(stage.Hotbar.Put(6, null));
+        Assert.Null(stage.Quick!.Own.Put(3, new("wait", Much: 3)));
         stage.GoAlong(2);
         GiveApples(stage, 2);
         string changed = Of(stage);
@@ -92,7 +93,7 @@ public sealed class HotbarTests
         while (stage.Scene.Loads) stage.Scene.Meanwhile();
         Assert.Equal(first, Of(stage));
 
-        static string Of(Stage stage) => JsonSerializer.Serialize(new { Saved = stage.Hotbar!.Save(), Shown = stage.OnHotbar().Select(place => $"{place}") });
+        static string Of(Stage stage) => JsonSerializer.Serialize(new { Saved = stage.Hotbar!.Save(), Own = stage.Quick!.Own.Save(), Shown = stage.OnHotbar().Select(place => $"{place}") });
     });
 
     /// <summary>A place reads as one would say it, and is asked for as it is typed.</summary>
@@ -110,17 +111,17 @@ public sealed class HotbarTests
     {
         Stage stage = product.Stage;
         window.Update(60);
-        (string, string, bool)[] none = [("1 eat apple", "There is no 'apple' here to eat.", false), ("2 place 1 of your pack", "Nothing lies in place 1 of your pack.", false), ("3 pack", "", false)];
+        (string, string, bool)[] none = [("5 eat apple", "There is no 'apple' here to eat.", false), ("6 pack", "", false)];
         Assert.Equal(none, stage.OnHotbar());
         GiveApples(stage, 2);
-        Assert.Equal([("1 eat apple", "", false), ("2 apple 2", "", false), ("3 pack", "", false)], stage.OnHotbar());
-        Tap(window, KeyboardControl.Digit2);
-        window.Update(300);
-        Assert.Equal("2 apple 1", stage.OnHotbar().ElementAt(1).Text);
+        Assert.Equal([("1 apple 2", "", false), ("5 eat apple", "", false), ("6 pack", "", false)], stage.OnHotbar());
         Tap(window, KeyboardControl.Digit1);
         window.Update(300);
+        Assert.Equal("1 apple 1", stage.OnHotbar().First().Text);
+        Tap(window, KeyboardControl.Digit5);
+        window.Update(300);
         Assert.Equal(none, stage.OnHotbar());
-        foreach ((KeyboardControl number, string why) in ((KeyboardControl, string)[])[(KeyboardControl.Digit1, none[0].Item2), (KeyboardControl.Digit2, "Nothing lies on place 2."), (KeyboardControl.Digit9, "Nothing lies on place 9.")])
+        foreach ((KeyboardControl number, string why) in ((KeyboardControl, string)[])[(KeyboardControl.Digit5, none[0].Item2), (KeyboardControl.Digit1, "Nothing lies on place 1."), (KeyboardControl.Digit9, "Nothing lies on place 9.")])
         {
             Tap(window, number);
             window.Update(2);
@@ -137,17 +138,18 @@ public sealed class HotbarTests
     {
         Stage stage = product.Stage;
         window.Update(60);
-        GiveApples(stage, 11);
-        Assert.Equal((10, 1), (In(1), In(2)));
+        GiveApples(stage, 12);
+        Assert.Equal((10, 2), (In(1), In(2)));
+        // Something else goes on the second place, so those that lie there make room and lie in the pack alone.
+        Assert.Null(stage.Hotbar!.Put(2, new("pack")));
+        Assert.Equal((10, 0, 2), (In(1), In(2), In(5)));
+        Eat(KeyboardControl.Digit5);
+        Assert.Equal((10, 1), (In(1), In(5)));
         Eat(KeyboardControl.Digit1);
-        Assert.Equal((10, 0), (In(1), In(2)));
-        GiveApples(stage, 1);
-        Assert.Equal((10, 1), (In(1), In(2)));
-        Eat(KeyboardControl.Digit2);
-        Assert.Equal((9, 1), (In(1), In(2)));
-        Eat(KeyboardControl.Digit1);
-        Eat(KeyboardControl.Digit1);
-        Assert.Equal((8, 0), (In(1), In(2)));
+        Assert.Equal((9, 1), (In(1), In(5)));
+        Eat(KeyboardControl.Digit5);
+        Eat(KeyboardControl.Digit5);
+        Assert.Equal((8, 0), (In(1), In(5)));
 
         int In(int place) => (int)(stage.Hotbar!.Pack!.At(place)?.Count ?? 0);
         void Eat(KeyboardControl number)

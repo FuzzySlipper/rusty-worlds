@@ -36,6 +36,9 @@ public sealed class KeysAndWordsTests
         string[] byButton = [.. stage.Keys.Where(key => stage.Controls.Label(key.Action, true).Length > 0).SelectMany(key => key.Actions), .. Keys.Moved.Where(moved => moved.Name.EndsWith("stick")).Select(moved => moved.Asked.Do)];
         string[] asked = [.. byKey, .. byButton];
         string[] listed = [.. stage.Actions.All.Select(action => action.Name), "keys", .. Typist.Asides.Select(aside => aside.Form.Split(' ')[0])], left = [.. Keys.LeftOut.Select(one => one.Name)];
+        // Not every scene has a hotbar.
+        if (stage.Hotbar is null) left = [.. left.Except(["hotbar", "commands", "arrange"])];
+        else listed = [.. listed, "hotbar", "commands"];
         // These are for a pack with places, which not everyone has.
         if (!stage.Scene.PackIsLaidOut) left = [.. left.Except(["move", "split", "sort"])];
         Assert.Empty(asked.Except(listed));
@@ -119,7 +122,7 @@ public sealed class KeysAndWordsTests
         Assert.Null(stage.Ask(new("pause")));
         string stood = All(stage);
         string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
-        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "deal", "use-place", "move", "split", "sort", "what-counted", "wrong"]).Except(stage.Hands?.Words.Names ?? []));
+        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "deal", "use-place", "move", "split", "sort", "arrange", "what-counted", "wrong"]).Except(stage.Hands?.Words.Names ?? []));
         // The list grows as they come to know of things.
         HashSet<string> done = [];
         while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
@@ -464,7 +467,7 @@ public sealed class KeysAndWordsTests
             Assert.Equal((asked, action.Takes), (asked, stage.Play.ByHand ? "time by hand" : stage.Play.TakenBy));
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
             // Where there is nothing to use, that is only an answer, and so is what they carry.
-            if (action.Name is not "pack" && (action.Name != "deal" || stage.Hands is not null)) Assert.NotEqual((asked, before), (asked, All(stage)));
+            if (action.Name is not ("pack" or "arrange") && (action.Name != "deal" || stage.Hands is not null)) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
         }
@@ -504,8 +507,8 @@ public sealed class KeysAndWordsTests
                 // From their own pack, or into the barrel. Nothing else lies in the first place.
                 case "move" or "split" or "sort":
                     Assert.True(street.Contents.Change(street.Player, (edit, pack) => { edit.Empty(pack); street.Goods.Put(edit, pack, StreetGoods.Bread, 2); }));
-                    // Out of its place, so that there is something to sort.
-                    if (verb == "sort") Assert.Null(stage.Ask(new("move", "bread", 3)));
+                    // Out of its place, and not on the hotbar, so that there is something to sort.
+                    if (verb == "sort") Assert.Null(stage.Ask(new("move", "bread", 7)));
                     break;
                 case "drop" or "eat" or "put" or PackPlaces.Name:
                     if (verb == PackPlaces.Name) Assert.True(street.Contents.Change(street.Player, (edit, pack) => edit.Empty(pack)));

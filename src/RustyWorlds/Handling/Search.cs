@@ -529,6 +529,41 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         return $"{(other ? "There" : "In your pack")}, by place: {(there.Length == 0 ? "nothing" : there)}.";
     }
 
+    /// <summary>
+    /// What would be typed to do the plainest thing there is to do with one of a pile in their own pack, such as "eat bread", for the
+    /// hotbar or a ring of commands. It is never to put it down. Null when there is no such thing, and then why.
+    /// </summary>
+    public Asked? Request(in Lot lot, out string? whyNot)
+    {
+        whyNot = "There is nothing to do with it but carry it.";
+        Refresh();
+        if (own.Its is not HoldsThings pack || own.Find(lot) < 0 && !Holds(own.Lines, lot))
+        {
+            whyNot = "You don't carry it yet.";
+            return null;
+        }
+        if (Self is not string self || !uses.TryGet(self, out Usable usable)) return null;
+        Lot meant = lot;
+        string name = own.Lines.FirstOrDefault(line => line.Lot.Is(meant)).Name ?? own.Places[own.Find(lot)]!.Value.Name;
+        uses.Of(who, usable, asked, new Portion(lot, 1));
+        foreach (Use use in asked)
+        {
+            if (use.Verb.Name == pack.OfTheirOwn?.Name) continue;
+            whyNot = null;
+            return new Asked(use.Verb.Name, name);
+        }
+        return null;
+
+        static bool Holds(IReadOnlyList<SearchLine> lines, in Lot lot)
+        {
+            foreach (SearchLine line in lines) if (line.Lot.Is(lot)) return true;
+            return false;
+        }
+    }
+
+    /// <summary>Whether they still have some of a pile in their own pack.</summary>
+    internal bool Carries(in Lot lot) => Pack is HoldsThings pack && pack.TryFind(lot, out _);
+
     private string? Self => uses.IdOf(who);
     private HoldsThings? Pack => uses.Asks(who) is Actor self ? Contents.PackOf(self) : null;
 

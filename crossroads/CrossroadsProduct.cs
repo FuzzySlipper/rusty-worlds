@@ -27,7 +27,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly UiProjectionPublisher projection;
     private readonly UiValueBuilder values = new();
     private readonly PlayConsole console;
-    private readonly PackPage pack;
+    private readonly Pages pages;
     private readonly Func<bool> step;
     private float stepSeconds;
     private bool running, disposed, typing;
@@ -39,7 +39,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         this.engine = engine;
         stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name);
         console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
-        pack = new PackPage(new PackWords(stage));
+        pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage());
         step = () => stage.Step(stepSeconds);
         stream = engine.Ui.OpenStream(new UiStreamRequest("crossroads", "crossroads.room.v1"));
         projection = new UiProjectionPublisher(engine.Ui, stream);
@@ -134,7 +134,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             while (to < input.Length && !IsPress(input[to].Kind)) to++;
             bool isLast = to == input.Length;
             if (!isLast) to++;
-            if (!isLast && stage.Point(pack, input[to - 1]))
+            if (!isLast && stage.Point(pages, input[to - 1]))
             {
                 console.Touched();
                 continue;
@@ -196,6 +196,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         stage.Scene.Publish();
         values.Clear();
         Search? open = !console.IsOpen && stage.Hands is { Key.Showing: null, Search: { IsOpen: true } search } ? search : null;
+        Quick? quick = console.IsOpen ? null : stage.Quick;
+        // What is on top says why nothing came of the last thing they did.
+        string why = stage.Refused?.Why ?? "";
+        bool rings = quick is { Commands.IsOpen: true }, fills = quick is { Fills.IsOpen: true };
         projection.Publish(values, values.Object(
             ("worlds", SampleNotice.Write(values)),
             ("scene", values.String(stage.Name)),
@@ -203,9 +207,12 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("notice", values.String(stage.Notice)),
             ("panel", values.String(stage.View.IsUp ? "" : stage.Scene.Panel)),
             // The page draws what is open, and the words under the mark are for the rest.
-            ("use", values.String(stage.View.IsUp || open is not null ? "" : stage.Hands?.Shown ?? "")),
-            ("pack", pack.Write(values, open, stage.Refused?.Why ?? open?.Stayed ?? stage.Hands?.AtIt ?? "", open is null ? "" : stage.Hands!.DoesWhat(open))),
-            ("open", values.Boolean(stage.Hands is { IsOpen: true })),
+            ("use", values.String(stage.View.IsUp || open is not null || rings || fills ? "" : stage.Hands?.Shown ?? "")),
+            ("pack", pages.Pack.Write(values, open, fills ? "" : stage.Refused?.Why ?? open?.Stayed ?? stage.Hands?.AtIt ?? "", open is null ? "" : stage.Hands!.DoesWhat(open))),
+            ("commands", pages.Commands.Write(values, quick?.Commands, fills ? "" : why, rings ? quick!.KeysHelp : "", rings ? KeyHelp.Buttons(stage.Controls, Scenes.Keys.Commands) : null)),
+            // Its places are there to be filled over the pack and the ring as well.
+            ("filling", pages.Hotbar.Write(values, quick?.Fills, open is not null || rings, (row, place) => row == 0 ? stage.Controls.Label(Scenes.Keys.Numbers[place - 1]) : $"{place}", fills ? why : "", fills ? quick!.KeysHelp : "")),
+            ("open", values.Boolean(rings || fills || stage.Hands is { IsOpen: true })),
             ("hotbar", values.Array(console.IsOpen || stage.View.IsUp ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
             ("help", values.String(stage.KeysHelp.Keys)),
             ("scenesHelp", values.String(stage.KeysHelp.Scenes)),
@@ -213,6 +220,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             // Somebody may have opened the console from outside, and the page shows it then.
             ("typing", values.Boolean(console.IsOpen))));
     }
+
+    /// <summary>What the page has of its own for the pointer.</summary>
+    internal sealed record Pages(PackPage Pack, CommandsPage Commands, HotbarPage Hotbar);
 
     private DebugCommandResult Observe()
     {

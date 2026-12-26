@@ -46,6 +46,9 @@ internal sealed record WagonSave(LedgerState<Kept, string> People, ThingsState T
     /// <summary>What lies on the hotbar, and which place is chosen.</summary>
     public HotbarState? Hotbar { get; init; }
 
+    /// <summary>What lies on the ring of the player's own.</summary>
+    public HotbarState? OwnCommands { get; init; }
+
     /// <summary>What there is of the fight beside the road, in the scene that has one.</summary>
     public FightSave? Fight { get; init; }
 }

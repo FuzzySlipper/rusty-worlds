@@ -1,0 +1,33 @@
+/** As much of a browser's page as the parts of Worlds touch, which goes on to the element around it until somebody stops it. */
+export class Part {
+  hidden = false; textContent = ''; title = ''; children = []; parentElement = null; listeners = {}; attributes = {}; style = {}; captured = null; box = { left: 0, top: 0, width: 0, height: 0 };
+  constructor(document) {
+    this.ownerDocument = document;
+    const names = new Set();
+    this.classList = { contains: (name) => names.has(name), remove: (name) => names.delete(name), toggle: (name, on) => (on ? names.add(name) : names.delete(name)) };
+    Object.defineProperty(this, 'className', { set: (text) => { names.clear(); for (const name of text.split(' ')) names.add(name); }, get: () => [...names].join(' ') });
+  }
+  append(...parts) { for (const part of parts) { part.parentElement = this; this.children.push(part); } }
+  remove() { this.parentElement.children = this.parentElement.children.filter((one) => one !== this); this.parentElement = null; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  addEventListener(name, act) { (this.listeners[name] ??= []).push(act); }
+  getBoundingClientRect() { return this.box; }
+  setPointerCapture(id) { this.captured = id; }
+  hasPointerCapture(id) { return this.captured === id; }
+  releasePointerCapture() { this.captured = null; }
+  send(name, more = {}) {
+    let stays = false;
+    const event = { target: this, pointerId: 1, button: 0, buttons: 1, clientX: 0, clientY: 0, preventDefault() {}, stopPropagation() { stays = true; }, ...more };
+    for (let one = this; one && !stays; one = one.parentElement) for (const act of one.listeners[name] ?? []) act(event);
+  }
+  find(name) { return [...(this.classList.contains(name) ? [this] : []), ...this.children.flatMap((child) => child.find(name))]; }
+}
+
+/** An empty page. What reaches the element around it is what the game's own page would hear, which then takes every held key back. */
+export function page() {
+  const window = { listeners: {}, addEventListener: (name, act) => { window.listeners[name] = act; }, removeEventListener: (name) => { delete window.listeners[name]; } };
+  const document = { defaultView: window, under: null, createElement: () => new Part(document), elementFromPoint: () => document.under };
+  const root = new Part(document), heard = [];
+  for (const name of ['pointerdown', 'pointermove', 'pointerup']) root.addEventListener(name, (event) => heard.push(`${name} ${event.button}`));
+  return { window, document, root, heard: () => heard.splice(0) };
+}

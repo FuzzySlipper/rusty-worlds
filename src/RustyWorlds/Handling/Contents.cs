@@ -688,10 +688,18 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         return null;
     }
 
-    private bool Rearrange(HoldsThings its, in Lot lot, InventoryStackId onto, ulong many)
+    /// <summary>All of a pile goes to another slot of the same pack, onto nothing or in exchange for what lies there, also when that is more of the same.</summary>
+    internal bool Shift(HoldsThings its, in Lot lot, InventoryStackId onto)
+    {
+        if (!Rearrange(its, lot, onto, lot.Count, joins: false)) return false;
+        its.Touch();
+        return true;
+    }
+
+    private bool Rearrange(HoldsThings its, in Lot lot, InventoryStackId onto, ulong many, bool joins = true)
     {
         using ContainerEdit edit = containers.Edit();
-        edit.Rearrange(its.Container, lot.Stack!, onto, many);
+        edit.Rearrange(its.Container, lot.Stack!, onto, many, joins: joins);
         return edit.Publish();
     }
 

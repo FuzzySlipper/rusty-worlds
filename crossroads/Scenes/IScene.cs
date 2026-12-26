@@ -6,6 +6,7 @@ using Rusty.Engine.Input;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Flying;
+using RustyWorlds.Commands;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
@@ -74,11 +75,18 @@ internal interface IScene : ISightRules, IDisposable
     (Uses Uses, ActorId Player)? Usable => null;
 
     /// <summary>
-    /// What lies on the hotbar here, to begin with or as a save has it, or null for a scene that has none. The one that is made of
-    /// it is given to the scene, which saves it.
+    /// What lies on the hotbar here, to begin with or as a save has it, or null for a scene that has none, and what lies on the ring of
+    /// the player's own. The two that are made of it are given to the scene, which saves them.
     /// </summary>
     HotbarState? Hotbar => null;
-    void Opens(Hotbar hotbar) { }
+    HotbarState? OwnCommands => null;
+    void Opens(Hotbar hotbar, Hotbar ownCommands) { }
+
+    /// <summary>How many places of the hotbar are the first of the pack. The others, and with 0 all of them, only hold requests.</summary>
+    int OfThePack => 0;
+
+    /// <summary>What the scene has to add to the ring of commands, two lines at most.</summary>
+    IReadOnlyList<RingLine> OnTheRing => [];
 
     /// <summary>How long a press is kept here that came before the player was ready for it, in seconds of play.</summary>
     double KeepsFor(Asked asked) => Stage.Early;

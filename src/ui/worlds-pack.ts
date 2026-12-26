@@ -58,6 +58,8 @@ export interface PackOptions {
   readonly ask: (request: PackRequest) => void;
   /** Told when the page opens and closes, for the pointer: it is free while the page is there. */
   readonly opened?: (open: boolean) => void;
+  /** Where a thing can be dragged to beyond the two sides: the page of the hotbar, which lies above this one. */
+  readonly onto?: { over(x: number, y: number): void; drop(x: number, y: number, carries: string): boolean };
   readonly labels?: Partial<PackLabels>;
 }
 
@@ -236,7 +238,9 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   };
   /** The drag has come to nothing: another window, a pointer that was taken away, or a page that closes. */
   const cancel = (): void => {
-    if (release()?.drags) options.ask({ act: 'let-go' });
+    if (!release()?.drags) return;
+    options.onto?.over(-1, -1);
+    options.ask({ act: 'let-go' });
   };
 
   const onDown = (event: PointerEvent): void => {
@@ -269,6 +273,8 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     }
     inHand.hidden = false;
     follow(event);
+    // Only their own things go on the hotbar.
+    if (pressed.at.own) options.onto?.over(event.clientX, event.clientY);
   };
   const onUp = (event: PointerEvent): void => {
     if (!pressed || event.pointerId !== pressed.pointer || event.button !== 0) return;
@@ -286,6 +292,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
       }
       return;
     }
+    if (at.own && options.onto?.drop(event.clientX, event.clientY, at.key!)) return;
     const to = spotOf(document.elementFromPoint(event.clientX, event.clientY));
     options.ask(to ? { act: 'put', ...to, carries: at.key } : { act: 'let-go' });
   };

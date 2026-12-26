@@ -6,6 +6,7 @@ using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
+using RustyWorlds.Commands;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
@@ -40,6 +41,7 @@ internal sealed class VillageScene : IScene
         world = new BoxWorld(engine, VillageMap.Boxes);
         Village = new Village(engine, Session, ruleset, play, saved);
         Hotbar = saved?.Hotbar ?? new([new("strike-hard"), new("shoot"), new("rest", Much: 6), new("apply", "bandage")]);
+        OwnCommands = saved?.OwnCommands;
         everyone = VillageWords.Everyone(Village);
         if (saved is null && raiders > 0) Village.Raid(raiders);
         play.Takes("your attack", () => Village.Pressed || Village.Attacking);
@@ -94,9 +96,11 @@ internal sealed class VillageScene : IScene
         Village.Pressed = false;
     }
 
-    private Hotbar? hotbar;
+    private Hotbar? hotbar, own;
     public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
-    public void Opens(Hotbar hotbar) => this.hotbar = hotbar;
+    public HotbarState? OwnCommands { get => own?.Save() ?? field; }
+    public void Opens(Hotbar hotbar, Hotbar ownCommands) => (this.hotbar, own) = (hotbar, ownCommands);
+    public IReadOnlyList<RingLine> OnTheRing => [new("Rest six hours", new("rest", Much: 6)), new("Bandage yourself", new("apply", "bandage"))];
 
     /// <summary>
     /// A bandage that is asked for at any moment of a blow goes on once that is over. After another bandage it is kept no longer
@@ -192,7 +196,7 @@ internal sealed class VillageScene : IScene
     /// <summary>The village from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<IEngineContext, PlayTime, IScene> Kept()
     {
-        string text = JsonSerializer.Serialize(Village.Save() with { Hotbar = Hotbar }, Plain);
+        string text = JsonSerializer.Serialize(Village.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands }, Plain);
         IRuleset ruleset = Village.Rules;
         return (engine, play) => new VillageScene(engine, play, ruleset, saved: JsonSerializer.Deserialize<VillageSave>(text, Plain));
     }

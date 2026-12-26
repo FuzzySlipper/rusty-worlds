@@ -30,6 +30,9 @@ internal sealed record VillageSave(PeopleSave People, GroundSave Ground)
 {
     /// <summary>What lies on the hotbar, and which place is chosen.</summary>
     public HotbarState? Hotbar { get; init; }
+
+    /// <summary>What lies on the ring of the player's own.</summary>
+    public HotbarState? OwnCommands { get; init; }
 }
 
 /// <summary>Everyone, who holds which post, their hours, and what has happened, all at the time of the clock.</summary>
