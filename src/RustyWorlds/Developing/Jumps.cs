@@ -120,6 +120,13 @@ public sealed class Jumps(IJumpRules rules)
         return new() { ["fits"] = at.Stop == LandingStop.None, ["why"] = at.Stop.ToString(), ["floor"] = at.Stop == LandingStop.NoGround ? null : at.Feet.Y };
     }
 
+    /// <summary>So many of the nearest with a name, the nearest first, and how far off each is in metres.</summary>
+    public IReadOnlyList<(string Name, float Off)> Near(int most)
+    {
+        Vector3 feet = rules.Player.Feet;
+        return [.. Named().Select(one => (one.Name, Off: Vector3.Distance(one.Feet, feet))).OrderBy(one => one.Off).Take(most)];
+    }
+
     /// <summary>Everybody and everything whose name has this in it, the nearest first.</summary>
     public IReadOnlyList<string> Find(string part)
     {

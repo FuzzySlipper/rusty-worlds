@@ -136,7 +136,8 @@ internal static class Keys
 
         Restart = new("restart", "Start again", KeyboardControl.KeyR) { Group = "Scenes", Sets = scenes },
         Scenes = new("scenes", "Another scene (hold it)", KeyboardControl.KeyY) { Group = "Scenes", Sets = Afoot },
-        Type = new("type", "Play by typing", KeyboardControl.Backquote) { Group = "Scenes" };
+        Type = new("type", "Play by typing", KeyboardControl.Slash) { Group = "Scenes" },
+        Developer = new("developer", "Developer menu", KeyboardControl.Backquote) { Group = "Scenes" };
 
     /// <summary>The places of the hotbar, on the number keys.</summary>
     internal static readonly InputAction[] Numbers =
@@ -144,7 +145,7 @@ internal static class Keys
 
     /// <summary>The scenes in their order, on the number keys while <see cref="Scenes"/> is held. The 0 comes after the 9, for the tenth, and the keys after it.</summary>
     internal static readonly InputAction[] Starts =
-        [.. SceneList.All.Select((scene, i) => new InputAction($"start-{scene.Name}", $"Start {scene.Name}", i switch { 10 => KeyboardControl.Minus, 11 => KeyboardControl.Equal, 12 => KeyboardControl.BracketLeft, 13 => KeyboardControl.BracketRight, 14 => KeyboardControl.Backslash, 15 => KeyboardControl.Semicolon, 16 => KeyboardControl.Quote, 17 => KeyboardControl.Slash, _ => KeyboardControl.Digit0 + (uint)((i + 1) % 10) }) { Group = "Scenes", Sets = [Choosing] })];
+        [.. SceneList.All.Select((scene, i) => new InputAction($"start-{scene.Name}", $"Start {scene.Name}", i switch { 10 => KeyboardControl.Minus, 11 => KeyboardControl.Equal, 12 => KeyboardControl.BracketLeft, 13 => KeyboardControl.BracketRight, 14 => KeyboardControl.Backslash, 15 => KeyboardControl.Semicolon, 16 => KeyboardControl.Quote, 17 => KeyboardControl.Period, _ => KeyboardControl.Digit0 + (uint)((i + 1) % 10) }) { Group = "Scenes", Sets = [Choosing] })];
 
     /// <summary>All of them, in the order in which the menu has them.</summary>
     internal static readonly InputAction[] All =
@@ -161,7 +162,7 @@ internal static class Keys
         Heads, Why, Follow, Marks, Rain,
         Hurry, PushStorm,
         Fly, FlyFaster, FlySlower, FlyLevel, SetDown,
-        Restart, Scenes, .. Starts, Type,
+        Restart, Scenes, .. Starts, Type, Developer,
     ];
 
     /// <summary>What they ask for in every scene.</summary>
@@ -227,6 +228,7 @@ internal static class Keys
         (MapAway.Name, "It is for the map that is open. In words there is none to put away."),
         .. ((InputAction[])[NewNote, ChangeNote, KeepNote, LetterBack, LetterSpace, JournalAway]).Select(one => (one.Name, "It is for the journal that is open. In words you type 'journal' and what you want of it.")),
         (Type.Name, "It opens the line in which everything is typed."),
+        (Developer.Name, "It opens the menu for whoever makes the game."),
         .. ((InputAction[])[Fly, FlyFaster, FlySlower, FlyLevel, SetDown]).Select(one => (one.Name, "It is for whoever makes the game and looks a place over. A player's own eyes stay where they are, and in words one sees with those.")),
     ];
 

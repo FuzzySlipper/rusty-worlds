@@ -72,7 +72,8 @@ Open the address it prints. `--live-debug` is what lets you
 downloads the Worlds release it pins.
 
 Crossroads is a set of small named scenes. Hold Y and press a number to start
-one, and R starts the current one again. From a tool, `scene.list`,
+one, or choose it in the [developer menu](docs/developer-tools.md#the-menu),
+which the key left of the 1 opens. R starts the current one again. From a tool, `scene.list`,
 `scene.start <name>` and `scene.reset` do the same. A test makes a `Stage` with
 a scene's name.
 

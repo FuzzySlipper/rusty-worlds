@@ -1,0 +1,110 @@
+using System.Globalization;
+using RustyWorlds.Actors;
+using RustyWorlds.Flying;
+using RustyWorlds.Time;
+
+namespace RustyWorlds.Developing;
+
+/// <summary>The pages of the developer menu that any game can have. Each is for commands that the game has registered already.</summary>
+public static class EveryGamesPages
+{
+    /// <summary>The speeds to choose from.</summary>
+    private static readonly double[] speeds = [0, .25, 1, 3, 10, 60];
+
+    /// <summary>How many things with a name are listed at once. All the others are found by typing.</summary>
+    private const int Near = 40;
+
+    /// <summary>What there is to begin: a list to click.</summary>
+    /// <param name="all">Every scene or start, with what it is.</param>
+    /// <param name="now">Which one is playing.</param>
+    /// <param name="start">The command that begins one.</param>
+    /// <param name="again">The command that begins the one now playing again.</param>
+    public static DeveloperPage Starts(IEnumerable<(string Name, string Says)> all, Func<string> now, Func<string, string> start, string again) => new("scenes", "Scenes", page =>
+    {
+        string plays = now();
+        page.Button($"Start {plays} again", again);
+        foreach ((string name, string says) in all) page.Row(name, says, name == plays, [("Start", start(name))]);
+    });
+
+    /// <summary>How fast the world goes (<see cref="PaceDebugModule"/>). The last one adds what the game has of its own about time, such as whether its world waits for the player.</summary>
+    public static DeveloperPage Time(Pace pace, Func<PlayTime> play, Action<PageLines>? also = null) => new("time", "Time", page =>
+    {
+        page.Says(pace.Says(play()));
+        page.Choice("Speed", Speed(pace.Speed), speeds.Select(speed => (Speed(speed), PageLines.Command("time.speed", speed))));
+        page.Under("Stop, but for");
+        page.Button("One step", "time.step 1");
+        page.Button("A tenth of a second", "time.step 6");
+        page.Button("A second", "time.step 60");
+        also?.Invoke(page);
+    });
+
+    /// <summary>What can be drawn over the game (<see cref="OverlaysDebugModule"/>).</summary>
+    public static DeveloperPage OverlaysOf(Overlays overlays) => new("overlays", "Overlays", page =>
+    {
+        if (overlays.Here.Count == 0) page.Says("There are no overlays here.");
+        foreach (IOverlay one in overlays.Here) page.Switch(one.Name, overlays.On.Contains(one.Name), $"overlays.on {one.Name}", $"overlays.off {one.Name}", one.Shows);
+        page.Button("None", $"overlays.off {Overlays.All}", "Switches all of them off.", overlays.On.Count == 0 ? "None is on." : null);
+        // Of these only the Engine knows whether they are drawn.
+        page.Under("What bodies collide with");
+        page.Button("Draw within 12 m", "engine.inspect.overlay show collision 12", "The Engine draws the walls, floors and bodies it has for collision.");
+        page.Button("Don't", "engine.inspect.overlay hide collision");
+    });
+
+    /// <summary>Everybody, with what they are doing (<see cref="InspectDebugModule"/>). They stand in the order of their names, so that a row doesn't move away from under the mouse when they do. In a game with <see cref="JumpDebugModule"/> one can go to them, and bring them.</summary>
+    public static DeveloperPage People(Func<Inspector?> inspector, bool jumps = true) => new("people", "People", page =>
+    {
+        if (inspector() is not Inspector one)
+        {
+            page.Says("There is nobody here to ask about.");
+            return;
+        }
+        ActorId player = one.Player;
+        page.Button("Whoever is ahead", $"people.inspect {Inspector.Ahead}", "Tells everything about whoever you look at.");
+        page.Button("Whoever is nearest", $"people.inspect {Inspector.Nearest}");
+        page.Button("Follow nobody", "people.follow off", "Keeps nobody's decisions any more.");
+        Inspected[] all = [.. one.Everybody.Select(one.Of).OrderBy(of => of.Name(of.Who), StringComparer.OrdinalIgnoreCase)];
+        foreach (bool here in (bool[])[true, false])
+        {
+            Inspected[] some = [.. all.Where(of => of.Actor is not null == here)];
+            if (some.Length == 0) continue;
+            page.Under(here ? "Here" : "Away");
+            foreach (Inspected of in some)
+            {
+                string name = of.Name(of.Who);
+                bool isPlayer = of.Who == player;
+                page.Row(name, string.Join("; ", of.Lines.Where(line => line.About is About.Where or About.Does).Select(line => line.Line)), isPlayer,
+                [
+                    ("Inspect", PageLines.Command("people.inspect", name)), ("Follow", PageLines.Command("people.follow", name)),
+                    .. jumps && !isPlayer ? ((string, string)[])[("Go to", PageLines.Command("jump.to", name)), ("Bring", PageLines.Command("jump.bring", name))] : [],
+                ]);
+            }
+        }
+    });
+
+    /// <summary>Where one can jump (<see cref="JumpDebugModule"/>), and the view that flies without the player (<see cref="FlyingDebugModule"/>) in a game that has one.</summary>
+    public static DeveloperPage JumpingAbout(Func<Jumps> jumps, FlyingView? view = null) => new("jump", "Jump", page =>
+    {
+        page.Says(jumps().Where());
+        page.Ask("Go to", $"jump.to {PageLines.Value}", "The name of a person, a door or a thing.");
+        page.Ask("Find", $"jump.find {PageLines.Value}", "A part of a name.");
+        page.Ask("Stand at", $"jump.at {PageLines.Value}", "x, y and z, such as 4 0 -12.", numbers: true);
+        page.Button("On by 2 m", "jump.on 2", "Through whatever is in between.");
+        page.Button("On by 10 m", "jump.on 10", "Through whatever is in between.");
+        page.Ask("Until the hour", $"jump.hour {PageLines.Value}", "From 0 to 24. The time passes by the game's own rules.", numbers: true);
+        if (view is not null)
+        {
+            page.Switch("The view flies without you", view.IsUp, "fly.up", "fly.back", "Click into the game to steer it.");
+            page.Button("Set me down under it", "fly.set-down", "", view.IsUp ? null : "It isn't flying.");
+        }
+        // Of several with one name a jump goes to the first, so they are listed once.
+        (string Name, float Off)[] near = [.. jumps().Near(Near).DistinctBy(one => one.Name)];
+        if (near.Length > 0) page.Under("Near you");
+        foreach ((string name, float off) in near.OrderBy(one => one.Name, StringComparer.OrdinalIgnoreCase))
+            page.Row(name, string.Create(CultureInfo.InvariantCulture, $"{off:0} m"), false, [("Go to", PageLines.Command("jump.to", name))]);
+    });
+
+    private static string Speed(double speed) => speed switch
+    {
+        0 => "Stands still", .25 => "A quarter", 1 => "Its own pace", _ => string.Create(CultureInfo.InvariantCulture, $"{speed:0.##} ×"),
+    };
+}

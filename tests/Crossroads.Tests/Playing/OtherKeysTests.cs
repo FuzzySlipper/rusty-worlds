@@ -247,9 +247,10 @@ public sealed class OtherKeysTests
     public void The_line_to_type_in_opens_with_whatever_key_it_has() => InTheWindow("room", (product, window) =>
     {
         window.Update(60);
-        Assert.Equal(["Backquote"], product.Stage.KeysHelp.Typing);
+        Assert.Equal(["Slash"], product.Stage.KeysHelp.Typing);
+        Assert.Equal(["Backquote"], product.Stage.KeysHelp.Menu);
         // The page hears of a key itself, sometimes only after the game has. If both opened the line, the page would take it for one that is to be shut.
-        window.Tap(KeyboardControl.Backquote);
+        window.Tap(KeyboardControl.Slash);
         window.Update(2);
         Assert.False(product.Console.IsOpen);
         Assert.True(product.Stage.Controls.TryBind("type", "mouse-forward", PlayerBindingClash.Refuse, out _));

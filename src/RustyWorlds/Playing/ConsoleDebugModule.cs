@@ -77,7 +77,14 @@ public sealed class ConsoleDebugModule(PlayConsole console) : IDebugCommandModul
     [DebugCommand("words.script", Description = "The game so far as a script.")]
     public DebugCommandResult Script() => DebugCommandResult.Success(string.Join('\n', console.Script));
 
-    [DebugCommand("words.developer", Description = "Write into the console and its script that a developer's command is about to be given. It doesn't give it.")]
+    [DebugCommand("words.do", Description = "Do what a line such as \"start village\" asks, as a key for it would: at once, and without opening the console.")]
+    public DebugCommandResult Do(string line)
+    {
+        (bool done, string says) = console.Do(line);
+        return done ? DebugCommandResult.Success(says) : DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, says);
+    }
+
+    [DebugCommand("words.developer", Description = "Write into the console and its script that a developer's command is about to be given. It doesn't give it, and doesn't open the console.")]
     public DebugCommandResult Developer(string line)
     {
         console.Developer(line);

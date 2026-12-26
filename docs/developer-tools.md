@@ -2,16 +2,17 @@
 
 Patch asked for this on 2026-12-26: the most useful developer tools of both games, in Worlds, so that every game has them. Crossroads tries them first, and neither game changes yet.
 
-There are four, and a game can take each by itself.
+There are four and a menu for them, and a game can take each by itself.
 
 | | What it is for |
 | --- | --- |
+| [The menu](#the-menu) | Pages of buttons, boxes and lists for all of these, and for whatever a scene has to try out |
 | [Overlays](#overlays) | Drawing what is normally hidden over the game |
 | [Jumping about](#jumping-about) | Going to a person or a place, and putting somebody somewhere |
 | [Inspecting anyone](#inspecting-anyone) | One answer to who this is, what they are doing and why |
 | [Time speeds](#time-speeds) | The world at up to sixty times its pace, and one step at a time |
 
-All of them are developer commands. You type them in [the line in the window](playing-in-words.md#the-line-in-the-window), or a tool sends them. A script in which one was used says so, and whoever plays blind doesn't get them.
+All of them are developer commands. You click them in the menu, type them there or in [the line in the window](playing-in-words.md#the-line-in-the-window), or a tool sends them. A script in which one was used says so, and whoever plays blind doesn't get them.
 
 **A tool gets the same answers as data,** through the Engine's `rusty-live-debug`:
 
@@ -24,6 +25,58 @@ All of them are developer commands. You type them in [the line in the window](pl
 | `time.data` | The speed asked for and the one reached, whether the world goes, and what holds it |
 
 Every command that does something also says whether it was done.
+
+## The menu
+
+**The key left of the 1 opens it,** at the right of the game, and closes it. Escape closes it too. In Crossroads you can give it another key in the options. The game has to run with `rusty dev --live-debug`, and otherwise the key tells you so.
+
+| Tab | What is in it |
+| --- | --- |
+| Menu | The pages, listed at the side |
+| Console | A line for any command. It offers what fits as you type, Tab puts in the first, and up and down bring back earlier ones |
+| Commands | Every command there is, with what it does, and a search. Those that need nothing more can be run there |
+| View, Objects, Drawing | The Engine's own: a second look at something, everything that is drawn, and what drawing costs |
+
+| Page | What you can do there |
+| --- | --- |
+| Scenes | Start any scene, or the one you are in again |
+| Time | Choose a speed, stop, go one step, and have the world wait for you or run |
+| Overlays | Tick what is to be drawn |
+| People | Inspect somebody, follow them, go to them or bring them |
+| Jump | Go to a person, a thing, a spot or an hour, or have the view fly without you |
+
+**You can play on beside it.** Click into the game and the keys are yours again, while the menu stays open. The key left of the 1 brings you back to it. While the menu has the keys, the game gets none of them.
+
+It opens on the page you had, and shows what is on. The world goes on or stands still as you have it. While the menu is closed, it asks the game nothing.
+
+**Everything on a page is a command that exists.** So a tool or a test can do the same, and a script says that a developer's command was given. Whoever plays blind has no window, and so no menu.
+
+### Adding a page
+
+A page is written in C#, by whoever owns what is on it. It needs nothing on the page in the browser:
+
+```csharp
+new DeveloperPage("wells", "The wells", page =>
+{
+    page.Says($"{wells.Count} wells, {wells.Count(well => well.IsDry)} of them dry.");
+    page.Button("Fill them all", "wells.fill");
+    page.Switch("They dry up", wells.DryUp, "wells.dry-up true", "wells.dry-up false");
+    page.Slider("Buckets", $"wells.buckets {PageLines.Value}", wells.Buckets, 0, 40, 1);
+    page.Choice("Water", wells.Water, [("clear", "wells.water clear"), ("foul", "wells.water foul")]);
+})
+```
+
+It is written anew about once a second while somebody looks at it, and after every click. So it always shows how things are. There is also a line to type in (`Ask`), and a row with a name and several buttons (`Row`), for lists of people or places.
+
+### What a game does for it
+
+It registers `MenuDebugModule` with its pages. Those above are in `EveryGamesPages`, and each takes the part that it is for. On its page in the browser it calls `mountDeveloperMenu`, and gives it the Engine's shell and console. In Crossroads that is about forty lines, with the key.
+
+### What each game would delete
+
+**Dagger:** in `src/ui/developer.ts`, the opening and closing of the shell, the Commands panel, and of the Dagger panel the time, the collision and the overlay boxes: about 250 lines of 820. Its overlay boxes go once it has these overlays. It keeps its free camera until it has the flying view of Worlds, its input readout, and its panels Social, Board, Moves and Workbench, which it hands to `mountDeveloperMenu` as they are. Its console would be the one here, with the same completion, pasting and earlier commands, and more to choose from.
+
+**Wandering:** the opening and closing in its `src/ui/developer.ts`, about 100 lines of 153, and of `observe.ts` the time and the overlays. It keeps Craft and Casting as panels of its own. Its Craft panel opens also in a game that takes no commands, and the menu here doesn't.
 
 ## Overlays
 

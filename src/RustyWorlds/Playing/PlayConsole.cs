@@ -21,6 +21,8 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
 
     private readonly List<ConsoleEntry> entries = [];
     private readonly Queue<(long Number, string Line)> waiting = [];
+    // Developers' commands that were given before anybody opened it, for the script that begins then.
+    private readonly List<string> given = [];
     private Typist? typist;
 
     // Where the player's own lines about time are now, and whether the console asks something itself, so that it doesn't stand in its own way.
@@ -75,7 +77,12 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         IsOpen = AtTheLine = true;
         waited = game.Time.Waits;
         game.Time.Waits = true;
-        typist ??= new Typist(game, heading.Line);
+        if (typist is null)
+        {
+            typist = new Typist(game, heading.Line);
+            foreach (string line in given) typist.Write(line);
+            given.Clear();
+        }
         game.Typist = typist;
         // What happened while nobody read is over, and nobody can say whether the player noticed it.
         typist.Tells = null;
@@ -168,12 +175,19 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
 
     /// <summary>
     /// Writes down a developer's command that is about to be given. A script with one in it says so, because it is no longer a
-    /// player's game. The console gives none itself.
+    /// player's game. The console gives none itself, and one that is shut stays shut.
     /// </summary>
     public void Developer(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        Open();
+        if (!IsOpen)
+        {
+            Add(EntryKind.Developer, line.Trim());
+            string written = $"! developer {line.Trim()}";
+            if (typist is null) given.Add(written);
+            else typist.Write(written);
+            return;
+        }
         Attach();
         LeaveScript($"The script ends at line {run?.Number}, because a developer's command was given.");
         Add(EntryKind.Developer, line.Trim());
@@ -183,6 +197,20 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
             Remember();
         }
         typist!.Write($"! developer {line.Trim()}");
+    }
+
+    /// <summary>
+    /// Does what a line asks as a key for it would: at once, without opening the console, and without waiting for what it begins. It returns what
+    /// there is to say of it, or why it wasn't done.
+    /// </summary>
+    public (bool Done, string Says) Do(string line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        if (game.Loading is string what) return (false, what);
+        if (game.Actions.Read(line) is not Asked asked) return (false, "Say what to do.");
+        // To the script it is done by hand.
+        Touched();
+        return game.Ask(asked) is Refusal refused ? (false, refused.Why) : (true, game.Outcome ?? "Done.");
     }
 
     /// <summary>

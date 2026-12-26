@@ -20,6 +20,13 @@ public sealed class FlyingDebugModule(FlyingView view) : IDebugCommandModule
         return Read();
     }
 
+    [DebugCommand("fly.up", Description = "Have the view leave the player from where they look, as their key for it does.")]
+    public DebugCommandResult Up()
+    {
+        if (!view.IsUp) view.Lift();
+        return Read();
+    }
+
     [DebugCommand("fly.back", Description = "Bring the view back to the player.")]
     public DebugCommandResult Back()
     {

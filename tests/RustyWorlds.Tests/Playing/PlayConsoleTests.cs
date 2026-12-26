@@ -283,6 +283,34 @@ public sealed class PlayConsoleTests
         });
     }
 
+    /// <summary>From a menu a developer's command opens nothing. The script says all the same that it was given, also when the console is opened only later.</summary>
+    [Fact]
+    public void A_developers_command_leaves_the_console_shut() => Play((game, console) =>
+    {
+        console.Developer("yard.give sword");
+        Assert.False(console.IsOpen);
+        console.Type("wait 0.1");
+        Go(game, console);
+        console.Close();
+        console.Developer("yard.see");
+        Assert.False(console.IsOpen);
+        Assert.Equal(["! developer yard.give sword", "! by hand 0", "wait 0.1", "! developer yard.see"], console.Script.Where(line => line[0] is not ('#' or '=')));
+        Assert.Equal(["yard.give sword", "yard.see"], console.Since(0).Entries.Where(entry => entry.Kind == EntryKind.Developer).Select(entry => entry.Says));
+    });
+
+    /// <summary>A line can be done as a key does it: at once, with the console shut, and with the same answers.</summary>
+    [Fact]
+    public void A_line_is_done_as_a_key_would_do_it() => Play((game, console) =>
+    {
+        game.Time.Waits = false;
+        console.Go(2, game.Step);
+        Assert.True(console.Do("strike folk-1").Done);
+        Assert.Equal((false, "your blow"), (console.IsOpen, game.Time.BusyWith));
+        (bool done, string says) = console.Do("dance");
+        Assert.Equal((false, game.Ask(new("dance"))!.Why), (done, says));
+        Assert.False(console.Do(" ").Done);
+    }, new(0, 0, 4.8f));
+
     /// <summary>Whatever is typed, whole or half, what is offered names nobody the player hasn't noticed, and not that there are more.</summary>
     [Fact]
     public void What_is_offered_gives_away_nobody_the_player_has_not_seen() => Play((game, console) =>

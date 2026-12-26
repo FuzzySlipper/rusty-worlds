@@ -149,6 +149,20 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new JumpDebugModule(() => jumps, stage.Meddling));
         registrar.Register(new PaceDebugModule(stage.Pace, () => stage.Play));
         registrar.Register(new InspectDebugModule(() => stage.Scene.Inspector, () => stage.Scene.Minds));
+        DeveloperPage[] menu =
+        [
+            EveryGamesPages.Starts(SceneList.All.Select(scene => (scene.Name, scene.Says)), () => stage.Name, name => $"words.do \"start {name}\"", "words.do restart"),
+            EveryGamesPages.Time(stage.Pace, () => stage.Play, page =>
+            {
+                page.Under("What the player has too");
+                page.Switch("The world waits for you", stage.Play.Waits, "words.do \"world waits\"", "words.do \"world runs\"", "It goes on only while you do something.");
+                page.Switch("Pause", stage.Paused, "words.do pause", "words.do pause");
+            }),
+            EveryGamesPages.OverlaysOf(overlays),
+            EveryGamesPages.People(() => stage.Scene.Inspector),
+            EveryGamesPages.JumpingAbout(() => jumps, stage.View),
+        ];
+        registrar.Register(new MenuDebugModule(() => menu));
         RingDebugModule ring = new(() => stage);
         registrar.Register(ring);
         registrar.Register(new TunablesDebugModule(engine.ContentSource, ring.Sliders, ring.Choose));
@@ -269,6 +283,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("help", values.String(stage.KeysHelp.Keys)),
             ("scenesHelp", values.String(stage.KeysHelp.Scenes)),
             ("typingKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Typing, values.String))),
+            ("menuKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Menu, values.String))),
             ("overlays", values.Array([.. overlays.On.Select(values.String)])),
             // Somebody may have opened the console from outside, and the page shows it then.
             ("typing", values.Boolean(console.IsOpen))));
