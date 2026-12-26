@@ -17,6 +17,9 @@ export interface RingOptions {
   /** `mountTunablesPanel` of `@rusty-engine/live-debug`. */
   readonly mountSliders: (host: HTMLElement) => Sliders;
   readonly link: Link;
+  /** What the scene says at the top, and the help at the bottom. The look from above stands between them. */
+  readonly under: HTMLElement;
+  readonly over: HTMLElement;
   readonly aim: HTMLElement;
   /** Whether something else has the keys. */
   readonly busy: () => boolean;
@@ -110,8 +113,8 @@ const STYLE = `
   .ring__save input { flex: 1; min-width: 0; font: inherit; color: inherit; background: #11151a; border: 1px solid #4b5563; border-radius: 4px; padding: 2px 6px; }
   .ring button { font: inherit; color: inherit; background: #2a2f37; border: 1px solid #4b5563; border-radius: 4px; padding: 2px 8px; cursor: pointer; }
   .ring__dial { position: absolute; bottom: 22%; left: 50%; transform: translateX(-50%); margin: 0; padding: 4px 12px; background: rgb(20 22 26 / 80%); border-radius: 4px; font-size: 16px; white-space: nowrap; }
-  .ring__above { position: absolute; left: 28px; top: 192px; width: 360px; padding: 10px 12px; background: rgb(20 22 26 / 92%); border: 1px solid #4b5563; border-radius: 6px; }
-  .ring__above svg { display: block; width: 100%; height: auto; }
+  .ring__above { position: absolute; left: 28px; top: 192px; width: 386px; box-sizing: border-box; display: flex; flex-direction: column; padding: 10px 12px; background: rgb(20 22 26 / 92%); border: 1px solid #4b5563; border-radius: 6px; }
+  .ring__above svg { display: block; width: 100%; aspect-ratio: 380 / 400; flex: 0 1 auto; min-height: 120px; }
   .ring__above input { width: 100%; }
   .ring__above p { margin: 4px 0 0; }
   .ring__flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 35%, rgb(190 30 20 / 75%) 100%); }
@@ -189,6 +192,17 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
   const says = make('p', '');
   const guarded = make('p', '');
   above.append(picture, scrub, when, says, guarded);
+  // It stands between what the scene says and the help, however many lines those take, and its picture gives way for them.
+  const fits = (): void => {
+    const top = Math.max(192, options.under.getBoundingClientRect().bottom + 10);
+    above.style.top = `${top}px`;
+    above.style.maxHeight = `${Math.max(0, options.over.getBoundingClientRect().top - top - 6)}px`;
+  };
+  const lines = new ResizeObserver(fits);
+  lines.observe(options.under);
+  lines.observe(options.over);
+  const view = document.defaultView;
+  view?.addEventListener('resize', fits);
 
   const states = make('div', 'ring__states');
   ring.append(style, flash, caught, slash, unseen, states, you, side, dial, above);
@@ -595,6 +609,8 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     dispose() {
       document.removeEventListener('keydown', onKeyDown, true);
       clearTimeout(fades);
+      lines.disconnect();
+      view?.removeEventListener('resize', fits);
       sliders?.dispose();
       void sound?.close();
       ring.remove();

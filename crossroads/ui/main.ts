@@ -281,6 +281,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     mountSliders: mountTunablesPanel,
     link: createLiveDebugHttpTransport(),
     aim,
+    under: words,
+    over: foot,
     busy: () => menu.isOpen() || typedIn,
     toGame: () => {
       context.ui.setInteractionMode('gameplay');
