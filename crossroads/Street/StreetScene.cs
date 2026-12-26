@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Player;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
@@ -10,6 +11,7 @@ using RustyWorlds.Commands;
 using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
+using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
 using RustyWorlds.Reading;
 using RustyWorlds.Time;
@@ -21,7 +23,7 @@ namespace Crossroads.Street;
 internal sealed class StreetScene : IScene
 {
     private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
-    private static readonly Color Skin = new(.80f, .62f, .48f, 1), Fur = new(.70f, .36f, .14f, 1), Keeper = new(.60f, .28f, .50f, 1), Neighbour = new(.50f, .52f, .34f, 1), Traveller = new(.30f, .34f, .46f, 1);
+    private static readonly Color Skin = new(.80f, .62f, .48f, 1), Fur = new(.70f, .36f, .14f, 1), Keeper = new(.60f, .28f, .50f, 1), Neighbour = new(.50f, .52f, .34f, 1), Traveller = new(.30f, .34f, .46f, 1), Hound = new(.24f, .19f, .15f, 1), Coat = new(.20f, .26f, .42f, 1), Flame = new(1, .86f, .55f, 1);
 
     private readonly BoxWorld world;
     private readonly RosterThings everyone;
@@ -29,15 +31,26 @@ internal sealed class StreetScene : IScene
     private ulong? shutAt;
     private Vector3 looking = -Vector3.UnitZ;
 
-    internal StreetScene(Making making, StreetSave? saved = null)
+    // What there is to the night, when the player has to get past it.
+    private readonly NightLights? lights;
+    private readonly NightPanel panel = new();
+    private Vector3 feet;
+    private BodySize? size;
+    private (string To, string Says) answer;
+
+    internal StreetScene(Making making, StreetSave? saved = null, bool night = false)
     {
-        world = making.World(StreetMap.Boxes);
-        Street = new Street(making.Engine, Session, making.Play, saved);
+        world = making.World(night ? StreetMap.AtNight : StreetMap.Boxes, dark: night);
+        if (night) lights = making.Own(new NightLights(making.Engine));
+        Street = new Street(making.Engine, Session, making.Play, saved, night);
         everyone = new RosterThings(Street.Ledger, Street.Roster, Street.Player, Street.Lying, (who, _) => new Thing(Street.NameOf(who), ThingKind.Someone, default, default));
         Hotbar = saved?.Hotbar ?? new([.. new Asked?[StreetGoods.InARow], new("eat", "apple"), new("pack")]);
         OwnCommands = saved?.OwnCommands;
         Spot start = Street.Roster.Where(Street.Player)!.Value;
         (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
+        feet = PlayerFeet;
+        Keys = night ? [Key.Of(Scenes.Keys.Heads, new Asked("heads")), Key.Of(Scenes.Keys.Why, new Asked("why")), Key.Of(Scenes.Keys.Follow, new Asked("follow")), Key.Of(Scenes.Keys.Marks, new Asked("marks")), Key.Of(Scenes.Keys.Rain, new Asked("rain")), Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction))]
+            : [Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction))];
     }
 
     internal Street Street { get; }
@@ -60,18 +73,73 @@ internal sealed class StreetScene : IScene
     public HotbarState? OwnCommands { get => own?.Save() ?? field; }
     public void Opens(Hotbar hotbar, Hotbar ownCommands) => (Street.Hotbar, own) = (hotbar, ownCommands);
     public int OfThePack => StreetGoods.InARow;
-    public IReadOnlyList<RingLine> OnTheRing => [new("Your journal", new(Notebook.OpenAction)), new("Eat an apple", new("eat", "apple"))];
+    public IReadOnlyList<RingLine> OnTheRing => Night is not null ? [new("Why?", new("why")), new("What each has taken in", new("heads"))] : [new("Your journal", new(Notebook.OpenAction)), new("Eat an apple", new("eat", "apple"))];
     private Hotbar? own;
     public bool PackHasPlaces => true;
-    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction))];
+    public IReadOnlyList<Key> Keys { get; }
+
+    private Night? Night => Street.Night;
+
+    /// <summary>At night one goes more slowly, and crouched more slowly still, or everybody would crouch all the time.</summary>
+    public PlayerTuning Body(PlayerTuning usual) => Night is null ? usual : AtNight;
+    private static readonly PlayerTuning AtNight = new() { Speed = 3.2f, CrouchedSpeed = 1.5f };
     public Journal Journal => Street.Journal;
     public void Shows(Func<string, bool> text) => Street.Shows = text;
     private StreetSave Save() => Street.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands };
     public string Say(in Lot lot) => Street.Say(lot);
     public string About(in Lot lot) => Street.About(lot);
     public string Holds(bool own) => own ? Street.HowFull : "";
-    public string Notice(Func<InputAction, string, string> key) => $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}. {Street.ForThePlayer}{Street.Waiting}\n{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")}";
-    public string Place => Scenes.Keys.Street;
+    public string Notice(Func<InputAction, string, string> key) => Night is not null ? NightNotice(Night, key) : $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}. {Street.ForThePlayer}{Street.Waiting}\n{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")}";
+    private string NightNotice(Night night, Func<InputAction, string, string> key) => string.Concat(
+        $"{StreetWords.Time(Street.Hours.Hour)}{(night.Rain ? ", and it rains" : "")}. ",
+        !night.IsNight ? "It is morning. " : $"The bell has rung, and nobody may be out. {(Street.HasBread(Street.Player) ? "You have a loaf: back to your straw with it, and sleep. " : "Get a loaf from the shelf in the shop, over the counter behind the shutter, and back to your straw. ")}",
+        night.Caught > 0 ? $"You were caught {(night.Caught == 1 ? "once" : $"{night.Caught} times")}. " : "",
+        $"\n{Street.LastSaid}",
+        $"\n{key(Scenes.Keys.Heads, panel.Heads ? " hides how much each has taken in. " : " shows over each head how much they have taken in. ")}{key(Scenes.Keys.Why, panel.Why ? " hides why. " : " says why. ")}{key(Scenes.Keys.Follow, panel.Follows ? " hides who knows what. " : " says who knows what by now. ")}",
+        $"\n{key(Scenes.Keys.Marks, night.Marks ? " takes the mark away at the edge of the picture. " : " puts the mark back at the edge of the picture. ")}{key(Scenes.Keys.Rain, night.Rain ? " stops the rain." : " has it rain, which drowns steps.")}");
+
+    public string Panel => Night is null || flown ? "" : panel.Write(Night, Eyes, looking, AtNight.FieldOfViewDegrees);
+    private Vector3 Eyes => feet + Vector3.UnitY * ((size?.Height ?? AtNight.Height) - AtNight.EyeBelowTop);
+    private bool flown;
+    public void SeenFrom(Vector3? eyes) => flown = eyes is not null;
+    public string? CameOf(string action) => action == answer.To ? answer.Says : null;
+
+    public void MovesPlayer(Action<Vector3> withOrigin, Action<Vector3, float> to)
+    {
+        if (Night is not null) Night.BringsHome = () => home = () => to(StreetMap.AtHome, -MathF.PI / 2);
+    }
+    // They are set down once the step is over, in which somebody took them by the arm.
+    private Action? home;
+
+    public void Offer(Actions actions)
+    {
+        if (Night is not Night night) return;
+        // Whoever types it is told in any case, and the picture shows it until it is asked for again.
+        actions.Add(Asks("heads", "Shows over each head how much of you they have taken in, or hides it.", () =>
+        {
+            panel.Heads = !panel.Heads;
+            return string.Join('\n', Night.People[..3].Select(night.WhyNot));
+        }));
+        actions.Add(Asks("why", "Says in a sentence why somebody last noticed you, and how it stands with each of them now.", () =>
+        {
+            panel.Why = !panel.Why;
+            return night.LastWhy;
+        }));
+        actions.Add(Asks("follow", "Whom everything that happened tonight has reached, and from whom they have it.", () =>
+        {
+            panel.Follows = !panel.Follows;
+            return night.Followed();
+        }));
+        actions.Add(Asks("marks", "Has a mark at the edge of the picture show from which side somebody gets uneasy, or not.", () => (night.Marks = !night.Marks) ? "The mark is shown." : "The mark isn't shown."));
+        actions.Add(Asks("rain", "Has it rain, or stop. Rain drowns steps.", () => (night.Rain = !night.Rain) ? "It begins to rain." : "The rain stops."));
+        actions.Add(Whom("knows", "What somebody knows of tonight, and how they came to know it.", night.TellKnown));
+        actions.Add(Whom("why-not", "Why somebody would or wouldn't notice you as you are now, and how long it would take.", night.WhyNot));
+
+        PlayerAction Asks(string name, string says, Func<string> does) => new(name, says, _ => answer = (name, does())) { Plain = true, WhileHeld = true };
+        PlayerAction Whom(string name, string says, Func<string, string> does) => new(name, says, asked => answer = (name, does(asked.To!))) { Plain = true, WhileHeld = true, On = ActsOn.AChoice, NeedsOne = true, Choices = static () => Night.People };
+    }
+
+    public string Place => Night is null ? Scenes.Keys.Street : Scenes.Keys.Night;
 
     /// <summary>What the player's body meets beside the walls: every door that is shut.</summary>
     public ReadOnlyMemory<CharacterObstacle> Obstacles
@@ -86,8 +154,26 @@ internal sealed class StreetScene : IScene
     }
 
     public void Look(Vector3 forward) => looking = forward;
-    public void Reshape(BodySize player) => Street.Reshape(player);
-    public void Step(float seconds, Vector3 playerFeet) => Street.Step(seconds, playerFeet, Facing.Yaw(looking));
+    public void Reshape(BodySize player)
+    {
+        size = player;
+        Street.Reshape(player);
+    }
+
+    public void Step(float seconds, Vector3 playerFeet)
+    {
+        feet = playerFeet;
+        Street.Step(seconds, playerFeet, Facing.Yaw(looking));
+        // The hours until morning go by at once. Everybody goes through them in steps all the same, and hears and sees what there is.
+        if (Night is { Sleeps: true })
+        {
+            long from = Street.Happened;
+            while (Night.Sleeps) Street.Step(.1f, playerFeet, Facing.Yaw(looking));
+            slept = (from, Street.Happened);
+        }
+        (Action? to, home) = (home, null);
+        to?.Invoke();
+    }
 
     public void About(List<Thing> things)
     {
@@ -99,6 +185,12 @@ internal sealed class StreetScene : IScene
     public void Describe(string id, List<Fact> facts)
     {
         Street.Things.Describe(id, facts);
+        if (Night is Night night && Array.IndexOf(Night.People, id) is >= 0 and < 3)
+        {
+            Awareness how = night.Notices.HowMuch(id, Night.Player);
+            facts.Add(new Fact("notices", how switch { Awareness.Knows => "knows", Awareness.Uneasy => "uneasy", _ => "nothing" }, how switch { Awareness.Knows => "knows that you are there", Awareness.Uneasy => "is uneasy", _ => "" }));
+            foreach (Learned one in night.Knows.Of(id, night.Now)) facts.Add(new Fact($"knows-{one.Account.Matter}", true, ""));
+        }
         if (id == "fox" && Street.Roster.TryGet(Street.Of(id), out Actor? fox)) facts.Add(new Fact("fed", fox.Get<Hunger>().Fed, fox.Get<Hunger>().Fed ? "looks well fed" : "looks hungry"));
     }
 
@@ -107,9 +199,19 @@ internal sealed class StreetScene : IScene
         facts.Add(new Fact("bread", Street.HasBread(Street.Player), $"you carry {Street.Carries(Street.Player)}"));
         if (Street.Roster.TryGet(Street.Player, out Actor? you) && Provisions.Has(you, StreetGoods.HouseKey)) facts.Add(new Fact("has-key", true, "you have the key to the house"));
         facts.Add(new Fact("hour", (int)Street.Hours.Hour, $"it is {StreetWords.Time(Street.Hours.Hour)}"));
+        if (Night is not Night night) return;
+        facts.Add(new Fact("rain", night.Rain, night.Rain ? "it rains" : ""));
+        facts.Add(new Fact("caught", night.Caught, night.Caught > 0 ? $"you were caught {night.Caught} times" : ""));
     }
 
-    public void HappenedSince(long number, List<Happening> happenings) => Street.HappenedSince(number, happenings);
+    public void HappenedSince(long number, List<Happening> happenings)
+    {
+        Street.HappenedSince(number, happenings);
+        // Nobody hears in their sleep what the others do.
+        happenings.RemoveAll(one => one.Number > slept.From && one.Number <= slept.To);
+    }
+
+    private (long From, long To) slept;
     public string Say(Happening known) => StreetWords.Say(known);
     public long Happened => Street.Happened;
 
@@ -125,6 +227,14 @@ internal sealed class StreetScene : IScene
         // The shutter rolls up to its top.
         float down = MathF.Max(.15f, 1 - Street.Opening("shutter").Far);
         Draw(new Box(StreetMap.Shutter.Centre + Vector3.UnitY * (StreetMap.Shutter.Size.Y * (1 - down) / 2), StreetMap.Shutter.Size with { Y = StreetMap.Shutter.Size.Y * down }, StreetMap.Timber));
+        if (Night is Night night)
+        {
+            lights!.Show(night.Lantern, night.Sky, night.KeeperIsUp && !Street.Hours.ShopHours);
+            Draw(new Box(night.Lantern, new(.16f, .22f, .16f), Flame));
+            Draw(new Box(StreetMap.InnLamp, new(.2f, .26f, .2f), Flame));
+            if (night.KeeperIsUp && !Street.Hours.ShopHours) Draw(new Box(StreetMap.Window - new Vector3(.45f, .35f, .3f), new(.06f, .2f, .06f), Flame));
+            if (night.Traces.Read().Each.Count > 0) Draw(StreetMap.Gap);
+        }
         Draw(StreetMap.Board);
         Draw(StreetMap.Book);
         Draw(StreetMap.Lever, Street.Things.TryGet("lever", out Actor? lever) && lever.Get<Switch>().On ? new(0, -.35f, 0) : default);
@@ -148,9 +258,10 @@ internal sealed class StreetScene : IScene
                 continue;
             }
             (float wide, float tall) = (one.Body.Radius * 1.5f, one.Body.Height);
-            world.Draw(id++, new Box(one.Middle, new(wide, tall, wide), Street.NameOf(who) switch { "fox" => Fur, "keeper" => Keeper, _ => Neighbour }), one.Yaw);
+            world.Draw(id++, new Box(one.Middle, new(wide, tall, wide), Street.NameOf(who) switch { "fox" => Fur, Night.Dog => Hound, "keeper" => Keeper, Night.Guard => Coat, _ => Neighbour }), one.Yaw);
             // A face, so that it can be seen which way they look.
-            world.Draw(id++, new Box(one.Feet + Facing.Forward(one.Yaw) * wide * .5f + Vector3.UnitY * (tall - .15f), new(wide * .6f, .18f, .12f), Skin), one.Yaw);
+            float looks = Night?.HeadOf(Street.NameOf(who), one) ?? one.Yaw;
+            world.Draw(id++, new Box(one.Feet + Facing.Forward(looks) * wide * .5f + Vector3.UnitY * (tall - .15f), new(wide * .6f, .18f, .12f), Skin), looks);
         }
         world.Publish();
 
@@ -173,18 +284,23 @@ internal sealed class StreetScene : IScene
         }
     }
 
-    public JsonObject Observe() => new()
+    public JsonObject Observe()
     {
-        ["hour"] = Math.Round(Street.Hours.Hour, 2),
-        ["gate"] = Street.Gate.Shut ? "down" : "up",
-        ["things"] = JsonSerializer.SerializeToNode(Street.Things.Read()),
-        ["people"] = new JsonArray([.. Street.Now().Select(one => (JsonNode)one)]),
-        // With the place in which each lies.
-        ["pack"] = Street.Roster.TryGet(Street.Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack ? Street.Goods.Write(pack.Container) : null,
-        ["happened"] = Street.Happened,
-        ["outcome"] = Street.Outcome,
-        ["warned"] = new JsonArray([.. Street.Warned.Select(one => (JsonNode)one)]),
-    };
+        JsonObject all = new()
+        {
+            ["hour"] = Math.Round(Street.Hours.Hour, 2),
+            ["gate"] = Street.Gate.Shut ? "down" : "up",
+            ["things"] = JsonSerializer.SerializeToNode(Street.Things.Read()),
+            ["people"] = new JsonArray([.. Street.Now().Select(one => (JsonNode)one)]),
+            // With the place in which each lies.
+            ["pack"] = Street.Roster.TryGet(Street.Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack ? Street.Goods.Write(pack.Container) : null,
+            ["happened"] = Street.Happened,
+            ["outcome"] = Street.Outcome,
+            ["warned"] = new JsonArray([.. Street.Warned.Select(one => (JsonNode)one)]),
+        };
+        if (Night is not null) all["night"] = JsonSerializer.SerializeToNode(Night.Save(Night.Now), Plain);
+        return all;
+    }
 
     public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), Plain)}";
 
@@ -192,19 +308,24 @@ internal sealed class StreetScene : IScene
     public Func<Making, IScene> Kept()
     {
         string text = Written();
-        return making => new StreetScene(making, JsonSerializer.Deserialize<StreetSave>(text, Plain));
+        bool night = Night is not null;
+        return making => new StreetScene(making, JsonSerializer.Deserialize<StreetSave>(text, Plain), night);
     }
 
     public string Written() => JsonSerializer.Serialize(Save(), Plain);
 
-    internal static Func<Making, IScene> From(string text)
+    internal static Func<Making, IScene> From(string text, bool night = false)
     {
         StreetSave saved = JsonSerializer.Deserialize<StreetSave>(text, Plain)!;
-        return making => new StreetScene(making, saved);
+        return making => new StreetScene(making, saved, night);
     }
 
     /// <summary>What they have eaten they have still to swallow after a load. What they were in the middle of is lost.</summary>
     public bool Keeps(string underWay) => underWay == Verb.AtIt && !Street.Uses.TryGetUnderway(Street.Player, out _);
 
-    public void Dispose() => world.Dispose();
+    public void Dispose()
+    {
+        lights?.Dispose();
+        world.Dispose();
+    }
 }
