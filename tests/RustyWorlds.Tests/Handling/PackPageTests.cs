@@ -80,14 +80,17 @@ public sealed class PackPageTests : IPackWords
         Open();
         Assert.Null(Do(new { act = "pick", own = false, place = 0, key = Key(false, 0) }));
         Assert.Equal(6ul, Search.Many);
-        Assert.Null(Do(new { act = "put", own = true, place = 4, key = (string?)null }));
+        string apple = Search.Carried!.Value.Key;
+        // The page names what they carried, and nothing else is put down for it.
+        Assert.NotNull(Do(new { act = "put", own = true, place = 4, key = (string?)null, carries = "something else" }));
+        Assert.Null(Do(new { act = "put", own = true, place = 4, key = (string?)null, carries = apple }));
         Assert.Equal((null, "apple", 4), (Search.Carried, Search.Mine.Places[4]?.Name, Search.Chosen));
         Assert.Null(Do(new { act = "pick", own = true, place = 4, key = Key(true, 4), half = true }));
         // Beside everything nothing comes of it.
         Assert.Null(Do(new { act = "let-go" }));
         Assert.Equal((null, "apple 6, coin 7"), (Search.Carried, Pack));
         Assert.Null(Do(new { act = "pick", own = true, place = 4, key = Key(true, 4), half = true }));
-        Assert.Null(Do(new { act = "put", own = false, place = 0, key = Key(false, 0) }));
+        Assert.Null(Do(new { act = "put", own = false, place = 0, key = Key(false, 0), carries = Key(true, 4) }));
         Assert.Equal(("apple 3, coin 7", "apple 3, torch 2"), (Pack, game.Larder.In("chest")));
         Assert.Null(Do(new { act = "sort", own = true }));
         Assert.Equal(["apple", "coin"], Search.Mine.Places.Take(2).Select(there => there?.Name));
@@ -115,6 +118,73 @@ public sealed class PackPageTests : IPackWords
         Search.Close();
         Assert.Null(Do(new { act = "pick", own = true, place = 0, key = "anything" }));
         Assert.False(Search.IsOpen);
+    }
+
+    /// <summary>Whoever goes through a full pack has the page told of the line and not of the pack, until something in it changes.</summary>
+    [Fact]
+    public void A_step_sends_only_the_line()
+    {
+        game.Larder.Put(pack, Larder.Apple, 3);
+        Open();
+        UiValueBuilder values = new();
+        (string all, _) = Write();
+        Assert.Contains("weighs 7", all);
+        // Until the page has said that it has it, it is sent again.
+        Assert.Contains("weighs 7", Write().Text);
+        Assert.False(page.Do(Search, Asks(new { act = "have", revision = 1 }), out _));
+        (_, int nodes) = Write();
+        Search.Choose(ofOwn: true, 0);
+        for (int place = 0; place < 6; place++)
+        {
+            (string line, int now) = Write();
+            Assert.DoesNotContain("weighs", line);
+            Assert.DoesNotContain("You carry", line);
+            Assert.InRange(now, 1, nodes + 10);
+            Search.Go(place == 2 ? -1 : 1, place == 2 ? 1 : 0);
+        }
+        // Something new has a new number, and what the page had before doesn't count for it.
+        game.Larder.Put(pack, Larder.Torch, 1);
+        Search.Update();
+        Assert.Contains("weighs 7", Write().Text);
+        page.Do(Search, Asks(new { act = "have", revision = 1 }), out _);
+        Assert.Contains("weighs 7", Write().Text);
+        page.Do(Search, Asks(new { act = "have", revision = 2 }), out _);
+        Assert.DoesNotContain("weighs 7", Write().Text);
+        // Another page has come, or this one was loaded again.
+        page.Do(Search, Asks(new { act = "want" }), out _);
+        Assert.Contains("weighs 7", Write().Text);
+        page.Do(Search, Asks(new { act = "have", revision = 2 }), out _);
+        Search.Close();
+        Write();
+        Open();
+        Assert.Contains("weighs 7", Write().Text);
+
+        (string Text, int Nodes) Write()
+        {
+            values.Clear();
+            page.Write(values, Search);
+            return (Encoding.UTF8.GetString(values.Utf8), values.Nodes.Length);
+        }
+    }
+
+    /// <summary>However hastily it is dropped: they go on carrying it, and the button for it has to be held.</summary>
+    [Fact]
+    public void A_drop_is_never_a_theft()
+    {
+        game.Arranged = (_, uses) =>
+        {
+            for (int i = 0; i < uses.Count; i++) if (uses[i].Verb.Name == "take") uses[i] = uses[i] with { Minded = true };
+        };
+        Open();
+        string apple = Key(false, 0);
+        Assert.Null(Do(new { act = "pick", own = false, place = 0, key = apple }));
+        Assert.Equal(page.HoldForIt, Do(new { act = "put", own = true, place = 4, key = (string?)null, carries = apple }));
+        Assert.Equal(("coin 7", "apple 6, torch 2", 4), (Pack, game.Larder.In("chest"), Search.Chosen));
+        string verb = Search.Offered[0].Verb.Name, words = Search.Says(0);
+        Assert.Equal(page.HoldForIt, Do(new { act = "use", own = true, place = 4, key = (string?)null, carries = apple, verb, words }));
+        Assert.Equal("coin 7", Pack);
+        Assert.Null(Do(new { act = "use", own = true, place = 4, key = (string?)null, carries = apple, verb, words, held = true }));
+        Assert.Equal((null, "apple 6, coin 7"), (Search.Carried, Pack));
     }
 
     [Fact]

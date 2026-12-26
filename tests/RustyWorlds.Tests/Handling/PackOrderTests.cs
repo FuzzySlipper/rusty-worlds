@@ -229,6 +229,62 @@ public sealed class PackOrderTests
         Assert.Equal(RefusalKind.Changed, Search.Point(ofOwn: true, 0, apple)?.Kind);
     }
 
+    /// <summary>A slot has the same stack's name whatever lies in it, also when that is the same kind of thing and somebody else's.</summary>
+    [Fact]
+    public void A_click_never_means_what_has_come_into_the_same_slot()
+    {
+        Larder.Pack pack = Six();
+        larder.Put(pack, Larder.Apple, 5);
+        larder.Put(pack, Larder.Coin, 5);
+        Search.ShowPack();
+        string apple = Search.Mine.Places[0]!.Value.Lot.Key;
+        Assert.Null(game.Contents.Arrange(Search.Mine.Places[0]!.Value.Lot, 5, 1));
+        Assert.Equal(RefusalKind.Changed, Search.Point(ofOwn: true, 0, apple)?.Kind);
+        Assert.Equal("coin 5 | apple 5 | - | - | - | -", Laid(Search.Mine));
+        Lot now = Search.Mine.Places[0]!.Value.Lot;
+        string coin = now.Key;
+        larder.Marks.Set(new StackPlace(now.In, now.Stack!), new Mark(Owner.Of("shop"), Leave.No));
+        Assert.Equal(RefusalKind.Changed, Search.Point(ofOwn: true, 0, coin)?.Kind);
+        Assert.Null(Search.Carried);
+    }
+
+    /// <summary>What is sold goes all together or not at all, so no place lights up that would only take some of it.</summary>
+    [Fact]
+    public void A_place_that_takes_only_some_refuses_what_is_handed_over()
+    {
+        Larder.Pack pack = larder.PackFor(game.Player, 14, 6, new PackLayout(3));
+        larder.Put(pack, Larder.Apple, 7);
+        Verb sells = new("buy", "Buys it.") { Portions = true, HandsOver = true };
+        bool sold = true;
+        game.Arranged = (asking, uses) =>
+        {
+            if (asking.What is not Portion what || what.Of?.In == pack.Owner || !game.Contents.TryGet("chest", out HoldsThings? shelf)) return;
+            for (int i = 0; sold && i < uses.Count; i++) if (uses[i].Verb.Name == "take") uses[i] = new(sells, "Buy") { WhyNot = game.Contents.WhyNot(asking, sells, shelf, pack.Its, what) };
+        };
+        Chest((Larder.Apple, 16));
+        Assert.Equal([10ul, 6ul], Search.Inside.Select(line => line.Lot.Count));
+        At(own: false, 1);
+        Search.PickUp();
+        At(own: true, 0);
+        // Three more fit on the pile, and all six into a free place.
+        Assert.Equal((6ul, "Not all of it fits there.", null), (Search.Many, Search.WhyNotThere(ofOwn: true, 0), Search.WhyNotThere(ofOwn: true, 3)));
+        Assert.NotNull(Search.Offered[0].WhyNot);
+        At(own: true, 3);
+        Assert.Null(Search.Offered[0].WhyNot);
+        Search.LetGo();
+        At(own: false, 0);
+        Search.PickUp();
+        At(own: true, 3);
+        // Seven of ten would find room by their weight, which is not all of them.
+        Assert.Equal(10ul, Search.Many);
+        Assert.All(Enumerable.Range(0, 6), place => Assert.NotNull(Search.WhyNotThere(ofOwn: true, place)));
+        Assert.NotNull(Search.Offered[0].WhyNot);
+        // What is only taken goes as far as it fits.
+        sold = false;
+        Search.Update();
+        Assert.Equal((null, null, null), (Search.Offered[0].WhyNot, Search.WhyNotThere(ofOwn: true, 0), Search.WhyNotThere(ofOwn: true, 3)));
+    }
+
     /// <summary>Where only the weight counts everything keeps its place, single things too, and there is another row when they are full.</summary>
     [Fact]
     public void Without_slots_places_only_keep_order()
@@ -393,6 +449,10 @@ public sealed class PackOrderTests
         Chest((Larder.Apple, 6));
         Search.PickUp();
         At(own: true, 2);
+        // Neither by the key that picks up and puts down, however often, nor by a tap of the one for using things.
+        for (int i = 0; i < 2; i++) Assert.Equal(Search.HoldForIt, Search.PickUp()?.Why);
+        Assert.Equal((Search.HoldForIt, "apple 6", 2), (Search.PutDown()?.Why, Laid(Search.Open), Search.Chosen));
+        Assert.NotNull(Search.Carried);
         Assert.Null(game.Key.Update(true, 0));
         Assert.Contains("Hold the key", game.Key.Update(false, 0)?.Why);
         Assert.Equal("- | - | - | - | - | -", Laid(Search.Mine));

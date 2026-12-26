@@ -43,6 +43,9 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     // What they have picked up, how many of it, and from which side.
     private (Lot Lot, ulong Many, bool OfOwn)? carried;
 
+    /// <summary>What they are told when they put something down as somebody would mind (<see cref="PutDown"/>).</summary>
+    public string HoldForIt { get; init; } = "Somebody would mind that. Hold the key for using things if you mean it.";
+
     /// <summary>How far off what they have open may be, in metres. A little more than they reach, so that half a step back doesn't close it.</summary>
     public float Far { get; init; } = 3.5f;
 
@@ -308,11 +311,17 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// Puts down what they carry where they are. On the side it is from it lies there from now on, and a list, which has an order of
     /// its own, has it back. On the other side it is taken, put in, bought or whatever is offered (<see cref="Offered"/>). When that
     /// can't be done they go on carrying it.
+    /// <para>What somebody would mind isn't done by putting it down, or a hasty drag would be a theft. They go on carrying it there,
+    /// and the key for using things does it once it is held (<see cref="UseKey"/>), as everywhere.</para>
     /// </summary>
     public Refusal? PutDown()
     {
         if (carried is not { } up) return new(RefusalKind.AgainstTheRules, "You have picked nothing up.");
-        if (up.OfOwn != OnOwn) return offered.Count > 0 ? Do() : new(RefusalKind.AgainstTheRules, contents.IsNoPlace);
+        if (up.OfOwn != OnOwn)
+        {
+            if (offered.Count == 0) return new(RefusalKind.AgainstTheRules, contents.IsNoPlace);
+            return offered[Doing] is { Minded: true, WhyNot: null } ? new(RefusalKind.AgainstTheRules, HoldForIt) : Do();
+        }
         if (Side.HasPlaces && Side.Places.Count > 0)
         {
             if (contents.Arrange(up.Lot, up.Many, Math.Clamp(chosen, 0, Side.Places.Count - 1)) is string why) return new(RefusalKind.AgainstTheRules, why);
@@ -341,7 +350,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         if (up.OfOwn == ofOwn) return side.HasPlaces ? contents.WhyNotThere(up.Lot, up.Many, place) : null;
         if (across is not { } over) return contents.IsNoPlace;
         if (over.WhyNot is not null || !side.HasPlaces || side.Its is not HoldsThings to) return over.WhyNot;
-        return Showing is string about && uses.TryGet(about, out Usable usable) && uses.AskingOf(who, usable) is Asking asking ? contents.WhyNotThere(asking, over.Verb, up.Lot, to, place) : contents.IsNoPlace;
+        return Showing is string about && uses.TryGet(about, out Usable usable) && uses.AskingOf(who, usable) is Asking asking ? contents.WhyNotThere(asking, over.Verb, up.Lot, up.Many, to, place) : contents.IsNoPlace;
     }
 
     /// <summary>

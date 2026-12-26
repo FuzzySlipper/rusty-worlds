@@ -17,10 +17,17 @@ export interface PackPlaceFacts {
   readonly about: string;
 }
 
-/** What `RustyWorlds.Presentation.PackPage` publishes, or null while nothing is open. */
-export interface PackFacts {
+/** What lies on the two sides. Nothing is open beside their own pack when `open` is null. */
+export interface PackSidesFacts {
   readonly open: PackSideFacts | null;
   readonly own: PackSideFacts;
+}
+
+/** What `RustyWorlds.Presentation.PackPage` publishes, or null while nothing is open. */
+export interface PackFacts {
+  /** The number of what lies on the two sides now. It comes in `sides` until the page has said that it has it, and is null after that. */
+  readonly revision: number;
+  readonly sides: PackSidesFacts | null;
   readonly onOwn: boolean;
   readonly chosen: number;
   readonly many: number;
@@ -31,9 +38,9 @@ export interface PackFacts {
   readonly keys: string;
 }
 
-/** What is asked of the game. It says which thing the player saw in the place they mean. */
+/** What is asked of the game. It says which thing the player saw in the place they mean, and what they carried. */
 export interface PackRequest {
-  readonly act: 'choose' | 'pick' | 'put' | 'use' | 'more' | 'let-go' | 'sort' | 'close';
+  readonly act: 'choose' | 'pick' | 'put' | 'use' | 'more' | 'let-go' | 'sort' | 'close' | 'have' | 'want';
   readonly own?: boolean;
   readonly place?: number;
   readonly key?: string | null;
@@ -42,6 +49,8 @@ export interface PackRequest {
   readonly verb?: string;
   readonly words?: string;
   readonly held?: boolean;
+  readonly carries?: string | null;
+  readonly revision?: number;
 }
 
 export interface PackOptions {
@@ -94,6 +103,19 @@ interface Side {
   facts: PackSideFacts | null;
 }
 
+/** The facts together with the two sides, wherever those came from. */
+type Shown = PackFacts & PackSidesFacts;
+
+/** A button for a use that is held down, and what it said when it went down. */
+interface Holding {
+  readonly button: HTMLElement;
+  readonly index: number;
+  readonly meant: string;
+  readonly since: number;
+  /** It says something else since then, or has said it for a moment, and nobody meant that. */
+  spoiled: boolean;
+}
+
 interface Cell {
   readonly element: HTMLElement;
   readonly text: HTMLElement;
@@ -129,7 +151,9 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   element.hidden = true;
   Object.assign(element.style, { position: 'fixed', inset: '0', pointerEvents: 'auto', touchAction: 'none', userSelect: 'none' });
   const sides = make('div', 'sides', element);
-  let facts: PackFacts | null = null;
+  let facts: Shown | null = null;
+  let has: { readonly revision: number; readonly sides: PackSidesFacts } | null = null;
+  let holding: Holding | null = null;
   let pressed: Pressed | null = null;
   let heldTimer = 0;
   let clicked: { readonly at: Spot; readonly when: number } | null = null;
@@ -187,12 +211,16 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     const found = cellOf(target);
     return found && { own: found.side.own, place: found.place, key: found.side.facts?.places[found.place]?.key ?? null };
   };
-  /** Which of the uses is meant by the chosen place, as the page shows it now. */
-  const doUse = (index: number, held: boolean): void => {
+  /** One of the uses at the chosen place, as the page shows it now. */
+  const useOf = (index: number): PackRequest | null => {
     const use = facts?.uses[index];
-    if (!facts || !use) return;
+    if (!facts || !use) return null;
     const its = facts.onOwn ? facts.own : facts.open;
-    options.ask({ act: 'use', own: facts.onOwn, place: facts.chosen, key: its?.places[facts.chosen]?.key ?? null, verb: use.verb, words: use.words, held });
+    return { act: 'use', own: facts.onOwn, place: facts.chosen, key: its?.places[facts.chosen]?.key ?? null, verb: use.verb, words: use.words, carries: facts.carried?.key ?? null };
+  };
+  const doUse = (index: number, held: boolean): void => {
+    const use = useOf(index);
+    if (use) options.ask({ ...use, held });
   };
 
   const follow = (event: PointerEvent): void => {
@@ -249,7 +277,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     clicked = null;
     if (!drags) {
       const again = before !== null && before.at.own === at.own && before.at.place === at.place && before.at.key === at.key && event.timeStamp - before.when <= SECOND_WITHIN;
-      if (facts?.carried) options.ask({ act: 'put', ...at });
+      if (facts?.carried) options.ask({ act: 'put', ...at, carries: facts.carried.key });
       // The first click has chosen it. Until the game has said so, its uses are those of something else.
       else if (again && at.key !== null && facts?.onOwn === at.own && facts.chosen === at.place) doUse(facts.doing, false);
       else {
@@ -259,7 +287,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
       return;
     }
     const to = spotOf(document.elementFromPoint(event.clientX, event.clientY));
-    options.ask(to ? { act: 'put', ...to } : { act: 'let-go' });
+    options.ask(to ? { act: 'put', ...to, carries: at.key } : { act: 'let-go' });
   };
   const onMenu = (event: Event): void => event.preventDefault();
   element.addEventListener('pointerdown', onDown);
@@ -276,7 +304,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   const set = (part: HTMLElement, text: string): void => {
     if (part.textContent !== text) part.textContent = text;
   };
-  const showSide = (its: Side, now: PackSideFacts | null, all: PackFacts): void => {
+  const showSide = (its: Side, now: PackSideFacts | null, all: Shown): void => {
     its.facts = now;
     its.element.hidden = now === null;
     if (!now) return;
@@ -313,11 +341,15 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     its.places.setAttribute('data-nothing', now.places.length === 0 ? labels.nothing : '');
   };
   const useButton = (index: number): HTMLElement => {
-    // A press on it has begun when it goes down, and what somebody would mind has to be held.
-    let downAt = 0;
-    const made = button('use', uses, () => doUse(index, downAt > 0 && (view?.performance.now() ?? 0) - downAt >= HELD_AFTER));
+    // A press on it has begun when it goes down, and what somebody would mind has to be held. The button may say something else by
+    // the time it comes up, and then nothing is done.
+    const made = button('use', uses, () => {
+      const was = holding?.button === made ? holding : null;
+      holding = null;
+      if (!was?.spoiled) doUse(index, was !== null && (view?.performance.now() ?? 0) - was.since >= HELD_AFTER);
+    });
     made.addEventListener('pointerdown', () => {
-      downAt = view?.performance.now() ?? 0;
+      holding = { button: made, index, meant: JSON.stringify(useOf(index)), since: view?.performance.now() ?? 0, spoiled: false };
       made.classList.toggle('holding', facts?.uses[index]?.minded === true);
       view?.clearTimeout(heldTimer);
       heldTimer = view?.setTimeout(() => made.classList.remove('holding'), HELD_AFTER) ?? 0;
@@ -327,10 +359,10 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
 
   return {
     element,
-    show(now) {
+    show(sent) {
       const was = facts !== null;
-      facts = now;
-      if (!now) {
+      if (!sent) {
+        facts = has = holding = null;
         if (was) {
           // The game has let go of it already.
           release();
@@ -338,6 +370,20 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
           options.opened?.(false);
         }
         return;
+      }
+      if (sent.sides) {
+        has = { revision: sent.revision, sides: sent.sides };
+        options.ask({ act: 'have', revision: sent.revision });
+      } else if (has?.revision !== sent.revision) {
+        // It was told to another page, or to this one before it was loaded again.
+        options.ask({ act: 'want' });
+        return;
+      }
+      const now: Shown = { ...sent, ...has!.sides };
+      facts = now;
+      if (holding && JSON.stringify(useOf(holding.index)) !== holding.meant) {
+        holding.spoiled = true;
+        holding.button.classList.remove('holding');
       }
       showSide(open, now.open, now);
       showSide(own, now.own, now);

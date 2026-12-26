@@ -98,6 +98,9 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     public string IsNoPlace { get; init; } = "It has no place there.";
     public string IsFull { get; init; } = "There is no free place left.";
 
+    /// <summary>What is said of a place that would take some of what is only handed over all together, as a sale is.</summary>
+    public string IsTooSmall { get; init; } = "Not all of it fits there.";
+
     /// <summary>What is said of the pack of somebody who can still hold on to it.</summary>
     public string IsAlive { get; init; } = "They wouldn't let you.";
 
@@ -349,7 +352,8 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     /// <summary>
     /// Why nothing of this would go from one to the other, or null when some would. It is the same move that would be done, so
     /// the words and the deed can't differ. It is tried again only when something has changed that it depends on.
-    /// <para>For a part of the game's own that hands things over (<see cref="Give"/>), such as a shop, too.</para>
+    /// <para>For a part of the game's own that hands things over (<see cref="Give"/>), such as a shop, too. With its verb
+    /// (<see cref="Verb.HandsOver"/>) all of it has to fit.</para>
     /// </summary>
     public string? WhyNot(in Asking asking, Verb verb, HoldsThings? from, HoldsThings? to, in Portion what)
     {
@@ -369,7 +373,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         foreach (Lot one in what.Of is Lot some ? some.Each : from.Lots) marks.Add(MarkOf(asking, verb, one, to));
         using ContainerEdit edit = containers.Edit();
         Moved move = Move(edit, asking, verb, from, to, what, null);
-        string? why = move.Went > 0 ? null : rules.Why(asking, move.Wanted == 0 ? ContainerStop.SourceShort : move.Stop, to == PackOf(asking.By));
+        string? why = move.Went > 0 && !(verb.HandsOver && move.Went < move.Wanted) ? null : rules.Why(asking, move.Wanted == 0 ? ContainerStop.SourceShort : move.Stop, to == PackOf(asking.By));
         ItemDefinition[] items = [.. Items(source, what).Distinct().Select(containers.Define)];
         trials[nextTrial] = new Trial
         {
@@ -610,14 +614,14 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     }
 
     /// <summary>
-    /// Whether one more of a lot goes onto what lies in a place already. <paramref name="as"/> is whose it is once it is there. Whether
+    /// Whether one more of a lot, or so many more, go onto what lies in a place already. <paramref name="as"/> is whose it is once it is there. Whether
     /// the container can hold as much is another question.
     /// </summary>
-    private bool Joins(in Lot lot, in Lot there, Mark @as)
+    private bool Joins(in Lot lot, in Lot there, Mark @as, ulong many = 1)
     {
         if (lot.Stack is null || there.Stack is null || lot.Item != there.Item || there.Its is not HoldsThings its) return false;
         ItemDefinition item = containers.Define(lot.Item);
-        return there.Count < Math.Min(its.Container.StackLimit(item), item.MaximumQuantity) && (containers.Marks?.Of(new StackPlace(there.In, there.Stack)) ?? Mark.None) == @as
+        return there.Count + many <= Math.Min(its.Container.StackLimit(item), item.MaximumQuantity) && (containers.Marks?.Of(new StackPlace(there.In, there.Stack)) ?? Mark.None) == @as
             && containers.AreAlike(new(lot.In, lot.Stack), new(there.In, there.Stack));
     }
 
@@ -625,10 +629,16 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     /// Why a place on the other side wouldn't take a lot that somebody carries over there, by what lies in it, or null. It is asked
     /// for every place there is, so it tries nothing: whether it can be carried at all is asked once for all of them.
     /// </summary>
-    internal string? WhyNotThere(in Asking asking, Verb verb, in Lot lot, HoldsThings to, int place)
+    internal string? WhyNotThere(in Asking asking, Verb verb, in Lot lot, ulong many, HoldsThings to, int place)
     {
         if (Where(to, new Portion(lot) { Onto = place }, out _) is string why) return why;
-        return to.Places[place] is not Lot there || Joins(lot.At(0), there, MarkOf(asking, verb, lot.At(0), to)) ? null : IsTaken;
+        // What is handed over goes there all together, and what is only taken as far as it fits.
+        if (to.Places[place] is Lot there)
+        {
+            Mark mark = MarkOf(asking, verb, lot.At(0), to);
+            return !Joins(lot.At(0), there, mark) ? IsTaken : verb.HandsOver && !Joins(lot.At(0), there, mark, many) ? IsTooSmall : null;
+        }
+        return verb.HandsOver && lot.Stack is not null && containers.Define(lot.Item) is var item && many > Math.Min(to.Container.StackLimit(item), item.MaximumQuantity) ? IsTooSmall : null;
     }
 
     /// <summary>The same for a place on the side where it lies already.</summary>
@@ -639,7 +649,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         return its.Places[place] is not Lot there || there.Is(lot) || many == lot.Count || Joins(lot, there, Its(lot)) ? null : IsTaken;
     }
 
-    private Mark Its(in Lot lot) => containers.Marks is not ItemMarks marks ? Mark.None : lot.Unique is EntityId one ? marks.Of(one) : marks.Of(new StackPlace(lot.In, lot.Stack!));
+    internal Mark Its(in Lot lot) => containers.Marks is not ItemMarks marks ? Mark.None : lot.Unique is EntityId one ? marks.Of(one) : marks.Of(new StackPlace(lot.In, lot.Stack!));
 
     /// <summary>
     /// Puts so many of a lot into another place of the same pack or chest: onto nothing, onto a pile of the same as far as they fit,

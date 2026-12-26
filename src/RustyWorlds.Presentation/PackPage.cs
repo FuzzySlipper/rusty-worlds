@@ -25,6 +25,8 @@ public interface IPackWords
 /// <summary>
 /// The facts that <c>ui/worlds-pack.ts</c> draws of what the player has open (<see cref="Search"/>), and what they do there with the
 /// pointer. The page knows nothing by itself: it shows which place is chosen, and a click or a drag asks for the same as the keys.
+/// <para>What lies on the two sides is sent until the page says that it has it, and then not again before it changes. So a step from
+/// one place to the next sends the new line and not the whole pack. A page that has just come asks for it.</para>
 /// <para>The game declares the request in its project: <c>&lt;RustyEngineProductInputIntent Include="worlds.pack"
 /// Value="payload:worlds.pack.v1" /&gt;</c>.</para>
 /// </summary>
@@ -37,6 +39,14 @@ public sealed class PackPage(IPackWords words)
     public string HoldForIt { get; init; } = "Somebody would mind that. Hold the button if you mean it.";
 
     private uint[] cells = [], marks = [], uses = [];
+    // What lies on the two sides, as it was written the last time, its number, and which number the page has.
+    private readonly UiValueBuilder sides = new();
+    private StructuredValueNode[] nodes = [];
+    private uint[] edges = [];
+    private byte[] utf8 = [];
+    private (int Nodes, int Edges, int Utf8) length;
+    private int revision;
+    private int? has;
 
     /// <summary>Writes the page's facts into the game's own projection and returns their index there. With nothing open that is null, and nothing is worked out.</summary>
     /// <param name="values">What is written into.</param>
@@ -46,7 +56,18 @@ public sealed class PackPage(IPackWords words)
     public uint Write(UiValueBuilder values, Search? search, string said = "", string keys = "")
     {
         ArgumentNullException.ThrowIfNull(values);
-        if (search is not { IsOpen: true }) return values.Null();
+        if (search is not { IsOpen: true })
+        {
+            has = null;
+            return values.Null();
+        }
+        sides.Clear();
+        Sides(sides, search);
+        if (!IsKept())
+        {
+            length = (Keep(sides.Nodes, ref nodes), Keep(sides.Edges, ref edges), Keep(sides.Utf8, ref utf8));
+            revision++;
+        }
         if (uses.Length != search.Offered.Count) uses = new uint[search.Offered.Count];
         for (int i = 0; i < uses.Length; i++)
         {
@@ -54,8 +75,8 @@ public sealed class PackPage(IPackWords words)
             uses[i] = values.Object(("verb", values.String(use.Verb.Name)), ("words", values.String(search.Says(i))), ("whyNot", values.String(use.WhyNot ?? "")), ("minded", values.Boolean(use.Minded)));
         }
         return values.Object(
-            ("open", search.Showing is null ? values.Null() : Side(values, search, own: false)),
-            ("own", Side(values, search, own: true)),
+            ("revision", values.Number(revision)),
+            ("sides", has == revision ? values.Null() : Sides(values, search)),
             ("onOwn", values.Boolean(search.OnOwn)),
             ("chosen", values.Number(search.Chosen)),
             ("many", values.Number(search.Many)),
@@ -65,6 +86,19 @@ public sealed class PackPage(IPackWords words)
             ("said", values.String(said)),
             ("keys", values.String(keys)));
     }
+
+    private bool IsKept() => revision > 0 && sides.Nodes.SequenceEqual(nodes.AsSpan(0, length.Nodes)) && sides.Edges.SequenceEqual(edges.AsSpan(0, length.Edges)) && sides.Utf8.SequenceEqual(utf8.AsSpan(0, length.Utf8));
+
+    private static int Keep<T>(ReadOnlySpan<T> from, ref T[] to)
+    {
+        if (from.Length > to.Length) to = new T[Math.Max(from.Length, to.Length * 2)];
+        from.CopyTo(to);
+        return from.Length;
+    }
+
+    private uint Sides(UiValueBuilder values, Search search) => values.Object(
+        ("open", search.Showing is null ? values.Null() : Side(values, search, own: false)),
+        ("own", Side(values, search, own: true)));
 
     private string Call(Search search, in Lot lot)
     {
@@ -96,12 +130,19 @@ public sealed class PackPage(IPackWords words)
 
     /// <summary>
     /// Does what the player asked for on the page, if the input is that. True when it was, and then why nothing came of it is in
-    /// <paramref name="refused"/>. It says which thing it saw in the place it means, and when that has gone by now nothing is done.
+    /// <paramref name="refused"/>. It says which thing it saw in the place it means, and what they carried, and when that has gone by now
+    /// nothing is done. When the page itself says what it has or asks for what it lacks, that is heard here too, but it is nothing the
+    /// player did, and the answer is false.
     /// </summary>
     public bool Do(Search? search, in ProductInputEvent input, out Refusal? refused)
     {
         refused = null;
         if (!Intent.TryRead(input, PackJson.Default.PackRequest, out PackRequest? asked)) return false;
+        if (asked.Act is "have" or "want")
+        {
+            has = asked.Act == "have" ? asked.Revision : null;
+            return false;
+        }
         // Something may have closed it since they clicked.
         if (search is { IsOpen: true }) refused = Do(search, asked);
         return true;
@@ -120,24 +161,29 @@ public sealed class PackPage(IPackWords words)
             if (search.OnOwn != asked.Own) search.Choose(asked.Own, 0);
             return search.Sort();
         }
+        // They may have let go of it by now, or carry something else.
+        if (asked.Act is "put" or "use" && search.Carried?.Key != asked.Carries) return new(RefusalKind.Changed, "It isn't there any more.");
         if (search.Point(asked.Own, asked.Place, asked.Key) is Refusal gone) return gone;
         switch (asked.Act)
         {
             case "choose": return null;
             case "pick": return search.Carried is null ? search.PickUp(asked.Half) : null;
-            case "put": return search.PutDown();
+            // What somebody would mind stays in their hand, and the button for it is there to be held.
+            case "put": return search.CarriesOwn != search.OnOwn && search.Offered.Count > 0 && IsMinded(search.Offered[search.Doing]) ? new(RefusalKind.AgainstTheRules, HoldForIt) : search.PutDown();
             case "use":
                 int use = 0;
                 while (use < search.Offered.Count && (search.Offered[use].Verb.Name != asked.Verb || search.Says(use) != asked.Words)) use++;
                 if (use == search.Offered.Count) return new(RefusalKind.Changed, "It isn't as it was any more.");
-                return search.Offered[use] is { Minded: true, WhyNot: null } && !asked.Held ? new(RefusalKind.AgainstTheRules, HoldForIt) : search.Do(use);
+                return IsMinded(search.Offered[use]) && !asked.Held ? new(RefusalKind.AgainstTheRules, HoldForIt) : search.Do(use);
             default: throw new JsonException($"The page of the pack asked for '{asked.Act}'.");
         }
+
+        static bool IsMinded(in Use use) => use is { Minded: true, WhyNot: null };
     }
 }
 
 /// <summary>What the page asks for.</summary>
-/// <param name="Act">"choose", "pick", "put" or "use" for the place it names, or "more", "let-go", "sort" and "close".</param>
+/// <param name="Act">"choose", "pick", "put" or "use" for the place it names, or "more", "let-go", "sort" and "close". By itself the page says "have" and "want".</param>
 /// <param name="Own">Whether that place is in their own pack.</param>
 /// <param name="Place">Which one, counted from 0, or -1 for a list with nothing in it.</param>
 /// <param name="Key">What the page showed there, or null for nothing.</param>
@@ -146,7 +192,10 @@ public sealed class PackPage(IPackWords words)
 /// <param name="Verb">Which of the uses, and in what words the page had it.</param>
 /// <param name="Words">See there.</param>
 /// <param name="Held">Whether they held the button down, as they have to for what somebody would mind.</param>
-internal sealed record PackRequest(string Act, bool Own = false, int Place = -1, string? Key = null, int Many = 0, bool Half = false, string? Verb = null, string? Words = null, bool Held = false);
+/// <param name="Carries">What they carried then, by its key, for "put" and "use", or null for nothing.</param>
+/// <param name="Revision">For "have", the number of the two sides that the page has now.</param>
+internal sealed record PackRequest(string Act, bool Own = false, int Place = -1, string? Key = null, int Many = 0, bool Half = false, string? Verb = null, string? Words = null, bool Held = false,
+    string? Carries = null, int Revision = 0);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(PackRequest))]

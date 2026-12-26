@@ -28,8 +28,20 @@ public readonly record struct Lot
     /// <summary>Which single item, or null for a stack.</summary>
     public EntityId? Unique { get; private init; }
 
-    /// <summary>What tells it from everything else in the same container, in one word, for a page that has to say which one it means.</summary>
-    public string Key => Unique is EntityId one ? $"#{one.Value}" : Stack!.Value;
+    /// <summary>
+    /// What tells it from everything else, for a page that has to say which one it means. A place can have the same stack's name with
+    /// other things in it a moment later, so this also has what it is, whose, and in which container.
+    /// </summary>
+    public string Key
+    {
+        get
+        {
+            if (Unique is EntityId one) return $"{In.Value}/{Item.Value}/#{one.Value}";
+            Mark mark = Its?.MarkOf(this) ?? Mark.None;
+            string key = $"{In.Value}/{Item.Value}/{Stack!.Value}";
+            return mark == Mark.None ? key : $"{key}/{mark.Of.Person?.Value}/{mark.Of.Group}/{mark.With}/{mark.By?.Value}";
+        }
+    }
 
     /// <summary>What it is in, by which it is known whose it is.</summary>
     internal HoldsThings? Its { get; }

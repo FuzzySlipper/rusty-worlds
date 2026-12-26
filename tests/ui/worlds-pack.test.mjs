@@ -30,11 +30,11 @@ function page() {
   const window = { listeners: {}, now: 1000, addEventListener: (name, act) => { window.listeners[name] = act; }, removeEventListener: (name) => { delete window.listeners[name]; }, setTimeout: () => 1, clearTimeout: () => {}, performance: { now: () => window.now } };
   let under = null;
   const document = { defaultView: window, createElement: () => new Part(document), elementFromPoint: () => under };
-  const root = new Part(document), asked = [], opened = [];
-  const pack = mountPack(root, { ask: (request) => asked.push(request), opened: (open) => opened.push(open) });
+  const root = new Part(document), asked = [], had = [], opened = [];
+  const pack = mountPack(root, { ask: (request) => (request.act === 'have' ? had : asked).push(request), opened: (open) => opened.push(open) });
   const places = (side) => pack.element.find('side')[side].find('place');
   return {
-    window, pack, asked, opened, places,
+    window, pack, asked, had, opened, places,
     take: () => asked.splice(0),
     down: (part, more) => part.send('pointerdown', { pointerId: 1, button: 0, buttons: 1, clientX: 100, clientY: 100, ...more }),
     move: (part, x, more) => part.send('pointermove', { pointerId: 1, buttons: 1, clientX: x, clientY: 100, ...more }),
@@ -45,8 +45,10 @@ function page() {
 const thing = (key, count = 1, about = '') => ({ key, text: key, count, about });
 const own = (...places) => ({ title: 'Your pack', holds: '', columns: 3, hasPlaces: true, places, whyNot: [] });
 const list = (...places) => ({ title: 'Chest', holds: '', columns: 1, hasPlaces: false, places, whyNot: [] });
-const facts = (more = {}) => ({
-  open: list(thing('apple', 6), thing('coin', 8)), own: own(thing('bread', 2), null, null), onOwn: false, chosen: 0, many: 6, carried: null,
+let revision = 0;
+/** Everything as it is sent when something on the two sides has changed. */
+const facts = ({ open = list(thing('apple', 6), thing('coin', 8)), own: mine = own(thing('bread', 2), null, null), ...more } = {}) => ({
+  revision: ++revision, sides: { open, own: mine }, onOwn: false, chosen: 0, many: 6, carried: null,
   uses: [{ verb: 'take', words: 'Take 6', whyNot: '', minded: false }], doing: 0, said: '', keys: '', ...more,
 });
 
@@ -79,7 +81,7 @@ test('it is a drag only after a little way, and ends where the button comes up',
   assert.equal(pack.element.find('in-hand')[0].textContent, 'Apples 6');
   assert.deepEqual(places(1).map((one) => [one.classList.contains('takes'), one.classList.contains('cannot'), one.title]), [[false, true, 'Something else lies there.'], [true, false, ''], [true, false, '']]);
   up(apple, places(1)[1].children[0]);
-  assert.deepEqual(take(), [{ act: 'put', own: true, place: 1, key: null }]);
+  assert.deepEqual(take(), [{ act: 'put', own: true, place: 1, key: null, carries: 'apple' }]);
   assert.equal(pack.element.find('in-hand')[0].hidden, true);
 });
 
@@ -122,7 +124,7 @@ test('what was picked up with the keys is put down with a click, also into a lis
   const side = pack.element.find('side')[0];
   down(side);
   up(side);
-  assert.deepEqual(take(), [{ act: 'put', own: false, place: -1, key: null }]);
+  assert.deepEqual(take(), [{ act: 'put', own: false, place: -1, key: null, carries: 'bread' }]);
   down(places(1)[1]);
   up(places(1)[1]);
   assert.equal(take()[0].act, 'put');
@@ -150,7 +152,7 @@ test('the other button takes half, and a second click does what is offered', () 
   click(0);
   assert.deepEqual(take().map((one) => one.act), ['choose', 'choose', 'choose']);
   click(0);
-  assert.deepEqual(take(), [{ act: 'use', own: false, place: 0, key: 'apple', verb: 'take', words: 'Take 6', held: false }]);
+  assert.deepEqual(take(), [{ act: 'use', own: false, place: 0, key: 'apple', verb: 'take', words: 'Take 6', carries: null, held: false }]);
 });
 
 test('what somebody would mind has to be held', () => {
@@ -164,6 +166,51 @@ test('what somebody would mind has to be held', () => {
   window.now += 400;
   button.send('click');
   assert.deepEqual(take().map((one) => one.held), [false, true]);
+});
+
+test('a button that says something else by the time it comes up does nothing', () => {
+  const minded = (more = {}) => facts({ uses: [{ verb: 'take', words: "Take 6 (the neighbour's)", whyNot: '', minded: true }], ...more });
+  for (const other of [{ chosen: 1 }, { uses: [{ verb: 'take', words: "Take 5 (the neighbour's)", whyNot: '', minded: true }] }, { carried: { own: false, key: 'coin', words: 'Coins' } }]) {
+    const { window, pack, take } = page();
+    pack.show(minded());
+    const button = pack.element.find('use')[0];
+    button.send('pointerdown', { pointerId: 1, button: 0 });
+    window.now += 400;
+    pack.show(minded(other));
+    button.send('click');
+    assert.deepEqual(take(), []);
+    // Nor when it says the same again after a moment.
+    button.send('pointerdown', { pointerId: 1, button: 0 });
+    pack.show(minded());
+    pack.show(minded(other));
+    window.now += 400;
+    button.send('click');
+    assert.deepEqual(take(), []);
+    // The next press counts again, and so does one during which something else has changed.
+    button.send('pointerdown', { pointerId: 1, button: 0 });
+    pack.show(minded({ ...other, said: 'Something' }));
+    window.now += 400;
+    button.send('click');
+    assert.deepEqual(take().map((one) => one.held), [true]);
+  }
+});
+
+test('what lies there is sent once, and a page that lacks it asks', () => {
+  const { pack, places, had, take, opened } = page();
+  const all = facts();
+  pack.show(all);
+  assert.deepEqual(had, [{ act: 'have', revision: all.revision }]);
+  pack.show({ ...all, sides: null, chosen: 1 });
+  assert.deepEqual([places(0).map((one) => one.classList.contains('chosen')), places(0)[1].children[0].textContent, had.length], [[false, true], 'coin', 1]);
+  // Something else lies there now, and that was told to somebody else.
+  pack.show({ ...all, sides: null, revision: all.revision + 1 });
+  assert.deepEqual(take(), [{ act: 'want' }]);
+  // One that is loaded again knows nothing of it, and shows nothing until it does.
+  pack.show(null);
+  pack.show({ ...all, sides: null });
+  assert.deepEqual([take(), pack.element.hidden, opened], [[{ act: 'want' }], true, [true, false]]);
+  pack.show(all);
+  assert.deepEqual([pack.element.hidden, opened], [false, [true, false, true]]);
 });
 
 test('elements stay the same ones, so a press that has begun counts', () => {

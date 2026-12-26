@@ -30,9 +30,10 @@ public sealed record Verb(string Name, string Says)
     public bool OneAtATime { get; init; }
 
     /// <summary>
-    /// Whether it hands what they mean over from one side to the other, as buying and selling do. Whoever carries something across
-    /// and puts it down there does this with it (<see cref="Search.PutDown"/>). <see cref="Contents.Take"/> and
-    /// <see cref="Contents.Put"/> are such in any case.
+    /// Whether it hands what they mean over from one side to the other, all of it or nothing, as buying and selling do
+    /// (<see cref="Contents.Give"/>). Whoever carries something across and puts it down there does this with it
+    /// (<see cref="Search.PutDown"/>). <see cref="Contents.Take"/> and <see cref="Contents.Put"/> do that in any case, and those move
+    /// as much as fits.
     /// </summary>
     public bool HandsOver { get; init; }
 
