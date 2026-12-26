@@ -10,7 +10,7 @@ namespace Crossroads.Tests.Playing;
 
 /// <summary>
 /// The player gives something another key. It does the same with that one, whatever names keys names it, and nothing stays held.
-/// That each action can have another key is tried with all of them in <see cref="KeysAndWordsTests"/>.
+/// That each action can have another key is tried with all of them in <see cref="EveryKeyInTurnTests"/>.
 /// </summary>
 public sealed class OtherKeysTests
 {
