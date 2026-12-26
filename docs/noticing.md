@@ -67,7 +67,7 @@ Each thing says how plain it is to each sense. Nothing has to be given for a sen
 
 **Whatever reaches somebody adds up, until it is enough.** At half of enough they become uneasy, and when it is enough they know. If nothing more comes, it fades within 20 seconds. All senses count together: a sound and then a shape in the dark are enough sooner than either alone.
 
-For someone awake who looks your way, the seconds until they know would be:
+For someone awake who looks your way, the seconds from their first glimpse of you until they know would be:
 
 | | 5 m | 10 m | 20 m | 40 m | Never beyond |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -78,17 +78,36 @@ For someone awake who looks your way, the seconds until they know would be:
 | **At night, crouched** | 4.5 | 57 | never | never | 12 m |
 | **At night, with a lantern** | 0.5 | 0.6 | 2.5 | 16 | 60 m |
 
-- **It takes at least half a second, however near you are.** In that time they are uneasy, and you see or hear it on them. Only touching or striking somebody skips it. How long it is, is a number of the game's, and it can be nothing.
+- **They are uneasy for at least half a second before they know,** however near you are, and you see or hear it on them. [Stepping into a doorway](#stepping-into-a-doorway) shows how. Only touching or striking somebody skips it. How long it is, is a number of the game's, and it can be nothing.
 - **"Never beyond" isn't a set distance.** It is where less comes in than fades. Run, or light a lamp, and it moves. Whatever lies beyond it doesn't have to be looked at, which also keeps the cost down.
 - **From the corner of the eye it takes about three times as long,** and behind their back they see nothing. They still hear.
 - **Something short comes in one piece:** a step, a creak, a shot. Within half the distance it carries, one is enough for somebody awake. Farther off it takes several, so running past is noticed and a single step may not be.
 - **How much somebody takes in depends on them too:** asleep, drunk, busy, on guard, or already looking for you.
 
+### Stepping into a doorway
+
+Nobody is looked at all the time, so it has to be settled what counts between two looks:
+
+1. **Nothing counts before the first look that finds you.** How long you had been standing there by then makes no difference.
+2. **Time between two looks counts only if both found you,** and then at the lesser of the two. If the second finds a wall between you, that stretch counts for nothing, and what there was begins to fade. Whoever slips behind a post and out again between two looks was never missed.
+3. **If the first glimpse is so good that they would know within a second, they are uneasy at once.** Otherwise they become uneasy at half of enough.
+4. **They know half a second after becoming uneasy at the earliest,** and only if that look still finds you. Until then the sum stops just short of enough. Something that is over in a moment, such as a shot or a flash, needn't be there any more: half a second later they know what they heard or saw.
+
+A guard is calm and looks your way. It is day, and you walk into a doorway 5 metres from him, where he looks eight times a second:
+
+| Seconds | You stay | You step back |
+| ---: | --- | --- |
+| 0.49 | You are in the doorway | The same |
+| 0.50 | He looks and finds you. Nothing has counted yet, but he is uneasy at once: his head comes round | The same |
+| 0.80 | He goes on looking | You are behind the wall again |
+| 0.88 | He still sees you | He doesn't find you. The time since his last look, at 0.75, doesn't count |
+| 1.00 | He knows | He is uneasy, doesn't know who it was, and comes to look where he last saw you |
+
 ### A little chance
 
 **How much is enough is drawn once,** for this person and this occasion: a quarter more or less than usual. An occasion begins when something first reaches them, and is over when it has faded. So nobody can count the seconds, and yet it is about the same each time. After that nothing is rolled.
 
-- **It doesn't matter how time is cut up.** Rolling in every step, or once a minute, does depend on that. A sum doesn't.
+- **It doesn't matter how time is cut up.** Rolling in every step does depend on that. A sum doesn't, because the looks fall on fixed moments of the world's clock.
 - **What you see is what counts.** A guard who is nearly sure looks nearly sure.
 - **Loading rolls nothing again.** What has been drawn follows from who it is and which occasion. Asking in another order changes nothing either.
 - **Each creature has its own amount of chance, down to none.** Wandering needs that. Slipping past draft-hounds from downwind, how loud you may be in the mist, and how near you may come to things in a ruin are puzzles a player learns by watching. There it stays exact.
@@ -186,13 +205,13 @@ Someone who matters is asked for themselves wherever they are: named people, who
 
 ### When hours pass at once
 
-**The moment at which it is enough can be worked out ahead,** as long as nothing changes. So it is one more line on the [clock's](time.md#how-time-passes) list, and eight hours in one go give the same as minute by minute.
+**The moment at which it is enough can be worked out ahead,** as long as nothing changes. So it is one more line on the [clock's](time.md#how-time-passes) list, and eight hours in one go give the same as minute by minute. The rules of the doorway hold there too: nothing counts before somebody comes within reach or after they are gone, becoming uneasy and knowing are two moments with at least half a second between them, and if something changes, both are worked out again from there.
 
 **You sleep beside the road, and a wagon goes by.** Its journey knows when it passes the spot, so that is a moment on the list. Then it is asked what reaches you: wheels on a road, 6 metres off, asleep. If that is enough, you wake at that moment. The game says which passers-by are worth asking about. Today [no wagon wakes you](journeys.md#the-journey-leads), and it stays like that in a game that doesn't ask.
 
 **In a world that waits,** nothing adds up while it stands still. You can look round and see how uneasy each of them is.
 
-**In a save** are what everybody knows, what has added up so far, and how much is enough for whom.
+**In a save** are what everybody knows, what has added up so far, how much is enough for whom, since when they have been uneasy, and what their last look found and when. So loading neither gives you a second chance nor takes the warning away.
 
 ## What it costs
 
@@ -202,8 +221,8 @@ So it goes like this:
 
 1. **Only what matters to somebody is looked at.** A neighbour on her way to the well is nothing to notice. An enemy, a stranger at night, a fire or a body is. The game says what.
 2. **The cheap questions come first:** near enough, before their eyes, lit? Only then is a line drawn.
-3. **Not in every step.** Somebody uneasy looks about eight times a second, somebody calm twice, and not all in the same step. When it is their turn goes by the world's clock, so a slow machine sees the same. The time since the last look counts in full, so looking less often makes nobody blinder, only up to half a second later.
-4. **At most a hundred lines in a step,** together. That is 0.1 to 0.6 ms. If more are due, they come a step later, and none is dropped.
+3. **Not in every step.** Somebody looks eight times a second at whatever makes them uneasy, and at whatever is so near and plain that they would know within a second. At everything else they look twice a second. Not all look in the same step, and whose turn it is goes by the world's clock, so a slow machine sees the same. Looking less often can make somebody notice up to about half a second later, or miss a glimpse shorter than that. It never lets them know without the warning.
+4. **At most a hundred lines in a step,** together. That is 0.1 to 0.6 ms. If more are due, they come a step later, and none is dropped. A late look follows the [same rules](#stepping-into-a-doorway), so it can't take the warning away either.
 5. **A battle is one noise.** A volley is one bang, and whoever knows there is shooting over there doesn't need to be asked about each shot. A company has a few pairs of eyes and not a hundred.
 6. **It uses no new memory in a step** in which nobody learns anything.
 
@@ -356,6 +375,7 @@ What this page has to show there is that the factor's **reason** is right, and n
 
 - **A thousand nights:** how often you get past at each distance, by day and night, walking and crouched, near and far. Near and far must agree within five in a hundred.
 - **The same night in one go, in pieces cut at random, and with a save after each step:** the same people learn the same things at the same moments.
+- **The doorway,** with every moment of stepping in and out, and with looks that come late: nobody ever knows without half a second of being uneasy first, and no stretch counts if the look at either end of it met the wall.
 - **With chance off, the same distance every time,** to the centimetre.
 - **Nobody knows what never reached them.** In every run, each thing somebody knows can be followed back to someone's senses, or to whoever made it up.
 - **A hundred people in the street** within the cost above.
