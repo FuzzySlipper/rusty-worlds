@@ -61,7 +61,7 @@ There are two kinds of screen. What tells them apart is who knows which line you
 - **The rules above hold for both,** and the arrows, the cross and the stick begin the same in both. So you notice no difference until you change a key.
 - **For a pack with places the game also says how many stand in a row,** so that down leads to the one beneath.
 - **One of the two has the keys at any time, and never both.** Where they share a window, as Wandering's pack does with its other tabs, the tab you are on decides. The keys that go to the next tab are the same everywhere. The one that opens the pack or the journal from play is yours to change, whichever kind of screen it opens.
-- **A stick does what the cross does:** one line for each push, and on and on while you hold it. It counts as pushed at six tenths of the way and has come back at about a third, as in the Engine's part. Today Crossroads does that by hand, and without the going on. It moves to Worlds, so that no game writes it.
+- **A stick does what the cross does:** one line for each push, and on and on while you hold it. It counts as pushed at six tenths of the way and has come back at about a third, as in the Engine's part. Worlds counts that, so that no game writes it.
 
 ## A screen and the world
 
@@ -312,7 +312,7 @@ Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar and th
 
 ## What it should cost
 
-A screen that is closed does no work. One that is open is drawn again only when something on it has changed. Where the game knows your line, each step goes to the game and back. So a step sends only the new line and not the whole pack, and you see it in the next picture, also while the world is held. The compass moves with every turn of the head, so it uses no new memory while nothing but the direction changes. Looking for what a map should remember is limited by a count of looks, as [playing in words](playing-in-words.md) does it, and never by time. Nothing here has been measured.
+A screen that is closed does no work. One that is open is drawn again only when something on it has changed. Where the game knows your line, each step goes to the game and back. You see it in the next picture, also while the world is held. The compass moves with every turn of the head, so it uses no new memory while nothing but the direction changes. Looking for what a map should remember is limited by a count of looks, as [playing in words](playing-in-words.md) does it, and never by time. In the trial an open pack is sent whole whenever something on it changes, also when that is only the line you are on. Whether a full one is too much for every step, or only the new line should be sent, has to be measured with a pack of eighty things. Nothing here has been measured yet.
 
 ## Left out
 
@@ -342,12 +342,12 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 | | Dagger | Wandering | Worlds and Crossroads |
 | --- | --- | --- | --- |
 | Who has the keys | `interaction.ts`, `input-claims.ts` | `interaction.ts`, `layers.ts` | `src/ui/words-console.ts` |
-| Moving round a screen | `navigation.ts`, `redraw.ts`, `select-list.ts`, `letter-picker.ts` | `navigation.ts` on `@rusty-engine/screen-navigation`, `redraw.ts`, `select-list.ts` | `src/RustyWorlds/Handling/UseKey.cs`, `Search.cs`; the stick in `crossroads/Scenes/Hands.cs`. Engine: `render/packages/screen-navigation` |
+| Moving round a screen | `navigation.ts`, `redraw.ts`, `select-list.ts`, `letter-picker.ts` | `navigation.ts` on `@rusty-engine/screen-navigation`, `redraw.ts`, `select-list.ts` | `src/RustyWorlds/Handling/UseKey.cs`, `Search.cs`; the stick and held keys in `src/RustyWorlds/Pressing/HeldWay.cs`. Engine: `render/packages/screen-navigation` |
 | What holds the world | `src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallOpenInteractions.cs` | `src/CraftSurvive.Game/CraftSurviveProduct.cs`, `src/CraftSurvive.Game/GameMenu.cs` | `src/RustyWorlds/Time/PlayTime.cs` |
 | Options | `settings.ts`, `controls.ts`, `video.ts` | The Engine's menu, in `main.ts`; `src/CraftSurvive.Game/Modules/Options/GameOptions.cs` | The Engine's menu, in `crossroads/ui/main.ts`. Engine: `render/packages/options-menu` |
-| Dragging | `drag.ts` | `drag.ts` | None |
-| The pack's places | `src/WorldRpg.Kit/Inventory/InventoryGridLayout.cs`, `inventory.ts` | `src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs`, `slots.ts` | `src/RustyWorlds/Containers/` |
-| Two sides | `transfer.ts`, `loot.ts` | `transfer.ts` | `src/RustyWorlds/Handling/Search.cs` |
+| Dragging | `drag.ts` | `drag.ts` | `src/ui/worlds-pack.ts` |
+| The pack's places | `src/WorldRpg.Kit/Inventory/InventoryGridLayout.cs`, `inventory.ts` | `src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs`, `slots.ts` | `src/RustyWorlds/Handling/PackLayout.cs`, `PackOrder.cs`; `src/RustyWorlds/Containers/` |
+| Two sides | `transfer.ts`, `loot.ts` | `transfer.ts` | `src/RustyWorlds/Handling/Search.cs`, `src/RustyWorlds.Presentation/PackPage.cs`, `src/ui/worlds-pack.ts` |
 | Hotbar | None | `hotbar.ts`, `slots.ts`; `src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs`, `src/CraftSurvive.Game/Modules/Actions/HotbarCodec.cs` | `src/RustyWorlds/Hotbars/Hotbar.cs` |
 | Ring | `radial.ts` | `command-radial.ts`, and `radial.ts` for formulas | None |
 | Compass | `hud.ts` | `compass.ts` | None |
