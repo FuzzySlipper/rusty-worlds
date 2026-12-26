@@ -44,6 +44,29 @@ public sealed class InspectingTests
         }
     }
 
+    [Theory]
+    [InlineData("village")]
+    [InlineData("street")]
+    [InlineData("parish")]
+    [InlineData("wagon")]
+    [InlineData("note")]
+    public void Asking_about_everybody_adds_nobody_also_right_after_a_save(string scene) => Loaded.InTheWindow(scene, (product, window) =>
+    {
+        Same();
+        window.Tap(KeyboardControl.KeyT);
+        window.Update(30);
+        product.Stage.Reload();
+        Same();
+
+        void Same()
+        {
+            Inspector inspector = product.Stage.Scene.Inspector!;
+            ActorId[] before = [.. inspector.Everybody];
+            foreach (ActorId who in before) Assert.NotEmpty(inspector.Of(who).Lines);
+            Assert.Equal(before, inspector.Everybody);
+        }
+    });
+
     [Fact]
     public void In_the_raid_a_raider_says_whom_they_are_after_and_the_guard_why_they_fight() => Loaded.InTheWindow("raid", (product, window) =>
     {
