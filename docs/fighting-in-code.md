@@ -152,13 +152,15 @@ None of these holds up the design: whether traps go on ignoring armour, whether 
 
 ## Five faults of Dagger's guard
 
-Patch found that Dagger's guard sometimes doesn't seem to answer. These are the reasons, read in its code at `1d24c1ed9`. Nothing was run for them. They stay behind when the guard moves. Dagger itself stays as it is for now, and [the ring](fighting.md#the-guard-in-the-ring) can switch each of them on.
+Patch found that Dagger's guard sometimes doesn't seem to answer. These are the reasons, read in its code at `1d24c1ed9`. Nothing was run for them. Dagger's lead looked for the reasons behind them (#11411), and only the first half of the fifth has one. They stay behind when the guard moves. Dagger's guard stays as it is until then, and then the one from the ring takes its place whole. [The ring](fighting.md#the-guard-in-the-ring) can switch each of them on.
 
 1. **It is only a chance.** A raised guard adds 25 points to a roll, and a shield 15 more. With a Dodging of 20 that comes to 36 percent, or 51 with a shield. With 60 in both Dodging and Agility it is 50 and 65. It doesn't matter where the blow comes from.
 2. **A failed one looks like one that worked.** The arms are driven in and the view is knocked less whenever the guard is up, whatever the roll said. The harm is whole.
 3. **Your own swing holds it back** until the blow has fallen, which takes 0.45 seconds with a long blade and 0.5 with an axe, before skill and speed. A press that is still waiting for its turn counts as a swing. And while you hold the key for a heavy blow, the guard can't come up at all.
 4. **Out of breath it flickers.** It costs 5 stamina a second. At 16 it falls, and one second later 8 a second come back. As soon as there are more than 16 it comes up again, for a step or two. Going by the numbers that is about 0.05 seconds, once a second, for as long as you hold the key.
-5. **What counts and what you see part at both ends.** It counts from the first step, and the arms take 0.3 seconds to come up. It ends as you let go, and they take 0.35 to come down.
+5. **What counts and what you see part at both ends.** It counts from the first step, and the arms take 0.3 seconds to come up. It ends as you let go, and they take 0.35 to come down. It counts at once because a press has to answer at once, and a quick rise does that too. The gap itself was never wanted.
+
+What Patch asked for on 2026-12-04 comes along as tests: a press always shows a guard, a hold lasts until the key comes up or your breath is gone, state and motion always agree, and mouse, keyboard and controller do the same.
 
 ## Fixes that must not be lost
 

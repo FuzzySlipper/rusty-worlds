@@ -2,6 +2,7 @@ using System.Numerics;
 using Crossroads.Ring;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
+using Rusty.Engine;
 using Rusty.Engine.Input;
 using Asked = RustyWorlds.Playing.Asked;
 
@@ -349,6 +350,57 @@ public sealed class GuardTests
             for (int i = 0; i < many; i++) stage.Step(default, Step);
         }
     });
+
+    /// <summary>
+    /// What Patch missed in Dagger (#11411): every press shows a guard, also one in the middle of a swing, a hold lasts until the key comes up,
+    /// and with the mouse, the keyboard and a controller it is the same to the last digit. That what is seen and what holds agree is a test of its own.
+    /// </summary>
+    [Fact]
+    public void Every_press_shows_a_guard_and_a_hold_lasts_whatever_is_pressed()
+    {
+        List<string> all = [];
+        foreach (ActionControl control in Window.Of(Keys.Guard))
+            Loaded.InTheWindow("ring", (product, window) =>
+            {
+                product.Stage.Play.Waits = false;
+                RingScene scene = (RingScene)product.Stage.Scene;
+                RingFight fight = scene.Fight;
+                // Nothing here is about breath, and the world isn't to stand still after a blow of his.
+                Slide(fight, "guard.holds", 0);
+                foreach (Blow blow in Kind.All[RingValues.Sword].Blows) Slide(fight, $"{Crossroads.Ring.Words.Of(blow).Name}.costsGuard", 0, RingValues.Sword);
+                Slide(fight, "holds", 0, RingValues.Ring);
+                window.Send();
+                List<string> how = [];
+                // Each at another moment of a swing of your own, from before it to long after.
+                for (int at = -1; at < 60; at += 3)
+                    foreach (int down in (int[])[1, 5, 40, 90])
+                    {
+                        if (at >= 0) Assert.True(fight.Strike(hard: at % 2 == 0));
+                        window.Update(Math.Max(0, at));
+                        float left = fight.Yours.Does switch { YourDoing.Warning => fight.Yours.Until, _ => 0 };
+                        window.Send(Window.Edge(control, InputEdge.Pressed));
+                        int counts = 0, first = -1, gaps = 0;
+                        for (int i = 1; i <= 130; i++)
+                        {
+                            window.Send(i == down ? [Window.Edge(control, InputEdge.Released)] : []);
+                            if (fight.Yours.Counts)
+                            {
+                                counts++;
+                                if (first < 0) first = i;
+                            }
+                            else if (first >= 0 && i < down) gaps++;
+                        }
+                        string says = $"{control} {at} {down}: from {first}, {counts} steps, {gaps} without";
+                        Assert.True(first >= 0 && first * Step <= left + scene.Values.Guard.Rises + 2 * Step, says);
+                        Assert.True(counts * Step >= scene.Values.Guard.Least - scene.Values.Guard.Rises && gaps == 0 && counts >= down - first, says);
+                        Assert.Equal(YourDoing.Ready, fight.Yours.Does);
+                        how.Add($"{at} {down} {first} {counts}");
+                    }
+                all.Add($"{string.Join('\n', how)}\n{fight.Everything}");
+            });
+        Assert.Equal(3, all.Count);
+        Assert.All(all, one => Assert.Equal(all[0], one));
+    }
 
     private static void Slide(RingFight fight, string name, float to, string owner = RingValues.You) => fight.Values.Set(RingValues.All.First(dial => dial.Owner == owner && dial.Name == name), to);
 
