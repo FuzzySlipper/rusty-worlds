@@ -216,12 +216,13 @@ internal sealed class RingScene : IScene
         if (doing.Over) store.Again(doing);
     }
 
+    // The look from above says what came of the last blow, and nobody strikes or guards meanwhile. So there is less to say, and room for it.
     public string Notice(Func<InputAction, string, string> key) => string.Concat(
         $"{Values.Foe.Kind.Says}{Beside(2)}{Beside(3)}. {(Fight.Foes.Count > 1 ? "They" : Values.Who == RingValues.Rat ? "It" : "He")} hit you {Times(Fight.Struck)} and missed {Times(Fight.Missed)}. You stopped {Fight.Stopped} and hit back {Times(Fight.YouStruck)}.",
         Doing is { } exercise ? $"\n{exercise.Says}" : "",
-        Fight.Last is { Came: not Came.UnderWay } last ? $"\n{Words.Of(last.Blow).Says}: {last.Lines}" : "",
+        !Looking && Fight.Last is { Came: not Came.UnderWay } last ? $"\n{Words.Of(last.Blow).Says}: {last.Lines}" : "",
         Fight.YourCame is string yours ? $"\n{yours}" : "",
-        $"\n{key(Scenes.Keys.Strike, " strikes, and from above when you hold it. ")}{key(Scenes.Keys.Guard, " guards while you hold it. ")}{key(Scenes.Keys.WhatCounted, Looking ? " goes on. " : " shows what counted. ")}{key(Scenes.Keys.ThatWasWrong, $" says that his blow was wrong ({Wrong} so far).")}");
+        $"\n{(Looking ? "" : $"{key(Scenes.Keys.Strike, " strikes, and from above when you hold it. ")}{key(Scenes.Keys.Guard, " guards while you hold it. ")}")}{key(Scenes.Keys.WhatCounted, Looking ? " goes on. " : " shows what counted. ")}{key(Scenes.Keys.ThatWasWrong, $" says that his blow was wrong ({Wrong} so far).")}");
 
     private string Beside(int number)
     {

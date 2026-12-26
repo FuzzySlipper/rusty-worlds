@@ -490,6 +490,25 @@ public sealed class PressureTests
         }
     }
 
+    /// <summary>The look from above has its place below what the scene says, so that says only what isn't in it, and names no key that does nothing meanwhile.</summary>
+    [Fact]
+    public void While_you_look_from_above_it_says_less() => Loaded.Play("ring", stage =>
+    {
+        RingFight fight = ((RingScene)stage.Scene).Fight;
+        for (int i = 0; fight.Last is null or { Came: Came.UnderWay }; i++)
+        {
+            Assert.True(i < 60 * 60);
+            stage.Step(default, Step);
+        }
+        string lines = fight.Last!.Lines;
+        Assert.Contains(lines, stage.Notice);
+        Assert.Contains("guards while you hold it", stage.Notice);
+        Assert.Null(stage.Ask(Asked.Read("what-counted")!.Value));
+        Assert.DoesNotContain(lines, stage.Notice);
+        Assert.DoesNotContain("guards while you hold it", stage.Notice);
+        Assert.Contains("goes on", stage.Notice);
+    });
+
     /// <summary>What it says of one enemy and of two is of one and of two, although a third is chosen.</summary>
     [Fact]
     public void A_third_enemy_is_not_in_what_the_made_up_player_says_of_one_and_two()
