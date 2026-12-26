@@ -209,7 +209,7 @@ Its lead asked for this, and it holds. I went through every place in its code th
 
 - **For the rules the weather changes at fixed moments** of the world's clock, and holds in between. The game says how often: every minute, as Wandering looks today, or every ten seconds in the trial, where a second of play is a second of the world. So eight hours in one go and minute by minute give the same, as [time](time.md) asks. The picture goes on smoothly.
 - **The next change is a line on the clock's list.** Rain that begins at two can wake you, stop a march or reach a fire far away. Worlds finds that moment from the fronts, and looks closer only while one is near.
-- **How long a front will be over a place is known when it comes,** because its way is. So a shower too short to count is passed over from the start, and nobody has to wait and see.
+- **How long a front will be over a place is known when it comes,** because its way is. So a shower too short to count is passed over from the start, and nobody has to wait and see. It goes by what was known at that moment. A storm that somebody pushes off later has counted all the same, and a shower that somebody holds back counts from then on.
 - **A town is asked about once for all its people,** and so is a field, a fork or a fire. Not every person for themselves.
 - **In a world that waits,** the weather waits too. Its clock stands still with the rest.
 - **Lightning goes by the world's clock, and thunder by seconds of play,** because it is for your ears. A strike that matters, such as one that sets a barn on fire, is a moment on the list.
@@ -220,6 +220,7 @@ Its lead asked for this, and it holds. I went through every place in its code th
 ## In a save
 
 - What somebody called, turned or weakened: what, where, when, by how much, and who did it.
+- **It is kept for as long as anything still asks about those hours.** The game says how long that is: three days for tracks, but the whole winter where the snow that lies is worked out from what has fallen, as it would be in Dagger. Whoever asks about hours that have been let go is told that it isn't known, and never that nothing fell.
 - Nothing else. The seed and the clock are there already.
 
 ## What it costs

@@ -143,6 +143,31 @@ public sealed class SkiesTests
     });
 
     [Fact]
+    public void Whether_a_shower_counted_goes_by_what_was_known_then_and_not_by_who_pushes_it_later() => With(engine =>
+    {
+        // It is over the place for about an hour from a quarter past three, and an hour is what counts.
+        PushedFronts fronts = new(new FrontsByHand(Kinds.Straight("storm", Kinds.Downpour, -40_000, 0, 10_000, 0, 0, 12, 7000)));
+        Skies skies = new(engine, fronts, Hour, 60);
+        Stay all = Assert.Single(skies.Coming(0, 0, 0, 12 * Hour, 1e-3));
+        double begins = all.From, soon = begins + 300;
+        Assert.InRange(all.Until - begins, Hour, 2 * Hour);
+        Assert.NotNull(skies.Strongest(0, 0, soon, least: Hour));
+        // Pushed off soon after, it has counted, and goes on counting for as long as it is still there.
+        fronts.Push("storm", (begins + 600) / Hour, new(0, 60_000), by: "mast");
+        Assert.True(Assert.Single(skies.Coming(0, 0, 0, 12 * Hour, 1e-3)).Until - begins < .5 * Hour);
+        Assert.NotNull(skies.Strongest(0, 0, soon, least: Hour));
+        Assert.NotNull(skies.Strongest(0, 0, begins + 720, least: Hour));
+
+        // One that somebody holds back over the place counts from then on, and not before.
+        PushedFronts held = new(new FrontsByHand(Kinds.Straight("shower", Kinds.Downpour, -40_000, 0, 10_000, 0, 0, 12, 4000)));
+        Skies others = new(engine, held, Hour, 60);
+        double comes = Assert.Single(others.Coming(0, 0, 0, 12 * Hour, 1e-3)).From;
+        held.Push("shower", (comes + 900) / Hour, new(-10_000, 0), by: "witch");
+        Assert.Null(others.Strongest(0, 0, comes + 600, least: Hour));
+        Assert.NotNull(others.Strongest(0, 0, comes + 1200, least: Hour));
+    });
+
+    [Fact]
     public void Whoever_is_on_their_way_meets_the_fronts_that_are_where_they_will_be() => With(engine =>
     {
         Skies skies = new(engine, new FrontsByHand(Kinds.Straight("storm", Kinds.Rain, -30_000, 0, 10_000, 0, 0, 24, 8000)), Hour, 60);

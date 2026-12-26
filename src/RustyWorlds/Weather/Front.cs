@@ -29,6 +29,9 @@ public sealed class Front
     private readonly FrontPoint[] points;
     private readonly Push[] pushes = [];
 
+    // How strong it is from hour to hour, if pushes have taken it over other ground than its points go over.
+    private (double At, double Strength)[]? held;
+
     /// <param name="id">What it is called by, the same whenever it is worked out again.</param>
     /// <param name="kind">What it brings.</param>
     /// <param name="born">The hour of its first point.</param>
@@ -112,7 +115,7 @@ public sealed class Front
     {
         if (!IsAlive(hours)) return 0;
         (int leg, double part) = Along(hours);
-        double strength = Between(points[leg].Strength, points[leg + 1].Strength, part), age = (hours - Born) / Lasts;
+        double strength = held is null ? Between(points[leg].Strength, points[leg + 1].Strength, part) : Held(held, hours), age = (hours - Born) / Lasts;
         if (Grows > 0 || Fades > 0) strength *= Math.Min(Grows > 0 ? Smooth(age / Grows) : 1, Fades > 0 ? Smooth((1 - age) / Fades) : 1);
         foreach (Push push in pushes) strength *= Math.Max(0, 1 + push.StrengthAnHour * push.Lasted(hours));
         return Math.Min(1, strength);
@@ -210,25 +213,67 @@ public sealed class Front
         return first <= second ? (from + (to - from) * first, from + (to - from) * second) : null;
     }
 
-    /// <summary>The same front with something more done to it. All that was before that moment stays as it was.</summary>
+    /// <summary>The same front with this done to it. All that was before each moment stays as it was.</summary>
     internal Front With(IEnumerable<Push> done)
     {
         Push[] all = [.. done];
-        Front moved = Made(points, all);
-        if (Holds is null || all.Length == 0) return moved;
-        // Pushed off its way it goes over other ground, and lasts there as that has it.
-        double from = all.Min(push => push.From);
-        FrontPoint[] over = [.. points.Select((point, i) =>
+        Front made = Made(all, null);
+        if (Holds is null || all.Length == 0) return made;
+        // Pushed off its way it goes over other ground, and lasts there as that has it. One change after another: each knows only of those before it, and
+        // begins with what the front had come to by then.
+        (double At, double Strength)[] so = [.. points.Select((point, i) => (Born + i * Step, point.Strength))];
+        double last = so[^1].At;
+        foreach (double at in Changes(all).Where(at => at < last))
         {
-            double at = Born + i * Step;
-            if (at <= from) return point;
-            (double x, double z) = moved.Middle(at);
-            return point with { Strength = Holds(x, z) };
-        })];
-        return Made(over, all);
+            Front then = Made(Until(all, at), null);
+            List<(double, double)> next = [.. so.Where(one => one.At <= at)];
+            if (next.Count > 0) next.Add((at, Held(so, at)));
+            for (int i = 0; i < points.Length; i++)
+            {
+                double on = Born + i * Step;
+                if (on <= at) continue;
+                (double x, double z) = then.Middle(on);
+                next.Add((on, Holds(x, z)));
+            }
+            so = [.. next];
+        }
+        return Made(all, so);
     }
 
-    private Front Made(FrontPoint[] its, Push[] done) => new(Id, Kind, Born, Step, its, Radius, Core, done) { Grows = Grows, Fades = Fades, Ends = Ends, Holds = Holds, Climate = Climate };
+    /// <summary>
+    /// Whether somebody who asked between the moment it came over a place and an hour was told that it would stay so long. It doesn't go by what is done to
+    /// the front after that hour, so what has counted once has counted.
+    /// </summary>
+    internal bool WasToStay(double x, double z, double covers, double came, double hours, double lasts)
+    {
+        foreach (double at in Changes(pushes).Where(at => at > came && at <= hours).Prepend(came))
+        {
+            Push[] known = Until(pushes, at);
+            Front then = known.SequenceEqual(pushes) ? this : With(known);
+            // The moment it came is found by halving, and may be a hair off.
+            foreach (Stay stay in then.Over(x, z, covers))
+                if (stay.From <= at + 1e-6 && stay.Until >= at && stay.Until - stay.From >= lasts) return true;
+        }
+        return false;
+    }
+
+    /// <summary>When something about these begins or ends, in order.</summary>
+    private static IEnumerable<double> Changes(Push[] all) => all.SelectMany(push => push.Until is double until ? (double[])[push.From, until] : [push.From]).Distinct().Order();
+
+    /// <summary>What was known of these at an hour: those that had begun, and of their ends only what had been.</summary>
+    private static Push[] Until(Push[] all, double at) => [.. all.Where(push => push.From <= at).Select(push => push.Until > at ? push with { Until = null } : push)];
+
+    private static double Held((double At, double Strength)[] so, double hours)
+    {
+        int next = 1;
+        while (next < so.Length - 1 && so[next].At < hours) next++;
+        (double from, double a) = so[next - 1];
+        (double to, double b) = so[next];
+        return to > from ? Between(a, b, Math.Clamp((hours - from) / (to - from), 0, 1)) : b;
+    }
+
+    private Front Made(Push[] done, (double At, double Strength)[]? so) =>
+        new(Id, Kind, Born, Step, points, Radius, Core, done) { Grows = Grows, Fades = Fades, Ends = Ends, Holds = Holds, Climate = Climate, held = so };
 
     /// <summary>The same as the Engine takes it.</summary>
     internal WeatherTrack Track()

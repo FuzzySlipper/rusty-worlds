@@ -87,7 +87,8 @@ public sealed class Skies
 
     /// <summary>
     /// Which front gives a place its kind of weather, for whoever goes by one kind at a time. One that is over the place for less than so long is passed
-    /// over from the start: a street needn't run in and out for a shower.
+    /// over from the start: a street needn't run in and out for a shower. It goes by what was known up to that time: a storm that is pushed off later has
+    /// counted all the same, and a shower that somebody holds back counts from then on.
     /// </summary>
     /// <param name="x">The place, in metres.</param>
     /// <param name="z">The same.</param>
@@ -101,7 +102,7 @@ public sealed class Skies
         {
             if (one.Much < covers) break;
             foreach (Stay stay in one.Front.Over(x, z, covers))
-                if (stay.From <= hours && hours < stay.Until && (stay.Until - stay.From) * hour >= least) return Told(stay);
+                if (stay.From <= hours && hours < stay.Until && (least <= 0 || one.Front.WasToStay(x, z, covers, stay.From, hours, least / hour))) return Told(stay);
         }
         return null;
     }

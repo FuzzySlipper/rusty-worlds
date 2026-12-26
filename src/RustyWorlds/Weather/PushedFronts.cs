@@ -110,7 +110,8 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
     /// known (<see cref="KnownSince"/>).
     /// </summary>
     /// <param name="now">The hour it is.</param>
-    /// <param name="keeps">For how many hours after a front it is still asked about, such as by tracks. Never less than wet ground needs to dry.</param>
+    /// <param name="keeps">For how many hours after a front it is still asked about, such as by tracks. If snow lies from what has fallen since the winter
+    /// began, that is all of the winter. Never less than wet ground needs to dry.</param>
     public void Forget(double now, double keeps)
     {
         foreach (Front front in changed.Values.Where(front => front.Ends + Math.Max(keeps, Dries) < now).ToArray())

@@ -78,6 +78,38 @@ public sealed class FrontsByLandTests
     }
 
     [Fact]
+    public void Neither_a_push_nor_its_end_changes_what_was_before_it_also_where_the_land_decides_how_long_a_front_lasts()
+    {
+        World world = Before.Worlds[0];
+        int others = 0;
+        foreach (Front own in Make(world).Near(0, 0, 50_000, 130, 180).Take(20))
+        {
+            // None of them at a full hour of its life, where its points are.
+            double begins = own.Born + own.Lasts * .37, again = own.Born + own.Lasts * .53, ends = own.Born + own.Lasts * .71;
+            PushedFronts pushed = new(Make(world));
+            Front before = pushed.Find(own.Id)!;
+            Same(before, () => pushed.Push(own.Id, begins, new(9000, -14_000), by: "one"), begins);
+            Same(pushed.Find(own.Id)!, () => pushed.Push(own.Id, again, new(-20_000, 3000), by: "other"), again);
+            Same(pushed.Find(own.Id)!, () => pushed.Stop("one", ends), ends);
+            if (Math.Abs(pushed.Find(own.Id)!.Strength(ends + 1) - own.Strength(ends + 1)) > .01) others++;
+
+            void Same(Front was, Action act, double at)
+            {
+                act();
+                Front now = pushed.Find(own.Id)!;
+                for (double hours = own.Born; hours <= at; hours += .13)
+                {
+                    Assert.Equal(was.Strength(hours), now.Strength(hours), 1e-9);
+                    Assert.Equal(was.Middle(hours).X, now.Middle(hours).X, 1e-6);
+                }
+                Assert.Equal(was.Strength(at), now.Strength(at), 1e-9);
+            }
+        }
+        // Over other ground they do last otherwise.
+        Assert.NotEqual(0, others);
+    }
+
+    [Fact]
     public void A_front_is_found_again_by_its_name_by_somebody_who_has_never_asked()
     {
         World world = Before.Worlds[0];
