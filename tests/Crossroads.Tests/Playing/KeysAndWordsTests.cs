@@ -51,15 +51,17 @@ public sealed class KeysAndWordsTests
         // Only at night there is anybody to get past.
         if (scene != "night") left = [.. left.Except(AtNight)];
         if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
+        if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
+        if (scene != "island") left = [.. left.Except(["island"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
         Assert.All(left, one => Assert.Contains(one, listed));
         Assert.Distinct(stage.Keys.Select(key => key.Name));
         // Each of them means something here, and so has its key here.
-        Assert.All(stage.Keys, key => Assert.True(key.Action.Sets.Contains(stage.Scene.Place) || Keys.Starts.Contains(key.Action), key.Name));
+        Assert.All(stage.Keys, key => Assert.True(key.Action.Sets.Contains(stage.Scene.Place), key.Name));
         // A controller has fewer buttons, and reaches the rest by the hotbar, or by the list that the one for using things shows.
-        string[] without = [.. Keys.NoButton.Select(one => one.Name).Where(one => (one != Notebook.OpenAction || stage.Notebook is not null) && (scene == "night" || !AtNight.Contains(one)) && (IsRainy(scene) || !InTheRain.Contains(one)))];
+        string[] without = [.. Keys.NoButton.Select(one => one.Name).Where(one => (one != Notebook.OpenAction || stage.Notebook is not null))];
         Assert.Empty(byKey.Except(byButton).Except(without));
         Assert.Empty(without.Intersect(byButton));
         Assert.Empty(without.Except(byKey));
@@ -91,7 +93,7 @@ public sealed class KeysAndWordsTests
     [MemberData(nameof(Names))]
     public void No_key_does_anything_that_the_list_does_not_have(string scene) => InTheWindow(scene, (product, window) =>
     {
-        HashSet<ActionControl> listed = [.. product.Stage.Keys.Select(key => key.Action).Concat(product.Stage.WalkingKeys.Select(way => way.Action)).Append(Keys.Type).Append(Keys.Developer).Append(Keys.Fly).Where(action => !Keys.Starts.Contains(action)).SelectMany(Window.Of)];
+        HashSet<ActionControl> listed = [.. product.Stage.Keys.Select(key => key.Action).Concat(product.Stage.WalkingKeys.Select(way => way.Action)).Append(Keys.Type).Append(Keys.Developer).Append(Keys.Fly).SelectMany(Window.Of)];
         window.Update(600);
         string stood = All(product.Stage);
         foreach (KeyboardControl key in Enum.GetValues<KeyboardControl>())
@@ -331,17 +333,14 @@ public sealed class KeysAndWordsTests
             });
             Both(way.Name, [], null);
         }
-        foreach ((string name, ActionControl control) in stage.Keys.OrderBy(key => key.Actions is ["start"]).SelectMany(key => Of(key.Action).Select(control => (key.Name, control))).ToArray())
+        foreach ((string name, ActionControl control) in stage.Keys.SelectMany(key => Of(key.Action).Select(control => (key.Name, control))).ToArray())
         {
             // The key as the scene now playing has it, since one of them began the scene again.
             Key key = Array.Find(stage.Keys, key => key.Name == name)!;
-            bool starts = key.Actions is ["start"];
-            if (starts && scene != "room") continue;
             // One that can also be held does nothing until it is let go.
             ProductInputEvent[] tap = [Edge(control, InputEdge.Pressed), Edge(control, InputEdge.Released)];
-            if (starts) tap = [Edge(Of(Keys.Scenes).First(), InputEdge.Pressed), .. tap, Edge(Of(Keys.Scenes).First(), InputEdge.Released)];
             // A guard is up for as long as its key is held, and a tap of it is the plain word.
-            Both(key.Name, tap, key.Actions is ["guard"] ? new Asked("guard") : words.Call(_ => key.Asks()), late: key.Actions.Count > 1 && key.Stands is not null, ahead: starts ? 1 : 0);
+            Both(key.Name, tap, key.Actions is ["guard"] ? new Asked("guard") : words.Call(_ => key.Asks()), late: key.Actions.Count > 1 && key.Stands is not null);
             // On the morning of the note nothing happens for so long that they would still be waiting while the next keys are tried.
             if (key.Name == Keys.UntilNews.Name && scene == "note")
             {
@@ -377,7 +376,7 @@ public sealed class KeysAndWordsTests
         // What they have given it, and then its other keys as they were.
         IEnumerable<ActionControl> Of(InputAction action) => given.TryGetValue(action.Name, out ActionControl other) ? [other] : Window.Of(action);
 
-        void Both(string what, ProductInputEvent[] taps, Asked? asked, bool late = false, int ahead = 0)
+        void Both(string what, ProductInputEvent[] taps, Asked? asked, bool late = false)
         {
             int sent = 0;
             bool begins = false;
@@ -401,15 +400,14 @@ public sealed class KeysAndWordsTests
             });
             words.Call(_ =>
             {
-                if (late) ahead++;
-                Live(ahead);
+                Live(late ? 1 : 0);
                 Update(asked);
             });
             // In words the next scene is there at once, and its ground comes after it.
             if (begins) Loaded.Wait(words, () => stage);
             string inWords = words.Call(_ =>
             {
-                Live(89 - ahead);
+                Live(late ? 88 : 89);
                 return All(stage);
             });
             Assert.True(byKey == inWords, $"{what}: by key\n{byKey}\nand by '{asked}'\n{inWords}");

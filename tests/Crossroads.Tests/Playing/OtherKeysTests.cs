@@ -84,17 +84,16 @@ public sealed class OtherKeysTests
         window.Update(60);
         Assert.StartsWith("Left mouse strikes", stage.Notice.Split('\n')[1]);
         Assert.Contains("P pauses", stage.KeysHelp.Keys);
-        Assert.Contains("6 village-mortal", stage.KeysHelp.Scenes);
+        Assert.Contains("The key left of the 1 opens the developer menu", stage.KeysHelp.Scenes);
         Assert.StartsWith("1 strike hard", stage.OnHotbar().First().Text);
         Assert.Equal(["mouse-primary", "j", "button-7"], Typed("help strike").Commands!.Single().Keys);
 
-        foreach ((string action, string key) in ((string, string)[])[("strike", "m"), ("pause", "f3"), ("start-village-mortal", "f6"), ("place-1", "f1"), ("use", "f9"), ("line-down", "k"), ("scenes", "f8")])
+        foreach ((string action, string key) in ((string, string)[])[("strike", "m"), ("pause", "f3"), ("developer", "f6"), ("place-1", "f1"), ("use", "f9"), ("line-down", "k")])
             Assert.Null(Typed($"keys {action} {key}").Refused);
         window.Send();
         Assert.StartsWith("M strikes", stage.Notice.Split('\n')[1]);
         Assert.Contains("F3 pauses", stage.KeysHelp.Keys);
-        Assert.Contains("F6 village-mortal", stage.KeysHelp.Scenes);
-        Assert.Contains("Hold F8 and press what stands before its name. R starts this one again.", stage.KeysHelp.Scenes);
+        Assert.Contains("F6 opens the developer menu", stage.KeysHelp.Scenes);
         Assert.StartsWith("F1 strike hard", stage.OnHotbar().First().Text);
         Assert.Equal(["m", "j", "button-7"], Typed("help strike").Commands!.Single().Keys);
         Assert.Equal(["f3", "button-12"], Typed("help pause").Commands!.Single().Keys);
@@ -132,25 +131,23 @@ public sealed class OtherKeysTests
         stage.Player.Place(new(6, .02f, 14.5f), 0);
         window.Update(60);
         TakeUp();
-        Assert.StartsWith("Scenes on the keyboard: 1 ", stage.KeysHelp.Scenes);
-        Assert.EndsWith(" Hold Y on the keyboard and press what stands before its name. R on the keyboard starts this one again.", stage.KeysHelp.Scenes);
+        Assert.Equal("This is the scene village. The key left of the 1 opens the developer menu, where you can begin another. R on the keyboard starts this one again.", stage.KeysHelp.Scenes);
         Assert.DoesNotContain("lets one step pass", stage.KeysHelp.Keys);
         Assert.EndsWith("X: do it. D-pad up, D-pad down: another. B: close.", List());
 
-        foreach ((string action, string button) in ((string, string)[])[("restart", "button-10"), ("choose", "button-7"), ("scenes", "button-11"), ("start-raid", "button-0"), ("one-step", "button-4")])
+        foreach ((string action, string button) in ((string, string)[])[("restart", "button-10"), ("choose", "button-7"), ("one-step", "button-4")])
             Assert.True(stage.Controls.TryBind(action, button, PlayerBindingClash.Take, out _), action);
         Assert.True(stage.Controls.TryUnbind("line-down", "button-13", out _));
         window.Send();
-        string restart = stage.Controls.Label(Keys.Restart, true), scenes = stage.Controls.Label(Keys.Scenes, true), raid = stage.Controls.Label(Keys.Starts[Array.FindIndex(SceneList.All, scene => scene.Name == "raid")], true);
-        Assert.StartsWith($"Scenes: {raid} raid. On the keyboard: 1 ", stage.KeysHelp.Scenes);
-        Assert.EndsWith($" Hold {scenes} and press what stands before its name. {restart} starts this one again.", stage.KeysHelp.Scenes);
+        string restart = stage.Controls.Label(Keys.Restart, true);
+        Assert.EndsWith($" {restart} starts this one again.", stage.KeysHelp.Scenes);
         Assert.Contains($"{stage.Controls.Label(Keys.OneStep, true)} lets one step pass", stage.KeysHelp.Keys);
         Assert.EndsWith($"X or {stage.Controls.Label(Keys.Choose, true)}: do it. D-pad up, Down on the keyboard: another. B: close.", List());
 
         // What is only on the controller says so to whoever has the keyboard.
-        Assert.True(stage.Controls.TryUnbind("restart", "key-r", out _) && stage.Controls.TryUnbind("start-raid", stage.Controls.All.ToArray().Single(one => one.Name == "start-raid").Controls.Split('\n')[0], out _));
+        Assert.True(stage.Controls.TryUnbind("restart", "key-r", out _));
         window.Send(new ProductInputEvent { Kind = InputEventKind.PointerDelta, X = 1 });
-        Assert.EndsWith($" On the controller: {raid} raid. Hold Y and press what stands before its name. {restart} on the controller starts this one again.", stage.KeysHelp.Scenes);
+        Assert.EndsWith($" {restart} on the controller starts this one again.", stage.KeysHelp.Scenes);
 
         // The button that takes the controller in hand closes what is open.
         void TakeUp()
@@ -272,7 +269,7 @@ public sealed class OtherKeysTests
     {
         Typist typist = new(stage);
         Assert.Equal("Strike (hold to strike hard) (mouse-primary, j, button-7)", Told("keys strike").Split(": ", 2)[1]);
-        Assert.Contains("keys start-room: Start room (1)", Told("keys"));
+        Assert.Contains("keys developer: Developer menu (backquote)", Told("keys"));
         Assert.Contains("strike has m, j, button-7 now.", Told("keys strike m"));
         Assert.Contains("strike has m, up, button-7 now.", Told("keys strike also up"));
         Assert.Contains("strike has m, up, button-10 now. commands has q, mouse-back now.", Told("keys strike button-10 take"));

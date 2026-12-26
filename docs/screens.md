@@ -150,7 +150,7 @@ What a place on it can hold is on the page about [actions](actions.md#the-hotbar
 - **You can put marks and notes on any map,** also on a town and on the whole land. A mark says a few words. On a keyboard you type them. With a controller you choose from words that the game has ready, until a controller [can type](#what-every-screen-does) everywhere.
 - **A map of a cave or a house draws itself** from what you have really looked at. It is kept for each place, and saved. Dagger has that, and it doesn't care how the cave was made. How finely it remembers, and how much, is set by the game, because Wandering's caves are far larger.
 - **What is drawn is each game's own:** Dagger's atlas with its crowns, Wandering's land in three dimensions.
-- **You can try it in Crossroads,** in the parish: hold Y and press 9. M opens your map, or the right trigger, or "Your map" on the command ring. Space puts a mark where the cross is, X turns to another map, and + and - zoom. The cellar beneath the cottage, the cave and the ruin each have a map that draws itself, and you have it once you have been there.
+- **You can try it in Crossroads,** in the parish, which you choose in the [developer menu](developer-tools.md#the-menu). M opens your map, or the right trigger, or "Your map" on the command ring. Space puts a mark where the cross is, X turns to another map, and + and - zoom. The cellar beneath the cottage, the cave and the ruin each have a map that draws itself, and you have it once you have been there.
 
 ## Loading
 
@@ -162,7 +162,7 @@ What a place on it can hold is on the page about [actions](actions.md#the-hotbar
 - **It works with both ways of loading:** in steps between two pictures, as in Dagger, and in the background, as in Wandering.
 - **Nothing beneath it stays on the page.** What was open comes back if the loading fails, and what a page still lacks it asks for again.
 - **The old scene stays whole until the new one stands.** That is why a failure costs nothing, and why both are in memory for a moment.
-- **You can try it in Crossroads:** hold Y and press 0 for the island, or open the command ring and choose "More", "Another scene", "island", with a mouse or a controller. It takes a few seconds, and longer the first time. In the line you type in, "loading slow" makes every step last a second longer, and "loading fast" ends that. "loading fails-making", "loading fails-ground" and "loading fails-arriving" have the next one fail at that step, and then you go anywhere.
+- **You can try it in Crossroads:** choose the island in the [developer menu](developer-tools.md#the-menu), or open the command ring and choose "More", "Another scene", "island", with a mouse or a controller. It takes a few seconds, and longer the first time. In the line you type in, "loading slow" makes every step last a second longer, and "loading fast" ends that. "loading fails-making", "loading fails-ground" and "loading fails-arriving" have the next one fail at that step, and then you go anywhere.
 
 It holds the world by a line in time's list, like any other screen.
 
@@ -176,7 +176,7 @@ Patch asked for one plain way to handle longer text, since Wandering will have b
 - **Every letter, notice and book you have read goes in by itself,** so a clue isn't lost because you put the letter down. Who has the book itself doesn't change.
 - **You can write notes,** change them, put them in order and take them out. Taking one out asks first. A note on a map is one of them, with a place.
 - **The books, how a page looks and what a quest writes** stay in the game.
-- **You can try it in Crossroads,** in the street: hold Y and press 8. A book lies on the table in the inn, and two notices hang on the board beside the gate. E, X on a controller, or a click reads what you point at. J opens your journal, there and in the parish, or "Your journal" on the command ring. N writes a note and E changes one. With a controller you choose one letter after another, and so you can with the mouse.
+- **You can try it in Crossroads,** in the street, which you choose in the [developer menu](developer-tools.md#the-menu). A book lies on the table in the inn, and two notices hang on the board beside the gate. E, X on a controller, or a click reads what you point at. J opens your journal, there and in the parish, or "Your journal" on the command ring. N writes a note and E changes one. With a controller you choose one letter after another, and so you can with the mouse.
 
 ## Easier to see and to read
 
@@ -315,7 +315,7 @@ Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar, a rin
 - **Nothing gets lost.** While you are on a line, the list is redrawn, the line disappears, another screen opens on top and closes again.
 - **The world and the screens.** Each one with each of the three lines, with a fight going on behind it, and only that line is changed between them. The time that passes is what time's list says, to the step. An arrow in the air lands behind the pack that waits, and hangs there behind a screen that holds the world. The same bandage gives the same list of what happened, step for step, in play, behind a pack that waits and in a pause, by key, by hotbar and in words. A blow that was already coming lands while you put it on. Behind a screen that holds the world it is refused, and says why.
 - **At half and at three times the size,** chosen in the options menu while another screen is open beneath it, and with large text in the smallest window, nothing is cut off and everything can be reached.
-- **A pack with places and a pack with weight** beside a chest, and more things than there are places. For the first, hold Y and press 8 for the street, and use the shop's shelf or the barrel. A body in the village is searched the same way. For the second, hold Y and press - for the road, and use the wagon or the store at its end. You carry beans there: H and Space divide them, and when the row is full there is another.
+- **A pack with places and a pack with weight** beside a chest, and more things than there are places. For the first, choose the street in the developer menu, and use the shop's shelf or the barrel. A body in the village is searched the same way. For the second, choose the wagon there, and use the wagon or the store at its end. You carry beans there: H and Space divide them, and when the row is full there is another.
 - **Something on the hotbar where bread lies.** With a full pack, a formula put on place 3 changes nothing and says why. With one place free it goes there, and after saving and loading the bread is there once and 3 still casts. Beside it stands a hotbar that holds requests only.
 - **From one kind of screen to the other.** With another key for choosing in the pack, you hold a direction while a question or a page comes up, and go back. Each press counts for one screen, the held direction does nothing there until you have let go, the line at the bottom names the right keys, and you are back on the same line of the pack. The menu's key still leads from the pack to the options when going back has no key at all.
 - **A load that fails** at each of its steps.

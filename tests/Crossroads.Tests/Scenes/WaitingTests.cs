@@ -249,7 +249,7 @@ public sealed class WaitingTests
             Window window = new(engine, product, atOnce);
             product.Start();
             Assert.Equal(1, window.Rate);
-            window.Start(KeyboardControl.Digit5);
+            window.Start("village");
             Assert.Equal("village", product.Stage.Name);
             Assert.Equal(30 * atOnce, window.Played(30));
 
@@ -281,7 +281,7 @@ public sealed class WaitingTests
             Assert.Equal("The world waits for you.", product.Stage.TimeInWords);
 
             // Another scene waits too, and it is a new game that starts afresh. To run again takes one key.
-            window.Start(KeyboardControl.Digit1);
+            window.Start("room");
             window.Update(60);
             Assert.Equal(("room", 0d, true), (product.Stage.Name, window.Rate, product.Stage.Play.Waits));
             window.Tap(KeyboardControl.KeyT);

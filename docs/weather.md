@@ -274,7 +274,7 @@ The Engine's own page gives a few hundredths of a millisecond for one place and 
 - **Pushing** (`PushedFronts`): turning, weakening or strengthening, and calling. It is the only thing in a save.
 - **How much it hides and drowns** (`WeatherHides`), for [noticing](noticing.md) and for the picture from the same numbers. Whoever is hidden from you by the rain is hidden from everybody else as well.
 - **The rain that falls round you** (`Rainfall`): how many drops, how fast and how slanted.
-- **The trial,** in Crossroads. `downpour` is the morning of the table above. In `downpour-early` the storm comes sooner, and `downpour-by-day` has Dagger's way. L pushes the storm away and stops again, V has time go 16 times as fast for everybody but you, and lying down lets five minutes pass. What everybody does, the marks, the sacks and the scout's way come out the same with you near, with you far away, with a save in the rain and with the hours passing at once.
+- **The trial,** in Crossroads. `downpour` is the morning of the table above. In `downpour-early` the storm comes sooner, and `downpour-by-day` has Dagger's way. All of it can be tried from its page in the [developer menu](developer-tools.md#the-menu): just before the rain, any later hour, time 16 times as fast for everybody but you, and somebody who pushes the storm away. Lying down lets five minutes pass. What everybody does, the marks, the sacks and the scout's way come out the same with you near, with you far away, with a save in the rain and with the hours passing at once.
 
 **Found out while building it:**
 

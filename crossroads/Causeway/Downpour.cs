@@ -176,6 +176,20 @@ internal sealed class Downpour
         return "Somebody pushes the storm away to the north. Watch it turn.";
     }
 
+    /// <summary>When it is five minutes until the rain is at the depot, or why there is no such time to come.</summary>
+    internal (double? At, string? WhyNot) BeforeTheRain
+    {
+        get
+        {
+            const double Before = 300;
+            if (AtTheDepot.Air.Rain >= Over) return (null, "It rains at the depot already.");
+            Vector3 depot = CausewayMap.Depot.Feet;
+            double now = game.Clock.Now;
+            return Skies.When(depot.X, depot.Z, now, now + Foresees, air => air.Air.Rain >= Over) is not double comes ? (null, "No rain is coming to the depot.")
+                : comes - Before <= now ? (null, "It is about to rain.") : (comes - Before, null);
+        }
+    }
+
     /// <summary>Why it can't be pushed now, or null.</summary>
     internal string? CantPush => TheStorm is null ? "There is no storm to push." : null;
 

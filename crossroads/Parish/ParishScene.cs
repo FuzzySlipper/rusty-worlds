@@ -326,9 +326,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         Key.Of(Scenes.Keys.Recall, new Asked(ParishTrips.Recall)),
         Key.Of(Scenes.Keys.Anchor, new Asked("anchor")),
         Key.Of(Scenes.Keys.Journey, new Asked(ParishTrips.Journey)),
-        Key.Of(Scenes.Keys.Visit, new Asked(ParishTrips.Visit)),
         Key.Of(Scenes.Keys.Unstick, new Asked(ParishTrips.Unstick)),
-        Key.Of(Scenes.Keys.Faint, new Asked(ParishTrips.Faint)),
         Key.Of(Scenes.Keys.PutDown, new Asked("put-down")),
         Key.Of(Scenes.Keys.Map, new Asked(Stage.MapAction)),
         Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction)),
@@ -341,6 +339,13 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
     public HotbarState? OwnCommands { get => own?.Save() ?? field; }
     public void Opens(Hotbar hotbar, Hotbar ownCommands) => (this.hotbar, own) = (hotbar, ownCommands);
+    public IReadOnlyList<DeveloperPage> Pages => pages ??= [new("parish", "The parish", page =>
+    {
+        page.Button("Faint", $"words.do {ParishTrips.Faint}", "You wake up in the chapel.");
+        page.Under("Visit");
+        foreach ((string name, _) in ParishMap.Known) page.Button(name, PageLines.Command("words.do", $"{ParishTrips.Visit} {name}"));
+    })];
+    private DeveloperPage[]? pages;
     public IReadOnlyList<RingLine> OnTheRing => [new("Your journal", new(Notebook.OpenAction)), new("Your map", new(Stage.MapAction))];
 
     /// <summary>The parish from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>

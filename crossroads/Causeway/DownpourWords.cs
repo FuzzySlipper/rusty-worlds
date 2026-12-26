@@ -2,6 +2,7 @@ using System.Globalization;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
 
@@ -87,17 +88,35 @@ internal sealed class DownpourWords : IKnowingRules
         _ => "it is dry",
     };
 
-    /// <summary>What the page says all the time: the hour, the weather here, where the storm is, what is left of the marks, and what one can do.</summary>
-    internal static string Notice(Wagon.WagonGame game, bool hurries, Func<InputAction, string, string> key, string last)
+    /// <summary>What the page says all the time: how things stand, what happened last, and what one can do.</summary>
+    internal static string Notice(Wagon.WagonGame game, Func<InputAction, string, string> key, string last) =>
+        $"{Stands(game)}\n{last}\n{key(Scenes.Keys.Rest, " lets five minutes pass at once. ")}{key(Scenes.Keys.Use, " uses what you point at: ask somebody, read the board. ")}";
+
+    /// <summary>The hour, the weather here, where the storm is, and what is left of the marks.</summary>
+    private static string Stands(Wagon.WagonGame game)
     {
         Downpour rain = game.Rain!;
         WeatherAir air = rain.Here.Air;
         string where = rain.TheStorm is not { } storm ? rain.Storm == Storm.ByTheDay ? "The day has one kind of weather, from a table." : "The storm is over."
             : string.Create(CultureInfo.InvariantCulture, $"The storm's middle is {Math.Sqrt(storm.X * storm.X + storm.Z * storm.Z) / 1000:0.0} km to the {Way(storm.X, storm.Z)}{(rain.Pushed ? ", and somebody pushes it north" : "")}.");
         string marks = rain.Marks.Count == 0 ? "no marks at the fork" : string.Join(" and ", rain.Marks.Select(one => $"{Math.Ceiling(one.Left * 100):0} % of the marks on the {one.Trace.What}"));
-        return $"It is {CausewayWords.Hour(Math.Floor(game.Clock.Now))}, and {Of(air)}{(air.Rain >= .05f ? string.Create(CultureInfo.InvariantCulture, $" ({air.Rain:0.0} mm an hour, one sees {DownpourSkies.Hides.Sees(air):0} m)") : "")}. {where} There are {marks}. {CausewayWords.Of(game).Split(" Next:")[0].Split(". ", 2)[1]}\n{last}\n"
-            + $"{key(Scenes.Keys.Hurry, hurries ? " lets time go as it does. " : $" has it go {Wagon.WagonScene.Hurries} times as fast. ")}{key(Scenes.Keys.PushStorm, rain.Pushed ? " stops pushing the storm. " : " pushes the storm away. ")}{key(Scenes.Keys.Rest, " lets five minutes pass at once. ")}{key(Scenes.Keys.Use, " uses what you point at: ask somebody, read the board. ")}";
+        return $"It is {CausewayWords.Hour(Math.Floor(game.Clock.Now))}, and {Of(air)}{(air.Rain >= .05f ? string.Create(CultureInfo.InvariantCulture, $" ({air.Rain:0.0} mm an hour, one sees {DownpourSkies.Hides.Sees(air):0} m)") : "")}. {where} There are {marks}. {CausewayWords.Of(game).Split(" Next:")[0].Split(". ", 2)[1]}";
     }
+
+    /// <summary>What there is to try out with the weather, in the developer menu.</summary>
+    internal static DeveloperPage Page(Wagon.WagonGame game, Func<bool> hurries) => new("downpour", "The downpour", page =>
+    {
+        Downpour rain = game.Rain!;
+        page.Says(Stands(game));
+        (double? before, string? whyNot) = rain.BeforeTheRain;
+        page.Button("Just before the rain", PageLines.Command("jump.hour", Math.Round((before ?? 0) / 3600 % 24, 4)), "Has the time pass until five minutes before it reaches the depot.", whyNot);
+        page.Button("Five minutes on", "words.do rest", "You lie down for them, and they pass at once.");
+        double hour = Math.Ceiling(game.Clock.Now / 3600 % 24 * 4) / 4;
+        if (hour < 23.5) page.Slider("Until the hour", $"jump.hour {PageLines.Value}", hour, hour, 23.75, .25, "h");
+        page.Switch($"Time goes {Wagon.WagonScene.Hurries} times as fast", hurries(), "words.do hurry", "words.do hurry", "For everybody but you.");
+        if (rain.CantPush is string cant) page.Says(cant);
+        else page.Switch("Somebody pushes the storm away", rain.Pushed, "words.do push", "words.do push", "To the north, for as long as this is on. It goes on from where it is by then.");
+    });
 
     private static string Way(double x, double z)
     {

@@ -137,7 +137,7 @@ internal sealed class WagonScene : IScene
     public Landing Under(Vector3 eyes, BodySize body, float steepest) =>
         Landing.Under(Ground, body, eyes, Stage.Deepest, steepest) is var at && at.Stop == LandingStop.None && !Game.IsFree(Game.Player, at.Feet, body.Radius) ? at with { Stop = LandingStop.NoRoom } : at;
 
-    public string Notice(Func<InputAction, string, string> key) => Game.Rain is not null ? DownpourWords.Notice(Game, hurries, key, Game.Happenings is [.., Happening latest] ? Say(latest) : "") : Game.Note is not null ? NoteWords.Notice(Game, key, Game.Happenings is [.., Happening news] ? Say(news) : "") :
+    public string Notice(Func<InputAction, string, string> key) => Game.Rain is not null ? DownpourWords.Notice(Game, key, Game.Happenings is [.., Happening latest] ? Say(latest) : "") : Game.Note is not null ? NoteWords.Notice(Game, key, Game.Happenings is [.., Happening news] ? Say(news) : "") :
         $"{(Game.Fight is null ? "" : $"{CausewayWords.Of(Game)}\n")}{WagonWords.Of(Game)} The gate is {(Game.GateShut ? "shut" : "open")}. You carry {Game.Carries}. {(Game.Happenings is [.., Happening last] ? Say(last) : "")}\n"
         + $"{key(Scenes.Keys.Use, " uses what you point at: the wagon, a log, the lever by the gate, the store. ")}{key(Scenes.Keys.Pack, " shows what you carry. ")}{key(Scenes.Keys.Rest, " lies down for half a minute. ")}{key(Scenes.Keys.Strike, " strikes. ")}{key(Scenes.Keys.Shoot, " shoots.")} {(Game.Fight is null ? "The guards don't mind anything you do." : "The guards don't mind anything you do. The gunner does.")}";
 
@@ -156,9 +156,10 @@ internal sealed class WagonScene : IScene
     public void IsSeen(bool seen) => sky?.IsSeen(seen, Session);
 
     public string Place => Game.Rain is not null ? Scenes.Keys.Downpour : Game.Note is null ? Scenes.Keys.Wagon : Scenes.Keys.Note;
-    public IReadOnlyList<Key> Keys => Game.Rain is not null ? InTheRain : Game.Note is null ? Armed : Unarmed;
-    private static readonly Key[] Unarmed = [Key.Of(Scenes.Keys.Rest, new Asked("rest"))], Armed = [Key.Of(Scenes.Keys.Strike, new Asked("strike")), Key.Of(Scenes.Keys.Shoot, new Asked("shoot")), .. Unarmed],
-        InTheRain = [Key.Of(Scenes.Keys.Hurry, new Asked("hurry")), Key.Of(Scenes.Keys.PushStorm, new Asked("push")), .. Armed];
+    public IReadOnlyList<Key> Keys => Game.Note is null ? Armed : Unarmed;
+    public IReadOnlyList<DeveloperPage> Pages => pages ??= Game.Rain is null ? [] : [DownpourWords.Page(Game, () => hurries)];
+    private DeveloperPage[]? pages;
+    private static readonly Key[] Unarmed = [Key.Of(Scenes.Keys.Rest, new Asked("rest"))], Armed = [Key.Of(Scenes.Keys.Strike, new Asked("strike")), Key.Of(Scenes.Keys.Shoot, new Asked("shoot")), .. Unarmed];
 
     public void Offer(Actions actions)
     {

@@ -40,13 +40,13 @@ public sealed class OverlayTests
     }
 
     [Fact]
-    public void At_night_the_key_for_what_each_has_taken_in_switches_the_overlay() => Loaded.InTheWindow("night", (product, window) =>
+    public void At_night_what_each_has_taken_in_is_the_overlay() => Loaded.InTheWindow("night", (product, window) =>
     {
         window.Update(1);
-        window.Tap(KeyboardControl.KeyV);
+        Assert.True(product.Console.Do("heads").Done);
         window.Update(2);
         Assert.Equal(["noticing"], product.Overlays.On);
-        window.Tap(KeyboardControl.KeyV);
+        Assert.True(product.Console.Do("heads").Done);
         window.Update(2);
         Assert.Empty(product.Overlays.On);
     });

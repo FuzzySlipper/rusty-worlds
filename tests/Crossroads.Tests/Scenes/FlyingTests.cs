@@ -171,7 +171,7 @@ public sealed class FlyingTests
         Assert.Equal("You fly at 4 m a second, with no ground under you.", stage.Notice);
         // Another scene begins with the player's own eyes.
         window.Send(Up(KeyboardControl.KeyW));
-        window.Start(KeyboardControl.Digit1);
+        window.Start("room");
         Assert.False(stage.View.IsUp);
     });
 
@@ -281,7 +281,7 @@ public sealed class FlyingTests
         {
             window.GoOn();
             window.Tap(Keys.Fly.Key.Keyboard);
-            window.Tap(Keys.AnotherIsland.Key.Keyboard);
+            Assert.True(product.Console.Do("island").Done);
             FliesOff(stage, window);
         });
         Arrives(2);
