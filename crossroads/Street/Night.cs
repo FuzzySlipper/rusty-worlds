@@ -392,7 +392,7 @@ internal sealed class Night : INoticingRules, IKnowingRules
         if (aware?.How == Awareness.Knows) return so;
         double sum = aware?.Sum ?? 0;
         return why.Comes <= by.Fades ? string.Create(CultureInfo.InvariantCulture, $"{so} That is {why.Comes:0.###} a second, and {by.Fades:0.##} fades: never, as you are now.")
-            : string.Create(CultureInfo.InvariantCulture, $"{so} That is {why.Comes:0.###} a second, and {by.Fades:0.##} fades. With {sum:0.##} of {why.Enough:0.##} already there they know in {Math.Max(by.Warns, (why.Enough - sum) / (why.Comes - by.Fades)):0.#} s.");
+            : string.Create(CultureInfo.InvariantCulture, $"{so} That is {why.Comes:0.###} a second, and {by.Fades:0.##} fades. With {sum:0.##} of {why.Enough:0.##} already there they know in {Notices.KnowsIn(who, Player, why):0.#} s.");
     }
 
     internal static readonly string[] People = [Guard, Dog, Keeper, "neighbour"];

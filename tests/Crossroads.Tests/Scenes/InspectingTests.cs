@@ -1,6 +1,8 @@
+using System.Numerics;
 using Crossroads.Causeway;
 using Crossroads.Scenes;
 using Crossroads.Wagon;
+using Rusty.Engine.Debugging;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Actors;
@@ -69,6 +71,27 @@ public sealed class InspectingTests
             foreach (ActorId who in before) Assert.Equal(inspector.NameOf(who), (string?)System.Text.Json.Nodes.JsonNode.Parse(inspector.Data(who).ToJsonString())!["name"]);
             Assert.Equal(before, inspector.Everybody);
         }
+    });
+
+    [Fact]
+    public void At_night_the_watchman_says_what_he_has_taken_in_what_he_knows_and_at_what_time() => Loaded.InTheWindow("night", (product, window) =>
+    {
+        window.Tap(KeyboardControl.KeyT);
+        Crossroads.Street.Street street = ((Crossroads.Street.StreetScene)product.Stage.Scene).Street;
+        InspectDebugModule people = new(() => product.Stage.Scene.Inspector, () => product.Stage.Scene.Minds);
+        // On their own straw the player may be. Out in the street he would mind them.
+        Assert.Contains("senses player as things are now: nothing that they mind", people.Inspect("watchman").Message);
+        Assert.Equal(DebugCommandStatus.Success, new JumpDebugModule(() => new Jumps(new Jumping(product.Stage)), product.Stage.Meddling).At(5, 0, 5).Status);
+        window.Update(1);
+        Assert.Contains(" a second and 0.05 fades, so ", people.Inspect("watchman").Message);
+        Crossroads.Street.Night night = street.Night!;
+        for (int i = 0; i < 8; i++) night.Notices.Sounds(new("player", street.Roster.StandingOf(street.Of("watchman")).Feet + new Vector3(2, 0, 0), 6, new("noise", "steps") { At = night.Now }), night.Now);
+        window.Update(1);
+        string told = people.Inspect("watchman").Message;
+        Assert.Contains($"senses player: uneasy, 100 % since {Crossroads.Street.StreetWords.Time(street.Hours.Hour)}, last at ", told);
+        Assert.Contains("It was heard from 3 m", told);
+        window.Update(120);
+        Assert.Contains("\nknows  ", people.Inspect("watchman").Message);
     });
 
     [Fact]

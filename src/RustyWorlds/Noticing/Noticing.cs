@@ -200,6 +200,15 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
     /// <summary>Everything that somebody has begun to take in.</summary>
     public IEnumerable<Aware> Of(string watcher) => minds.TryGetValue(watcher, out Mind? mind) ? mind.Of.Values : [];
 
+    /// <summary>Everybody here who can notice something, as the game says it now. It is for whoever works on the game, and changes nothing.</summary>
+    public IReadOnlyList<Watcher> Watching()
+    {
+        Gather();
+        return [.. watchers];
+    }
+
+    internal Taking TakingOf(string watcher) => rules.By(watcher);
+
     /// <summary>
     /// Everybody who looks has done so up to now. What was heard or happened in between has been told already. However long ago the last step was, every look
     /// that was due since then is made, and finds things as they are now. When so much time has passed at once that this wouldn't be true,
@@ -502,6 +511,23 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
         if (!watchers[who].Looks) influences.Add("eyes shut", 0);
         else if (Sight.Shown(barriers, watchers[who].From.Eyes, subjects[what].Thing) is var shows and not Showing.Whole) influences.Add(shows == Showing.Top ? "half hidden" : "behind something", shows == Showing.Top ? .5f : 0);
         return new(How.Saw, metres, Math.Min(brings, influences.All), (float)(Of(watcher, thing)?.Enough ?? 1), [.. influences.Each]);
+    }
+
+    /// <summary>
+    /// In how many seconds somebody will know of something if everything stays as <see cref="Explain"/> says it is: 0 when they do already, and endless
+    /// when it never comes to that. It is right to about an eighth of a second, because they only know at one of their looks.
+    /// </summary>
+    public double KnowsIn(string watcher, string thing, Reason now)
+    {
+        ArgumentNullException.ThrowIfNull(now);
+        Aware? aware = Of(watcher, thing);
+        if (aware?.How == Awareness.Knows) return 0;
+        Taking by = rules.By(watcher);
+        double each = (double)now.Comes - by.Fades, left = now.Enough - (aware?.Sum ?? 0);
+        if (each <= 0) return double.PositiveInfinity;
+        // They are uneasy for a while first. How much of that is over goes by the look from which the sum is.
+        double warned = aware is { How: Awareness.Uneasy } ? aware.Since - aware.Looked : Math.Max(0, Math.Min(left - now.Enough / 2, left - each) / each);
+        return Math.Max(0, Math.Max(left / each, warned + by.Warns));
     }
 
     /// <summary>Somebody notices nothing any more, and what they had begun to take in is gone: they are dead, or have left for good.</summary>

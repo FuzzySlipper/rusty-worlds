@@ -1,15 +1,13 @@
 /**
  * What the scene `night` shows beside its words: a mark at the edge of the picture on the side from which somebody is getting uneasy about
- * the player, how much each has taken in over their heads, and lines that say why and who knows what. The game decides everything. This
- * draws what it publishes.
+ * the player, and lines that say why and who knows what. The game decides everything. This draws what it publishes. How much each has taken
+ * in over their heads is an overlay of the game (`noticing`).
  */
 
 interface NightFacts {
   readonly scene: 'night';
   /** For each: how far to the right they are in degrees, how much they have taken in in percent, and how it stands with them. Between two stands '|'. */
   readonly marks: string;
-  /** For each: who, how much in percent, how it stands, and where it goes: from the middle to the right and up, in half heights. */
-  readonly heads: string;
   readonly lines: string;
 }
 
@@ -21,8 +19,6 @@ const STYLE = `
   .night__mark i { position: absolute; left: -7vh; top: -31vh; width: 14vh; height: 1.5vh; border-radius: 50% 50% 0 0; background: rgb(20 22 26 / 55%); overflow: hidden; }
   .night__mark i::before { content: ''; position: absolute; inset: 0; margin: auto; width: var(--much); background: var(--how); }
   .night__mark b { position: absolute; left: -1em; top: calc(-31vh - 1.5em); width: 2em; text-align: center; font-size: 2.4vh; color: var(--how); text-shadow: 0 0 4px #000; transform: rotate(calc(-1 * var(--to))); }
-  .night__head { position: absolute; transform: translate(-50%, -100%); min-width: 7em; padding: 1px 8px 4px; text-align: center; background: rgb(20 22 26 / 80%); border-radius: 4px; }
-  .night__head i { display: block; height: 5px; background: linear-gradient(90deg, var(--how) var(--much), #4b5563 0); border-radius: 2px; }
   .night__lines { position: absolute; right: 28px; top: 13em; width: min(38em, 44vw); max-height: 45vh; overflow: hidden; margin: 0; padding: 8px 12px; box-sizing: border-box; white-space: pre-wrap; background: rgb(20 22 26 / 85%); border: 1px solid #4b5563; border-radius: 6px; }
 `;
 
@@ -35,9 +31,9 @@ export function mountNight(root: HTMLElement): { show(panel: string): void; disp
   night.hidden = true;
   const style = document.createElement('style');
   style.textContent = STYLE;
-  const marks = document.createElement('div'), heads = document.createElement('div'), lines = document.createElement('p');
+  const marks = document.createElement('div'), lines = document.createElement('p');
   lines.className = 'night__lines';
-  night.append(style, marks, heads, lines);
+  night.append(style, marks, lines);
   root.append(night);
   const each = (all: string): string[][] => all === '' ? [] : all.split('|').map((one) => one.split(' '));
   let shown = '';
@@ -57,15 +53,6 @@ export function mountNight(root: HTMLElement): { show(panel: string): void; disp
         says.textContent = SAYS[how] ?? '';
         mark.append(bar, says);
         return mark;
-      }));
-      heads.replaceChildren(...each(facts.heads).map(([who = '', much = '0', how = 'unaware', right = '0', up = '0']) => {
-        const head = document.createElement('div'), bar = document.createElement('i');
-        head.className = `night__head ${how}`;
-        head.style.left = `calc(50% + ${Number(right) * 50}vh)`;
-        head.style.top = `${50 - Number(up) * 50}%`;
-        head.style.setProperty('--much', `${much}%`);
-        head.append(`${who}: ${how}`, bar);
-        return head;
       }));
       lines.hidden = facts.lines === '';
       lines.textContent = facts.lines;

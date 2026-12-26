@@ -50,24 +50,23 @@ internal sealed class NightLights : IDisposable
     }
 }
 
-/// <summary>What the page shows of the night beside its words: the mark at the edge of the picture, how much each has taken in over their heads, and lines to read.</summary>
+/// <summary>What the page shows of the night beside its words: the mark at the edge of the picture, and lines to read.</summary>
 internal sealed class NightPanel
 {
-    private (string, string, string) shown = ("-", "", "");
+    private (string, string) shown = ("-", "");
     private string panel = "";
 
-    /// <summary>Whether it is shown over each head how much they have taken in, why, and what everybody knows.</summary>
-    internal bool Heads { get; set; }
+    /// <summary>Whether it is shown why they noticed something, and what everybody knows.</summary>
     internal bool Why { get; set; }
     internal bool Follows { get; set; }
 
-    internal string Write(Night night, Vector3 eyes, Vector3 looking, float fieldOfView)
+    internal string Write(Night night, Vector3 eyes, Vector3 looking)
     {
-        string marks = night.Marks ? MarksOf(night, eyes, looking) : "", heads = Heads ? HeadsOf(night, eyes, looking, fieldOfView) : "";
+        string marks = night.Marks ? MarksOf(night, eyes, looking) : "";
         string lines = string.Join('\n', new[] { Why ? $"{night.LastWhy}\n{string.Join('\n', Night.People[..3].Select(night.WhyNot))}" : "", Follows ? night.Followed() : "" }.Where(one => one.Length > 0));
-        if ((marks, heads, lines) == shown) return panel;
-        shown = (marks, heads, lines);
-        return panel = new JsonObject { ["scene"] = "night", ["marks"] = marks, ["heads"] = heads, ["lines"] = lines }.ToJsonString();
+        if ((marks, lines) == shown) return panel;
+        shown = (marks, lines);
+        return panel = new JsonObject { ["scene"] = "night", ["marks"] = marks, ["lines"] = lines }.ToJsonString();
     }
 
     private static string Stands(Awareness how) => how switch { Awareness.Knows => "knows", Awareness.Uneasy => "uneasy", _ => "unaware" };
@@ -83,23 +82,5 @@ internal sealed class NightPanel
             all += string.Create(CultureInfo.InvariantCulture, $"{(all.Length > 0 ? "|" : "")}{MathF.Round(off / 3) * 3:0} {MathF.Round(aware.Share * 20) * 5:0} {Stands(aware.How)}");
         }
         return all;
-    }
-
-    /// <summary>For each of them their name, how much they have taken in, how it stands, and where that goes: from the middle to the right and up, in half heights of the picture.</summary>
-    private static string HeadsOf(Night night, Vector3 eyes, Vector3 looking, float fieldOfView)
-    {
-        Vector3 ahead = Vector3.Normalize(looking), right = Vector3.Normalize(Vector3.Cross(ahead, Vector3.UnitY)), up = Vector3.Cross(right, ahead);
-        float half = MathF.Tan(fieldOfView * MathF.PI / 360);
-        List<string> all = [];
-        foreach (string who in Night.People[..3])
-        {
-            if (night.Standing(who) is not Standing one) continue;
-            Vector3 to = one.Feet + Vector3.UnitY * (one.Body.Height + .3f) - eyes;
-            float far = Vector3.Dot(to, ahead);
-            if (far < .1f) continue;
-            Aware? aware = night.Notices.Of(who, Night.Player);
-            all.Add(string.Create(CultureInfo.InvariantCulture, $"{who} {(aware?.Share ?? 0) * 100:0} {Stands(aware?.How ?? Awareness.Unaware)} {Vector3.Dot(to, right) / far / half:0.###} {Vector3.Dot(to, up) / far / half:0.###}"));
-        }
-        return string.Join('|', all);
     }
 }

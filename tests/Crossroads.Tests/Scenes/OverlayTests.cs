@@ -12,7 +12,7 @@ public sealed class OverlayTests
     [Theory]
     [InlineData("raid", "people, bodies, things, grid, ways, days")]
     [InlineData("street", "people, bodies, things, doors, grid, ways")]
-    [InlineData("night", "people, bodies, things, doors, grid, ways")]
+    [InlineData("night", "people, bodies, things, doors, grid, ways, noticing")]
     [InlineData("parish", "people, bodies, things, doors, grid, ways")]
     [InlineData("wagon", "people, bodies, things, doors, grid, ways")]
     [InlineData("walking", "doors, grid, ways")]
@@ -38,6 +38,18 @@ public sealed class OverlayTests
             return lived;
         }
     }
+
+    [Fact]
+    public void At_night_the_key_for_what_each_has_taken_in_switches_the_overlay() => Loaded.InTheWindow("night", (product, window) =>
+    {
+        window.Update(1);
+        window.Tap(KeyboardControl.KeyV);
+        window.Update(2);
+        Assert.Equal(["noticing"], product.Overlays.On);
+        window.Tap(KeyboardControl.KeyV);
+        window.Update(2);
+        Assert.Empty(product.Overlays.On);
+    });
 
     [Fact]
     public void What_is_on_stays_on_in_the_next_scene_as_far_as_that_has_it() => Loaded.InTheWindow("street", (product, window) =>
