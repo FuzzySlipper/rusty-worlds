@@ -23,7 +23,9 @@ public static class KnowledgeWords
         };
         string began = one.From is not null && of.Began != one.From ? $", who has it from {rules.Name(of.Began)}" : "";
         if (one.How == How.Read && began.Length > 0) began = $", written by {rules.Name(of.Began)}";
-        return $"{(of.GiveOrTake >= 60 ? "about " : "")}{when}  {rules.Say(of)}. {how}{(learned == when ? "" : $", {learned}")}{began}. {of.Sure switch { Sure.Certain => "Certain", Sure.Fairly => "Fairly sure", _ => "Hardly sure" }}.";
+        // While they go on seeing it, its time moves on, and when they learned it stays.
+        string since = learned == when ? "" : one.Own && one.Since < of.At ? $" from {learned} on" : $", {learned}";
+        return $"{(of.GiveOrTake >= 60 ? "about " : "")}{when}  {rules.Say(of)}. {how}{since}{began}. {of.Sure switch { Sure.Certain => "Certain", Sure.Fairly => "Fairly sure", _ => "Hardly sure" }}.";
     }
 
     /// <summary>Everything that somebody knows, the latest first.</summary>

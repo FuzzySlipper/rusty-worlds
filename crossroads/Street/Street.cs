@@ -10,6 +10,7 @@ using RustyWorlds.Containers;
 using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
+using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
 using RustyWorlds.Reading;
 using RustyWorlds.Time;
@@ -323,13 +324,12 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     [
         new PeopleOverlay(Roster, NameOf), new BodiesOverlay(Roster), new ThingsOverlay(Uses, () => Player),
         new DoorsOverlay(closed, () => grid), new GridOverlay(() => grid, Ground.Barriers), new WaysOverlay(() => [(ways, grid)], engine.Spatial, who => NameOf(new ActorId(who))),
+        .. Night is null ? Array.Empty<IOverlay>() : [new NoticingOverlay(Night.Notices)],
     ];
 
     /// <summary>Who answers a developer who asks about anybody of the street.</summary>
-    internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, at => TimeSpan.FromHours(at / 3600 % 24).ToString(@"hh\:mm"), () => Player, Minds, new Explains(of =>
-    {
-        of.Add(RustyWorlds.Developing.About.Is, $"carrying {Carries(of.Who)}");
-    }));
+    internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, at => StreetWords.Time(time.At(at) % 24), () => Player,
+        [Minds, new Explains(of => of.Add(RustyWorlds.Developing.About.Is, $"carrying {Carries(of.Who)}")), .. Night is null ? Array.Empty<IExplains>() : [new WhatTheySense(Night.Notices, NameOf, Night.Player), new WhatTheyKnow(Night.Knows, NameOf)]]);
 
     internal string NameOf(ActorId who) => Ledger.OriginOf(who).Name;
     internal bool HasBread(ActorId who) => Roster.TryGet(who, out Actor? actor) && Provisions.Has(actor, StreetGoods.Bread);

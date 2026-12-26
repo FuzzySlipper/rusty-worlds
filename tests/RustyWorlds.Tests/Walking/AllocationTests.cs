@@ -9,6 +9,7 @@ namespace RustyWorlds.Tests.Walking;
 /// What walking allocates each step: nothing, whatever a walker is doing, but the list of grids that everyone waiting
 /// without a route shares. A walker that keeps to a whole route asks the Engine for nothing at all once it goes straight on.
 /// </summary>
+[Collection(ByThemselves.Name)]
 public sealed class AllocationTests
 {
     private const float Seconds = 1f / 60, Stride = Bed.Speed * Seconds;

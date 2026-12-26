@@ -3,8 +3,10 @@ using System.Numerics;
 using System.Text.Json;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Developing;
 using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
+using RustyWorlds.Tests.Actors;
 using RustyWorlds.Tests.Walking;
 using RustyWorlds.Walking;
 using Stopwatch = System.Diagnostics.Stopwatch;
@@ -39,7 +41,21 @@ internal sealed class Watch : INoticingRules
     public void Watchers(List<Watcher> watchers) => watchers.AddRange(Watching);
     public void Subjects(List<Subject> subjects) => subjects.AddRange(There);
     public bool Minds(in Watcher watcher, in Subject subject) => Everybody || subject.Thing.Id == Thief || subject.Thing.Kind != ThingKind.Someone;
-    public void Hears(in Watcher watcher, in Sound sound, float metres, Influences influences) => influences.Add("rain", Rain);
+    public void Hears(in Watcher watcher, in Sound sound, float metres, Influences influences)
+    {
+        influences.Add("rain", Rain);
+        if (Outside?.Invoke() is var (hides, air)) hides.Hear(air, influences);
+    }
+
+    public void Sees(in Watcher watcher, in Subject subject, float metres, Influences influences)
+    {
+        Influencing.Sight(watcher, subject, metres, influences);
+        if (Outside?.Invoke() is var (hides, air)) hides.See(air, metres, influences);
+    }
+
+    /// <summary>The weather they are out in, where a test has any.</summary>
+    internal Func<(RustyWorlds.Weather.WeatherHides Hides, Rusty.Engine.WeatherAir Air)>? Outside { get; set; }
+
     /// <summary>What there is to say of what they see. Two that differ in it are two things to know.</summary>
     internal string Says { get; set; } = "seen";
 
@@ -129,6 +145,96 @@ public sealed class NoticingTests
             watch.Notices.Forget(Watch.Guard);
         }
     });
+
+    [Fact]
+    public void Whoever_works_on_the_game_sees_and_is_told_how_far_somebody_has_got() => Watch.Run(watch =>
+    {
+        Developing.Seen seen = new(new NoticingOverlay(watch.Notices, id => id == Watch.Thief ? "you" : id));
+        seen.Overlays.Switch("noticing", true);
+        Hamlet hamlet = new();
+        ActorId guard = hamlet.Roster.Make(ActorOrigin.Made("guard"), new Spot(Hamlet.Gate, default));
+        hamlet.Roster.Step(hamlet.Roster.Now);
+        Inspector inspector = new(hamlet.Roster, hamlet.Ledger, _ => "guard", at => $"{at:0}", () => guard, new WhatTheySense(watch.Notices, _ => Watch.Guard, Watch.Thief));
+
+        seen.Draw();
+        Assert.Equal(["guard: nothing"], seen.Words("noticing"));
+        Assert.Equal(["thief as things are now: nothing that they mind"], Told());
+
+        watch.Put(20);
+        watch.Until(Awareness.Uneasy);
+        seen.Draw();
+        Aware aware = watch.Notices.Of(Watch.Guard, Watch.Thief)!;
+        Assert.Equal([$"guard: you, uneasy, {aware.Share * 100:0} %"], seen.Words("noticing"));
+        Assert.NotEmpty(seen.Of("noticing", Ink.Coming));
+        Assert.StartsWith($"thief: uneasy, {aware.Share * 100:0} % since {aware.Since:0}, last at 0.0 0.0 -20.0. It was seen from 20 m", Told()[0]);
+        // What it says of how long it will take comes true.
+        string now = Told()[1];
+        Assert.StartsWith("thief as things are now: 20 m", now);
+        double said = double.Parse(now.Split("they know in ")[1].Split(' ')[0], CultureInfo.InvariantCulture);
+        Assert.InRange(watch.Until(Awareness.Knows), said - .3, said + .3);
+
+        seen.Draw();
+        Assert.Equal(["guard: you, knows"], seen.Words("noticing"));
+        Assert.NotEmpty(seen.Of("noticing", Ink.Refused));
+        Assert.Equal(2, Told().Length);
+        Assert.EndsWith(". They see them", Told()[^1]);
+
+        // Behind them they are noticed no more, however long they stand there.
+        watch.Put(-20);
+        watch.Step(200);
+        Assert.EndsWith("so they never know", Told()[^1]);
+        // Asleep, one sees nothing.
+        watch.Watching[0] = watch.Watching[0] with { Looks = false };
+        watch.Step(1);
+        seen.Draw();
+        Assert.Equal(["guard: nothing, eyes shut"], seen.Words("noticing"));
+
+        string[] Told() => [.. inspector.Of(guard).Lines.Where(line => line.About == About.Senses).Select(line => line.Line)];
+    });
+
+    /// <summary>The guard holds on to somebody for a while whom he has lost sight of. Whether he still sees them is another question.</summary>
+    [Fact]
+    public void Whoever_has_just_slipped_behind_a_wall_is_known_and_not_seen() => Watch.Run(watch =>
+    {
+        Func<string> told = Sensing(watch);
+        watch.Put(5);
+        watch.Until(Awareness.Knows);
+        Assert.EndsWith(". They see them", told());
+        watch.Put(-5);
+        watch.Step(.5);
+        Assert.Equal(Awareness.Knows, watch.Notices.HowMuch(Watch.Guard, Watch.Thief));
+        Assert.Contains("behind their back × 0", told());
+        Assert.EndsWith(". They don't see them", told());
+    });
+
+    /// <summary>However much of it is over, and at whatever distance.</summary>
+    [Theory]
+    [InlineData(3)]
+    [InlineData(15)]
+    [InlineData(25)]
+    public void How_long_it_will_take_is_right_at_every_moment_before_they_know(float metres) => Watch.Run(watch =>
+    {
+        watch.Put(metres);
+        List<(double At, double Said)> all = [];
+        while (watch.Notices.HowMuch(Watch.Guard, Watch.Thief) != Awareness.Knows)
+        {
+            all.Add((watch.Now, watch.Notices.KnowsIn(Watch.Guard, Watch.Thief, watch.Notices.Explain(Watch.Guard, Watch.Thief)!)));
+            watch.Step(.05);
+        }
+        Assert.True(all.Count > 20);
+        // Before their first look they are up to half a second late.
+        foreach ((double at, double said) in all) Assert.InRange(watch.Now - at - said, -.2, watch.Notices.Of(Watch.Guard, Watch.Thief)!.Since > at ? .7 : .3);
+        Assert.Equal(0, watch.Notices.KnowsIn(Watch.Guard, Watch.Thief, watch.Notices.Explain(Watch.Guard, Watch.Thief)!));
+    }, by: new Taking { Chance = 0, Warns = 1.2f });
+
+    private static Func<string> Sensing(Watch watch)
+    {
+        Hamlet hamlet = new();
+        ActorId guard = hamlet.Roster.Make(ActorOrigin.Made("guard"), new Spot(Hamlet.Gate, default));
+        hamlet.Roster.Step(hamlet.Roster.Now);
+        Inspector inspector = new(hamlet.Roster, hamlet.Ledger, _ => "guard", at => $"{at:0}", () => guard, new WhatTheySense(watch.Notices, _ => Watch.Guard, Watch.Thief));
+        return () => inspector.Of(guard).Lines.Last(line => line.About == About.Senses).Line;
+    }
 
     [Fact]
     public void Nothing_counts_from_behind_and_a_third_from_the_side() => Watch.Run(watch =>

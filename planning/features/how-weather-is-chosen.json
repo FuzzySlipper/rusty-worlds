@@ -38,6 +38,10 @@
     "plan": "planned",
     "piece": "weather",
     "core": "Weather as fronts that move over the land, worked out from the seed and the clock. Each game says which kinds come in which season and climate, and how much of it to use.",
+    "design": "docs/weather.md",
+    "tasks": [
+      12850
+    ],
     "said": "Yeah wanting Dagger to be able to pick up some weather sim elements",
     "reason": "Dagger is to pick up some of Wandering's weather: fronts that move, change during the day and differ from place to place. Wandering's fronts are the base. How much of it Dagger takes is a setting of its own, and its odds for each season and climate stay.",
     "startFrom": "wandering"

@@ -21,6 +21,7 @@ internal static class CausewayWords
         Far(WagonMap.Store, WagonMap.Bin, true);
         Far(CausewayMap.Board, CausewayMap.BoardBox, true);
         Far(NoteMap.Bell, NoteMap.Post, game.Note is not null);
+        if (game.Rain is not null) DownpourWords.About(game, things);
         if (game.WagonFarAway is { } wagon) things.Add(new(WagonMap.Wagon, ThingKind.Something, wagon.Feet with { Y = 0 }, new(WagonMap.CartSize.X, WagonMap.CartSize.Y)));
 
         void Far(string name, Scenes.Box box, bool exists)
@@ -98,6 +99,7 @@ internal static class CausewayWords
         "lets through" => "The checkpoint opens.",
         "counts" => $"{(one.By == Sight.Someone ? "Someone" : "The clerk")} counts what is in the store: {one.Much}.",
         _ when NoteWords.Say(one) is string said => said,
+        _ when DownpourWords.Say(one) is string said => said,
         "on the board" => $"{(one.By == Sight.Someone ? "Someone" : "The clerk")} puts a note on the board.",
         _ => null,
     };
