@@ -55,6 +55,8 @@ here. Asset Studio shows it on this project's Features page;
 
 - The default check stays under five minutes and needs no game data, GPU or
   window. If a change would break that, change the test.
+- A Crossroads test that goes through every scene belongs in
+  `tests/Crossroads.Tests/Playing`, which GitHub runs on a machine of its own.
 - For behaviour that depends on the Engine, test against the real Engine with
   `EngineTestHost`. A fake is for a service whose answer the test must choose.
 - Run the case you are working on first, by name. Don't run a game's whole

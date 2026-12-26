@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # The default check, the same here and on GitHub: Worlds' own tests, then a project that makes land, and Crossroads built,
 # staged and tested, both from freshly packed packages rather than from the source. It needs no game data, GPU or window.
-#   check.sh [worlds|crossroads]
-# With a word it runs one of its two halves, which need nothing of each other: what is tried from the source, and what is
-# tried from the packages. GitHub runs them on two machines at once.
+#   check.sh [worlds|crossroads|playing]
+# With a word it runs one of its three parts, which need nothing of each other. GitHub runs them on three machines at once.
+#   worlds      what is tried from the source
+#   crossroads  what is tried from the packages, but for:
+#   playing     Crossroads' tests in the folder Playing, most of which go through every scene, and so take as long as all others together
 set -euo pipefail
 cd "$(dirname "$0")/.."
-half=${1:-both}
-[[ $half =~ ^(both|worlds|crossroads)$ ]] || { echo "There is no half named $half, only worlds and crossroads." >&2; exit 1; }
+parts="worlds crossroads playing"
+only=${1:-all}
+[[ " all $parts " == *" $only "* ]] || { echo "There is no part named $only, only $parts." >&2; exit 1; }
+runs() { [[ $only == all || $only == "$1" ]]; }
 # A check never uses local source.
 unset WorldsSource
 
@@ -57,7 +61,7 @@ pack_changed_source() {
     sed -E 's/.*WorldsVersion=([^ ]+).*/\1/' "$work/settings" | tee "$work/version"
 }
 
-if [[ $half != crossroads ]]; then
+if runs worlds; then
     # Both suites build the land package. So it is built once before them, and the land tests then build nothing.
     dotnet build tests/RustyWorlds.Land.Tests --nologo
     # Right after a release there are none.
@@ -66,25 +70,48 @@ if [[ $half != crossroads ]]; then
     beside "Land from source" dotnet test tests/RustyWorlds.Land.Tests --nologo --no-build
     beside "Shared page controls" page_controls
 fi
-if [[ $half != worlds ]]; then
+if runs crossroads || runs playing; then
     beside "A package of this source, its sample value and page text changed" pack_changed_source
+fi
+if runs crossroads; then
     # Downloads the pinned release if this machine lacks it, checks its hash and Engine version, and refuses a committed
     # local path. It also leaves the previous release in NuGet's cache, where a build that wrongly used it would find it.
     beside "Crossroads' pinned release" env CI=true dotnet restore crossroads/Crossroads.csproj
 fi
 together
-if [[ $half == worlds ]]; then exit; fi
+if [[ $only == worlds ]]; then exit; fi
 
-printf '\n== What each wrong setting says\n'
-tests/delivery.sh
-
-printf '\n== A project that uses the packed land and nothing else\n'
 read -ra settings <"$work/settings"
-tests/land-alone.sh "${settings[@]}"
+if runs crossroads; then
+    printf '\n== What each wrong setting says\n'
+    tests/delivery.sh
+
+    printf '\n== A project that uses the packed land and nothing else\n'
+    tests/land-alone.sh "${settings[@]}"
+fi
 
 printf '\n== Crossroads from the package just packed\n'
 settings+=("-p:RustyEnginePackageVersion=$(sed -nE 's|.*<RustyEnginePackageVersion>(.*)</RustyEnginePackageVersion>.*|\1|p' Directory.Build.props)")
-dotnet test tests/Crossroads.Tests --nologo "${settings[@]}"
+dotnet build tests/Crossroads.Tests --nologo -v quiet "${settings[@]}"
+crossroads_tests() { dotnet test tests/Crossroads.Tests --nologo --no-build "$@"; }
+# A test is in one of the two parts by where it lies. Nobody has to list it.
+playing=FullyQualifiedName~Crossroads.Tests.Playing. others=FullyQualifiedName!~Crossroads.Tests.Playing.
+case $only in
+    all) crossroads_tests ;;
+    playing) crossroads_tests --filter "$playing"; exit ;;
+    crossroads) crossroads_tests --filter "$others" ;;
+esac
+
+printf '\n== Every test of Crossroads is in one of the parts, and GitHub runs them all\n'
+names() { crossroads_tests --list-tests "$@" | grep '^    ' | LC_ALL=C sort; }
+names >"$work/tests"
+names --filter "$playing" >"$work/playing"
+names --filter "$others" >"$work/others"
+LC_ALL=C sort "$work/playing" "$work/others" | diff "$work/tests" - >&2 || { echo "These tests run in no part of the check, or in two." >&2; exit 1; }
+[[ -s $work/playing && -s $work/others ]] || { echo "One of the two parts has no tests." >&2; exit 1; }
+echo "$(wc -l <"$work/tests") tests: $(wc -l <"$work/playing") in playing, $(wc -l <"$work/others") in crossroads."
+grep -qF "part: [${parts// /, }]" .github/workflows/check.yml || { echo ".github/workflows/check.yml doesn't run just these parts: $parts." >&2; exit 1; }
+
 dotnet build crossroads/Crossroads.csproj --nologo -t:StageRustyEngineCoreClrProduct "${settings[@]}"
 
 staged=crossroads/obj/Rusty.Engine/Product
