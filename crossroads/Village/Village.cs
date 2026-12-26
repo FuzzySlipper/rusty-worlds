@@ -828,13 +828,16 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         _ => Held.Nothing,
     };
 
+    /// <summary>How much room somebody takes, here or away.</summary>
+    internal static BodySize BodyOf(ActorOrigin origin) => KindOf(origin) switch { "wolf" => Low, "deer" => Tall, _ => Person };
+
     // The maker: everyone from their origin, and then as they have changed.
 
     public void Make(ActorId who, Actor actor, ActorOrigin origin, Changes? kept, string? notes)
     {
         Trade trade = new(KindOf(origin), origin.Kind == OriginKind.Born ? $"{origin.Name}-{origin.Seed}" : origin.Name);
         actor.Add(trade);
-        actor.Add(new Body(trade.Kind switch { "wolf" => Low, "deer" => Tall, _ => Person }));
+        actor.Add(new Body(BodyOf(origin)));
         actor.Add(new Side(kept?.Side ?? SideOf(trade.Kind)));
         StatsComponent numbers = ruleset.Numbers(trade.Kind);
         Needs.AddTo(numbers, trade.Kind);

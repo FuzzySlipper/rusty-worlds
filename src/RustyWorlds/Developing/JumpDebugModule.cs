@@ -32,7 +32,11 @@ public sealed class JumpDebugModule(Func<Jumps> jumps, Meddling meddling) : IDeb
     [DebugCommand("jump.hour", Description = "Have the time pass until this hour comes next, from 0 to 24, by the game's own rules.")]
     public DebugCommandResult Hour(double hour) => Did("jump.hour", jumps().Hour(hour));
 
-    private DebugCommandResult Did(string command, Jumped came) => came.Done ? DebugCommandResult.Success($"{came.Says}{meddling.Did(command)}") : Refused(came.Says);
+    private DebugCommandResult Did(string command, Jumped came)
+    {
+        string says = came.Changed ? $"{came.Says}{meddling.Did(command)}" : came.Says;
+        return came.Done ? DebugCommandResult.Success(says) : Refused(says);
+    }
 
     private static DebugCommandResult Refused(string why) => DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, why);
 }

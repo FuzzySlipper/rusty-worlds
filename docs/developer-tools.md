@@ -92,7 +92,7 @@ A game can only have the overlay of a part that it uses. Until Dagger's doors ar
 
 **Whoever is put somewhere goes on from there as they would.** Somebody with work to do walks back to it, and a raider goes after whoever is nearest.
 
-**The hour comes by the game's own rules.** In Crossroads it is as if you had rested until then, so you get hungry, and a wolf may come in the night. In a scene without hours that can pass at once, such as the street, it is refused.
+**The hour comes by the game's own rules.** In Crossroads it is as if you had rested until then, so you get hungry, and a wolf may come in the night. If something keeps you from getting there, such as falling down on the way, you are told what, and what time it is now. In a scene without hours that can pass at once, such as the street, it is refused.
 
 **A game you have jumped in no longer saves itself.** So a test can't damage a world you care about. You are told once, the first time. Saving by hand still works, for then you mean it. It saves itself again once you start or load a game. Asking `jump.where` or `jump.find` doesn't count.
 
@@ -100,7 +100,7 @@ The weather joins these with #12850.
 
 ### What a game does for it
 
-It says where the player is and how to move them, what there is with a name, and how its hours pass. That is `IJumpRules`, and in Crossroads it is about fifteen lines. It registers `JumpDebugModule`, and gives the same `Meddling` to its autosave:
+It says where the player is and how to move them, what there is with a name, how big somebody is who is away, and how its hours pass. That is `IJumpRules`, and in Crossroads it is about twenty lines. It registers `JumpDebugModule`, and gives the same `Meddling` to its autosave:
 
 ```csharp
 Autosave autosave = new(60, () => settings.Autosave && !meddling.Happened);

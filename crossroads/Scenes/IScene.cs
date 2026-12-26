@@ -197,9 +197,12 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Who answers a developer who asks about anybody here or away, and whose decisions can be followed. Null where there is nobody to ask about.</summary>
     Inspector? Inspector => null;
 
-    /// <summary>Which place a point is in, and has the time pass until an hour comes next, for a developer who jumps about. Null when it is that hour, and otherwise why not.</summary>
+    /// <summary>Which place a point is in, and has the time pass until an hour comes next, for a developer who jumps about. </summary>
     string PlaceAt(Vector3 feet) => "";
-    string? PassTo(double hour) => "Here the hour goes only by what is played.";
+    HourCame PassTo(double hour) => HourCame.Refused("Here the hour goes only by what is played.");
+
+    /// <summary>How much room somebody takes who is away, for the same.</summary>
+    BodySize? BodyOf(ActorId who) => null;
 
     Minds? Minds => null;
 
