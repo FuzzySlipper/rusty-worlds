@@ -74,6 +74,9 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     private SearchSide Side => OnOwn ? own : inside;
     private SearchLine? Line => Chosen < 0 ? null : Side.Places[Chosen];
 
+    /// <summary>What didn't go along the last time and why, in a sentence, or null when all of it did. It is said until they go on to something else.</summary>
+    public string? Stayed { get; private set; }
+
     /// <summary>What they have picked up and carry, or null. It still lies where it was.</summary>
     public Lot? Carried => carried?.Lot;
 
@@ -89,6 +92,16 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// </summary>
     public IReadOnlyList<Use> Offered => offered;
     public int Doing => Math.Clamp(way, 0, Math.Max(0, offered.Count - 1));
+
+    /// <summary>One of <see cref="Offered"/> as it is put to the player, with how many go: "Take 6 (the neighbour's)".</summary>
+    public string Says(int use)
+    {
+        string words = offered[use].Words;
+        if (Many < 2 || asks[use].Asked is { To: All, Much: null }) return words;
+        // How many goes before whose they are, or what they cost.
+        int whose = words.EndsWith(')') ? words.LastIndexOf(" (", StringComparison.Ordinal) : -1;
+        return whose < 0 ? $"{words} {Many}" : $"{words[..whose]} {Many}{words[whose..]}";
+    }
 
     /// <summary>What the key does now, or null when nothing is offered.</summary>
     internal (Lot? Lot, int? Onto, Asked Asked, Use Use)? Meant => Doing < offered.Count ? (carried?.Lot ?? Line?.Lot, asks[Doing].Told.What?.Onto, asks[Doing].Asked, offered[Doing]) : null;
@@ -111,6 +124,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
             {
                 // They have what they meant. Of the rest they mean all again.
                 many = null;
+                Stayed = used.Hands is { Stayed: > 0 } hands ? $"{hands.Stayed} stayed where they were. {hands.WhyStayed}" : null;
                 if (carried is { } up && used.What is { Of: Lot lot } && lot.Is(up.Lot)) carried = null;
                 Read(byThem: true);
             }
@@ -139,7 +153,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
 
     public void Close()
     {
-        (Showing, IsOpen, wantsOwn, chosen, way, many, meant, lost, carried) = (null, false, false, 0, 0, null, null, false, null);
+        (Showing, IsOpen, wantsOwn, chosen, way, many, meant, lost, carried, Stayed) = (null, false, false, 0, 0, null, null, false, null, null);
         inside.Clear();
         own.Clear();
         offered.Clear();
@@ -236,7 +250,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>Chooses one line, or one place.</summary>
     public void Choose(bool ofOwn, int line)
     {
-        (wantsOwn, chosen, many, way, lost) = (ofOwn, Math.Max(0, line), null, 0, false);
+        (wantsOwn, chosen, many, way, lost, Stayed) = (ofOwn, Math.Max(0, line), null, 0, false, null);
         meant = Line?.Lot;
         Offer();
     }

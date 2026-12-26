@@ -349,8 +349,9 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     /// <summary>
     /// Why nothing of this would go from one to the other, or null when some would. It is the same move that would be done, so
     /// the words and the deed can't differ. It is tried again only when something has changed that it depends on.
+    /// <para>For a part of the game's own that hands things over (<see cref="Give"/>), such as a shop, too.</para>
     /// </summary>
-    internal string? WhyNot(in Asking asking, Verb verb, HoldsThings? from, HoldsThings? to, in Portion what)
+    public string? WhyNot(in Asking asking, Verb verb, HoldsThings? from, HoldsThings? to, in Portion what)
     {
         if (from is null || to is null) return "You have nothing to carry it in.";
         Container source = from.Container, target = to.Container;
