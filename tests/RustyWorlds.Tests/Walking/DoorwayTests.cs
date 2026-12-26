@@ -5,8 +5,9 @@ using RustyWorlds.Walking;
 namespace RustyWorlds.Tests.Walking;
 
 /// <summary>
-/// Walkers who come along a wall to an open doorway in it go through, wherever on the cells it lies. The line to the next cell
-/// is free at one spot and not a hair beside it, where nobody may go to and fro for ever.
+/// Walkers who come along a wall to an open doorway in it go through, and those who come to a post in the open go past, wherever
+/// on the cells it lies. The line to the next cell is free at one spot and not a hair beside it, where nobody may go to and fro
+/// for ever.
 /// </summary>
 public sealed class DoorwayTests
 {
@@ -46,6 +47,34 @@ public sealed class DoorwayTests
                         Assert.True(walked <= least * 1.5f, $"It walked {walked} m {way}, where {least} m would do.");
                     }
         }
+    });
+
+    [Theory]
+    [InlineData(1, .1f, true)]
+    [InlineData(.5, .6f, true)]
+    [InlineData(.5, .6f, false)]
+    public void A_walker_goes_past_a_post_in_the_open(double cell, float thick, bool turns) => Bed.Run([], bed =>
+    {
+        const int places = 5;
+        BodySize body = new(Radius, 1.8f);
+        for (int place = 0; place < places * places; place++)
+        {
+            Vector3 post = new(place % places * (float)cell / places, 0, place / places * (float)cell / places), half = new(thick / 2, 0, thick / 2);
+            bed.Lay([new(new(-20, -1, -20), new(20, 0, 20)), new(post - half, post + half + Vector3.UnitY * 3)]);
+            WalkGrid grid = bed.Grid(1, new(-4, -2, -4), new(5, 4, 5), cell, body);
+            WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+            for (int from = 0; from < 8; from++)
+                for (int aside = -2; aside <= 2; aside++)
+                {
+                    float angle = from * MathF.PI / 4 + .2f;
+                    Vector3 at = post + Round(angle) * 2.3f, to = post + Round(angle + MathF.PI + aside * .3f) * 2.1f;
+                    Figure figure = new(1, at, body);
+                    Walk(figure, to, turns, new Wayfinder(ground, new WalkRules()), null);
+                    Assert.True(Figures.Planar(figure.Feet - to) < .05f, $"It ended at {figure.Feet} from {at} to {to}, past a post at {post}.");
+                }
+        }
+
+        static Vector3 Round(float angle) => new(MathF.Sin(angle), 0, MathF.Cos(angle));
     });
 
     /// <summary>Walks someone to a goal, and says how far they went. One that turns by and by goes as fast as it faces its way, so its first steps round a corner are tiny.</summary>
