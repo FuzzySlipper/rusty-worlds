@@ -24,6 +24,7 @@ seen, played and tested without loading any of them.
 - [docs/screens.md](docs/screens.md): what every screen does the same way, from moving round it to maps and books, and which keys work it, under each game's own look. Being built for a trial in Crossroads.
 - [docs/land.md](docs/land.md): making land with rivers and lakes from a seed, a package of its own.
 - [docs/fighting.md](docs/fighting.md): a blow from its warning to the wound, the same for everyone, near you and far away. A proposal.
+- [docs/fighting-in-code.md](docs/fighting-in-code.md): where a game hooks into fighting, and what becomes of Dagger's own code for it. Part of the same proposal.
 - [docs/journeys.md](docs/journeys.md): a wagon that travels on whether or not anybody watches, on trial in Crossroads.
 - [docs/far-fights.md](docs/far-fights.md): a small fight that goes on without you, on trial in Crossroads, and what that shows for a game with distant battles.
 - [docs/effects.md](docs/effects.md): how effects wear off, and what hours that pass do to a body, on trial in Crossroads.

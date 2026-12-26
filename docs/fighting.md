@@ -2,7 +2,7 @@
 
 This is a proposal. Nothing on it is built until Patch agrees, and so far that is only the [four border cases](#what-crossroads-has-to-show). He has read a first version and [decided four things](#decided-so-far). [One question](#the-open-question) is open.
 
-New since then: [an enemy's blow at you](#an-enemys-blow-at-you), which counts further at its climax, [the ring](#the-ring) for finding its numbers, and [one place for all of it](#one-place-and-where-a-game-hooks-in).
+New since then: [an enemy's blow at you](#an-enemys-blow-at-you), which counts further at its climax, [the ring](#the-ring) for finding its numbers, and [one place for all of it](fighting-in-code.md#one-place-and-where-a-game-hooks-in). That last one, and what becomes of Dagger's code, is on [a page for whoever builds it](fighting-in-code.md).
 
 **The idea:** every blow has a warning, a strike and a recovery, whoever deals it. It has one clear moment at which it lands, and it can be escaped until then. From there to the wound the steps are always the same, and each game puts its own numbers and formulas into them.
 
@@ -13,6 +13,30 @@ What you would notice first:
 - In Wandering a blow lands when the blade meets the wolf. No dice are thrown for it, you can block, and bigger beasts give way less.
 - In Dagger a step aside or back gets you out of an enemy's blow. Others can block and push as you do.
 - In both, a fight is still going on when you load a save made in the middle of it. An arrow that was in the air still lands.
+
+## The open question
+
+**An orc raises his axe while you walk around him. Should he turn with you until the axe is all the way up, or strike where you were when he began?**
+
+- **He strikes where you were** (as now). His whole swing takes 0.9 seconds, and you walk 3 m in that time. So you are safe if you just keep walking, and don't have to watch him.
+- **He turns with you while the axe goes up,** no faster than a man can turn, and stops when it is all the way back. From then on he can't follow you. You have to watch for that moment and then step away.
+
+Suggested: the second. It makes the warning worth watching. It also changes what you decided on 2026-12-24, that nobody turns during a blow, and that is why it is asked. The [ring](#the-ring) would have a switch for it, so you can also answer after trying both.
+
+## Decided so far
+
+Patch, on 2026-12-25:
+
+1. **A guard is certain** from the front, and not a chance. As suggested.
+2. **Blows can push you,** and very heavy ones stagger you. As suggested, and tried in Crossroads first.
+3. **Anyone can block who can show a guard,** person or creature. It is a switch on each character.
+4. **Wandering's accuracy, evasion and agility** change as suggested, and stay easy for the game to change later.
+
+He also said yes to trying the [four border cases](#what-crossroads-has-to-show) with the blows that Worlds has today. They are being built, and the page changes if one of them fails.
+
+For an enemy's blow at you he had the idea of the [smear](#the-smear). For [your blow at them](#your-blow-at-them) the crosshair decides who is hit, and the blade which way they go.
+
+He wants all of a fight's rules in one place, with what is special for a first-person player in there too. Fighting gets a longer design phase than the other pieces.
 
 ## Why
 
@@ -313,7 +337,7 @@ Choosing which attack to use, and noticing someone, belong to Noticing and minds
 **Dagger**
 
 - **An enemy's blow follows [the rule above](#an-enemys-blow-at-you).** Today it is a box in front of him, 1.2 m wide and high and 2.25 m deep, that starts at the height of a man's eyes, for a rat too. He begins at three quarters of that depth, 1.7 m. He would threaten from further off and come in with the blow. More blows will miss somebody who moves, and none somebody who stands still. One path for each kind of body will do to begin with: person, beast, large.
-- **All of its fighting goes into the [one place](#one-place-and-where-a-game-hooks-in),** and the old handling is gone when it is done.
+- **All of its fighting goes into the [one place](fighting-in-code.md#one-place-and-where-a-game-hooks-in),** and the old handling is gone when it is done. [Every place in its code](fighting-in-code.md#what-dagger-has-today) is listed with what becomes of it.
 - **Your blow goes by the crosshair.** Today a swing casts lines along its whole cut, from 37 degrees on the right to 61 on the left for the first quick one, each as long as the weapon reaches. The first body any of them meets gets the blow (`SwingSweep`). Those lines go. The cuts stay as they are drawn, and give the way a struck enemy goes.
 - **Everybody is thrown the way of the blade.** Today a push goes straight away from you, a flinch away from where the striker stood, and the dead away from whoever killed them. So all three go along the line between the two, and none follows the swing.
 - **It hits one, or several if he is large.** The box hits everyone in it who isn't on his side.
@@ -324,7 +348,7 @@ Choosing which attack to use, and noticing someone, belong to Noticing and minds
 **Wandering**
 
 - The cone, the roll to hit and the fixed push go. Accuracy makes critical blows likelier and narrows the spread of guns. Evasion goes. Agility makes you recover sooner from your own blows.
-- **None of that is fixed.** Patch means to build many things on gunpowder. Each of these is a step or a number of the game's, which it can add, replace or leave out [without touching Worlds](#one-place-and-where-a-game-hooks-in).
+- **None of that is fixed.** Patch means to build many things on gunpowder. Each of these is a step or a number of the game's, which it can add, replace or leave out [without touching Worlds](fighting-in-code.md#one-place-and-where-a-game-hooks-in).
 - Guard, heavy blows and a kick come in. The second button is a guard only with something in hand that can guard. With a gun it still aims, and with the hammer it still takes a piece away.
 - **Fighting costs stamina.** Its lead proposes, for the 35 a new character has: 4 to 8 for a swing, 10 to 16 for a heavy one, 5 or 6 for a kick, 3 or 4 a second for a guard. None comes back during a blow or for half a second after it, or light swings would be free. That is for its own trial to settle.
 - Its guns become very fast shots.
@@ -340,30 +364,6 @@ Choosing which attack to use, and noticing someone, belong to Noticing and minds
 - **Where on the body you are hit.** Nothing depends on it at first. Dagger goes on rolling which armour counts, because you have no limbs that could be hit.
 - **Fighting on horseback.** It is planned in Dagger and stays there (#10624).
 - **How an army decides.** That is the new game's.
-
-## Decided so far
-
-Patch, on 2026-12-25:
-
-1. **A guard is certain** from the front, and not a chance. As suggested.
-2. **Blows can push you,** and very heavy ones stagger you. As suggested, and tried in Crossroads first.
-3. **Anyone can block who can show a guard,** person or creature. It is a switch on each character.
-4. **Wandering's accuracy, evasion and agility** change as suggested, and stay easy for the game to change later.
-
-He also said yes to trying the [four border cases](#what-crossroads-has-to-show) with the blows that Worlds has today. They are being built, and the page changes if one of them fails.
-
-For an enemy's blow at you he had the idea of the [smear](#the-smear). For [your blow at them](#your-blow-at-them) the crosshair decides who is hit, and the blade which way they go.
-
-He wants all of a fight's rules in one place, with what is special for a first-person player in there too. Fighting gets a longer design phase than the other pieces.
-
-## The open question
-
-**An orc raises his axe while you walk around him. Should he turn with you until the axe is all the way up, or strike where you were when he began?**
-
-- **He strikes where you were** (as now). His whole swing takes 0.9 seconds, and you walk 3 m in that time. So you are safe if you just keep walking, and don't have to watch him.
-- **He turns with you while the axe goes up,** no faster than a man can turn, and stops when it is all the way back. From then on he can't follow you. You have to watch for that moment and then step away.
-
-Suggested: the second. It makes the warning worth watching. It also changes what you decided on 2026-12-24, that nobody turns during a blow, and that is why it is asked. The [ring](#the-ring) would have a switch for it, so you can also answer after trying both.
 
 ## The ring
 
@@ -382,65 +382,6 @@ A made-up player who reacts after a quarter of a second does the same exercises 
 
 The ring needs a blow with a commitment, a curve and a hit point, for one enemy. Saving, the far fight and the nine steps aren't needed for it.
 
-## One place, and where a game hooks in
-
-**Everything that hurts goes one road.** There is one piece of code for it in Worlds, and a game gives it answers and values. It doesn't write a second one beside it.
-
-| Along the road | The game says | Without an answer |
-| --- | --- | --- |
-| **What there is to do** | A list of blows, kicks, bites, shots and touches: times, path, reach, cost, how many | Nobody can strike |
-| **May it begin?** | No, and why: too tired, hands full, powder wet | Yes |
-| **Commitment** | Nothing. It is only told | |
-| **Whom may it meet?** | Whom it goes past | One's own side |
-| **How is this person struck at?** | A set of values: seen from inside, or from outside | From outside |
-| **How does the striker aim?** | A value too: by the crosshair, or by the blade | By the blade |
-| **The [nine steps](#from-the-hit-to-the-wound)** | Its own formula, Worlds' own, or nothing. More steps between them | The step isn't there |
-| **What is told** | Nothing any more. It hears began, committed, met, missed and what came of it, and makes sounds, blood and practice of that | |
-
-**Whatever hurts without a blow gets on further along.** A spell that is cast or a drawn bow starts at the top. Fire, a trap and an exploding spell get on at "whom may it meet?". A fall, drowning, poison and hunger get on at step 7, because nobody aimed them. A death that a story wants has a way of its own, which [exists already](actors.md#hurt-but-not-killed) and has to be given a reason.
-
-**A step is a small piece of the game's own code.** It is given the blow, who struck, who was struck and from which side, what has come of it so far, and that struck person's set of values. It may change the harm or the push, or turn the blow aside. Numbers such as accuracy or powder are the game's, and Worlds doesn't know their names. So a game can add a step, replace one or leave one out, and bring in a number, and Worlds stays as it is.
-
-How that could look, for one thing in each game. The names aren't settled.
-
-```csharp
-// Dagger: a guard is certain from the front, a dodge is a chance, and strikes with blunt weapons are only halved.
-steps.Aside = (ref Hit hit) =>
-{
-    float share = hit.With.Is(Blunt) ? .5f : 1f;
-    if (hit.OnGuard || dice.Under(DodgeChance(hit.Struck))) hit.TurnAside(share);
-};
-steps.Armour = (ref Hit hit) => hit.Harm -= ArmourOn(hit.Struck, dice.BodyPart());
-```
-
-```csharp
-// Wandering: no dodge. Accuracy makes critical blows likelier, and gunpowder brings a step of its own.
-steps.Aside    = Steps.Guard;                       // Worlds' own
-steps.Critical = (ref Hit hit) => { if (dice.Under(Accuracy(hit.Striker) * .01f)) hit.Harm *= 2; };
-steps.After(Step.Armour, "powder burn", (ref Hit hit) => { if (hit.With.Is(Gun) && hit.Distance < 2) hit.Harm += 3; });
-```
-
-```csharp
-// The new game: soldiers. No critical blows, and a ball doesn't care about a coat.
-steps.Critical = null;
-steps.Armour   = (ref Hit hit) => { if (!hit.With.Is(Musket)) hit.Harm *= CoatOf(hit.Struck); };
-rules.MayBegin = (who, blow) => blow.Is(Musket) && !Loaded(who) ? "not loaded" : null;
-```
-
-```csharp
-// All three: how you are struck at is a value on whoever plays, and no step asks who that is.
-person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastHold = .37f });
-```
-
-**What a game doesn't do beside it:**
-
-- take health away itself
-- keep a clock of its own for a blow, or look for whom it meets
-- ask in a step whether somebody is the player. What is special about first person is in those two values, and what is special about steering is over before the blow begins
-- change something when it is told what happened. If a hit has consequences for the fight, it is a step. If they start another blow, that one goes down the road after this one
-
-**How that is kept.** Worlds brings a test that each game runs with its usual check. It reads the built game and fails, with file and line, when anything outside the road lowers health, looks for bodies in order to strike them, or compares somebody with the player inside a step. Exceptions are on a list in the game, each with a reason. Dagger begins with all of today's places on it. The list may only get shorter, and Dagger's change is done when nothing old is left on it.
-
 ## What Crossroads has to show
 
 1. **The orc and the axe,** as in the table above, in both kinds of world, with the same result.
@@ -456,61 +397,3 @@ person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastHold = .37f });
 7. **A day of battle in one go, in pieces and with saves,** always with the same list of what happened when.
 
 **The fourth comes first,** on the blows that Worlds has today, and has Patch's yes. If the border doesn't hold, the page changes before anything else is built.
-
-## What it should cost
-
-- **Today:** in Dagger a whole step with a hundred attackers in the open took 32 to 39 thousandths of a second, where a game has 16.7. That was measured for #12548. Most of it isn't blows. Only about three of the hundred were striking at any moment, and the rest waited or walked. Since then #12744 has made what they ask of doors about ten times cheaper. Dagger measures the whole again in #12722.
-- **In a battle everybody has an opponent,** so far more strike at once. If each does so for a tenth of the time, that is ten paths a step.
-- **The aim:** a hundred who all fight each other cost less than one thousandth of a second a step for the blows alone, and use no new memory. Walking and choosing come on top, and are the greater part.
-- **Far away** a pair costs nothing until its moment. A thousand pairs with a blow every three seconds are about six a step.
-
-The last three are reckoned and not measured.
-
-## Fixes that must not be lost
-
-Each becomes a test before a game switches.
-
-| What was fixed | Where |
-| --- | --- |
-| An enemy winds up, holds and strikes fast. The harm fell as the strike ended, and now falls where the path meets you, never before the fast part | Dagger #11473 |
-| How a creature is drawn never decides a fight, and it strikes from the front of its body | Dagger #11354 |
-| Blows, arrows and spells spare one's own side | Dagger #11202 |
-| Whether your blow can harm townspeople is settled as it begins, for as long as it lasts | Dagger #10602 |
-| A press during the strike waits until the blow is decided, and never plays a swing without a blow | Dagger #10591 |
-| Below the winded limit an attack takes no stamina | Dagger #10594 |
-| Only a kick or a heavy blow knocks down, and a kick pushes even when it is turned aside | Dagger #10595 |
-| A spell can follow from a swing's recovery, and nothing starts until the cast has recovered | Dagger #10596 |
-| An archer holds a shot that someone or a wall would stop, and aims ahead of whoever moves | Dagger #10085 |
-| A tapped guard shows whole, and one asked for during a swing rises after the blow | Dagger #11411 |
-| A place round someone is where a strike really reaches, and whoever can't get to one doesn't keep the others out | Dagger #11470 |
-| What you do while an enemy's blow lands comes after it, and isn't lost | Dagger #9614 |
-| Losing the keys drops a heavy blow and doesn't strike it | Dagger #10592 |
-| Behind a screen that holds the world, nobody recovers or draws back | Dagger #10738, #10885 |
-| The dead are thrown by the blow that killed them, and don't sink to their knees. So far they go away from whoever killed them. From now on they go the way of the blade, and away from the killer only where nothing says which way the blow went | Dagger #11469, #11474 |
-| The oldest bodies go first, also after a save | Dagger #11351 |
-| A blow or bite doesn't reach someone on another floor | Wandering #10876 |
-| Swings, shots, bites and grabs need a clear line at the moment they land, with no wall or shut door between | Wandering #10615, #12708 |
-| Whatever holds you is struck before anyone else | Wandering #12607 |
-| A blow breaks off what a creature was about, and can cut its seal across a doorway | Wandering #10961 |
-| Townspeople who happen to stand by aren't struck | Wandering #12612 |
-| Early strikes are kept, but not while your hands are busy with a bandage | Wandering #12724, #12730 |
-| Held, a pickaxe digs swing by swing, and a swing that struck a creature doesn't dig | Wandering #12727 |
-| When the world is held, a held swing ends too | Wandering #12728 |
-
-## Where it is in the code
-
-When this is agreed, [playing in words](playing-in-words.md) has to change too: it says that a swing isn't saved.
-
-Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/Combat/` and Wandering's at `src/CraftSurvive.Game/Modules/`, both on their `worlds` branches, where nothing else is said. Those of Worlds start at `src/RustyWorlds/`.
-
-| | Dagger | Wandering | Worlds and Crossroads |
-| --- | --- | --- | --- |
-| Times of a blow | `DaggerfallPlayerAttackClock.cs`, `DaggerfallAttackTuning.cs`; `src/WorldRpg.Kit/Combat/AttackExecution.cs` | `Combat/CombatModule.cs`, `Creatures/HunterRules.cs` | `Actors/Strikes.cs`, `Actors/Doing.cs` |
-| What it meets | `src/WorldRpg.Kit/Combat/ActorContact.cs` | `Combat/StrikeRules.cs`, `Combat/PlayerStrike.cs` | `Actors/Strikes.cs`: an arc across the floor, which becomes a path |
-| Hit to wound | `DaggerfallContactDelivery.cs` | `Rpg/CombatRules.cs` | `Actors/Harm.cs`: the harm only |
-| Guard | `DaggerfallContactGuard.cs` | None | None |
-| Force | `DaggerfallStrikes.cs`; `src/WorldRpg.Kit/Actors/ActorReactions.cs` | `Creatures/CreatureModule.Combat.cs` | None |
-| Feel | `DaggerfallStrikeFeel.cs` | `Combat/FirstPersonHeldView.cs` | None. Engine: `Rusty.Engine.FirstPerson` |
-| The dead | `src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallCorpseLootModule.cs` | `Creatures/` | None |
-| Turns | `src/WorldRpg.Kit/Ai/PursuitCoordinator.cs` | None | `Walking/MeleeCircle.cs` |
-| Far fights | None | None | `crossroads/Causeway/SmallFight.cs` |

@@ -1,0 +1,187 @@
+# Fighting in code
+
+For whoever builds [fighting](fighting.md), and part of the same proposal. Nothing here is built before Patch agrees.
+
+## One place, and where a game hooks in
+
+**Everything that hurts goes one road.** There is one piece of code for it in Worlds, and a game gives it answers and values. It doesn't write a second one beside it.
+
+| Along the road | The game says | Without an answer |
+| --- | --- | --- |
+| **What there is to do** | A list of blows, kicks, bites, shots and touches: times, path, reach, cost, how many | Nobody can strike |
+| **May it begin?** | No, and why: too tired, hands full, powder wet | Yes |
+| **Commitment** | Nothing. It is only told | |
+| **Whom may it meet?** | Whom it goes past | One's own side |
+| **How is this person struck at?** | A set of values: seen from inside, or from outside | From outside |
+| **How does the striker aim?** | A value too: by the crosshair, or by the blade | By the blade |
+| **The [nine steps](fighting.md#from-the-hit-to-the-wound)** | Its own formula, Worlds' own, or nothing. More steps between them | The step isn't there |
+| **What is told** | Nothing any more. It hears began, committed, met, missed and what came of it, and makes sounds, blood and practice of that | |
+
+**Whatever hurts without a blow gets on further along.** A spell that is cast or a drawn bow starts at the top. Fire, a trap and an exploding spell get on at "whom may it meet?". A fall, drowning, poison and hunger get on at step 7, because nobody aimed them. A death that a story wants has a way of its own, which [exists already](actors.md#hurt-but-not-killed) and has to be given a reason.
+
+**A step is a small piece of the game's own code.** It is given the blow, who struck, who was struck and from which side, what has come of it so far, and that struck person's set of values. It may change the harm or the push, or turn the blow aside. Numbers such as accuracy or powder are the game's, and Worlds doesn't know their names. So a game can add a step, replace one or leave one out, and bring in a number, and Worlds stays as it is.
+
+How that could look, for one thing in each game. The names aren't settled.
+
+```csharp
+// Dagger: a guard is certain from the front, a dodge is a chance, and strikes with blunt weapons are only halved.
+steps.Aside = (ref Hit hit) =>
+{
+    float share = hit.With.Is(Blunt) ? .5f : 1f;
+    if (hit.OnGuard || dice.Under(DodgeChance(hit.Struck))) hit.TurnAside(share);
+};
+steps.Armour = (ref Hit hit) => hit.Harm -= ArmourOn(hit.Struck, dice.BodyPart());
+```
+
+```csharp
+// Wandering: no dodge. Accuracy makes critical blows likelier, and gunpowder brings a step of its own.
+steps.Aside    = Steps.Guard;                       // Worlds' own
+steps.Critical = (ref Hit hit) => { if (dice.Under(Accuracy(hit.Striker) * .01f)) hit.Harm *= 2; };
+steps.After(Step.Armour, "powder burn", (ref Hit hit) => { if (hit.With.Is(Gun) && hit.Distance < 2) hit.Harm += 3; });
+```
+
+```csharp
+// The new game: soldiers. No critical blows, and a ball doesn't care about a coat.
+steps.Critical = null;
+steps.Armour   = (ref Hit hit) => { if (!hit.With.Is(Musket)) hit.Harm *= CoatOf(hit.Struck); };
+rules.MayBegin = (who, blow) => blow.Is(Musket) && !Loaded(who) ? "not loaded" : null;
+```
+
+```csharp
+// All three: how you are struck at and how you aim are values on whoever plays, and no step asks who that is.
+person.Add(Aims.ByCrosshair);
+person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastHold = .37f });
+```
+
+**What a game doesn't do beside it:**
+
+- take health away itself
+- keep a clock of its own for a blow, or look for whom it meets
+- ask in a step whether somebody is the player. What is special about first person is in those two values, and what is special about steering is over before the blow begins
+- change something when it is told what happened. If a hit has consequences for the fight, it is a step. If they start another blow, that one goes down the road after this one
+
+**How that is kept.** Worlds brings a test that each game runs with its usual check. It reads the built game and fails, with file and line, when anything outside the road lowers health, looks for bodies in order to strike them, or compares somebody with the player inside a step. Exceptions are on a list in the game, each with a reason. Dagger begins with all of today's places on it. The list may only get shorter, and Dagger's change is done when nothing old is left on it.
+
+## What Dagger has today
+
+Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it, so what follows from numbers alone says so. **Keep** means that it is Dagger's own. **Move** means that Worlds does it for everybody. **Delete** means that it is old, unused, or a second way to do the same thing.
+
+### Ideas that are half mixed
+
+1. **Two clocks.** Your swing has a clock of its own, and beside it an older cooldown of 0.1 seconds that never matters. An enemy has only the cooldown. Going by the numbers, it ends before his motion does: 1.2 seconds against 1.32 for people, 1.5 against 1.85 for large ones. So his next blow can begin while the last is still ending.
+2. **A target picked beforehand, and a blade that has to meet somebody.** As you press, a cone in front of you picks a target. Later the swing finds its own. The first one still decides whether your swing also bashes a door, even when the blade misses that person. An enemy breaks off his blow when the one he picked steps out of reach, but his box hits whoever is in it.
+3. **A flinch that stops nothing.** An enemy you hit shows it, and his own blow still lands. Only a stagger or a fall stops it. A quick cut staggers a man of ordinary weight only at a strength of about 100. That a light hit doesn't stop a blow can stay, as in Dark Messiah. But then his blow has to stay visible under the flinch, or you are hit by something you couldn't see.
+4. **Remains of a roll to hit.** The step is still there, and nothing in the game calls it.
+5. **Two ways to find a body.** Yours are lines along a cut that stop at the first one. An enemy's is one box at one moment, for all in it.
+6. **Times from the old flat figures.** Blows have times of their own. Shots and flinches still last as long as the old pictures did.
+7. **Arrows and spells fly in two separate systems,** each with its own test whether the way is free.
+8. **An enemy's spell has no warning.** Yours takes 0.3 seconds. His leaves at once, and the motion comes after it.
+9. **Much is the player's alone:** guard, push, stagger, critical blows, striking the unaware, and paying stamina. How many parts of a monster's attack land goes by your reflexes, even when it attacks another monster.
+
+### Every place, and what becomes of it
+
+| What | Where | Today | Becomes |
+| --- | --- | --- | --- |
+| **Starts and times a blow** | `DaggerfallPlayerAttackClock.cs`, `DaggerfallPlayerAttack.cs` | Your swings, kicks, shots and casts | Move the timing. Keep tap, hold and chain |
+| | `Kit/Combat/AttackExecution.cs` | The blow on its way, and the cooldown | Move, as the one clock. Delete the cooldown |
+| | `Kit/Combat/AttackCapabilities.cs` | Picks your target and starts your blow. Another start for enemies | Delete. One start for all |
+| | `DaggerfallActorActivities.cs`, `Kit/Actors/ActorActivity.cs` | An enemy's times and when his blow lands | Move. Delete the times from old pictures |
+| | `Kit/Ai/PursuitCoordinator.cs` | Starts a blow itself, and breaks one off when the target leaves | Delete both |
+| | `DaggerfallEnemySpellRelease.cs` | An enemy's spell, ready and gone in one step | Delete. One way for all, with a warning |
+| | `Actors/DaggerfallEnemyBehaviorModule.cs`, the two tactics | What an enemy does next, one thing a step | Keep. Two tactics exist, and the old one serves 61 of 64 kinds |
+| **Finds whom it meets** | `Kit/Combat/SwingSweep.cs` | Your lines along the cut | Delete. The crosshair takes its place |
+| | `Kit/Combat/ActorContact.cs`, `DaggerfallContactVolume.cs` | Asks the Engine for bodies in a box or on a line | Move the asking. Delete the box |
+| | `DaggerfallTargetingPolicy.cs` | The cone that picks your target | Delete for fights |
+| | `Kit/Combat/PosedActorBodies.cs` | Limbs as they were last drawn | Move, and ask for the pose without drawing |
+| | `DaggerfallStrikeAim.cs` | Where a blow starts, and whom it goes past | Move the first. Keep the second |
+| | `DaggerfallContactTouch.cs` | Whom a touch spell meets | Move |
+| | `DaggerfallContactDelivery.cs` (arrows), `Magic/DaggerfallSpellFlights.cs` | Two kinds of flight | Move, as one |
+| | `Magic/DaggerfallSpellTargets.cs` | Who stands within 4 m of a burst, through walls too, as in the old game | Move. Whether walls stop it is Dagger's to say |
+| **From hit to wound** | `DaggerfallContactDelivery.cs`, `Connect` | The order that is really used | Move the order. Keep every formula |
+| | `Kit/Combat/CombatResolution.cs`, `Kit/Combat/Harm.cs` | The same order again, with the roll to hit | Delete the roll. The rest becomes the nine steps |
+| | `DaggerfallContactMitigation.cs`, `DaggerfallMonsterHitPolicy.cs`, `DaggerfallCombatRules.cs` | Dodging, armour, a monster's several hits, weapon and strength | Keep, as steps |
+| | `DaggerfallCombatRules.Artifacts.cs` | Artifacts. One has a road of its own | Keep, on the common road |
+| | `Magic/DaggerfallCasting.cs` | Resisting, absorbing and reflecting spells | Keep, as steps |
+| **Takes health** | `ApplyToHealth` in `CombatResolution.cs` | The one way in fights, called in 14 places | Becomes Worlds' one way to be hurt |
+| | `Condition/DaggerfallVitalityConsequences.cs` | Lasting spells, falls, fire, drowning, poison, sun, exhaustion. Most skip armour and dodging | Keep the rules. They get on the road at step 7 |
+| | `Interiors/DaggerfallDungeonHazardActions.cs`, `DaggerfallTraps.cs` | Traps, which armour doesn't help against | Keep, unless Patch wants armour to count |
+| | `DaggerfallHazards.cs` | Fire, with its own sum for resistance | Move the meeting. Delete the sum |
+| | `Afflictions/DaggerfallDiseasePolicy.cs` | Disease, day by day | Keep, at step 7 |
+| | `Quests/DaggerfallQuestFoes.cs` | Deaths a quest wants | Keep, as a deliberate death with a reason |
+| | `Session/DaggerfallSession.Update.cs` | A court sentence sets health to 1 directly | Keep, on the exception list or on the road |
+| **Guard** | `DaggerfallContactGuard.cs` | Yours only, from every side, and a blow that it stops costs nothing | Move, for anyone |
+| **Pushes** | `DaggerfallStrikes.cs`, `Kit/Actors/ActorReactions.cs` | Only from you, straight away from you, and never at you | Move, for anyone, the way of the blade |
+| | `Kit/Presentation/EnemySplatCrowd.cs` | How the dead fall, away from whoever killed them | Keep the drawing. The way comes from the blow |
+| **Asks whether it is the player** | Many places in and around `Combat/` | Many only look something up in another place when it is about you: your weapon, your body, your blow under way | Those go. The rest are rules of Dagger's about you, such as your race, your curse or who falls ill, and stay as steps |
+
+Where no folder is given, it is `src/WorldRpg.Rulesets.Daggerfall/Combat/`. `Kit/` is `src/WorldRpg.Kit/`, and the other folders are beside `Combat/`.
+
+**Nothing in the game calls these any more:** the roll to hit and everything that only it used, `ResolveExplicit` and `ResolveExplicitMelee`, and the start of a blow inside `PursuitCoordinator`. Tests still use some of it, in close to fifty places, and have to be rewritten.
+
+### Flat figures, and who could show a guard
+
+Patch is nearly right that no flat figure can fight any more. Every creature and every kind of fighter has a new body. Two townspeople are still flat and marked as able to fight, a summoner and a necromancer, and nobody has looked whether they ever do. Townspeople who are drawn into a feud or a convoy keep their looks, and those have no motion for a blow.
+
+**No body has a motion for blocking yet.** People already stand in a pose cut from a sword and shield guard, and there are unused block motions for them among the assets. For creatures with a skeleton of their own nothing was found. So people could have the switch first.
+
+### Questions from it for Dagger, later
+
+None of these holds up the design: whether traps go on ignoring armour, whether an enemy pays the full price of a spell as you do (today any magicka at all is enough), and which of the two tactics stays.
+
+## Fixes that must not be lost
+
+Each becomes a test before a game switches.
+
+| What was fixed | Where |
+| --- | --- |
+| An enemy winds up, holds and strikes fast. The harm fell as the strike ended, and now falls where the path meets you, never before the fast part | Dagger #11473 |
+| How a creature is drawn never decides a fight, and it strikes from the front of its body | Dagger #11354 |
+| Blows, arrows and spells spare one's own side | Dagger #11202 |
+| Whether your blow can harm townspeople is settled as it begins, for as long as it lasts | Dagger #10602 |
+| A press during the strike waits until the blow is decided, and never plays a swing without a blow | Dagger #10591 |
+| Below the winded limit an attack takes no stamina | Dagger #10594 |
+| Only a kick or a heavy blow knocks down, and a kick pushes even when it is turned aside | Dagger #10595 |
+| A spell can follow from a swing's recovery, and nothing starts until the cast has recovered | Dagger #10596 |
+| An archer holds a shot that someone or a wall would stop, and aims ahead of whoever moves | Dagger #10085 |
+| A tapped guard shows whole, and one asked for during a swing rises after the blow | Dagger #11411 |
+| A place round someone is where a strike really reaches, and whoever can't get to one doesn't keep the others out | Dagger #11470 |
+| What you do while an enemy's blow lands comes after it, and isn't lost | Dagger #9614 |
+| Losing the keys drops a heavy blow and doesn't strike it | Dagger #10592 |
+| Behind a screen that holds the world, nobody recovers or draws back | Dagger #10738, #10885 |
+| The dead are thrown by the blow that killed them, and don't sink to their knees. So far they go away from whoever killed them. From now on they go the way of the blade, and away from the killer only where nothing says which way the blow went | Dagger #11469, #11474 |
+| The oldest bodies go first, also after a save | Dagger #11351 |
+| A blow or bite doesn't reach someone on another floor | Wandering #10876 |
+| Swings, shots, bites and grabs need a clear line at the moment they land, with no wall or shut door between | Wandering #10615, #12708 |
+| Whatever holds you is struck before anyone else | Wandering #12607 |
+| A blow breaks off what a creature was about, and can cut its seal across a doorway | Wandering #10961 |
+| Townspeople who happen to stand by aren't struck | Wandering #12612 |
+| Early strikes are kept, but not while your hands are busy with a bandage | Wandering #12724, #12730 |
+| Held, a pickaxe digs swing by swing, and a swing that struck a creature doesn't dig | Wandering #12727 |
+| When the world is held, a held swing ends too | Wandering #12728 |
+
+## What it should cost
+
+- **Today:** in Dagger a whole step with a hundred attackers in the open took 32 to 39 thousandths of a second, where a game has 16.7. That was measured for #12548. Most of it isn't blows. Only about three of the hundred were striking at any moment, and the rest waited or walked. Since then #12744 has made what they ask of doors about ten times cheaper. Dagger measures the whole again in #12722.
+- **In a battle everybody has an opponent,** so far more strike at once. If each does so for a tenth of the time, that is ten paths a step.
+- **The aim:** a hundred who all fight each other cost less than one thousandth of a second a step for the blows alone, and use no new memory. Walking and choosing come on top, and are the greater part.
+- **Far away** a pair costs nothing until its moment. A thousand pairs with a blow every three seconds are about six a step.
+
+The last three are reckoned and not measured.
+
+## Where it is in the code
+
+When this is agreed, [playing in words](playing-in-words.md) has to change too: it says that a swing isn't saved.
+
+Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/Combat/` and Wandering's at `src/CraftSurvive.Game/Modules/`, both on their `worlds` branches, where nothing else is said. Those of Worlds start at `src/RustyWorlds/`.
+
+| | Dagger | Wandering | Worlds and Crossroads |
+| --- | --- | --- | --- |
+| Times of a blow | `DaggerfallPlayerAttackClock.cs`, `DaggerfallAttackTuning.cs`; `src/WorldRpg.Kit/Combat/AttackExecution.cs` | `Combat/CombatModule.cs`, `Creatures/HunterRules.cs` | `Actors/Strikes.cs`, `Actors/Doing.cs` |
+| What it meets | `src/WorldRpg.Kit/Combat/ActorContact.cs` | `Combat/StrikeRules.cs`, `Combat/PlayerStrike.cs` | `Actors/Strikes.cs`: an arc across the floor, which becomes a path |
+| Hit to wound | `DaggerfallContactDelivery.cs` | `Rpg/CombatRules.cs` | `Actors/Harm.cs`: the harm only |
+| Guard | `DaggerfallContactGuard.cs` | None | None |
+| Force | `DaggerfallStrikes.cs`; `src/WorldRpg.Kit/Actors/ActorReactions.cs` | `Creatures/CreatureModule.Combat.cs` | None |
+| Feel | `DaggerfallStrikeFeel.cs` | `Combat/FirstPersonHeldView.cs` | None. Engine: `Rusty.Engine.FirstPerson` |
+| The dead | `src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallCorpseLootModule.cs` | `Creatures/` | None |
+| Turns | `src/WorldRpg.Kit/Ai/PursuitCoordinator.cs` | None | `Walking/MeleeCircle.cs` |
+| Far fights | None | None | `crossroads/Causeway/SmallFight.cs` |
