@@ -1,8 +1,8 @@
 # Fighting
 
-This is a proposal, and nothing on it is built until Patch agrees. He has read a first version and [decided four things](#decided-so-far). [One question](#the-open-question) is open.
+This is a proposal. Nothing on it is built until Patch agrees, and so far that is only the [four border cases](#what-crossroads-has-to-show). He has read a first version and [decided four things](#decided-so-far). [One question](#the-open-question) is open.
 
-New since then: [an enemy's blow at you](#an-enemys-blow-at-you), which has to cheat a little in first person, [the ring](#the-ring) for finding its numbers, and [one place for all of it](#one-place-and-where-a-game-hooks-in).
+New since then: [an enemy's blow at you](#an-enemys-blow-at-you), which counts further at its climax, [the ring](#the-ring) for finding its numbers, and [one place for all of it](#one-place-and-where-a-game-hooks-in).
 
 **The idea:** every blow has a warning, a strike and a recovery, whoever deals it. It has one clear moment at which it lands, and it can be escaped until then. From there to the wound the steps are always the same, and each game puts its own numbers and formulas into them.
 
@@ -37,7 +37,7 @@ What you would notice first:
 
 ## What it meets
 
-**Everyone's blow has a path through the air:** a cut from one side to the other, a thrust, an overhead blow, a bite in front of the jaws. Whoever stands in it is met, unless a wall or a shut door comes first. Nothing is rolled for that. Between two whom you watch from outside, the drawn blade really crosses a body. When you are the one struck at, or the one striking, it can't be that exact, and the next two parts say what counts instead.
+**Everyone's blow has a path through the air:** a cut from one side to the other, a thrust, an overhead blow, a bite in front of the jaws. Whoever stands in it is met, unless a wall or a shut door comes first. Nothing is rolled for that. Between two whom you watch from outside, the drawn blade really crosses a body. When you are the one struck at, or the one striking, it can't be that exact, and the next parts say what counts instead.
 
 - **A body is what the game says it is:** one box for a wolf, or one for each limb. It has the size you see, but the drawing itself is never asked. So a fight goes the same way with the graphics turned down, or with nothing drawn at all.
 - **Whom it goes past:** the striker's own side, always. Townspeople, unless the striker aimed at them. Nobody else. That only says whom it touches. Whether they can die of it is asked [later](#from-the-hit-to-the-wound).
@@ -48,63 +48,88 @@ What you would notice first:
 
 ## An enemy's blow at you
 
-**In first person the honest rule doesn't work.** A man's arm and sword together reach about 1.4 m. For the blade to cross you, he would have to stand closer than that. With Dagger's camera, looking straight ahead, this is what you would see of him:
+**In first person the drawn blade can't decide alone.** A man's arm and sword together reach about 1.4 m. For the blade to cross you, he would have to stand closer than that, and you would be looking up his nose. With Dagger's camera, looking straight ahead, this is what you see of him:
 
-| He stands | What you see |
+| He is | What you see |
 | --- | --- |
 | 1.2 m away | From the belt up, and nothing that is raised above 2.4 m |
-| 1.5 m | From the thighs up. The tip of a raised axe is still out of the picture |
-| 2.0 m | From the shins up, and the whole axe |
-| 2.6 m | All of him |
+| 1.8 m | From the knees up, and the whole of a raised axe |
+| 2.4 m | Nearly all of him |
 
-So we cheat, in one direction only. **The blow counts further than the blade is drawn, but never wider.** How far away something is, nobody can judge well in first person. Whether a blade goes past beside you, everybody sees.
+So two things help, and it takes both:
 
-**Three distances, each a number of its own:**
+1. **He comes in with the blow.** While he threatens you he stands 2.4 m away. The blow brings him to 1.8 m, and then he goes out again.
+2. **The blow reaches further at its climax,** like the smear in a cartoon. That is Patch's idea.
 
-1. **Where he stands to fight:** about 2 m from your eyes, so that you see his hands and his weapon.
-2. **How far the drawn weapon comes:** he steps in a little with the blow, and its tip passes about 40 cm in front of your eyes. It never goes through the camera.
-3. **How far the blow counts:** to where you stood when he committed himself, and half a step beyond. It never counts more than 2.4 m from him, however far you had got by then.
+If he only came in, he would have to come up to 1.2 m. If the blow only reached further, it would hit you from 2.4 m with the blade a whole metre short.
 
-**He commits himself once, and you can see when.** From then on the direction and the place are fixed, and nothing follows you.
+### The smear
 
-**There is one hit point:** the moment when the weapon passes the middle of your view. The sound, the jolt and the harm all come then, and only then is it asked whether you are still there.
+The check follows the blade, and how far it reaches changes during the strike. This is a blow from above that takes 0.12 seconds to come down:
 
-**If you stand still, you are hit.** Always, unless something turns it aside. Swaying a little doesn't help.
+| | How far it counts, from the middle of him |
+| --- | --- |
+| **First half of the strike** | 1.4 m, exactly as far as the blade is drawn |
+| **Second half** | It shoots forward, from 1.4 to 2.2 m |
+| **Hit point** | 2.2 m, once. Then it is over, and the rest of the swing is only drawn |
 
-**You have got away if one of these is true at the hit point:**
+![The strike from above at three moments, and where four players stand at the hit point](fighting-smear.svg)
 
-- **Backwards:** you are half a step (40 cm) further from him than when he committed himself.
-- **Sideways:** the middle of you is outside the strip through which the weapon goes. For a blow from above that is 35 cm to either side, for a thrust 25. A cut from the side sweeps the whole front, so from that one you step back. His arm shows you which is coming.
-- **Past him:** you are level with his shoulder, or behind it.
-- **Behind something:** a post, a wall or a shut door stands between him and the middle of you.
+- **It grows forward and never sideways.** It goes the way he committed himself to, in a strip as wide as the blow: 35 cm to either side of its middle. Beside the strip only the drawn blade counts.
+- **The hit point is easy to know.** The weapon is in the middle of your view, its tip about 40 cm in front of your eyes. The sound, the jolt and the harm come then. It never goes through the camera.
+- **It meets you once.** Whoever has been met is on the blow's own list, whether the blade or the smear got them. Whoever walks into the blade is met by it a moment sooner.
+- **What it asks for is the middle of you,** never a shoulder that you can't see. The blade alone may touch any part.
+- **A wall, a post or a shut door** between him and the middle of you stops it.
+- **The length of a step doesn't matter.** The step in which the hit point falls asks at exactly that moment.
 
-What counts is always the middle of you, never a shoulder or an elbow that you can't see. **As long as you stand still, doubt goes to him. Once you have moved, it goes to you.**
+What you see, if he is where he means to be:
 
-**That leaves you enough time, but not much.** Half a step takes 0.11 seconds at Dagger's walking pace, and most people need about a quarter of a second to react. So at least 0.37 seconds have to lie between his commitment and the hit point. If he commits himself when his arm is all the way back, today's times in Dagger give you 0.31 from a person and 0.24 from a beast. Both would have to hold a little longer.
+| You | What happens |
+| --- | --- |
+| **Stand still** | You are hit, always, unless something turns it aside |
+| **Step aside early,** just after he committed himself | The weapon comes down beside you. Missed |
+| **Step aside late,** in the last tenth of a second | You are still in the strip. Hit |
+| **Step back early** | The tip passes well in front of you. Missed, once you are 40 cm further away |
+| **Step back late** | The smear still gets you. Hit |
+| **Go in past his shoulder** | You are beside the strip. Only the blade itself can get you |
 
-When he commits himself is the [open question](#the-open-question).
+**Each blow has values of its own,** and his arm shows you which is coming:
+
+| | Drawn | At the climax | To either side | What gets you out |
+| --- | --- | --- | --- | --- |
+| **From above** | 1.4 m | 2.2 m | 35 cm | Aside or back |
+| **Thrust** | 1.5 m | 2.4 m | 25 cm | Aside |
+| **Cut from the side** | 1.4 m | 2.0 m | 80 cm | Back |
+
+Together with the moment when it begins to grow, those are all the numbers of the curve. A test draws the strip from them for each step of a strike, and the [ring](#the-ring) shows the same picture.
+
+### When he commits himself
+
+From that moment the direction is fixed and nothing follows you. When it should be is the [open question](#the-open-question).
+
+**It has to leave you enough time.** The step that saves you takes 0.1 seconds at Dagger's walking pace, and most people need about a quarter of a second to react. So there have to be about 0.37 seconds between his commitment and the hit point. If he commits himself when his arm is all the way back, today's times in Dagger leave you 0.31 with a person and 0.24 with a beast. Both would have to hold a little longer.
 
 ### What this costs
 
-- **Everyone moves with their blows,** a little in and out again, and needs the ground for it.
-- **In corridors** he needs about 2.5 m. Where there isn't room, or when you walk right up to him, he uses a short blow made for close up: a shove, the pommel, an elbow. If he has none, he steps back first.
-- **Whoever only walks backwards or in circles** would never be hit. So everyone who comes after you needs an answer to both. Against backwards it is a blow with a run-up, which you step aside from. Against circles it is the cut from the side. Choosing between them belongs to minds.
-- **Several at once.** There is more room around you further out, 12 m of circle and not 8. Still only a few have their turn, and two hit points on you are never closer than 0.3 seconds, or no guard and no step could answer both.
+- **Ground.** Everyone needs room to come in and to go out again. Where he can't go back, he stays and guards.
+- **Corridors and close up.** If you walk right up to him, he uses a short blow without a smear: a shove, the pommel, an elbow. If he has none, he steps back first.
+- **Whoever never stops walking.** In 0.37 seconds you walk 1.3 m, so whoever circles all the time is out of every strip. An enemy may therefore aim ahead, as Dagger's archers do: at the place where you would be if you just went on. Then it takes a change to get away, such as stopping or turning round. How far ahead is a value of each enemy, and at first it is nothing.
+- **Several at once.** Only a few have their turn, and two hit points on you are never closer than 0.3 seconds, or no guard and no step could answer both.
 - **One behind you.** You don't see his warning. So he waits while someone in front of you strikes, his warning takes longer and can be heard, and a mark at the edge of the picture shows where he is.
-- **Rats.** Looking straight ahead, you only see a rat from 2.1 m on. It fights from there, and leaps up into your view. The leap is its warning.
-- **Giants.** A head 4 m up only comes into the picture at 3.7 m. So he stands that far off, you read his blow from his shoulder and arm, and his sweep is wide. You get away far back, or in past his legs.
+- **Rats.** Looking straight ahead, you only see a rat from 2.1 m on. It threatens from 2.4 m and leaps 1.4 m, up into your view. So its jaws need only a short smear, from 0.4 to 1.4 m.
+- **Giants.** A head 4 m up only comes into the picture at 3.7 m. He stays there and doesn't come in, because his club is drawn 3.3 m long. His smear goes to 4.1 m, 60 cm to either side. You get away far back, or in past his legs.
 
 ### Two who aren't players
 
-They go the same way with other values. From the side you would see a gap, so nothing is stretched: they stand where the blades really meet, about 1.3 m apart, and the whole body counts. An enemy who turns from one of them to you steps back first.
+**The same curve, only flat.** From the side you would see a gap, so it doesn't grow: they come in until the blades really meet, about 1.3 m apart, and the drawn blade decides, on any part of the body.
 
 **The values belong to whoever is struck at.** Nothing asks whether that is the player. "Seen from inside" is a set of numbers, and whoever is fought in first person has it. In a game with the camera behind the player, the player would have the other set.
 
 | First guesses, for the [ring](#the-ring) | Seen from inside | Seen from outside |
 | --- | --- | --- |
-| A man with a sword stands | 2.0 m away | 1.3 m |
-| He steps in with the blow | 0.2 m | As the motion has it |
-| It counts beyond where they stood | 0.4 m | Not at all |
+| A man with a sword threatens from | 2.4 m | 2.4 m |
+| His blow brings him to | 1.8 m | 1.3 m |
+| The smear | As the blow has it | None |
 | What has to be in its way | The middle | Any part of the body |
 | At least between commitment and hit point | 0.37 s | As the motion has it |
 | At least between two hit points | 0.3 s | Nothing |
@@ -112,23 +137,40 @@ They go the same way with other values. From the side you would see a gap, so no
 
 ## Your blow at them
 
-The sword in your hand is drawn small and close to the camera, so it can't be the judge either. **What counts goes out from your eyes along the cut you see,** as in Dagger today. Its hit point is the moment it meets the first body.
+The sword in your hand is drawn small and close to the camera, so it can't be the judge. **What counts goes out from your eyes along the cut you see,** as in Dagger today, **and it has a smear too.** At the edges of the cut it reaches 1.2 m, and in the middle of your view as far as the weapon does. That is its hit point.
 
+- **So you hit what you look at.** Today a cut in Dagger has its full reach all the way, and somebody at the edge of the picture can catch the blow that you meant for the one in front of you. In return, whoever stands far out to the side isn't hit any more.
+- **It stops at the first body,** or goes on if the weapon can hit several. Each is met once.
 - **Bodies are a hand's breadth larger for your blade than they are drawn,** and never through a wall.
-- **Every weapon reaches somebody at the distance where they stand.** The front of a man 2 m away is at 1.8 m. In Dagger a short blade (1.9) only just gets there. Fists (1.6) don't, so with those you step in, or wait until he does.
+- **A long blade (2.3 m) just reaches somebody who threatens you.** With a short one (1.9) or your fists (1.6) you step in, or strike when he comes in.
 - **You can see whether someone is in reach:** the mark in the middle changes. It can be turned off.
 - **They tell you that it landed.** They are thrown the way the blade went, differently for each weapon and size. The blade stops, and you hear what it met.
 - **A miss is just as plain:** the blade goes through, with the sound of air and nothing else.
 
-**What we take from other games.** What their makers say is on the wiki, under "First-person melee".
+## What we take from other games
 
-| | Taken? |
+**Dark Messiah** is the one we know best. The rusty-bridge project measured how it really decides its blows. It is old and has its quirks, so this is a strong example and not a rule book.
+
+| What it does | Do we take it? |
 | --- | --- |
-| **Dark Messiah:** enemies have a larger zone to be hit in. Its makers never quite solved distance and "mostly cheated" | Yes, for your blow at them. For theirs at you only the depth grows |
-| **Avowed:** a soft pull that helps you line up with an enemy | Not in the blow. [Pointing help](actions.md) does it before the blow, as strongly as you have set it |
-| **Vermintide:** enemies react differently to each weapon and from each side | Yes. It tells you the most, and takes nothing from being fair |
-| **Avowed** shakes the display, because a shaking view disorients | Half. Our view leans a little, that can be turned off, and nothing depends on it |
-| **Chivalry 2,** as a warning: a reporter saw swings that seemed to miss and still hit | Getting away has its own rule for that |
+| Your swing isn't the drawn blade. It is a fan of lines from just above your eyes, 3 m long all the time, and the first contact counts. When the drawn blade was tried instead, it struck legs where the game strikes heads | **Changed.** From the eyes, yes. But 3 m all the time hits people at the edge who look out of reach, so ours only gets long in the middle |
+| One more line goes straight ahead at the hit point | **Taken.** It is what the middle of our smear does |
+| An enemy's blow is asked once, at one moment | **Taken** as the hit point. Before it, our drawn blade counts too |
+| That blow is aimed at you as you stand at that moment, if you are anywhere within 72 degrees of where he faces. So a step aside hardly ever helps, and only distance does | **Left.** It is what feels terrible. Ours is fixed at the commitment |
+| An orc's blow counts to about 2.2 m, from the middle of him to the middle of you | **Taken.** We had come to the same number |
+| Orcs hang back, mostly around 3 m, and their two lunges carry them 2 to 2.4 m. Their other blows hardly move them, and for some they stand under a metre away | **Changed.** Every blow of ours comes in a little, and nobody starts from right in front of you |
+| An orc picks a blow that lands from where it stands | **Taken,** for minds |
+| It waits 1 to 4 seconds between attacks, and 0 to 2 when enraged. In fact about 3 pass from one to the next | **Taken** as the ring's first numbers |
+| It parries four in ten quick cuts. Heavy ones can't be parried, and it dodges about one in seven, at most every 15 seconds | **Changed.** Whether it raises its guard may be a chance. Once you see the guard up, it holds. What a heavy blow does to a guard is already decided: it costs more |
+| While it dodges, nothing can touch it | **Left.** Whoever dodges is safe because they are somewhere else |
+| A light hit makes it flinch and doesn't stop its attack. A heavy one does. It doesn't flinch twice within a second | **Taken.** It is our force against weight |
+| Its stamina never comes back, and at nothing it is as weak as when wounded | **Left.** Ours comes back |
+
+**From others,** as their makers tell it on the wiki, under "First-person melee":
+
+- **Avowed** pulls you softly into line with an enemy. We don't do that in the blow. [Pointing help](actions.md) does it before, as strongly as you have set it. Avowed also shakes the display and not the view, because a shaking view disorients. Our view leans a little, and that can be turned off.
+- **Vermintide's** enemies react differently to each weapon and from each side. We take that. It tells you the most, and costs no fairness.
+- **Chivalry 2** is a warning: a reporter saw swings that seemed to miss and still hit.
 
 ## From the hit to the wound
 
@@ -250,7 +292,7 @@ Choosing which attack to use, and noticing someone, belong to Noticing and minds
 
 **Dagger**
 
-- **An enemy's blow follows [the rule above](#an-enemys-blow-at-you).** Today it is a box in front of him, 1.2 m wide and high and 2.25 m deep, that starts at the height of a man's eyes, for a rat too. He begins at three quarters of that depth, 1.7 m, and would stand further off. More blows will miss somebody who moves, and none somebody who stands still. One path for each kind of body will do to begin with: person, beast, large.
+- **An enemy's blow follows [the rule above](#an-enemys-blow-at-you).** Today it is a box in front of him, 1.2 m wide and high and 2.25 m deep, that starts at the height of a man's eyes, for a rat too. He begins at three quarters of that depth, 1.7 m. He would threaten from further off and come in with the blow. More blows will miss somebody who moves, and none somebody who stands still. One path for each kind of body will do to begin with: person, beast, large.
 - **All of its fighting goes into the [one place](#one-place-and-where-a-game-hooks-in),** and the old handling is gone when it is done.
 - **It hits one, or several if he is large.** The box hits everyone in it who isn't on his side.
 - **Where limbs are comes from the rules.** Today those with the new bodies are met at their limbs as they were last drawn. The Engine can say where a limb is without drawing it. What that costs for a hundred isn't measured. If it is too much, they get boxes.
@@ -286,7 +328,11 @@ Patch, on 2026-12-25:
 3. **Anyone can block who can show a guard,** person or creature. It is a switch on each character.
 4. **Wandering's accuracy, evasion and agility** change as suggested, and stay easy for the game to change later.
 
-He also wants all of a fight's rules in one place, with what is special for a first-person player in there too. Fighting gets a longer design phase than the other pieces.
+He also said yes to trying the [four border cases](#what-crossroads-has-to-show) with the blows that Worlds has today. They are being built, and the page changes if one of them fails.
+
+For an enemy's blow at you he had the idea of the [smear](#the-smear).
+
+He wants all of a fight's rules in one place, with what is special for a first-person player in there too. Fighting gets a longer design phase than the other pieces.
 
 ## The open question
 
@@ -302,16 +348,17 @@ Suggested: the second. It makes the warning worth watching. It also changes what
 A plan, and not built yet: a small room in Crossroads where Patch can find these numbers by trying.
 
 - **One enemy at first,** and a choice of who: a man with a sword, one with an axe, a rat, a giant. Then a second one, in front or behind. The camera and your pace are Dagger's, or Wandering's.
-- **A slider for every line of the table above,** and for how long the warning, the hold and the strike take. One switch says when he commits himself.
-- **After each blow you can hold the world and look at what counted:** from above, where he stood, where you stood when he committed himself and at the hit point, the strip and its depth, and how far the drawn weapon came. Beside it the picture you had at that moment, and a sentence: "Hit. You were 12 cm inside the strip."
-- **Three exercises of ten blows each:** stand still, step aside, step back. Then ten where you do as you like.
-- **One key means "that was wrong".** You press it after a hit that you had got away from, or a miss that should have hit. The numbers are right when it is pressed least. The ring can change the leniency without telling you, so that you judge the blow and not the slider.
-- **Your blow at him** in the same room: how much larger he is for your blade, how far it reaches, and whether you want the mark.
+- **Sliders for the curve:** how far the blade is drawn, how far the smear goes, when it begins to grow, how wide the strip is. **And for the rest:** where he threatens from, how far he comes in, how long the warning, the hold and the strike take, how far he aims ahead, how long he waits between blows. One switch says when he commits himself.
+- **After each blow you can hold the world and look at what counted:** the strip from above as in the picture, step by step, with you in it, and beside it what you saw at that moment. A sentence says it too: "Hit by the smear. You were 12 cm inside the strip."
+- **Four exercises of ten blows each:** stand still, step aside early, step aside late, step back. Then ten where you do as you like.
+- **One key means "that was wrong".** You press it after a hit that you had got away from, or a miss that should have hit. The numbers are right when it is pressed least. The ring can change the values without telling you, so that you judge the blow and not the slider.
+- **Without a smear, for comparison:** he only comes in, or the blow only reaches further. And Dark Messiah's way, aimed at you as you stand at the hit point.
+- **Your blow at him** in the same room, with its own curve, how much larger he is for your blade, and whether you want the mark.
 - **It writes down the values you settle on,** as the set a game takes over.
 
 A made-up player who reacts after a quarter of a second does the same exercises a hundred times over. That shows whether a blow can be escaped at all, and catches it later when somebody changes a time. How it feels only Patch can say.
 
-The ring needs a blow with a commitment, a strip and a hit point, for one enemy. Saving, the far fight and the nine steps aren't needed for it.
+The ring needs a blow with a commitment, a curve and a hit point, for one enemy. Saving, the far fight and the nine steps aren't needed for it.
 
 ## One place, and where a game hooks in
 
@@ -359,7 +406,7 @@ rules.MayBegin = (who, blow) => blow.Is(Musket) && !Loaded(who) ? "not loaded" :
 
 ```csharp
 // All three: how you are struck at is a value on whoever plays, and no step asks who that is.
-person.Add(StruckAt.SeenFromInside with { Stands = 2.0f, Beyond = .4f, Strip = .35f });
+person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastHold = .37f });
 ```
 
 **What a game doesn't do beside it:**
@@ -385,7 +432,7 @@ person.Add(StruckAt.SeenFromInside with { Stands = 2.0f, Beyond = .4f, Strip = .
 6. **The same skirmish near and far,** a hundred times each, as above. That can wait until a game has numbers for it.
 7. **A day of battle in one go, in pieces and with saves,** always with the same list of what happened when.
 
-**The fourth comes first,** on the blows that Worlds has today. If the border doesn't hold, the page changes before anything else is built.
+**The fourth comes first,** on the blows that Worlds has today, and has Patch's yes. If the border doesn't hold, the page changes before anything else is built.
 
 ## What it should cost
 
