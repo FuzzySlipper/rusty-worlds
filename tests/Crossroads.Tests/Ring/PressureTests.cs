@@ -1,5 +1,8 @@
 using System.Numerics;
 using Crossroads.Ring;
+using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
+using Asked = RustyWorlds.Playing.Asked;
 using Xunit;
 
 namespace Crossroads.Tests.Ring;
@@ -360,7 +363,7 @@ public sealed class PressureTests
 
     /// <summary>In a real room a shot gets all the way to you, from any side, and what is solid stops it.</summary>
     [Fact]
-    public void A_shot_flies_through_the_room_and_ends_at_a_wall() => Scenes.Loaded.Play("ring", stage =>
+    public void A_shot_flies_through_the_room_and_ends_at_a_wall() => Loaded.Play("ring", stage =>
     {
         RingScene scene = (RingScene)stage.Scene;
         scene.Values.Reset();
@@ -409,6 +412,93 @@ public sealed class PressureTests
             Assert.True(fight.Struck > 0);
             return fight.Everything;
         }
+    }
+
+    /// <summary>
+    /// In a world that waits, looking round tells you who is there while an arrow hangs in the air and the pause stands still. Whatever comes
+    /// after that is the same as in a world that runs, at the same moment of it.
+    /// </summary>
+    [Fact]
+    public void It_is_the_same_whether_the_world_runs_or_waits()
+    {
+        string[] all = new string[2];
+        // What was done, and before which step.
+        List<(int Step, bool Turns)> done = [];
+        int steps = 0;
+        foreach (bool waits in (bool[])[true, false])
+            Loaded.Play("ring", stage =>
+            {
+                RingScene scene = (RingScene)stage.Scene;
+                RingValues values = scene.Values;
+                values.Reset();
+                values.Choose(RingValues.Archer);
+                // A slow arrow, a long pause and a short memory, so that all three can be seen at once.
+                Slide(values, "flies", 5);
+                Slide(values, "waits", 0);
+                Slide(values, "pause", 6, RingValues.Ring);
+                Slide(values, "knows", .5f, RingValues.Ring);
+                stage.Play.Waits = waits;
+                Turns(stage);
+                if (waits) Waits(stage, scene.Fight);
+                else
+                {
+                    for (int i = 0; i < steps; i++)
+                    {
+                        foreach ((_, bool turns) in done.Where(one => one.Step == i)) Does(stage, turns);
+                        Assert.True(stage.Step(default, Step));
+                    }
+                }
+                all[waits ? 0 : 1] = scene.Fight.Everything;
+            });
+        Assert.Equal(all[0], all[1]);
+
+        void Waits(Stage stage, RingFight fight)
+        {
+            Fighter he = fight.Foes[0];
+            for (int turned = -1; turned < 0 || steps < turned + 400;)
+            {
+                if (stage.Step(default, Step))
+                {
+                    Assert.True(++steps < 60 * 60, "It never came to that.");
+                    continue;
+                }
+                // Now the world waits for you.
+                if (turned < 0 && fight.Pressure.Left > 0 && !fight.Pressure.Knows(he) && fight.Shots.FirstOrDefault(one => one.Flies) is { } shot)
+                {
+                    (double clock, float pause, Vector3 at) = (fight.Clock, fight.Pressure.Left, shot.At);
+                    Turns(stage);
+                    done.Add((turned = steps, true));
+                    for (int i = 0; i < 60; i++) Assert.False(stage.Step(default, Step));
+                    Assert.True(fight.Pressure.Knows(he));
+                    Assert.Equal((clock, pause, at), (fight.Clock, fight.Pressure.Left, shot.At));
+                }
+                Does(stage, turns: false);
+                done.Add((steps, false));
+            }
+        }
+
+        static void Does(Stage stage, bool turns)
+        {
+            if (turns) Turns(stage);
+            else Assert.Null(stage.Ask(Asked.Read("guard .5")!.Value));
+        }
+
+        static void Turns(Stage stage)
+        {
+            stage.Player.LookBy(180, 0);
+            stage.Hold(default);
+        }
+    }
+
+    /// <summary>What it says of one enemy and of two is of one and of two, although a third is chosen.</summary>
+    [Fact]
+    public void A_third_enemy_is_not_in_what_the_made_up_player_says_of_one_and_two()
+    {
+        RingValues two = With(RingValues.Sword, RingValues.Sword, RingValues.Alone, "adventurous"), three = With(RingValues.Sword, RingValues.Sword, RingValues.Rat, "adventurous");
+        List<MadeUp.Guarding> guards = MadeUp.Guards(three, 20);
+        Assert.Equal([1, 2], guards.Select(one => one.Foes).Distinct());
+        Assert.Equal(MadeUp.Guards(two, 20), guards);
+        Assert.Equal(MadeUp.All(two, 3), MadeUp.All(three, 3));
     }
 
     private static RingValues With(string one, string two, string three, string like)

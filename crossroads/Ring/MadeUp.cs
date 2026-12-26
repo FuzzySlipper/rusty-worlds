@@ -35,6 +35,7 @@ internal static class MadeUp
         RingValues alone = new();
         alone.Take(values.Write());
         alone.Joined(RingValues.Alone);
+        alone.Thirds(RingValues.Alone);
         RingFight fight = new(alone, null, nth * 7919 + 1) { Only = blow, Rules = EmptyHands.Rules };
         float speed = RingValues.Cameras[alone.Camera].Speed;
         const float step = 1f / 60;
@@ -84,6 +85,7 @@ internal static class MadeUp
         RingValues own = new();
         own.Take(values.Write());
         own.Joined(second);
+        own.Thirds(RingValues.Alone);
         RingFight fight = new(own, null, 1) { Rules = EmptyHands.Rules };
         const float step = 1f / 60;
         fight.Begin(new(0, 0, -own.Foe.Threatens), default);
