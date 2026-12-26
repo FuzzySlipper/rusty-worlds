@@ -61,8 +61,14 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
         int first = into.Count;
         fronts.Near(x, z, about, from, to, into);
         if (changed.Count == 0) return;
-        for (int i = into.Count - 1; i >= first; i--) if (changed.ContainsKey(into[i].Id)) into.RemoveAt(i);
-        foreach (Front front in changed.Values) if (front.Touches(x, z, about, from, to)) into.Add(front);
+        for (int i = into.Count - 1; i >= first; i--)
+        {
+            if (!changed.TryGetValue(into[i].Id, out Front? front)) continue;
+            // The weather of a climate stays in it, whatever is done to it.
+            if (front.Climate is null) into.RemoveAt(i);
+            else into[i] = front;
+        }
+        foreach (Front front in changed.Values) if (front.Climate is null && front.Touches(x, z, about, from, to)) into.Add(front);
     }
 
     public Front? Find(string id) => changed.TryGetValue(id, out Front? front) ? front : fronts.Find(id);

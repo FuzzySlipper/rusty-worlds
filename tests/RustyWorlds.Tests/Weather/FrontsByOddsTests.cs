@@ -86,6 +86,45 @@ public sealed class FrontsByOddsTests
     }
 
     [Fact]
+    public void A_front_is_there_from_its_first_moment_for_whoever_asks_about_that_alone()
+    {
+        FrontsByOdds fronts = new(4, Wind, Apart, (_, _, _) => Rows[21]);
+        int young = 0;
+        foreach (Front front in fronts.Near(0, 0, 300_000, 0, 2000))
+            foreach (double age in new[] { 0, .25, .9, 3, front.Lasts - .01 })
+            {
+                double at = front.Born + age;
+                (double x, double z) = front.Middle(at);
+                Assert.Contains(front.Id, fronts.Near(x, z, 0, at, at).Select(one => one.Id));
+                young++;
+            }
+        Assert.True(young > 500);
+    }
+
+    [Fact]
+    public void By_the_day_a_hundred_years_come_out_as_the_games_table_and_die_have_them_in_each_climate_and_season()
+    {
+        const int days = 360 * 100;
+        FrontsByDay fronts = new((x, _) => $"{(int)(x / 10_000)}", (climate, day) => Rows[Row(int.Parse(climate), day)].Of(Die(int.Parse(climate), day)));
+        int[,] came = new int[Rows.Length, 7];
+        for (long day = 0; day < days; day++)
+            for (int climate = 0; climate < 6; climate++)
+            {
+                Front its = Assert.Single(fronts.Near(climate * 10_000 + 5000, 0, 0, day * 24 + 12, day * 24 + 12));
+                int row = Row(climate, day);
+                Assert.Same(Rows[row].Of(Die(climate, day)), its.Kind);
+                came[row, Array.IndexOf(Seven, its.Kind)]++;
+            }
+        for (int row = 0; row < Rows.Length; row++)
+            for (int kind = 0; kind < 7; kind++)
+                Assert.InRange(100.0 * came[row, kind] / (days / 4), Table[row][kind] - 2, Table[row][kind] + 2);
+
+        // Four seasons of ninety days, the first of them winter as in the table.
+        static int Row(int climate, long day) => climate * 4 + (int)(day / 90 % 4);
+        static int Die(int climate, long day) => new Random(unchecked((int)(day * 6 + climate) * 7919)).Next(100);
+    }
+
+    [Fact]
     public void By_the_day_each_day_comes_as_the_games_own_die_has_it_and_changes_at_midnight()
     {
         static int Die(string climate, long day) => (int)((day * 37 + climate.Length * 11) % 100);

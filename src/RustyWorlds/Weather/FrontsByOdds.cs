@@ -48,7 +48,8 @@ public sealed class FrontsByOdds : IFronts
             for (long j = Cell(Math.Min(az, bz) - reach); j <= Cell(Math.Max(az, bz) + reach); j++)
             {
                 double phase = Draws.Unit(seed + WhenDraw, i, j);
-                for (long life = Life(from, phase) - 1; life <= Life(to, phase); life++)
+                // They come on whole hours, which is up to an hour before their time.
+                for (long life = Life(from, phase) - 1; life <= Life(to + 1, phase); life++)
                     foreach (Front front in known[(i, j, life)])
                         if (front.Touches(x, z, about, from, to)) into.Add(front);
             }

@@ -159,24 +159,25 @@ public sealed class Skies
 
     /// <summary>
     /// How much rain and snow has fallen on a place between two times, in millimetres of water, or null if that isn't known any more
-    /// (<see cref="IFronts.KnownSince"/>). It comes out the same whenever it is asked, and however the hours were cut.
+    /// (<see cref="IFronts.KnownSince"/>). It comes out the same whenever it is asked, and however the hours were cut. It is measured at fixed moments
+    /// (<see cref="Measured"/>), and what falls at one goes on until the next, so nothing that comes after a time says anything about what had fallen by then.
     /// </summary>
     public double? Fell(double x, double z, double from, double to)
     {
-        if (from / hour < fronts.KnownSince) return null;
+        long first = (long)Math.Floor(from / Measured);
+        if (first * Measured / hour < fronts.KnownSince) return null;
         if (to <= from) return 0;
         near.Clear();
-        fronts.Near(x, z, 0, from / hour, to / hour, near);
+        fronts.Near(x, z, 0, first * Measured / hour, to / hour, near);
         (double From, double To)[] spans = [.. near.Where(front => front.Kind.Brings.Rain > 0).SelectMany(front => front.Over(x, z, 1e-3)).Select(one => (one.From * hour, one.Until * hour)).OrderBy(one => one.Item1)];
         double fell = 0;
-        long done = long.MinValue;
+        long next = first;
         foreach ((double begins, double ends) in spans)
-            for (long k = Math.Max(done, (long)Math.Floor(Math.Max(from, begins) / Measured)); k * Measured < Math.Min(to, ends); k++)
+            for (next = Math.Max(next, (long)Math.Ceiling(begins / Measured)); next * Measured < Math.Min(to, ends); next++)
             {
-                // Each piece counts from its own middle, and only as much of it as was asked about.
-                double piece = Math.Min(to, (k + 1) * Measured) - Math.Max(from, k * Measured);
-                fell += Ask(x, z, (k + .5) * Measured / hour).Rain * piece / hour;
-                done = k + 1;
+                // Only as much of what falls until the next moment as was asked about.
+                double piece = Math.Min(to, (next + 1) * Measured) - Math.Max(from, next * Measured);
+                fell += Ask(x, z, next * Measured / hour).Rain * piece / hour;
             }
         return fell;
     }
@@ -248,7 +249,7 @@ public sealed class Skies
 
     private void Hand(IReadOnlyCollection<Front> all)
     {
-        engine.SetFronts([.. all.Select(front => front.Track())]);
+        engine.SetFronts([.. all.SelectMany(front => front.Tracks())]);
         revision = fronts.Revision;
         Handed++;
     }

@@ -87,6 +87,65 @@ public sealed class SkiesTests
         Assert.Equal(0, skies.Fell(0, 0, to, from));
     });
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(.3)]
+    public void What_the_Engine_had_before_a_push_or_its_end_it_still_has_after_it(double grows) => With(engine =>
+    {
+        PushedFronts fronts = new(new FrontsByHand(new Front("rain", Kinds.Rain, 0, 24, [new(0, 0, 1), new(0, 0, 1)], 5000) { Grows = grows, Fades = grows }));
+        Skies skies = new(engine, fronts, Hour, 10);
+        // None of these is where the Engine has a point of its way.
+        Before(181, () => fronts.Push("rain", 181 / Hour, new(22_000, 0), by: "one"));
+        Before(467, () => fronts.Push("rain", 467 / Hour, new(0, -9000), -.4, "other"));
+        Before(1003, () => fronts.Stop("one", 1003 / Hour));
+        Before(5000, () => fronts.Stop("other", 5000 / Hour));
+        // And it did go: what it brings is where it was pushed to.
+        (double x, double z) = fronts.Find("rain")!.Middle(8);
+        Assert.InRange(x, 5000, 6000);
+        Assert.Equal(3 * fronts.Find("rain")!.Strength(8), skies.At(x, z, 8 * Hour).Air.Rain, .01);
+
+        void Before(double at, Action act)
+        {
+            float[] was = Rains();
+            act();
+            Assert.Equal(was, Rains(), (one, other) => MathF.Abs(one - other) < 1e-5f);
+            Assert.True(grows > 0 || was.Any(rain => rain > .5f));
+
+            // Every ten seconds until then, at the edge and in the middle.
+            float[] Rains() => [.. Enumerable.Range(0, (int)(at / 10) + 1).SelectMany(i => new[] { -3500.0, 0, 4000 }.Select(there => skies.At(there, 0, i * 10).Air.Rain))];
+        }
+    });
+
+    [Fact]
+    public void What_has_fallen_by_a_time_doesnt_change_by_what_somebody_does_after_it() => With(engine =>
+    {
+        PushedFronts fronts = new(new FrontsByHand(new Front("rain", Kinds.Rain, 0, 24, [new(0, 0, 1), new(0, 0, 1)], 5000)));
+        Skies skies = new(engine, fronts, Hour, 10) { Measured = 900 };
+        double first = skies.Fell(0, 0, 0, 120)!.Value, all = skies.Fell(0, 0, 0, 180)!.Value;
+        Assert.Equal(3 * 120 / Hour, first, .001);
+        fronts.Push("rain", 180 / Hour, new(400_000, 0));
+        Assert.Equal(first, skies.Fell(0, 0, 0, 120)!.Value, 1e-6);
+        Assert.Equal(all, skies.Fell(0, 0, 0, 180)!.Value, 1e-6);
+        // It is gone within a minute or so, and it comes to the same in pieces, also in one in which it isn't there any more.
+        double hour = skies.Fell(0, 0, 0, Hour)!.Value;
+        Assert.Equal(hour, all + skies.Fell(0, 0, 180, 700)!.Value + skies.Fell(0, 0, 700, 901)!.Value + skies.Fell(0, 0, 901, Hour)!.Value, 1e-6);
+        Assert.Equal(0, skies.Fell(0, 0, 900, Hour)!.Value, 1e-6);
+    });
+
+    [Fact]
+    public void What_somebody_does_to_the_weather_of_a_day_stays_in_its_climate() => With(engine =>
+    {
+        PushedFronts fronts = new(new FrontsByDay((x, _) => x < 0 ? "woods" : "desert", (climate, _) => climate == "woods" ? Kinds.Rain : Kinds.Fine));
+        Skies skies = new(engine, fronts, Hour, 60);
+        fronts.Push("woods@0", 1, default, -.1);
+        Assert.Equal("desert@0", Assert.Single(fronts.Near(5000, 0, 0, 2, 2)).Id);
+        Assert.Equal(0, skies.At(5000, 0, 2 * Hour).Air.Rain);
+        Assert.Equal(3 * .9, skies.At(-5000, 0, 2 * Hour).Air.Rain, .01);
+        Assert.Equal(3, skies.At(-5000, 0, Hour).Air.Rain, .01);
+        // The day after is as it would have been.
+        Assert.Equal(3, skies.At(-5000, 0, 26 * Hour).Air.Rain, .01);
+    });
+
     [Fact]
     public void What_fell_before_a_forgotten_push_isnt_known_and_not_dry() => With(engine =>
     {

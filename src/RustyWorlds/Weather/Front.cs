@@ -275,21 +275,49 @@ public sealed class Front
     private Front Made(Push[] done, (double At, double Strength)[]? so) =>
         new(Id, Kind, Born, Step, points, Radius, Core, done) { Grows = Grows, Fades = Fades, Ends = Ends, Holds = Holds, Climate = Climate, held = so };
 
-    /// <summary>The same as the Engine takes it.</summary>
-    internal WeatherTrack Track()
+    /// <summary>
+    /// The same as the Engine takes it: one track, and more if it has been pushed. The Engine goes straight from point to point, and all points of a track
+    /// are as far apart. So where something was done to it one track ends and another begins, and what the Engine had before that it still has.
+    /// </summary>
+    internal List<WeatherTrack> Tracks()
+    {
+        List<WeatherTrack> tracks = [];
+        (double begins, double step, WeatherPoint[] way) = Until(pushes, Born) is { Length: > 0 } known ? With(known).Way(Born) : With([]).Way(Born);
+        foreach (double at in Changes(pushes).Where(at => at > Born && at < Ends))
+        {
+            double along = (at - begins) / step;
+            int whole = Math.Min((int)along, way.Length - 2);
+            double part = Math.Min(along - whole, 1);
+            if (whole > 0) Add(begins, step, way[..(whole + 1)]);
+            if (part > 1e-9)
+            {
+                WeatherPoint a = way[whole], b = way[whole + 1];
+                Add(begins + whole * step, part * step, [a, new(Between(a.X, b.X, part), Between(a.Z, b.Z, part), (float)Between(a.Strength, b.Strength, part))]);
+            }
+            (begins, step, way) = With(Until(pushes, at)).Way(at);
+        }
+        Add(begins, step, way);
+        return tracks;
+
+        // One that ends where another begins mustn't be there with it at that moment.
+        void Add(double from, double every, WeatherPoint[] points) => tracks.Add(new(Kind.Brings, (float)Radius, (float)Core, from, every * (1 - 1e-10), points));
+    }
+
+    /// <summary>Its points for the Engine from an hour to its end, and how far apart they are.</summary>
+    private (double Begins, double Step, WeatherPoint[] Way) Way(double from)
     {
         bool straight = Grows == 0 && Fades == 0 && pushes.Length == 0 && Ends == Born + Step * (points.Length - 1);
-        int pieces = straight ? points.Length - 1 : Math.Max(Pieces, points.Length - 1);
+        int pieces = straight ? points.Length - 1 : Math.Max(1, (int)Math.Ceiling((Ends - from) / Lasts * Math.Max(Pieces, points.Length - 1)));
         WeatherPoint[] way = new WeatherPoint[pieces + 1];
-        // One that ends where another begins mustn't be there with it at that moment.
-        double step = Lasts / pieces * (1 - 1e-10);
+        double step = (Ends - from) / pieces;
         for (int i = 0; i <= pieces; i++)
         {
-            double at = Born + i * step;
+            // At its very end it isn't there any more. The Engine has it there until then.
+            double at = from + i * step * (1 - 1e-10);
             (double x, double z) = Middle(at);
             way[i] = new(x, z, (float)Strength(at));
         }
-        return new(Kind.Brings, (float)Radius, (float)Core, Born, step, way);
+        return (from, step, way);
     }
 
     private (int Leg, double Part) Along(double hours)
