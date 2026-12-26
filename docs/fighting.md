@@ -176,6 +176,7 @@ Both sets are first guesses for [the ring](#the-ring).
 
 - **If nobody is under the crosshair,** the line is tried once more, 10 cm thick. So a blow that just grazes somebody still counts. That is a value of the weapon. It never turns your view or the blow.
 - **It doesn't add up with [pointing help](actions.md).** That help turns your view before the blow, by as much as you have set for your mouse or controller. If it has brought somebody under the crosshair, the thicker line is never asked for.
+- **If a beast holds you,** the crosshair still comes first: aim at another one, and that one is struck. Only when neither line meets anybody does your blow go to whatever holds you, wherever you look. So you can always strike at what hangs on you, without turning to it. It is the same press and the same swing.
 - **Some weapons can hit several.** That is off unless the attack has a width. Then the one under the crosshair is struck first, and after that whoever stands beside them within the width and in reach, from the middle outwards.
 - **A long blade (2.3 m) just reaches somebody who threatens you.** With a short one (1.9) or your fists (1.6) you step in, or strike when he comes in.
 - **You can see whether someone is in reach:** the crosshair changes when a blow now would strike them. That can be turned off.
@@ -364,7 +365,7 @@ Choosing which attack to use, and noticing someone, belong to Noticing and minds
 - Guard, heavy blows and a kick come in. The second button is a guard only with something in hand that can guard. With a gun it still aims, and with the hammer it still takes a piece away.
 - **Fighting costs stamina.** Its lead proposes, for the 35 a new character has: 4 to 8 for a swing, 10 to 16 for a heavy one, 5 or 6 for a kick, 3 or 4 a second for a guard. None comes back during a blow or for half a second after it, or light swings would be free. That is for its own trial to settle.
 - Its guns become very fast shots.
-- What its creatures do in caves stays, with the grabs, the numbness and the blows that break them off.
+- What its creatures do in caves stays, with the grabs, the numbness and the blows that break them off. One thing changes: today whatever holds you is struck first, even when you aim at another. From then on [the crosshair comes first](#your-blow-at-them).
 - Its dead can be searched, if there is anything to find.
 
 **The new game** gets both sides of a battle. Its muskets are the first thing for it to try.

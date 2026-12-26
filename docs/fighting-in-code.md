@@ -64,13 +64,13 @@ person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastHold = .37f });
 
 ## What Dagger has today
 
-Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it, so what follows from numbers alone says so. Its lead added to it. **Keep** means that it is Dagger's own. **Move** means that Worlds does it for everybody. **Delete** means that it is old, unused, or a second way to do the same thing.
+Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it, so what follows from numbers alone says so. Its lead added to it, and then checked the whole table against `main` at `ee3893036`. Not looked at closely: a monster's several hits, the drift of spectres, the curses of quest foes, spells that an item casts on a strike, and fights of whole bands out of sight. **Keep** means that it is Dagger's own. **Move** means that Worlds does it for everybody. **Delete** means that it is old, unused, or a second way to do the same thing.
 
 ### Ideas that are half mixed
 
-1. **Two clocks.** Your swing has a clock of its own, and beside it an older cooldown of 0.1 seconds that never matters. An enemy has only the cooldown. Going by the numbers, it ends before his motion does: 1.2 seconds against 1.32 for people, 1.5 against 1.85 for large ones. So his next blow can begin while the last is still ending.
+1. **Two clocks.** Your swing has a clock of its own, and beside it an older cooldown of 0.1 seconds that never matters. An enemy has only the cooldown. Going by the numbers, it ends before his motion does: 1.2 seconds against 1.32 for people, 1.5 against 1.85 for large ones. So his next blow can begin while the last is still ending. Beasts fit into their time. Only the end of the motion is cut, never the hit. It was known and left as it was (#11473), and nobody wanted it so, so one clock may change it.
 2. **A target picked beforehand, and a blade that has to meet somebody.** As you press, a cone in front of you picks a target. Later the swing finds its own. The first one still decides whether your swing also bashes a door, even when the blade misses that person. The key for the dice and the Wabbajack read it too, so they have to change before it can go. An enemy breaks off his blow when the one he picked steps out of reach, but his box hits whoever is in it.
-3. **A flinch that stops nothing.** An enemy you hit shows it, and his own blow still lands. Only a stagger or a fall stops it. A quick cut staggers a man of ordinary weight only at a strength of about 100. That a light hit doesn't stop a blow can stay, as in Dark Messiah. But then his blow has to stay visible under the flinch, or you are hit by something you couldn't see.
+3. **A flinch that stops nothing.** An enemy you hit shows it, and his own blow still lands. Only a stagger or a fall stops it. A quick cut staggers a man of ordinary weight only at a strength of about 100. That a light hit doesn't stop a blow is meant (#10595), and can stay, as in Dark Messiah. That the flinch takes the place of his blow in the picture isn't: you are hit by something you couldn't see, and Dagger's lead calls it a fault. So his blow has to stay visible under the flinch.
 4. **Remains of a roll to hit.** The step is still there, and nothing in the game calls it.
 5. **Two ways to find a body.** Yours are lines along a cut that stop at the first one. An enemy's is one box at one moment, for all in it.
 6. **Times from the old flat figures.** Blows have times of their own. Shots and flinches still last as long as the old pictures did, and the old figure picks which of several motions a blow uses, for the new bodies too.
@@ -88,9 +88,10 @@ Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it
 | | `Kit/Combat/AttackExecution.cs` | The blow on its way, and the cooldown | Move, as the one clock. Delete the cooldown |
 | | `Kit/Combat/AttackCapabilities.cs` | Picks your target and starts your blow. Another start for enemies | Delete. One start for all |
 | | `DaggerfallActorActivities.cs`, `Kit/Actors/ActorActivity.cs` | An enemy's times and when his blow lands | Move. Delete the times from old pictures |
-| | `Kit/Ai/PursuitCoordinator.cs` | Starts a blow itself, and breaks one off when the target leaves | Delete both |
+| | `Kit/Ai/PursuitCoordinator.cs` | Can start a blow itself, which Dagger never lets it, and breaks one off when the target leaves | Delete both |
 | | `DaggerfallEnemySpellRelease.cs` | An enemy's spell, ready and gone in one step | Delete. One way for all, with a warning |
-| | `Actors/DaggerfallEnemyBehaviorModule.cs`, the two tactics | What an enemy does next, one thing a step | Keep. Two tactics exist, and the old one serves 61 of 64 kinds |
+| | `Actors/DaggerfallEnemyBehaviorModule.cs`, the two tactics | What an enemy does next, one thing a step | Keep. Two tactics exist, and the old one serves all kinds but three |
+| | The same module, `Session/DaggerfallSession.Composition.cs` | Breaks off a blow under way, besides a stagger or a fall: when a feud is settled, somebody is removed, an enemy loses his target, goes after you or begins a spell | Move. The one clock has a way in for each, with the reason |
 | **Finds whom it meets** | `Kit/Combat/SwingSweep.cs` | Your lines along the cut | Delete. The crosshair takes its place |
 | | `Kit/Combat/ActorContact.cs`, `DaggerfallContactVolume.cs` | Asks the Engine for bodies in a box or on a line | Move the asking. Delete the box |
 | | `DaggerfallTargetingPolicy.cs` | The cone that picks your target | Delete for fights |
@@ -111,6 +112,7 @@ Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it
 | | `Afflictions/DaggerfallDiseasePolicy.cs` | Disease, day by day | Keep, at step 7 |
 | | `Quests/DaggerfallQuestFoes.cs` | Deaths a quest wants | Keep, as a deliberate death with a reason |
 | | `Session/DaggerfallSession.Update.cs` | A court sentence sets health to 1 directly | Keep, on the exception list or on the road |
+| | `Actors/DaggerfallActorRoster.cs` | Health is set to 0 when somebody who is recorded as dead is put back, in two places | Keep, on the exception list. Nobody is hurt there |
 | **Guard** | `DaggerfallContactGuard.cs` | Yours only, from every side, and a blow that it stops costs nothing | Move, for anyone |
 | **Pushes** | `DaggerfallStrikes.cs`, `Kit/Actors/ActorReactions.cs` | Only from you, straight away from you, and never at you | Move, for anyone, the way of the blade |
 | | `Kit/Presentation/EnemySplatCrowd.cs` | How the dead fall, away from whoever killed them | Keep the drawing. The way comes from the blow |
@@ -123,7 +125,9 @@ Where no folder is given, it is `src/WorldRpg.Rulesets.Daggerfall/Combat/`. `Kit
 
 ### Flat figures, and who could show a guard
 
-Patch is nearly right that no flat figure can fight any more. Every creature and every kind of fighter has a new body. Two townspeople are still flat and marked as able to fight, a summoner and a necromancer, and nobody has looked whether they ever do. Townspeople who are drawn into a feud keep their looks, perhaps those in a convoy too, and those have no motion for a blow. And whoever turns the new bodies off sees flat figures everywhere.
+Patch is right: no flat figure can fight today. Every creature and every kind of fighter has a new body. Eight people are still flat and marked as able to fight, six necromancers in Scourg Barrow and two summoners in the Mantellan Crux. None of them has an attack. You can strike them, and they can't strike back. Only whoever turns the new bodies off sees flat figures fight.
+
+**Townspeople who are drawn into a feud** keep their looks and get a fighter's blows. They have no motion for a blow, so they hurt you while they stand still. That is read from the code and hasn't been seen in the game. Whether guards of a convoy do the same nobody has followed to the end. So they need a motion, or may not strike.
 
 **No body has a motion for blocking yet.** People already stand in a pose cut from a sword and shield guard, and there are unused block motions for them among the assets. For creatures with a skeleton of their own nothing was found. So people could have the switch first. New motions come from Asset Studio, and making new bodies is paused there at the moment.
 
@@ -155,7 +159,7 @@ Each becomes a test before a game switches.
 | The oldest bodies go first, also after a save | Dagger #11351 |
 | A blow or bite doesn't reach someone on another floor | Wandering #10876 |
 | Swings, shots, bites and grabs need a clear line at the moment they land, with no wall or shut door between | Wandering #10615, #12708 |
-| Whatever holds you is struck before anyone else | Wandering #12607 |
+| Whatever holds you can be struck wherever you look. So far it is struck before anyone else. From now on whoever is under the crosshair comes first, and what holds you gets the blow when nobody is there | Wandering #12607 |
 | A blow breaks off what a creature was about, and can cut its seal across a doorway | Wandering #10961 |
 | Townspeople who happen to stand by aren't struck | Wandering #12612 |
 | Early strikes are kept, but not while your hands are busy with a bandage | Wandering #12724, #12730 |
