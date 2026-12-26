@@ -27,7 +27,8 @@ internal sealed record Kept(string? Pack = null, bool Fed = false, int Learned =
 /// <summary>What somebody of the street has to do with the player.</summary>
 /// <param name="Lends">Whether they have said that the key may be taken.</param>
 /// <param name="Knows">Whether they have seen that the player has something of theirs, and have said so.</param>
-internal sealed record Notes(bool Lends = false, bool Knows = false);
+/// <param name="Stays">Whether a save has where they stand, whatever they are at. The others are about their day again after loading.</param>
+internal sealed record Notes(bool Lends = false, bool Knows = false, bool Stays = false);
 
 /// <summary>Everything a save has of the street, as plain values: only what isn't as it was to begin with.</summary>
 internal sealed record StreetSave(LedgerState<Kept, Notes> People, ThingsState Things, double Played, long Happened, IReadOnlyList<Happening> Happenings, IReadOnlyList<string> Left, float Owed = 0)
@@ -117,10 +118,12 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         locks = new Locks(Things, () => time.At(played), Hours) { Turns = (new(new("lock", "Locks it."), "Lock"), new(new("unlock", "Unlocks it."), "Unlock")) };
 
         Player = Ledger.Know(PlayerOrigin);
-        if (night) Night = new Night(this, time, saved?.Night);
+        if (night) Night = new Night(this, time, played, saved?.Night);
         Roster.Send(Player, Whereabouts.At(Ledger.WhereaboutsOf(Player)?.Spot ?? (night ? new Spot(StreetMap.Street, StreetMap.AtHome, -MathF.PI / 2) : new Spot(StreetMap.Street, StreetMap.PlayerStart))));
         Roster.Belong(StreetMap.Street, night ? [Living("keeper", StreetMap.InLoft), Living("neighbour", StreetMap.AtChest), Living(Night.Guard, Watchman.Round[0].At), Living(Night.Dog, StreetMap.DogLies)]
             : [Living("keeper", StreetMap.Counter), Living("neighbour", StreetMap.AtWell), Living("fox", StreetMap.Den), Living("traveller", StreetMap.Lies)]);
+        // At night it matters where he was on his round, and whether she was at her window.
+        if (night) foreach (string who in (ReadOnlySpan<string>)[Night.Guard, Night.Keeper]) Ledger.Note(Of(who), (Ledger.NotesOf(Of(who)) ?? Nothing) with { Stays = true });
         Roster.Step(played);
         Gathers = new Gathers(Uses, Player, (thing, refusal) => Tell("said", NameOf(Player), $"You leave the {thing} where they are: {refusal.Why}"));
         if (saved is not null)
@@ -170,7 +173,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         {
             Look = LookInside, LookEmpty = Empty, Fills = filling => Goods.Put(filling.Edit, filling.Container, Wares.Coin, 20 + (ulong)filling.Now % 10),
         }).Give(Lid()).Give(new Hidden()).Give(new Belongs(Whose, Owner.Nobody)), Vector3.UnitX);
-        Put("shelf", StreetMap.Shelf, thing => thing.Give(new ForSale(this)).Give(Selling((StreetGoods.Bread, 5), (Wares.Apple, 8))));
+        Put("shelf", StreetMap.Shelf, thing => thing.Give(new ForSale(this)).Give(Selling((StreetGoods.Bread, Loaves), (Wares.Apple, 8))));
         Put("bag", StreetMap.Bag, thing =>
         {
             ABag(thing, (StreetGoods.Bread, 1));
@@ -429,6 +432,10 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
 
         static Vector3 Eyes(in Standing standing) => standing.Feet + Vector3.UnitY * (standing.Body.Height * .9f);
     }
+
+    /// <summary>How many loaves lie on the shelf when none is missing, and whether they all do.</summary>
+    private const int Loaves = 5;
+    internal bool ShelfIsFull => Shelf.Lots.Where(lot => lot.Item == StreetGoods.Bread.Id).Sum(lot => (long)lot.Count) >= Loaves;
 
     /// <summary>What the player has of somebody else's goes back to where it lay: the watchman has found it on them.</summary>
     internal string? GivesBack()

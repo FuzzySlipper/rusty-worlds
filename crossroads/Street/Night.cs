@@ -9,7 +9,12 @@ using RustyWorlds.Walking;
 namespace Crossroads.Street;
 
 /// <summary>What a save has of the night: who has taken in how much, what they know, what is left to be found, and the switches.</summary>
-internal sealed record NightSave(KnowledgeState Knows, IReadOnlyList<Noticer> Notices, TracesState Traces, bool Rain, bool Marks, int Caught, double AwakeUntil, double Wary, double Walked, double FreeUntil, Watch Watch, Stirred Stirred);
+internal sealed record NightSave(KnowledgeState Knows, IReadOnlyList<Noticer> Notices, TracesState Traces, bool Rain, bool Marks, int Caught, double AwakeUntil, double Wary, double Walked, double FreeUntil, Watch Watch, Stirred Stirred)
+{
+    /// <summary>Whether the player was asleep, and where they stood in the last step, by which their speed goes.</summary>
+    public bool Sleeps { get; init; }
+    public Vector3? Were { get; init; }
+}
 
 /// <summary>
 /// The street after the bell, when nobody may be about: a watchman goes his round with a lantern, the keeper sleeps above her shop, and a dog lies by the
@@ -34,9 +39,10 @@ internal sealed class Night : INoticingRules, IKnowingRules
     private float speed;
     private double walked, wary, awakeUntil, freeUntil;
 
-    internal Night(Street street, StreetTime time, NightSave? saved)
+    internal Night(Street street, StreetTime time, double played, NightSave? saved)
     {
-        (this.street, this.time) = (street, time);
+        // Whoever makes up their mind before the first step goes by the time as well.
+        (this.street, this.time, Now) = (street, time, played);
         Knows = new Knowledge(this);
         Notices = new Noticing(this, street.Ground.Barriers, Knows);
         // The shelf is full again in the morning, and by then she has seen it.
@@ -46,9 +52,10 @@ internal sealed class Night : INoticingRules, IKnowingRules
         Notices.Restore(saved.Notices);
         Traces.Restore(saved.Traces);
         (Rain, Marks, Caught, awakeUntil, wary, walked, freeUntil, Watch, Stirred) = (saved.Rain, saved.Marks, saved.Caught, saved.AwakeUntil, saved.Wary, saved.Walked, saved.FreeUntil, saved.Watch, saved.Stirred);
+        (Sleeps, were) = (saved.Sleeps, saved.Were);
     }
 
-    internal NightSave Save(double played) => new(Knows.Read(played), Notices.Read(), Traces.Read(), Rain, Marks, Caught, awakeUntil, wary, walked, freeUntil, Watch, Stirred);
+    internal NightSave Save(double played) => new(Knows.Read(played), Notices.Read(), Traces.Read(), Rain, Marks, Caught, awakeUntil, wary, walked, freeUntil, Watch, Stirred) { Sleeps = Sleeps, Were = were };
 
     internal Street Street => street;
     internal Knowledge Knows { get; }
@@ -142,13 +149,30 @@ internal sealed class Night : INoticingRules, IKnowingRules
         else if (!watcher.Looks) influences.Add("asleep", .7f);
     }
 
-    /// <summary>Whether they can tell who it is depends on how near and how light it is. By day the keeper sees only that there is a loaf too few.</summary>
+    /// <summary>Where they are is known as long as they are seen, so that a cry in the end says where they went.</summary>
+    Spot? INoticingRules.SpotOf(in Thing thing) => new Spot(StreetMap.Street, thing.Feet);
+
+    /// <summary>Whether they can tell who it is depends on how near and how light it is, and once they have they go on knowing it for as long as they have them before them.</summary>
+    private bool Recognizes(in Watcher watcher, in Subject subject)
+    {
+        if (watcher.Id == Dog) return false;
+        if (Vector3.Distance(watcher.From.Eyes, subject.Thing.Middle) < 7 && subject.Light > .3f) return true;
+        if (Notices.Of(watcher.Id, subject.Thing.Id) is not { How: Awareness.Knows } aware) return false;
+        foreach (Learned one in Knows.Of(watcher.Id, Now)) if (one.Account.Number == aware.Number) return one.Account.By == Player;
+        return false;
+    }
+
+    /// <summary>Whoever can't tell who it was has seen somebody take it, and says no more than that.</summary>
+    Account INoticingRules.Saw(in Watcher watcher, in Subject subject, Account act, bool known) =>
+        known && Recognizes(watcher, subject) ? act : act with { By = null, What = "somebody took a loaf from the shelf", Sure = Sure.Fairly };
+
+    /// <summary>By day the keeper sees only that there is a loaf too few.</summary>
     Account INoticingRules.Knows(in Watcher watcher, in Subject subject, double at)
     {
         Spot where = new(StreetMap.Street, subject.Thing.Feet);
         if (subject.Thing.Id == Gap) return new(Bread, "a loaf is missing from the shelf") { At = at, Where = where, Happening = left.Count > 0 ? left[^1].Trace.Happening : null };
         if (subject.Thing.Id != Player) return new("shutter", "the shop's shutter stands open") { At = at, Where = where };
-        bool knows = watcher.Id != Dog && Vector3.Distance(watcher.From.Eyes, subject.Thing.Middle) < 7 && subject.Light > .3f;
+        bool knows = Recognizes(watcher, subject);
         return new(Prowler, knows ? "you are out after the bell" : "somebody is out after the bell") { By = knows ? Player : null, At = at, Where = where, Sure = knows ? Sure.Certain : Sure.Fairly };
     }
 
@@ -263,7 +287,8 @@ internal sealed class Night : INoticingRules, IKnowingRules
         string who = street.NameOf(used.Who);
         Spot where = new(StreetMap.Street, used.Where);
         if (heard && IsNight) Notices.Sounds(new(who, used.Where, used.Carries, new(Noise, StreetWords.SoundOf(used.Verb.Name)) { At = Now, Happening = happened.Number, Where = where, Within = 3 }), Now);
-        if (who == Player && used is { Thing: "shelf", How: UsedHow.Done, Hands: not null, Verb.Name: "take" })
+        if (used is { Thing: "shelf", How: UsedHow.Done, Hands: not null } && street.ShelfIsFull) Traces.Mend("shelf");
+        if (who == Player && used is { Thing: "shelf", How: UsedHow.Done, Hands: Handover hands, Verb.Name: "take" } && hands.Went.Any(one => one.Item == StreetGoods.Bread.Id))
         {
             Traces.Leaves(Gap, Now, where, happened.Number, "shelf");
             Knows.Learns(Player, new(Bread, "you took a loaf from the shelf") { By = Player, At = Now, Happening = happened.Number, Where = where }, How.Felt, Now);
@@ -306,7 +331,8 @@ internal sealed class Night : INoticingRules, IKnowingRules
         Notices.Touches(Guard, Player, Now);
         Tell();
         string? back = street.GivesBack();
-        if (back is not null) Traces.Mend("shelf");
+        // An apple he takes back doesn't fill the gap.
+        if (street.ShelfIsFull) Traces.Mend("shelf");
         Caught++;
         street.Tell("said", Player, $"The {Guard} takes you by the arm{(back is null ? "" : $", takes {back} from you")} and brings you back to your straw. \"Stay there until morning!\"");
         foreach (string who in (ReadOnlySpan<string>)[Guard, Dog, Keeper]) Notices.Forget(who);

@@ -113,6 +113,7 @@ Nobody is looked at all the time, so it has to be settled what counts between tw
 
 1. **Nothing counts before the first look that finds you.** How long you had been standing there by then makes no difference.
 2. **Time between two looks counts only if both found you,** and then at the lesser of the two. If the second finds a wall between you, that stretch counts for nothing, and what there was begins to fade. Whoever slips behind a post and out again between two looks was never missed.
+   However long a step was, every look that was due in it is made. Only when hours pass at once does the game say that nobody looked, and then what there was fades.
 3. **If the first glimpse is so good that they would know within a second, they are uneasy at once.** Otherwise they become uneasy at half of enough.
 4. **They know half a second after becoming uneasy at the earliest,** and only if that look still finds you. Until then the sum stops just short of enough. Something that is over in a moment, such as a shot or a flash, needn't be there any more: half a second later they know what they heard or saw.
 
@@ -249,7 +250,7 @@ So it goes like this:
 5. **A battle is one noise.** A volley is one bang, and whoever knows there is shooting over there doesn't need to be asked about each shot. A company has a few pairs of eyes and not a hundred.
 6. **It uses no new memory in a step** in which nobody learns anything.
 
-Measured like this, between plain walls: a hundred people who look out for one take 0.004 ms in a step. A hundred who all look out for each other take 0.16 ms, one step in a hundred more than 0.3 ms, with about 300 lines in each. That last case is more than any scene should ask for. (The machine was busy again.)
+Measured like this, between plain walls: a hundred people who look out for one take about 0.005 ms in a step. A hundred who all look out for each other take 0.16 ms, one step in a hundred more than 0.3 ms, with about 300 lines in each. That last case is more than any scene should ask for. (The machine was busy again.)
 
 What somebody knows takes about a hundred bytes for each thing. A hundred people with thirty things each would be about 300 KB. That is an estimate.
 

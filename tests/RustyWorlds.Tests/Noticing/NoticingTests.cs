@@ -40,8 +40,13 @@ internal sealed class Watch : INoticingRules
     public void Subjects(List<Subject> subjects) => subjects.AddRange(There);
     public bool Minds(in Watcher watcher, in Subject subject) => Everybody || subject.Thing.Id == Thief || subject.Thing.Kind != ThingKind.Someone;
     public void Hears(in Watcher watcher, in Sound sound, float metres, Influences influences) => influences.Add("rain", Rain);
-    public Account Knows_(string of, double at) => new(of, "seen") { At = at };
-    Account INoticingRules.Knows(in Watcher watcher, in Subject subject, double at) => Knows_(subject.Thing.Id, at);
+    /// <summary>What there is to say of what they see. Two that differ in it are two things to know.</summary>
+    internal string Says { get; set; } = "seen";
+
+    /// <summary>Whom they can tell by their face, by their id.</summary>
+    internal string? Known { get; set; }
+    public Spot? SpotOf(in Thing thing) => new Spot("street", thing.Feet);
+    Account INoticingRules.Knows(in Watcher watcher, in Subject subject, double at) => new(subject.Thing.Id, Says) { At = at, Where = SpotOf(subject.Thing), By = subject.Thing.Id == Known ? Known : null };
     Taking INoticingRules.By(string watcher) => By;
     public float Round(Vector3 from, Vector3 to, float within) => RoundIt;
 
@@ -208,7 +213,7 @@ public sealed class NoticingTests
                     if (events.Next(4) == 0) watch.Notices.Sounds(new(Watch.Thief, watch.There[0].Thing.Feet, 12, new("steps", "steps") { At = watch.Now }), watch.Now);
                     while (watch.Now < next)
                     {
-                        watch.Step(Math.Min(next - watch.Now, cuts is null ? 1.9 : cuts.NextDouble() * .4));
+                        watch.Step(Math.Min(next - watch.Now, cuts is null ? 5 : cuts.NextDouble() * .4));
                         if (save) watch.SaveAndLoad();
                     }
                 }
@@ -218,6 +223,67 @@ public sealed class NoticingTests
             return string.Join('\n', told);
         }
     }
+
+    [Fact]
+    public void One_long_step_makes_every_look_that_was_due_and_hours_that_pass_at_once_make_none() => Watch.Run(watch =>
+    {
+        void Anew()
+        {
+            watch.Notices.Forget(Watch.Guard);
+            watch.Told.Clear();
+            watch.Put(20);
+            watch.Step(0);
+        }
+        Anew();
+        double began = watch.Now;
+        watch.Step(4);
+        Assert.Equal(Awareness.Knows, watch.Notices.HowMuch(Watch.Guard, Watch.Thief));
+        double known = watch.Knows.Of(Watch.Guard, watch.Now)[0].Since - began;
+        watch.Knows.Forget(Watch.Guard);
+        Anew();
+        began = watch.Now;
+        for (int i = 0; i < 4; i++) watch.Step(1);
+        Assert.Equal(known, watch.Knows.Of(Watch.Guard, watch.Now)[0].Since - began, 6);
+
+        // They lose sight of him, and nobody can say where he was all night.
+        watch.Told.Clear();
+        watch.Notices.Passes(watch.Now + 8 * 3600);
+        watch.Hear();
+        Assert.Contains("Unaware", Assert.Single(watch.Told));
+        watch.Step(8 * 3600);
+        Assert.Equal(Awareness.Unaware, watch.Notices.HowMuch(Watch.Guard, Watch.Thief));
+    });
+
+    [Fact]
+    public void Whoever_was_away_has_seen_nothing_meanwhile_and_still_knows_what_they_heard_as_they_left() => Watch.Run(watch =>
+    {
+        watch.Put(10);
+        watch.Until(Awareness.Knows);
+        watch.Knows.Forget(Watch.Guard);
+        Watcher guard = watch.Watching[0];
+        watch.Notices.Sounds(new("bell", new(0, 0, 3), 40, new("bell", "a bell") { At = watch.Now }), watch.Now);
+        watch.Watching.Clear();
+        for (int i = 0; i < 60; i++) watch.Step(1);
+        Assert.Equal(Awareness.Unaware, watch.Notices.HowMuch(Watch.Guard, Watch.Thief));
+        Assert.Equal("a bell", Assert.Single(watch.Knows.Of(Watch.Guard, watch.Now)).Account.What);
+        // He comes back, and there is somebody: he needs his moment like the first time.
+        watch.Watching.Add(guard);
+        watch.Step(1 / 60.0);
+        Assert.NotEqual(Awareness.Knows, watch.Notices.HowMuch(Watch.Guard, Watch.Thief));
+    });
+
+    [Fact]
+    public void Where_somebody_was_last_seen_is_as_new_in_the_record_as_when() => Watch.Run(watch =>
+    {
+        watch.At(new(-3, 0, -8));
+        watch.Until(Awareness.Knows);
+        watch.At(new(3, 0, -6));
+        watch.Step(1);
+        Account seen = watch.Knows.Of(Watch.Guard, watch.Now)[0].Account;
+        Assert.Equal(new Vector3(3, 0, -6), seen.Where!.Value.Feet);
+        Assert.InRange(watch.Now - seen.At, 0, .13);
+        Assert.Equal(seen.Where, watch.Knows.Hears("dog", Watch.Guard, seen, How.Told, watch.Now)!.Account.Where);
+    });
 
     /// <summary>
     /// Somebody walks past a guard at a distance, a thousand times. Near him it is looked at eight times a second, and far away it is worked out from how long
@@ -251,6 +317,7 @@ public sealed class NoticingTests
                         }
                         near += caught ? 1 : 0;
                         far += double.IsPositiveInfinity(Aware.Ahead(way, Watching.Enough(Watch.Guard, Watch.Thief, from, watch.By), watch.By).Knows) ? 0 : 1;
+                        watch.Notices.Passes(watch.Now + 30.7);
                         watch.Step(30.7);
                     }
                     table.Add($"{how} {past} m: {near * 100 / Nights} near, {far * 100 / Nights} far");
@@ -378,6 +445,10 @@ public sealed class NoticingTests
         watch.Put(10);
         watch.Until(Awareness.Knows);
         watch.Notices.Shows(Watch.Thief, new("bread", "taken") { By = Watch.Thief, At = watch.Now, Happening = 9 }, 1, watch.Now);
+        // He sees somebody take it, and can't tell who that is.
+        Assert.Equal((How.Saw, null), (watch.Knows.GoesBy(Watch.Guard, "bread", watch.Now).Goes!.How, watch.Knows.GoesBy(Watch.Guard, "bread", watch.Now).Goes!.Account.By));
+        watch.Known = Watch.Thief;
+        watch.Notices.Shows(Watch.Thief, new("bread", "taken") { By = Watch.Thief, At = watch.Now, Happening = 9 }, 1, watch.Now);
         Assert.Equal(Watch.Thief, watch.Knows.GoesBy(Watch.Guard, "bread", watch.Now).Goes!.Account.By);
 
         // In the dark there is a flash, and a moment later they know of a shot and not whose.
@@ -412,16 +483,31 @@ public sealed class NoticingTests
     {
         Random random = new(3);
         for (int i = 1; i < 12; i++) watch.Watching.Add(new($"p{i}", new(new(random.Next(-15, 15), 1.65f, random.Next(-15, 15)), new(random.Next(-3, 4), 0, 1))));
+        // Who took in what by themselves, by its number, and where he really was at each time.
+        Dictionary<long, (string Who, string What)> first = [];
+        List<(double Until, Vector3 Feet)> was = [];
         for (int i = 0; i < 400; i++)
         {
-            watch.At(new(random.Next(-15, 15), 0, random.Next(-15, 15)), light: random.Next(2) == 0 ? .1f : 1);
+            Vector3 feet = new(random.Next(-15, 15), 0, random.Next(-15, 15));
+            watch.At(feet, light: random.Next(2) == 0 ? .1f : 1);
+            watch.Says = $"seen for the {i}th time";
             watch.Step(.5);
+            was.Add((watch.Now, feet));
+            foreach (Change change in watch.Notices.Changes) if (change.Learned is Learned its) first.Add(its.Account.Number, (change.Watcher, its.Account.What));
             string who = watch.Watching[random.Next(12)].Id, other = watch.Watching[random.Next(12)].Id;
             if (watch.Knows.Of(who, watch.Now) is { Count: > 0 } knows) watch.Knows.Hears(other, who, knows[random.Next(knows.Count)].Account, How.Told, watch.Now);
         }
-        Learned[] all = [.. watch.Watching.SelectMany(one => watch.Knows.Of(one.Id, watch.Now))];
-        Assert.True(all.Count(one => one.From is not null) > 10);
-        foreach (Learned one in all.Where(one => one.From is not null)) Assert.Contains(watch.Knows.Of(one.Account.Began, watch.Now), first => first.Own);
+        Account[] told = [.. watch.Watching.SelectMany(one => watch.Knows.Of(one.Id, watch.Now)).Where(one => one.From is not null).Select(one => one.Account)];
+        Assert.True(told.DistinctBy(one => one.Number).Count() > 10);
+        Assert.All(told, one => Assert.True(IsSo(one), $"{one}"));
+        // And that would find out one that is made up, or has been mistaken for another.
+        Account some = told[0], another = told.First(one => one.Number != some.Number);
+        Assert.False(IsSo(some with { Number = 9999 }));
+        Assert.False(IsSo(some with { Number = another.Number }));
+        Assert.False(IsSo(some with { Where = new("street", new(99, 0, 0)) }));
+
+        // Began with somebody who took in just this, and he was there then.
+        bool IsSo(Account one) => first.TryGetValue(one.Number, out (string Who, string What) began) && began == (one.Began, one.What) && one.Where!.Value.Feet == was.First(then => then.Until >= one.At).Feet;
     });
 
     [Fact]

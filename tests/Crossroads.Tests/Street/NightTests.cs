@@ -208,31 +208,93 @@ public sealed class NightTests
         Assert.True(told.Count < said.Count);
     });
 
+    /// <summary>Whoever takes an apple leaves all the bread, and nobody misses any.</summary>
+    [Fact]
+    public void Only_a_loaf_leaves_a_gap_and_none_once_it_is_back() => OnANight(scene =>
+    {
+        (Crossroads.Street.Street street, Night night) = (scene.Street, scene.Street.Night!);
+        scene.Step(Step, StreetMap.AtCounter);
+        Assert.Null(street.Uses.Begin(street.Player, "shutter", "open"));
+        Assert.Null(street.Uses.Begin(street.Player, "shelf", "take", new(street.Shelf.Lots.First(lot => lot.Item.Value.EndsWith("apple")), 1)));
+        Assert.Equal(("1 apple", 5ul, 0), (street.Carries(street.Player), Loaves(street), night.Traces.Read().Each.Count));
+        Assert.All(Night.People.Append(Night.Player), who => Assert.DoesNotContain(night.Knows.Of(who, night.Now), one => one.Account.Matter == Night.Bread));
+        Assert.Null(street.Uses.Begin(street.Player, "shelf", "take", Loaf(street)));
+        Assert.Single(night.Traces.Read().Each);
+        Assert.NotNull(street.GivesBack());
+        Assert.True(street.ShelfIsFull);
+    });
+
+    /// <summary>The dog sees who takes it, and can't tell who that is. What is told of it says so.</summary>
+    [Fact]
+    public void Who_cannot_tell_who_it_was_knows_only_that_somebody_took_it() => OnANight(scene =>
+    {
+        (Crossroads.Street.Street street, Night night) = (scene.Street, scene.Street.Night!);
+        scene.Step(Step, StreetMap.AtCounter);
+        Assert.Null(street.Uses.Begin(street.Player, "shutter", "open"));
+        for (int i = 0; i < 900 && !night.HasSeen(Night.Dog, Night.Player); i++) scene.Step(Step, StreetMap.AtCounter + new Vector3(.4f * MathF.Sin(i * .2f), 0, 0));
+        Assert.True(night.HasSeen(Night.Dog, Night.Player));
+        Assert.Null(street.Uses.Begin(street.Player, "shelf", "take", Loaf(street)));
+        Learned saw = Assert.Single(night.Knows.Of(Night.Dog, night.Now), one => one.Account.Matter == Night.Bread);
+        Assert.Equal((How.Saw, null, "somebody took a loaf from the shelf"), (saw.How, saw.Account.By, saw.Account.What));
+        Assert.DoesNotContain(night.TellKnown(Night.Dog).Split('\n'), line => line.Contains("you took", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("ou took a loaf from the shelf", night.TellKnown(Night.Player));
+    });
+
+    /// <summary>The keeper sees somebody go from one place to another, and whoever hears her cry knows the place where they are, and not where they were.</summary>
+    [Fact]
+    public void A_cry_tells_where_somebody_is_now() => OnANight(scene =>
+    {
+        (Crossroads.Street.Street street, Night night) = (scene.Street, scene.Street.Night!);
+        Vector3 first = new(-3.2f, 0, -2.4f), then = new(-3.4f, 0, .2f);
+        // The watchman is at the far end of his round, or he would have them first.
+        for (int i = 0; i < 2000 && night.Watch.Next != 4; i++) scene.Step(Step, StreetMap.AtHome);
+        night.GetsUp(night.Now + 60);
+        List<Learned> told = [];
+        night.Changed += change => { if (change is { Watcher: Night.Guard, Learned: { From: Night.Keeper } its }) told.Add(its); };
+        for (int i = 0; i < 1200 && !night.HasSeen(Night.Keeper, Night.Player); i++) scene.Step(Step, first + new Vector3(0, 0, .3f * MathF.Sin(i * .2f)));
+        Assert.True(night.HasSeen(Night.Keeper, Night.Player), $"{night.Caught} {night.Watch} {night.WhyNot(Night.Keeper)}");
+        double moved = night.Now;
+        // What she cried before they moved reaches him a moment later, and eight seconds after that she cries again.
+        for (int i = 0; i < 600 && !told.Exists(one => one.Account.At > moved + 1) && night.Caught == 0; i++) scene.Step(Step, then);
+        Assert.True(told.Count > 1, $"{night.Caught} {night.Watch} {night.TellKnown(Night.Guard)}");
+        Assert.Equal((first.X, then), (told[0].Account.Where!.Value.Feet.X, told[^1].Account.Where!.Value.Feet));
+    });
+
     /// <summary>A game that is saved in the middle of it goes on as if it hadn't been: with a watchman who is on his way to look.</summary>
     [Fact]
     public void It_goes_on_from_a_save_to_the_same_end()
     {
         string? whole = null, parts = null, save = null;
+        Watch? listens = null;
+        double saved = 0;
+        Vector3 stood = default, ended = default;
         Vector3 at = new(2.8f, 0, 4.5f);
         OnANight(scene =>
         {
             for (int i = 0; i < 2000; i++)
             {
                 scene.Step(Step, at);
-                if (save is null && scene.Street.Night!.Watch.Does == Watch.Doing.Listens) save = JsonSerializer.Serialize(scene.Street.Save(), Fields);
+                if (save is null && scene.Street.Night!.Watch.Does == Watch.Doing.Listens) (save, listens, saved, stood) = (JsonSerializer.Serialize(scene.Street.Save(), Fields), scene.Street.Night.Watch, scene.Street.Night.Now, Where(scene));
                 if (save is not null && scene.Street.Night!.Caught > 0) break;
             }
-            whole = Of(scene);
+            (whole, ended) = (Of(scene), Where(scene));
         });
         Assert.NotNull(save);
+        Assert.True(saved > 1);
         OnANight(scene =>
         {
+            // He listens still, and the clock stands where it stood, before anybody makes up their mind.
+            Assert.Equal((listens, saved, stood), (scene.Street.Night!.Watch, scene.Street.Night.Now, Where(scene)));
+            Assert.True(Vector3.Distance(StreetMap.AtHome, stood) > 1 && Vector3.Distance(Watchman.Round[0].At, stood) > 1);
             for (int i = 0; i < 2000 && scene.Street.Night!.Caught == 0; i++) scene.Step(Step, at);
             parts = Of(scene);
+            // Who has their turn first within one step isn't in a save.
+            Assert.InRange(Vector3.Distance(ended, Where(scene)), 0, .05);
         }, JsonSerializer.Deserialize<StreetSave>(save, Fields));
         Assert.Equal(whole, parts);
 
-        static string Of(StreetScene scene) => $"{scene.Street.Night!.Now:0.000} {scene.Street.Night.Watch} {scene.Street.Roster.StandingOf(scene.Street.Of(Night.Guard)).Feet} {JsonSerializer.Serialize(scene.Street.Night.Knows.Read(scene.Street.Night.Now), Fields)}";
+        static Vector3 Where(StreetScene scene) => scene.Street.Roster.StandingOf(scene.Street.Of(Night.Guard)).Feet;
+        static string Of(StreetScene scene) => $"{scene.Street.Night!.Now:0.000} {scene.Street.Night.Watch} {JsonSerializer.Serialize(scene.Street.Night.Knows.Read(scene.Street.Night.Now), Fields)}";
     }
 
     private static readonly JsonSerializerOptions Fields = new() { IncludeFields = true };
@@ -244,7 +306,7 @@ public sealed class NightTests
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
         {
-            using StreetScene scene = new(new Making(engine, new()), night: true);
+            using StreetScene scene = new(new Making(engine, new()), save, night: true);
             play(scene);
         });
     }
