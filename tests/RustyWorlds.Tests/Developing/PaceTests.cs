@@ -90,6 +90,33 @@ public sealed class PaceTests
         Assert.Equal("The world goes 60 times as fast.", commands.Now().Message);
     }
 
+    /// <summary>At 55 updates a second one of eleven has time for two steps, and the most in one update is sixty.</summary>
+    [Fact]
+    public void A_speed_that_is_nearly_reached_is_said_as_it_is()
+    {
+        commands.Speed(60);
+        for (int i = 1; i <= 110; i++) pace.Steps(play, i % 11 == 0 ? 2u : 1, 1.0 / 55);
+        Assert.Equal("The world goes 60 times as fast, or would: it reaches 55 times.", commands.Now().Message);
+    }
+
+    /// <summary>The scenes say what holds them after the developer's own line.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_keeps_a_stopped_world_from_a_step_is_named(bool screen)
+    {
+        bool holds = true;
+        if (screen) play.Screen("your pack", () => holds, Behind.Held);
+        else play.Holds("loading ground", () => holds);
+        string by = screen ? "your pack" : "loading ground", held = $"The world stands still, and goes on by single steps. Now {by} holds it.";
+        Assert.Equal((DebugCommandStatus.InvalidArguments, held), (commands.Step(1).Status, commands.Step(1).Message));
+        Assert.Equal(held, commands.Now().Message);
+        Assert.Contains($"\"heldBy\":\"{by}\"", commands.Data().Message);
+        holds = false;
+        Assert.Equal("The world stands still, and goes on by single steps.", commands.Now().Message);
+        Assert.Equal((DebugCommandStatus.Success, 1), (commands.Step(1).Status, Update(5)));
+    }
+
     [Fact]
     public void Only_a_game_that_went_faster_is_marked_and_the_next_one_goes_at_its_own_pace()
     {

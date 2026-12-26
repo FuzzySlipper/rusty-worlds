@@ -26,6 +26,9 @@ public sealed class Pace(Meddling meddling, double stepSeconds = 1.0 / 60)
     /// <summary>Its lines in the play time.</summary>
     private const string Stopped = "a developer", Changed = "a developer's speed";
 
+    /// <summary>From which share of the speed it counts as reached. How many steps come in a second varies by one or two.</summary>
+    private const double Near = .97;
+
     private double steps, elapsed;
 
     /// <summary>What was asked for. 0 is standing still.</summary>
@@ -89,9 +92,16 @@ public sealed class Pace(Meddling meddling, double stepSeconds = 1.0 / 60)
         {
             0 => "The world stands still, and goes on by single steps.",
             1 => "The world goes at its own pace.",
-            _ => string.Create(CultureInfo.InvariantCulture, $"The world goes {Speed:0.##} times as fast{(Reached is double reached && reached < Speed * .9 ? $", or would: it reaches {reached:0.#} times" : "")}."),
+            _ => string.Create(CultureInfo.InvariantCulture, $"The world goes {Speed:0.##} times as fast{(Reached is double reached && reached < Speed * Near ? $", or would: it reaches {reached:0.#} times" : "")}."),
         };
-        return play.HeldBy is string by && by != Stopped ? $"{goes} Now {by} holds it." : Speed != 0 && !play.Goes ? $"{goes} Now it waits for the player." : goes;
+        return WhatHolds(play) is string by && by != Stopped ? $"{goes} Now {by} holds it." : Speed != 0 && !play.Goes ? $"{goes} Now it waits for the player." : goes;
+    }
+
+    /// <summary>What holds a world: first whatever not even a single step gets past, such as a menu or loading ground, for a world that a developer stopped is held by them as well.</summary>
+    public static string? WhatHolds(PlayTime play)
+    {
+        ArgumentNullException.ThrowIfNull(play);
+        return play.HeldFast ?? play.HeldBy;
     }
 
     private void Forget() => (Reached, steps, elapsed) = (null, 0, 0);
