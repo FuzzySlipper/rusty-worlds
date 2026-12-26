@@ -196,6 +196,11 @@ internal interface IScene : ISightRules, IDisposable
 
     /// <summary>Who answers a developer who asks about anybody here or away, and whose decisions can be followed. Null where there is nobody to ask about.</summary>
     Inspector? Inspector => null;
+
+    /// <summary>Which place a point is in, and has the time pass until an hour comes next, for a developer who jumps about. Null when it is that hour, and otherwise why not.</summary>
+    string PlaceAt(Vector3 feet) => "";
+    string? PassTo(double hour) => "Here the hour goes only by what is played.";
+
     Minds? Minds => null;
 
     /// <summary>What a tool reads of the scene, or null when there is nothing to say.</summary>

@@ -198,6 +198,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public WalkGround Ground { get; }
     public WalkGrid? Grid => ground.Here?.Grid;
     public string PlayersPlace => Loads ? "" : Roster.StandingOf(Player).Place;
+    public string PlaceAt(Vector3 feet) => PlayersPlace;
     public Inspector? Inspector => field ??= new(Roster, ledger, who => ledger.OriginOf(who).Name, at => $"{at:0} s", () => Player, folk);
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) =>
     [

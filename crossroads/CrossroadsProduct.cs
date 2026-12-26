@@ -133,6 +133,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new PlantsDebugModule(() => stage));
         registrar.Register(new ConsoleDebugModule(console));
         registrar.Register(new OverlaysDebugModule(overlays));
+        Jumps jumps = new(new Jumping(stage));
+        registrar.Register(new JumpDebugModule(() => jumps, stage.Meddling));
         registrar.Register(new InspectDebugModule(() => stage.Scene.Inspector, () => stage.Scene.Minds));
         RingDebugModule ring = new(() => stage);
         registrar.Register(ring);

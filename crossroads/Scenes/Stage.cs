@@ -5,6 +5,7 @@ using Crossroads.Player;
 using Crossroads.Saving;
 using Rusty.Engine;
 using Rusty.Engine.Input;
+using RustyWorlds.Developing;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
@@ -93,6 +94,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>The saved games, and when it saves by itself.</summary>
     internal Saves Saves { get; }
 
+    /// <summary>Whether a developer has changed this game in a way that play couldn't. It doesn't save itself then.</summary>
+    internal Meddling Meddling { get; } = new();
+
     /// <summary>What the player can see and hear. It looks only when something is asked for by name, or someone reads.</summary>
     internal Sight Sight => now.Sight;
 
@@ -162,7 +166,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         {
             Sight.Restore(seen);
             outcome = $"You go on from the save. {(lost.Count == 0 ? "Nothing that you know of was under way" : $"This was under way, and is lost: {string.Join(", ", lost)}")}.";
-        });
+        }, same: true);
     }
 
     /// <summary>Leaves the scene now playing and goes on from a saved game. One that can't be read leaves it alone.</summary>
@@ -210,14 +214,15 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     /// <summary>Shows another scene, at once or by way of the loading screen. The one now playing is left only when the other stands, and not at all if that fails.</summary>
     /// <param name="then">What there is to say and to put back once the player is in it.</param>
-    private void Go(string name, Func<Making, IScene> make, string title, bool shows, Action then)
+    /// <param name="same">Whether the same game goes on in it, with whatever a developer has done to it.</param>
+    private void Go(string name, Func<Making, IScene> make, string title, bool shows, Action then, bool same = false)
     {
         GiveUp();
         bool waits = Play.Waits;
         Scene.GoesOnIn();
         if (!shows || Loading is null)
         {
-            Enter(Make(name, make, waits), then);
+            Enter(Make(name, make, waits), then, same);
             return;
         }
         // Nothing that is held goes on, and no key does anything until they are there.
@@ -240,7 +245,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             {
                 Set next = coming!;
                 coming = null;
-                Enter(next, then);
+                Enter(next, then, same);
             }),
             // Until then the picture is still that of the scene they came from.
             Step(null, "The first picture is drawn", () => (brought, looked, shown) = (null, 0, 0), () => !IsDrawn()),
@@ -310,7 +315,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     }
 
     /// <summary>Has the player in this scene from here on. If that fails, they are in the one before as if nothing had been.</summary>
-    private void Enter(Set next, Action then)
+    private void Enter(Set next, Action then, bool same)
     {
         Set was = now;
         (double played, bool paused, Autosave saves) = (Played, Paused, Saves.Autosave);
@@ -321,6 +326,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             Saves.Begin();
             then();
             Fail(FailsArriving);
+            if (!same) Meddling.Begin();
         }
         catch
         {
@@ -1065,6 +1071,15 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Player.LookBy(0, look.PitchRadians * 180 / MathF.PI);
         View.Return();
         comesDown = null;
+    }
+
+    /// <summary>Has the player stand somewhere else at a developer's word. Null when they do, or will once the ground there is loaded, and otherwise why not.</summary>
+    internal string? Jump(Vector3 feet, float yaw)
+    {
+        if (Scene.Held is string held) return held;
+        if (Scene.Loads) return "The ground is still loading.";
+        if (!Scene.Brings(feet, yaw)) SetDown(feet, yaw);
+        return null;
     }
 
     /// <summary>How far down there is ground to look for, in metres.</summary>

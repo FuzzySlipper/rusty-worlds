@@ -278,6 +278,21 @@ internal sealed class Hours : ITimeRules
         return Pass(piece);
     }
 
+    /// <summary>
+    /// Has the time pass until an hour comes next, as if the player had rested until then. Whatever breaks a rest off happens, and it goes
+    /// on after that. Null when it is that hour, and otherwise why not.
+    /// </summary>
+    internal string? PassTo(double hour)
+    {
+        if (WhyNoRest(Rests) is string why) return why;
+        double until = Now + ((hour - VillageMap.HourOf(Now)) % 24 + 24) % 24 * Hour;
+        // Each interruption lets some time pass before it, so this ends.
+        while (until - Now > 1e-3)
+            if (LieDown(Rests, until - Now) != Passing.Over && WhyNoRest(Rests) is string stopped) return $"{stopped} It is {VillageFacts.TimeOf(Now)} now.";
+        GiveUp();
+        return null;
+    }
+
     /// <summary>Goes back to what was broken off.</summary>
     internal Passing GoOn(double piece = double.PositiveInfinity)
     {

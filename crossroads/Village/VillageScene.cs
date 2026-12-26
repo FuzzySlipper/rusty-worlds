@@ -64,6 +64,8 @@ internal sealed class VillageScene : IScene
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) => Village.Overlays(engine);
     public Inspector? Inspector => Village.Inspector;
     public Minds? Minds => Village.Minds;
+    public string PlaceAt(Vector3 feet) => VillageMap.PlaceAt(feet);
+    public string? PassTo(double hour) => Village.Hours.PassTo(hour);
     public string PlayersPlace => Village.Roster.StandingOf(Village.Player).Place;
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }

@@ -25,6 +25,8 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
     private const float Far = 60, Aside = .966f;
 
     public string NameOf(ActorId who) => name(who);
+    public ActorId Player => player();
+    internal Roster Roster => roster;
 
     /// <summary>Everybody the ledger knows: those here with the nearest first, and then the others by name.</summary>
     public IReadOnlyList<ActorId> Everybody =>

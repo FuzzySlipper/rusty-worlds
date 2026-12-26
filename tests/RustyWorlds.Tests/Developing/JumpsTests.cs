@@ -1,0 +1,126 @@
+using System.Numerics;
+using RustyWorlds.Actors;
+using RustyWorlds.Developing;
+using RustyWorlds.Flying;
+using RustyWorlds.Playing;
+using RustyWorlds.Tests.Actors;
+using RustyWorlds.Walking;
+
+namespace RustyWorlds.Tests.Developing;
+
+/// <summary>A developer jumps about on a flat floor with a wall across it, a chest, and people near and far.</summary>
+public sealed class JumpsTests : IJumpRules
+{
+    private readonly Hamlet game = new() { Alone = Hamlet.Mill };
+    private readonly Dictionary<ActorId, string> names = [];
+    private readonly List<Thing> things = [];
+    private readonly ActorId child, guard;
+    private readonly Meddling meddling = new();
+    private readonly JumpDebugModule commands;
+    private string? held;
+
+    public JumpsTests()
+    {
+        (child, guard) = (Make("child", new(0, 0, 0)), Make("guard", new(0, 0, -6)));
+        People = new(game.Roster, game.Ledger, who => names[who], at => $"{at:0}h", () => child);
+        things.Add(new("chest", ThingKind.Something, new(4, 0, 0), new(.4f, 1)));
+        Jumps jumps = new(this);
+        commands = new(() => jumps, meddling);
+    }
+
+    private ActorId Make(string kind, Vector3 at)
+    {
+        ActorId who = game.Roster.Make(ActorOrigin.Made(kind), new Spot(Hamlet.Gate, at));
+        names[who] = kind;
+        game.Roster.Step(game.Roster.Now);
+        return who;
+    }
+
+    public (Vector3 Feet, float Yaw, BodySize Body) Player { get; private set; } = (default, 0, Hamlet.Person);
+    public Inspector? People { get; }
+    void IJumpRules.About(List<Thing> into) => into.AddRange(things);
+    public string PlaceAt(Vector3 feet) => Hamlet.Gate;
+
+    /// <summary>The floor ends at 20 m, and a wall 20 cm thick runs along x = 5.</summary>
+    public Landing Under(Vector3 eyes, BodySize body)
+    {
+        Vector3 feet = eyes with { Y = 0 };
+        return new(feet, MathF.Abs(feet.X) > 20 || MathF.Abs(feet.Z) > 20 ? LandingStop.NoGround : MathF.Abs(feet.X - 5) < .1f + body.Radius ? LandingStop.NoRoom : LandingStop.None);
+    }
+
+    public bool Clear(Vector3 from, Vector3 to) => from.X < 5 == to.X < 5;
+
+    public string? Stand(Vector3 feet, float yaw)
+    {
+        if (held is null) Player = (feet, yaw, Player.Body);
+        return held;
+    }
+
+    [Fact]
+    public void The_player_is_stood_beside_whoever_or_whatever_is_named_on_the_side_that_reaches_it()
+    {
+        Assert.StartsWith("You stand by guard", commands.To("Guard").Message);
+        Assert.Equal((0, -4.95f), (MathF.Round(Player.Feet.X, 2), MathF.Round(Player.Feet.Z, 2)), (one, other) => MathF.Abs(one.Item1 - other.Item1) < .1f && MathF.Abs(one.Item2 - other.Item2) < .1f);
+        Assert.True(MathF.Abs(MathF.Sin(Player.Yaw)) < .01f && MathF.Cos(Player.Yaw) > 0);
+        // From beyond the wall the nearest side of the chest is in the wall, and what is free first has the wall in between.
+        Player = (new(9, 0, 0), 0, Hamlet.Person);
+        Assert.StartsWith("You stand by chest", commands.To("chest").Message);
+        Assert.InRange(Player.Feet.X, 3, 4.6f);
+        Assert.InRange(Vector3.Distance(Player.Feet, new(4, 0, 0)), .7f, 2.4f);
+        Assert.True(Vector3.Dot(Facing.Forward(Player.Yaw), Vector3.Normalize(new Vector3(4, 0, 0) - Player.Feet)) > .99f);
+    }
+
+    [Fact]
+    public void A_spot_where_the_body_does_not_fit_is_refused_with_the_reason_and_nothing_changes()
+    {
+        Assert.Equal("You can't stand at 5.0 0.0 0.0. Something solid is in the way.", commands.At(5, 0, 0).Message);
+        Assert.Equal("You can't stand at 0.0 0.0 -30.0. There is no ground there, or it isn't loaded.", commands.On(30).Message);
+        Assert.Equal("guard can't stand at 5.0 0.0 1.0. Something solid is in the way.", commands.Put("guard", 5, 0, 1).Message);
+        Assert.Equal("There is nothing called 'gua' here. There is guard.", commands.To("gua").Message);
+        things.Add(new("bell", ThingKind.Something, new(40, 0, 0), new(.2f, 1)));
+        Assert.Equal("There is no room beside bell. There is no ground there, or it isn't loaded.", commands.To("bell").Message);
+        held = "You are being beaten.";
+        Assert.Equal("You are being beaten.", commands.At(1, 0, 0).Message);
+        Assert.Equal((default, false), (Player.Feet, meddling.Happened));
+        game.Roster.Step(1);
+        Assert.Equal(new Vector3(0, 0, -6), game.Roster.StandingOf(guard).Feet);
+    }
+
+    [Fact]
+    public void Somebody_near_or_far_is_put_before_the_player_and_stays_there()
+    {
+        Assert.StartsWith("guard is at 0.0 0.0 -2.0 from the next step on.", commands.Bring("guard").Message);
+        game.Roster.Step(1);
+        Assert.Equal(new Vector3(0, 0, -2), game.Roster.StandingOf(guard).Feet);
+        game.Grounds[Hamlet.Mill] = Ground.Elsewhere;
+        game.Roster.Send(guard, Whereabouts.At(new Spot(Hamlet.Mill, new Vector3(3, 0, 3))));
+        game.Roster.Step(2);
+        Assert.Equal(Presence.Away, game.Roster.PresenceOf(guard));
+        // The mill is on other ground, so there is no way beside them, but they can be brought.
+        Assert.StartsWith("guard is in mill, and there is no way there from here.", commands.To("guard").Message);
+        Assert.StartsWith("guard is at 0.0 0.0 -2.0", commands.Bring("guard").Message);
+        game.Roster.Step(3);
+        Assert.Equal((Presence.Awake, new Vector3(0, 0, -2)), (game.Roster.PresenceOf(guard), game.Roster.StandingOf(guard).Feet));
+        Assert.Equal("That is the player. Jump there yourself.", commands.Bring("child").Message);
+    }
+
+    [Fact]
+    public void What_there_is_is_found_and_said_the_nearest_first_and_changes_nothing()
+    {
+        Assert.Equal("chest at 4.0 0.0 0.0, 4.0 m", commands.Find("CHE").Message);
+        Assert.Equal("You are at 0.0 0.0 0.0 in gate, facing 0°. Nearest: chest, 4.0 m; guard, 6.0 m.", commands.Where().Message);
+        Assert.False(meddling.Happened);
+    }
+
+    [Fact]
+    public void It_is_said_once_that_the_game_no_longer_saves_itself()
+    {
+        Assert.EndsWith(Meddling.Says, commands.On(1).Message);
+        Assert.Equal("You stand at 0.0 0.0 -2.0.", commands.On(1).Message);
+        Assert.Equal("jump.on", meddling.By);
+        Assert.Equal("The hour can't be set here.", commands.Hour(4).Message);
+        Assert.Equal("An hour is from 0 to 24.", commands.Hour(24).Message);
+        meddling.Begin();
+        Assert.False(meddling.Happened);
+    }
+}

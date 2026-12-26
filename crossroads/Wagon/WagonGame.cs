@@ -463,6 +463,26 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         TellWhatKeepsIt();
     }
 
+    /// <summary>Has the time pass until an hour comes next, as if the player had rested until then. Null when it is that hour, and otherwise why not.</summary>
+    internal string? PassTo(double hour)
+    {
+        const double ADay = 24 * 3600;
+        if (Ledger.FateOf(Player) != Fate.Alive) return "You are down.";
+        double until = Clock.Now + ((hour * 3600 - Clock.Now) % ADay + ADay) % ADay;
+        Journeys.BackToTheRoad();
+        // Whatever breaks the rest off happens, and it goes on after that.
+        while (until - Clock.Now > 1e-3 && Ledger.FateOf(Player) == Fate.Alive)
+        {
+            double before = Clock.Now;
+            Clock.Begin(Sleep, until - Clock.Now);
+            if (Clock.Pass() != Passing.Over) Clock.Passage?.GiveUp();
+            if (Clock.Now <= before) break;
+        }
+        Roster.Step(Clock.Now);
+        TellWhatKeepsIt();
+        return until - Clock.Now > 1e-3 ? $"Something keeps you from it. It is {CausewayWords.Hour(Clock.Now)} now." : null;
+    }
+
     /// <summary>Moves the player's body, which the game doesn't do itself.</summary>
     internal Action<Vector3, float>? MovesPlayer { get; set; }
 
