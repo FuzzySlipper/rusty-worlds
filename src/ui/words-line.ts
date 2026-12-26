@@ -1,3 +1,10 @@
+/** A developer's command, as the Engine's catalogue has it. */
+export interface Command {
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: readonly { readonly name: string }[];
+}
+
 /** What the Engine's live-debug transport can do, as far as the line needs it. */
 export interface CommandLink {
   catalog(signal?: AbortSignal): Promise<{
@@ -136,12 +143,7 @@ export class WordsLine {
     const commands = this.#commands
       .filter(({ name }) => !name.startsWith('words.') && (rest.length > 0 ? name === word : name.startsWith(word)))
       .slice(0, MOST_COMMANDS)
-      .map((command): OfferedLine => ({
-        // With its arguments begun, the line stays as it is and only says what belongs there.
-        line: rest.length > 0 ? line : command.parameters.length > 0 ? `${command.name} ` : command.name,
-        description: `${command.parameters.map(({ name }) => `<${name}> `).join('')}${command.description}`,
-        label: 'developer',
-      }));
+      .map((command): OfferedLine => ({ ...commandOffered(command, line), label: 'developer' }));
     return [...lines, ...commands];
   }
 
@@ -183,6 +185,15 @@ export class WordsLine {
     this.#turn = asked.catch(() => undefined);
     return asked;
   }
+}
+
+/** A command as it is offered to whoever typed this much of a line. */
+export function commandOffered({ name, description, parameters }: Command, line: string): OfferedLine {
+  return {
+    // With its arguments begun, the line stays as it is and only says what belongs there.
+    line: line.trimStart().includes(' ') ? line : parameters.length > 0 ? `${name} ` : name,
+    description: `${parameters.map((one) => `<${one.name}> `).join('')}${description}`,
+  };
 }
 
 /** Whether a line is a developer's command. They have a dot in their name, and nothing a player types begins with a word that has one. */

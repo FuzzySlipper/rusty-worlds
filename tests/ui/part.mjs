@@ -9,6 +9,15 @@ export class Part {
   }
   append(...parts) { for (const part of parts) { part.parentElement = this; this.children.push(part); } }
   replaceChildren(...parts) { for (const one of this.children) one.parentElement = null; this.children = []; this.append(...parts); }
+  /** Puts one before another, or at the end, and counts how often each has been moved. */
+  insertBefore(part, before) {
+    if (part.parentElement) part.remove();
+    part.moved = (part.moved ?? 0) + 1;
+    part.parentElement = this;
+    this.children.splice(before ? this.children.indexOf(before) : this.children.length, 0, part);
+  }
+  contains(other) { for (let one = other; one; one = one.parentElement) if (one === this) return true; return false; }
+  closest() { for (let one = this; one; one = one.parentElement) if ('data-rusty-ui-interactive' in one.attributes) return one; return null; }
   remove() { this.parentElement.children = this.parentElement.children.filter((one) => one !== this); this.parentElement = null; }
   setAttribute(name, value) { this.attributes[name] = value; if (name === 'class') this.className = value; }
   getAttribute(name) { return this.attributes[name] ?? null; }
@@ -33,7 +42,7 @@ export class Part {
 /** An empty page. What reaches the element around it is what the game's own page would hear, which then takes every held key back. */
 export function page() {
   const window = { listeners: {}, addEventListener: (name, act) => { window.listeners[name] = act; }, removeEventListener: (name) => { delete window.listeners[name]; } };
-  const document = { defaultView: window, under: null, createElement: () => new Part(document), createElementNS: () => new Part(document), elementFromPoint: () => document.under };
+  const document = { defaultView: window, under: null, listeners: {}, addEventListener: (name, act) => { document.listeners[name] = act; }, removeEventListener: (name) => { delete document.listeners[name]; }, createElement: () => new Part(document), createElementNS: () => new Part(document), elementFromPoint: () => document.under };
   const root = new Part(document), heard = [];
   for (const name of ['pointerdown', 'pointermove', 'pointerup']) root.addEventListener(name, (event) => heard.push(`${name} ${event.button}`));
   return { window, document, root, heard: () => heard.splice(0) };

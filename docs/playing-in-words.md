@@ -137,7 +137,7 @@ A quick game stays open between commands and closes itself after a quarter of an
 
 ## The line in the window
 
-In Crossroads the key left of the 1 opens it, at the bottom left, unless you have given it another. You type the same commands there. The same key or Escape closes it. Crossroads has to run with `rusty dev --live-debug`, and without that the key does nothing. [A script or an agent](#playing) can use it from outside, and then you see it in the window too.
+In Crossroads / opens it, at the bottom left, unless you have given it another key. You type the same commands there. The same key or Escape closes it. Crossroads has to run with `rusty dev --live-debug`, and without that the key does nothing. [A script or an agent](#playing) can use it from outside, and then you see it in the window too.
 
 From top to bottom it shows what happened, the buttons for time, what you typed with its answers, and the line with what fits it. A developer command is blue where it happened, and is called one where it is offered.
 

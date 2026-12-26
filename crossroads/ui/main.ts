@@ -1,9 +1,10 @@
-import { createLiveDebugHttpTransport, mountLiveDebugPanel, mountTunablesPanel } from '@rusty-engine/live-debug';
+import { createLiveDebugHttpTransport, mountDeveloperShell, mountLiveDebugPanel, mountTunablesPanel, type DeveloperShellPanel } from '@rusty-engine/live-debug';
 import { addOptionsMenu } from '@rusty-engine/options-menu';
 import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
 import { mountNight } from './night.js';
 import { mountRing } from './ring.js';
 import { mountWordsConsole } from './worlds/words-console.js';
+import { mountDeveloperMenu } from './worlds/worlds-developer.js';
 import { mountPack, PACK_CONTRACT, PACK_INTENT, type PackFacts } from './worlds/worlds-pack.js';
 import { COMMANDS_CONTRACT, COMMANDS_INTENT, mountCommands, type CommandsFacts } from './worlds/worlds-commands.js';
 import { HOTBAR_CONTRACT, HOTBAR_INTENT, mountHotbar, type HotbarFacts } from './worlds/worlds-hotbar.js';
@@ -197,7 +198,7 @@ const STYLE = `
   .worlds-commands .keys { position: absolute; top: 10px; left: 31%; right: 31%; margin: 0; text-align: center; color: #d5d1c6; }
 `;
 
-/** The key left of the 1. What is printed on it nobody types in the line, so that it closes it as well. */
+/** The key left of the 1. What is printed on it nobody types, so that it opens and closes also from within a line. */
 const LEFT_OF_ONE = 'Backquote';
 
 /** What `CrossroadsProduct` publishes. */
@@ -233,6 +234,8 @@ interface CrossroadsFacts {
   readonly scenesHelp: string;
   /** The keys that open the line in which one plays by typing. */
   readonly typingKeys: readonly string[];
+  /** The keys that open the developer menu. */
+  readonly menuKeys: readonly string[];
   readonly typing: boolean;
   /** Which overlays a developer has switched on. */
   readonly overlays: readonly string[];
@@ -270,10 +273,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const typing = mountWordsConsole(root, {
     mountPanel: mountLiveDebugPanel,
     link: createLiveDebugHttpTransport(),
-    focusGame: () => {
-      if (!context.ui.active()) return;
+    focusGame: (clicked) => {
+      if (!context.ui.active() || !clicked && developer.takesBack()) return;
       context.ui.setInteractionMode('gameplay');
-      context.ui.focusGameplay();
+      if (!clicked) context.ui.focusGameplay();
     },
     leaveGame: () => context.ui.setInteractionMode('interface'),
     time: {
@@ -351,22 +354,35 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     aim,
     under: words,
     over: foot,
-    busy: () => menu.isOpen() || typedIn,
+    busy: () => menu.isOpen() || typedIn || developer.hasKeys(),
     toGame: () => {
       context.ui.setInteractionMode('gameplay');
       context.ui.focusGameplay();
     },
     toPage: () => context.ui.setInteractionMode('interface'),
   });
+  const developer = mountDeveloperMenu<DeveloperShellPanel>(root, {
+    mountShell: mountDeveloperShell,
+    mountConsole: mountLiveDebugPanel,
+    link: createLiveDebugHttpTransport(),
+    panels: [{ kind: 'view', title: 'View', options: { viewport: context.viewport } }, { kind: 'scene', title: 'Objects' }, { kind: 'metrics', title: 'Drawing' }],
+    focusGame: (clicked) => {
+      if (!context.ui.active()) return;
+      context.ui.setInteractionMode('gameplay');
+      if (!clicked) context.ui.focusGameplay();
+    },
+    leaveGame: () => context.ui.setInteractionMode('interface'),
+  });
   let typedIn = false;
-  let typingKeys: readonly string[] = [];
+  let typingKeys: readonly string[] = [], menuKeys: readonly string[] = [];
   // Before anything else gets the key, also while the cursor is in the line. There one that types something does only that.
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (!typingKeys.includes(event.code) || event.repeat || menu.isOpen()) return;
-    if (event.code !== LEFT_OF_ONE && event.key.length === 1 && event.target instanceof HTMLInputElement) return;
+    const opens = menuKeys.includes(event.code) ? developer : typingKeys.includes(event.code) ? typing : null;
+    if (opens === null || event.repeat || menu.isOpen()) return;
+    if (event.code !== LEFT_OF_ONE && event.key.length === 1 && (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) return;
     event.preventDefault();
     event.stopPropagation();
-    void typing.toggle();
+    void opens.toggle();
   };
   document.addEventListener('keydown', onKeyDown, true);
 
@@ -420,7 +436,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     }
     keys.textContent = facts.help;
     scenes.textContent = facts.scenesHelp;
-    typingKeys = facts.typingKeys;
+    ({ typingKeys, menuKeys } = facts);
     typing.follow(facts.typing);
     // Keys do nothing in the game now, and what they do would only show through from behind it.
     foot.hidden = use.hidden = facts.typing;
@@ -434,6 +450,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       ring.dispose();
       night.dispose();
       typing.dispose();
+      developer.dispose();
       pack.dispose();
       commands.dispose();
       filling.dispose();

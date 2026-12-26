@@ -601,8 +601,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>What the scene has to say, and why what was asked for last wasn't done. That they are still busy the player can see, and hears often enough.</summary>
     internal string Notice => View.IsUp && (comesDown is not null || !Scene.Loads) ? Flight : Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{Scene.Notice(Says)}\n{why}" : Scene.Notice(Says);
 
-    /// <summary>What the window says of the keys, how to begin another scene, and which keys open the line in which one types, as a browser names them.</summary>
-    internal (string Keys, string Scenes, string[] Typing) KeysHelp
+    /// <summary>What the window says of the keys, how to begin another scene, and which keys open the line in which one types and the developer menu, as a browser names them.</summary>
+    internal (string Keys, string Scenes, string[] Typing, string[] Menu) KeysHelp
     {
         get
         {
@@ -610,12 +610,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             (ulong, bool, string, string?, bool) now = (engine.PlayerOptions.Read().Revision, Controls.OnController, Name, keysOf, View.IsUp);
             if (helpFor == now) return help;
             helpFor = now;
-            return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped, Hotbar is not null, Scene.Place, View.IsUp), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name));
+            return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped, Hotbar is not null, Scene.Place, View.IsUp), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name), KeyHelp.Codes(Controls, Scenes.Keys.Developer.Name));
         }
     }
 
     private (ulong, bool, string, string?, bool) helpFor;
-    private (string, string, string[]) help;
+    private (string, string, string[], string[]) help;
 
     /// <summary>
     /// The places of the hotbar as the page shows them: what each holds, and why that can't be done now. An empty one is there

@@ -39,7 +39,7 @@ internal static class KeyHelp
             [Does(Keys.World, "has the world wait for you or run"), Does(Keys.Pause, "pauses")],
             [.. OfTheHotbar(), Does(Keys.Map, "opens your map"), Does(Keys.Journal, "opens your journal")],
             [Does(Keys.OneStep, "lets one step pass"), Does(Keys.HalfSecond, "half a second"), Does(Keys.UntilReady, "until you can act again"), Does(Keys.UntilNews, "until something happens")],
-            [controls.Label(Keys.Type, false) switch { "" => null, "`" => "The key left of the 1: play by typing", string key => $"{key}: play by typing" }],
+            [KeyFor(Keys.Developer, "the developer menu"), KeyFor(Keys.Type, "play by typing")],
             [Does(Keys.Fly, "lets the view fly about without you")],
             ["With a controller, look around with its right stick, and its buttons are explained here"]);
 
@@ -51,6 +51,9 @@ internal static class KeyHelp
             string key = controls.Label(action, pad), second = other is null ? "" : controls.Label(other, pad);
             return key.Length == 0 || other is not null && second.Length == 0 ? null : other is null ? $"{key} {what}" : $"{key} {what} {second} {and}";
         }
+
+        // The one left of the 1 looks different on every keyboard.
+        string? KeyFor(InputAction action, string what) => controls.Label(action, false) switch { "" => null, "`" => $"The key left of the 1: {what}", string key => $"{key}: {what}" };
 
         string? Ways(string what)
         {

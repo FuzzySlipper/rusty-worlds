@@ -562,7 +562,7 @@ Patch said yes to it on 2026-12-25. It is a small room in Crossroads, the scene 
 
 Nothing in it decides the final code. If the curve turns out wrong there, that is what it is for.
 
-**It can be played.** Hold Y and press `[` in Crossroads, or `scene.start ring` from a tool. It has to run with `rusty dev --live-debug`, or the sliders don't answer.
+**It can be played.** Hold Y and press `[` in Crossroads, choose `ring` in the [developer menu](developer-tools.md#the-menu), or `scene.start ring` from a tool. It has to run with `rusty dev --live-debug`, or the sliders don't answer.
 
 | Key | What it does |
 |---|---|
