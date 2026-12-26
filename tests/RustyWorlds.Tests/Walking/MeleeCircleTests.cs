@@ -104,6 +104,26 @@ public sealed class MeleeCircleTests
         Assert.False(circle.Holds(100, Target.Id));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void One_beside_a_holder_that_reaches_its_target_and_has_nowhere_to_wait_strikes_too(bool ring)
+    {
+        // A doorway: the circle's ring is ground there or just isn't, and nothing behind it is.
+        MeleeCircle circle = new(Tuning, (target, place, _) => ring && Vector3.Distance(target.Feet, place) < Ring + .1f && place.X > 1.27f);
+        MeleeBody first = At(100, 18f, 1.4f), second = At(101, -14f, 1.4f);
+        Assert.True(Vector3.Distance(first.Feet, second.Feet) < 2 * Body, "They stand closer than two slots on the ring do.");
+        for (ulong step = 1; step <= 600; step++)
+        {
+            Assert.Equal(MeleeTurnKind.Slot, Claim(circle, first, step, inReach: true).Kind);
+            Assert.Equal(new MeleeTurn(MeleeTurnKind.Slot, second.Feet), Claim(circle, second, step, inReach: true));
+            // One behind them can't strike past them.
+            Assert.Equal(MeleeTurnKind.Wait, Claim(circle, At(102, 16f, 1.48f), step, inReach: true).Kind);
+        }
+        // The target steps back: the second had no place on the ring of its own, and keeps none.
+        Assert.NotEqual(MeleeTurnKind.Slot, Claim(circle, At(101, -14f, 2f), 601).Kind);
+    }
+
     [Fact]
     public void One_with_a_wall_all_along_its_side_comes_round_it_and_takes_its_slot_once_it_is_past()
     {

@@ -76,10 +76,12 @@ public interface IMeleeTurns
 /// never press through.
 /// <list type="bullet">
 /// <item>Slots stand on a ring where a holder's strike, measured as its attack measures it, is within its reach, and a
-/// slot covers the arc its holder's body spans there. Slots never overlap, and there are no more than
+/// slot covers the arc its holder's body spans there. Slots on the ring never overlap, and there are no more than
 /// <see cref="MeleeCircleTuning.Slots"/> of them. One the ground does not allow (a wall, a ledge, a corridor's sides)
 /// is never handed out, so a corridor fight lines up. An attacker whose strike already reaches the target from where it
 /// stands has its slot there.</item>
+/// <item>One that already strikes from where it stands and has nowhere to wait, as in a doorway, has a free turn there
+/// too, beside a holder but not behind one. Without a turn it would only keep the others out.</item>
 /// <item>An attacker near its target as a straight line goes, but with no ground to strike or wait on anywhere on its side,
 /// is on its way still: it comes round the rock or the wall between them, and takes its turn once it is there.</item>
 /// <item>A holder gives its slot up when it changes target, stops claiming (it died, fled, or was removed), is knocked
@@ -151,7 +153,11 @@ public sealed class MeleeCircle : IMeleeTurns
 
     private readonly record struct Arc(float Angle, float HalfWidth);
 
-    private readonly record struct Hold(Arc Arc, ulong Step, float Unreached);
+    /// <summary>
+    /// A holder: its arc, when it last claimed and how long it has gone without its target in reach, where it stood
+    /// from its target then and how wide it is, and whether it has its slot only because it strikes from there, with no arc of its own on the circle.
+    /// </summary>
+    private readonly record struct Hold(Arc Arc, ulong Step, float Unreached, Vector3 Offset, float Radius, bool Squeezed);
 
     /// <summary>
     /// A waiter: how far off it is, when it last claimed, whether it stands, its place (an arc on a band of the waiting
@@ -202,11 +208,11 @@ public sealed class MeleeCircle : IMeleeTurns
             if (unreached > tuning.PatienceSeconds && ring.Waiters.Count > (waited ? 1 : 0)) yielded = true;
             else
             {
-                (float Angle, Vector3 Point)? kept = Reaches(target, held.Arc.Angle, radius, attacker.Radius)
+                (float Angle, Vector3 Point)? kept = !held.Squeezed && Reaches(target, held.Arc.Angle, radius, attacker.Radius)
                     ? (held.Arc.Angle, OnRing(target, held.Arc.Angle, radius)) : Slot(ring, claim, bearing, radius, halfWidth, ref ground);
                 if (kept is var (angle, point))
                 {
-                    ring.Holders[attacker.Id] = new(new(angle, halfWidth), step, unreached);
+                    ring.Holders[attacker.Id] = new(new(angle, halfWidth), step, unreached, offset, attacker.Radius, false);
                     return new(MeleeTurnKind.Slot, point);
                 }
             }
@@ -218,7 +224,7 @@ public sealed class MeleeCircle : IMeleeTurns
             if (Slot(ring, claim, bearing, radius, halfWidth, ref ground) is var (angle, point))
             {
                 ring.Waiters.Remove(attacker.Id);
-                ring.Holders[attacker.Id] = new(new(angle, halfWidth), step, 0f);
+                ring.Holders[attacker.Id] = new(new(angle, halfWidth), step, 0f, offset, attacker.Radius, false);
                 return new(MeleeTurnKind.Slot, point);
             }
             if (!ground && !claim.InReach) return ComesRound(ring, claim, offset);
@@ -235,6 +241,13 @@ public sealed class MeleeCircle : IMeleeTurns
         ground = waited && was.Band < Bands;
         (Arc arc, int band) = Place(ring, target, attacker, bearing, waiting, distance, ref ground);
         if (band == Bands && !ground && !claim.InReach) return ComesRound(ring, claim, offset);
+        if (band == Bands && claim.InReach && ring.Holders.Count < tuning.Slots && !Behind(ring, offset))
+        {
+            // It reaches its target and has nowhere to wait, as in a doorway. Without a turn it would only stand in the way
+            // of the rest, so it strikes from there, though the arc is another's who may strike from elsewhere.
+            ring.Holders[attacker.Id] = new(new(bearing, 0f), step, 0f, offset, attacker.Radius, true);
+            return new(MeleeTurnKind.Slot, attacker.Feet);
+        }
         // Past the last band it has no place kept: it waits where it stands.
         Vector3 place = band < Bands ? OnRing(target, arc.Angle, Band(waiting, attacker, band)) : attacker.Feet;
         float off = Bodies.Planar(attacker.Feet - place);
@@ -335,6 +348,20 @@ public sealed class MeleeCircle : IMeleeTurns
         if (FreeArc(taken, claim.Target, bearing, radius, halfWidth, claim.Attacker.Radius, ref ground) is float angle) return (angle, OnRing(claim.Target, angle, radius));
         // The ring before it is no ground to stand on, so its place is not there.
         return claim.InReach && !Taken(taken, bearing, halfWidth) ? (bearing, claim.Attacker.Feet) : null;
+    }
+
+    /// <summary>Whether a holder's body stands between the target and one that stands so far from it.</summary>
+    private static bool Behind(Ring ring, Vector3 offset)
+    {
+        float length = offset.Length();
+        if (length <= .0001f) return false;
+        Vector3 way = offset / length;
+        foreach (Hold hold in ring.Holders.Values)
+        {
+            float along = Vector3.Dot(hold.Offset, way);
+            if (along > 0f && along < length && (hold.Offset - way * along).Length() < hold.Radius) return true;
+        }
+        return false;
     }
 
     /// <summary>Room to gather this many arcs in, kept from one claim to the next.</summary>

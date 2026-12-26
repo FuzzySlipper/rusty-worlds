@@ -63,6 +63,36 @@ public sealed class PackTests
     });
 
     /// <summary>
+    /// Two stand side by side in a doorway and reach a target in the room. The passage behind them is too shallow to wait in, and their
+    /// bodies are a little too wide for two slots there. Without a turn the second would stand in the doorway for good.
+    /// </summary>
+    [Fact]
+    public void Two_that_reach_their_target_from_a_doorway_with_no_room_to_wait_both_strike() =>
+        Bed.Run([new(new(-9, 0, -.2f), new(-1.2f, 3, 0)), new(new(1.2f, 0, -.2f), new(9, 3, 0)), new(new(-9, 0, 1.8f), new(9, 3, 2))], bed =>
+        {
+            bed.Grid(1, new(-8, -1, -8), new(8, 3, 3), .5, new BodySize(.25f, 1.8f));
+            BodySize wide = new(.58f, .9f) { WalksIn = .25f };
+            Vector3 target = new(0, 0, -2.4f);
+            Figures two = new(new Figure(100, new(.8f, 0, .1f), wide), new Figure(101, new(-.3f, 0, 0), wide));
+            Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { KeepApart = new BodiesApart(two, new()) });
+            Pursuit pursuit = new(ways, new MeleeCircle(Tuning, (at, place, radius) => ways.Reaches(at.Feet, place, wide with { Radius = radius }, [1])));
+            PursuitMemory[] memories = new PursuitMemory[2];
+            int[] strikes = new int[2];
+            for (ulong step = 1; step <= 120; step++)
+                for (int i = 0; i < 2; i++)
+                {
+                    Figure one = two.All[i];
+                    // A strike lands on the near side of the body it is meant for, from the front of the one that strikes.
+                    float distance = MathF.Max(0, Figures.Planar(target - one.Feet) - .7f);
+                    PursuitStep next = pursuit.Step(one.Walker, ref memories[i], new Quarry(Target, target, TargetRadius, true, true, distance),
+                        new PursuitOrder(PursuitMove.Chase, 2) { TakesTurn = true }, new Gait(Bed.Speed * Seconds, Seconds, [1], 8192, step));
+                    one.Place(next.Walk);
+                    if (next.StrikeDue) strikes[i]++;
+                }
+            Assert.True(strikes.All(count => count > 100), $"Of 120 steps they stood to strike in {strikes[0]} and {strikes[1]}: {two.Where()}");
+        });
+
+    /// <summary>
     /// Eight walkers 6 to 9 m east of a target at the origin. With <paramref name="corridor"/>, walls along x at z ±0.8
     /// make a corridor with room for one abreast at the target.
     /// </summary>
