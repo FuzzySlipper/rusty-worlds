@@ -227,6 +227,14 @@ public sealed class GuardTests
         // 60 of breath, and each costs 15.
         Assert.Equal([Came.Stopped, Came.Stopped, Came.Stopped, Came.Broke, Came.Smear], came);
         Assert.Contains(YourSide.NoBreath, fight.Last!.Says);
+
+        // What is written down of one that breaks says from when on it was up, and when it fell.
+        fight = Begins(RingValues.Sword, Blow.Above);
+        Slide(fight, "above.costsGuard", 60, RingValues.Sword);
+        Seen seen = Next(fight, now => Wants(fight, now, .4f));
+        Assert.Equal(Came.Broke, seen.Came);
+        Assert.Equal(seen.Over - .4f + fight.Values.Guard.Rises * fight.Values.Guard.CountsFrom, seen.Counted!.Value, Step + .001f);
+        Assert.Equal(seen.Ended, seen.Down!.Value, .001f);
     }
 
     [Fact]

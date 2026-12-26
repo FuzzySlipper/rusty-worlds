@@ -139,7 +139,7 @@ internal sealed class RingScene : IScene
         }
         // A blow may hit a moment before the hit point. The world is held when the weapon has come all the way.
         // And if you had asked for your guard, once it is there, to say how late it was.
-        bool comes = Fight.Last is { Came: Came.Blade or Came.Smear, Asked: not null, Counted: null } hit && Fight.Yours.WantsGuard && Fight.Clock - hit.Started - hit.Over < 1;
+        bool comes = Fight.Last is { Came: Came.Blade or Came.Smear, Asked: not null, GuardIsUp: false } hit && Fight.Yours.WantsGuard && Fight.Clock - hit.Started - hit.Over < 1;
         if (looks && !comes && Fight.Foes.All(foe => foe.Does != Ring.Doing.Strike)) (looks, Looking) = (false, true);
         if (events.Count > 8) events.RemoveRange(0, events.Count - 8);
         // The sliders are kept once a second, and not with every little move of one.

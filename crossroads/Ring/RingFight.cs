@@ -208,10 +208,11 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     {
         foreach (Fighter foe in foes)
         {
-            if (Lately(foe) is not { } seen || seen.Came != Came.UnderWay && !(counts && seen.Counted is null)) continue;
+            // After the blow only one that comes too late is of interest.
+            if (Lately(foe) is not { } seen || seen.Came != Came.UnderWay && (!counts || seen.GuardIsUp)) continue;
             double at = Clock - seen.Started;
-            seen.Counted = counts ? at : null;
-            seen.Down = counts ? null : at;
+            if (counts) (seen.Counted, seen.Down) = (at, null);
+            else seen.Down = at;
         }
         Notes(counts ? "counts" : "counts-no-more");
     }

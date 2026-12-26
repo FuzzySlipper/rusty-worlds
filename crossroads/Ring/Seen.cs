@@ -66,6 +66,7 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
 
     /// <summary>When it ceased to count again, or null.</summary>
     internal double? Down { get; set; }
+    internal bool GuardIsUp => Counted is not null && Down is null;
     internal string? HeldBack { get; set; }
 
     /// <summary>Everything about your guard while the blow lasted, with its moments.</summary>
