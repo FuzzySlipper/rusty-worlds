@@ -1,0 +1,345 @@
+# People
+
+This is a proposal. Nothing on this page is built until Patch agrees to it. The [six questions for him](#questions-for-patch) come after everything he needs to read. What follows them is for whoever builds it. It goes together with [noticing](noticing.md), which says how somebody comes to know something.
+
+**The idea:** a person is an [actor](actors.md) with a life: a home, work, a day, people of their own and somebody they serve. Where they are at any hour follows from that life and from what has happened to them. What they do about something follows from what they know, never from what is true. Word goes from one to another as fast as somebody carries it, and what they feel has reasons they can name.
+
+The measure is what Patch said about Wandering's towns on 2026-12-12: everybody has a day and a name, as in Ultima 7, and it isn't a colony simulation as in Dwarf Fortress or Rimworld. This page takes that for all three games. A village seems to live because everyone in it has a reason to be where they are. It doesn't live a secret life that eats the machine.
+
+What you would notice first:
+
+- **In Dagger** people run from a fight in the street, and one of them runs for the watch. On other days they walk to somewhere and no longer just about. A family turns against you once somebody has told them what you did, and not in the same moment.
+- **In Wandering** people remember you a little, and the innkeeper's news is about something that happened. When a stranger is hurt in the street, somebody helps, one goes for help, and the rest go in.
+- **In the new game** a commander acts on the report he has. It may be an hour old, and wrong.
+
+## Why
+
+- **Nearly nobody reacts to anything.** In Dagger nobody runs from a fight in the street, and a townsman whom you strike goes on as before. What follows is a report, and later perhaps the family's revenge. The report reaches the watch by itself, without anybody going there. Only householders whom you wake at night shout at you. In Wandering everyone within 20 metres runs in for an hour, but only from a blow of yours, and nobody knows afterwards who it was.
+- **News has no source.** In Dagger a town has heard something or it hasn't. You can't learn from whom, and it is always right. Within some eight squares of the map it is known at once, and beyond that it goes at a courier's speed. You can meet those couriers, rob them, or carry a dispatch yourself, and that is the part worth keeping. A local family knows of a wrong at once, wherever its members are. In Wandering the innkeeper's news is a few fixed lines about nothing that has happened.
+- **Feelings are for you alone, and have no reasons.** Dagger keeps a number for each person and one for each family. What it was about is mostly lost. No two townspeople like or hate each other. In Wandering nobody remembers you.
+- **Where somebody is has one good rule in each game, and a few exceptions beside it.** Wandering copied part of Dagger's, so every mend has to be made twice. In Dagger, sleeping hours stand in a list of their own, and somebody whose house is full is simply nowhere. In Wandering, going by the code, a shopkeeper serves you at midnight while the timetable has them in bed.
+- **The new game needs all of this from the start,** and at three sizes. Its planner wants a shot that two newspapers blame on the wrong man, and a commander who decides on the best report he has.
+
+## A person
+
+| Part of a life | What it says | Where it is kept |
+| --- | --- | --- |
+| Home | The house they live in and the bed that is theirs | Worked out from the seed, as today. Only a move is saved |
+| Work | The [post](actors.md#a-post-is-not-a-person) they hold, if any. The post says where and at what hours | The post, as today |
+| Day | What they do at which hours when nothing else comes up | A list of the game's, for their kind of work, with their own habits |
+| People of their own | Household, kin, friends, and in what way | Worked out from the seed. A marriage or a quarrel is saved |
+| Whom they serve | A master, a town, a company, one of the powers | The post says it for as long as they hold it. A loyalty that isn't paid for is their own |
+| What is theirs | Their things | [Things](things.md#whose-it-is) says it already |
+
+- **There is no second list of people.** The ledger has the number, what became of someone and where they are. The life hangs on the same number, and only what has changed about it is saved. An untouched villager still takes no room.
+- **The game says what lives there are:** trades, names, families, how old, how many. Worlds asks for one person's life and doesn't care where it comes from. Dagger starts from the people its data puts somewhere and gives them families. Wandering starts from houses and fills them.
+- **What can be worked out isn't written down.** Who lives in this house, whose master this is and which posts stand empty are answers. That way they can't disagree with each other. Underworlds does it like that.
+- **Any part may be missing.** A beggar has no home, a hermit no kin, an animal only a den and a day.
+
+## Where are they, and what are they doing?
+
+**One question, answered in one way:** given this person, this hour and this weather, where are they, what are they doing there, and until when? Both games have that rule, and Wandering's part about rain was copied from Dagger's.
+
+There is a list of reasons to be somewhere. The first that applies wins:
+
+| | Reason | For example | Saved? |
+| --- | --- | --- | --- |
+| 1 | What became of them | Dead, or down where they fell | Yes, in the ledger already |
+| 2 | They are with somebody or on their way | With you, on a journey, in a cell | Yes, in the ledger already |
+| 3 | Something they have set out to do | Going for the guard, waiting for you about a quest | Yes |
+| 4 | Fear | In the inn until it has been quiet for an hour | Yes |
+| 5 | Hurt | In bed until half healed | No, it follows from the wound |
+| 6 | Weather | Indoors, a few minutes after the rain began | No |
+| 7 | A special day | The harvest feast | No |
+| 8 | Their day | Behind the counter from eight | No |
+
+- **The order and the lines are the game's.** This is only how it might look. A game that has no feasts leaves the line out. One with prayers at noon puts one in.
+- **Every reason says when it ends,** or what ends it. "Until it has been quiet for an hour" is fine. "Until somebody remembers to send her home" isn't. When its cause is gone, it ends too: nobody waits for a quest that is over.
+- **It doesn't matter who asks or when.** Early or late, who gets one of the inn's ten chairs, and how long somebody stays out in the rain come from their own number and the day. So you may sleep a week, or come from the other side, and it is the same.
+- **Nobody is in two places, and no two on one spot.** Every place says how many it holds. When it is full, the rest do the next best thing.
+- **When the house is gone,** the game's list says who takes them in: kin, the inn, the temple, the next village. If nobody does, they leave, and are on the road. The [place](places.md) says whether one can still live in it. The same goes for work: a smith without a forge has no post, and an idle day.
+
+**Near you they walk there. Far away they are there.** The answer is the same, and only the legs differ.
+
+- What they do about it near you is walking, opening doors and sitting down, which Worlds has. Whoever set out a few minutes before you came is met on the way.
+- When hours pass at once, each is set where the answer has them, before you see it, as [time](time.md) has it.
+- Nobody vanishes or appears before your eyes, except through a door.
+- **Not all in one instant.** The town's changes at eight o'clock are spread over the next seconds, a few a step. A change of the ground makes nobody look for a new way whose own way it doesn't touch. In Port Lee both together stopped the game for a third to half a second (rusty-wandering #12696).
+
+**While they stand,** they keep the way their place faces, never into a wall or a corner. They glance about a little, and turn to you only when you talk to them. That is Patch's rule for both games.
+
+## What they do about something
+
+A shot in the street, a theft, a fire, a friend on the ground. Somebody who learns of it, by whatever way, gives an **answer**.
+
+| Kind of answer | Near you | Far away |
+| --- | --- | --- |
+| Let it be | They go on with their day | The same |
+| Look | They turn, or go to the window or the spot | They learn more, if there is more to learn |
+| Get away | They run, and stay in for a while | They are indoors until then |
+| Help | They go to whoever is down | Whoever it is gets up sooner |
+| Tell | They go to somebody and say it | It is said, after as long as the way takes |
+| Take up arms | They get what they have and stand by their own | They count among those who fight |
+| Shut up shop | The shutter comes down | The post is shut until then |
+| Go and see to it | They set out on an errand | The same, as a [journey](journeys.md) |
+
+- **The game chooses, and can add kinds.** Its list says which answers fit: by what happened and to whom, how near, how sure they are, who they are and how they feel about those concerned. Nobody but the smith's brother runs towards the shot. How likely each answer is are the game's numbers.
+- **They go by what they know.** If they were told that the pedlar did it, they shun the pedlar.
+- **Not all the same, and not all at once.** Each has their own dice for each happening, and their own moment of fright. So the same people who know the same always do the same.
+- **They see what others do.** If somebody is running for the guard already, they needn't. The game says how many it takes: one or two who tell, three who help. The rest get out of the way.
+- **An answer is a reason to be somewhere,** and goes on the list above. It ends, and then the day goes on. That is why it works far away and while hours pass, without anybody walking.
+- **Whoever answers leaves what they were doing.** A watch that runs to a fire leaves its gate open, and somebody else may be waiting for that.
+- **It can be stopped.** Whoever holds up the girl who runs for the guard keeps him from hearing of it, until somebody else tells him.
+- **It passes when the danger is near.** Somebody with a wolf before them doesn't ask this list. Their [mind](actors.md#seven-rules) sees to that, as it does today, and hands back when it is over.
+- **What the protected are spared stays so.** Wandering's townspeople, and whoever else a game marks, can be knocked down, whatever they answer, and never die by chance.
+
+**Agreed signs** are the game's: two strokes of the bell mean that a delivery has come. That somebody heard two strokes belongs to noticing. What it means to them, and to a stranger, is a line in a list. So a bell says that something came, and never how much.
+
+## How word travels
+
+**Somebody has to carry it.** There are three ways, and each has its speed.
+
+| Way | How fast | Can it be stopped? |
+| --- | --- | --- |
+| **Talk** between people who spend time together: a household in the evening, guests at the inn, a customer at the counter | As fast as people meet. Between places, as fast as people travel there anyway | Hardly |
+| **Somebody or something sent:** a girl to the guard, a rider, a letter, a wire | As fast as the way takes, or at once by wire | Yes. Hold up the rider, cut the wire, or be there first |
+| **Something that keeps it:** a board, a watch book, a newspaper, a loudspeaker in the square | Whoever comes by learns it, from the moment it is there | Tear it down, or write something else |
+
+Gossip in a village, Dagger's news from the next town, word of a storm in Wandering and a dispatch to a commander are then one rule at four sizes.
+
+- **What is told is what the teller knows,** with who told it and when it happened. It never gets better on the way. It may lose something: "the tall pedlar" becomes "a stranger". The record of it is the one on the [noticing](noticing.md) page, and one shot stays one shot, however many tell of it.
+- **It can be wrong,** because somebody guessed, misheard or lied. Nobody else can tell. Two papers that quote each other are still one witness, and whoever asks both where they have it finds that out. A lie is told on purpose, for a reason the game gives.
+- **What happened last counts, and not what was heard last.** Bells at 09:28 count for more than a note from 09:25 that comes in at 09:29. How two accounts are weighed is on the noticing page.
+- **A correction changes what they do next.** It doesn't undo what they have done.
+- **People choose whom they tell.** To their own they tell all, to acquaintances some, to strangers what everybody knows. The game says what is worth telling and what is kept back. When somebody keeps something back, you can see that they do.
+- **Creatures can tell too,** if the game says so. A scout that has smelled food brings its den to the trail.
+- **You are part of it.** You can be the one who tells, whispers, lies or carries the letter, and they go by that as by anyone's word.
+- **A post passes on at once, and a memory doesn't.** When the captain falls, his second gives the orders from the next minute. What the captain alone had seen, the second doesn't know, unless it was told or stands in the watch book.
+
+## What they feel, and why
+
+A feeling goes from one person to **anybody**: you, a neighbour, a family, a town, one of the powers. It has reasons, and the feeling is what they come to together.
+
+> **Mara, about the guard Ostler: cool.** He let her brother's killer go (her mother told her, in spring, weighs much, doesn't fade). He carried her water when she was ill (last week, weighs little, gone in a month).
+
+- **Each reason keeps** what it was, in a few words, when, how they know of it, how much it weighs, and how fast it fades. Some never do. So a grudge can outlast the memory of the evening itself, and somebody can say why they won't serve you.
+- **They feel about what they know.** Nobody resents what they haven't heard of. If your theft is blamed on the pedlar, the pedlar has the trouble.
+- **It spreads as word does.** Whoever loves the smith minds what you did to the smith, a little less, from the day they hear of it. How much less is the game's.
+- **It can be settled:** paid for, made good, forgiven, or fought out. The reason stays and no longer weighs, so somebody can still remind you of it.
+- **Liking and fear are two things,** and each reason weighs on one or on both. A town can hate its lord and still do as he says.
+- **Whoever knows nothing of you** goes by what their side thinks of yours, and by what is said about you in town.
+- **Few are kept.** Many small reasons about one person melt into one: "you have often been kind". The weighty ones stay by themselves.
+- **There is one owner.** Whether somebody attacks you, stands by you or lets you be is in the ledger today as one word. That word then follows from the feeling, by limits the game sets.
+
+## Talking, coming along, taking over
+
+**Talking** is a list of things one can ask or say, like the [uses of a thing](things.md#what-can-be-done-with-it). Each has its words, when it is offered, why it isn't now, and what comes of it.
+
+- **Somebody knows a thing or doesn't, and sticks to it.** Where the smith lives, a neighbour knows and a traveller may not. What they have seen or heard comes from what they know, and with it "who told you?"
+- **Whether they say it** goes by how they feel about you, and by what they keep back.
+- Tone, skill, faces and every word are the game's. Dagger keeps its manners, and Wandering its few warm lines.
+
+**Somebody who comes along** is the same person with a new master and a mind that follows you. Following, waiting, keeping out of the way, coming through doors and catching up are in Worlds. New is why they stay: a wage, a promise, a liking, or fear. The reasons are looked at on the day a wage is due and whenever something happens between you. When none is left, they say so and go home, or turn on you if you gave them cause. Meanwhile their post at home has somebody standing in.
+
+**Taking over.** A post names a usual holder and sometimes somebody standing in. New is that it can pass on for good, on a day the game sets, to somebody it names: first kin, then somebody of the town, then somebody who has to travel there first. That is the same for a shop, a captain and, in the new game, a crown. Who has a claim, and what a throne means, are each game's.
+
+## Few or many
+
+| | A village | A town of hundreds | A country |
+| --- | --- | --- | --- |
+| **Who they are** | Everybody by name | Everybody can be asked, and is somebody when you do | A number, with how many of each trade. Somebody becomes a person when you meet them, or when something hangs on them |
+| **Where they are** | Worked out for everyone | Worked out for those near you, and for whomever somebody asks about | Not at all. The number says how many work, eat, fight or flee |
+| **Who has heard** | Each by themselves | Those it concerns by themselves. For the others the town's talk: how far has this got? | The town knows it, or the paper, or the commander |
+| **What they do about it** | Each by themselves | Those it concerns, each by themselves. For the others the talk says what it leads to: half of them stay in tonight | The town as one: it shuts its gates |
+
+- **Whom it concerns** is easy to say: who was there, their kin and friends, whoever holds a post that has to do with it, and whom they tell by name. That should be some twenty people and not two hundred.
+- **For everyone else a town's talk is one line:** what, since when, and how far it has got. Whether this one woman has heard is worked out when it matters, from that line and her own number. The answer is then hers and stays the same. The same goes for whether she is one of those who stay in. So a town doesn't change because you walk through it.
+- **Whoever becomes a person comes out of the number,** and is always the same one in the same house. If you leave and nothing has changed about them, they go back into it. If something has, they stay a person. A herd is counted like that today.
+- **When many die far away,** those whom somebody knows are asked for one by one, with the same chance as everyone. The rest are taken off the number. That is settled when it happens, so it doesn't matter whom you look for first. If the game protects them, they are down and not dead.
+
+## How it plays out
+
+A summer evening in a street with a shop, an inn and a house. Just after nine a guest of the inn quarrels with the shopkeeper and shoots.
+
+| Time | What happens |
+| --- | --- |
+| 21:04 | The shot. The shopkeeper goes down. Mara is at the well and sees who it was. Her brother, indoors, hears a bang. Their grandmother sleeps |
+| 21:04 | Mara runs home. Her brother looks out of the window. The innkeeper sees Mara run, and goes to the shopkeeper to help |
+| 21:05 | Mara tells her brother, and he goes for the guard. Mara doesn't have to |
+| 21:07 | The guard has heard the bang, and is on his way to it. He meets the brother, and now he has a name, from somebody who has it from Mara |
+| 21:30 | The guests at the inn know that somebody was shot, by "a stranger" |
+| 22:00 | The grandmother wakes and is told |
+| Next morning | The counter is kept by a cousin. He knows of it and won't serve strangers |
+| A week later | The shopkeeper is back, and remembers who helped. The next village has heard that there was a killing, which there wasn't |
+
+If you had held up the brother at the well, the guard would have come all the same, for the bang. He would have looked for the gun and had no name. If you had been miles away, the same people would have done the same with what they knew. Only two things are found out differently near you and far away, as in a [fight](far-fights.md): who saw or heard it, and to the second how long somebody took to get there.
+
+The times are those of a world in which a second is a second. In Wandering a day takes 20 minutes, so a run down the street is half an hour on its clock. That does no harm: ways are counted in seconds of play, as [journeys](journeys.md) are, and talk in hours of the world.
+
+## Questions for Patch
+
+1. **Does a family hold it against you only once somebody has told them?** In Dagger the whole family knows at once today. Suggested, for all games: only when they hear of it. You can then get away before word does, or talk to them first, and a deed that nobody saw stays yours, as today. Whoever lives in the same house hears of it the same evening.
+2. **May what people tell each other be wrong?** Suggested: yes, everywhere. It loses detail on the way, and somebody can guess wrongly or lie. In Dagger the court still goes by those who saw it and not by talk, so no rumour puts you in prison. In the new game it is half the fun.
+3. **Do Wandering's people come to know you?** How deep that goes is open in its design. Suggested: yes, in a small way. They know you again, remember a kindness and a fright, and tell news of what has really happened. Nobody becomes your enemy, and there are no feuds.
+4. **Is fear something of its own beside liking?** Suggested: yes. Then a town can obey a lord it hates, and somebody can give way to you and still tell on you later. If one line from hate to love is enough for you, everything here gets a little simpler.
+5. **Must whatever is sent have somebody you can meet and stop?** Suggested: yes for what somebody sends on purpose, such as a rider, a letter or a girl who runs for the guard. Gossip goes by itself at the speed of travellers, with nobody to stop. A person for every rumour would fill the roads with messengers.
+6. **How much may happen to people without a cause you could find?** Suggested: nothing. They move, fall out, lose their work or take over a shop because something happened, and somebody can tell you what. Nobody marries, has children or ages by themselves. That keeps it at Ultima 7. A game can add more later.
+
+**What stays as you decided it:** townspeople can be downed and never killed by chance, wherever a game protects them. They turn to you only when you talk to them, and nobody stands facing a corner. They use doors and shops from the start. Beds and tools come with their day, and that is here.
+
+**Two features of this piece were to stay with the games,** as the feature list has it: who lives in a town, and who takes over. The first does. Of the second only the small part comes here that the list itself names: a post, who holds it, and the day it passes on.
+
+## Where noticing ends and this begins
+
+The two pages share one record, which is described in [noticing](noticing.md).
+
+| Noticing | People |
+| --- | --- |
+| How somebody comes to know something by their own senses, also that something is missing which they expected | What was expected: she comes home at six, the wagon at nine |
+| The record: what, where, when it happened, since when they know it, how sure they are, and seen, heard, found or told by whom | Who tells whom, when, by which way, and what is kept back or made up |
+| How it fades, is wrong and is forgotten | What people do about it |
+| Which of two accounts somebody goes by, and why | What they feel, with a few words of its own that outlast the record |
+| Who keeps it: a person, a board, a letter, a town's talk | Who reads it, and who carries it |
+
+**There is one door between them.** Telling hands over what the teller has, who tells it, to whom and at which moment. The hearer then has a record of their own, "told by", never with more in it than the teller had. It needs nobody to have a body, so it is the same far away and while hours pass.
+
+## Who owns what
+
+| | |
+| --- | --- |
+| **Worlds** | The list of reasons to be somewhere and its answer. Seats and the full inn. Early and late. Answers and how they are spread over people and moments. Telling, carriers and a town's talk. Feelings with reasons. The list of things to say. Staying and leaving. A post that passes on. Persons who come out of a number and go back into it |
+| **Each game** | Who lives there, names, trades, days, feasts. Every number. Which answers there are and who gives them. What is worth telling and what is kept back. What a feeling leads to. Every word that is said |
+| **Dagger alone** | Families, courts, introductions, feuds, guilds, the law, quests, its board of powers |
+| **Wandering alone** | When its people find the weather bad enough to go in, its explorers' rounds, its traditions |
+| **The new game alone** | Its powers and what they want, orders, papers and what they make of a report, morale |
+
+What the pieces that aren't designed yet will want from here:
+
+- **Quests:** find somebody who fits, keep them in reach, say something through them, and hear when they die, leave or change their mind. Keeping them in reach is the third line of the list.
+- **Trade:** who keeps the counter now, and how they feel about you.
+- **The law:** who saw it and will say so, and a guard who has been told.
+- **Families and guilds:** ties with a name and a weight, and who takes over.
+
+## When hours pass, and saving
+
+- **The hours are cut at nothing.** Where somebody is follows from the time alone. What they set out to do, what is told and what a carrier brings have a moment each on the [clock's](time.md) list. All tellings in the world share one line there, which knows the earliest, as journeys do. So one night in one go, in pieces and with a save comes out the same.
+- **At one moment,** whoever arrives arrives first. Then people see one another, then they tell, then they decide, then they leave. Otherwise it would matter who is asked first.
+- **Saved are:** what somebody has set out to do, what they fear and until when, moves, ties that have changed, feelings that aren't what the seed gave them, a town's talk, carriers under way, and posts that have passed on. The [ledger](actors.md) keeps those that belong to one person.
+- **Not saved:** where the day has somebody, who sits on which chair, whether one of hundreds has heard. That is worked out again and has to come out the same.
+- **A game that changes its days in a new version** changes where people are after loading, and nothing else.
+
+## What each game would change
+
+**Dagger**
+
+- **Its schedule is the starting point,** together with Wandering's. The order of its reasons stays: with you, on the road, held by a quest, in office, the day. New lines for it are fear, hurt, and something they have set out to do.
+- **People react.** Who flees, who helps and who stays to watch are its own numbers, and it can begin with everybody going in.
+- **A report is carried.** Today it reaches the watch by itself, and guards come after 5 to 10 seconds. Somebody goes for them now, unless a guard saw it. Dagger may keep its seconds where nobody can be seen going, so that a crime in an empty lane isn't free.
+- **Its news keeps its speed and what slows it:** war, monsters, plague. It gets a source, and people who have heard or haven't. The eight squares in which all is known at once can stay as they are, or become small. That is one number.
+- **Its two numbers for feelings become one owner,** with reasons. Families pass a wrong on by word. Its introductions, feuds, their prices and their hired hunters stay its own and read from there.
+- **A house that is full** no longer makes somebody nowhere. They go to the next on the list.
+- **Every number stays Dagger's own,** so that the rules of the original remain possible. Its lead asked for that.
+- **At a house door people still vanish** unless the house is loaded. That is as it is today, and belongs to [places](places.md).
+
+**Wandering**
+
+- **Its finer day,** with yard, work, midday, errand, stroll and evening, is the shape of the shared one. When it finds the weather bad stays its own.
+- **Fear says of what.** People run in from a blow as today, and also from a creature or a blast, and they know who struck if they saw it. How many run and for how long stays as it is.
+- **The shopkeeper asks the same question as everyone.** At night nobody serves, or somebody opens up if you knock. That is its lead's to say.
+- **They remember you,** if Patch wants it.
+- **News is about something:** a storm down the coast, a flood, an explorer who has come in. Its three explorers can carry it, because they walk from town to town anyway.
+- What its people do to each other stays small. There is little villainy there by design, and no wars.
+
+**The new game** begins with the first of the two steps below: its Bram answers by what he has been told and no longer by where the wagon really is.
+
+## What Crossroads has to show
+
+Two small steps, both shared with [noticing](noticing.md). Neither begins before Patch agrees.
+
+### First, the clerk's true and useless note
+
+It runs on the [causeway](far-fights.md) that Crossroads has already, with four people: the driver, the clerk, the storekeeper and the factor at the depot. The gate was shut before the wagon came.
+
+| Time | What happens | What the factor knows |
+| --- | --- | --- |
+| 09:25:00 | The clerk counts nothing in the store and writes it down. The gate keeps his note inside and the grain outside | Nothing new |
+| 09:28:00 | The gate opens. The clerk and the wagon pass each other | Nothing new |
+| 09:28:20 | Fourteen sacks arrive. The storekeeper rings twice, the agreed sign for a delivery | A delivery came at 09:28:20. Not how much |
+| by 09:29 | The note is on the board. It says none, and that was true at 09:25 | The store was empty at 09:25 |
+| 09:29:00 | He must decide whether to send a second wagon | He doesn't send it: the bells are newer than the note, though he read the note last |
+
+**Then with the bell rope cut.** He sends it, on the best he has. In both runs the store holds fourteen, the clerk has written one true note, and the storekeeper can say why the two don't agree. Only his order is written down. No second wagon is needed.
+
+Each is run with you watching, with you far away, with a save after the bells, and with the hour passing at once. What has to agree is the moment of his order **and his reason.** The grain alone would come out right even if he knew everything by magic.
+
+### Then, a night in the street
+
+`street` has a shop with a counter, an inn, a house, a gate and doors that people use. It gets a household of three, one of them a heavy sleeper, a shopkeeper with a cousin, an innkeeper, a guest, a guard and a dog. What happens is told in the [table above](#how-it-plays-out).
+
+- **The day.** At every hour everyone is where the list has them, watched and unwatched, in one go, in pieces and over a save. Two want the last chair at the inn, and it is always the same one who gets it.
+- **The shot.** Everybody's record and everybody's answer come out as in the table. A test names the first line that differs.
+- **The brother is held up.** The guard comes for the bang, and has no name.
+- **The guest tells it first,** and says that it was somebody else. The guard goes after the wrong one, and Mara is asked in the morning.
+- **You get past somebody,** by day and by night, and then ask them what they noticed. This one is for Patch to play.
+- **A week later** the shopkeeper still minds, one kindness has faded, and the cousin has given the counter back.
+- **The house can't be lived in.** The three sleep at the inn, and one more than it holds goes to the shop.
+- **Three hundred more** who are only a number, twenty of whom become somebody in turn. What it costs is measured on a machine with nothing else running.
+
+What isn't tried there: a whole country, a crown that passes on, and two powers that act on different reports. That is for the new game once these hold.
+
+## What it should cost
+
+These are reckoned and not measured.
+
+- **Where people are:** somebody's day changes some eight times. In a town of three hundred where a day takes 20 minutes of play, as in Wandering, that is two changes a second. Between them nobody asks. So in most steps this costs nothing. Rain and a shot are the hard cases, when nearly everybody changes within some ten seconds. That is thirty a second.
+- **Ways to go** are the dear part, as Port Lee has shown. At most a few are looked for in one step, and the rest begin a moment later. The aim is that no step of a town takes longer than 2 thousandths of a second for its people's plans.
+- **A happening in the street** asks those near and those it concerns, once each. With fifty people that is fifty short questions, spread over the seconds of their fright.
+- **Talk** in a town is one line for each thing talked about. Two hundred towns with twenty things each are 4,000 lines, and only the next one due is looked at.
+- **In a save,** a hundred people who feel something about somebody, with three reasons each, are 300 short lines.
+- **No new memory in a step** in which nothing happens to anybody.
+
+## Fixes that must not be lost
+
+Each becomes a test in Worlds before a game switches. More of them, about walking and doors, are in [actors](actors.md#fixes-that-must-not-be-lost) and [things](things.md#fixes-that-must-not-be-lost).
+
+| What was fixed | Where |
+| --- | --- |
+| No two people stand nearer than 0.85 m to each other out of doors | Wandering #11639 |
+| Time in light rain doesn't count towards how long somebody stays out in a storm | Wandering #11639 |
+| When the inn is full, the others go home | Wandering #11639 |
+| They come out of the door they went in by | Wandering #11640 |
+| Changing blocks of a town leaves those who still live there the same people | Wandering #11407, #11708 |
+| No more than about a third of a village just strolls in working hours | Wandering #11709 |
+| A day in two towns, and a month of explorers, come out the same each time | Wandering #12616 |
+| Those who ran in stay in for their hour, also if you leave and come back | Wandering #12612 |
+| Somebody on their feet serves at the counter, or nobody does | Wandering #12612 |
+| There are never two of one explorer, and none jumps before your eyes | Wandering #12613 |
+| Going round somebody turns nobody. Talking does, and nobody faces a wall | Wandering #12804, Dagger #12803 |
+| Moving water makes nobody look for a new way, and errands are spread over time | Wandering #12696 |
+| Somebody hidden by the hour comes back as the same person | Dagger #11157 |
+| Whoever is first met at work still belongs to their home | Dagger #11104 |
+| After a rest nobody is there twice or lost | Dagger #11108 |
+| If the doorway is blocked, somebody you can see stays, and doesn't vanish | Dagger #11139 |
+| A grudge reaches kin who haven't been made yet, and only once | Dagger #11103 |
+| Disliking you isn't a feud | Dagger #11107 |
+| Working in one public house doesn't make a family | Dagger #11048 |
+| News that has arrived stays known, whatever happens to the roads later | Dagger #11052 |
+| News that was held up goes on once the road is open | Dagger #11136 |
+| Intercepting bad news doesn't create goodwill, and earlier goodwill holds until the news comes | Dagger #11159 |
+| A guard who saw the crime and joins the chase is the same person | Dagger #11014 |
+| Somebody a quest has moved goes home when it lets go | Dagger #11090 |
+| A hireling who finds no room isn't lost, and tries again | Dagger #11109 |
+| A step costs no more in a town that knows many people | Dagger #12139 |
+
+## Left out
+
+- **A life that goes on by itself:** falling in love, having children, growing old, getting rich. A game can add moments of its own on the clock, and nothing here stands in the way. See the [sixth question](#questions-for-patch).
+- **Needs** such as hunger that drive people from hour to hour. The day has a meal in it because the list says so.
+- **Real conversations between people.** You see two who stand together, and what one knew the other knows.
+- **What a crowd does as a crowd,** such as a panic in a gate. That belongs to walking.
+- **How a power decides.** It gets reports with a source and a time, and says what it does.
+- **Animals.** They have a den, a day and fear, by the same list. In Wandering, wild animals stay apart from people. What they do to each other is with [actors](actors.md).
+
+## Credits
+
+Much of how word travels was built first in Underworlds: that a story is one story however many repeat it, that people act on the words and not on the truth, that what is kept back shows, and that a missing person is missed by those who expected them. Three chains of events from the planning of the new game were held against this page: the clerk's note, a shot with two newspapers, and a convoy saved by the rain.
