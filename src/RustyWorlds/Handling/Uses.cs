@@ -199,12 +199,21 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     /// <summary>Someone asks for their uses by name, and so can't be offered one whose name asks for something else.</summary>
     internal void Offer(ActorId who, Func<Verb, bool> only) => askable[who] = only;
 
-    /// <summary>Fills a list with what someone can do with a thing as both are now, the first use first. Where they stand isn't asked: <see cref="Reaches"/>.</summary>
+    /// <summary>
+    /// Fills a list with what someone can do with a thing as both are now, the first use first. Where they stand isn't asked:
+    /// <see cref="Reaches"/>. What takes time says so in <see cref="Use.WhyNot"/> while none can pass at all.
+    /// </summary>
     /// <param name="who">Who.</param>
     /// <param name="thing">The thing or person. For what somebody can do with something in their own pack it is they themselves.</param>
     /// <param name="into">What is filled.</param>
     /// <param name="what">Which of what a container holds, or null for the thing as a whole. With one there are only the uses that take an amount (<see cref="Verb.Portions"/>).</param>
     public void Of(ActorId who, in Usable thing, List<Use> into, Portion? what = null)
+    {
+        Fill(who, thing, into, what);
+        for (int i = 0; i < into.Count; i++) if (into[i].WhyNot is null && NoTime(into[i]) is Refusal no) into[i] = into[i] with { WhyNot = no.Why };
+    }
+
+    private void Fill(ActorId who, in Usable thing, List<Use> into, Portion? what)
     {
         ArgumentNullException.ThrowIfNull(into);
         into.Clear();
@@ -509,7 +518,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
             case InHand.WrongSide: return new(RefusalKind.AgainstTheRules, "You can't get at it from this side.");
             case InHand.InTheWay: return new(RefusalKind.AgainstTheRules, "Something stands between you and it.");
         }
-        Of(who, thing, now, what);
+        Fill(who, thing, now, what);
         int found = verb is null ? 0 : now.FindIndex(one => one.Verb.Name == verb);
         // A container says for itself why nothing goes in or out. What it says nothing of it doesn't have.
         if (found < 0 && what is { Of: not null }) return Gone;

@@ -235,6 +235,14 @@ public sealed class PackUsesTests
         game.Held = true;
         foreach (string line in (string[])["eat apple", "eat apple 3", "light torch"])
             Assert.Equal((line, RefusalKind.QuestionWaiting, "The world is held by a screen."), (line, Ask(line)?.Kind, Ask(line)?.Why));
+        // Whoever reads the list sees it before they press.
+        List<Use> uses = [];
+        Assert.True(game.Uses.TryGet("player", out Usable self));
+        foreach ((string item, string verb, string? why) in ((string, string, string?)[])[("apple", "eat", "The world is held by a screen."), ("apple", "drop", null), ("book", "read", null)])
+        {
+            game.Uses.Of(game.Player, self, uses, new Portion(game.Larder.Lot(pack, item), 1));
+            Assert.Equal((verb, why), (verb, uses.Single(use => use.Verb.Name == verb).WhyNot));
+        }
         Assert.Equal((2d, "apple 5, torch 1, book", 0f, false), (Life, In, game.Uses.Owed(game.Player), game.Uses.Busy(game.Player)));
         Assert.Null(Ask("read book"));
         Assert.Null(Ask("drop apple 2"));
