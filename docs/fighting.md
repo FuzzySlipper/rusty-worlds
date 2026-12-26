@@ -1,8 +1,14 @@
 # Fighting
 
-This is a proposal. Nothing on it is built until Patch agrees, and so far that is the [four border cases](#what-crossroads-has-to-show) and [the ring](#the-ring). He has answered every question so far ([what he decided](#decided-so-far)), and none is open. The numbers are first guesses, and the ring is there to find better ones.
+This is a proposal. Nothing on it is built until Patch agrees, and so far that is the [four border cases](#what-crossroads-has-to-show), which have been tried and hold, and [the ring](#the-ring), which can be played. He has answered every question so far ([what he decided](#decided-so-far)), and none is open. The numbers are first guesses, and the ring is there to find better ones.
 
-New since then: [an enemy's blow at you](#an-enemys-blow-at-you), which counts further at its climax, [the ring](#the-ring) for finding its numbers, and [one place for all of it](fighting-in-code.md#one-place-and-where-a-game-hooks-in). That last one, and what becomes of Dagger's code, is on [a page for whoever builds it](fighting-in-code.md).
+New since then:
+
+- [What somebody is doing](#what-somebody-is-doing) is one state, and the animation follows it.
+- [Whose turn it is](#whose-turn-it-is) now covers arrows and shots as well, and whether you know about the one who strikes.
+- [A fight half near and half far](#a-fight-half-near-and-half-far) has the rules that came of trying it.
+
+Everything in code, and what becomes of Dagger's, is on [a page for whoever builds it](fighting-in-code.md).
 
 **The idea:** every blow has a warning, a strike and a recovery, whoever deals it. It has one clear moment at which it lands, and it can be escaped until then. From there to the wound the steps are always the same, and each game puts its own numbers and formulas into them.
 
@@ -25,7 +31,11 @@ Patch, on 2026-12-25:
 
 5. **How an enemy turns in a fight is a set of values** and not a rule. A game that wants hard fights has them turn fast, one that wants a calm walk has them turn smoothly ([how he turns](#how-he-turns)). This takes the place of what he decided on 2026-12-24, that nobody turns during a blow.
 
-He also said yes to building [the ring](#the-ring), and to trying the [four border cases](#what-crossroads-has-to-show) with the blows that Worlds has today. They are being built, and the page changes if one of them fails.
+6. **What somebody is doing is one state** that changes at once, with times from the game's files. The animation follows it and may be a few frames late. That an enemy in Dagger flinches and hits you all the same was never meant ([what somebody is doing](#what-somebody-is-doing)).
+
+He also said yes to building [the ring](#the-ring), and to trying the [four border cases](#what-crossroads-has-to-show) with the blows that Worlds has today.
+
+He wants the circle round a fighter moved over from Dagger, and enemies you can't see to strike less often and miss more. It mustn't get cartoonish, and it mustn't pay to look away. [Whose turn it is](#whose-turn-it-is) is the proposal for that, and he hasn't seen it yet.
 
 For an enemy's blow at you he had the idea of the [smear](#the-smear). For [your blow at them](#your-blow-at-them) the crosshair decides who is hit, and the blade which way they go.
 
@@ -46,11 +56,44 @@ He wants all of a fight's rules in one place, with what is special for a first-p
 | **Strike** | The blade goes along its path and meets who is there | Step aside, get something solid between, or have your guard up |
 | **Recovery** | The arm comes back | Your guard may cut it short. A blow asked for early follows it, as part of a chain if the weapon has one |
 
-- **One clock for each blow.** What you see, the sounds and the harm all follow it. How an animation is drawn never decides when a blow lands.
+- **One clock for each blow.** What you see, the sounds and the harm all follow it ([what somebody is doing](#what-somebody-is-doing)).
 - **Nobody turns once he has committed himself.** When that is, each game says ([how he turns](#how-he-turns)). Your own goes where you look at its hit point.
 - **It costs what it costs when it begins,** whether it meets anyone or not.
 - **Tap and hold can be two different blows,** as [actions](actions.md) has it. A heavy one is drawn back for as long as you hold it, and that takes time. What holding does belongs to the thing in your hand: Wandering's pickaxe digs on, and a gun is aimed.
 - **The game's list says what a blow is:** its times, path, reach, cost, how many it can hit, and what may follow it. A kick, a bite and a spear are lines on that list. So are a drawn bow and a spell being cast, which have no path. That way none of them can start in the middle of another.
+
+## What somebody is doing
+
+**Everyone is in exactly one state at a time,** you too:
+
+| State | Ends when |
+| --- | --- |
+| **Free** | They begin something |
+| **Warning, committed, strike, recovery** | Its time is up, and the next one follows |
+| **Guard** | They let go, or are out of breath |
+| **Flinch, stagger** | Its time is up. Then they are free |
+| **Down** | They get up, if they can |
+
+- **It changes at once, and everything in the fight asks only the state.** Nothing asks the animation, not even whether it has ended.
+- **The hit point belongs to the state.** When the state goes, the blow goes with it. Dagger keeps the hit point on a list beside it, and that is how an enemy who flinches still hits you.
+- **The next blow begins only when they are free.** The wait between two blows counts from the end of the last. There is no second clock beside it.
+
+**What you see is what is true.** No blow counts while its striker is shown doing something else. So a light hit does one of two things, and each enemy has a switch for it:
+
+- **It is strong enough.** He flinches, and his blow is gone. Another such hit within a second doesn't make him flinch again, or quick cuts would hold him for ever.
+- **It isn't.** He stays in his blow, and you go on seeing it, with a small jolt over it at most.
+
+**The animation follows.** It is given the state and how far along it is, and may take a few frames to blend from one motion into the next. How long is a value, at first 0.08 seconds. That is short against a warning of half a second, so the warning is always seen. It never delays the state or makes it longer.
+
+### Where the times come from
+
+**From the motions, but not while you play.** A tool reads each motion beforehand and writes down how long it is, when the arm is all the way back, when the strike begins, the hit point, and which way the weapon goes there. The game loads those values like any others.
+
+- **Who marks the hit point:** the tool finds it, from how the hand or the jaw moves. Whoever makes the motion looks at the frame it found, and corrects it if it is wrong. Dagger has the beginning of such a tool. It finds when the arm is back and when the blow meets, for its enemies' melee blows.
+- **A motion without marks can't be used for a blow.** The check says which one it is. The game doesn't guess.
+- **A game may set times of its own.** Then the motion is played faster or slower, piece by piece, so that it fits. The strike of a slow axe can be made quicker without a new motion.
+- **A small test compares the two.** If a motion was changed and its values weren't, it fails and names the motion. Where a game's own times stretch a motion to more than twice its length or less than half, it says so too.
+- **Shots, flinches and spells get their times in the same way.** In Dagger those still come from the old flat pictures, or from one number for all. And an enemy's spell gets a warning, like everything else that hurts.
 
 ## What it meets
 
@@ -148,9 +191,8 @@ Both sets are first guesses for [the ring](#the-ring).
 
 - **Ground.** Everyone needs room to come in and to go out again. Where he can't go back, he stays and guards.
 - **Corridors and close up.** If you walk right up to him, he uses a short blow without a smear: a shove, the pommel, an elbow. If he has none, he steps back first.
-- **Whoever never stops walking.** In 0.37 seconds you walk 1.3 m, so whoever circles all the time is out of every strip. An enemy may therefore aim ahead, as Dagger's archers do: at the place where you would be if you just went on. Then it takes a change to get away, such as stopping or turning round. How far ahead is a value of each enemy, and at first it is nothing.
-- **Several at once.** Only a few have their turn, and two hit points on you are never closer than 0.3 seconds, or no guard and no step could answer both.
-- **One behind you.** You don't see his warning. So he waits while someone in front of you strikes, his warning takes longer and can be heard, and a mark at the edge of the picture shows where he is.
+- **Whoever never stops walking.** In 0.37 seconds you walk 1.3 m, so whoever circles all the time is out of every strip. An enemy may therefore aim ahead: at the place where you would be if you just went on. Then it takes a change to get away, such as stopping or turning round. How far ahead is a value of each enemy, and at first it is nothing.
+- **Several at once,** and one behind you. Only a few have their turn, and two hit points on you are never closer than 0.3 seconds, or no guard and no step could answer both. More in [whose turn it is](#whose-turn-it-is).
 - **Rats.** Looking straight ahead, you only see a rat from 2.1 m on. It threatens from 2.4 m and leaps 1.4 m, up into your view. So its jaws need only a short smear, from 0.4 to 1.4 m.
 - **Giants.** A head 4 m up only comes into the picture at 3.7 m. He stays there and doesn't come in, because his club is drawn 3.3 m long. His smear goes to 4.1 m, 60 cm to either side. You get away far back, or in past his legs.
 
@@ -208,6 +250,11 @@ Both sets are first guesses for [the ring](#the-ring).
 - **Avowed** pulls you softly into line with an enemy. We don't do that in the blow. [Pointing help](actions.md) does it before, as strongly as you have set it. Avowed also shakes the display and not the view, because a shaking view disorients. Our view leans a little, and that can be turned off.
 - **Vermintide's** enemies react differently to each weapon and from each side. We take that. It tells you the most, and costs no fairness.
 - **Chivalry 2** is a warning: a reporter saw swings that seemed to miss and still hit.
+
+**On being shot at,** two sources. [Whose turn it is](#whose-turn-it-is) says what we do differently.
+
+- **Sergio Ocio Barriales** in Game AI Pro 3 ([chapter 33](http://www.gameaipro.com/GameAIPro3/GameAIPro3_Chapter33_Using_Your_Combat_AI_Accuracy_to_Balance_Difficulty.pdf)): everybody may shoot, and only one shot may hit once a pause is over. All others miss on purpose, at something you can see. **Taken.** His pause changes when you crouch, take cover or look away. **Changed:** in ours a wall really stops a shot, so cover needs no number, and looking away doesn't make the pause longer.
+- **BioShock's** enemies were meant to miss with their first shot, says [Ken Levine](https://www.gamedeveloper.com/design/tricks-of-the-trade-devs-reveal-how-their-games-fool-players). [PC Gamer](https://www.pcgamer.com/enemies-in-spec-ops-the-line-never-actually-throw-grenades-and-other-game-design-secrets) adds that it was a bit more complicated. **Taken,** for whoever you don't know about.
 
 ## From the hit to the wound
 
@@ -287,23 +334,26 @@ Near you a soldier has a body, and his blow has to meet someone. Far away he is 
 
 **Who decides:**
 
-1. **Each person is on one side at a time,** and the roster says which. Whoever is here is awake and fights with his blade. Whoever is away is counted for. In a fight nobody is here and asleep, or a blade could meet somebody whom the rule is counting too.
-2. **Two who strike at each other are on the same side.** When one of them comes near you, so does the other. If there isn't ground and room for both yet, both stay far. The border runs between pairs, never through one. Whoever was only helping against one of them looks for somebody else, or no pair could ever be parted from the whole battle. If his blow is already under way, he can't aim it at anyone else. Then he comes too, or the pair waits until it has fallen, which is a second at most.
+1. **Each person is on one side at a time,** and the roster says which. A save says it too, for it doesn't follow from where they stand. Whoever is here is awake and fights with his blade. Whoever is away is counted for. In a fight nobody is here and asleep, or a blade could meet somebody whom the rule is counting too.
+2. **Two who strike at each other are on the same side.** When one of them comes near you, so does the other. Only missing room keeps both far, never missing ground. While they wait for room their places are kept, or somebody farther off would take one of them and they would never come. The border runs between pairs, never through one. Whoever was only helping against one of them looks for somebody else, or no pair could ever be parted from the whole battle. If his blow is already under way, he can't aim it at anyone else. Then he comes too, or the pair waits until it has fallen, which is a second at most. He begins no new blow at a pair that waits. That last rule hasn't been tried.
 3. **Whoever is far chooses only from those who are far.** If nobody is left there, he walks to where the fight is, and that brings him near.
-4. **Shots do cross.** A volley from the far hill leaves at its moment and comes down at its moment, as the gun's does in the small fight. Whatever ground it crosses on its way decides what it meets there: bodies near you, the rule elsewhere. So you can walk into a ball that was meant for somebody else. It is one shot all the time, also when whoever fired it is dead by then.
-5. **If a game has room for sixty bodies,** the pairs nearest to you get them. The rest of the battle is counted, although you can see it.
+4. **Shots do cross.** A volley from the far hill leaves at its moment and comes down at its moment, as the gun's does in the small fight. Whatever ground it crosses on its way decides what it meets there: bodies near you, the rule elsewhere. So you can walk into a ball that was meant for somebody else. It is one shot all the time, also when whoever fired it is dead by then. So a shot binds nobody: two who shoot at each other across the border don't have to be on the same side.
+5. **You are always near.** Whoever has a blow under way at you stays near until it is over, however far you ride. It falls at its moment and misses, because you aren't there. If you are back while the blade is still on its way, it can hit you. No rule is ever asked about you.
+6. **If a game has room for sixty bodies,** the pairs nearest to you get them. The rest of the battle is counted, although you can see it.
 
 **What goes over** when someone comes or leaves: health, stamina, effects, ammunition, whom they are fighting, where they stand, and how long until they can strike again. All of that is theirs on both sides already.
 
-**A blow has one moment at which it falls, and keeps it.** If you ride away while a sergeant draws back, his blow falls when it would have, and the rule says whether it meets. If you come while one is due in half a second, you see his arm already raised. The same goes for an arrow in the air. So nothing falls twice or never because you came or left, and a duel ends only when one of the two is dead, gone or called away.
+**A blow has one moment at which it falls, and keeps it.** If you ride away while a sergeant draws back against a soldier, his blow falls when it would have, and the rule says whether it meets. If you come while one is due in half a second, you see his arm already raised. The same goes for an arrow in the air. So nothing falls twice or never because you came or left, and a duel ends only when one of the two is dead, gone or called away.
 
-**While the blade itself is on its way, nobody changes sides.** That is a tenth of a second or two. Whoever began to decide it finishes it, so that a miss stays a miss, and nobody who was met is met again. Before and after that they cross freely.
+**While the blade itself is on its way, nobody changes sides.** That is a tenth of a second or two. Whoever began to decide it finishes it, so that a miss stays a miss, and nobody who was met is met again. Before and after that they cross freely. The ground beneath him stays for as long, and is there again after loading.
 
-**Slow ground decides nothing.** If you could already step in and the ground isn't ready, the world is held until it is, as on [arriving somewhere](places.md). Whether you can still block mustn't depend on how fast the machine loads.
+**Slow ground decides nothing.** As soon as somebody should come near and their ground isn't ready, the world is held until it is, as on [arriving somewhere](places.md). Whether you can still block mustn't depend on how fast the machine loads. At first the world was only held once you could step in yourself. Between those two distances the loading decided who was asked, and the same blow hit on fast ground and missed on slow. So a game asks for ground well before people come near on it, or play stops often.
 
-**The far fight has moments, and nothing is worked out ahead.** Each pair has one moment when the next blow falls. What it does is decided then, from how things stand then. If you kill the captain at noon, nothing after noon still counts on him. Before a blow falls, whoever strikes it has to be alive still, also if an arrow killed him a minute ago and nobody has looked. Two blows at the same moment both fall, so two can kill each other. That goes for near you as well, where today the one who happens to be asked first survives. All fights in the world share one line on the clock, which knows the earliest moment of any of them. Each fight has its own dice, or one would change how another ends.
+**The far fight has moments, and nothing is worked out ahead.** Each pair has one moment when the next blow falls. What it does is decided then, from how things stand then. If you kill the captain at noon, nothing after noon still counts on him. Before a blow falls, whoever strikes it has to be alive still, also if an arrow killed him a minute ago and nobody has looked. Two blows at the same moment both fall, so two can kill each other. That goes for near you as well: blows fall in the order of their moments, also within one step. Today the one who happens to be asked first survives, even if his blow was due later. All fights in the world share one line on the clock, which knows the earliest moment of any of them. Each fight has its own dice, or one would change how another ends.
 
 **It takes as long far away as near.** The times come from the same list of blows, and are converted by the pace of the world, as those of [journeys](journeys.md) are.
+
+**Four small cases of this have been tried** (#12806), with two or three people and no chance in them, and they hold with the rules above. A battle hasn't been tried, nor whether near and far are equally fair.
 
 **What you see from a hilltop** is men who strike and fall because the rule says so. The drawing decides nothing.
 
@@ -333,7 +383,77 @@ The slowed instant of a heavy blow is a line on [time](time.md)'s list.
 
 ## Whose turn it is
 
-Only a few at once strike at one person, and the others wait around them or look for another way. Worlds has that already, and Dagger uses it. Whoever can't get to a place keeps nobody else from it. A game sets the number, and Wandering can leave it off. In a battle it goes for soldiers too, so ten don't fall on one.
+**How much comes at you at once, from where, and how you notice it.** All of this is a proposal, and its numbers are guesses.
+
+What you would notice:
+
+- A few fight you, and the others wait in a circle around them, mostly where you can see them.
+- An archer you didn't know about misses with his first shot. It goes past your head and sticks in the ground in front of you.
+- Under fire a lot goes past you, and little hits. How little, each game chooses.
+- Looking away never makes a fight easier.
+
+### Who may come close
+
+**The circle is already in Worlds, and Dagger runs on it.** Only a few stand close enough to strike, four in Dagger, and the rest wait outside or look for another way. Whoever can't get to a place keeps nobody else from it. In a battle it goes for soldiers too, so ten don't fall on one. Wandering can leave it off.
+
+One thing is new for you: whoever picks a place takes one in front of you, if there is one. He doesn't run round you to keep it when you turn.
+
+### Who may hurt you next
+
+**One place decides it, for blows, shots and spells together.** It belongs to the values for whoever is [seen from inside](#two-who-arent-players), and nothing asks whether that is the player. Two others who fight each other hit as well as they can.
+
+- **After each hit you get a pause.** It is longer the more the hit took from you: at first 2 seconds for each tenth of your health. So an arrow that takes a tenth gives you 2 seconds, and a musket ball that takes three tenths gives you 6. Rats may bite often and giants seldom, and nobody has to write that down. A blow you escaped or stopped gives no pause.
+- **In the pause, shots miss on purpose.** Everybody goes on shooting.
+- **A blow never misses on purpose.** You would see the blade go politely past you. Whoever has no turn doesn't begin one: he threatens, and moves round you. Those you know about needn't wait for the end of the pause, for you can step away from their blows. They only keep the 0.3 seconds between two hit points.
+
+### Whom you know about
+
+**You know about somebody** if within the last 5 seconds you have had him in the picture, heard his warning, or been struck or shot at by him. It fades, and doesn't stop at once. So you can turn quickly among many without losing them.
+
+- **In the picture** means within 45 degrees to either side of where you face across the floor, with nothing in between. Looking down or up changes nothing, and neither does a wider view in the settings.
+- **What it changes:** whoever you know about goes first. Whoever you don't waits until nobody else wants the turn, or until he has waited twice as long as usual.
+- **When he does strike,** his arm stays back longer and you hear him. A mark at the edge of the picture shows where he is, and can be turned off. The strike itself is as fast as ever, so what you see stays true.
+- **His first shot misses,** once in a fight. In a [tactical game](#each-game-chooses-how-hard) it needn't.
+
+**Why it doesn't pay to look away:**
+
+1. **Knowing decides who comes next, and not how much comes.** If you turn your back on all of them, they are all equal again and the turns go on as before.
+2. **The mercy is used up by the warning.** Once he has warned you or shot at you, you know about him. The missed first shot doesn't come back in that fight, however long he takes to load.
+3. **Whoever looks away sees no warning,** and so can't step out of the blow.
+
+That is a test and not a hope. The made-up player fights the same enemies facing them, looking away, looking at the floor and spinning round, and facing them has to come out best. If it doesn't, the numbers are wrong.
+
+### Being shot at
+
+**Whether a shot may hit is settled when he commits himself,** about 0.4 seconds before it leaves. He aims, and from then on nothing follows you, just as with a blow. This matters most with a gun: nobody can step out of the way of a ball, but you can move while he is about to fire. In Dagger an archer aims ahead of you to the last moment.
+
+- **A shot that may hit** is aimed at where you will be if you go on as you do. Stop or turn, and it goes past.
+- **A shot that may not** is aimed beside you, in the picture: at the edge of your cover, the ground in front of you, something that breaks, or else past your face. From behind it goes past your ear and strikes ahead of you, so an archer you can't see shows himself by missing.
+- **Then it flies as it flies.** A wall stops both kinds. If you walk into one that was meant to miss, it hits you, and the pause begins. So it is aimed at the side you are moving away from. The same goes for an ally of his. He doesn't shoot while one stands in the line, but if one runs into it later, he is hit.
+- **Nobody misses from up close.** Under about 5 metres a miss would look silly. There he keeps aiming at you and waits for his turn, or draws a blade.
+- **Being far away makes it harder.** From a distance that each weapon has, the pause gets longer for him. So does a poor archer's, and a good one's shorter.
+
+**Guns of Wandering's kind are the main case.** They take long to load, so most of the time nobody shoots at all. Then comes a volley, which is mostly noise, smoke and dirt. It counts as one attack, and as many balls in it may hit as the game says, at first one. After that you have the pause, and they have to load again. With bows, shots come one at a time and all the time, and most of them fall in a pause.
+
+### Each game chooses how hard
+
+It is a set of values with a name, beside [the one for turning](#how-he-turns). A difficulty setting can move between them.
+
+| | Adventurous | Tactical |
+| --- | --- | --- |
+| **Pause for each tenth of your health** | 2 s | 0.5 s |
+| **Blows under way at you at once** | 2 | 4 |
+| **You know about somebody for** | 5 s | 2 s |
+| **Whoever you don't know about** | Goes last, and misses with his first shot | Goes like anyone else, but is heard |
+| **How it makes people play** | They run in, look around and take on several | They watch corners, use cover and pick them off one by one |
+
+What no value changes: after the commitment nothing follows you, and there is time left to get away. Beyond that, "Tactical" may be as hard as a game likes. Patch has said what he doesn't want for his: enemies who down you as soon as they see you.
+
+### The rest of the world
+
+- **In a world that waits,** the pause and what you know about count in the world's time. Standing and thinking doesn't use them up. Looking round costs no time there, so whoever you have looked at, you know about.
+- **In a save** are the pause that is left, whom you know about and since when, and for each shot in the air only where it flies. Loading neither brings mercy nor takes it away.
+- **From far away** it is the same. A volley from the far hill that is aimed at you asks here whether it may hit. One that is aimed at others asks the far rule.
 
 ## Who owns what
 
@@ -343,13 +463,15 @@ Only a few at once strike at one person, and the others wait around them or look
 | **Worlds** | The times of a blow, its path, the order from hit to wound, guard, force, arrows, the far fight, what is saved, what a fallen body holds |
 | **Each game** | Weapons, creatures, every number and formula, what each side can do, looks and sounds, what being beaten means |
 
-Choosing which attack to use, and noticing someone, belong to Noticing and minds. How a thing wears out belongs to Things. Spells stay with Dagger, and a spell that flies can use the arrow.
+Choosing which attack to use, and noticing someone, belong to Noticing and minds. The line runs between who knows whom: **what you know about them is on this page, and what they know about you is on that one.** Here it is settled who of those already after you may strike or hit next. There it is settled whether they are after you at all, whom they pick, with what, and from where. How a thing wears out belongs to Things. Spells stay with Dagger, and a spell that flies can use the arrow.
 
 ## What each game would change
 
 **Dagger**
 
 - **An enemy's blow follows [the rule above](#an-enemys-blow-at-you).** Today it is a box in front of him, 1.2 m wide and high and 2.25 m deep, that starts at the height of a man's eyes, for a rat too. He begins at three quarters of that depth, 1.7 m. He would threaten from further off and come in with the blow. More blows will miss somebody who moves, and none somebody who stands still. One path for each kind of body will do to begin with: person, beast, large.
+- **What you see becomes true again.** An enemy who flinches loses his blow, or doesn't flinch. His next one begins only when the last has ended. Its lead has been asked to mend both now in a small way, before everything else.
+- **Its archers get turns too.** Today they aim at your eyes, all the way to where you will be, and every shot may hit. The circle it has stays, and [who may hit](#whose-turn-it-is) is new.
 - **All of its fighting goes into the [one place](fighting-in-code.md#one-place-and-where-a-game-hooks-in),** and the old handling is gone when it is done. [Every place in its code](fighting-in-code.md#what-dagger-has-today) is listed with what becomes of it.
 - **Your blow goes by the crosshair.** Today a swing casts lines along its whole cut, from 37 degrees on the right to 61 on the left for the first quick one, each as long as the weapon reaches. The first body any of them meets gets the blow (`SwingSweep`). Those lines go. The cuts stay as they are drawn, and give the way a struck enemy goes.
 - **Everybody is thrown the way of the blade.** Today a push goes straight away from you, a flinch away from where the striker stood, and the dead away from whoever killed them. So all three go along the line between the two, and none follows the swing.
@@ -383,6 +505,8 @@ Choosing which attack to use, and noticing someone, belong to Noticing and minds
 Patch said yes to it on 2026-12-25. It is a small room in Crossroads, the scene `ring`, where he can find these numbers by trying. All of the list below is in it.
 
 Nothing in it decides the final code. If the curve turns out wrong there, that is what it is for.
+
+**A later step,** once the turns above have Patch's yes: a third enemy, an archer and somebody with a gun. From above you see who has a turn, whom you know about, and which shots were meant to miss.
 
 **It can be played.** Hold Y and press `[` in Crossroads, or `scene.start ring` from a tool. It has to run with `rusty dev --live-debug`, or the sliders don't answer.
 
@@ -432,4 +556,4 @@ The ring needs a blow with a commitment, a curve and a hit point, for one enemy.
 6. **The same skirmish near and far,** a hundred times each, as above. That can wait until a game has numbers for it.
 7. **A day of battle in one go, in pieces and with saves,** always with the same list of what happened when.
 
-**The fourth comes first,** on the blows that Worlds has today, and has Patch's yes. If the border doesn't hold, the page changes before anything else is built.
+**The fourth came first,** on the blows that Worlds has today, and holds. It changed one rule, for [slow ground](#a-fight-half-near-and-half-far).

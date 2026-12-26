@@ -14,6 +14,7 @@ For whoever builds [fighting](fighting.md), and part of the same proposal. Nothi
 | **Whom may it meet?** | Whom it goes past | One's own side |
 | **How is this person struck at?** | A set of values: seen from inside, or from outside | From outside |
 | **How does the striker aim?** | A value too: by the crosshair, or by the blade | By the blade |
+| **Whose turn is it?** | The values of the [pressure](fighting.md#whose-turn-it-is) on whoever is seen from inside | Everybody strikes and hits as well as they can |
 | **The [nine steps](fighting.md#from-the-hit-to-the-wound)** | Its own formula, Worlds' own, or nothing. More steps between them | The step isn't there |
 | **What is told** | Nothing any more. It hears began, committed, met, missed and what came of it, and makes sounds, blood and practice of that | |
 
@@ -57,10 +58,24 @@ person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastHold = .37f });
 
 - take health away itself
 - keep a clock of its own for a blow, or look for whom it meets
+- ask an animation anything: how long it is, how far it has got, or whether it has ended
 - ask in a step whether somebody is the player. What is special about first person is in those two values, and what is special about steering is over before the blow begins
 - change something when it is told what happened. If a hit has consequences for the fight, it is a step. If they start another blow, that one goes down the road after this one
 
-**How that is kept.** Worlds brings a test that each game runs with its usual check. It reads the built game and fails, with file and line, when anything outside the road lowers health, looks for bodies in order to strike them, or compares somebody with the player inside a step. Exceptions are on a list in the game, each with a reason. Dagger begins with all of today's places on it. The list may only get shorter, and Dagger's change is done when nothing old is left on it.
+**How that is kept.** Worlds brings a test that each game runs with its usual check. It reads the built game and fails, with file and line, when anything outside the road lowers health, looks for bodies in order to strike them, reads the length or the end of an animation inside a fight, or compares somebody with the player inside a step. Exceptions are on a list in the game, each with a reason. Dagger begins with all of today's places on it. The list may only get shorter, and Dagger's change is done when nothing old is left on it.
+
+### One state, and the animation after it
+
+[What somebody is doing](fighting.md#what-somebody-is-doing), for whoever builds it:
+
+- **The state is one part of a person,** and the only one who writes it is the road. It holds which state, how long it has lasted, how long it will, and the blow with its hit point, its commitment and whom it has met. A flinch, a stagger or a fall puts a new state in its place, and the blow has nowhere else to be. A shot or a spell that has left is a thing of its own and stays.
+- **Who draws reads it and never writes.** It gets the state, how far along it is from 0 to 1, and a number that goes up with each new state, so that the same one twice is drawn twice. It looks up the motion and blends.
+- **The times are in the game's files,** written by the tool: `length`, `back`, `strike`, `hit`, `end`, and `way`, the direction at the hit point. A value that the game has set itself says so, and the tool leaves it alone.
+- **The test needs no pictures and no window.** It reads the motions' files and the values, and fails where they are more than 0.03 seconds apart. That is a first guess, two pictures at sixty a second.
+
+`Actors/Doing.cs` in Worlds is most of the way there: a new attack takes the place of the old one, and it holds how far along it is. It has no flinch, stagger, guard or fall yet, and calls the attack `Striking` from beginning to end.
+
+**Where the times could come from:** Dagger's `authoring/tools/people/strike_marks.py` finds two marks in a clip, when the arm is back and when the blow meets, and writes them into the pack of assets. The player's held weapons have four marks each. That is the beginning of the tool. It lacks where the strike begins and which way it goes, does only an enemy's melee blows, and nobody corrects what it finds.
 
 ## What Dagger has today
 
@@ -68,9 +83,9 @@ Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it
 
 ### Ideas that are half mixed
 
-1. **Two clocks.** Your swing has a clock of its own, and beside it an older cooldown of 0.1 seconds that never matters. An enemy has only the cooldown. Going by the numbers, it ends before his motion does: 1.2 seconds against 1.32 for people, 1.5 against 1.85 for large ones. So his next blow can begin while the last is still ending. Beasts fit into their time. Only the end of the motion is cut, never the hit. It was known and left as it was (#11473), and nobody wanted it so, so one clock may change it.
+1. **Two clocks.** Your swing has a clock of its own, and beside it an older cooldown of 0.1 seconds that never matters. An enemy has only the cooldown. Going by the numbers, it ends before his motion does: 1.2 seconds against 1.32 for people, 1.5 against 1.85 for large ones. So his next blow can begin while the last is still ending. Beasts fit into their time. Only the end of the motion is cut, never the hit. It was known and left as it was (#11473). Patch says it isn't intended, so the next blow [waits for the end](fighting.md#what-somebody-is-doing).
 2. **A target picked beforehand, and a blade that has to meet somebody.** As you press, a cone in front of you picks a target. Later the swing finds its own. The first one still decides whether your swing also bashes a door, even when the blade misses that person. The key for the dice and the Wabbajack read it too, so they have to change before it can go. An enemy breaks off his blow when the one he picked steps out of reach, but his box hits whoever is in it.
-3. **A flinch that stops nothing.** An enemy you hit shows it, and his own blow still lands. Only a stagger or a fall stops it. A quick cut staggers a man of ordinary weight only at a strength of about 100. That a light hit doesn't stop a blow is meant (#10595), and can stay, as in Dark Messiah. That the flinch takes the place of his blow in the picture isn't: you are hit by something you couldn't see, and Dagger's lead calls it a fault. So his blow has to stay visible under the flinch.
+3. **A flinch that stops nothing.** An enemy you hit shows it, and his own blow still lands, because its hit point is on a list beside his state (`DaggerfallActorActivities._strikes`). Only a stagger or a fall takes it off. A quick cut staggers a man of ordinary weight only at a strength of about 100. So you are hit by something you couldn't see. Patch says that was never intended, and probably comes from the flat figures. Either he flinches and loses his blow, or he keeps it and you go on seeing it. That a light hit needn't stop a blow (#10595) can stay.
 4. **Remains of a roll to hit.** The step is still there, and nothing in the game calls it.
 5. **Two ways to find a body.** Yours are lines along a cut that stop at the first one. An enemy's is one box at one moment, for all in it.
 6. **Times from the old flat figures.** Blows have times of their own. Shots and flinches still last as long as the old pictures did, and the old figure picks which of several motions a blow uses, for the new bodies too.
@@ -87,7 +102,7 @@ Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it
 | **Starts and times a blow** | `DaggerfallPlayerAttackClock.cs`, `DaggerfallPlayerAttack.cs` | Your swings, kicks, shots and casts | Move the timing. Keep tap, hold and chain |
 | | `Kit/Combat/AttackExecution.cs` | The blow on its way, and the cooldown | Move, as the one clock. Delete the cooldown |
 | | `Kit/Combat/AttackCapabilities.cs` | Picks your target and starts your blow. Another start for enemies | Delete. One start for all |
-| | `DaggerfallActorActivities.cs`, `Kit/Actors/ActorActivity.cs` | An enemy's times and when his blow lands | Move. Delete the times from old pictures |
+| | `DaggerfallActorActivities.cs`, `Kit/Actors/ActorActivity.cs` | An enemy's times and when his blow lands, on a list of its own | Move into the state. Delete the list, and the times from old pictures |
 | | `Kit/Ai/PursuitCoordinator.cs` | Can start a blow itself, which Dagger never lets it, and breaks one off when the target leaves | Delete both |
 | | `DaggerfallEnemySpellRelease.cs` | An enemy's spell, ready and gone in one step | Delete. One way for all, with a warning |
 | | `Actors/DaggerfallEnemyBehaviorModule.cs`, the two tactics | What an enemy does next, one thing a step | Keep. Two tactics exist, and the old one serves all kinds but three |
@@ -190,5 +205,5 @@ Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/Combat/` and Wandering
 | Force | `DaggerfallStrikes.cs`; `src/WorldRpg.Kit/Actors/ActorReactions.cs` | `Creatures/CreatureModule.Combat.cs` | None |
 | Feel | `DaggerfallStrikeFeel.cs` | `Combat/FirstPersonHeldView.cs` | None. Engine: `Rusty.Engine.FirstPerson` |
 | The dead | `src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallCorpseLootModule.cs` | `Creatures/` | None |
-| Turns | `src/WorldRpg.Kit/Ai/PursuitCoordinator.cs` | None | `Walking/MeleeCircle.cs` |
+| Turns | `src/WorldRpg.Kit/Ai/PursuitCoordinator.cs` | None | `Walking/MeleeCircle.cs`: who may come close. Nothing about who may hurt you next, nor about shots |
 | Far fights | None | None | `crossroads/Causeway/SmallFight.cs` |
