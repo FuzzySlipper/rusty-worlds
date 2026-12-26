@@ -54,6 +54,17 @@
       "uiModule": "planning/features-page.mjs",
       "slots": ["tab"],
       "apiProxy": {"command": ["node", "planning/server.mjs", "--port", "{port}"], "healthPath": "/health"}
+    },
+    {
+      "id": "crossroads-web",
+      "label": "Crossroads — Play in Browser",
+      "tabLabel": "Crossroads",
+      "icon": "🌐",
+      "group": "Playtest",
+      "preset": "rusty-web",
+      "pinToTopBar": true,
+      "slots": ["tab"],
+      "config": {"workDir": "crossroads"}
     }
   ]
 }
