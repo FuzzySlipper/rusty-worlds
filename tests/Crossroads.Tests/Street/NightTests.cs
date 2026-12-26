@@ -1,11 +1,13 @@
 using System.Numerics;
 using System.Text;
+using System.Text.Json;
 using Crossroads.Scenes;
 using Crossroads.Street;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
 using RustyWorlds.Noticing;
+using RustyWorlds.Playing;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Tests.Street;
@@ -33,7 +35,7 @@ public sealed class NightTests
 
     private enum Came { Unnoticed, Uneasy, Seen, Caught }
 
-    private static (Came Came, double Took, bool Loaf) Try(StreetScene scene, Thief thief, float begins, bool rain = false, StringBuilder? tells = null)
+    private static (Came Came, double Took, bool Loaf) Try(StreetScene scene, Thief thief, float begins, bool rain = false)
     {
         Crossroads.Street.Street street = scene.Street;
         Night night = street.Night!;
@@ -46,7 +48,6 @@ public sealed class NightTests
         scene.MovesPlayer(_ => { }, (to, _) => (at, home) = (to, true));
         night.Changed += change =>
         {
-            tells?.AppendLine($"  {change.At:0.0} {change.Watcher} of {change.Of}: {change.Is}{(change.Learned is Learned one ? $" ({one.Account.What})" : "")}  at {at.X:0.0},{at.Z:0.0} guard {street.Roster.StandingOf(street.Of(Night.Guard)).Feet:0.0}{(change.Of == Night.Player ? " " + night.LastWhy : "")}");
             if (change.Of != Night.Player || change.Watcher != Night.Guard) return;
             if (change.Is > Awareness.Unaware && came == Came.Unnoticed) came = Came.Uneasy;
             if (change.Is == Awareness.Knows && came < Came.Seen) came = Came.Seen;
@@ -71,7 +72,7 @@ public sealed class NightTests
                     if (!back && next == thief.Way.Length - 1)
                     {
                         if (street.Opening("shutter").Shut) _ = street.Uses.Begin(street.Player, "shutter", "open");
-                        else if (street.Uses.Begin(street.Player, "shelf", "take", new Portion(street.Shelf.Lots.First(lot => lot.Item.Value.EndsWith("bread")), 1)) is null)
+                        else if (street.Uses.Begin(street.Player, "shelf", "take", Loaf(street)) is null)
                         {
                             (loaf, next) = (true, next - 1);
                             if (thief.Tidy) _ = street.Uses.Begin(street.Player, "shutter", "shut");
@@ -86,69 +87,159 @@ public sealed class NightTests
         return (night.Caught > 0 ? Came.Caught : came, took, loaf);
     }
 
+    /// <summary>
+    /// How it goes for somebody who runs and for somebody who creeps along behind the wall, setting out at every third second of the
+    /// watchman's round. With <c>NIGHT_FIGURES</c> naming a file all of it is written there, and in the check only a few are tried.
+    /// </summary>
     [Fact]
-    public void Figures()
+    public void Creeping_along_behind_the_wall_goes_well_far_more_often_than_running_there()
     {
+        string? file = Environment.GetEnvironmentVariable("NIGHT_FIGURES");
         StringBuilder all = new();
-        (string, Thief)[] thieves = [("walks straight", new(Straight, false)), ("crouches straight", new(Straight, true) { Heeds = true }), ("walks round", new(Round, false) { Heeds = true }), ("crouches round", new(Round, true)), ("crouches round, heeds", new(Round, true) { Heeds = true })];
-        foreach ((string name, Thief thief) in thieves)
-            foreach (bool rain in new[] { false, true })
+        int runs = 0, creeps = 0;
+        foreach ((string name, Thief thief) in ((string, Thief)[])[("runs straight there", new(Straight, false)), ("creeps straight there", new(Straight, true)), ("creeps round behind the wall", new(Round, true)), ("creeps round, and runs once seen", new(Round, true) { Heeds = true })])
+            foreach (bool rain in (bool[])[false, true])
             {
-                string line = "";
-                double took = 0;
-                int loaves = 0;
-                for (int begins = 0; begins < 42; begins += 3)
+                if (file is null && (rain || name is not ("runs straight there" or "creeps round behind the wall"))) continue;
+                List<string> came = [];
+                int unnoticed = 0;
+                for (int begins = 0; begins < 42; begins += file is null ? 7 : 3)
                     OnANight(scene =>
                     {
-                        (Came came, double t, bool loaf) = Try(scene, thief, begins, rain);
-                        line += (loaf ? "" : "-") + came.ToString()[0..2] + " ";
-                        took += t;
-                        if (loaf && came != Came.Caught) loaves++;
+                        (Came how, _, bool loaf) = Try(scene, thief, begins, rain);
+                        came.Add(loaf ? $"{how}" : $"{how} without");
+                        if (loaf && how == Came.Unnoticed) unnoticed++;
                     });
-                all.AppendLine($"{name,-24}{(rain ? "rain " : "dry  ")}{loaves,3}/14  {took / 14:0} s  {line}");
+                if (!rain && name == "runs straight there") runs = unnoticed;
+                if (!rain && name == "creeps round behind the wall") creeps = unnoticed;
+                all.AppendLine($"{name,-34}{(rain ? "rain" : "dry"),-6}{unnoticed,2} of {came.Count} unnoticed: {string.Join(", ", came)}");
             }
-        StringBuilder one = new();
-        foreach ((int which, int begins, bool rain) in new[] { (3, 6, false), (3, 12, false), (3, 24, false) })
-        {
-            one.AppendLine($"{thieves[which].Item1}, begins {begins}, {(rain ? "rain" : "dry")}");
-            OnANight(scene => Try(scene, thieves[which].Item2, begins, rain, one));
-        }
-        all.Append(one);
-        if (Environment.GetEnvironmentVariable("NIGHT_FIGURES") is string file) File.WriteAllText(file, all.ToString());
+        if (file is not null) File.WriteAllText(file, all.ToString());
+        Assert.True(runs == 0 && creeps >= 3, all.ToString());
     }
 
+    /// <summary>It is fair: his head turns and he asks who is there, and only a while later does he know.</summary>
     [Fact]
-    public void Morning() => OnANight(scene =>
+    public void The_watchman_turns_his_head_and_asks_before_he_knows() => OnANight(scene =>
     {
-        Crossroads.Street.Street street = scene.Street;
-        Night night = street.Night!;
-        (Came came, _, bool loaf) = Try(scene, new(Round, true) { Tidy = true }, 3);
-        StringBuilder all = new($"{came} {loaf}\n");
-        night.Changed += change => { if (change.Watcher == Night.Keeper) all.AppendLine($"  {change.At:0.0} {change.Of} {change.Is} {change.Learned?.Account.What}"); };
-        WalkGrid grid = street.Grid;
-        for (float z = -4.375f; z < 1.5f; z += .25f)
+        (Crossroads.Street.Street street, Night night) = (scene.Street, scene.Street.Night!);
+        double? uneasy = null, knows = null, asks = null;
+        night.Changed += change =>
         {
-            all.Append($"{z:0.00}: ");
-            for (float x = -10.875f; x < -8; x += .25f)
-            {
-                (long X, long Z) c = grid.ColumnAt(new(x, 0, z));
-                string at = "";
-                foreach (GridSupport one in grid.Column(c.X, c.Z)) at += $"{one.StandingY:0.0}/";
-                all.Append($"{at,-9}");
-            }
-            all.AppendLine();
-        }
-        Assert.Null(night.Sleep());
-        scene.Step(Step, StreetMap.AtHome);
-        for (int i = 0; i < 3000; i++)
+            if (change is not { Watcher: Night.Guard, Of: Night.Player }) return;
+            if (change.Is == Awareness.Uneasy) uneasy ??= change.At;
+            if (change.Is == Awareness.Knows) knows ??= change.At;
+        };
+        // He comes along between the well and the cart, and they stand in his way.
+        Vector3 at = new(3, 0, 4.5f);
+        for (int i = 0; i < 1500 && knows is null; i++)
         {
-            if (i % 60 == 0) { var one = street.Roster.StandingOf(street.Of("keeper")); all.AppendLine($"{street.Hours.Hour:0.0} {one.Feet:0.0} {one.Yaw:0.0} gaps {night.Traces.Read().Each.Count} up {night.Stirred} shutter {street.Opening("shutter").Shut} busy {street.Uses.Busy(street.Of("keeper"))} {string.Join(',', street.Warned)}"); }
-            scene.Step(Step, StreetMap.AtHome);
+            scene.Step(Step, at);
+            if (uneasy is null || asks is not null) continue;
+            if (street.LastSaid != "The watchman: \"Who's there?\"") continue;
+            asks = night.Now;
+            Standing he = street.Roster.StandingOf(street.Of(Night.Guard));
+            Assert.InRange(Vector3.Dot(Facing.Forward(night.HeadOf(Night.Guard, he)), Vector3.Normalize((at - he.Feet) with { Y = 0 })), .98f, 1.01f);
         }
-        File.WriteAllText(Environment.GetEnvironmentVariable("NIGHT_FIGURES")!, all.ToString());
+        Assert.True(uneasy is not null && asks is not null && knows is not null, $"{uneasy} {asks} {knows}");
+        Assert.InRange(asks.Value - uneasy.Value, 0, .2);
+        Assert.InRange(knows.Value - uneasy.Value, 1.19, 6);
+        Assert.Contains("The watchman has seen you: ", night.LastWhy);
     });
 
-    private static void OnANight(Action<StreetScene> play)
+    /// <summary>He takes back what they took, there is no gap any more, and they are at home again.</summary>
+    [Fact]
+    public void Whoever_is_caught_loses_the_loaf_and_is_brought_home() => OnANight(scene =>
+    {
+        (Crossroads.Street.Street street, Night night) = (scene.Street, scene.Street.Night!);
+        Vector3 at = StreetMap.AtCounter;
+        bool home = false;
+        scene.MovesPlayer(_ => { }, (to, _) => (at, home) = (to, true));
+        scene.Step(Step, at);
+        Assert.Null(street.Uses.Begin(street.Player, "shutter", "open"));
+        Assert.Null(street.Uses.Begin(street.Player, "shelf", "take", Loaf(street)));
+        Assert.Equal(("1 bread", 4ul, 1), (street.Carries(street.Player), Loaves(street), night.Traces.Read().Each.Count));
+        for (int i = 0; i < 1500 && !home; i++) scene.Step(Step, at);
+        Assert.Equal((StreetMap.AtHome, 1, "nothing", 5ul, 0), (at, night.Caught, street.Carries(street.Player), Loaves(street), night.Traces.Read().Each.Count));
+        Assert.Contains("takes 1 bread from you", street.LastSaid);
+        // For a moment nobody comes after them again.
+        for (int i = 0; i < 90; i++) scene.Step(Step, at);
+        Assert.Equal(1, night.Caught);
+    });
+
+    /// <summary>The influence that is the scene's own: in the rain the dog hears nobody walk whom it would hear in a dry night.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rain_drowns_steps(bool rain) => OnANight(scene =>
+    {
+        Night night = scene.Street.Night!;
+        night.Rain = rain;
+        bool heard = false;
+        night.Changed += change => heard |= change is { Watcher: Night.Dog, Of: Night.Player, Is: not Awareness.Unaware } && night.Notices.Of(Night.Dog, Night.Player)?.Why?.How == How.Heard;
+        // Up and down across the street from it, nine metres off.
+        for (int i = 0; i < 240; i++) scene.Step(Step, new Vector3(4, 0, 8) + Vector3.UnitZ * (1.2f * MathF.Sin(i * .1f)));
+        Assert.Equal(!rain, heard);
+    });
+
+    /// <summary>In the morning the keeper comes down, misses it, and puts it together with what she heard. Nobody else knows of it.</summary>
+    [Fact]
+    public void In_the_morning_the_keeper_finds_the_gap_and_says_what_she_heard() => OnANight(scene =>
+    {
+        (Crossroads.Street.Street street, Night night) = (scene.Street, scene.Street.Night!);
+        Assert.Equal((Came.Unnoticed, true), Try(scene, new(Round, true) { Tidy = true }, 7) is var (came, _, loaf) ? (came, loaf) : default);
+        Assert.DoesNotContain(night.Knows.Of(Night.Keeper, night.Now), one => one.Account.Matter == Night.Bread);
+        Assert.Null(night.Sleep());
+        List<Happening> said = [];
+        long before = street.Happened;
+        for (int i = 0; i < 1800; i++) scene.Step(Step, StreetMap.AtHome);
+        street.HappenedSince(before, said);
+        Assert.Contains(said, one => one.Why?.Contains("There is a loaf missing!") == true);
+        Assert.Contains(said, one => one.Why?.Contains("And I heard something in the night, at about 23:") == true);
+        Learned missing = Assert.Single(night.Knows.Of(Night.Keeper, night.Now), one => one.Account.Matter == Night.Bread);
+        Assert.Equal((How.Saw, null), (missing.How, missing.Account.By));
+        Assert.DoesNotContain(night.Knows.Of(Night.Guard, night.Now), one => one.Account.Matter == Night.Bread);
+        // What was done and who found it is one and the same happening.
+        Assert.Contains("The keeper: 8:", night.Followed());
+        // Who only slept heard nothing of what the others did meanwhile.
+        List<Happening> told = [];
+        scene.HappenedSince(before, told);
+        Assert.All(told, one => Assert.InRange(one.At, 0, double.MaxValue));
+        Assert.True(told.Count < said.Count);
+    });
+
+    /// <summary>A game that is saved in the middle of it goes on as if it hadn't been: with a watchman who is on his way to look.</summary>
+    [Fact]
+    public void It_goes_on_from_a_save_to_the_same_end()
+    {
+        string? whole = null, parts = null, save = null;
+        Vector3 at = new(2.8f, 0, 4.5f);
+        OnANight(scene =>
+        {
+            for (int i = 0; i < 2000; i++)
+            {
+                scene.Step(Step, at);
+                if (save is null && scene.Street.Night!.Watch.Does == Watch.Doing.Listens) save = JsonSerializer.Serialize(scene.Street.Save(), Fields);
+                if (save is not null && scene.Street.Night!.Caught > 0) break;
+            }
+            whole = Of(scene);
+        });
+        Assert.NotNull(save);
+        OnANight(scene =>
+        {
+            for (int i = 0; i < 2000 && scene.Street.Night!.Caught == 0; i++) scene.Step(Step, at);
+            parts = Of(scene);
+        }, JsonSerializer.Deserialize<StreetSave>(save, Fields));
+        Assert.Equal(whole, parts);
+
+        static string Of(StreetScene scene) => $"{scene.Street.Night!.Now:0.000} {scene.Street.Night.Watch} {scene.Street.Roster.StandingOf(scene.Street.Of(Night.Guard)).Feet} {JsonSerializer.Serialize(scene.Street.Night.Knows.Read(scene.Street.Night.Now), Fields)}";
+    }
+
+    private static readonly JsonSerializerOptions Fields = new() { IncludeFields = true };
+    private static Portion Loaf(Crossroads.Street.Street street) => new(street.Shelf.Lots.First(lot => lot.Item.Value.EndsWith("bread")), 1);
+    private static ulong Loaves(Crossroads.Street.Street street) => street.Shelf.Lots.Where(lot => lot.Item.Value.EndsWith("bread")).Aggregate(0ul, (sum, lot) => sum + lot.Count);
+
+    private static void OnANight(Action<StreetScene> play, StreetSave? save = null)
     {
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>

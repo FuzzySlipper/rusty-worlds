@@ -186,7 +186,12 @@ internal sealed class Night : INoticingRules, IKnowingRules
         if (!IsNight) return null;
         Aware? most = null;
         foreach (Aware one in Notices.Of(who))
-            if (one.How != Awareness.Unaware && one.Of != Gap && (most is null || one.How > most.How || one.How == most.How && one.Since > most.Since)) most = one;
+        {
+            if (one.How == Awareness.Unaware || one.Of == Gap) continue;
+            // Somebody they have before them comes before everything else, and otherwise whatever came last.
+            if (one is { Of: Player, How: Awareness.Knows }) return one;
+            if (most is null || one.Since > most.Since) most = one;
+        }
         return most;
     }
 
@@ -200,7 +205,7 @@ internal sealed class Night : INoticingRules, IKnowingRules
     }
 
     /// <summary>Where the watchman's lantern hangs, in his right hand before him.</summary>
-    internal Vector3 Lantern => Standing(Guard) is Standing guard ? guard.Feet + Facing.Forward(guard.Yaw) * .35f + Facing.Forward(guard.Yaw + MathF.PI / 2) * .3f + Vector3.UnitY * 1.05f : default;
+    internal Vector3 Lantern => Standing(Guard) is Standing guard ? guard.Feet + Facing.Forward(guard.Yaw) * .7f + Facing.Forward(guard.Yaw + MathF.PI / 2) * .35f + Vector3.UnitY * 1.05f : default;
 
     internal void Step(float seconds, double played, Vector3 feet)
     {
@@ -233,7 +238,11 @@ internal sealed class Night : INoticingRules, IKnowingRules
             told.Add(change);
             Changed?.Invoke(change);
             if (change is { Watcher: Keeper, Of: Gap, Learned: not null }) Misses();
-            if (change.Watcher != "neighbour" && change.Of == Player && change.Is > change.Was && Notices.Of(change.Watcher, Player)?.Why is Reason why) LastWhy = Sentence(change.Watcher, change.Is, why);
+            if (change.Watcher != "neighbour" && change.Of == Player && change.Is > change.Was && Notices.Of(change.Watcher, Player)?.Why is Reason why)
+            {
+                whys.RemoveAll(one => one.Who == change.Watcher);
+                whys.Insert(0, (change.Watcher, Sentence(change.Watcher, change.Is, why)));
+            }
         }
         told.RemoveAll(one => !Notices.Changes.Contains(one));
     }
@@ -316,8 +325,9 @@ internal sealed class Night : INoticingRules, IKnowingRules
 
     // What the player and whoever works on it are told.
 
-    /// <summary>Why somebody last got uneasy about the player or saw them, in a sentence.</summary>
-    internal string LastWhy { get; private set; } = "Nobody has noticed anything of you yet.";
+    /// <summary>Why each of them last got uneasy about the player or saw them, in a sentence each, and the last one first.</summary>
+    internal string LastWhy => whys.Count == 0 ? "Nobody has noticed anything of you yet." : string.Join('\n', whys.Select(one => one.Why));
+    private readonly List<(string Who, string Why)> whys = [];
 
     /// <summary>One sentence: how far off, what gave the player away and what hid them.</summary>
     private static string Sentence(string who, Awareness how, Reason why)

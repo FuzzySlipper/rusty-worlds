@@ -38,7 +38,7 @@ internal sealed class NightLights : IDisposable
         0 => new(LightKind.Directional, Vector3.Lerp(new(.55f, .68f, 1), new(1, .95f, .85f), sky), .16f + 2 * sky * sky, true, Vector3.Zero, Vector3.Normalize(new Vector3(-.5f, -1, -.35f)), false, 0, 0, 0, 0, LightShadowIntent.Disabled),
         1 => LightDescriptor.Hemisphere(new Vector3(.45f, .55f, .85f), new Vector3(.2f, .2f, .26f), .22f + 1.2f * sky * sky),
         2 => Lamp(StreetMap.InnLamp + new Vector3(.25f, 0, 0), 5, 5),
-        3 => Lamp(lantern, 9, 6.5f),
+        3 => Lamp(lantern, 4, 7),
         _ => Lamp(StreetMap.Window - new Vector3(.7f, 0, 0), candle ? 5 : 0, 4),
     };
 

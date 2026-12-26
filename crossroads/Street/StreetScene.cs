@@ -48,7 +48,7 @@ internal sealed class StreetScene : IScene
         Spot start = Street.Roster.Where(Street.Player)!.Value;
         (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
         feet = PlayerFeet;
-        Keys = night ? [Key.Of(Scenes.Keys.Heads, new Asked("heads")), Key.Of(Scenes.Keys.Why, new Asked("why")), Key.Of(Scenes.Keys.Follow, new Asked("follow")), Key.Of(Scenes.Keys.Marks, new Asked("marks")), Key.Of(Scenes.Keys.Rain, new Asked("rain"))]
+        Keys = night ? [Key.Of(Scenes.Keys.Heads, new Asked("heads")), Key.Of(Scenes.Keys.Why, new Asked("why")), Key.Of(Scenes.Keys.Follow, new Asked("follow")), Key.Of(Scenes.Keys.Marks, new Asked("marks")), Key.Of(Scenes.Keys.Rain, new Asked("rain")), Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction))]
             : [Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction))];
     }
 
@@ -194,6 +194,9 @@ internal sealed class StreetScene : IScene
         facts.Add(new Fact("bread", Street.HasBread(Street.Player), $"you carry {Street.Carries(Street.Player)}"));
         if (Street.Roster.TryGet(Street.Player, out Actor? you) && Provisions.Has(you, StreetGoods.HouseKey)) facts.Add(new Fact("has-key", true, "you have the key to the house"));
         facts.Add(new Fact("hour", (int)Street.Hours.Hour, $"it is {StreetWords.Time(Street.Hours.Hour)}"));
+        if (Night is not Night night) return;
+        facts.Add(new Fact("rain", night.Rain, night.Rain ? "it rains" : ""));
+        facts.Add(new Fact("caught", night.Caught, night.Caught > 0 ? $"you were caught {night.Caught} times" : ""));
     }
 
     public void HappenedSince(long number, List<Happening> happenings)
@@ -276,18 +279,23 @@ internal sealed class StreetScene : IScene
         }
     }
 
-    public JsonObject Observe() => new()
+    public JsonObject Observe()
     {
-        ["hour"] = Math.Round(Street.Hours.Hour, 2),
-        ["gate"] = Street.Gate.Shut ? "down" : "up",
-        ["things"] = JsonSerializer.SerializeToNode(Street.Things.Read()),
-        ["people"] = new JsonArray([.. Street.Now().Select(one => (JsonNode)one)]),
-        // With the place in which each lies.
-        ["pack"] = Street.Roster.TryGet(Street.Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack ? Street.Goods.Write(pack.Container) : null,
-        ["happened"] = Street.Happened,
-        ["outcome"] = Street.Outcome,
-        ["warned"] = new JsonArray([.. Street.Warned.Select(one => (JsonNode)one)]),
-    };
+        JsonObject all = new()
+        {
+            ["hour"] = Math.Round(Street.Hours.Hour, 2),
+            ["gate"] = Street.Gate.Shut ? "down" : "up",
+            ["things"] = JsonSerializer.SerializeToNode(Street.Things.Read()),
+            ["people"] = new JsonArray([.. Street.Now().Select(one => (JsonNode)one)]),
+            // With the place in which each lies.
+            ["pack"] = Street.Roster.TryGet(Street.Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack ? Street.Goods.Write(pack.Container) : null,
+            ["happened"] = Street.Happened,
+            ["outcome"] = Street.Outcome,
+            ["warned"] = new JsonArray([.. Street.Warned.Select(one => (JsonNode)one)]),
+        };
+        if (Night is not null) all["night"] = JsonSerializer.SerializeToNode(Night.Save(Night.Now), Plain);
+        return all;
+    }
 
     public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), Plain)}";
 

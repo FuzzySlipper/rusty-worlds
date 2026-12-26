@@ -18,12 +18,12 @@ const STYLE = `
   .night { position: fixed; inset: 0; pointer-events: none; color: #f2eee4; font: max(14px, 1.3vh)/1.45 system-ui, sans-serif; --unaware: #cfd6dc; --uneasy: #f0b441; --knows: #f0523a; }
   .night .unaware { --how: var(--unaware); } .night .uneasy { --how: var(--uneasy); } .night .knows { --how: var(--knows); }
   .night__mark { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate(var(--to)); }
-  .night__mark i { position: absolute; left: -7vh; top: -39vh; width: 14vh; height: 1.5vh; border-radius: 50% 50% 0 0; background: rgb(20 22 26 / 55%); overflow: hidden; }
+  .night__mark i { position: absolute; left: -7vh; top: -31vh; width: 14vh; height: 1.5vh; border-radius: 50% 50% 0 0; background: rgb(20 22 26 / 55%); overflow: hidden; }
   .night__mark i::before { content: ''; position: absolute; inset: 0; margin: auto; width: var(--much); background: var(--how); }
-  .night__mark b { position: absolute; left: -1em; top: calc(-39vh - 1.5em); width: 2em; text-align: center; font-size: 2.4vh; color: var(--how); text-shadow: 0 0 4px #000; transform: rotate(calc(-1 * var(--to))); }
+  .night__mark b { position: absolute; left: -1em; top: calc(-31vh - 1.5em); width: 2em; text-align: center; font-size: 2.4vh; color: var(--how); text-shadow: 0 0 4px #000; transform: rotate(calc(-1 * var(--to))); }
   .night__head { position: absolute; transform: translate(-50%, -100%); min-width: 7em; padding: 1px 8px 4px; text-align: center; background: rgb(20 22 26 / 80%); border-radius: 4px; }
   .night__head i { display: block; height: 5px; background: linear-gradient(90deg, var(--how) var(--much), #4b5563 0); border-radius: 2px; }
-  .night__lines { position: absolute; right: 28px; top: 4.5em; width: min(38em, 44vw); max-height: 70vh; overflow: hidden; margin: 0; padding: 8px 12px; box-sizing: border-box; white-space: pre-wrap; background: rgb(20 22 26 / 85%); border: 1px solid #4b5563; border-radius: 6px; }
+  .night__lines { position: absolute; right: 28px; top: 13em; width: min(38em, 44vw); max-height: 45vh; overflow: hidden; margin: 0; padding: 8px 12px; box-sizing: border-box; white-space: pre-wrap; background: rgb(20 22 26 / 85%); border: 1px solid #4b5563; border-radius: 6px; }
 `;
 
 const SAYS: Readonly<Record<string, string>> = { unaware: '', uneasy: '?', knows: '!' };

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using RustyWorlds.Actors;
@@ -6,6 +7,7 @@ using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
 using RustyWorlds.Tests.Walking;
 using RustyWorlds.Walking;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using Watching = RustyWorlds.Noticing.Noticing;
 
 namespace RustyWorlds.Tests.Noticing;
@@ -459,5 +461,45 @@ public sealed class NoticingTests
         Assert.InRange(made, 0, 1024);
         // One who has begun to look looks at everybody.
         Assert.InRange(most, 1, 300);
+    });
+
+    /// <summary>
+    /// How long it takes. By default it only sees that this runs. To time it, on a machine that does nothing else, give
+    /// RUSTY_WORLDS_TIMING the full path of a file for the figures and run this one test with -c Release.
+    /// </summary>
+    [Fact]
+    public void The_time_a_hundred_take_can_be_measured() => Watch.Run(watch =>
+    {
+        string? file = Environment.GetEnvironmentVariable("RUSTY_WORLDS_TIMING");
+        List<string> lines = [];
+        double now = 0;
+        foreach ((string what, int people, bool everybody) in ((string, int, bool)[])[("four who look for one", 4, false), ("a hundred who look for one", 100, false), ("a hundred who look for each other", 100, true)])
+        {
+            Random random = new(4);
+            watch.Watching.Clear();
+            watch.There.Clear();
+            watch.Everybody = everybody;
+            for (int i = 0; i < people; i++)
+            {
+                Vector3 at = new(random.Next(-19, 19), 0, random.Next(-19, 19));
+                watch.Watching.Add(new($"p{i}", new(at + new Vector3(0, 1.65f, 0), new(random.Next(-3, 4), 0, 1))));
+                if (everybody) watch.At(at, 1.5f, .1f, id: $"p{i}");
+            }
+            if (!everybody) watch.At(new(1, 0, 1), 1.5f, .1f);
+            int warm = file is null ? 0 : 3000, steps = file is null ? 60 : 12000, looked = 0;
+            double[] took = new double[steps];
+            for (int i = -warm; i < steps; i++)
+            {
+                long from = Stopwatch.GetTimestamp();
+                watch.Notices.Step(now += 1 / 60.0);
+                if (i < 0) continue;
+                took[i] = Stopwatch.GetElapsedTime(from).TotalMicroseconds;
+                looked += watch.Notices.Lines;
+            }
+            Assert.True(looked > 0, what);
+            Array.Sort(took);
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"a step, {what}: median {took[steps / 2]:0.0} us, one in a hundred over {took[steps * 99 / 100]:0.0} us, {looked / (double)steps:0.0} lines"));
+        }
+        if (file is not null) File.WriteAllLines(file, lines);
     });
 }
