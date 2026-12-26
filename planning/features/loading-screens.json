@@ -35,6 +35,7 @@
       12793
     ],
     "design": "docs/screens.md",
+    "release": "0.1.44-dev",
     "notes": "The game calls it once per update, so it runs no loop of its own. The game itself holds the world and swaps the scenes."
   }
 }

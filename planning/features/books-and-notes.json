@@ -34,6 +34,7 @@
     "tasks": [
       12793
     ],
-    "design": "docs/screens.md"
+    "design": "docs/screens.md",
+    "release": "0.1.44-dev"
   }
 }
