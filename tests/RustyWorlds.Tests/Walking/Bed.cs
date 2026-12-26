@@ -121,10 +121,13 @@ internal sealed class Bed : IDisposable
     internal WalkGrid Grid(ulong id, Vector3 min, Vector3 max, double cell = .5, params IGridCells[] parts) => Grid(id, min, max, cell, Person, parts);
 
     /// <summary>A grid for a body of another size.</summary>
-    internal WalkGrid Grid(ulong id, Vector3 min, Vector3 max, double cell, BodySize body, params IGridCells[] parts)
+    internal WalkGrid Grid(ulong id, Vector3 min, Vector3 max, double cell, BodySize body, params IGridCells[] parts) => Grid(id, min, max, cell, body, false, parts);
+
+    /// <summary>A grid whose routes may go across the corners of cells.</summary>
+    internal WalkGrid Grid(ulong id, Vector3 min, Vector3 max, double cell, BodySize body, bool corners, params IGridCells[] parts)
     {
         CharacterControllerConfig its = Body with { Shape = Body.Shape with { StandingHeight = body.Height, Radius = body.Radius } };
-        WalkGrid grid = new(Engine.Spatial, Session, Engine.Spatial.DefaultCollisionNavigationConfig() with { GridId = id, CellSize = cell, Character = its }, parts);
+        WalkGrid grid = new(Engine.Spatial, Session, Engine.Spatial.DefaultCollisionNavigationConfig() with { GridId = id, CellSize = cell, Character = its, DiagonalNeighbors = corners }, parts);
         grid.Derive(min, max);
         return grid;
     }
