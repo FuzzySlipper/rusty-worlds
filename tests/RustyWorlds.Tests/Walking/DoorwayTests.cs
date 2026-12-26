@@ -82,6 +82,60 @@ public sealed class DoorwayTests
         static Vector3 Round(float angle) => new(MathF.Sin(angle), 0, MathF.Cos(angle));
     });
 
+    /// <summary>
+    /// A save doesn't keep which step a walker was on. Loaded just where that makes the most difference, in a third cell on the way
+    /// across a corner, it comes through all the same and hardly later.
+    /// </summary>
+    [Theory]
+    [InlineData(1, .3f)]
+    [InlineData(.5, .3f)]
+    public void A_walker_loaded_in_the_middle_of_a_corner_comes_through(double cell, float thick) => Bed.Run([], bed =>
+    {
+        const int places = 5;
+        BodySize body = new(Radius, 1.8f);
+        int loaded = 0;
+        for (int place = 0; place < places * places; place++)
+        {
+            Vector3 post = new(place % places * (float)cell / places, 0, place / places * (float)cell / places), half = new(thick / 2, 0, thick / 2);
+            bed.Lay([new(new(-20, -1, -20), new(20, 0, 20)), new(post - half, post + half + Vector3.UnitY * 3)]);
+            WalkGrid grid = bed.Grid(1, new(-4, -2, -4), new(5, 4, 5), cell, body, corners: true);
+            WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+            Wayfinder New() => new(ground, new WalkRules { Footing = new Footing(ground, [grid], new(6, 1), within: 0, againAfter: 0) });
+            for (int from = 0; from < 16; from++)
+            {
+                float angle = from * MathF.PI / 8 + .2f;
+                Vector3 way = new(MathF.Sin(angle), 0, MathF.Cos(angle)), at = post + way * 2.3f, to = post - way * 2.1f;
+                (int whole, _) = Go(at, to, loads: false);
+                (int steps, bool did) = Go(at, to, loads: true);
+                if (!did) continue;
+                loaded++;
+                Assert.True(whole < 900 && steps < whole + 60, $"Loaded on the way it takes {steps} steps and else {whole}, from {at} to {to}, past a post at {post}.");
+            }
+
+            (int Steps, bool Loaded) Go(Vector3 feet, Vector3 to, bool loads)
+            {
+                Wayfinder ways = New();
+                bool did = false;
+                int step = 1;
+                for (; step <= 900 && Figures.Planar(feet - to) >= .05f; step++)
+                {
+                    Walker walker = new(1, feet, 0, body, false);
+                    WalkRequest request = new(to, Stride, Seconds, [1], 8192, (ulong)step);
+                    WalkStep next = ways.Step(walker, request);
+                    if (loads && !did)
+                    {
+                        Wayfinder fresh = New();
+                        WalkStep other = fresh.Step(walker, request);
+                        if (did = Vector3.Distance(other.Feet, next.Feet) > .002f) (ways, next) = (fresh, other);
+                    }
+                    feet = next.Feet;
+                }
+                return (step, did);
+            }
+        }
+        Assert.True(loaded >= 10, $"Only {loaded} were loaded where it matters.");
+    });
+
     /// <summary>Walks someone to a goal, and says how far they went. One that turns by and by goes as fast as it faces its way, so its first steps round a corner are tiny.</summary>
     private static float Walk(Figure figure, Vector3 to, bool turns, Wayfinder ways, WalkRoute? kept)
     {
