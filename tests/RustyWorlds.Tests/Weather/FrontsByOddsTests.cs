@@ -4,6 +4,7 @@ using RustyWorlds.Weather;
 namespace RustyWorlds.Tests.Weather;
 
 /// <summary>A game's table of odds, by the day and passing over: six climates with four seasons each, and seven kinds.</summary>
+[Collection(ByThemselves.Name)]
 public sealed class FrontsByOddsTests
 {
     private static readonly string[] Names = ["sunny", "cloudy", "overcast", "fog", "rain", "thunder", "snow"];

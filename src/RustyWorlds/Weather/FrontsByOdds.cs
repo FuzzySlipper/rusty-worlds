@@ -77,7 +77,7 @@ public sealed class FrontsByOdds : IFronts
         double born = Math.Floor((key.Life + Draws.Unit(seed + WhenDraw, key.I, key.J)) * Lives);
         int hours = Lives + Changes;
         List<Front> pieces = [];
-        List<FrontPoint> way = [];
+        List<FrontPoint> way = new(hours + 1);
         WeatherKind? kind = null;
         double since = born;
         for (int hour = 0; hour <= hours; hour++)
@@ -91,7 +91,11 @@ public sealed class FrontsByOdds : IFronts
                 kind = now;
                 continue;
             }
-            pieces.Add(new Front(FormattableString.Invariant($"{key.I},{key.J},{key.Life},{pieces.Count}"), kind!, since, 1, way, apart * Reach, .3));
+            // Most go whole from beginning to end, straight and at one pace. Then a point for each hour says no more than one wherever it may change, and a
+            // game remembers thousands of them.
+            bool whole = pieces.Count == 0 && hour == hours && hours % Changes == 0;
+            pieces.Add(new Front(FormattableString.Invariant($"{key.I},{key.J},{key.Life},{pieces.Count}"), kind!, since, whole ? Changes : 1,
+                whole ? [.. way.Where((_, i) => i % Changes == 0)] : way, apart * Reach, .3));
             (kind, since) = (now, at);
             way = [point];
         }
