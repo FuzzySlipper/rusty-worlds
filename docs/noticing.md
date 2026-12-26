@@ -163,12 +163,12 @@ There is one difference. **Nothing is ever drawn for you.** What is in your pict
 
 ## What passes from one to another
 
-Who tells whom, when, how fast news travels and who lies is on the People page ([people](people.md), #12833). There is one door between the two:
+Who tells whom, when, how fast news travels and who lies is on the [People page](people.md) (#12833). There is one door between the two:
 
 - **To be told is to get an entry of your own,** made from the account they give, with their name on it. It never says more than that account, and you are a little less sure, depending on whom you trust. What the teller knows stays as it is.
 - **A cry is a sound that says something.** Whoever hears it and understands it is told. A pack's call and an alarm running through a herd are the same, at the speed the game gives them.
 - **Paper can know things as well.** A note, a watch book, a board or a newspaper holds entries as people do. It says who wrote them and when, and is as old as when it was written. If the captain is hurt, whoever takes over his post can read the book, but doesn't have his memory.
-- **A lie is an account that differs from what the teller knows.** It can be about a shot that did happen, with the wrong man in it, and then it belongs to that shot. Or it is about nothing that ever happened. Whoever is told it can't tell the difference. You find out by asking from one to the next where they have it, until you reach whoever made it up.
+- **A lie is an account that says something else than the teller knows.** Leaving something out isn't one yet. It can be about a shot that did happen, with the wrong man in it, and then it belongs to that shot. Or it is about nothing that ever happened. Whoever is told it can't tell the difference. You find out by asking from one to the next where they have it, until you reach whoever made it up.
 
 ## Near and far
 
