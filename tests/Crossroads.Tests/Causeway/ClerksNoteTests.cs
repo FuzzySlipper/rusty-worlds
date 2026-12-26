@@ -10,7 +10,7 @@ namespace Crossroads.Tests.Causeway;
 /// <summary>The clerk's true and useless note, as docs/people.md tells it. What has to agree is the moment of the factor's order and his reason.</summary>
 public sealed class ClerksNoteTests
 {
-    private static readonly Vector3 ByTheFactor = new(1.6f, 0, 4.2f), ByTheRope = new(58, 0, -26.4f), ByTheGate = new(33, 0, -25);
+    private static readonly Vector3 ByTheFactor = new(1.6f, 0, 4.2f), ByTheRope = new(58.9f, 0, -23.25f), ByTheGate = new(33, 0, -25);
     private const string Factor = "factor", Storekeeper = "storekeeper", Clerk = "clerk";
 
     private static double At(int hour, int minute, double second = 0) => CausewayMap.At(hour, minute, second);

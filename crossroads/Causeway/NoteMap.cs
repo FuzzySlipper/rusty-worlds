@@ -14,23 +14,24 @@ internal static class NoteMap
 {
     internal const string Bell = "bell";
 
-    /// <summary>The wagon sets out, and is at the shut gate before the clerk counts.</summary>
-    internal static readonly RoadPlan Plan = CausewayMap.Plan with { Begins = CausewayMap.At(9, 24, 10) };
+    /// <summary>The wagon sets out, is at the shut gate before the clerk counts, and with the gate open would be at the store.</summary>
+    internal static readonly RoadPlan Plan = CausewayMap.Plan with { Begins = CausewayMap.At(9, 23, 50) };
 
     internal static readonly GateTimes Gate = new(Shut: true, Opens: CausewayMap.At(9, 28));
 
     /// <summary>When the factor has to say whether a second wagon goes.</summary>
     internal static readonly double Decides = CausewayMap.At(9, 29);
 
-    // The bell hangs in the corner of the yard, where the storekeeper has the store before him and the clerk's way isn't crossed.
-    internal static readonly Spot StorekeeperAt = new(WagonMap.Place, new(58.6f, 0, -25.6f), -.35f);
+    // The bell hangs in the corner of the yard, right by its low wall: the gate keeps everybody in or out, and whoever comes along outside
+    // can still talk to the storekeeper and reach the rope over it.
+    internal static readonly Spot StorekeeperAt = new(WagonMap.Place, new(58.3f, 0, -24.6f), 0);
 
     /// <summary>He looks along the road, and turns about to the board when there is something on it.</summary>
     internal static readonly Spot FactorAt = new(WagonMap.Place, new(.5f, 0, 3.3f), MathF.PI / 2);
 
     internal static readonly Spot FactorReads = new(WagonMap.Place, FactorAt.Feet, -2);
 
-    private static readonly Vector3 PostAt = new(59.7f, 0, -25.2f), HangsAt = PostAt + new Vector3(-.7f, 2.45f, 0);
+    private static readonly Vector3 PostAt = new(59.9f, 0, -24.4f), HangsAt = PostAt + new Vector3(-.7f, 2.45f, 0);
 
     internal static readonly Box Post = Solid(PostAt - new Vector3(.09f, 0, .09f), PostAt + new Vector3(.09f, 3, .09f), WagonMap.Timber);
     private static readonly Box Arm = Solid(PostAt + new Vector3(-.85f, 2.85f, -.06f), PostAt + new Vector3(.09f, 3, .06f), WagonMap.Timber);

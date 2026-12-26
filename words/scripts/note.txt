@@ -1,0 +1,32 @@
+# The clerk's true and useless note. The grain is in the store, the board says that there is none, and the factor goes by the bells,
+# which tell of something later than the note does, although he read the note after he had heard them.
+start note
+go factor
+ask factor
+expect told I have heard nothing from the store yet
+rest 60
+expect told The wagon stops: the gate is shut
+rest 180
+rest 33
+expect told The gate opens
+expect told You hear a stroke of a bell
+# After the bells, and with the note still on its way.
+reload
+rest 40
+expect board written
+expect told the second wagon stays here
+ask factor
+expect told I heard the bell ring twice
+expect told a delivery came at 09:28:20, and the note tells of 09:25:00, though I read it last
+go board
+read board
+expect told In the store at 09:25:00: nothing
+expect told the second wagon stays here
+# Those at the other end know how much it was.
+go gate
+go bell
+go storekeeper
+ask storekeeper
+expect told Fourteen sacks came at 09:28:20
+follow
+expect told the driver: 09:28:20

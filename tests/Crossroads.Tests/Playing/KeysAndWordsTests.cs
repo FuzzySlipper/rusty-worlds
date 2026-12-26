@@ -332,6 +332,12 @@ public sealed class KeysAndWordsTests
             if (starts) tap = [Edge(Of(Keys.Scenes).First(), InputEdge.Pressed), .. tap, Edge(Of(Keys.Scenes).First(), InputEdge.Released)];
             // A guard is up for as long as its key is held, and a tap of it is the plain word.
             Both(key.Name, tap, key.Actions is ["guard"] ? new Asked("guard") : words.Call(_ => key.Asks()), late: key.Actions.Count > 1 && key.Stands is not null, ahead: starts ? 1 : 0);
+            // On the morning of the note nothing happens for so long that they would still be waiting while the next keys are tried.
+            if (key.Name == Keys.UntilNews.Name && scene == "note")
+            {
+                keys.Call(_ => product.Stage.Play.Stop());
+                words.Call(_ => stage.Play.Stop());
+            }
             // The map that it opens has keys of its own.
             if (key.Name == Keys.Journal.Name)
             {
@@ -454,7 +460,7 @@ public sealed class KeysAndWordsTests
                 // Whether the world waits is what the rest is measured by, another scene begins in the air, and saving does nothing to this one.
                 "world" or "pause" or "start" or "restart" or "reload" or "save" or "saves" or "load" or "autosave" or "loading" or "island" => default,
                 "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
-                "drop" or "put" when scene is "wagon" or "causeway" => new(action.Name, "beans"),
+                "drop" or "put" when scene is "wagon" or "causeway" or "note" => new(action.Name, "beans"),
                 PackPlaces.Name => new(action.Name, Much: 1),
                 "move" => new(action.Name, InThePack(), 3),
                 "split" => new(action.Name, InThePack(), 1),
@@ -468,7 +474,7 @@ public sealed class KeysAndWordsTests
             };
             // Under the rules in which anyone can die nobody lies there beaten.
             if (asked == default || scene == "village-mortal" && action.Name == "aid") continue;
-            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene is "wagon" or "causeway" ? OnTheRoad(action.Name) : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
+            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene is "wagon" or "causeway" or "note" ? OnTheRoad(action.Name) : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -506,7 +512,7 @@ public sealed class KeysAndWordsTests
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
         }
 
-        string InThePack() => scene == "street" ? "bread" : scene is "wagon" or "causeway" ? "beans" : "bandage";
+        string InThePack() => scene == "street" ? "bread" : scene is "wagon" or "causeway" or "note" ? "beans" : "bandage";
 
         // Where each thing of the street can be done, with its people standing still and out of the way.
         string? InTheStreet(string verb)
@@ -586,7 +592,7 @@ public sealed class KeysAndWordsTests
         {
             // By then the wagon would have arrived, and nobody shoves it any more.
             // On the causeway the gunner may have knocked them down.
-            if (verb == "shove" || scene == "causeway")
+            if (verb == "shove" || scene is "causeway" or "note")
             {
                 Assert.Null(stage.Ask(new("restart")));
                 Settle();
@@ -614,6 +620,8 @@ public sealed class KeysAndWordsTests
                 "shut" or "open" => ("lever", new(28, 0, -26)),
                 "shove" => ("wagon", WagonMap.PlayerStart),
                 "disable" => (CausewayMap.Gun, CausewayMap.Hill),
+                "ask" => ("factor", CausewayMap.Depot.Feet with { Z = 4 }),
+                "cut" => (NoteMap.Bell, new(58.9f, 0, -23.25f)),
                 "read" => (CausewayMap.Board, CausewayMap.Depot.Feet with { Z = 4 }),
                 _ => ((string?)null, default),
             };

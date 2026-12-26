@@ -117,7 +117,7 @@ internal sealed class WagonScene : IScene
     public void Offer(Actions actions)
     {
         // Nobody is hurt on the morning of the note.
-        if (Game.Note is not null) actions.Add(new("follow", "Shows who knows what of the store, and from whom.", _ => Game.Tell("followed", Game.NameOf(Game.Player), why: string.Join('\n', Game.Note.Followed()))) { Plain = true });
+        if (Game.Note is not null) actions.Add(new("follow", "Shows who knows what of the store, and from whom.", _ => Game.Tell("followed", Game.NameOf(Game.Player), why: string.Join('\n', Game.Note.Followed()))));
         else actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead. Two strokes kill.", WagonGame.Sword));
         if (Game.Note is null) actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead. Whoever it hits dies of it a while later.", WagonGame.Bow));
         actions.Add(new("rest", "Lies down for so many seconds, which pass at once. Without a number it is half a minute.", asked => Game.Rest(asked.Much ?? LiesDownFor))
@@ -245,6 +245,7 @@ internal sealed class WagonScene : IScene
                 ["people"] = new JsonArray([.. way.People.Select(who => (JsonNode)Game.NameOf(who))]),
             },
             ["fight"] = Game.Fight is null ? null : JsonSerializer.SerializeToNode(Game.Fight.Now),
+            ["note"] = Game.Note is null ? null : JsonSerializer.SerializeToNode(Game.Note.Now, Plain),
             ["onTheWagon"] = Game.OnTheWagon,
             ["inTheStore"] = Game.InTheStore,
             ["gate"] = Game.GateShut ? "shut" : "open",
