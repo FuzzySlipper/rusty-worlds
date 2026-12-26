@@ -65,7 +65,7 @@ public sealed class KnowledgeTests
         Assert.Equal("00:22:00  prowler: somebody is out. Saw it from 00:10:00 on. Certain.", knows.Tell("keeper", 1320)[0]);
         // Whoever has it from her was told once.
         knows.Hears("guard", "keeper", knows.Of("keeper", 1320)[0].Account, How.Told, 1330);
-        Assert.Equal("00:22:00  prowler: somebody is out. Told by the keeper, 00:22:10. Certain.", knows.Tell("guard", 1330)[0]);
+        Assert.Equal("00:22:00  prowler: somebody is out. Told by the keeper, 00:22:10. Fairly sure.", knows.Tell("guard", 1330)[0]);
     }
 
     [Fact]
