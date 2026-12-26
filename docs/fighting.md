@@ -38,7 +38,7 @@ What you would notice first:
 **The blade has to cross a body.** Everyone's blow has a path through the air: a cut from one side to the other, a thrust, an overhead blow, a bite in front of the jaws. Whoever stands in it is met, unless a wall or a shut door comes first. Nothing is rolled for that.
 
 - **A body is what the game says it is:** one box for a wolf, or one for each limb. It has the size you see, but the drawing itself is never asked. So a fight goes the same way with the graphics turned down, or with nothing drawn at all.
-- **Whom it goes past:** your own side, always. Townspeople, unless you aimed at them. Nobody else.
+- **Whom it goes past:** the striker's own side, always. Townspeople, unless the striker aimed at them. Nobody else. That only says whom it touches. Whether they can die of it is asked [later](#from-the-hit-to-the-wound).
 - **How many it can hit** belongs to the attack. Your blade in Dagger stops at the first body. One of Wandering's weapons can hit up to three.
 - **Pointing help turns you, and never the blow** ([actions](actions.md)).
 
@@ -50,7 +50,7 @@ Always in this order, for everyone. A game puts a formula into each step, or lea
 
 | | Step | Dagger | Wandering |
 | --- | --- | --- | --- |
-| 1 | May it hurt them at all? | Not allies, nor whoever is immune to that metal | Not whom the game protects |
+| 1 | May it hurt them at all? | Not allies, nor whoever is immune to that metal | Not you in your moment of safety |
 | 2 | They know who struck. Had they noticed? | Your blow on somebody unaware counts for more | They may turn on you |
 | 3 | Is it turned aside? | Dodging and guard, both by chance. Blades wholly, blunt weapons by half. Each part of a beast's attack can fail against your reflexes | Guard |
 | 4 | How hard is it? | Weapon, strength, skill, heavy or winded | Weapon and might |
@@ -61,6 +61,8 @@ Always in this order, for everyone. A game puts a formula into each step, or lea
 | 9 | The push | Force against weight. Only your blows have it today | A fixed distance today |
 
 **A game hears of every meeting,** also of one that hurt nobody. In Dagger a blow that was turned aside trains your skill, and a kick still pushes.
+
+**Protected from dying isn't protected from harm.** A townsman whom a blow does meet goes through every step like anyone else. In step 7, harm that would have killed him leaves him down, and more of it while he is down doesn't change that ([actors](actors.md#hurt-but-not-killed)). It is the same near you and far away, whoever strikes. Only a deliberate act can kill him, and no blow is one.
 
 **What stays behind is an effect** as [that page](effects.md) has it. Poison wears off with the hours. A grab lasts as long as the beast holds on.
 
