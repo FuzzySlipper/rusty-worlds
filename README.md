@@ -26,6 +26,7 @@ seen, played and tested without loading any of them.
 - [docs/fighting.md](docs/fighting.md): a blow from its warning to the wound, the same for everyone, near you and far away. A proposal.
 - [docs/fighting-in-code.md](docs/fighting-in-code.md): where a game hooks into fighting, and what becomes of Dagger's own code for it. Part of the same proposal.
 - [docs/people.md](docs/people.md): where people are at an hour, what they do about what they know, how word travels, and what they feel and why. A proposal.
+- [docs/noticing.md](docs/noticing.md): how anybody comes to notice something, and what they then know of it, near you and far away. A proposal.
 - [docs/journeys.md](docs/journeys.md): a wagon that travels on whether or not anybody watches, on trial in Crossroads.
 - [docs/far-fights.md](docs/far-fights.md): a small fight that goes on without you, on trial in Crossroads, and what that shows for a game with distant battles.
 - [docs/effects.md](docs/effects.md): how effects wear off, and what hours that pass do to a body, on trial in Crossroads.
