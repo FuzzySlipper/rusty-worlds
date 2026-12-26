@@ -69,7 +69,8 @@ async function page(use, { menu = false } = {}) {
   game.addEventListener('focusout', () => { if (menu && mode === 'gameplay') menus.push('opened'); });
   const words = mountWordsConsole(root, {
     link,
-    focusGame: () => { mode = 'gameplay'; game.focus(); },
+    // A click is answered by the Engine, which asks for the pointer itself.
+    focusGame: (clicked) => { mode = 'gameplay'; if (!clicked) game.focus(); },
     ...(menu ? { leaveGame: () => { mode = 'interface'; } } : {}),
     mountPanel: async (host, options) => {
       console = options;
@@ -84,7 +85,8 @@ async function page(use, { menu = false } = {}) {
     await use({
       words, game, input, section, asked, settle,
       other, menus, mode: () => mode,
-      click: (what) => heard.pointerdown?.({ target: what }),
+      toGame: () => { mode = 'gameplay'; game.focus(); },
+      click: (what) => { heard.pointerdown?.({ target: what }); if (what === game && mode === 'gameplay') game.focus(); },
       hasKeys: (who) => document.activeElement === who,
       isOpen: () => open,
       fromOutside: (so) => { open = so; },
@@ -126,6 +128,19 @@ test('the game is told first who has the keys, so that nothing opens because it 
   await words.toggle();
   await words.toggle();
   assert.deepEqual([mode(), hasKeys(game), menus], ['gameplay', true, []]);
+}, { menu: true }));
+
+test('another screen that has the keys gives them back itself, and whoever comes back to the line takes them anew', () => page(async ({ words, game, input, other, mode, toGame, hasKeys, settle }) => {
+  await words.toggle();
+  other.focus();
+  await settle();
+  assert.equal(mode(), 'interface');
+  toGame();
+  await settle();
+  input.focus();
+  assert.deepEqual([mode(), hasKeys(input)], ['interface', true]);
+  await words.toggle();
+  assert.deepEqual([mode(), hasKeys(game)], ['gameplay', true]);
 }, { menu: true }));
 
 test('Escape closes it', () => page(async ({ words, game, input, section, hasKeys, isOpen, settle }) => {

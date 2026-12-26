@@ -65,7 +65,7 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
     public bool PlaysScript => run is not null;
 
     /// <summary>The game so far as a script that plays it again, as far as it can be repeated.</summary>
-    public IReadOnlyList<string> Script => typist?.Script ?? [];
+    public IReadOnlyList<string> Script => typist?.Script ?? (given.Count > 0 ? [heading.Line, .. given] : []);
 
     /// <summary>The whole of the last answer, for whoever can't see the game, and the number of the line it answers.</summary>
     public (long? To, Answer Answer)? LastAnswer { get; private set; }
