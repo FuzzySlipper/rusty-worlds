@@ -101,7 +101,8 @@ internal sealed class NoteWords : IKnowingRules
     {
         string hour = CausewayWords.Hour(Math.Floor(game.Clock.Now)), next = game.GateShut ? $"The gate opens at {CausewayWords.Hour(CausewayMap.At(9, 28))}." : "The gate is open.";
         string factor = game.Note!.Order is FactorsOrder order ? $"The factor has decided: the second wagon {(order.Sends ? "goes" : "stays here")}." : $"The factor decides at {CausewayWords.Hour(NoteMap.Decides)}.";
-        return $"It is {hour}. {next} {factor}\n{last}\n"
+        // The page draws several spaces as one, and how far a line is set in says from whom they have it.
+        return $"It is {hour}. {next} {factor}\n{last.Replace("  ", "\u00a0\u00a0")}\n"
             + $"{key(Scenes.Keys.Use, " uses what you point at: ask the storekeeper, the clerk, the driver or the factor, cut the bell's rope, read the board, pull the lever by the gate. ")}{key(Scenes.Keys.UseChosen, " does what is chosen on the hotbar. ")}{key(Scenes.Keys.Rest, " lies down for half a minute. ")}{key(Scenes.Keys.Commands, " has \"Who knows of it\", which shows how the news got about.")}";
     }
 }

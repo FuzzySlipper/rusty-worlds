@@ -406,4 +406,4 @@ What this page has to show there is that the factor's **reason** is right, and n
 4. **Does a blow count as one against somebody unaware while he is only uneasy?** I suggest yes, until he knows where you are. Otherwise the half second before he is sure would take your blow away.
 5. **Do people remember whom they merely saw pass?** I suggest yes, for a day and roughly. Then you can ask in the morning who was in the street, and so can the guard about you.
 
-Whether people may be wrong about each other, and suspect somebody who didn't do it, is asked [on the People page](people.md#questions-for-patch), so that he answers it once.
+Whether people may be wrong about each other, and suspect somebody who didn't do it, was asked [on the People page](people.md#what-patch-has-decided), and he has said yes.

@@ -1,6 +1,6 @@
 # People
 
-Patch agreed to this page on 2026-12-26 ("Yes to all, build"). [What he decided](#what-patch-has-decided) comes after everything he needed to read, and what follows that is for whoever builds it. Crossroads comes first, in [two steps](#what-crossroads-has-to-show): the clerk's note is being built (#12843), and the night in the street comes after he has played the scene from [noticing](noticing.md). That page goes together with this one and says how somebody comes to know something. Neither game changes until he agrees to that too.
+Patch agreed to this page on 2026-12-26 ("Yes to all, build"). [What he decided](#what-patch-has-decided) comes after everything he needed to read, and what follows that is for whoever builds it. Crossroads comes first, in [two steps](#what-crossroads-has-to-show): the clerk's note is there to be played (#12843), and the night in the street comes after he has played the scene from [noticing](noticing.md). That page goes together with this one and says how somebody comes to know something. Neither game changes until he agrees to that too.
 
 **The idea:** a person is an [actor](actors.md) with a life: a home, work, a day, people of their own and somebody they serve. Where they are at any hour follows from that life and from what has happened to them. What they do about something follows from what they know, never from what is true. Word goes from one to another as fast as somebody carries it, and what they feel has reasons they can name.
 
@@ -272,19 +272,28 @@ Two small steps. Before the second comes the scene to play from [noticing](notic
 
 ### First, the clerk's true and useless note
 
-It runs on the [causeway](far-fights.md) that Crossroads has already, with four people: the driver, the clerk, the storekeeper and the factor at the depot. The gate was shut before the wagon came.
+It is there to be played, as the scene `note`. It runs on the [causeway](far-fights.md), without the gun and with four people: the driver, the clerk, the storekeeper and the factor at the depot. The gate was shut before the wagon came.
 
 | Time | What happens | What the factor knows |
 | --- | --- | --- |
 | 09:25:00 | The clerk counts nothing in the store and writes it down. The gate keeps his note inside and the grain outside | Nothing new |
 | 09:28:00 | The gate opens. The clerk and the wagon pass each other | Nothing new |
 | 09:28:20 | Fourteen sacks arrive. The storekeeper rings twice, the agreed sign for a delivery | A delivery came at 09:28:20. Not how much |
-| by 09:29 | The note is on the board. It says none, and that was true at 09:25 | The store was empty at 09:25 |
+| 09:28:43 | The note is on the board. It says none, and that was true at 09:25 | The store was empty at 09:25 |
 | 09:29:00 | He must decide whether to send a second wagon | He doesn't send it: the bells are newer than the note, though he read the note last |
 
 **Then with the bell rope cut.** He sends it, on the best he has. In both runs the store holds fourteen, the clerk has written one true note, and the storekeeper can say why the two don't agree. Only his order is written down. No second wagon is needed.
 
 Each is run with you watching, with you far away, with a save after the bells, and with the hour passing at once. Noticing wants the same scene, so it is built once. What has to agree is the moment of his order **and his reason.** The grain alone would come out right even if he knew everything by magic.
+
+**To play it:** you begin beside the factor, and it takes five minutes. Ask anybody what they know and from whom. The storekeeper stands right behind the yard's low wall, and so does the bell, so you can talk over it and cut the rope over it while the gate is shut. "Who knows of it", among your commands, shows whom each piece of news has reached and through whom. In words it is `follow`. Lying down lets half a minute pass at once.
+
+**What building it has shown:**
+
+- **Telling needs nothing of its own for this.** The bell, the note and the board are holders in the same record as people are. Ringing is telling the bell, and the bell telling whoever hears it. Who tells whom, when, and what is kept back will need more, and that begins with the night in the street.
+- **A note stays behind, and its writer doesn't.** On his way the clerk sees the wagon at the gate and hears the bells. So he knows better than his own note by the time he pins it up. Nobody asks him, and he says as much when you do.
+- **An answer needs the reason kept beside the order.** The factor is asked later, when he may know more. What he says of his decision is what he went by then.
+- **You are a holder too.** What they tell you, you know from them, and it shows when you follow the news. The factor can't be told anything by you yet.
 
 ### Then, a night in the street
 
