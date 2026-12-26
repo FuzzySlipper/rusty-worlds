@@ -99,8 +99,8 @@ internal sealed class Saves : IDisposable
         autosave.NotWhile("a jump or a fall", () => stage.Player.InTheAir);
         // Also what leaves the player free to act, such as their arrow in the air. A walk is lost too, and nobody misses it.
         autosave.NotWhile("something a save would lose", () => stage.Play.UnderWay.Any(line => line != Stage.Walking && !stage.Scene.Keeps(line)));
-        // The way to another place, a question, a menu: whatever time by hand doesn't get past. A pause is no reason to wait.
-        autosave.NotWhile("what holds the world", () => stage.Play.HeldFast is not null);
+        // Not whatever holds the world: a pause, a menu and the console do that too, and somebody may well quit from there.
+        autosave.NotWhile("ground that is loading", () => stage.Scene.Loads);
         autosave.NotWhile("being beaten", () => stage.Scene.Held is not null);
         stage.Scene.SavesItself(autosave, Before);
         // The first save of a scene takes up to a fifth of a second, and later ones a ten-thousandth. So the first is made here, where a scene begins and

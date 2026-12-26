@@ -47,6 +47,8 @@ The game switches on the reasons it wants:
 - being beaten or dead
 - a fight, if the game wants that
 
+A pause, an open menu or a world that waits is no bad moment. Many people quit from there.
+
 Worlds looks once an update, between two steps, so a save never shows half a step. It looks while the world stands still too, and it never makes a waiting world go on.
 
 **Fights:** each game chooses. The suggestion is to wait while somebody is after the player, because a save with a wolf at your throat isn't one you want to go back to. In a fight with many it hardly matters: somebody is always in the middle of a blow, so the save waits until the end anyway. A game with long battles should know that it gets no save by itself during one.

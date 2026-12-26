@@ -153,14 +153,21 @@ public sealed class SavesItselfTests : IDisposable
         Assert.Empty(stage.Saves.Kept);
     });
 
-    /// <summary>The window is closed while they play. The next time the game is begun, that save is on the list and can be gone on from.</summary>
-    [Fact]
-    public void Closing_the_window_saves_the_game()
+    /// <summary>The window is closed while they play, with the console open, or in a pause. The next time the game is begun, that save is on the list and can be gone on from.</summary>
+    [Theory]
+    [InlineData("playing")]
+    [InlineData("console")]
+    [InlineData("pause")]
+    public void Closing_the_window_saves_the_game(string at)
     {
         InAWindow((product, window) =>
         {
             product.Stage.Start("village");
             window.Update(30);
+            if (at == "console") product.Console.Open();
+            if (at == "pause") Assert.Null(product.Stage.Ask(new("pause")));
+            window.Update(2);
+            Assert.Equal(at != "playing", product.Stage.Play.HeldBy is not null);
             product.Shutdown();
         });
         InAWindow((product, window) =>
