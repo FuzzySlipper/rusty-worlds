@@ -69,6 +69,9 @@ public interface IMapRules
     /// <summary>What can be written on a mark without typing anything, such as with a controller.</summary>
     IReadOnlyList<string> Words => ["Look here", "Way on", "Danger", "Water", "Shut"];
 
+    /// <summary>What is nearer than this they are at, and the compass no longer points to it, in metres.</summary>
+    float AtIt => 3;
+
     /// <summary>How many marks of their own they can have on all the maps together.</summary>
     int MostMarks => 200;
 }

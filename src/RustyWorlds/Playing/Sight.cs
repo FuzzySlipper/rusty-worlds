@@ -102,6 +102,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     private readonly List<Happening> happened = [];
     private readonly List<Noticed> noticed = [];
     private long read, count;
+    private double when;
 
     public ISightRules Rules => rules;
     public WalkGround Ground => ground;
@@ -139,7 +140,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     /// <param name="at">The time, however the caller counts it, that what is seen now is marked with.</param>
     public void Look(in Gaze from, double at)
     {
-        From = from;
+        (From, when) = (from, at);
         about.Clear();
         stood.Clear();
         foreach (ref readonly Thing one in CollectionsMarshal.AsSpan(view)) if (one.Stands is not null) stood.Add(one.Name);
@@ -161,7 +162,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
                 if (!now.Add(thing.Name)) throw new InvalidOperationException($"Two things here are '{thing.Id}' or called '{thing.Name}'. Each needs an identity and a name of its own.");
                 view.Add(thing);
             }
-            known[thing.Name] = new Sighting(thing with { Stands = null }, shows, at) { At = thing.Place is string place && rules.BeginningOf(place) is Vector3 begins ? new Spot(place, thing.Feet - begins) : null };
+            Know(thing, shows);
         }
         TakeOffMap();
         foreach (string gone in before)
@@ -170,6 +171,21 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
         // What happened to it was still told by its name.
         foreach (string gone in stood)
             if (!now.Contains(gone) && known.TryGetValue(gone, out Sighting last) && Missing(last) && !IsAbout(last.Thing.Id)) Forget(last.Thing);
+    }
+
+    private void Know(in Thing thing, bool shows) =>
+        known[thing.Name] = new Sighting(thing with { Stands = null }, shows, when) { At = thing.Place is string place && rules.BeginningOf(place) is Vector3 begins ? new Spot(place, thing.Feet - begins) : null };
+
+    /// <summary>
+    /// The player has changed their map. They know at once what is on it and what no longer is, also while no time passes. They neither
+    /// look about nor listen by that.
+    /// </summary>
+    public void TakeMap()
+    {
+        about.Clear();
+        rules.About(about);
+        foreach (ref readonly Thing one in CollectionsMarshal.AsSpan(about)) if (one.OnMapOnly) Know(one with { Name = NameFor(one) }, false);
+        TakeOffMap();
     }
 
     /// <summary>They no longer know of what was only on their map and has been taken off it.</summary>

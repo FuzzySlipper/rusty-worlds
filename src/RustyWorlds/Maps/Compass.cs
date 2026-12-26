@@ -34,9 +34,6 @@ public sealed class Compass(MapBook book)
     public float NamesWithin { get; init; } = MathF.PI / 3;
     public float NamesApart { get; init; } = MathF.PI / 9;
 
-    /// <summary>What is nearer than this they are at, and it is no longer pointed to, in metres.</summary>
-    public float AtIt { get; init; } = 3;
-
     /// <summary>Which way they face, in radians.</summary>
     public float Yaw { get; private set; }
 
@@ -56,10 +53,8 @@ public sealed class Compass(MapBook book)
         if (marks.Length < all.Count) marks = new CompassMark[Math.Max(all.Count, marks.Length * 2)];
         foreach (MapPoint one in all)
         {
-            Vector3 way = one.At - here.Feet;
-            double far = new Vector2(way.X, way.Z).Length();
-            if (far < AtIt || far > one.ShowsFrom) continue;
-            float bearing = Facing.Yaw(way);
+            if (!book.PointsTo(one, here.Feet, out double far)) continue;
+            float bearing = Facing.Yaw(one.At - here.Feet);
             CompassMark mark = new(one, far, bearing, Says(one, far, bearing, before.AsSpan(0, Math.Min(had, before.Length))), MathF.Abs(Off(bearing, Yaw)) <= Half, false);
             int at = count++;
             for (; at > 0 && Before(mark, marks[at - 1]); at--) marks[at] = marks[at - 1];

@@ -52,6 +52,28 @@ public sealed class SeenMapTests
         Assert.Equal(SeenMap.Solid, map.At(new(-2, 0, -4.1f)));
     });
 
+    /// <summary>Someone who looks up doesn't have what stands low before them on the map, and has it once they lower their eyes.</summary>
+    [Fact]
+    public void What_lies_below_their_view_stays_unseen_until_they_look_there() => Bed.Run([new(new(-6, -.2f, -6), new(6, 0, 6)), new(new(-2, 0, -4), new(2, 1, -3))], bed =>
+    {
+        Barriers barriers = new(bed.Engine.Spatial, bed.Session, new ShutDoors(new TestDoors()));
+        foreach (float far in new[] { 6f, 40f })
+        {
+            SeenMap map = new(Rules with { Far = far });
+            // They look 35 degrees up and see 40 to each side of that, so 5 below the level.
+            Stand(35);
+            Assert.Equal(SeenMap.Unseen, map.At(new(.2f, 0, -3.2f)));
+            Stand(0);
+            Assert.Equal(SeenMap.Low, map.At(new(.2f, 0, -3.2f)));
+
+            void Stand(float up)
+            {
+                (float sin, float cos) = MathF.SinCos(up * MathF.PI / 180);
+                for (int i = 0; i < 40; i++) map.Look(barriers, new(new(0, 1.6f, 0), new(0, sin, -cos)), default, default);
+            }
+        }
+    });
+
     /// <summary>What costs is the number of looks, and it is a count, so that it can be tested.</summary>
     [Fact]
     public void So_many_looks_go_out_at_a_step_and_none_once_there_is_nothing_new() => Play((bed, barriers, gate) =>

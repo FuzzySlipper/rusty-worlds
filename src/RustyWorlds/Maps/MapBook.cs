@@ -64,6 +64,16 @@ public sealed class MapBook(IMapRules rules, MapBookState? was = null)
         return null;
     }
 
+    /// <summary>Whether the compass points to something from a spot on the same map. The band and the words both go by this.</summary>
+    /// <param name="one">What it is.</param>
+    /// <param name="feet">Where they stand, in the map's coordinates.</param>
+    /// <param name="far">How far off it is across the ground, in metres.</param>
+    public bool PointsTo(in MapPoint one, Vector3 feet, out double far)
+    {
+        far = new Vector2(one.At.X - feet.X, one.At.Z - feet.Z).Length();
+        return far >= rules.AtIt && far <= one.ShowsFrom;
+    }
+
     /// <summary>What there is to point to on a map, the player's own marks among it. This is the one list.</summary>
     public void All(string map, List<MapPoint> into)
     {

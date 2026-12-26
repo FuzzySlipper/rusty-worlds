@@ -72,7 +72,7 @@ internal static class MapWords
         {
             List<MapPoint> on = [];
             book.All(map, on);
-            IEnumerable<Pointed> points = on.Where(one => all || new Vector2(one.At.X - here.Feet.X, one.At.Z - here.Feet.Z).Length() <= one.ShowsFrom)
+            IEnumerable<Pointed> points = on.Where(one => all || book.PointsTo(one, here.Feet, out _))
                 .Select(one => new Pointed(one.Id, one.Kind) { Called = one.Name.Equals(one.Id, StringComparison.OrdinalIgnoreCase) ? null : one.Name, At = map == here.Map ? Bearing.Of(one.At - here.Feet, here.Yaw) : null });
             return [.. points.OrderBy(one => one.At?.Far)];
         }

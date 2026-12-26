@@ -142,7 +142,11 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         ArgumentNullException.ThrowIfNull(line);
         if (!IsOpen) return [];
         Attach();
-        IReadOnlyList<Offer> fits = Inside(() => Playing.Offers.For(game, line));
+        IReadOnlyList<Offer> fits = Inside(() =>
+        {
+            typist?.TakeMap();
+            return Playing.Offers.For(game, line);
+        });
         if (next is null || !string.IsNullOrWhiteSpace(line) || played != game.Played || sight != game.Sight) return fits;
         return [.. next, .. fits.Where(one => next.All(listed => listed.Line != one.Line))];
     }

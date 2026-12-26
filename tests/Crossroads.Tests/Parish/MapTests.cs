@@ -83,7 +83,9 @@ public sealed class MapTests
                 case "mouse":
                     Page(new { act = "point", map = ParishMaps.Land, id = mark.Id });
                     Page(new { act = "mark", map = ParishMaps.Land });
-                    Page(new { act = "mark", map = ParishMaps.Land, words = "Way on" });
+                    // The word that stands ready is taken with the arrow beside it, and then the page sends none of its own.
+                    Page(new { act = "word", map = ParishMaps.Land, steps = 1 });
+                    Page(new { act = "mark", map = ParishMaps.Land, words = "" });
                     break;
                 default:
                     Types($"map change {number} Way on");

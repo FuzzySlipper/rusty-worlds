@@ -166,9 +166,10 @@ public sealed class SeenMap
     private float Pitch(float part, bool rises, float pitch, float height)
     {
         float reach = rules.UpAndDown * MathF.PI / 180, lowest = MathF.Max(pitch - reach, -1.55f), highest = MathF.Min(pitch + reach, 1.55f);
-        if (rises || lowest > -.05f || height <= 0) return float.Lerp(highest > 0 ? MathF.Max(lowest, 0) : lowest, highest, part);
-        float nearest = height / MathF.Tan(-lowest), furthest = highest < -.05f ? MathF.Min(rules.Far, height / MathF.Tan(-highest)) : rules.Far;
-        return -MathF.Atan(height / float.Lerp(MathF.Min(nearest, furthest), furthest, part));
+        float nearest = lowest < 0 && height > 0 ? height / MathF.Tan(-lowest) : float.PositiveInfinity;
+        // Nothing below what they have before them is ever looked at. Where the floor is too far off for them, there is nothing to aim at.
+        if (rises || nearest >= rules.Far) return float.Lerp(rises && highest > 0 ? MathF.Max(lowest, 0) : lowest, highest, part);
+        return -MathF.Atan(height / float.Lerp(nearest, highest < 0 ? MathF.Min(rules.Far, height / MathF.Tan(-highest)) : rules.Far, part));
     }
 
     /// <summary>What they know of a square, by a point in it.</summary>

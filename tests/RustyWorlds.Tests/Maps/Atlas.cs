@@ -20,6 +20,7 @@ internal sealed class Atlas : IMapRules
 
     public MapPlace Here { get; set; } = new(Field, default, 0);
     public int MostMarks { get; set; } = 200;
+    public float AtIt { get; set; } = 3;
 
     public IReadOnlyList<MapSheet> Maps { get; set; } =
     [

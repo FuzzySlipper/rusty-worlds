@@ -235,9 +235,20 @@ public sealed class Typist
         End();
     }
 
+    /// <summary>Marks can come onto the map and go from it while no time passes, by typing or by hand, and then nothing has looked since.</summary>
+    internal void TakeMap()
+    {
+        if (game.Loads || game.Sight != sight || game.Maps is not MapBook book || (book, book.Revision) == map) return;
+        map = (book, book.Revision);
+        sight.TakeMap();
+    }
+
+    private (MapBook? Book, long Revision) map;
+
     /// <summary>Answers a line that only reads, also while something goes on: look, map and help. Null for any other.</summary>
     internal Answer? Read(string line)
     {
+        TakeMap();
         string[] words = Words(line);
         return words.Length > 0 && words[0].ToLowerInvariant() is "look" or MapWords.Map or MapWords.Compass or "help" && !MapWords.Changes(words) ? Aside(new Answer(line.Trim(), Stand()), words) : null;
     }
@@ -285,6 +296,7 @@ public sealed class Typist
     {
         line = line.Trim();
         Elsewhere();
+        TakeMap();
         (answer, took, step, cut, acted, began, limit, ending, gone, afresh, carried) = (new Answer(line, answer.Now), 0, 0, false, false, game.Feet, null, false, false, false, false);
         news.Clear();
         string[] words = Words(line);
@@ -304,6 +316,7 @@ public sealed class Typist
         if (Aside(answer, words) is Answer aside)
         {
             answer = aside;
+            TakeMap();
             // This one changes something, though not in the world, and a script may want to know that it did.
             string first = words[0].ToLowerInvariant();
             if (first == KeyWords.Name || HotbarWords.Has(first) || MapWords.Changes(words)) came = aside.Came ?? aside.Refused?.Why ?? "";

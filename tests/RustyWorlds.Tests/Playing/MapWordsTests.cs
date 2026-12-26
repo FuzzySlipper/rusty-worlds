@@ -24,6 +24,27 @@ public sealed class MapWordsTests
         Assert.Contains("map field", game.Type("map attic").Refused!.Meant);
     });
 
+    /// <summary>What they are at already is on neither, and how near that is the game says once for both.</summary>
+    [Fact]
+    public void The_compass_in_words_has_what_the_band_has() => Play((game, atlas) =>
+    {
+        game.Type("map mark Here");
+        game.Type("map mark 4 east Close by");
+        Compass band = new(game.Maps!);
+        Assert.Equal(["home", "mark-2", "mill", "well"], Both());
+        atlas.AtIt = 6;
+        Assert.Equal(["home", "mill", "well"], Both());
+        Assert.Contains(game.Type("map").Points!, one => one.Name == "mark-1");
+
+        string[] Both()
+        {
+            band.Look();
+            string[] shown = [.. band.Marks.ToArray().Select(one => one.Point.Id).Order()];
+            Assert.Equal(shown, game.Type("compass").Points!.Select(one => one.Name).Order());
+            return shown;
+        }
+    });
+
     [Fact]
     public void A_mark_is_put_where_they_say() => Play((game, atlas) =>
     {
@@ -48,15 +69,19 @@ public sealed class MapWordsTests
     public void They_go_to_what_is_on_the_map_by_its_name_and_not_to_what_is_off_it() => Play((game, atlas) =>
     {
         game.Type("map mark 3 east There");
-        game.Type("wait .1");
         Vector3 from = game.Feet;
         Assert.Null(game.Type("go mark-1").Refused);
         Assert.InRange(game.Feet.X - from.X, 2, 3.5f);
         // It isn't something that stands about there.
         Assert.DoesNotContain(game.Type("look").Now.Sees, one => one.Name == "mark-1");
-        game.Type("map remove 1");
-        game.Type("wait .1");
+        // It is off the map at once, whether they typed that or did it by hand, and nothing they see is changed by it.
+        double played = game.Played;
+        string sees = string.Join(' ', game.Type("look").Now.Sees.Select(one => one.Name));
+        Assert.DoesNotContain(game.Type("map remove 1").Now.Knows, one => one.Name == "mark-1");
         Assert.NotNull(game.Type("go mark-1").Refused);
+        Assert.Null(game.Maps!.Add(Atlas.Field, new(12, 0, 10), "Here again"));
+        Assert.Contains(game.Type("look").Now.Knows, one => one.Name == "mark-2");
+        Assert.Equal((played, sees), (game.Played, string.Join(' ', game.Type("look").Now.Sees.Select(one => one.Name))));
     });
 
     [Fact]

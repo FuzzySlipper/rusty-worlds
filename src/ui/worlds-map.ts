@@ -217,10 +217,19 @@ export function mountMap(root: HTMLElement, options: MapOptions): MountedMap {
   text.type = 'text';
   text.autocomplete = 'off';
   const ready = make('div', 'ready', writing);
-  button('before', ready, '‹', () => ask('word', { steps: -1 }));
-  const word = make('span', 'word', ready);
-  button('next', ready, '›', () => ask('word', { steps: 1 }));
-  const write = (): void => ask('mark', { words: text.value });
+  // Whether they have taken one of the words that stand ready, and not typed since. The game knows which one, also when they are quicker
+  // than the page hears of it.
+  let picked = false;
+  const pick = (steps: number): void => {
+    picked = true;
+    if (steps !== 0) ask('word', { steps });
+    else if (facts?.writing) text.value = facts.writing.ready;
+  };
+  text.addEventListener('input', () => (picked = false));
+  button('before', ready, '‹', () => pick(-1));
+  const word = button('word', ready, '', () => pick(0));
+  button('next', ready, '›', () => pick(1));
+  const write = (): void => ask('mark', { words: picked || !facts?.writing?.types ? '' : text.value });
   button('write', writing, labels.write, write);
   button('cancel', writing, labels.cancel, () => ask('back'));
   const keys = make('p', 'keys', foot);
@@ -376,7 +385,7 @@ export function mountMap(root: HTMLElement, options: MapOptions): MountedMap {
     if (event.isComposing || event.type !== 'keydown') return;
     if (event.key === 'Enter') write();
     else if (event.key === 'Escape') ask('back');
-    else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') ask('word', { steps: event.key === 'ArrowUp' ? -1 : 1 });
+    else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') pick(event.key === 'ArrowUp' ? -1 : 1);
     else return;
     event.preventDefault();
   };
@@ -495,7 +504,8 @@ export function mountMap(root: HTMLElement, options: MapOptions): MountedMap {
       set(mark, now.own ? labels.change : labels.mark);
       remove.hidden = !now.own;
       set(remove, now.asks ? labels.sure : labels.remove);
-      if (now.writing && !was?.writing) text.value = now.writing.was;
+      if (now.writing && !was?.writing) (text.value = now.writing.was), (picked = false);
+      else if (now.writing && picked) text.value = now.writing.ready;
       writing.hidden = now.writing === null;
       if (now.writing) {
         text.maxLength = now.writing.most;

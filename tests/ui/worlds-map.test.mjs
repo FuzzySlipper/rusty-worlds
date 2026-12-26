@@ -143,18 +143,49 @@ test('with a keyboard they type on a mark, and nothing typed is for the game', (
   assert.equal(text.value, 'Left is water');
   const heard = [];
   root.addEventListener('keydown', (event) => heard.push(event.key));
-  for (const key of ['q', 'ArrowDown', 'Enter', 'Escape']) text.send('keydown', { key, type: 'keydown' });
+  for (const key of ['q', 'Enter', 'ArrowDown', 'Escape']) text.send('keydown', { key, type: 'keydown' });
   assert.deepEqual(heard, []);
-  assert.deepEqual(take(), [{ act: 'word', steps: 1 }, { act: 'mark', words: 'Left is water' }, { act: 'back' }]);
+  assert.deepEqual(take(), [{ act: 'mark', words: 'Left is water' }, { act: 'word', steps: 1 }, { act: 'back' }]);
   it.show(facts());
   assert.deepEqual([types, text.focused], [[true, false], false]);
+});
+
+test('a word that stands ready takes the place of what was written, until they type again', () => {
+  const { it, take, part } = map();
+  ready(it, take);
+  const writes = (now) => it.show(facts({ writing: { ready: now, was: 'Danger', types: true, most: 120 } }));
+  writes('Look here');
+  const text = part('text');
+  const last = () => take().at(-1);
+  part('write').send('click');
+  assert.deepEqual(last(), { act: 'mark', words: 'Danger' });
+  part('next').send('click');
+  // They are quicker than the game. It has the word already, and an empty line means that one.
+  part('write').send('click');
+  assert.deepEqual(take(), [{ act: 'word', steps: 1 }, { act: 'mark', words: '' }]);
+  writes('Way on');
+  assert.equal(text.value, 'Way on');
+  text.value = 'Way on, left';
+  text.send('input');
+  writes('Way on');
+  assert.equal(text.value, 'Way on, left');
+  part('write').send('click');
+  assert.deepEqual(last(), { act: 'mark', words: 'Way on, left' });
+  // The one that stands there already can be taken too.
+  part('word').send('click');
+  assert.equal(text.value, 'Way on');
+  part('write').send('click');
+  assert.deepEqual(last(), { act: 'mark', words: '' });
 });
 
 test('with a controller the words stand ready and nothing takes the focus', () => {
   const { it, types, part, take } = map();
   ready(it, take);
-  it.show(facts({ writing: { ready: 'Danger', was: '', types: false, most: 120 } }));
+  it.show(facts({ writing: { ready: 'Danger', was: 'Old', types: false, most: 120 } }));
   assert.deepEqual([types, part('text').hidden, part('word').textContent], [[], true, 'Danger']);
+  // What was there before isn't seen, and so it isn't what is written.
+  part('write').send('click');
+  assert.deepEqual(take(), [{ act: 'mark', words: '' }]);
 });
 
 test('taking a mark out is asked first, and what is asked is on the button', () => {
