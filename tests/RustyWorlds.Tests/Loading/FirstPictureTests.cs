@@ -6,7 +6,7 @@ namespace RustyWorlds.Tests.Loading;
 /// <summary>The wait for the renderer, with a renderer whose word the test chooses.</summary>
 public sealed class FirstPictureTests
 {
-    private const double Update = 1d / 60, Patience = 8;
+    private const double Update = 1d / 60, Patience = 30;
 
     /// <summary>The number is the one at the second look, and what a scene brings after that is not waited for. Then it stays a few updates longer.</summary>
     [Fact]
@@ -23,51 +23,53 @@ public sealed class FirstPictureTests
         Assert.Empty(it.Told);
     }
 
-    /// <summary>A count that never gets there holds nobody for longer than the game has patience, and that is told once, with the count, the time and the scene.</summary>
+    /// <summary>
+    /// A count that doesn't move for as long as the game has patience stands. The player reads for how long, and it is waited for all the same. That is
+    /// told once, with the numbers and the scene, and once more when it is over: when it moves, or when the player goes on.
+    /// </summary>
     [Fact]
-    public void A_count_that_never_gets_there_is_given_up_and_told()
+    public void A_count_that_stands_is_said_and_still_waited_for()
     {
         Try it = new() { Drawn = 514, Last = 631 };
-        Assert.InRange(it.UntilOver() * Update, Patience, Patience + .1);
-        for (int i = 0; i < 5; i++) Assert.False(it.Next());
-        Assert.Equal("The loading screen of 'parish' went without the Engine's word that the scene is drawn: its count stood at 514 of 631 for 8.0 s, after 8.0 s in all, with 0 pending and 0 failed.",
+        Assert.InRange(it.UntilItStands() * Update, Patience, Patience + .1);
+        Assert.Equal("The picture has been standing still for 30 seconds. It can come back after some minutes. If it doesn't, start the game again.", it.Trouble);
+        for (int i = 0; i < 60.5 * 60; i++) Assert.True(it.Next());
+        Assert.Contains("for 90 seconds", it.Trouble);
+        Assert.Equal("The loading screen of 'parish' waits for the Engine to have drawn the scene, and its count has stood at 514 of 631 for 30.0 s, after 30.0 s in all, with 0 pending and 0 failed.",
             Assert.Single(it.Told).InWords("parish"));
 
+        it.Drawn = 600;
+        Assert.True(it.Next());
+        Assert.Null(it.Trouble);
+        Assert.Matches("^The Engine gets on with 'parish' again: its count had stood for 90\\.[4-6] s and is at 600 of 631 now\\.$", it.Told[^1].InWords("parish"));
+        it.UntilItStands();
+        it.Drawn = 631;
+        Assert.Equal((false, null), (it.Next(), it.Trouble));
+
         // The next scene is waited for anew.
+        it.Last = 700;
         it.Begin();
-        Assert.InRange(it.UntilOver() * Update, Patience, Patience + .1);
-        Assert.Equal(2, it.Told.Count);
+        Assert.InRange(it.UntilItStands() * Update, Patience, Patience + .1);
+        it.Leave();
+        it.Leave();
+        Assert.Null(it.Trouble);
+        Assert.Equal("The loading screen of 'inn' was left without the Engine's word that the scene is drawn: its count had stood at 631 of 700 for 30.0 s.", it.Told[^1].InWords("inn"));
+        Assert.Equal([Standstill.Began, Standstill.Moved, Standstill.Began, Standstill.Moved, Standstill.Began, Standstill.Left], it.Told.Select(one => one.Is));
     }
 
-    /// <summary>Slow is not stuck: it stays for as long as either number moves within the time, and is drawn in the end.</summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_slow_machine_that_gets_on_is_waited_for(bool allInOneNumber)
+    /// <summary>Slow is not stuck: nothing is said for as long as the count moves within the time, and it is drawn in the end.</summary>
+    [Fact]
+    public void A_slow_machine_that_gets_on_is_waited_for()
     {
-        Try it = new() { Drawn = 0, Last = 10, Pending = 10 };
+        Try it = new() { Last = 10 };
         it.Next();
         it.Next();
-        for (int i = 0; i < 9; i++)
-        {
-            for (int updates = 0; updates < 7 * 60; updates++) Assert.True(it.Next());
-            it.Pending--;
-            if (!allInOneNumber) it.Drawn++;
-        }
+        for (; it.Drawn < 9; it.Drawn++)
+            for (int updates = 0; updates < (Patience - 1) * 60; updates++) Assert.True(it.Next());
         Assert.True(it.Next());
         it.Drawn = 10;
         Assert.False(it.Next());
         Assert.Empty(it.Told);
-    }
-
-    /// <summary>What comes and goes beside it isn't getting on, or a scene that prepares something all the time would never let them in.</summary>
-    [Fact]
-    public void New_work_that_comes_and_goes_does_not_put_it_off()
-    {
-        Try it = new() { Drawn = 3, Last = 5 };
-        it.Each = i => it.Pending = (uint)(1 + i % 3);
-        Assert.InRange(it.UntilOver() * Update, Patience, Patience + .1);
-        Assert.Single(it.Told);
     }
 
     /// <summary>After a long halt the renderer has its time all the same.</summary>
@@ -77,10 +79,8 @@ public sealed class FirstPictureTests
         Try it = new() { Drawn = 3, Last = 5 };
         it.Next();
         it.Next();
-        Assert.True(it.Next(600));
-        it.Drawn = 5;
-        Assert.False(it.Next());
-        Assert.Empty(it.Told);
+        it.Next(600);
+        Assert.Null(it.Trouble);
     }
 
     /// <summary>On a machine so busy that an update takes most of a second, they wait no longer than on another.</summary>
@@ -88,35 +88,37 @@ public sealed class FirstPictureTests
     public void Slow_updates_do_not_make_the_wait_longer()
     {
         Try it = new() { Drawn = 3, Last = 5 };
-        double waited = 0;
-        while (it.Next(.8)) waited += .8;
-        Assert.InRange(waited, Patience, Patience + 2);
-        Assert.InRange(Assert.Single(it.Told).Stood, Patience, Patience + .8);
+        Assert.InRange(it.UntilItStands(.8) * .8, Patience, Patience + 2);
     }
 
     private sealed class Try
     {
         private readonly FirstPicture picture;
-        private int asked;
 
         internal Try(int behind = 0)
         {
-            picture = new(() => new(Drawn, Last, Pending, 0), Patience, Told.Add, behind);
+            picture = new(() => new(Drawn, Last, 0, 0), Told.Add) { Behind = behind };
             Begin();
         }
 
         internal ulong Drawn { get; set; }
         internal ulong Last { get; set; }
-        internal uint Pending { get; set; }
-        internal Action<int>? Each { get; set; }
-        internal List<PictureMissing> Told { get; } = [];
+        internal string? Trouble => picture.Trouble;
+        internal List<PictureStands> Told { get; } = [];
 
         internal void Begin() => picture.Begin();
+        internal void Leave() => picture.Leave();
 
-        internal bool Next(double seconds = Update)
+        internal bool Next(double seconds = Update) => picture.Waits(seconds);
+
+        internal int UntilItStands(double seconds = Update)
         {
-            Each?.Invoke(asked++);
-            return picture.Waits(seconds);
+            for (int i = 0; i < 10_000; i++)
+            {
+                Assert.True(Next(seconds));
+                if (Trouble is not null) return i;
+            }
+            throw new InvalidOperationException("It never stood.");
         }
 
         internal int UntilOver()

@@ -67,7 +67,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     internal Stage(IEngineContext engine, PlayerTuning tuning, string first, ISaveStore? saves = null, Func<ResourcePreparationReadout>? drawn = null)
     {
         this.engine = engine;
-        picture = new(drawn ?? (() => engine.Graphics.ReadResourcePreparation()), Patience, missing => Warns?.Invoke(missing.InWords(Name)), PicturesBehind);
+        picture = new(drawn ?? (() => engine.Graphics.ReadResourcePreparation()), stands => Warns?.Invoke(stands.InWords(Name), stands.Is == Standstill.Began))
+        {
+            Behind = PicturesBehind,
+            Words = seconds => $"The picture has been standing still for {seconds} seconds. It can come back after some minutes, and then you are there. If it doesn't, start Crossroads again. If you go on now, you may see where you were before.",
+        };
         this.tuning = tuning;
         // They are the player's and not a scene's, so they stay as they are from one to the next.
         input = new FpsInput(engine, PlayerBody.Reads(tuning, Scenes.Keys.Afoot), Scenes.Keys.All);
@@ -217,14 +221,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private readonly FirstPicture picture;
     private const int PicturesBehind = 8;
 
-    // How long the Engine's count may stand still before they go on without it. A slow machine that gets on isn't cut short by it.
-    internal const double Patience = 8;
-
     // How long the update is that the loading screen has to itself.
     private double passes;
 
-    /// <summary>Told when the player had to go on without the Engine's word that the scene is drawn. That is a fault, and nobody should miss it.</summary>
-    internal Action<string>? Warns { get; set; }
+    /// <summary>Told when the Engine has stopped getting on with the scene they come to, and with false when that is over. It is a fault, and nobody should miss it.</summary>
+    internal Action<string, bool>? Warns { get; set; }
 
     /// <summary>Shows another scene, at once or by way of the loading screen. The one now playing is left only when the other stands, and not at all if that fails.</summary>
     /// <param name="then">What there is to say and to put back once the player is in it.</param>
@@ -262,7 +263,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
                 Enter(next, then, same);
             }),
             // Until then the picture is still that of the scene they came from.
-            Step(null, "The first picture is drawn", picture.Begin, () => picture.Waits(passes)),
+            Step(null, "The first picture is drawn", picture.Begin, () => picture.Waits(passes), () => picture.Trouble),
         ], failure =>
         {
             GiveUp();
@@ -273,14 +274,14 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         });
         Belong();
 
-        LoadingStep Step(string? fails, string says, Action does, Func<bool>? loads = null)
+        LoadingStep Step(string? fails, string says, Action does, Func<bool>? loads = null, Func<string?>? trouble = null)
         {
             int left = LoadsSlowly ? SlowFor : 0;
             return new(says, () =>
             {
                 does();
                 Fail(fails);
-            }, () => loads?.Invoke() == true ? LoadingShare.Unknown : left-- > 0 ? LoadingShare.Of(1 - (double)left / SlowFor) : LoadingShare.Over);
+            }, () => loads?.Invoke() == true ? LoadingShare.Unknown with { Trouble = trouble?.Invoke() } : left-- > 0 ? LoadingShare.Of(1 - (double)left / SlowFor) : LoadingShare.Over);
         }
     }
 
@@ -295,6 +296,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>Whatever was on its way in isn't wanted any more.</summary>
     private void GiveUp()
     {
+        picture.Leave();
         Loading?.Close();
         coming?.Dispose();
         coming = null;
@@ -302,7 +304,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     /// <summary>
     /// One update of the loading screen. True when it was one, and then the update has nothing else to do: no key means anything, nothing is
-    /// saved and no time passes. What the player pressed meanwhile is over with it.
+    /// saved and no time passes. What the player pressed meanwhile is over with it. Only when it says that it doesn't get on, the key for things and
+    /// the page go on without it.
     /// </summary>
     /// <param name="meanwhile">What the player pressed.</param>
     /// <param name="seconds">How long it is since the last update by the clock on the wall.</param>
@@ -310,10 +313,23 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         if (Loading is not { IsOpen: true }) return false;
         passes = seconds;
-        bool loads = Loading.Update();
-        if (!loads) Belong();
-        else input.Consume(meanwhile, 0);
+        bool stood = Loading.Facts!.Trouble is not null, loads = Loading.Update();
+        if (loads)
+        {
+            input.Consume(meanwhile, 0);
+            foreach (ActionEvent one in Controls.Happened) if (one is { Edge: ActionEdge.Pressed } && one.Action == Scenes.Keys.Use) GoOn();
+            foreach (ref readonly ProductInputEvent one in meanwhile) if (LoadingPage.Asks(one)) GoOn();
+        }
+        if (!loads || stood != Loading.Facts?.Trouble is not null) Belong();
         return loads;
+    }
+
+    /// <summary>They go on without the picture, when the screen says that it doesn't come.</summary>
+    private bool GoOn()
+    {
+        if (Loading?.GoOn() != true) return false;
+        picture.Leave();
+        return true;
     }
 
     /// <summary>Has the player in this scene from here on. If that fails, they are in the one before as if nothing had been.</summary>
@@ -576,6 +592,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         if (Presses.Unheard() is Refusal why) (outcome, offered, asked, Refused) = (null, null, null, why);
     }
 
+    /// <summary>The key that goes on when the loading screen doesn't, or nothing while the console has the keys.</summary>
+    internal string GoesOnBy => keysOf is null ? KeyHelp.Name(Controls, Scenes.Keys.Use) : "";
+
     /// <summary>What the player calls the key for something and then what it does, or nothing when they have taken every key from it.</summary>
     internal string Says(InputAction action, string does) => KeyHelp.Name(Controls, action) is { Length: > 0 } key ? key + does : "";
 
@@ -712,7 +731,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     }
 
     /// <summary>Which of the player's actions mean something now (<see cref="Scenes.Keys"/>), or null when something else has the keys.</summary>
-    private string? Place => keysOf is not null || Loading is { IsOpen: true } ? null : Notebook?.Place ?? (Map is { IsOpen: true } ? Scenes.Keys.OnMap : null) ?? Quick?.Place ?? Hands?.Place ?? (Controls.Held(Scenes.Keys.Scenes) ? Scenes.Keys.Choosing : View.IsUp ? Scenes.Keys.InFlight : Scene.Place);
+    private string? Place => keysOf is not null ? null : Loading is { IsOpen: true } ? Loading.Facts!.Trouble is null ? null : Scenes.Keys.Stands : Notebook?.Place ?? (Map is { IsOpen: true } ? Scenes.Keys.OnMap : null) ?? Quick?.Place ?? Hands?.Place ?? (Controls.Held(Scenes.Keys.Scenes) ? Scenes.Keys.Choosing : View.IsUp ? Scenes.Keys.InFlight : Scene.Place);
 
     private void Used(Refusal? refused, bool wasOpen)
     {
@@ -895,7 +914,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     }
 
     bool ITypedGame.Loads => Scene.Loads;
-    string? ITypedGame.Loading => Loading?.InWords;
+    string? ITypedGame.Loading => Loading is { Facts.Trouble: not null } ? $"{Loading.InWords} Type \"go on\" to do that." : Loading?.InWords;
+    bool ITypedGame.GoOn() => GoOn();
     string? ITypedGame.Outcome => outcome ?? (IsOfHands ? Hands!.Words.Came : asked is string last ? Scene.CameOf(last) : null);
     IReadOnlyList<Offer>? ITypedGame.Offered => offered ?? (IsOfHands ? Hands!.Words.Offered : null);
 

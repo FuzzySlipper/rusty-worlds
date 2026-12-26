@@ -125,6 +125,11 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
         long number = Add(EntryKind.Typed, line);
         if (game.Loading is string what)
         {
+            if (line.Equals("go on", StringComparison.OrdinalIgnoreCase) && game.GoOn())
+            {
+                Add(EntryKind.Answer, "You go on without it.", null, number);
+                return number;
+            }
             LeaveScript($"The script ends at line {run?.Number}, because you typed something yourself.");
             waiting.Enqueue((number, line));
             Add(EntryKind.Told, $"{what} What you typed comes after that.");

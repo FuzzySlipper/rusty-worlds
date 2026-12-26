@@ -75,6 +75,9 @@ public interface ITypedGame
     /// </summary>
     string? Loading => null;
 
+    /// <summary>Goes on without what that screen waits for, when it says that it doesn't come. False when it says no such thing.</summary>
+    bool GoOn() => false;
+
     /// <summary>What the player has laid ready, in a game that has a hotbar, and the ring of commands of their own. Whoever types can read and fill both.</summary>
     Hotbar? Hotbar => null;
     Hotbar? OwnCommands => null;

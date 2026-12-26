@@ -208,49 +208,80 @@ public sealed class LoadingTests
     });
 
     /// <summary>
-    /// An Engine that never counts the new scene as drawn locks nobody out of it. They can play on in it, and the fault is in the log and in the
-    /// console. One that is slow but gets on is waited for, and nothing is said.
+    /// When the Engine's count stands still, the screen stays and says so, and the fault is in the log and in the console. They can go on all the same
+    /// with the key, with a click and by typing. It goes by itself when the count comes after all, and one that is slow is only waited for.
     /// </summary>
     [Fact]
-    public void It_goes_without_the_Engines_word_and_says_so()
+    public void An_Engine_that_stops_getting_on_locks_nobody_out()
     {
         ulong drawn = 514;
         List<string> log = [];
         Loaded.InTheWindow("room", (product, window) =>
         {
             Stage stage = product.Stage;
+            PlayConsole console = product.Console;
             product.Log = log.Add;
-            Go(window);
-            double seconds = UntilGone(stage, window) / 60d;
-            Assert.InRange(seconds, Stage.Patience, Stage.Patience + 1);
-            Assert.Equal("village", stage.Name);
-            string said = Assert.Single(log);
-            Assert.StartsWith("The loading screen of 'village' went without the Engine's word that the scene is drawn: its count stood at 514 of 631 for 8.0 s", said);
-            Assert.Equal(said, Assert.Single(product.Console.Since(0).Entries, one => one.Wrong == true).Says);
-            Assert.Null(stage.Refused);
-            stage.Play.Waits = false;
-            double played = stage.Played;
-            window.Update(20);
-            Assert.True(stage.Played > played);
+            int stood = 0;
+            foreach (string how in (string[])["key", "controller", "click", "words", "by itself"])
+            {
+                string to = stage.Name == "village" ? "street" : "village";
+                Assert.Null(stage.Ask(new("start", to)));
+                window.Update(29 * 60);
+                // Before it says anything, no key goes on.
+                window.Tap(KeyboardControl.KeyE);
+                Assert.Equal((2 * stood, null), (log.Count, stage.Loading!.Facts!.Trouble));
+                window.Update(3 * 60);
+                Assert.Matches("^The picture has been standing still for 3[12] seconds\\.", stage.Loading.Facts!.Trouble);
+                Assert.Equal(2 * stood++ + 1, log.Count);
+                Assert.StartsWith($"The loading screen of '{to}' waits for the Engine to have drawn the scene, and its count has stood at 514 of 631 for 30.0 s", log[^1]);
+                Assert.Equal($"{log[^1]} \"go on\" goes on all the same.", console.Since(0).Entries.Last(one => one.Wrong == true).Says);
+                window.Tap(KeyboardControl.KeyJ);
+                Assert.NotNull(stage.Loading.Facts!.Trouble);
+                switch (how)
+                {
+                    case "key": window.Tap(KeyboardControl.KeyE); break;
+                    case "controller": window.Send(Window.Edge(ControllerButton.Button2, InputEdge.Pressed), Window.Edge(ControllerButton.Button2, InputEdge.Released)); break;
+                    case "click": window.Send(Page(new { act = "go-on" }, "worlds.loading")); break;
+                    case "words":
+                        Assert.Contains("Type \"go on\" to do that.", ((ITypedGame)stage).Loading);
+                        Assert.Equal("E", stage.GoesOnBy);
+                        console.Open();
+                        // Now an E is a letter in the line.
+                        window.Tap(KeyboardControl.KeyE);
+                        Assert.Equal("", stage.GoesOnBy);
+                        Assert.NotNull(stage.Loading.Facts!.Trouble);
+                        long line = console.Type("Go on");
+                        Assert.Equal("You go on without it.", console.Since(0).Entries.Single(one => one.To == line).Says);
+                        break;
+                    default: drawn = 631; break;
+                }
+                Assert.InRange(UntilGone(stage, window), 1, 12);
+                Assert.StartsWith(how == "by itself" ? $"The Engine gets on with '{to}' again: its count had stood for 3" : $"The loading screen of '{to}' was left without", log[^1]);
+                Assert.Equal(log[^1], console.Since(0).Entries.Last(one => one.Wrong == true).Says);
+                console.Close();
+                Assert.Equal((how, to, null, null), (how, stage.Name, stage.Refused?.Why, stage.Hands?.Search is { IsOpen: true } ? "a list opened" : null));
+                stage.Play.Waits = false;
+                double played = stage.Played;
+                window.Update(20);
+                Assert.True(stage.Played > played);
+            }
 
             // What fails by the game's own doing is still a failure, and no fault of the Engine's.
+            drawn = 625;
             stage.FailsAt = Stage.FailsOnGround;
             Assert.Null(stage.Ask(new("start", "street")));
             Assert.InRange(UntilGone(stage, window), 1, 4);
             Assert.Contains("you are still in the village", stage.Refused!.Why);
-            Assert.Single(log);
 
-            // It gets on by one every seven seconds.
-            drawn = 625;
+            // It gets on by one a little sooner than they lose patience.
             Assert.Null(stage.Ask(new("start", "street")));
             for (; drawn < 631; drawn++)
             {
-                window.Update(7 * 60);
-                Assert.True(stage.Loading!.IsOpen);
+                window.Update(29 * 60);
+                Assert.Equal((true, null), (stage.Loading!.IsOpen, stage.Loading.Facts!.Trouble));
             }
             Assert.InRange(UntilGone(stage, window), 1, 20);
-            Assert.Equal("street", stage.Name);
-            Assert.Single(log);
+            Assert.Equal(("street", stood), (stage.Name, log.Count / 2));
         }, () => new(drawn, 631, 0, 0));
     }
 
@@ -341,11 +372,11 @@ public sealed class LoadingTests
         window.Update(updates);
     }
 
-    /// <summary>What the page of the ring sends for a click.</summary>
-    private static ProductInputEvent Page(object click) => new()
+    /// <summary>What a page sends for a click, and that of the ring if nothing else is said.</summary>
+    private static ProductInputEvent Page(object click, string intent = "worlds.commands") => new()
     {
-        Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes("worlds.commands"),
-        PayloadContract = Encoding.UTF8.GetBytes("worlds.commands.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(click),
+        Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes(intent),
+        PayloadContract = Encoding.UTF8.GetBytes($"{intent}.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(click),
     };
 
     private static int UntilGone(Stage stage, Window window)

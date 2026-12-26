@@ -48,10 +48,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         this.engine = engine;
         stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine), drawn) { Loading = new() };
         console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
-        stage.Warns = says =>
+        stage.Warns = (says, stands) =>
         {
             Log(says);
-            console.Warn(says);
+            console.Warn(stands ? $"{says} \"go on\" goes on all the same." : says);
         };
         pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new CompassPage(), new MapPage(), new JournalPage());
         overlays = new Overlays(engine.Graphics);
@@ -79,6 +79,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         if (!running || disposed) return ProductUpdateResult.None;
         broken = true;
         ProductUpdateFacts facts = update.Facts;
+        // The console can open and close while something is loading.
+        if (stage.Loading!.IsOpen && console.TakesKeys != typing) Types();
         // The way to another scene has the update to itself.
         bool loads = stage.Loads(update.Input, facts.HostElapsedSeconds), began = loads || Keys(update.Input, (float)facts.HostElapsedSeconds);
         // A scene chosen now starts on the next update, with no keys held.
@@ -261,7 +263,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("compass", pages.Compass.Write(values, stage.View.IsUp || covered ? null : stage.Compass)),
             ("map", pages.Map.Write(values, map, why, map is null ? "" : stage.MapKeysHelp, types: !stage.Controls.OnController)),
             ("journal", pages.Journal.Write(values, journal, why, journal is null ? "" : stage.Notebook!.KeysHelp, types: !stage.Controls.OnController)),
-            ("loading", LoadingPage.Write(values, stage.Loading!)),
+            ("loading", LoadingPage.Write(values, stage.Loading!, stage.GoesOnBy)),
             ("open", values.Boolean(covered)),
             ("hotbar", values.Array(console.IsOpen || stage.View.IsUp ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
             ("help", values.String(stage.KeysHelp.Keys)),
@@ -297,6 +299,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         {
             ["worlds"] = new JsonObject { ["version"] = WorldsBuild.Version, ["greeting"] = Sample.Greeting },
             ["scene"] = stage.Name,
+            ["loading"] = stage.Loading?.InWords,
             ["world"] = stage.TimeFacts(),
             ["facts"] = stage.Scene.Observe(),
             ["feet"] = new JsonArray(feet.X, feet.Y, feet.Z),
