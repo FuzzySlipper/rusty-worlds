@@ -240,7 +240,13 @@ public sealed class ContainerEdit : IDisposable
     /// as many go as fit, and with <paramref name="swaps"/> two whole stacks that can't join change places. What isn't let go of
     /// (<see cref="Container.LetsGo(InventoryStack)"/>) may be moved too: it stays in here. When nothing goes, the edit is refused.
     /// </summary>
-    public ContainerMove Rearrange(Container within, InventoryStackId stack, InventoryStackId onto, ulong quantity, bool swaps = true)
+    /// <param name="within">The container.</param>
+    /// <param name="stack">What is moved.</param>
+    /// <param name="onto">Where to.</param>
+    /// <param name="quantity">How many.</param>
+    /// <param name="swaps">Whether two whole stacks may change places.</param>
+    /// <param name="joins">Whether it may join what lies there. Without that two whole stacks of the same change places like any others.</param>
+    public ContainerMove Rearrange(Container within, InventoryStackId stack, InventoryStackId onto, ulong quantity, bool swaps = true, bool joins = true)
     {
         ArgumentNullException.ThrowIfNull(within);
         ArgumentNullException.ThrowIfNull(onto);
@@ -264,7 +270,7 @@ public sealed class ContainerEdit : IDisposable
                 Shift(moving, onto, quantity);
                 Arrive(to, its);
             }
-            else if (Joins() is > 0 and ulong fits)
+            else if (joins && Joins() is > 0 and ulong fits)
             {
                 goes = Math.Min(quantity, fits);
                 if (goes == moving.Quantity) Inventory.MergeFungible(owner, stack, onto);

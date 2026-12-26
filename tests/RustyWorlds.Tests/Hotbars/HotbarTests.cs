@@ -354,6 +354,36 @@ public sealed class HotbarTests
         Assert.Empty(did);
     }
 
+    /// <summary>Two piles of the same change places as well, and don't become one. Only putting one onto the other in the pack does that.</summary>
+    [Fact]
+    public void Two_piles_of_the_same_change_places_too()
+    {
+        Has(Larder.Apple, 5);
+        Lay(3);
+        Assert.Equal("1 apple 2, 2 apple 3", In);
+        Hotbar bar = Bar(new([]), own: 4);
+        Assert.Null(bar.Swap(1, 2));
+        Assert.Equal("1 apple 3, 2 apple 2", In);
+        // Picked up and put down on the rows it is the same, and it says so beforehand.
+        Arranging arranging = new(new ArrangedRow("the hotbar", bar));
+        arranging.Open();
+        Assert.Null(arranging.Point(0, 1, arranging.KeyOf(0, 1)));
+        Assert.Null(arranging.PickUp());
+        Assert.Null(arranging.Point(0, 2, arranging.KeyOf(0, 2)));
+        Assert.Contains("changes places", arranging.Said);
+        Assert.Null(arranging.PutDown());
+        Assert.Equal("1 apple 2, 2 apple 3", In);
+        Lay(2);
+        Assert.Equal("2 apple 5", In);
+
+        void Lay(ulong many)
+        {
+            using ContainerEdit edit = game.Larder.Containers.Edit();
+            edit.Rearrange(pack, pack.Slots![0], pack.Slots[1], many);
+            Assert.True(edit.Publish());
+        }
+    }
+
     /// <summary>What the pack's own places hold isn't said twice in a save, and what lies on another's is right after a load.</summary>
     [Fact]
     public void After_a_load_it_shows_what_is_there_now()

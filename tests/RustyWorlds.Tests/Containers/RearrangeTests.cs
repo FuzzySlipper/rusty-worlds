@@ -14,6 +14,19 @@ public sealed class RearrangeTests
 
     public RearrangeTests() => shelf = new(makers);
 
+    /// <summary>Two piles of the same change places when nobody wants them joined, and each stays as large as it was.</summary>
+    [Fact]
+    public void Two_piles_of_the_same_change_places_without_joining()
+    {
+        Container pack = shelf.Add(1, null, A, B);
+        shelf.Put(pack, Shelf.Gold, "a", 2);
+        shelf.Put(pack, Shelf.Gold, "b", 3);
+        using ContainerEdit edit = shelf.Containers.Edit();
+        Assert.Equal(2, edit.Rearrange(pack, A, B, 2, joins: false).Stacks.Count);
+        Assert.True(edit.Publish());
+        Assert.Equal("gold a:3, gold b:2", shelf.Read(pack));
+    }
+
     private ContainerMove Do(Container of, InventoryStackId from, InventoryStackId to, ulong many, bool swaps = true)
     {
         using ContainerEdit edit = shelf.Containers.Edit();

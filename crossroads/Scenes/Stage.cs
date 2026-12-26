@@ -192,8 +192,10 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>What the player holds down now, and where they look.</summary>
     internal void Hold(FpsInputFrame frame)
     {
+        var line = Line;
         Hands?.Push(frame.Movement, Quick is { IsOpen: true });
         Quick?.Push(frame.Movement);
+        Moved(line);
         // Nobody walks with the keys of what they have open.
         if (opened is not null) frame = default;
         held = frame;
@@ -336,14 +338,27 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Refused = null;
     }
 
+    /// <summary>Which line they are on in what is open, on each of the screens.</summary>
+    private (string?, int?, int, int, int?, bool?, int?) Line =>
+        (Quick?.Commands.Title, Quick?.Commands.Pointed, Quick?.Fills.Row ?? 0, Quick?.Fills.Place ?? 0, Hands?.Search?.Chosen, Hands?.Search?.OnOwn, Hands?.Key.Chosen);
+
+    /// <summary>Whoever goes on to another line, with a stick or a key that is held, isn't told any more why the last one didn't work.</summary>
+    private void Moved((string?, int?, int, int, int?, bool?, int?) from)
+    {
+        if (opened is not null && Line != from) Refused = null;
+    }
+
     /// <summary>The key for using things may be held, which is given at every update. True while it is, or while something is open.</summary>
     internal bool Use(float seconds)
     {
         HandOver();
         if (Hands is null) return false;
         bool open = Opened is not null;
+        var line = Line;
         Quick?.Hold(seconds);
-        Used(Hands.Hold(seconds), open);
+        Refusal? refused = Hands.Hold(seconds);
+        Moved(line);
+        Used(refused, open);
         // Why it couldn't be done is about what they pointed at, and goes when they turn away from that.
         if (refusedAt is var (why, at) && Refused == why && at != Hands.Pointing.At?.Id) (Refused, refusedAt) = (null, null);
         HandOver();

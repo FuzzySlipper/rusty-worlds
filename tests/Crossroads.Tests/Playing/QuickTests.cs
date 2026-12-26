@@ -7,6 +7,7 @@ using Crossroads.Village;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
+using RustyWorlds.Commands;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
@@ -277,6 +278,37 @@ public sealed class QuickTests
         // The game has the keys at once.
         window.Tap(KeyboardControl.KeyP);
         Assert.True(stage.Paused);
+    });
+
+    /// <summary>Why the last line couldn't be done isn't said of the next one, however they get there: by the stick, by a key, or by one that is held.</summary>
+    [Fact]
+    public void A_reason_goes_with_the_line_it_was_about() => InTheWindow("village", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(60);
+        CommandRing ring = stage.Quick!.Commands;
+        window.Tap(KeyboardControl.KeyQ);
+        Fails();
+        window.Send(Stick(.8f), new() { Kind = InputEventKind.ControllerAxis, ControllerAxis = ControllerAxis.Axis0, X = .1f });
+        Assert.Equal((4, null), (ring.Pointed, stage.Refused));
+        window.Send(Stick(0));
+        // It says so for as long as they stay.
+        Fails();
+        window.Update(30);
+        Assert.Equal("You aren't hurt.", stage.Refused?.Why);
+        window.Tap(KeyboardControl.ArrowRight);
+        Assert.Equal((0, null), (ring.Pointed, stage.Refused));
+        window.Send(Window.Edge(KeyboardControl.ArrowRight, InputEdge.Pressed));
+        Fails();
+        window.Update(60);
+        Assert.NotEqual(7, ring.Pointed);
+        Assert.Null(stage.Refused);
+
+        void Fails()
+        {
+            window.Send(Page("commands", new { act = "choose", line = 7, words = "Bandage yourself" }));
+            Assert.Equal((7, "You aren't hurt."), (ring.Pointed, stage.Refused?.Why));
+        }
     });
 
     /// <summary>
