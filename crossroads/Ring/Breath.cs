@@ -36,7 +36,8 @@ internal readonly record struct TiringValues(float Grace, float Grows, float Ben
 /// <param name="Up">How long it had been up since it was raised, in seconds.</param>
 /// <param name="Cost">What it cost, in breath.</param>
 /// <param name="Broke">Whether that was the last of it.</param>
-internal readonly record struct Stopped(int By, int At, Blow Blow, bool Hard, float Tired, float Up, float Cost, bool Broke)
+/// <param name="Opens">How long whoever struck is open for it, because the weapon was turned aside, in seconds, or 0.</param>
+internal readonly record struct Stopped(int By, int At, Blow Blow, bool Hard, float Tired, float Up, float Cost, bool Broke, float Opens)
 {
     /// <summary>What it cost, as the end of a sentence.</summary>
     internal string Says => Tired <= 0 ? " fresh, for nothing" : Cost <= 0 ? "" : Cost < .5f ? ", for next to nothing" : $", for {Cost:0} breath";
@@ -94,16 +95,23 @@ internal sealed class Breath
     internal void Spend(float much, BreathValues breath)
     {
         (spent, spared) = (MathF.Min(breath.Most, spent + much), 0);
-        if (spent >= breath.Most - 1e-4f) Out = true;
+        if (spent >= breath.Most - Last) Out = true;
     }
 
-    /// <summary>The guard stops a blow that would cost so much of a tired one, and pays for it as tired as it is.</summary>
-    internal (float Tired, float Up, float Cost) Stops(float costs, BreathValues breath, TiringValues tires)
+    /// <summary>Whether the guard is still in the time in which it costs nothing, also where a comparison has it cost the whole from the start.</summary>
+    internal bool Fresh(in TiringValues tires) => tiring <= tires.Grace + 1e-5f;
+
+    /// <summary>Whether something that costs so much would take the last of it.</summary>
+    internal bool WouldEmpty(float cost, in BreathValues breath) => cost > 0 && Left(breath) - cost <= Last;
+
+    /// <summary>The guard pays for a blow. One that breaks takes all the breath there is, and one that doesn't always leaves a little.</summary>
+    internal void Pays(float cost, bool breaks, in BreathValues breath)
     {
-        float tired = Tired(tires), cost = costs * tired;
-        if (cost > 0) Spend(cost, breath);
-        return (tired, Up, cost);
+        if (breaks) Spend(breath.Most, breath);
+        else if (cost > 0) Spend(MathF.Min(cost, MathF.Max(0, Left(breath) - 2 * Last)), breath);
     }
+
+    private const float Last = 1e-4f;
 
     internal string Everything => $"{spent:R} {MathF.Min(spared, 100):R} {tiring:R} {Up:R} {Out}";
 }

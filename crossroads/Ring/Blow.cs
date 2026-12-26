@@ -80,6 +80,9 @@ internal static class Swing
         return new(Vector3.Lerp(from.Hand, to.Hand, far), blade.LengthSquared() < .0001f ? to.Blade : Vector3.Normalize(blade));
     }
 
+    /// <summary>An arm whose weapon has been turned aside.</summary>
+    internal static readonly Arm ThrownOut = Posed(new(.62f, 1.12f, .22f), 78, 4);
+
     internal static float Eased(float far) => Math.Clamp(far, 0, 1) is float t ? t * t * (3 - 2 * t) : 0;
 
     /// <summary>A hand, with the weapon turned so far to the right and raised so far, in degrees.</summary>
@@ -134,6 +137,15 @@ internal sealed class Form(Swing.Arm atRest, IReadOnlyDictionary<Blow, Path> pat
     });
 
     internal static readonly Form Rat = new(Swing.Posed(new(0, .26f, .24f), 0, 0), new Dictionary<Blow, Path> { [Blow.Bite] = new(new(0, .22f, .1f), new(0, .3f, .26f), 0, 0) });
+
+    /// <summary>Somebody with nothing in his hands. The one from above is only there for you.</summary>
+    internal static readonly Form Fists = new(Swing.Posed(new(.2f, 1.22f, .36f), 0, 35), new Dictionary<Blow, Path>
+    {
+        [Blow.Above] = new(new(.2f, 1.85f, .1f), new(.05f, 1.4f, .6f), 0, 100, -10),
+        [Blow.FromRight] = new(new(.6f, 1.38f, .05f), new(.04f, 1.42f, .62f), 80, 0),
+        [Blow.FromLeft] = new(new(-.55f, 1.38f, .05f), new(-.04f, 1.42f, .62f), -80, 0),
+        [Blow.Thrust] = new(new(.22f, 1.28f, -.02f), new(.05f, 1.44f, .7f), 0, 0),
+    });
 
     /// <summary>A man on guard: the weapon across in front of him, from his right hip to over his left shoulder.</summary>
     internal static readonly Swing.Arm OnGuard = Swing.Posed(new(.24f, 1.18f, .46f), -58, 38);

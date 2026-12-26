@@ -34,7 +34,7 @@ internal static class MadeUp
         RingValues alone = new();
         alone.Take(values.Write());
         alone.Joined(RingValues.Alone);
-        RingFight fight = new(alone, null, nth * 7919 + 1) { Only = blow };
+        RingFight fight = new(alone, null, nth * 7919 + 1) { Only = blow, Rules = EmptyHands.Rules };
         float speed = RingValues.Cameras[alone.Camera].Speed;
         const float step = 1f / 60;
         // They don't all begin alike: a little nearer or further, and he strikes after a different wait.
@@ -83,19 +83,21 @@ internal static class MadeUp
         RingValues own = new();
         own.Take(values.Write());
         own.Joined(second);
-        RingFight fight = new(own, null, 1);
+        RingFight fight = new(own, null, 1) { Rules = EmptyHands.Rules };
         const float step = 1f / 60;
         fight.Begin(new(0, 0, -own.Foe.Threatens), default);
         int broke = 0;
         float? first = null;
         float least = float.PositiveInfinity;
         bool was = false;
+        // Empty hands turn a weapon only in their first moments, so it has to wait longer.
+        float intime = own.Hands == RingValues.Empty ? EmptyHands.Turns - .03f : .45f;
         for (int i = 0; i * step < seconds; i++)
         {
             float at = i * step;
             bool wants = way switch
             {
-                "timed" => fight.Foes.Any(foe => foe.HitsIn is <= .45f),
+                "timed" => fight.Foes.Any(foe => foe.HitsIn <= intime),
                 "early" => fight.Foes.Any(foe => foe.HitsIn is not null),
                 "tapped" => at % .5f < .35f,
                 _ => true,

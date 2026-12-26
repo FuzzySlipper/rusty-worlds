@@ -19,8 +19,8 @@ internal enum Came { UnderWay, Blade, Smear, Missed, WallBetween, BrokenOff, Sto
 /// <param name="Front">And how far the front counts that runs ahead of the blade.</param>
 /// <param name="Guard">How far up your guard is, from 0 to 1.</param>
 /// <param name="Counts">Whether it would stop a blow then.</param>
-/// <param name="Tired">How tired it is, from 0, fresh, to 1.</param>
-internal readonly record struct Moment(double At, Vector2 Foe, float Yaw, float Reaches, Vector2 Hand, Vector2 Tip, Vector2 You, float Looks, Vector2 Far, Vector2 Front, float Guard, bool Counts, float Tired);
+/// <param name="Tired">How tired it is, from 0, fresh, to 1, or null if it is one that doesn't tire.</param>
+internal readonly record struct Moment(double At, Vector2 Foe, float Yaw, float Reaches, Vector2 Hand, Vector2 Tip, Vector2 You, float Looks, Vector2 Far, Vector2 Front, float Guard, bool Counts, float? Tired);
 
 /// <summary>One blow of an enemy from its warning to its hit point, with all that decided it. It is what the look from above shows.</summary>
 internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObject values)
@@ -71,9 +71,13 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
     internal Guarded Guard { get; set; }
     internal float GuardOff { get; set; }
 
-    /// <summary>How it stopped the blow, or null if it didn't, and how tired it was at the end of it, from 0 to 1.</summary>
+    /// <summary>How it stopped the blow, or null if it didn't, and how tired it was at the end of it, from 0 to 1, or null if it doesn't tire.</summary>
     internal Stopped? Stopped { get; set; }
-    internal float Tired { get; set; }
+    internal float? Tired { get; set; }
+
+    /// <summary>What share of a blow it took that it let through, and what was wrong with it, to go on from "you had your".</summary>
+    internal float Took { get; set; }
+    internal string? Why { get; set; }
 
     /// <summary>When it ceased to count again, or null.</summary>
     internal double? Down { get; set; }
@@ -114,6 +118,7 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
             if (Came is not (Came.Blade or Came.Smear)) return "";
             if (Guard == Guarded.Aside) return $"Your guard was up, but he stood {MathF.Abs(GuardOff):0} degrees to your {(GuardOff < 0 ? "left" : "right")}, and it covers {Covers:0}.";
             if (Guard == Guarded.Dice) return "Your guard was up, but the dice went against it.";
+            if (Guard == Guarded.Through) return $"{(Took > 0 ? $"Your guard took {Took * 100:0} percent of it." : Why is null ? "Your guard was up, but it doesn't stop that." : "")}{(Why is string wrong ? $"{(Took > 0 ? " " : "")}You had your {wrong}." : "")}";
             if (Asked is not double asked) return "";
             if (Down is double down && down >= asked && down <= Over) return $"Your guard was down again {Seconds(Over - down)} before the hit point{(HeldBack is string back ? $": {back}" : "")}.";
             string why = HeldBack is string held ? held
@@ -140,7 +145,7 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
             {
                 Came.UnderWay => "It is still under way.",
                 Came.BrokenOff => "You broke it off before it came down.",
-                Came.Stopped => $"Your guard stopped it{Stopped?.Says}.{(Counted is double since ? $" It was up {Seconds(Over - since)} before the hit point." : "")}",
+                Came.Stopped => $"Your guard stopped it{Stopped?.Says}.{(Counted is double since ? $" It was up {Seconds(Over - since)} before the hit point." : "")}{(Stopped?.Opens > 0 ? " His weapon was turned aside, and he is open." : "")}",
                 Came.Broke => "Your guard stopped it and broke: that took the last of your breath.",
                 Came.Blade => $"Hit by the blade itself{Early}. You were {Ahead:0.00} m from him.",
                 Came.Smear => $"Hit by the smear{Early}. You were {Centimetres(-beside)} inside the lane, and {Ahead:0.00} m from him.",

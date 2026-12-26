@@ -24,8 +24,8 @@ export interface RingOptions {
   readonly toPage: () => void;
 }
 
-/** When, his place and facing, how far it counts, his hand, the tip, your place and the way you look, for a swing the far ends of the blade's line and of its front, how far up your guard is, whether it counts, and how tired it is from 0 to 1. */
-type Moment = readonly [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+/** When, his place and facing, how far it counts, his hand, the tip, your place and the way you look, for a swing the far ends of the blade's line and of its front, how far up your guard is, whether it counts, and how tired it is from 0 to 1, or null if it is one that doesn't tire. */
+type Moment = readonly [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number | null];
 
 interface Blow {
   readonly number: number;
@@ -58,8 +58,8 @@ interface Guard {
   /** In the comparison with Dagger it is a chance, from every side. */
   readonly dice: boolean;
   readonly came: string;
-  /** How tired it was at the end of his blow, from 0 to 1, and if it stopped it, what that cost and how long it had been up. */
-  readonly tired: number;
+  /** How tired it was at the end of his blow, from 0 to 1, or null if it is one that doesn't tire, and if it stopped it, what that cost and how long it had been up. */
+  readonly tired: number | null;
   readonly cost: number | null;
   readonly up: number | null;
   readonly heldBack: string | null;
@@ -355,7 +355,7 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
         return `${x.toFixed(1)} ${y.toFixed(1)}`;
       };
       // It pales as it tires, like the line of your breath.
-      const colour = `color-mix(in srgb, #dcd6c8 ${Math.round(tired * 100)}%, #4fd487)`;
+      const colour = `color-mix(in srgb, #dcd6c8 ${Math.round((tired ?? 0) * 100)}%, #4fd487)`;
       const look = `style="fill:${colour};stroke:${colour}" fill-opacity="${counts ? 0.45 : 0.08}"${counts ? '' : ' stroke-dasharray="4 4"'}`;
       shapes.push(wide >= 180 ? `<circle cx="${yx}" cy="${yy}" r="${r}" ${look}/>` : `<path d="M${yx} ${yy} L${end(-wide)} A${r} ${r} 0 ${wide > 90 ? 1 : 0} 1 ${end(wide)} Z" ${look}/>`);
     }
@@ -369,9 +369,9 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     picture.innerHTML = shapes.join('');
     const left = blow.hitsAt - time;
     const phase = blow.committed === null || time < blow.committed ? 'he still turns with you' : reaches > 0 ? `it counts ${reaches.toFixed(2)} m far` : 'he has committed himself';
-    when.textContent = `${left > 0.0005 ? `${left.toFixed(2)} s before the hit point` : 'The hit point'}: ${phase}${height > 0 ? `. Your guard ${counts ? 'counts' : 'is on its way'}, ${howTired(tired)}` : ''}`;
+    when.textContent = `${left > 0.0005 ? `${left.toFixed(2)} s before the hit point` : 'The hit point'}: ${phase}${height > 0 ? `. Your guard ${counts ? 'counts' : 'is on its way'}${howTired(tired)}` : ''}`;
   };
-  const howTired = (tired: number): string => (tired <= 0 ? 'and is fresh' : `${Math.max(1, Math.round(tired * 100))} percent tired`);
+  const howTired = (tired: number | null): string => (tired === null ? ', at the flat cost' : tired <= 0 ? ', and is fresh' : `, ${Math.max(1, Math.round(tired * 100))} percent tired`);
   // When you pressed, from when it counted, how fresh it was, and what was in the way.
   const ofGuard = (blow: Blow): string => {
     const { asked, counted, down, heldBack, tired, cost, up } = blow.guard;
@@ -380,7 +380,7 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     return [
       asked === null ? '' : `You asked for your guard ${by(asked)}.`,
       counted === null ? '' : `It counted from ${by(counted)}.`,
-      cost === null || up === null ? '' : `It had been up for ${up.toFixed(2)} s, ${howTired(tired)}.`,
+      cost === null || up === null ? '' : `It had been up for ${up.toFixed(2)} s${howTired(tired).replace('and is', 'and was')}.`,
       down === null ? '' : `It was down again ${by(down)}.`,
       heldBack === null ? '' : `It was held back: ${heldBack}.`,
     ]
@@ -496,7 +496,7 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     you.classList.toggle('winded', winded === '1');
     breath.style.setProperty('--breath', `${left}%`);
     breath.style.setProperty('--tired', `${tired}%`);
-    doing.textContent = why.join(' ') !== '' ? `no guard yet: ${why.join(' ')}` : state.startsWith('guard') ? state.replace('-', ' ') : winded === '1' ? 'out of breath' : '';
+    doing.textContent = state === 'open' ? 'your weapon was turned aside' : why.join(' ') !== '' ? `no guard yet: ${why.join(' ')}` : state.startsWith('guard') ? state.replace('-', ' ') : winded === '1' ? 'out of breath' : '';
   };
 
   return {

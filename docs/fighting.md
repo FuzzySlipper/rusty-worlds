@@ -337,6 +337,8 @@ A quick growth after it feels like an edge, and a slow one forgives.
 
 **Whoever stops a blow is told about it:** how tired the guard was, how long it had been up, what kind of blow it was and what it cost. A game can make a parry of that, a stagger or an answer, with a time window of its own. Worlds gives the numbers and brings no parry.
 
+**And a game can change what a guard does, by who guards and who strikes.** Bare hands may hold off fists for as long as you like, and turn a sword aside only in the first quarter of a second. Such a rule is a few lines in the game ([in code](fighting-in-code.md#what-a-guard-does-is-the-games-to-say)). Without one, a guard is as described here.
+
 ### Which way they go
 
 A push, a flinch, a stagger, a fall and the blood all go the way the weapon was moving at the hit point. They don't go along the line from the striker to the struck.
@@ -418,7 +420,7 @@ Near you a soldier has a body, and his blow has to meet someone. Far away he is 
 - **So are its dice.** What a blow rolls depends on who strikes and which of their blows it is, and not on how long the game has been running. So a loaded fight goes on as it would have.
 - **An arrow in the air is saved:** where it is, how fast, whose, and what it does.
 - **So are a stagger, a push and a fall,** or a save would set a stunned orc back on his feet.
-- **So is a guard** that has begun: how far it has risen, how long it has to stay up at least, and how tired it is. If you tapped it before you saved, it still catches the axe after loading. Whether you hold the key is asked again.
+- **So is a guard** that has begun: how far it has risen, how long it has been up and has to stay up at least, and how tired it is. Whoever is open because their weapon was turned aside still is after loading. If you tapped it before you saved, it still catches the axe after loading. Whether you hold the key is asked again.
 - **Before hours pass at once, everything under way comes to its end** in ordinary steps, and nobody starts anything new. That takes a second or two, and is done once, however many pieces the hours are cut into. Otherwise every piece would give everybody a new truce. Then the fight belongs to the rule, for as long as those hours last. You can't lie down while somebody is after you ([time](time.md)), so this is for those who fight each other, and for you when you have been beaten.
 - **Who has been beaten lies there while the last blows fall,** and wakes when the hours are over. What the others did meanwhile was counted.
 
@@ -570,7 +572,7 @@ Nothing in it decides the final code. If the curve turns out wrong there, that i
 | Right mouse | Your [guard](#the-guard-in-the-ring), for as long as you hold it. A tap is a whole short one |
 | V | Holds the world and shows from above what counted in his last blow, with a slider for the time. V again goes on |
 | X | "That was wrong": writes down the blow, moment by moment, and all the values |
-| M | Moves the mouse to the sliders and back. Above them you choose the enemy, a second one, ten blows of an exercise, what counts, how he turns, whose guard you have, the camera and saved values. "Try them" sends the made-up player in |
+| M | Moves the mouse to the sliders and back. Above them you choose the enemy, a second one, what is in your hands, ten blows of an exercise, what counts, how he turns, whose guard you have, the camera and saved values. "Try them" sends the made-up player in |
 | Arrow keys | Up and down choose a value, left and right change it, while you play |
 | T | A world that waits for you, as in every scene |
 
@@ -615,13 +617,25 @@ Patch asked for it on 2026-12-25: "Dagger's guard actually feels sometimes unres
 
 With the flat cost from before, the guard that was raised in time broke 16 times against two.
 
-**His guard.** The men with a sword and an axe raise theirs now and then, or against a blow of yours. Sliders say how often. It holds for as long as you see it up, and only in front of him. It tires by the same rule as yours. A hard blow costs him more than twice as much as a light one, and out of breath he staggers. As he keeps it up for only a second at a time, that happens about once in three minutes, even if you strike as often as you can. It was 7 to 10 times with the flat cost. If he keeps it up for three seconds, it is 5 to 11 times again. He has to lower it before he can strike, and you see that. There is no kick in the ring, so only a blow can break it. And nobody has any health there, so it doesn't show that a blunt weapon is stopped by half.
+**His guard.** The men raise theirs now and then, or against a blow of yours. Sliders say how often. It holds for as long as you see it up, and only in front of him. It tires by the same rule as yours. A hard blow costs him more than twice as much as a light one, and out of breath he staggers. He keeps it up for three seconds, so that you see it tire. If you strike as often as you can, it breaks about 5 times in three minutes under light blows, and 11 times under heavy ones.
+
+**Your hands: sword or empty.** It is an example of a rule that a game writes itself, after an idea of Patch's:
+
+| | You are struck with fists or teeth | You are struck with a weapon |
+|---|---|---|
+| **You hold a sword** | Your guard as above | The same |
+| **Your hands are empty** | The same, held or timed | In the first 0.25 seconds of a fresh guard you turn the weapon aside, for nothing, and he is open for 1.2 seconds. Later the blow goes through |
+
+- **You see which of the two it is.** Your hands go up open, and close to fists when it is too late for a weapon.
+- **A sentence says why:** "You had your hands up too long to turn a sword."
+- **There is a man with bare hands,** and he does the same to your sword. The second enemy can be another kind than the first, so that fists and a sword come at you together.
+- **The made-up player** turned every sword and axe aside for three minutes when it raised its hands just before the blow. When it held them up, or tapped, nearly every blow hit it.
 
 **"As before"** gives both of you the flat cost again, to compare. **"As Dagger today"** switches all five on at once, with a slider for the chance: 36 percent is a guard with a Dodging of 20 and no shield.
 
 What is in it:
 
-- **One enemy at first,** and a choice of who: a man with a sword, one with an axe, a rat, a giant. Then a second one, in front or behind. The camera and your pace are Dagger's, or Wandering's.
+- **One enemy at first,** and a choice of who: a man with a sword, one with an axe, one with bare hands, a rat, a giant. Then a second one, in front or behind, of the same kind or another. The camera and your pace are Dagger's, or Wandering's.
 - **Sliders for the curve:** how far the blade is drawn, how far the smear goes, when it begins to grow, how wide the lane is, and for a swing how far its front runs ahead and when it is all the way out. **And for the rest:** where he threatens from, how far he comes in, how long the warning, the hold and the strike take, how far he aims ahead, how long he waits between blows. And the [four values for turning](#how-he-turns), with both sets to switch between.
 - **After each blow you can hold the world and look at what counted:** where it counted, from above and moment by moment, with you in it, and beside it what you saw. For a hit it opens at the moment it met you. A sentence says it too: "Hit by the smear. You stepped into the swing, by 44 cm."
 - **Six exercises of ten blows each:** stand still, step aside early, step aside late, step back, raise your guard as he commits himself, raise it late. Then ten where you do as you like.

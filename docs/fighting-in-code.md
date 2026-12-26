@@ -15,6 +15,8 @@ For whoever builds [fighting](fighting.md), and part of the same proposal. Nothi
 | **How is this person struck at?** | A set of values: seen from inside, or from outside | From outside |
 | **How does the striker aim?** | A value too: by the crosshair, or by the blade | By the blade |
 | **Whose turn is it?** | The values of the [pressure](fighting.md#whose-turn-it-is) on whoever is seen from inside | Everybody strikes and hits as well as they can |
+| **How does this person guard?** Asked when a guard goes up, before anybody strikes | Whether they may at all, with which values, and how their arms are | As their values have it |
+| **What does this [guard](#what-a-guard-does-is-the-games-to-say) do against this blow?** Asked once for each blow that meets one | What share it stops, what that costs, whether the guard breaks, and what follows for either side | From the front all of it, at a cost that goes by how tired the guard is. From elsewhere nothing |
 | **The [nine steps](fighting.md#from-the-hit-to-the-wound)** | Its own formula, Worlds' own, or nothing. More steps between them | The step isn't there |
 | **What is told** | Nothing any more. It hears began, committed, met, missed and what came of it, and makes sounds, blood and practice of that | |
 
@@ -25,18 +27,15 @@ For whoever builds [fighting](fighting.md), and part of the same proposal. Nothi
 How that could look, for one thing in each game. The names aren't settled.
 
 ```csharp
-// Dagger: a guard is certain from the front, a dodge is a chance, and strikes with blunt weapons are only halved.
-steps.Aside = (ref Hit hit) =>
-{
-    float share = hit.With.Is(Blunt) ? .5f : 1f;
-    if (hit.OnGuard || dice.Under(DodgeChance(hit.Struck))) hit.TurnAside(share);
-};
+// Dagger: a dodge is a chance, and both it and a guard only halve a strike with a blunt weapon.
+guards.Meets = (ref GuardedBlow blow) => { if (blow.With.Is(Blunt)) blow.Stops *= .5f; };
+steps.Aside  = (ref Hit hit) => { if (dice.Under(DodgeChance(hit.Struck))) hit.TurnAside(hit.With.Is(Blunt) ? .5f : 1f); };
 steps.Armour = (ref Hit hit) => hit.Harm -= ArmourOn(hit.Struck, dice.BodyPart());
 ```
 
 ```csharp
-// Wandering: no dodge. Accuracy makes critical blows likelier, and gunpowder brings a step of its own.
-steps.Aside    = Steps.Guard;                       // Worlds' own
+// Wandering: no dodge, and a guard as Worlds has it. Accuracy makes critical blows likelier, and gunpowder brings a step of its own.
+steps.Aside    = null;
 steps.Critical = (ref Hit hit) => { if (dice.Under(Accuracy(hit.Striker) * .01f)) hit.Harm *= 2; };
 steps.After(Step.Armour, "powder burn", (ref Hit hit) => { if (hit.With.Is(Gun) && hit.Distance < 2) hit.Harm += 3; });
 ```
@@ -46,6 +45,20 @@ steps.After(Step.Armour, "powder burn", (ref Hit hit) => { if (hit.With.Is(Gun) 
 steps.Critical = null;
 steps.Armour   = (ref Hit hit) => { if (!hit.With.Is(Musket)) hit.Harm *= CoatOf(hit.Struck); };
 rules.MayBegin = (who, blow) => blow.Is(Musket) && !Loaded(who) ? "not loaded" : null;
+```
+
+```csharp
+// Empty hands hold off fists like a boxer. A weapon they can only turn aside, in the first moments of a fresh guard.
+guards.Raises = (ref RaisedGuard guard) =>
+{
+    if (guard.Holds.IsNothing) (guard.AtFirst, guard.AtFirstFor, guard.Pose) = (OpenHands, .25f, Fists);
+};
+guards.Meets = (ref GuardedBlow blow) =>
+{
+    if (!blow.Holds.IsNothing || !blow.With.IsWeapon || blow.Stops <= 0) return;   // as Worlds does it
+    if (blow.Up <= .25f && blow.Fresh) blow.OpensFor = 1.2f;                       // the weapon is turned aside
+    else (blow.Stops, blow.Costs, blow.Why) = (0, 0, "hands up too long to turn a sword");
+};
 ```
 
 ```csharp
@@ -63,6 +76,25 @@ person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastTime = .37f });
 - change something when it is told what happened. If a hit has consequences for the fight, it is a step. If they start another blow, that one goes down the road after this one
 
 **How that is kept.** Worlds brings a test that each game runs with its usual check. It reads the built game and fails, with file and line, when anything outside the road lowers health, looks for bodies in order to strike them, reads the length or the end of an animation inside a fight, or compares somebody with the player inside a step. Exceptions are on a list in the game, each with a reason. Dagger begins with all of today's places on it. The list may only get shorter, and Dagger's change is done when nothing old is left on it.
+
+### What a guard does is the game's to say
+
+Patch, on 2026-12-25: "you can kungfu parry against weapons when you are unarmed but you cannot hold block like a boxer (though that works vs unarmed attacks)". And: "make sure that kind of specialized logic is possible where product can change the logic of how a guard works based on the guarding character and the attacking character." No game has to have it yet.
+
+So there are two questions. Each comes with Worlds' answer already in it, and the game changes what it wants.
+
+| | A guard goes up | A blow meets it |
+| --- | --- | --- |
+| **The game is told** | Who guards, and what they hold and wear | The same, and who strikes with what, which blow, from which side, how long the guard has been up, how tired it is, and whether it is still fresh |
+| **It can say** | That they can't, and why. Other values, such as how fast it rises, how far it covers and when it tires. How the arms are, and how else for the first moments | What share is stopped. What that costs. Whether the guard breaks. How long the striker is open because the weapon was turned aside, or a stagger for either. And why, for the sentence on the screen |
+
+- **The first question can't know the attacker,** so the picture can't either. What it can show is what this guard is good for right now. Empty hands go up open, and close to fists when the time for a parry is over.
+- **Two attackers get two answers from one guard.** The one with fists is held off, and the one with a sword gets through.
+- **Tapping is no way round it.** "How long up" begins anew with each tap, and "fresh" doesn't. A rule with a short window has to ask for both, or whoever taps quickly parries most blows without looking.
+- **It is the same for everybody.** Neither question says who is the player. A monk turns your sword aside the same way, and then you are the one who is open.
+- **Far away nobody has raised a guard.** So Worlds throws for it at the moment of the blow, from the two numbers that person has near you as well: how often they answer a blow with their guard, and how often they have it up already, and for how long. That gives whether it is up, and since when. With this the second question is asked as always, and the game writes its rule once. Far fights aren't built, so this part hasn't been tried.
+
+**The rest has been tried** in [the ring](fighting.md#the-ring), where the example above is Crossroads' own code. The stagger as an answer is the only thing missing there.
 
 ### One state, and the animation after it
 

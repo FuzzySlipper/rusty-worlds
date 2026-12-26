@@ -213,6 +213,30 @@ public sealed class TiringTests
         Assert.Equal(all[0], all[1]);
     }
 
+    [Theory]
+    [InlineData(RingValues.AsBefore)]
+    [InlineData(RingValues.AsDagger)]
+    public void One_that_costs_the_whole_from_the_start_is_never_called_fresh(string like)
+    {
+        RingFight fight = Begins(Blow.Above);
+        fight.Values.Guards(like);
+        // Dagger's is only a chance, and this one has to stop the blow.
+        Slide(fight.Values, "dagger.chance", 100);
+        Fighter he = fight.Foes[0];
+        while (fight.Stopped == 0)
+        {
+            Assert.Equal(0, fight.Struck);
+            if (!fight.Yours.Holds && he.HitsIn <= .3f) fight.Yours.Asks(true);
+            fight.Step(1f / 60, default, Vector3.UnitY * 1.65f, -Vector3.UnitZ);
+        }
+        System.Text.Json.Nodes.JsonObject blow = RingPanel.Of(fight.Last)!;
+        Assert.True(blow["guard"]!.AsObject().ContainsKey("tired"));
+        Assert.Null(blow["guard"]!["tired"]);
+        Assert.Null(blow["moments"]!.AsArray()[^1]!.AsArray()[18]);
+        Assert.DoesNotContain("fresh", fight.Last!.Says, StringComparison.Ordinal);
+        if (like == RingValues.AsBefore) Assert.Equal(15, (double)blow["guard"]!["cost"]!, 1);
+    }
+
     private static void Slide(RingValues values, string name, float to, string owner = RingValues.You) => values.Set(RingValues.All.First(dial => dial.Owner == owner && dial.Name == name), to);
 
     private static RingFight Begins(Blow? blow, float far = 2.4f)

@@ -21,7 +21,7 @@ internal static class RingLook
     {
         Kind kind = fight.Kind;
         if (kind.Form == Form.Rat) return Rat(world, fight, id, walked);
-        bool axe = kind.Name == RingValues.Axe;
+        bool axe = kind.Holds == Held.Axe, empty = kind.Holds == Held.Nothing;
         // A giant is a man, only larger. His arms and his club are where the fight has them.
         float large = kind.Body.Height / 1.8f;
         (Quaternion lean, float sinks) = Lean(fight);
@@ -39,7 +39,9 @@ internal static class RingLook
         Body(new(0, 1.63f, forward * .5f + .12f), new(.14f, .05f, .02f), Trousers, Quaternion.Identity);
 
         Limb((RightShoulder + new Vector3(0, 0, forward * .4f)) * large, arm.Hand, .11f * large, Coat);
-        Limb((LeftShoulder + new Vector3(0, 0, forward * .4f)) * large, axe ? arm.Hand - arm.Blade * .25f : new Vector3(-.32f, 1.02f, .22f) * large, .11f * large, Coat);
+        // With empty hands the left one goes along with the right while he guards, and else it is held before him.
+        Vector3 left = Vector3.Lerp(new(-.2f, 1.25f, .34f), arm.Hand * new Vector3(-1, 1, 1), fight.GuardUp);
+        Limb((LeftShoulder + new Vector3(0, 0, forward * .4f)) * large, empty ? left : axe ? arm.Hand - arm.Blade * .25f : new Vector3(-.32f, 1.02f, .22f) * large, .11f * large, Coat);
         // His weapon is as long as the blow has it drawn, which is much the same for all of them.
         float length = kind.Form.LengthOf(fight.UnderWay?.Blow ?? kind.Blows[0], fight.Drawn);
         Color blade = fight.UnderWay is { Committed: not null } ? Bright : Steel;
@@ -48,6 +50,13 @@ internal static class RingLook
         {
             Limb(arm.Hand - arm.Blade * .4f, arm.Hand + arm.Blade * (length * .5f), .16f, Wood);
             Limb(arm.Hand + arm.Blade * (length * .4f), tip, .32f, fight.UnderWay is { Committed: not null } ? Bright : Wood);
+        }
+        else if (empty)
+        {
+            Color fist = fight.UnderWay is { Committed: not null } ? Bright : Skin;
+            foreach (Vector3 hand in (ReadOnlySpan<Vector3>)[arm.Hand, left])
+                if (fight.AtFirst) Turned(hand + arm.Blade * .06f, new(.1f, .03f, .2f), Skin, arm.Blade);
+                else Turned(hand + arm.Blade * .04f, new(.11f, .11f, .12f), hand == arm.Hand ? fist : Skin, arm.Blade);
         }
         else if (axe)
         {
@@ -143,12 +152,30 @@ internal static class RingLook
         Vector3 hand = Seen(arm.Hand) + new Vector3(.02f, -.12f, -.12f) + new Vector3(0, -.05f, .16f) * caught;
         Vector3 blade = new(arm.Blade.X, arm.Blade.Y, -arm.Blade.Z), tip = hand + blade * .85f;
         Quaternion turn = Along(arm.Blade);
+        if (yours.Holding == Held.Nothing)
+        {
+            // The left one goes along with the right while you guard, and else it waits lower down.
+            Vector3 left = Vector3.Lerp(new(-.24f, -.52f, -.42f), hand * new Vector3(-1, 1, 1), yours.Height);
+            foreach (Vector3 one in (ReadOnlySpan<Vector3>)[hand, left])
+            {
+                // Open hands reach for a weapon, and fists cover.
+                if (yours.AtFirst) Draw(one + blade * .07f, new(.1f, .03f, .19f), Skin, turn);
+                else Draw(one, new(.1f, .1f, .11f), Skin, turn);
+                Forearm(one, one == hand ? .34f : -.34f);
+            }
+            return id;
+        }
         Draw(hand + blade * .02f, new(.045f, .045f, .2f), Wood, turn);
         Draw(hand + blade * .12f, new(.18f, .035f, .035f), Wood, turn);
         Draw((hand + blade * .13f + tip) / 2, new(.05f, .014f, .72f), Dull, turn);
-        Vector3 elbow = new(.34f, -.62f, .05f), along = hand - elbow;
-        Draw((hand + elbow) / 2, new(.09f, .09f, along.Length()), Sleeve, Along(new(along.X, along.Y, -along.Z)));
+        Forearm(hand, .34f);
         return id;
+
+        void Forearm(Vector3 to, float right)
+        {
+            Vector3 elbow = new(right, -.62f, .05f), along = to - elbow;
+            Draw((to + elbow) / 2, new(.09f, .09f, along.Length()), Sleeve, Along(new(along.X, along.Y, -along.Z)));
+        }
 
         Vector3 Seen(Vector3 at) => new(at.X, at.Y - eyes, -at.Z);
         void Draw(Vector3 at, Vector3 size, Color color, Quaternion turned) => world.Draw(id++, new Box(at, size, color), turned, RenderLayer.Viewmodel);

@@ -26,6 +26,8 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
             [
                 new("enemy", "Enemy", values.Who, RingValues.Enemies),
                 new("second", "A second one", values.Second, RingValues.Seconds),
+                new("other", "That one is", values.Other, RingValues.Others),
+                new("hands", "Your hands", values.Hands, RingValues.InHand),
                 new("exercise", "Ten blows", ring.Doing is { Over: false } now10 ? now10.Name : Exercise.None, [Exercise.None, .. Exercise.All.Keys]),
                 new("counts", "What counts", values.Way, [.. RingValues.Ways.Keys]),
                 new("turning", "He turns", values.TurnsLike, [.. RingValues.Turnings.Keys, Own]),
@@ -45,6 +47,8 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
         {
             case "enemy": return values.Choose(value) ? null : $"There is no enemy '{value}'.";
             case "second": return values.Joined(value) ? null : $"There is no place '{value}'.";
+            case "other": return values.JoinedBy(value) ? null : $"There is no enemy '{value}'.";
+            case "hands": return values.Takes(value) ? null : $"You can't have '{value}' in your hands.";
             case "counts": return values.Count(value) ? null : $"There is no way '{value}'.";
             case "exercise":
                 if (value != Exercise.None && !Exercise.All.ContainsKey(value)) return $"There is no exercise '{value}'.";

@@ -57,7 +57,7 @@ internal sealed class RingScene : IScene
         saved = Values.Revision;
         Wrong = store.WrongOnes.Count;
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
-        Fight = new RingFight(Values, Ground.Barriers);
+        Fight = new RingFight(Values, Ground.Barriers) { Rules = EmptyHands.Rules };
         Fight.Begin(new(0, 0, -2.5f), PlayerFeet);
         eyes = PlayerFeet + Vector3.UnitY * Mine.EyeHeight;
         play.Takes("your blow", () => Fight.Yours.Strikes);
@@ -128,7 +128,7 @@ internal sealed class RingScene : IScene
             sounded++;
             // A fresh guard rings brighter, whoever's it is.
             bool fresh = what is "stopped" or "he stops it" && Fight.Stops.Exists(one => one.Tired <= 0 && who == (what == "stopped" ? one.By : one.At));
-            events.Add(what == "hit" && Fight.Last?.Guard is Guarded.Aside or Guarded.Dice ? Through() : fresh ? $"{what} fresh" : what);
+            events.Add(what == "hit" && Fight.Last?.Guard is Guarded.Aside or Guarded.Dice or Guarded.Through ? Through() : fresh ? $"{what} fresh" : what);
             if (what is "commits") continue;
             bool yours = what.StartsWith("you ", StringComparison.Ordinal);
             if (what == "he stops it") happenings.Add(new Happening(0, played, what) { Who = "player", By = NameOf(who) });
@@ -208,12 +208,13 @@ internal sealed class RingScene : IScene
     }
 
     public string Notice(Func<InputAction, string, string> key) => string.Concat(
-        $"{Values.Foe.Kind.Says}{Values.Second switch { RingValues.InFront => ", and another beside", RingValues.Behind => ", and another behind you", _ => "" }}. {(Fight.Foes.Count > 1 ? "They" : Values.Who == RingValues.Rat ? "It" : "He")} hit you {Times(Fight.Struck)} and missed {Times(Fight.Missed)}. You stopped {Fight.Stopped} and hit back {Times(Fight.YouStruck)}.",
+        $"{Values.Foe.Kind.Says}{Values.Second switch { RingValues.InFront => $", and {Another} beside", RingValues.Behind => $", and {Another} behind you", _ => "" }}. {(Fight.Foes.Count > 1 ? "They" : Values.Who == RingValues.Rat ? "It" : "He")} hit you {Times(Fight.Struck)} and missed {Times(Fight.Missed)}. You stopped {Fight.Stopped} and hit back {Times(Fight.YouStruck)}.",
         Doing is { } exercise ? $"\n{exercise.Says}" : "",
         Fight.Last is { Came: not Came.UnderWay } last ? $"\n{Words.Of(last.Blow).Says}: {last.Lines}" : "",
         Fight.YourCame is string yours ? $"\n{yours}" : "",
         $"\n{key(Scenes.Keys.Strike, " strikes, and from above when you hold it. ")}{key(Scenes.Keys.Guard, " guards while you hold it. ")}{key(Scenes.Keys.WhatCounted, Looking ? " goes on. " : " shows what counted. ")}{key(Scenes.Keys.ThatWasWrong, $" says that his blow was wrong ({Wrong} so far).")}");
 
+    private string Another => Values.Other == RingValues.Same ? "another" : Values.FoeOf(2).Kind.Says is var says ? $"{char.ToLowerInvariant(says[0])}{says[1..]}" : "";
     private static string Times(int many) => many == 1 ? "once" : $"{many} times";
 
     private (int, bool, bool, int, int, string, string, string, string) shown;
@@ -243,7 +244,7 @@ internal sealed class RingScene : IScene
             YourSide yours = Fight.Yours;
             (string state, float over) = yours.State;
             float breath = yours.Breath / Values.Breath.Most;
-            return state == "free" && breath >= 1 && yours.Tired <= 0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{state} {over * 100:0} {breath * 100:0} {(yours.Winded ? 1 : 0)} {yours.Tired * 100:0} {yours.HeldBack}");
+            return state == "free" && breath >= 1 && yours.Tired is null or 0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{state} {over * 100:0} {breath * 100:0} {(yours.Winded ? 1 : 0)} {(yours.Tired ?? 0) * 100:0} {yours.HeldBack}");
         }
     }
 
@@ -295,7 +296,7 @@ internal sealed class RingScene : IScene
     public void Describe(string id, List<Fact> facts)
     {
         if (Called(id) is not { } foe) return;
-        string does = foe.Does switch { Ring.Doing.Warning => "draws back", Ring.Doing.Hold => "has his arm back", Ring.Doing.Strike => "strikes", Ring.Doing.Recovery => "recovers", Ring.Doing.Flinching => "flinches", Ring.Doing.Staggered => "staggers", Ring.Doing.Fallen => "lies on the floor", Ring.Doing.Raising or Ring.Doing.Guarding or Ring.Doing.Lowering => "guards", _ => "threatens you" };
+        string does = foe.Does switch { Ring.Doing.Warning => "draws back", Ring.Doing.Hold => "has his arm back", Ring.Doing.Strike => "strikes", Ring.Doing.Recovery => foe.State.Is == "open" ? "stands open, with his weapon turned aside" : "recovers", Ring.Doing.Flinching => "flinches", Ring.Doing.Staggered => "staggers", Ring.Doing.Fallen => "lies on the floor", Ring.Doing.Raising or Ring.Doing.Guarding or Ring.Doing.Lowering => "guards", _ => "threatens you" };
         facts.Add(new("does", does, does));
     }
 
@@ -319,9 +320,9 @@ internal sealed class RingScene : IScene
 
     public JsonObject Observe() => new()
     {
-        ["enemy"] = Values.Who, ["second"] = Values.Second, ["counts"] = Values.Way, ["exercise"] = Doing?.Says, ["camera"] = Values.Camera, ["turns"] = Values.TurnsLike,
+        ["enemy"] = Values.Who, ["second"] = Values.Second, ["other"] = Values.Other, ["hands"] = Values.Hands, ["counts"] = Values.Way, ["exercise"] = Doing?.Says, ["camera"] = Values.Camera, ["turns"] = Values.TurnsLike,
         ["foes"] = new JsonArray([.. Fight.Foes.Select(foe => (JsonNode)new JsonObject { ["does"] = $"{foe.Does}", ["feet"] = new JsonArray(foe.Feet.X, foe.Feet.Y, foe.Feet.Z), ["yaw"] = foe.Yaw })]),
-        ["struck"] = Fight.Struck, ["missed"] = Fight.Missed, ["stopped"] = Fight.Stopped, ["youDo"] = $"{Fight.Yours.Does}", ["guards"] = Fight.Yours.Counts, ["heldBack"] = Fight.Yours.HeldBack, ["breath"] = Math.Round(Fight.Yours.Breath, 1), ["guardTired"] = Math.Round(Fight.Yours.Tired, 2), ["youStruck"] = Fight.YouStruck, ["yours"] = Fight.YourCame,
+        ["struck"] = Fight.Struck, ["missed"] = Fight.Missed, ["stopped"] = Fight.Stopped, ["youDo"] = $"{Fight.Yours.Does}", ["guards"] = Fight.Yours.Counts, ["heldBack"] = Fight.Yours.HeldBack, ["breath"] = Math.Round(Fight.Yours.Breath, 1), ["guardTired"] = Fight.Yours.Tired is float tired ? Math.Round(tired, 2) : null, ["youStruck"] = Fight.YouStruck, ["yours"] = Fight.YourCame,
         ["last"] = Fight.Last?.Says, ["looking"] = Looking, ["wrong"] = Wrong,
     };
 
