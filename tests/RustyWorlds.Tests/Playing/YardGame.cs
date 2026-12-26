@@ -1,6 +1,7 @@
 using System.Numerics;
 using RustyWorlds.Between;
 using RustyWorlds.Maps;
+using RustyWorlds.Reading;
 using RustyWorlds.Playing;
 using RustyWorlds.Tests.Walking;
 using RustyWorlds.Time;
@@ -67,6 +68,7 @@ internal sealed class YardGame : ITypedGame
 
     /// <summary>The player's maps, in a yard that has any.</summary>
     public MapBook? Maps { get; set; }
+    public Journal? Journal { get; set; }
 
     public string Scene => "yard";
     public double Played { get; private set; }

@@ -8,8 +8,8 @@ public sealed class JournalViewTests
 {
     private sealed class Shelf : IJournalRules
     {
-        public Writing Book = new("tides", "On tides", string.Join(' ', Enumerable.Repeat("The tide comes in.", 200))) { Under = "Books" };
-        public Writing? Find(string id) => id == "tides" ? Book : id == "fox" ? new("fox", "A notice", "Keep the gate down.") { Under = "Notices" } : null;
+        public Text Book = new("tides", "On tides", string.Join(' ', Enumerable.Repeat("The tide comes in.", 200))) { Under = "Books" };
+        public Text? Find(string id) => id == "tides" ? Book : id == "fox" ? new("fox", "A notice", "Keep the gate down.") { Under = "Notices" } : null;
         public IReadOnlyList<string> Headings => ["Notices", "Books"];
         public int MostLetters => 40;
     }
@@ -38,7 +38,7 @@ public sealed class JournalViewTests
         Assert.Null(later.Open("tides"));
         Assert.Equal(2, later.Page);
         // With larger letters there are more pages, and the spot is on the open one.
-        int[] small = [.. Enumerable.Range(0, shelf.Book.Text.Length / 100).Select(page => page * 100)];
+        int[] small = [.. Enumerable.Range(0, shelf.Book.Words.Length / 100).Select(page => page * 100)];
         Assert.True(later.Breaks("tides", small));
         Assert.Equal((spot, spot / 100), (later.Journal.SpotIn("tides"), later.Page));
         Assert.False(later.Breaks("fox", [0]));
@@ -56,7 +56,7 @@ public sealed class JournalViewTests
         view.Open("tides");
         while (view.Turn(1) is null) { }
         view.Close();
-        shelf.Book = shelf.Book with { Text = "Short." };
+        shelf.Book = shelf.Book with { Words = "Short." };
         Assert.Null(view.Open("tides"));
         Assert.Equal((0, 1, "Short."), (view.Page, view.PageCount, view.OnPage));
     }
@@ -106,7 +106,7 @@ public sealed class JournalViewTests
         view.Write();
         Assert.Equal("", view.Draft);
         view.Back();
-        Assert.Null(view.Enter());
+        Assert.Null(view.Change());
         Assert.Equal((1, "left is water"), (view.Writes, view.Draft));
         view.Type("left is deep water");
         Assert.Null(view.Keep());
@@ -141,6 +141,29 @@ public sealed class JournalViewTests
         Assert.Equal((null, "note-1"), (view.Asks, view.Line?.Id));
         Assert.Equal(RefusalKind.Changed, view.Choose("note-3")?.Kind);
 
+    }
+
+    /// <summary>A note of one's own is a text like any other.</summary>
+    [Fact]
+    public void A_note_is_read_page_by_page_too()
+    {
+        journal.Add("one\ftwo");
+        view.Open();
+        Assert.Null(view.Enter());
+        Assert.Equal((2, "one"), (view.PageCount, view.OnPage));
+        Assert.Null(view.Turn(1));
+        view.Close();
+        view.Open("note-1");
+        Assert.Equal("two", view.OnPage);
+        // What they have read of their own isn't among what they have read, and goes with the note.
+        Assert.Empty(journal.Read);
+        Assert.Null(view.Change());
+        Assert.Equal((null, 1), (view.Text, view.Writes));
+        view.Back();
+        view.TakeOut();
+        view.TakeOut();
+        Assert.Empty(journal.Save().Read);
+        Assert.NotNull(view.Open("note-1"));
     }
 
     /// <summary>With a controller alone: "Go 2\n", with the second letter taken back once.</summary>

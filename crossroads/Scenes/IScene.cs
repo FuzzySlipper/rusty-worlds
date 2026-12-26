@@ -10,6 +10,7 @@ using RustyWorlds.Commands;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Maps;
+using RustyWorlds.Reading;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
 using RustyWorlds.Saving;
@@ -86,6 +87,12 @@ internal interface IScene : ISightRules, IDisposable
 
     /// <summary>The player's maps, in a scene that has any.</summary>
     MapBook? Maps => null;
+
+    /// <summary>What the player has read and written, in a scene that has anything to read.</summary>
+    Journal? Journal => null;
+
+    /// <summary>Told how a text is shown to them. False when it isn't, because they play in words, and then it has to be told.</summary>
+    void Shows(Func<string, bool> text) { }
 
     /// <summary>How many places of the hotbar are the first of the pack. The others, and with 0 all of them, only hold requests.</summary>
     int OfThePack => 0;

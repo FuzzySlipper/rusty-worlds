@@ -26,7 +26,7 @@ internal static class KeyHelp
         if (pad)
             return Say(
                 [$"The {(sticksSwapped ? "right" : "left")} stick walks and the other one looks"],
-                [Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), Does(Keys.Use, "uses"), Does(Keys.Pack, "opens your pack"), Does(Keys.Map, "your map in the parish"), Does(Keys.Strike, "strikes"), Does(Keys.Shoot, "shoots"), Does(Keys.Rest, "rests")],
+                [Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), Does(Keys.Use, "uses"), Does(Keys.Pack, "opens your pack"), Does(Keys.Map, "your map in the parish"), Does(Keys.Journal, "your journal"), Does(Keys.Strike, "strikes"), Does(Keys.Shoot, "shoots"), Does(Keys.Rest, "rests")],
                 OfTheHotbar(),
                 [Does(Keys.OneStep, "lets one step pass"), Does(Keys.HalfSecond, "lets half a second pass"), Does(Keys.UntilReady, "until you can act again"), Does(Keys.UntilNews, "until something happens")],
                 [Does(Keys.Pause, "pauses"), Does(Keys.World, "has the world wait for you or run"), Does(Keys.Type, "lets you play by typing")],
@@ -36,7 +36,7 @@ internal static class KeyHelp
             ["Click to look around"],
             [Ways("walks"), Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), "Esc opens the options, where you can change every key"],
             [Does(Keys.World, "has the world wait for you or run"), Does(Keys.Pause, "pauses")],
-            [.. OfTheHotbar(), Does(Keys.Map, "opens your map in the parish")],
+            [.. OfTheHotbar(), Does(Keys.Map, "opens your map in the parish"), Does(Keys.Journal, "your journal there and in the street")],
             [Does(Keys.OneStep, "lets one step pass"), Does(Keys.HalfSecond, "half a second"), Does(Keys.UntilReady, "until you can act again"), Does(Keys.UntilNews, "until something happens")],
             [controls.Label(Keys.Type, false) switch { "" => null, "`" => "The key left of the 1: play by typing", string key => $"{key}: play by typing" }],
             [Does(Keys.Fly, "lets the view fly about without you")],

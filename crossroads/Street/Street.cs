@@ -10,6 +10,7 @@ using RustyWorlds.Containers;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
+using RustyWorlds.Reading;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 using Wares = Crossroads.Containers.Goods;
@@ -36,6 +37,9 @@ internal sealed record StreetSave(LedgerState<Kept, Notes> People, ThingsState T
 
     /// <summary>What lies on the ring of the player's own.</summary>
     public HotbarState? OwnCommands { get; init; }
+
+    /// <summary>What the player has read, and their notes.</summary>
+    public JournalState? Journal { get; init; }
 }
 
 /// <summary>
@@ -83,6 +87,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         ways = new Wayfinder(Ground, new WalkRules { KeepApart = new BodiesApart(about, new()), Footing = new Footing(Ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
 
         Store.Register(EngineComponentTypes.Transform);
+        Journal = new Journal(new StreetTexts(), saved?.Journal);
         Things = new Things(Store, this, Warned.Add) { Floor = Ground, Makes = MakeLying };
         Ledger = new Ledger<Kept, Notes>(this);
         // Somebody lies dead outside the wall before anything has happened.
@@ -138,7 +143,8 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         // The shutter is as good as a door of the shop, and has the same lock.
         Way("shutter", StreetMap.Shutter, new Openable(Doorways, ToOpen with { Carries = 10 }, ToShut with { Carries = 10 }) { Takes = 1.5f, Begins = true, WhenOpen = StreetMap.RolledUpShape },
             shutter => shutter.Give(locks.Of(StreetLocks.Shop)).Give(new Belongs(Whose, StreetOwners.Shop)));
-        Put("board", StreetMap.Board, thing => thing.Give(new NoticeBoard(Say, "\"Keep the gate down. There is a fox about.\"", "\"Whoever left a bag in the street, please come for it.\"")), Vector3.UnitZ);
+        Put("board", StreetMap.Board, thing => thing.Give(new NoticeBoard(Say, ReadsNotice, StreetTexts.Gate, StreetTexts.Bag)), Vector3.UnitZ);
+        Put("book", StreetMap.Book, thing => thing.Give(new OneUse(new(NoticeBoard.Reads, "Read the book"), ReadsBook)));
         Put("chest", StreetMap.Chest, thing => thing.Give(Holding((StreetGoods.Bread, 2), (Wares.Apple, 6), (Wares.Coin, 8))).Give(Lid()).Give(new Writing("Painted on the lid is \"Mine. Hands off.\"", Player)));
         Put("barrel", StreetMap.Barrel, thing => thing.Give(Selling((Wares.Apple, 20))).Give(Lid()).Give(new OneUse(new(Kick, "Kick it") { Carries = 14 }, _ => null)).Give(new Belongs(Whose, StreetOwners.Shop)));
         Put("well", StreetMap.Well, thing => thing.Give(new OneUse(new(Draw, "Draw water") { Takes = 2, Carries = 10 }, _ => null)));
@@ -307,10 +313,32 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     internal string HowFull => Roster.TryGet(Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack
         ? $"{pack.Lots.Count} of {StreetGoods.Places} places, weighs {pack.Lots.Aggregate(0ul, (sum, lot) => sum + StreetGoods.Weighs(lot.Item) * lot.Count)} of {StreetGoods.Carries}" : "";
 
-    internal StreetSave Save() => new(Ledger.Read(), Things.Read(), played, happenings.Count, [.. happenings.Last], Gathers.Read(), Uses.Owed(Player));
+    internal StreetSave Save() => new(Ledger.Read(), Things.Read(), played, happenings.Count, [.. happenings.Last], Gathers.Read(), Uses.Owed(Player)) { Journal = Journal.Save() };
 
     /// <summary>The player crouches or stands up, and others see and strike them as tall as they are. Upright they are as tall as anyone here.</summary>
     internal void Reshape(BodySize player) => Roster.Reshape(Player, new Body(player.Height < Person.Height ? player : Person));
+
+    /// <summary>What the player has read and written.</summary>
+    internal Journal Journal { get; }
+
+    /// <summary>Shows the player a text. False when they play in words, and have to be told what stands there.</summary>
+    internal Func<string, bool> Shows { get; set; } = _ => false;
+
+    /// <summary>What the player reads goes into their journal. Of anybody else only those who stand near hear it.</summary>
+    private void ReadsNotice(ActorId who, Text notice)
+    {
+        if (who != Player) return;
+        Journal.Reads(notice.Id, 0);
+        Shows(notice.Id);
+    }
+
+    private string? ReadsBook(Asking asking)
+    {
+        if (asking.Who != Player) return null;
+        Journal.Reads(StreetTexts.Tides.Id, Journal.SpotIn(StreetTexts.Tides.Id));
+        Say(asking, Shows(StreetTexts.Tides.Id) ? $"You read \"{StreetTexts.Tides.Title}\"." : $"It is \"{StreetTexts.Tides.Title}\", and in your journal from now on: 'journal {StreetTexts.Tides.Id}' reads it, and 'journal {StreetTexts.Tides.Id} next' the next page.");
+        return null;
+    }
 
     /// <summary>What there is of the moment and is in no save: where everyone stands, what they are at, and what they mean to do next.</summary>
     internal IEnumerable<string> Now()

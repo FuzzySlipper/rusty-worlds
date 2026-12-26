@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Maps;
+using RustyWorlds.Reading;
 
 namespace RustyWorlds.Playing;
 
@@ -107,6 +108,7 @@ internal static class Offers
             "help" => [.. game.Actions.All.Where(one => Fits(one.Name, rest)).Select(one => new Offer($"help {one.Name}", Short(one.Says))), .. Typist.AsidesOf(game).Where(one => Fits(First(one), rest)).Select(one => new Offer($"help {First(one)}", Short(one.Says)))],
             KeyWords.Name => KeyWords.For(game.Controls!, words),
             HotbarWords.Hotbar or HotbarWords.Commands => HotbarWords.For(game, name, words, ended),
+            JournalWords.Journal => JournalWords.Offers(game.Journal!, string.Join(' ', words) + (ended ? " " : "")),
             MapWords.Map when game.Maps is not null => MapWords.Offers(game, string.Join(' ', words) + (ended ? " " : "")),
             _ => [new Offer(string.Join(' ', words) + (words.Length == 1 ? " " : ""), $"{aside.Form}: {aside.Says}")],
         };

@@ -12,6 +12,7 @@ using RustyWorlds;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Maps;
+using RustyWorlds.Reading;
 using RustyWorlds.Playing;
 using RustyWorlds.Presentation;
 
@@ -43,7 +44,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         this.engine = engine;
         stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine));
         console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
-        pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new CompassPage(), new MapPage());
+        pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new CompassPage(), new MapPage(), new JournalPage());
         step = () => stage.Step(stepSeconds);
         stream = engine.Ui.OpenStream(new UiStreamRequest("crossroads", "crossroads.room.v1"));
         projection = new UiProjectionPublisher(engine.Ui, stream);
@@ -210,11 +211,12 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         Search? open = !console.IsOpen && stage.Hands is { Key.Showing: null, Search: { IsOpen: true } search } ? search : null;
         Quick? quick = console.IsOpen ? null : stage.Quick;
         MapView? map = console.IsOpen || stage.Map is not { IsOpen: true } its ? null : its;
+        JournalView? journal = console.IsOpen || stage.Notebook is not { IsOpen: true } book ? null : book.View;
         // What is on top says why nothing came of the last thing they did.
         string why = stage.Refused?.Why ?? "";
         bool rings = quick is { Commands.IsOpen: true }, fills = quick is { Fills.IsOpen: true };
         // The compass is put away with a screen open, which has its own lines up there.
-        bool covered = map is not null || rings || fills || stage.Hands is { IsOpen: true };
+        bool covered = map is not null || journal is not null || rings || fills || stage.Hands is { IsOpen: true };
         projection.Publish(values, values.Object(
             ("worlds", SampleNotice.Write(values)),
             ("scene", values.String(stage.Name)),
@@ -223,13 +225,14 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("panel", values.String(stage.View.IsUp ? "" : stage.Scene.Panel)),
             ("saving", values.String(stage.Saves.Sign)),
             // The page draws what is open, and the words under the mark are for the rest.
-            ("use", values.String(stage.View.IsUp || open is not null || rings || fills || map is not null ? "" : stage.Hands?.Shown ?? "")),
+            ("use", values.String(stage.View.IsUp || open is not null || rings || fills || map is not null || journal is not null ? "" : stage.Hands?.Shown ?? "")),
             ("pack", pages.Pack.Write(values, open, fills ? "" : stage.Refused?.Why ?? open?.Stayed ?? stage.Hands?.AtIt ?? "", open is null ? "" : stage.Hands!.DoesWhat(open))),
             ("commands", pages.Commands.Write(values, quick?.Commands, fills ? "" : why, rings ? quick!.KeysHelp : "", rings ? KeyHelp.Buttons(stage.Controls, Scenes.Keys.Commands) : null)),
             // Its places are there to be filled over the pack and the ring as well.
             ("filling", pages.Hotbar.Write(values, quick?.Fills, open is not null || rings, (row, place) => row == 0 ? stage.Controls.Label(Scenes.Keys.Numbers[place - 1]) : $"{place}", fills ? why : "", fills ? quick!.KeysHelp : "")),
             ("compass", pages.Compass.Write(values, stage.View.IsUp || covered ? null : stage.Compass)),
             ("map", pages.Map.Write(values, map, why, map is null ? "" : stage.MapKeysHelp, types: !stage.Controls.OnController)),
+            ("journal", pages.Journal.Write(values, journal, why, journal is null ? "" : stage.Notebook!.KeysHelp, types: !stage.Controls.OnController)),
             ("open", values.Boolean(covered)),
             ("hotbar", values.Array(console.IsOpen || stage.View.IsUp ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
             ("help", values.String(stage.KeysHelp.Keys)),
@@ -240,7 +243,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     }
 
     /// <summary>What the page has of its own for the pointer.</summary>
-    internal sealed record Pages(PackPage Pack, CommandsPage Commands, HotbarPage Hotbar, CompassPage Compass, MapPage Map);
+    internal sealed record Pages(PackPage Pack, CommandsPage Commands, HotbarPage Hotbar, CompassPage Compass, MapPage Map, JournalPage Journal);
 
     private DebugCommandResult Observe()
     {

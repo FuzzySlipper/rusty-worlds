@@ -5,6 +5,7 @@ using System.Text;
 using Rusty.Engine.Input;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Maps;
+using RustyWorlds.Reading;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
@@ -74,6 +75,9 @@ public interface ITypedGame
 
     /// <summary>The player's maps, or null in a game without. Whoever types can read them, and put marks on them.</summary>
     MapBook? Maps => null;
+
+    /// <summary>What the player has read and written, or null in a game without. Whoever types reads it there, and writes notes.</summary>
+    Journal? Journal => null;
 }
 
 /// <summary>
@@ -176,9 +180,9 @@ public sealed class Typist
 
     // The first words of them, which no action may have.
     private static readonly HashSet<string> asides = new(Asides.Select(aside => aside.Form.Split(' ')[0]), StringComparer.Ordinal);
-    internal static bool IsAside(string name) => name == KeyWords.Name || HotbarWords.Has(name) || name == MapWords.Compass || asides.Contains(name);
+    internal static bool IsAside(string name) => name == KeyWords.Name || HotbarWords.Has(name) || name is MapWords.Compass or JournalWords.Journal || asides.Contains(name);
 
-    internal static IReadOnlyList<Command> AsidesOf(ITypedGame game) => [.. Asides, .. game.Controls is null ? (Command[])[] : [KeyWords.Command], .. HotbarWords.For(game), .. MapWords.For(game)];
+    internal static IReadOnlyList<Command> AsidesOf(ITypedGame game) => [.. Asides, .. game.Controls is null ? (Command[])[] : [KeyWords.Command], .. HotbarWords.For(game), .. MapWords.For(game), .. JournalWords.For(game)];
 
     /// <summary>Does what a line asks, with as many steps as that takes.</summary>
     /// <param name="line">What was typed.</param>
@@ -250,7 +254,7 @@ public sealed class Typist
     {
         TakeMap();
         string[] words = Words(line);
-        return words.Length > 0 && words[0].ToLowerInvariant() is "look" or MapWords.Map or MapWords.Compass or "help" && !MapWords.Changes(words) ? Aside(new Answer(line.Trim(), Stand()), words) : null;
+        return words.Length > 0 && words[0].ToLowerInvariant() is "look" or MapWords.Map or MapWords.Compass or JournalWords.Journal or "help" && !MapWords.Changes(words) && !JournalWords.Changes(words) ? Aside(new Answer(line.Trim(), Stand()), words) : null;
     }
 
     /// <summary>
@@ -319,10 +323,10 @@ public sealed class Typist
             TakeMap();
             // This one changes something, though not in the world, and a script may want to know that it did.
             string first = words[0].ToLowerInvariant();
-            if (first == KeyWords.Name || HotbarWords.Has(first) || MapWords.Changes(words)) came = aside.Came ?? aside.Refused?.Why ?? "";
+            if (first == KeyWords.Name || HotbarWords.Has(first) || MapWords.Changes(words) || JournalWords.Changes(words)) came = aside.Came ?? aside.Refused?.Why ?? "";
             // To look changes nothing, and the world's marks are written afresh as this game goes.
-            // What lies on the hotbar goes into a save, and a pile of the pack may have moved for it. So do marks on a map.
-            if (first is "note" or "mark" or "expect" or "!" || HotbarWords.Has(first) && words.Length > 2 || MapWords.Changes(words)) script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
+            // What lies on the hotbar goes into a save, and a pile of the pack may have moved for it. So do marks on a map, notes, and how far they have read.
+            if (first is "note" or "mark" or "expect" or "!" || HotbarWords.Has(first) && words.Length > 2 || MapWords.Changes(words) || JournalWords.Changes(words)) script.Add(answer.Refused is null ? line : $"# {line}: {answer.Refused.Why}");
             return;
         }
         asked = game.Actions.Read(typed)!.Value;
@@ -597,6 +601,8 @@ public sealed class Typist
                 return Meant(string.Join('-', Asked.Named(words)), out string name) is Refusal unknown ? answer with { Refused = unknown } : answer with { About = About(name) };
             case MapWords.Map or MapWords.Compass when game.Maps is not null:
                 return MapWords.Do(answer, game, words, ground?.Draw(game.Feet));
+            case JournalWords.Journal when game.Journal is Journal journal:
+                return JournalWords.Do(answer, journal, words);
             case MapWords.Map when rest.Length == 0:
                 return answer with { Map = ground?.Draw(game.Feet) };
             case "help":

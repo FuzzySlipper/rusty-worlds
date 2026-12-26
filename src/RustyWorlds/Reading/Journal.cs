@@ -3,11 +3,11 @@ using RustyWorlds.Playing;
 
 namespace RustyWorlds.Reading;
 
-/// <summary>A book, a letter, a notice on a board: whatever somebody else has written and the player can read.</summary>
+/// <summary>A book, a letter, a notice on a board or a note of the player's own: whatever can be read page by page.</summary>
 /// <param name="Id">Which one it is. A save has only this, so it must stay the same.</param>
 /// <param name="Title">What it is called.</param>
-/// <param name="Text">What stands in it. A form feed begins a new page wherever the last one ends.</param>
-public sealed record Writing(string Id, string Title, string Text)
+/// <param name="Words">What stands in it. A form feed begins a new page wherever the last one ends.</param>
+public sealed record Text(string Id, string Title, string Words)
 {
     /// <summary>Who wrote it, or "" when that isn't known.</summary>
     public string By { get; init; } = "";
@@ -19,8 +19,8 @@ public sealed record Writing(string Id, string Title, string Text)
 /// <summary>What a game says of what there is to read.</summary>
 public interface IJournalRules
 {
-    /// <summary>A text by its <see cref="Writing.Id"/>, wherever it lies, or null when there is none.</summary>
-    Writing? Find(string id);
+    /// <summary>A text by its <see cref="Text.Id"/>, wherever it lies, or null when there is none.</summary>
+    Text? Find(string id);
 
     /// <summary>The headings in their order. What is under another comes after them.</summary>
     IReadOnlyList<string> Headings => [];
@@ -35,7 +35,11 @@ public interface IJournalRules
 /// <summary>A note of the player's own.</summary>
 /// <param name="Number">Which one it is. No other ever has the same, also when it is gone.</param>
 /// <param name="Words">What it says.</param>
-public sealed record Note(int Number, string Words);
+public sealed record Note(int Number, string Words)
+{
+    /// <summary>What it is called among the texts, so none of the game's may be called that.</summary>
+    public string Id => $"note-{Number}";
+}
 
 /// <summary>What they have read, and the letter at which they stopped.</summary>
 public sealed record WasRead(string Id, int Spot);
@@ -68,7 +72,10 @@ public sealed class Journal(IJournalRules rules, JournalState? was = null, MapBo
     public long Revision { get; private set; }
 
     /// <summary>What they have read, in the order in which they first did, without what the game no longer has.</summary>
-    public IEnumerable<Writing> Read => read.Select(one => rules.Find(one.Id)).OfType<Writing>();
+    public IEnumerable<Text> Read => read.Select(one => rules.Find(one.Id)).OfType<Text>();
+
+    /// <summary>One of the game's texts or of their notes, or null.</summary>
+    public Text? Find(string id) => notes.Find(one => one.Id == id) is Note note ? new(id, "Your note", note.Words) : rules.Find(id);
 
     public bool HasRead(string id) => read.Exists(one => one.Id == id);
 
@@ -124,7 +131,9 @@ public sealed class Journal(IJournalRules rules, JournalState? was = null, MapBo
     /// <summary>Takes a note out. Whoever has a screen for that asks first.</summary>
     public Refusal? Remove(int number)
     {
-        if (notes.RemoveAll(one => one.Number == number) == 0) return Unknown(number);
+        if (notes.Find(one => one.Number == number) is not Note gone) return Unknown(number);
+        notes.Remove(gone);
+        read.RemoveAll(one => one.Id == gone.Id);
         Revision++;
         return null;
     }

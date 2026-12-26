@@ -6,14 +6,14 @@ namespace RustyWorlds.Tests.Reading;
 /// <summary>What docs/screens.md says under "Books, notes and the journal", without a page to draw it on.</summary>
 public sealed class JournalTests
 {
-    private sealed class Shelf(params Writing[] all) : IJournalRules
+    private sealed class Shelf(params Text[] all) : IJournalRules
     {
-        public Writing? Find(string id) => Array.Find(all, one => one.Id == id);
+        public Text? Find(string id) => Array.Find(all, one => one.Id == id);
         public int MostNotes => 3;
         public int MostLetters => 20;
     }
 
-    private static readonly Writing Book = new("tides", "On tides", "One.\n\nTwo.") { By = "A clerk", Under = "Books" }, Notice = new("fox", "A notice", "Keep the gate down.");
+    private static readonly Text Book = new("tides", "On tides", "One.\n\nTwo.") { By = "A clerk", Under = "Books" }, Notice = new("fox", "A notice", "Keep the gate down.");
 
     [Fact]
     public void What_was_read_is_found_again_where_they_stopped()
@@ -74,7 +74,8 @@ public sealed class JournalTests
             for (int page = 0; page < starts.Count; page++)
             {
                 int to = page + 1 < starts.Count ? starts[page + 1] : text.Length;
-                Assert.True(to - starts[page] <= letters + 1);
+                Assert.True(Pages.Read(text, starts, page).Length <= letters + 1);
+                if (page > 0) Assert.False(text[starts[page] - 1] is not Pages.Break && starts[page] == text.Length, "There is nothing on the last page.");
                 Assert.Equal(page, Pages.At(starts, starts[page]));
                 if (to < text.Length) Assert.False(char.IsLowSurrogate(text[to]), "A letter is torn in two.");
                 Assert.DoesNotContain(Pages.Break, Pages.Read(text, starts, page));

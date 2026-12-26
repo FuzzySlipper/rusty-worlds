@@ -25,7 +25,14 @@ public static class Pages
         {
             int forced = text.IndexOf(Break, from);
             int end = forced < 0 ? text.Length : forced;
-            if (end - from > letters) from = Ends(text, from, letters);
+            if (end - from > letters)
+            {
+                from = Ends(text, from, letters);
+                // The next page begins with a letter, and there is none for nothing.
+                while (from < text.Length && text[from] is ' ' or '\n') from++;
+                if (from == text.Length) return starts;
+                if (from == end) from++;
+            }
             else if (forced < 0) return starts;
             else from = forced + 1;
             starts.Add(from);
@@ -43,11 +50,7 @@ public static class Pages
         return char.IsLowSurrogate(text[most]) ? most - 1 : most;
 
         // The last of these that ends within the second half of the page.
-        int Last(string what)
-        {
-            int found = text.LastIndexOf(what, most - 1, most - half, StringComparison.Ordinal);
-            return found;
-        }
+        int Last(string what) => text.LastIndexOf(what, most - 1, most - half, StringComparison.Ordinal);
     }
 
     /// <summary>Whether these can be the pages of a text: the first begins at 0 and each after the one before, within the text.</summary>

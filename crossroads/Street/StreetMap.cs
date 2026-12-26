@@ -45,16 +45,18 @@ internal static class StreetMap
     internal static readonly Vector3 AtBarrel = new(-4.1f, 0, 2.6f), AtWell = new(2.2f, 0, 2.7f), AtBoard = new(-2.1f, 0, -4.7f), AtCounter = new(-5.1f, 0, -1.5f), AtChest = new(9.9f, 0, -2.8f), AtBed = new(-8.2f, 0, 5.9f);
 
     private static readonly Color Cobbles = new(.40f, .38f, .35f, 1), Field = new(.27f, .34f, .20f, 1), Stone = new(.52f, .51f, .48f, 1), Plaster = new(.62f, .56f, .45f, 1), Brick = new(.50f, .33f, .27f, 1);
-    internal static readonly Color Timber = new(.42f, .30f, .19f, 1), Iron = new(.22f, .23f, .26f, 1), Paper = new(.80f, .76f, .62f, 1), Sack = new(.55f, .46f, .28f, 1), Linen = new(.72f, .70f, .66f, 1), Dark = new(.08f, .07f, .07f, 1), Brass = new(.72f, .58f, .24f, 1);
+    internal static readonly Color Timber = new(.42f, .30f, .19f, 1), Iron = new(.22f, .23f, .26f, 1), Paper = new(.80f, .76f, .62f, 1), Sack = new(.55f, .46f, .28f, 1), Linen = new(.72f, .70f, .66f, 1), Dark = new(.08f, .07f, .07f, 1), Brass = new(.72f, .58f, .24f, 1), Cover = new(.45f, .14f, .12f, 1);
 
     // What is used and doesn't move is solid.
     internal static readonly Box Chest = Solid(new(9.4f, 0, -4.2f), new(10.4f, .55f, -3.6f), Timber), Barrel = Solid(new(-5.2f, 0, 1.7f), new(-4.5f, .9f, 2.4f), Timber),
-        Well = Solid(new(1.6f, 0, .9f), new(2.8f, .8f, 2.1f), Stone), Bed = Solid(new(-10.6f, 0, 4.4f), new(-8.6f, .5f, 5.4f), Linen), Table = Solid(new(6.4f, 0, .5f), new(7.2f, .8f, 1.1f), Timber);
+        Well = Solid(new(1.6f, 0, .9f), new(2.8f, .8f, 2.1f), Stone), Bed = Solid(new(-10.6f, 0, 4.4f), new(-8.6f, .5f, 5.4f), Linen), Table = Solid(new(6.4f, 0, .5f), new(7.2f, .8f, 1.1f), Timber),
+        InnTable = Solid(new(-7.6f, 0, 8.5f), new(-6.6f, .8f, 9.2f), Timber);
 
     // And what isn't.
     internal static readonly Box Board = Solid(new(-2.6f, 1, -5.7f), new(-1.6f, 1.8f, -5.64f), Paper), Lever = Solid(new(1.5f, 1, -5.7f), new(1.7f, 1.5f, -5.5f), Iron),
         Bag = Solid(new(-1.8f, 0, 3.3f), new(-1.4f, .35f, 3.7f), Sack), Hatch = Solid(new(-10.7f, .2f, 7), new(-10.64f, .9f, 7.8f), Timber),
         Key = Solid(new(2.35f, .8f, 1.75f), new(2.6f, .86f, 1.85f), Iron),
+        Book = Solid(new(-7.25f, .8f, 8.65f), new(-6.95f, .88f, 8.9f), Cover),
         Ring = Solid(new(6.76f, .8f, .74f), new(6.84f, .84f, .82f), Brass),
         Shelf = Solid(new(-6.2f, 1, -3), new(-5.85f, 1.25f, -2.3f), Linen), Coins = Solid(new(-2.6f, 0, -8.7f), new(-2.4f, .06f, -8.5f), Brass);
 
@@ -113,7 +115,7 @@ internal static class StreetMap
         Solid(new(-5.8f, 0, 4), new(-5.5f, High, 6), Plaster),
         Solid(new(-5.8f, 0, 7.3f), new(-5.5f, High, 9.5f), Plaster),
         Solid(new(-5.8f, GateHigh, 6), new(-5.5f, High, 7.3f), Plaster),
-        Chest, Barrel, Well, Bed, Table,
+        Chest, Barrel, Well, Bed, Table, InnTable,
     ];
 
     /// <summary>The three walls of a house that have no opening: its back, and those either side.</summary>

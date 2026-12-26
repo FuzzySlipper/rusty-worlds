@@ -4,7 +4,7 @@ using RustyWorlds.Playing;
 namespace RustyWorlds.Reading;
 
 /// <summary>A line of the journal: something they have read, a note, or a mark on a map.</summary>
-/// <param name="Id">The <see cref="Writing.Id"/>, "note-3", or <see cref="MapMark.Id"/>.</param>
+/// <param name="Id">The <see cref="Text.Id"/>, "note-3", or <see cref="MapMark.Id"/>.</param>
 /// <param name="Name">What it is called. Of a note that is its first line.</param>
 /// <param name="Under">The heading it stands under.</param>
 /// <param name="Note">Which note it is, or null.</param>
@@ -25,7 +25,8 @@ public sealed class JournalView(Journal journal)
 
     private readonly List<JournalLine> lines = [];
     private IReadOnlyList<int> starts = [0];
-    private string? chosen, drawn;
+    private string? chosen;
+    private (long, long)? looked;
     private bool fromList;
     private (int? Note, string Words)? draft;
 
@@ -46,13 +47,22 @@ public sealed class JournalView(Journal journal)
     public string? Asks { get; private set; }
 
     /// <summary>What they read, or null while they look at the list or write.</summary>
-    public Writing? Text { get; private set; }
+    public Text? Text { get; private set; }
+
+    /// <summary>Whether whoever draws it has said where its pages begin (<see cref="Breaks"/>).</summary>
+    public bool IsDrawn { get; private set; }
+
+    /// <summary>Whether what they read is a note of their own, in which they can write.</summary>
+    public bool IsOwn => Text is Text open && journal.Notes.Any(note => note.Id == open.Id);
+
+    /// <summary>Whether going back leads from what they read to the list.</summary>
+    public bool IsFromList => fromList;
 
     public int PageCount => starts.Count;
     public int Page => Text is null ? 0 : Pages.At(starts, journal.SpotIn(Text.Id));
 
     /// <summary>What stands on the open page.</summary>
-    public string OnPage => Text is null ? "" : Pages.Read(Text.Text, starts, Page);
+    public string OnPage => Text is null ? "" : Pages.Read(Text.Words, starts, Page);
 
     /// <summary>The list, by its headings.</summary>
     public IReadOnlyList<JournalLine> Lines => lines;
@@ -64,22 +74,21 @@ public sealed class JournalView(Journal journal)
     public void Open()
     {
         End();
-        (IsOpen, Text, fromList) = (true, null, true);
+        (IsOpen, Text, fromList, looked) = (true, null, true, null);
         Look();
     }
 
     /// <summary>Opens a text where they stopped the last time. It is in the journal from then on. Why it can't, or null.</summary>
     public Refusal? Open(string id)
     {
-        if (journal.Rules.Find(id) is not Writing text) return new(RefusalKind.Changed, "It isn't there to read any more.");
+        if (journal.Find(id) is not Text text) return new(RefusalKind.Changed, "It isn't there to read any more.");
         End();
         // Whoever opens a book out of the list comes back to it, and whoever opens one on a table goes on playing.
         if (!IsOpen) fromList = false;
         (IsOpen, Text, chosen) = (true, text, id);
         // Until the page says how much fits, and for whoever has none, it is so many letters.
-        if (drawn != id) starts = Pages.Of(text.Text);
-        drawn = null;
-        journal.Reads(id, Math.Min(journal.SpotIn(id), text.Text.Length));
+        (starts, IsDrawn) = (Pages.Of(text.Words), false);
+        journal.Reads(id, Math.Min(journal.SpotIn(id), text.Words.Length));
         return null;
     }
 
@@ -100,12 +109,13 @@ public sealed class JournalView(Journal journal)
     /// <summary>Takes in what has changed while it is open. Given at every update.</summary>
     public void Look()
     {
-        if (!IsOpen || Text is not null) return;
+        if (!IsOpen || Text is not null || looked == (journal.Revision, journal.Maps?.Revision ?? 0)) return;
+        looked = (journal.Revision, journal.Maps?.Revision ?? 0);
         int was = Math.Max(0, lines.FindIndex(one => one.Id == chosen));
         lines.Clear();
         IReadOnlyList<string> headings = journal.Rules.Headings;
-        foreach (Writing one in journal.Read.OrderBy(one => Place(headings, one.Under))) lines.Add(new(one.Id, one.Title, one.Under));
-        foreach (Note note in journal.Notes) lines.Add(new($"note-{note.Number}", First(note.Words), OwnNotes, Note: note.Number));
+        foreach (Text one in journal.Read.OrderBy(one => Place(headings, one.Under))) lines.Add(new(one.Id, one.Title, one.Under));
+        foreach (Note note in journal.Notes) lines.Add(new(note.Id, First(note.Words), OwnNotes, Note: note.Number));
         foreach (MapMark mark in journal.Maps?.Marks ?? []) lines.Add(new(mark.Id, mark.Words, OnMaps, Mark: mark.Number));
         // Where the line they were on is gone they are on the next.
         if (Line is null) chosen = lines.Count == 0 ? null : lines[Math.Min(was, lines.Count - 1)].Id;
@@ -137,19 +147,18 @@ public sealed class JournalView(Journal journal)
         return null;
     }
 
-    /// <summary>Opens the line they are on: a text to read it, a note to write in it.</summary>
+    /// <summary>Opens the line they are on, to read it.</summary>
     public Refusal? Enter()
     {
         if (!IsOpen || Text is not null || IsWriting) return null;
         if (Line is not JournalLine line) return new(RefusalKind.AgainstTheRules, "There is nothing in your journal yet.");
-        if (line.Note is int number) return Write(number);
-        return line.Mark is null ? Open(line.Id) : new(RefusalKind.AgainstTheRules, "That stands on your map, and is changed there.");
+        return line.Mark is null ? Open(line.Id) : OnTheMap;
     }
 
     /// <summary>Another page. Why there is none, or null.</summary>
     public Refusal? Turn(int by)
     {
-        if (Text is not Writing text) return null;
+        if (Text is not Text text) return null;
         int to = Page + by;
         if (to < 0) return new(RefusalKind.AgainstTheRules, "That is the first page.");
         if (to >= starts.Count) return new(RefusalKind.AgainstTheRules, "That is the last page.");
@@ -163,8 +172,8 @@ public sealed class JournalView(Journal journal)
     /// </summary>
     public bool Breaks(string id, IReadOnlyList<int> where)
     {
-        if (Text is not Writing text || text.Id != id || !Pages.Fit(text.Text, where)) return false;
-        (starts, drawn) = ([.. where], id);
+        if (Text is not Text text || text.Id != id || !Pages.Fit(text.Words, where)) return false;
+        (starts, IsDrawn) = ([.. where], true);
         return true;
     }
 
@@ -179,10 +188,19 @@ public sealed class JournalView(Journal journal)
             was = note.Words;
         }
         if (Text is not null) Open();
+        if (number is int on) chosen = $"note-{on}";
         Asks = null;
         if (draft is null || draft.Value.Note != number) draft = (number, was);
         IsWriting = true;
         return null;
+    }
+
+    /// <summary>Begins to write in the note that they are on or read.</summary>
+    public Refusal? Change()
+    {
+        string? id = Text?.Id ?? Line?.Id;
+        foreach (Note note in journal.Notes) if (note.Id == id) return Write(note.Number);
+        return Text is null && Line is { Mark: not null } ? OnTheMap : new(RefusalKind.AgainstTheRules, "You can write only in your own notes.");
     }
 
     /// <summary>What they have written so far, from a keyboard.</summary>
@@ -200,7 +218,7 @@ public sealed class JournalView(Journal journal)
     {
         if (!IsWriting || draft is not { } now) return null;
         if ((now.Note is int number ? journal.Change(number, now.Words) : journal.Add(now.Words)) is Refusal no) return no;
-        chosen = $"note-{now.Note ?? journal.Notes[^1].Number}";
+        chosen = now.Note is int kept ? $"note-{kept}" : journal.Notes[^1].Id;
         (IsWriting, draft) = (false, null);
         Look();
         return null;
@@ -239,5 +257,6 @@ public sealed class JournalView(Journal journal)
 
     private void End() => (Asks, IsWriting) = (null, false);
 
+    private static Refusal OnTheMap => new(RefusalKind.AgainstTheRules, "That stands on your map, and is changed there.");
     private static Refusal Gone => new(RefusalKind.Changed, "It isn't in your journal any more.");
 }
