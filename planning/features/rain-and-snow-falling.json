@@ -36,6 +36,10 @@
     "plan": "planned",
     "piece": "weather",
     "core": "From the weather here to what falls: how much, how big, how slanted, and under which roofs it doesn't.",
+    "design": "docs/weather.md",
+    "tasks": [
+      12850
+    ],
     "reason": "The falling itself is the Engine's. What moves is turning the weather here into an amount, a size and a slant, which both games write by hand. Wandering's covers more kinds, such as dust. Colours and looks stay with each game.",
     "startFrom": "wandering",
     "needs": [

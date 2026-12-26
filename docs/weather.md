@@ -1,6 +1,6 @@
 # Weather
 
-This is a proposal, and nothing on it is built (#12841). Patch asked for it on 2026-12-26. [Five questions](#questions-for-patch) are his to answer. They come after everything he needs to read, and what follows them is for whoever builds it. Numbers are first guesses unless the page says where they come from.
+Patch asked for this page on 2026-12-26 (#12841) and agreed to it the same day ("Yes to all, build"). [What he decided](#what-patch-has-decided) comes after everything he needed to read, and what follows that is for whoever builds it. [What is built so far](#what-is-built-so-far) is listed at the end (#12850). No game changes yet. Numbers are first guesses unless the page says where they come from.
 
 **The idea:** weather is a front: a wide patch of rain, snow, fog or sand that is born somewhere, crosses the land and fades. The Engine already knows what a front does over hills, at any place and any hour. Worlds decides which fronts come, and says in one place what they mean for whoever is out in them.
 
@@ -25,7 +25,7 @@ This is a proposal, and nothing on it is built (#12841). Patch asked for it on 2
 | | What comes | For whom |
 | --- | --- | --- |
 | **1. By the day** | One kind a day for each climate, drawn by the game's odds. It changes at midnight | Dagger as it is today |
-| **2. By the odds, passing over** | The same odds, but the weather travels. It comes up at any hour and differs from place to place. Over the years each climate gets each kind as often as its table says | Dagger, if Patch wants it |
+| **2. By the odds, passing over** | The same odds, but the weather travels. It comes up at any hour and differs from place to place. Over the years each climate gets each kind as often as its table says | Dagger, once it switches |
 | **3. By the land** | Each kind is born over land that suits it, drifts with the wind and fades where it doesn't belong | Wandering as it is today, and Chaos |
 
 It is one setting. Whoever asks about the weather doesn't notice which of the three is behind it.
@@ -121,13 +121,15 @@ For you to judge are two things: whether it feels right to see rain coming and b
 - **Wandering's fronts,** the same as in the game today for a handful of worlds, down to the hour and the metre.
 - **A push at any moment** changes nothing that was before it.
 
-## Questions for Patch
+## What Patch has decided
 
-1. **How much of it does Dagger take?** I suggest the second: its odds stay, and the weather passes over during the day. The first stays there as a setting. Dagger's lead would welcome it.
-2. **Should each new game of Dagger have its own weather?** Today the same day has the same weather in every new game. Its lead takes that for a leftover and not for a plan. I suggest yes.
-3. **Do rain, fog and snow hide you, and hide others from you, in every game?** I suggest yes. Each game says how much. In Wandering, creatures that are meant as puzzles keep their exact distances.
-4. **How far may somebody push the weather?** I suggest that a storm on its way can be turned or weakened, over hours and where others can see it. A new one can be called, but it has to come over the horizon like any other. Nothing appears out of a clear sky, and nobody changes weather that has been. Chaos would have this from the start, and the others only if you want it.
-5. **May lightning hit something?** I suggest yes in Chaos, where it can set a barn on fire. In Dagger and Wandering you would only see and hear it at first. Nobody a game protects is ever killed by it.
+On 2026-12-26 he was asked these five questions, and took all five suggestions:
+
+1. **How much of it does Dagger take?** The second way: its odds stay, and the weather passes over during the day. The first stays there as a setting.
+2. **Does each new game of Dagger have its own weather?** Yes. Today the same day has the same weather in every new game.
+3. **Do rain, fog and snow hide you, and hide others from you, in every game?** Yes, and each game says how much. In Wandering, creatures that are meant as puzzles keep their exact distances.
+4. **How far may somebody push the weather?** A storm on its way can be turned or weakened, over hours and where others can see it. A new one can be called, but it has to come over the horizon like any other. Nothing appears out of a clear sky, and nobody changes weather that has been. Chaos has this from the start, and the others only if he wants it.
+5. **May lightning hit something?** Yes in Chaos, where it can set a barn on fire. In Dagger and Wandering you only see and hear it at first. Nobody a game protects is ever killed by it.
 
 ## Who owns what
 
@@ -145,7 +147,7 @@ For you to judge are two things: whether it feels right to see rain coming and b
 
 ### One gap in the Engine
 
-**It has one temperature for the whole world.** Height counts, and a front can bring cold, but the north is as warm as the south. Near the player that does no harm, because the game gives it the temperature there. Ask it about a village far to the north, and it says rain where it should be snow. Until that is mended, Worlds takes from it only how much falls, and asks the game how cold it is there. Wandering does that already. If Patch agrees to this page, a temperature by place becomes a task for the Engine.
+**It has one temperature for the whole world.** Height counts, and a front can bring cold, but the north is as warm as the south. Near the player that does no harm, because the game gives it the temperature there. Ask it about a village far to the north, and it says rain where it should be snow. Until that is mended, Worlds takes from it only how much falls, and asks the game how cold it is there. Wandering does that already. A temperature by place becomes a task for the Engine.
 
 ## A kind of weather
 
@@ -207,7 +209,7 @@ Its lead asked for this, and it holds. I went through every place in its code th
 
 - **For the rules the weather changes at fixed moments** of the world's clock, and holds in between. The game says how often: every minute, as Wandering looks today, or every ten seconds in the trial, where a second of play is a second of the world. So eight hours in one go and minute by minute give the same, as [time](time.md) asks. The picture goes on smoothly.
 - **The next change is a line on the clock's list.** Rain that begins at two can wake you, stop a march or reach a fire far away. Worlds finds that moment from the fronts, and looks closer only while one is near.
-- **How long a front will be over a place is known when it comes,** because its way is. So a shower too short to count is passed over from the start, and nobody has to wait and see.
+- **How long a front will be over a place is known when it comes,** because its way is. So a shower too short to count is passed over from the start, and nobody has to wait and see. It goes by what was known at that moment. A storm that somebody pushes off later has counted all the same, and a shower that somebody holds back counts from then on.
 - **A town is asked about once for all its people,** and so is a field, a fork or a fire. Not every person for themselves.
 - **In a world that waits,** the weather waits too. Its clock stands still with the rest.
 - **Lightning goes by the world's clock, and thunder by seconds of play,** because it is for your ears. A strike that matters, such as one that sets a barn on fire, is a moment on the list.
@@ -218,22 +220,33 @@ Its lead asked for this, and it holds. I went through every place in its code th
 ## In a save
 
 - What somebody called, turned or weakened: what, where, when, by how much, and who did it.
+- **It is kept for as long as anything still asks about those hours.** The game says how long that is: three days for tracks, but the whole winter where the snow that lies is worked out from what has fallen, as it would be in Dagger. Whoever asks about hours that have been let go is told that it isn't known, and never that nothing fell.
 - Nothing else. The seed and the clock are there already.
 
 ## What it costs
 
-The Engine's own page gives a few hundredths of a millisecond for one place and some milliseconds for a thousand. From that:
+The Engine's own page gives a few hundredths of a millisecond for one place and some milliseconds for a thousand at once. From that I reckoned, before anything was built:
 
 - **A hundred places every minute** of the world's clock are a few tenths of a millisecond each time.
 - **A track that is three days old** needs what has fallen since. At one question for each quarter of an hour that is 288, or about ten milliseconds. Worlds asks only about the hours in which a front was over the spot, which should be a third or less. Many tracks in one place share the answer.
 - **Finding the fronts** isn't free. In Wandering, working out all those near the player again once took 23 ms, so they are remembered. That stays.
 
-How many fronts the Engine can hold at once before it matters hasn't been measured. The trial should do it.
+**Measured since,** on GitHub's machine, with fronts that grow and fade. The numbers show how it grows, and not what it will be on yours:
+
+| Fronts the Engine has | Giving it all of them | Asking about one place |
+| --- | --- | --- |
+| 1 | 0.004 ms | 0.006 ms |
+| 10 | 0.04 ms | 0.06 ms |
+| 100 | 0.7 ms | 0.8 ms |
+| 1000 | 13 ms | 24 ms |
+
+- **Every front makes every question dearer,** also one at the other end of the world. So Worlds keeps as few there as it can: those that are drawn, those the question needs, and others only up to 32 in all.
+- **A hundred places asked one by one** take about 6 ms with ten fronts, and not a few tenths. The Engine can answer them all at once, but Worlds doesn't ask that way yet. The first game with so many places needs it.
 
 ## What each game would change
 
 - **Wandering:** its choosing of fronts moves here, unchanged. Its kinds, effects, words and pictures stay, and so do the cold, lying snow and rivers. Its lead would keep the forecast for a route and the arrival of a front in the game too. I'd bring the plain question behind them here, "what will be over this way at these hours", because Dagger and Chaos need it as well. The marching stays there. First comes #12358, which connects it to the Engine, and nothing here holds that up.
-- **Dagger:** nothing, until Patch chooses the second way.
+- **Dagger:** nothing yet. Then the second way, with the first as a setting, and a seed of its own for each new game.
 - **Chaos:** begins with the third. Until then it lays a few fronts by hand, as agreed on the board.
 
 ## Fixes that must not be lost
@@ -253,3 +266,27 @@ How many fronts the Engine can hold at once before it matters hasn't been measur
 - **Fog in valleys at dawn.** The Engine makes it, it is only to look at, and a game can turn it off.
 - **Weather that is worked out from air and heat.** The Engine's trial found that it looks nearly the same and has to remember much more (#12351).
 - **What fire, smoke and powder do in the wet.** The Engine has the fire near you, and a game has the rest.
+
+## What is built so far
+
+- **Which fronts come,** in all three ways, and fronts that a game lays down by hand (`RustyWorlds.Weather`). Wandering's come out as they were: 77 of them, recorded with its own code in four worlds. Dagger's table comes out within its odds over a hundred years.
+- **One answer to what the weather is** (`Skies`), now, before or later: which fronts are over a place, since when and until when, what is coming, what a route meets, and how much has fallen since an hour. A thousand forecasts have been checked against what came.
+- **Pushing** (`PushedFronts`): turning, weakening or strengthening, and calling. It is the only thing in a save.
+- **How much it hides and drowns** (`WeatherHides`), for [noticing](noticing.md) and for the picture from the same numbers. Whoever is hidden from you by the rain is hidden from everybody else as well.
+- **The rain that falls round you** (`Rainfall`): how many drops, how fast and how slanted.
+- **The trial,** in Crossroads. `downpour` is the morning of the table above. In `downpour-early` the storm comes sooner, and `downpour-by-day` has Dagger's way. L pushes the storm away and stops again, V has time go 16 times as fast for everybody but you, and lying down lets five minutes pass. What everybody does, the marks, the sacks and the scout's way come out the same with you near, with you far away, with a save in the rain and with the hours passing at once.
+
+**Found out while building it:**
+
+- **A track costs least if it asks less often than the rules do.** The weather changes every ten seconds for the trial's rules, and a track that is days old asks for each quarter of an hour. So a game sets the two apart.
+- **By the day, one climate at a time.** The Engine has no borders between climates: a day of rain in the woods would rain on the desert too. Worlds gives it only the climate asked about. That is enough for the rules. A picture shows the climate you stand in, as in Dagger today.
+- **Passing over, there is hardly ever a gap.** In a hundred years of looking every six hours, there was one moment without any front over a place.
+- **The storm needs a graphics card.** The tower of cloud and the curtain of rain under it are the Engine's volumetric clouds. Drawn by software there is only a flat grey plate.
+- **A storm has clouds about it.** Alone, its edge looked cut off. Now a second front without rain goes with it, and is pushed with it. Nobody in the rules notices that one.
+- **Clouds that are given no cover at first may never show** (Engine #12858). The trial gives the cover overhead, which is right in any case.
+
+**Not built yet:**
+
+- **Lightning.**
+- **Effects as a list of names and numbers,** such as "rain: a journey takes 1.2 times as long". Sight and hearing have their names already. The rest comes with the first game that needs it, because nothing in the trial does.
+- **Asking about many places at once.** The trial has only a few.

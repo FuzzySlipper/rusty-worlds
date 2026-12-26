@@ -1,0 +1,132 @@
+using System.Globalization;
+using Rusty.Engine;
+using Rusty.Engine.Input;
+using RustyWorlds.Actors;
+using RustyWorlds.Noticing;
+using RustyWorlds.Playing;
+
+namespace Crossroads.Causeway;
+
+/// <summary>What the people of the depot remember of the weather, and what they, the page and the console say of it.</summary>
+internal sealed class DownpourWords : IKnowingRules
+{
+    public double Lasts(string holder, Learned learned) => 7 * 24 * 60 * 60;
+    public string Name(string id) => id == "player" ? "you" : $"the {id}";
+    public string Time(double at) => CausewayWords.Hour(at);
+    public string Say(Account account) => account.What switch
+    {
+        Downpour.WillRain => $"it rains from {CausewayWords.Hour(account.At)}",
+        Downpour.StaysDry => "it stays dry",
+        _ => "a cart with bread went by",
+    };
+
+    private static readonly string[] Hours = ["twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"];
+
+    /// <summary>A time of day as somebody without a watch says it: "soon after half past nine".</summary>
+    internal static string About(double at)
+    {
+        int minutes = (int)Math.Round(at / 60), quarter = (int)Math.Floor((minutes + 7) / 15.0), off = minutes - quarter * 15;
+        string hour = Hours[quarter / 4 % 12], next = Hours[(quarter / 4 + 1) % 12];
+        string clock = (quarter % 4) switch { 0 => hour, 1 => $"a quarter past {hour}", 2 => $"half past {hour}", _ => $"a quarter to {next}" };
+        return off switch { < -1 => $"shortly before {clock}", > 1 => $"soon after {clock}", _ => $"at {clock}" };
+    }
+
+    /// <summary>What the factor says who has just looked at the sky.</summary>
+    internal static string Foretold(Learned sees)
+    {
+        (double from, double until) = (sees.Account.At, sees.Account.Much!.Value);
+        if (sees.Account.What == Downpour.StaysDry) return "It stays dry this morning.";
+        string ends = until - from > 4 * 60 * 60 ? "It will rain all day" : $"It will be over {About(until)}";
+        return from <= sees.Fresh ? $"{ends}." : $"Rain will be here {About(from)}. {ends}.";
+    }
+
+    internal static string Answer(string who, IReadOnlyList<Learned> knows, in WeatherAir air, double now, ScoutFound? found)
+    {
+        bool rains = air.Rain >= Downpour.Over;
+        string says = who switch
+        {
+            "factor" when knows.MaxBy(one => one.Fresh) is Learned seen => $"I looked at the sky at {CausewayWords.Hour(seen.Fresh)}, and this is what I said: {Foretold(seen)}{(rains && seen.Account.What == Downpour.StaysDry ? " I was wrong, or somebody has meddled with it." : !rains && seen.Account.What == Downpour.WillRain && now > seen.Account.At + 120 && now < seen.Account.Much ? " It hasn't come. Look how the clouds have turned." : "")}",
+            "factor" => "I haven't looked at the sky yet.",
+            "cook" => rains ? "My fire is out, and I'm not cooking in that." : "At the first drops I go in. A fire doesn't like them.",
+            "porter" => rains ? "I go out again when it stops." : "A drizzle doesn't bother me. If it gets worse, I go in.",
+            "watchman" => rains ? "Somebody has to stay out here." : "I stay out in any weather. Somebody has to.",
+            "baker" => "Bread and cheese, for the south. I take the left road at the fork.",
+            "mason" => "Stones, for the north. I take the right road at the fork.",
+            "scout" when found is not null => found.Way is null ? "I find no marks here, of anybody. The rain has taken them." : $"There {(found.Marks == 1 ? "is one cart's track" : "are two carts' tracks")} here. I follow the one on the {found.Way}.",
+            "scout" => knows.Count > 0 ? $"I smelled bread at {CausewayWords.Hour(knows[0].Account.At)}. A cart went by. Its marks will tell me where." : "I am waiting for something to eat to come by.",
+            _ => "I have nothing to say about the weather.",
+        };
+        return $"\"{says}\"";
+    }
+
+    /// <summary>What the player could notice of it.</summary>
+    internal static string? Say(Happening one) => one.What switch
+    {
+        "foretells" => $"{Who(one.By)} looks at the sky and says: \"{one.Why}\"",
+        "pours" => "It pours at the depot.",
+        "dry again" => "The rain is over at the depot.",
+        "goes in" => $"{Who(one.By)} goes into the shed.",
+        "comes out" => $"{Who(one.By)} comes out of the shed.",
+        "takes" => $"{Who(one.By)}'s cart takes the road on the {one.With}.",
+        "put out" => "The rain puts the fire out in the store.",
+        "reads" => $"{Who(one.By)} looks for marks at the fork, {(one.With is null ? "and finds none that the rain has left." : $"finds {(one.Much == 1 ? "only those on one road" : "those of two carts")}, and goes {one.With}, {(one.With == DownpourMap.Left ? "after the bread" : "after a cart full of stones")}.")}",
+        "pushes" => "Somebody has begun to push the storm away to the north.",
+        "lets go" => "Nobody pushes the storm any more.",
+        _ => null,
+    };
+
+    private static string Who(string? by) => by is null or Sight.Someone ? "Someone" : $"The {by}";
+
+    /// <summary>The weather in a word or two, from what it is where the player stands.</summary>
+    internal static string Of(in WeatherAir air) => air.Rain switch
+    {
+        >= Downpour.Pours => "it pours",
+        >= 2 => "it rains",
+        >= Downpour.Over => "it drizzles",
+        _ when air.Wet > .5f => "it is dry, and the ground is wet",
+        _ => "it is dry",
+    };
+
+    /// <summary>What the page says all the time: the hour, the weather here, where the storm is, what is left of the marks, and what one can do.</summary>
+    internal static string Notice(Wagon.WagonGame game, bool hurries, Func<InputAction, string, string> key, string last)
+    {
+        Downpour rain = game.Rain!;
+        WeatherAir air = rain.Here.Air;
+        string where = rain.TheStorm is not { } storm ? rain.Storm == Storm.ByTheDay ? "The day has one kind of weather, from a table." : "The storm is over."
+            : string.Create(CultureInfo.InvariantCulture, $"The storm's middle is {Math.Sqrt(storm.X * storm.X + storm.Z * storm.Z) / 1000:0.0} km to the {Way(storm.X, storm.Z)}{(rain.Pushed ? ", and somebody pushes it north" : "")}.");
+        string marks = rain.Marks.Count == 0 ? "no marks at the fork" : string.Join(" and ", rain.Marks.Select(one => $"{Math.Ceiling(one.Left * 100):0} % of the marks on the {one.Trace.What}"));
+        return $"It is {CausewayWords.Hour(Math.Floor(game.Clock.Now))}, and {Of(air)}{(air.Rain >= .05f ? string.Create(CultureInfo.InvariantCulture, $" ({air.Rain:0.0} mm an hour, one sees {DownpourSkies.Hides.Sees(air):0} m)") : "")}. {where} There are {marks}. {CausewayWords.Of(game).Split(" Next:")[0].Split(". ", 2)[1]}\n{last}\n"
+            + $"{key(Scenes.Keys.Hurry, hurries ? " lets time go as it does. " : $" has it go {Wagon.WagonScene.Hurries} times as fast. ")}{key(Scenes.Keys.PushStorm, rain.Pushed ? " stops pushing the storm. " : " pushes the storm away. ")}{key(Scenes.Keys.Rest, " lets five minutes pass at once. ")}{key(Scenes.Keys.Use, " uses what you point at: ask somebody, read the board. ")}";
+    }
+
+    private static string Way(double x, double z)
+    {
+        int eighth = ((int)Math.Round(Math.Atan2(x, -z) / (Math.PI / 4)) + 8) % 8;
+        return ((string[])["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"])[eighth];
+    }
+
+    internal static void About(Wagon.WagonGame game, List<Thing> things)
+    {
+        Downpour rain = game.Rain!;
+        things.Add(new(DownpourMap.Fork, ThingKind.Place, DownpourMap.ForkAt, new(.6f, 2)));
+        things.Add(new(DownpourMap.Shed, ThingKind.Place, new(6, 0, 6.2f), new(.6f, 2)));
+        foreach (string carter in (ReadOnlySpan<string>)[Downpour.Baker.Name, Downpour.Mason.Name])
+            if (rain.CartOf(carter) is Spot at) things.Add(new($"{carter}'s-cart", ThingKind.Something, at.Feet with { Y = 0 }, new(Wagon.WagonMap.CartSize.X, Wagon.WagonMap.CartSize.Y)));
+        foreach ((Trace mark, _) in rain.Marks) things.Add(new($"marks-{mark.What}", ThingKind.Something, mark.Where.Feet, new(1, .1f)));
+    }
+
+    internal static void Describe(Downpour rain, string id, List<Fact> facts)
+    {
+        if (rain.Marks.FirstOrDefault(one => $"marks-{one.Trace.What}" == id) is not { Trace: not null } mark) return;
+        string state = mark.Left > .7f ? "clear" : mark.Left > Downpour.Found ? "blurred" : "faint";
+        facts.Add(new("state", state, state));
+    }
+
+    internal static void Here(Downpour rain, List<Fact> facts)
+    {
+        WeatherAir air = rain.Here.Air;
+        facts.Add(new("weather", Of(air), Of(air)));
+        // What stands on the horizon anybody can see who isn't in it.
+        if (air.Rain < Downpour.Over && rain.TheStorm is { } storm) facts.Add(new("horizon", Way(storm.X, storm.Z), $"rain stands on the horizon to the {Way(storm.X, storm.Z)}"));
+    }
+}

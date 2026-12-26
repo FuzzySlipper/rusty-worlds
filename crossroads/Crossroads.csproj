@@ -8,6 +8,8 @@
     <RustyEngineProductDefaultWorldLights>disabled</RustyEngineProductDefaultWorldLights>
     <!-- For the sun of a scene out of doors. A light that asks for no shadows costs nothing by it. -->
     <RustyEngineProductSceneShadows>enabled</RustyEngineProductSceneShadows>
+    <!-- A storm stands on the horizon with its rain under it. A scene without clouds pays nothing for it. -->
+    <RustyEngineProductVolumetricClouds>high</RustyEngineProductVolumetricClouds>
     <RustyEngineProductUiProjectionStream>crossroads</RustyEngineProductUiProjectionStream>
     <RustyEngineProductUiProjectionContract>crossroads.room.v1</RustyEngineProductUiProjectionContract>
     <RustyEngineProductUiSourceRoot>$(MSBuildProjectDirectory)/ui</RustyEngineProductUiSourceRoot>

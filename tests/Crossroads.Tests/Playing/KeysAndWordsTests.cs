@@ -26,7 +26,11 @@ public sealed class KeysAndWordsTests
     private const float Step = 1f / 60;
 
     /// <summary>What there is to ask and to switch in the street at night.</summary>
-    private static readonly string[] AtNight = ["heads", "why", "follow", "marks", "rain", "knows", "why-not"];
+    private static readonly string[] AtNight = ["heads", "why", "follow", "marks", "rain", "knows", "why-not"], InTheRain = ["hurry", "push"];
+
+    // The causeway on three of its mornings.
+    private static bool OnTheCauseway(string scene) => scene is "causeway" or "note" || IsRainy(scene);
+    private static bool IsRainy(string scene) => scene.StartsWith("downpour", StringComparison.Ordinal);
 
     public static TheoryData<string> Names => new(SceneList.All.Select(scene => scene.Name));
 
@@ -46,6 +50,7 @@ public sealed class KeysAndWordsTests
         if (stage.Hands?.Search is null) left = [.. left.Except(["move", "split", "sort"])];
         // Only at night there is anybody to get past.
         if (scene != "night") left = [.. left.Except(AtNight)];
+        if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -54,7 +59,7 @@ public sealed class KeysAndWordsTests
         // Each of them means something here, and so has its key here.
         Assert.All(stage.Keys, key => Assert.True(key.Action.Sets.Contains(stage.Scene.Place) || Keys.Starts.Contains(key.Action), key.Name));
         // A controller has fewer buttons, and reaches the rest by the hotbar, or by the list that the one for using things shows.
-        string[] without = [.. Keys.NoButton.Select(one => one.Name).Where(one => (one != Notebook.OpenAction || stage.Notebook is not null) && (scene == "night" || !AtNight.Contains(one)))];
+        string[] without = [.. Keys.NoButton.Select(one => one.Name).Where(one => (one != Notebook.OpenAction || stage.Notebook is not null) && (scene == "night" || !AtNight.Contains(one)) && (IsRainy(scene) || !InTheRain.Contains(one)))];
         Assert.Empty(byKey.Except(byButton).Except(without));
         Assert.Empty(without.Intersect(byButton));
         Assert.Empty(without.Except(byKey));
@@ -465,7 +470,7 @@ public sealed class KeysAndWordsTests
                 // Whether the world waits is what the rest is measured by, another scene begins in the air, and saving does nothing to this one.
                 "world" or "pause" or "start" or "restart" or "reload" or "save" or "saves" or "load" or "autosave" or "loading" or "island" => default,
                 "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
-                "drop" or "put" when scene is "wagon" or "causeway" or "note" => new(action.Name, "beans"),
+                "drop" or "put" when (scene == "wagon" || OnTheCauseway(scene)) => new(action.Name, "beans"),
                 PackPlaces.Name => new(action.Name, Much: 1),
                 "move" => new(action.Name, InThePack(), 3),
                 "split" => new(action.Name, InThePack(), 1),
@@ -481,8 +486,9 @@ public sealed class KeysAndWordsTests
             // What one does with the things of the street is tried by day.
             if (scene == "night" && !AtNight.Contains(action.Name)) continue;
             // Under the rules in which anyone can die nobody lies there beaten.
-            if (asked == default || scene == "village-mortal" && action.Name == "aid") continue;
-            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene is "wagon" or "causeway" or "note" ? OnTheRoad(action.Name) : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
+            // By the table there is no storm that anybody could push.
+            if (asked == default || scene == "village-mortal" && action.Name == "aid" || scene == "downpour-by-day" && action.Name == "push") continue;
+            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -520,7 +526,7 @@ public sealed class KeysAndWordsTests
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
         }
 
-        string InThePack() => scene == "street" ? "bread" : scene is "wagon" or "causeway" or "note" ? "beans" : "bandage";
+        string InThePack() => scene == "street" ? "bread" : (scene == "wagon" || OnTheCauseway(scene)) ? "beans" : "bandage";
 
         // Where each thing of the street can be done, with its people standing still and out of the way.
         string? InTheStreet(string verb)
@@ -600,7 +606,7 @@ public sealed class KeysAndWordsTests
         {
             // By then the wagon would have arrived, and nobody shoves it any more.
             // On the causeway the gunner may have knocked them down.
-            if (verb == "shove" || scene is "causeway" or "note")
+            if (verb == "shove" || OnTheCauseway(scene))
             {
                 Assert.Null(stage.Ask(new("restart")));
                 Settle();

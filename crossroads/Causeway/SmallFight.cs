@@ -13,12 +13,13 @@ namespace Crossroads.Causeway;
 /// <param name="Gun">Whether there is a gun on the hill.</param>
 /// <param name="Loads">How many updates ground takes to load that comes near. None, and it is there at once.</param>
 /// <param name="Note">Whether it is the morning of the clerk's note instead, with nothing but words in the air (<see cref="ClerksNote"/>).</param>
-internal sealed record CausewayStart(bool Gun = true, int Loads = 0, bool Note = false)
+/// <param name="Storm">How the weather comes on the morning of the downpour (<see cref="Downpour"/>), or null on a morning without any.</param>
+internal sealed record CausewayStart(bool Gun = true, int Loads = 0, bool Note = false, Storm? Storm = null)
 {
     internal static readonly CausewayStart OfTheNote = new(Gun: false, Note: true);
 
-    internal RoadPlan Plan => Note ? NoteMap.Plan : CausewayMap.Plan;
-    internal Scenes.Box[] Boxes => Note ? NoteMap.Boxes : CausewayMap.Boxes;
+    internal RoadPlan Plan => Note ? NoteMap.Plan : Storm is null ? CausewayMap.Plan : DownpourMap.Plan;
+    internal Scenes.Box[] Boxes => Note ? NoteMap.Boxes : Storm is null ? CausewayMap.Boxes : DownpourMap.Boxes;
 }
 
 /// <summary>The gun is to fire then, at that.</summary>
@@ -157,6 +158,13 @@ internal sealed class SmallFight(WagonGame game, CausewayStart start, FightSave?
         if (left == 0) game.Tell("burnt out", WagonMap.Store, at: at);
     });
 
+    /// <summary>The rain is too hard for it.</summary>
+    internal void PutOut(double at)
+    {
+        Now = Now with { Fire = null };
+        game.Tell("put out", WagonMap.Store, at: at);
+    }
+
     internal Timed Count => new Due("the count", () => Now.Counts, at =>
     {
         Now = Now with { Counts = null };
@@ -168,7 +176,7 @@ internal sealed class SmallFight(WagonGame game, CausewayStart start, FightSave?
     });
 
     /// <summary>Whether they live, once whatever time has done to them has happened.</summary>
-    private bool IsUp(ActorOrigin who)
+    internal bool IsUp(ActorOrigin who)
     {
         ActorId one = game.Of(who);
         if (game.Ledger.FateOf(one) == Fate.Alive) game.Roster.Visit(one).Dispose();
@@ -206,14 +214,14 @@ internal sealed class SmallFight(WagonGame game, CausewayStart start, FightSave?
     /// <summary>Whether the clerk may pass the checkpoint or the gate, which is asked for the wagon in the same way.</summary>
     internal bool MayPassCheckpoint => Now.CheckpointOpens is null;
 
-    /// <summary>The clerk is stopped by whoever stands in the way and by nothing else, and goes on when they have gone.</summary>
-    internal Rolled Walk(Journey clerk, double from, double to)
+    /// <summary>The clerk, or anybody else on a way of their own, is stopped by the player in the way and by nothing else, and goes on when they have gone.</summary>
+    internal Rolled Walk(Journey walks, double from, double to)
     {
-        Spot next = clerk.SpotAt(to);
+        Spot next = walks.SpotAt(to);
         Standing you = game.Roster.StandingOf(game.Player);
-        if (Vector2.Distance(Flat(next.Feet), Flat(you.Feet)) < you.Body.Radius * 2 && Vector2.Distance(Flat(next.Feet), Flat(you.Feet)) < Vector2.Distance(Flat(clerk.SpotAt(from).Feet), Flat(you.Feet)))
+        if (Vector2.Distance(Flat(next.Feet), Flat(you.Feet)) < you.Body.Radius * 2 && Vector2.Distance(Flat(next.Feet), Flat(you.Feet)) < Vector2.Distance(Flat(walks.SpotAt(from).Feet), Flat(you.Feet)))
             return Rolled.StoppedBy(game.NameOf(game.Player), from);
-        game.Roster.Walk(clerk.People[0], game.OnTheFloor(next.Feet), next.Yaw);
+        game.Roster.Walk(walks.People[0], game.OnTheFloor(next.Feet), next.Yaw);
         return Rolled.There;
     }
 
