@@ -94,11 +94,11 @@ public sealed class Pace(Meddling meddling, double stepSeconds = 1.0 / 60)
             1 => "The world goes at its own pace.",
             _ => string.Create(CultureInfo.InvariantCulture, $"The world goes {Speed:0.##} times as fast{(Reached is double reached && reached < Speed * Near ? $", or would: it reaches {reached:0.#} times" : "")}."),
         };
-        return HeldBy(play) is string by && by != Stopped ? $"{goes} Now {by} holds it." : Speed != 0 && !play.Goes ? $"{goes} Now it waits for the player." : goes;
+        return WhatHolds(play) is string by && by != Stopped ? $"{goes} Now {by} holds it." : Speed != 0 && !play.Goes ? $"{goes} Now it waits for the player." : goes;
     }
 
     /// <summary>What holds a world: first whatever not even a single step gets past, such as a menu or loading ground, for a world that a developer stopped is held by them as well.</summary>
-    public static string? HeldBy(PlayTime play)
+    public static string? WhatHolds(PlayTime play)
     {
         ArgumentNullException.ThrowIfNull(play);
         return play.HeldFast ?? play.HeldBy;
