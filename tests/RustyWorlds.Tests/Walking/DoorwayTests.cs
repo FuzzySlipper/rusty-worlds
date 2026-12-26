@@ -6,8 +6,8 @@ namespace RustyWorlds.Tests.Walking;
 
 /// <summary>
 /// Walkers who come along a wall to an open doorway in it go through, and those who come to a post in the open go past, wherever
-/// on the cells it lies. The line to the next cell is free at one spot and not a hair beside it, where nobody may go to and fro
-/// for ever.
+/// on the cells it lies. The line to the next cell is free at one spot and not a hair beside it, and where a route goes across the
+/// corner of two cells, it leads by a third whose own route may lead back. Nobody may go to and fro there for ever.
 /// </summary>
 public sealed class DoorwayTests
 {
@@ -17,12 +17,15 @@ public sealed class DoorwayTests
     private const float Turns = 4 * Seconds, Gains = 2.5f * Seconds;
 
     [Theory]
-    [InlineData(1, 1.5f, .1f, true, false)]
-    [InlineData(1, 1.5f, .1f, false, false)]
-    [InlineData(1, 1.5f, .1f, true, true)]
-    [InlineData(.5, 1.2f, .6f, true, false)]
-    [InlineData(.5, 1.2f, .6f, false, false)]
-    public void A_walker_along_a_wall_goes_through_an_open_doorway_in_it(double cell, float wide, float thick, bool turns, bool keeps) => Bed.Run([], bed =>
+    [InlineData(1, 1.5f, .1f, true, false, false)]
+    [InlineData(1, 1.5f, .1f, false, false, false)]
+    [InlineData(1, 1.5f, .1f, true, true, false)]
+    [InlineData(.5, 1.2f, .6f, true, false, false)]
+    [InlineData(.5, 1.2f, .6f, false, false, false)]
+    [InlineData(1, 1.2f, .3f, true, false, true)]
+    [InlineData(1, 1.2f, .3f, false, false, true)]
+    [InlineData(1, 1.2f, .3f, true, true, true)]
+    public void A_walker_along_a_wall_goes_through_an_open_doorway_in_it(double cell, float wide, float thick, bool turns, bool keeps, bool corners) => Bed.Run([], bed =>
     {
         const int places = 5;
         BodySize body = new(Radius, 1.8f);
@@ -31,7 +34,7 @@ public sealed class DoorwayTests
             float lies = place / places * (float)cell / places, middle = place % places * (float)cell / places;
             bed.Lay([new(new(-20, -1, -20), new(20, 0, 20)), new(new(-20, 0, lies - thick / 2), new(middle - wide / 2, 3, lies + thick / 2)),
                 new(new(middle + wide / 2, 0, lies - thick / 2), new(20, 3, lies + thick / 2))]);
-            WalkGrid grid = bed.Grid(1, new(-5, -2, -4), new(6, 4, 5), cell, body);
+            WalkGrid grid = bed.Grid(1, new(-5, -2, -4), new(6, 4, 5), cell, body, corners);
             WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
             foreach (int side in new[] { -1, 1 })
                 foreach (float off in new[] { .05f, .35f, .95f, 1.25f })
@@ -50,10 +53,12 @@ public sealed class DoorwayTests
     });
 
     [Theory]
-    [InlineData(1, .1f, true)]
-    [InlineData(.5, .6f, true)]
-    [InlineData(.5, .6f, false)]
-    public void A_walker_goes_past_a_post_in_the_open(double cell, float thick, bool turns) => Bed.Run([], bed =>
+    [InlineData(1, .1f, true, false)]
+    [InlineData(.5, .6f, true, false)]
+    [InlineData(.5, .6f, false, false)]
+    [InlineData(1, .3f, true, true)]
+    [InlineData(1, .3f, false, true)]
+    public void A_walker_goes_past_a_post_in_the_open(double cell, float thick, bool turns, bool corners) => Bed.Run([], bed =>
     {
         const int places = 5;
         BodySize body = new(Radius, 1.8f);
@@ -61,7 +66,7 @@ public sealed class DoorwayTests
         {
             Vector3 post = new(place % places * (float)cell / places, 0, place / places * (float)cell / places), half = new(thick / 2, 0, thick / 2);
             bed.Lay([new(new(-20, -1, -20), new(20, 0, 20)), new(post - half, post + half + Vector3.UnitY * 3)]);
-            WalkGrid grid = bed.Grid(1, new(-4, -2, -4), new(5, 4, 5), cell, body);
+            bed.Grid(1, new(-4, -2, -4), new(5, 4, 5), cell, body, corners);
             WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
             for (int from = 0; from < 8; from++)
                 for (int aside = -2; aside <= 2; aside++)
