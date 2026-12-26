@@ -12,6 +12,7 @@ public sealed class PaceTests
     [Theory]
     [InlineData("raid")]
     [InlineData("street")]
+    [InlineData("night")]
     [InlineData("parish")]
     [InlineData("wagon")]
     [InlineData("note")]

@@ -98,7 +98,7 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
         Standing one = roster.StandingOf(who);
         string far = who == player() || float.IsInfinity(FromPlayer(who)) ? "" : $", {FromPlayer(who):0.0} m from the player";
         of.Add(About.Where, $"here{Place(one.Place)} at {Point(roster.Where(who)!.Value.Feet)}, facing {Degrees(one.Yaw):0}°{far}");
-        if (roster.PresenceOf(who) == Presence.Asleep) of.Add(About.Does, "asleep: they take no part in the steps");
+        if (fate == Fate.Alive && roster.PresenceOf(who) == Presence.Asleep) of.Add(About.Does, "asleep: they take no part in the steps");
         if (actor.TryGet(out OutOfSight? hidden)) of.Add(About.Where, $"out of sight: {hidden.Why}");
         if (Sent(ledger.WhereaboutsOf(who)) is string sent) of.Add(About.Where, sent);
         if (fate != Fate.Alive || !actor.TryGet(out Doing? doing)) return;

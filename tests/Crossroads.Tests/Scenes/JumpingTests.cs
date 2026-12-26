@@ -49,6 +49,43 @@ public sealed class JumpingTests
     });
 
     [Fact]
+    public void At_night_the_player_stands_upstairs_and_on_the_stairs_as_well_as_under_them() => Loaded.InTheWindow("night", (product, window) =>
+    {
+        window.Tap(KeyboardControl.KeyT);
+        JumpDebugModule jump = Jumps(product.Stage);
+        Crossroads.Street.Street street = ((StreetScene)product.Stage.Scene).Street;
+        float up = StreetMap.LoftFloor;
+        foreach ((float x, float y, float z, float floor) in new[] { (-7.6f, up, -.6f, up), (-7.6f, 0, -.6f, 0), (-10, 1.4f, -1.3f, 1.6f) })
+        {
+            Assert.Equal(DebugCommandStatus.Success, jump.At(x, y, z).Status);
+            window.Update(3);
+            Assert.InRange(product.Stage.Player.Feet.Y, floor - .1f, floor + .1f);
+        }
+        // Under the stairs there is no room.
+        Assert.Equal("You can't stand at -10.0 0.0 -1.3. Something solid is in the way.", jump.At(-10, 0, -1.3).Message);
+        // The keeper sleeps upstairs, and from down in the shop one gets there too.
+        foreach ((string name, float floor) in new[] { ("watchman", 0f), ("dog", 0), ("neighbour", 0), ("shelf", 0), ("keeper", up) })
+        {
+            Assert.Equal(DebugCommandStatus.Success, jump.To(name).Status);
+            // On her bed is by the keeper too.
+            Assert.InRange(product.Stage.Player.Feet.Y, floor - .1f, floor + .5f);
+        }
+        Assert.Equal(DebugCommandStatus.Success, jump.Bring("dog").Status);
+        window.Update(1);
+        Assert.InRange(street.Roster.StandingOf(street.Of("dog")).Feet.Y, up - .1f, up + .5f);
+    });
+
+    /// <summary>Whoever is away is measured as they will be made when they come.</summary>
+    [Fact]
+    public void Everybody_in_the_street_is_as_large_as_is_said_of_them() => Loaded.InTheWindow("night", (product, _) =>
+    {
+        StreetScene scene = (StreetScene)product.Stage.Scene;
+        Crossroads.Street.Street street = scene.Street;
+        foreach (ActorId who in street.Roster.Here) if (who != street.Player) Assert.Equal(street.Roster.StandingOf(who).Body, scene.BodyOf(who));
+        Assert.True(scene.BodyOf(street.Of("dog"))!.Value.Height < scene.BodyOf(street.Of("watchman"))!.Value.Height);
+    });
+
+    [Fact]
     public void In_the_village_the_hour_is_set_by_letting_the_time_pass() => Loaded.InTheWindow("village", (product, window) =>
     {
         JumpDebugModule jump = Jumps(product.Stage);

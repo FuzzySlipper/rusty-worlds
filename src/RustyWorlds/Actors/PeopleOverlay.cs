@@ -31,7 +31,7 @@ public sealed class PeopleOverlay(Roster roster, Func<ActorId, string> name, Fun
             Vector3 eyes = one.Feet + Vector3.UnitY * (one.Body.Height * .9f);
             on.Line(one.Feet, eyes, ink);
             on.Line(eyes, eyes + Facing.Forward(one.Yaw) * .6f, ink);
-            string?[] says = [name(who), one.Fate == Fate.Alive ? null : one.Fate == Fate.Dead ? "dead" : "down", hidden is null ? null : $"out of sight: {hidden}", sleeps ? "asleep" : one.Fate == Fate.Alive ? Does(actor) : null, doing?.Invoke(who)];
+            string?[] says = [name(who), one.Fate == Fate.Alive ? null : one.Fate == Fate.Dead ? "dead" : "down", hidden is null ? null : $"out of sight: {hidden}", one.Fate != Fate.Alive ? null : sleeps ? "asleep" : Does(actor), doing?.Invoke(who)];
             on.Words(one.Feet + Vector3.UnitY * (one.Body.Height + .3f), string.Join(", ", says.Where(said => !string.IsNullOrEmpty(said))), ink);
         }
     }

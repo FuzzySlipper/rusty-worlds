@@ -36,7 +36,7 @@ internal sealed class BoxWorld : IDisposable
     /// <summary>A number that no light has had yet, for while a scene is made the one before it still has its own.</summary>
     internal static ulong NextLight() => (ulong)Interlocked.Increment(ref lights);
 
-    internal BoxWorld(IEngineContext engine, ReadOnlySpan<Box> boxes, Vector3? lamp = null, DaySky? sky = null)
+    internal BoxWorld(IEngineContext engine, ReadOnlySpan<Box> boxes, Vector3? lamp = null, DaySky? sky = null, bool dark = false)
     {
         this.engine = engine;
         Session = Own(engine.Spatial.CreateSession(new SpatialSessionConfig(1, 16, VoxelSurfaceMode.GreedyCubes)));
@@ -46,6 +46,8 @@ internal sealed class BoxWorld : IDisposable
             Own(sky);
             return;
         }
+        // The scene has lights of its own.
+        if (dark) return;
         Own(engine.Graphics.CreateLight(new LightRequest(NextLight(), false, 0, lamp is Vector3 at
             ? new LightDescriptor(LightKind.Point, new Vector3(1, .84f, .62f), 14, true, at, Vector3.Zero, true, 14, 2, 0, 0, LightShadowIntent.Disabled)
             : new LightDescriptor(LightKind.Directional, new Vector3(1, .95f, .85f), 2.2f, true, Vector3.Zero, Vector3.Normalize(new Vector3(-.5f, -1, -.35f)), false, 0, 0, 0, 0, LightShadowIntent.Disabled))));
