@@ -412,7 +412,7 @@ The slowed instant of a heavy blow is a line on [time](time.md)'s list.
 What you would notice:
 
 - A few fight you, and the others wait in a circle around them, mostly where you can see them.
-- An archer you didn't know about misses with his first shot. It goes past your head and sticks in the ground in front of you.
+- An archer's first shot at you misses, whether you have seen him or not. It goes past your head and sticks in the ground in front of you.
 - Under fire a lot goes past you, and little hits. How little, each game chooses.
 - Looking away never makes a fight easier.
 
@@ -428,24 +428,26 @@ One thing is new for you: whoever picks a place takes one in front of you, if th
 
 - **After each hit you get a pause.** It is longer the more the hit took from you: at first 2 seconds for each tenth of your health. So an arrow that takes a tenth gives you 2 seconds, and a musket ball that takes three tenths gives you 6. Rats may bite often and giants seldom, and nobody has to write that down. A blow you escaped or stopped gives no pause.
 - **In the pause, shots miss on purpose.** Everybody goes on shooting.
-- **A blow never misses on purpose.** You would see the blade go politely past you. Whoever has no turn doesn't begin one: he threatens, and moves round you. Those you know about needn't wait for the end of the pause, for you can step away from their blows. They only keep the 0.3 seconds between two hit points.
+- **A blow never misses on purpose.** You would see the blade go politely past you. Whoever has no turn doesn't begin one: he threatens, and moves round you. Nobody with a blade waits for the end of the pause, whether you know about him or not, for you can step away from a blow. They only keep the 0.3 seconds between two hit points.
+- **The first shot of each of them misses,** once in a fight, whether you know about him or not. In a [tactical game](#each-game-chooses-how-hard) it needn't. Where a miss would look silly, under about 5 metres, he aims twice as long instead, and then he may hit. That uses it up as well.
 
 ### Whom you know about
 
 **You know about somebody** if within the last 5 seconds you have had him in the picture, heard his warning, or been struck or shot at by him. It fades, and doesn't stop at once. So you can turn quickly among many without losing them.
 
 - **In the picture** means within 45 degrees to either side of where you face across the floor, with nothing in between. Looking down or up changes nothing, and neither does a wider view in the settings.
-- **What it changes:** whoever you know about goes first. Whoever you don't waits until nobody else wants the turn, or until he has waited twice as long as usual.
-- **When he does strike,** his arm stays back longer and you hear him. A mark at the edge of the picture shows where he is, and can be turned off. The strike itself is as fast as ever, so what you see stays true.
-- **His first shot misses,** once in a fight. In a [tactical game](#each-game-chooses-how-hard) it needn't.
+- **What it changes is only who goes first:** those you know about. Whoever you don't waits while one of them wants the turn, but no longer than twice as long as usual. If nobody else wants it, he has it at once, just as if you saw him.
+- **When he does strike,** his arm stays back longer and you hear him. A mark at the edge of the picture shows where he is, and can be turned off. The strike itself is as fast as ever, so what you see stays true. What he held longer comes off his wait before the next blow, so in the end no fewer fall.
 
 **Why it doesn't pay to look away:**
 
-1. **Knowing decides who comes next, and not how much comes.** If you turn your back on all of them, they are all equal again and the turns go on as before.
-2. **The mercy is used up by the warning.** Once he has warned you or shot at you, you know about him. The missed first shot doesn't come back in that fight, however long he takes to load.
+1. **Where you look decides who comes next, and not how much comes.** The pause, the first shot that misses and how many may strike at once are the same for all of them, seen or not.
+2. **If you turn your back on all of them,** they are all equal again and the turns go on as before.
 3. **Whoever looks away sees no warning,** and so can't step out of the blow.
 
-That is a test and not a hope. The made-up player fights the same enemies facing them, looking away, looking at the floor and spinning round, and facing them has to come out best. If it doesn't, the numbers are wrong.
+That is a test and not a hope. The made-up player fights the same enemies facing them, looking away, looking at the floor and spinning round, and facing them has to come out best.
+
+**Two cases are tried in pairs,** with the same steps and only the eyes different. An archer joins while there is no pause: his first shot misses in both, and his second may hit in both. A swordsman joins during a pause of six seconds: he may begin at the same moment in both, and unseen his blow falls later only by what he holds longer. If anything else differs, the rule is wrong.
 
 ### Being shot at
 
@@ -468,7 +470,8 @@ It is a set of values with a name, beside [the one for turning](#how-he-turns). 
 | **Pause for each tenth of your health** | 2 s | 0.5 s |
 | **Blows under way at you at once** | 2 | 4 |
 | **You know about somebody for** | 5 s | 2 s |
-| **Whoever you don't know about** | Goes last, and misses with his first shot | Goes like anyone else, but is heard |
+| **Whoever you don't know about** | Goes last | Goes like anyone else, but is heard |
+| **The first shot of each of them** | Misses | May hit |
 | **How it makes people play** | They run in, look around and take on several | They watch corners, use cover and pick them off one by one |
 
 What no value changes: after the commitment nothing follows you, and there is time left to get away. Beyond that, "Tactical" may be as hard as a game likes. Patch has said what he doesn't want for his: enemies who down you as soon as they see you.
@@ -476,7 +479,7 @@ What no value changes: after the commitment nothing follows you, and there is ti
 ### The rest of the world
 
 - **In a world that waits,** the pause and what you know about count in the world's time. Standing and thinking doesn't use them up. Looking round costs no time there, so whoever you have looked at, you know about.
-- **In a save** are the pause that is left, whom you know about and since when, and for each shot in the air only where it flies. Loading neither brings mercy nor takes it away.
+- **In a save** are the pause that is left, whom you know about and since when, and for each shot in the air only where it flies. So is, for each of them and whomever he shoots at, whether his first shot is used up. It stays used up while he loads, and after you have forgotten him, until nobody in that fight is after you any more. Loading neither brings mercy nor takes it away.
 - **From far away** it is the same. A volley from the far hill that is aimed at you asks here whether it may hit. One that is aimed at others asks the far rule.
 
 ## Who owns what
