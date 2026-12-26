@@ -225,13 +225,23 @@ Its lead asked for this, and it holds. I went through every place in its code th
 
 ## What it costs
 
-The Engine's own page gives a few hundredths of a millisecond for one place and some milliseconds for a thousand. From that:
+The Engine's own page gives a few hundredths of a millisecond for one place and some milliseconds for a thousand at once. From that I reckoned, before anything was built:
 
 - **A hundred places every minute** of the world's clock are a few tenths of a millisecond each time.
 - **A track that is three days old** needs what has fallen since. At one question for each quarter of an hour that is 288, or about ten milliseconds. Worlds asks only about the hours in which a front was over the spot, which should be a third or less. Many tracks in one place share the answer.
 - **Finding the fronts** isn't free. In Wandering, working out all those near the player again once took 23 ms, so they are remembered. That stays.
 
-How many fronts the Engine can hold at once before it matters hasn't been measured. The trial should do it.
+**Measured since,** on GitHub's machine, with fronts that grow and fade. The numbers show how it grows, and not what it will be on yours:
+
+| Fronts the Engine has | Giving it all of them | Asking about one place |
+| --- | --- | --- |
+| 1 | 0.004 ms | 0.006 ms |
+| 10 | 0.04 ms | 0.06 ms |
+| 100 | 0.7 ms | 0.8 ms |
+| 1000 | 13 ms | 24 ms |
+
+- **Every front makes every question dearer,** also one at the other end of the world. So Worlds keeps as few there as it can: those that are drawn, those the question needs, and others only up to 32 in all.
+- **A hundred places asked one by one** take about 6 ms with ten fronts, and not a few tenths. The Engine can answer them all at once, but Worlds doesn't ask that way yet. The first game with so many places needs it.
 
 ## What each game would change
 
@@ -279,4 +289,4 @@ How many fronts the Engine can hold at once before it matters hasn't been measur
 
 - **Lightning.**
 - **Effects as a list of names and numbers,** such as "rain: a journey takes 1.2 times as long". Sight and hearing have their names already. The rest comes with the first game that needs it, because nothing in the trial does.
-- **How many fronts the Engine can hold** before it matters.
+- **Asking about many places at once.** The trial has only a few.

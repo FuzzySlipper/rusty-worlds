@@ -56,8 +56,9 @@ public sealed class Skies
     /// <summary>How far apart the moments are at which it is measured how much falls, for <see cref="Fell"/>. Further apart is cheaper for tracks that are days old.</summary>
     public double Measured { get; init; }
 
-    /// <summary>How many fronts the Engine keeps before those that nobody has asked about lately are taken away again.</summary>
-    public int Most { get; init; } = 256;
+    /// <summary>How many fronts the Engine keeps before those that nobody has asked about lately are taken away again. Each one it has makes every
+    /// question dearer, wherever it is. Those that are drawn and those a question needs stay in any case.</summary>
+    public int Most { get; init; } = 32;
 
     /// <summary>How many fronts the Engine has now, and how often it was given others.</summary>
     public int Given => given.Count;
