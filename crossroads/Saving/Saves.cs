@@ -61,6 +61,7 @@ internal sealed class Saves : IDisposable
     // What is being written, and for whom: another scene may have begun since.
     private (SavedGame Game, Autosave For)? writing;
     private long number;
+    private readonly HashSet<string> tried = [];
     private (string Text, double Left) sign = ("", 0);
 
     internal Saves(Stage stage, ISaveStore store)
@@ -102,6 +103,9 @@ internal sealed class Saves : IDisposable
         autosave.NotWhile("what holds the world", () => stage.Play.HeldFast is not null);
         autosave.NotWhile("being beaten", () => stage.Scene.Held is not null);
         stage.Scene.SavesItself(autosave, Before);
+        // The first save of a scene takes up to a fifth of a second, and later ones a ten-thousandth. So the first is made here, where a scene begins and
+        // nobody walks yet, and thrown away.
+        if (SceneList.IsSaved(scene) && tried.Add(scene)) _ = Take(ByHand, []).Bytes;
         return autosave;
     }
 
@@ -132,7 +136,7 @@ internal sealed class Saves : IDisposable
         // The Engine writes what is under way before it writes this.
         if (writing is { } before) Ended(!Fails && store.Write(before.Game.Slot, before.Game.Bytes));
         if (Autosave.Now(Quitting, evenSoSoon: true) is not { } reasons) return;
-        SavedGame game = Take(slots.Next(Used), reasons);
+        SavedGame game = Take(slots.Next(Used), reasons) with { Number = ++number };
         writing = (game, Autosave);
         Ended(!Fails && store.Write(game.Slot, game.Bytes));
     }
@@ -140,7 +144,7 @@ internal sealed class Saves : IDisposable
     /// <summary>Saves by hand. Whether it was written.</summary>
     internal bool Save()
     {
-        SavedGame game = Take(ByHand, ["by hand"]);
+        SavedGame game = Take(ByHand, ["by hand"]) with { Number = ++number };
         if (Fails || !store.Write(game.Slot, game.Bytes)) return false;
         Keep(game);
         Autosave.SavedByHand();
@@ -153,14 +157,14 @@ internal sealed class Saves : IDisposable
 
     private void Write(IReadOnlyList<string> reasons)
     {
-        SavedGame game = Take(slots.Next(Used), reasons);
+        SavedGame game = Take(slots.Next(Used), reasons) with { Number = ++number };
         writing = (game, Autosave);
         sign = ("Saving", ShownFor);
         if (!Fails) store.Begin(game.Slot, game.Bytes);
     }
 
     private SavedGame Take(string slot, IReadOnlyList<string> reasons) =>
-        new(slot, stage.Name, stage.Scene.Where, reasons, stage.Played, ++number, store.Lasts ? DateTime.UtcNow : null, stage.Sight.Read(), stage.Scene.Written()!);
+        new(slot, stage.Name, stage.Scene.Where, reasons, stage.Played, number, store.Lasts ? DateTime.UtcNow : null, stage.Sight.Read(), stage.Scene.Written()!);
 
     private string? Ended(bool done)
     {

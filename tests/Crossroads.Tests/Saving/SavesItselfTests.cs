@@ -53,9 +53,9 @@ public sealed class SavesItselfTests : IDisposable
         InAProgram(stage =>
         {
             TripsTests.Do(stage, "start parish");
-            TripsTests.Pass(stage, 1300);
+            PassAndWrite(stage, 1300);
             TripsTests.Arrive(stage, "journey chapel");
-            TripsTests.Pass(stage, 1300);
+            PassAndWrite(stage, 1300);
             TripsTests.Do(stage, "start village");
             TripsTests.Pass(stage, 30);
             TripsTests.Do(stage, "save");
@@ -124,9 +124,9 @@ public sealed class SavesItselfTests : IDisposable
     public void A_save_that_cant_be_written_costs_none_of_the_others() => InAProgram(stage =>
     {
         TripsTests.Do(stage, "start parish");
-        TripsTests.Pass(stage, 1300);
+        PassAndWrite(stage, 1300);
         TripsTests.Arrive(stage, "visit chapel");
-        TripsTests.Pass(stage, 1300);
+        PassAndWrite(stage, 1300);
         byte[] before = stage.Saves.In("auto-1")!.Bytes;
         TripsTests.Do(stage, "autosave fails");
         TripsTests.Arrive(stage, "visit ruin");
@@ -134,11 +134,11 @@ public sealed class SavesItselfTests : IDisposable
         Assert.StartsWith("The game couldn't be saved.", stage.Saves.Sign);
         Assert.StartsWith("The game couldn't be saved.", ((ITypedGame)stage).Outcome);
         stage.Saves.Shown(20);
-        TripsTests.Pass(stage, 1300);
+        PassAndWrite(stage, 1300);
         Assert.Equal(("", true), (stage.Saves.Sign, stage.Saves.Autosave.IsDue));
         Assert.Equal(before, Assert.Single(stage.Saves.Kept).Bytes);
         TripsTests.Do(stage, "autosave works");
-        TripsTests.Pass(stage, 1300);
+        PassAndWrite(stage, 1300);
         Assert.Equal(["auto-1: arriving", "auto-2: arriving"], Autosaves(stage));
     });
 
@@ -185,6 +185,18 @@ public sealed class SavesItselfTests : IDisposable
 
     /// <summary>Somebody who stands is two centimetres above the floor, and somebody who is set down is on it. Nothing else may differ.</summary>
     private static string OnTheFloor(string text) => Regex.Replace(text, @"""Y"":0\.0[12]\d*,", @"""Y"":0,");
+
+    /// <summary>The disk takes real time, and a test plays twenty seconds in much less. So whatever was begun is let be written before anybody looks.</summary>
+    private static void PassAndWrite(Stage stage, int steps)
+    {
+        TripsTests.Pass(stage, steps);
+        for (int tries = 0; stage.Saves.Autosave.IsBeingMade && !stage.Saves.Fails; tries++)
+        {
+            Assert.True(tries < 5000, "The disk never wrote it.");
+            Thread.Sleep(1);
+            stage.Saves.Look();
+        }
+    }
 
     private static string[] Autosaves(Stage stage) => [.. stage.Saves.Kept.Where(game => game.Slot != Saves.ByHand).Select(game => $"{game.Slot}: {string.Join(", ", game.Reasons)}")];
 
