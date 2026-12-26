@@ -37,7 +37,8 @@ The game switches on the reasons it wants:
 
 **A save that is due waits for the next good moment.** The game says what makes a moment a bad one, each with a name:
 
-- a blow under way, by you or at you
+- a blow under way, whoever strikes and whomever it is meant for
+- an arrow in the air, or a drawn bow, though you can do other things meanwhile
 - a fall or a jump
 - a conversation, or a question you have to answer
 - anything that the save itself would lose or break off, such as a spell in flight
@@ -48,7 +49,7 @@ The game switches on the reasons it wants:
 
 Worlds looks once an update, between two steps, so a save never shows half a step. It looks while the world stands still too, and it never makes a waiting world go on.
 
-**Fights:** in a fight with many, somebody is always in the middle of a blow. So a save that is due then usually waits until the fight is over, whether or not the game says so. My suggestion is to say so, because a save with a wolf at your throat isn't one you want to go back to.
+**Fights:** each game chooses. The suggestion is to wait while somebody is after the player, because a save with a wolf at your throat isn't one you want to go back to. In a fight with many it hardly matters: somebody is always in the middle of a blow, so the save waits until the end anyway. A game with long battles should know that it gets no save by itself during one.
 
 **Dead or beaten players get none.** A bad position is another matter: you may be saved poisoned and alone in the wilds. That is why more than one is kept.
 
@@ -65,7 +66,7 @@ A game can also use the reasons and the good moments without any slots. Wanderin
 
 These two can't wait for a good moment, because something is about to happen. So the game asks for one now.
 
-- **Before a rest or a journey:** if the last save is fresh or the moment is bad, there is none, and the rest begins all the same. The rest begins once the state has been taken. Writing goes on meanwhile.
+- **Before a rest or a journey:** if the last save is fresh or the moment is bad, there is none, and the rest begins all the same. The rest begins once the state has been taken. Writing goes on meanwhile. The game asks once it is sure that you may rest at all, and before it gives up a rest that was broken off.
 - **On quitting:** the shortest time doesn't count. If the moment is bad, there is none, and the game can tell the player how old the last one is before they leave.
 - **One that is still being written is finished first.** Only then does the game ask for the last one, and it closes once that is written.
 - **A game that has broken down never saves on its way out.** Neither does one that is still loading or on its title page. It would write over a good save with a broken one.
@@ -111,6 +112,6 @@ In words, or in the line that the key beside the 1 opens:
 
 Nothing has to wait for this. Crossroads does what is suggested.
 
-1. **Saves in a fight?** Suggested: none.
+1. **Saves in a fight?** Each game chooses. Suggested, and so in Crossroads: none while somebody is after you.
 2. **How many, and how often?** Suggested: three, every ten minutes of play and at least one minute apart. Crossroads is faster, so that you see it.
 3. **On quitting: save, or ask?** Suggested: save, and ask only when none can be made.

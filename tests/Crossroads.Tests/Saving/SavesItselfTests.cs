@@ -99,6 +99,26 @@ public sealed class SavesItselfTests : IDisposable
         Assert.Single(stage.Saves.Kept);
     });
 
+    /// <summary>An arrow in the air leaves the player free to act, but no save has it. So it waits until the arrow is down.</summary>
+    [Fact]
+    public void Nothing_is_saved_while_an_arrow_flies() => TripsTests.Play((stage, _) =>
+    {
+        TripsTests.Do(stage, "start village");
+        TripsTests.Pass(stage, 1300);
+        TripsTests.Do(stage, "shoot");
+        int steps = 0;
+        while (stage.Play.BusyWith is not null || !stage.Play.UnderWay.Contains("your arrow"))
+        {
+            Assert.True(steps++ < 300, "No arrow flew.");
+            TripsTests.Pass(stage, 1);
+        }
+        stage.Saves.Autosave.Ask(Saves.Arriving);
+        TripsTests.Pass(stage, 1);
+        Assert.Equal(("something a save would lose", 0), (stage.Saves.Autosave.NotNow, stage.Saves.Kept.Count));
+        TripsTests.Pass(stage, 600);
+        Assert.Equal(["auto-1: arriving"], Autosaves(stage));
+    });
+
     /// <summary>Nothing can be written: they are told once, the old ones are still there, and what was due is saved once it works again.</summary>
     [Fact]
     public void A_save_that_cant_be_written_costs_none_of_the_others() => InAProgram(stage =>

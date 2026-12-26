@@ -211,7 +211,11 @@ internal sealed class VillageScene : IScene
         return (engine, play) => new VillageScene(engine, play, rules(), saved: saved);
     }
 
-    public void SavesItself(Autosave autosave, Action<string> before) => autosave.NotWhile("a fight", () => Village.EnemyWithin(Hours.TooNear));
+    public void SavesItself(Autosave autosave, Action<string> before)
+    {
+        autosave.NotWhile("a fight", () => Village.EnemyWithin(Hours.TooNear));
+        autosave.NotWhile("a blow", () => Village.BlowFalls);
+    }
 
     public void Dispose() => world.Dispose();
 

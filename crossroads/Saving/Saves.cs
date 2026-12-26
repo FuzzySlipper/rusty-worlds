@@ -95,8 +95,9 @@ internal sealed class Saves : IDisposable
         Autosave autosave = new(LeastApart, () => IsOn && SceneList.IsSaved(scene));
         foreach (string reason in new[] { Arriving, InOrOut, Resting, SettingOut, Quitting }) autosave.For(reason);
         autosave.Every(Playing, () => Often);
-        autosave.NotWhile("something you are in the middle of", () => stage.Play.BusyWith is not null);
         autosave.NotWhile("a jump or a fall", () => stage.Player.InTheAir);
+        // Also what leaves the player free to act, such as their arrow in the air. A walk is lost too, and nobody misses it.
+        autosave.NotWhile("something a save would lose", () => stage.Play.UnderWay.Any(line => line != Stage.Walking && !stage.Scene.Keeps(line)));
         // The way to another place, a question, a menu: whatever time by hand doesn't get past. A pause is no reason to wait.
         autosave.NotWhile("what holds the world", () => stage.Play.HeldFast is not null);
         autosave.NotWhile("being beaten", () => stage.Scene.Held is not null);

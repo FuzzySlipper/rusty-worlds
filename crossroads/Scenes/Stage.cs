@@ -82,6 +82,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>Whether time passes here now, and because of what. Whether the world waits stays chosen from scene to scene.</summary>
     internal PlayTime Play { get; private set; }
 
+    /// <summary>The line for a player who is walking, among what takes time.</summary>
+    internal const string Walking = "walking";
+
     /// <summary>The saved games, and when it saves by itself.</summary>
     internal Saves Saves { get; }
 
@@ -644,7 +647,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         PlayerBody player = new(engine, scene.Session, tuning, input, scene.DrawnTo);
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees, crouched: scene.PlayerCrouches);
         play.Holds(PauseKey, () => Paused, alsoByHand: false);
-        play.Takes("walking", () => player.Moving || holding is not null || going is { UnderWay: true } || !StandsStill && held.Movement != Vector2.Zero, canAct: true);
+        play.Takes(Walking, () => player.Moving || holding is not null || going is { UnderWay: true } || !StandsStill && held.Movement != Vector2.Zero, canAct: true);
         play.Takes("a jump or a fall", () => player.InTheAir, canAct: true);
         play.Takes("crouching or standing up", () => player.Bending, canAct: true);
         Sight sight = new(scene, scene.Ground);
