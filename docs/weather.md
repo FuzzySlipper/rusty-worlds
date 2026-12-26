@@ -17,7 +17,7 @@ This is a proposal, and nothing on it is built (#12841). Patch asked for it on 2
 
 - **In Dagger the weather changes at midnight,** for a whole climate at once, and never during the day. Nothing can be seen coming.
 - **Wandering has the fronts already.** They follow from the world's seed and the clock, so nothing is saved and every forecast holds. But no other game can use them.
-- **Weather hardly touches a fight or a chase.** On foot and out of doors, enemies in both games notice you as well in a storm as on a clear day. Each of Wandering's fronts says how far one can see in it, and nothing asks.
+- **Weather touches people and journeys, but not a fight or a chase.** In both games people go in when it storms, and a march takes longer. But on foot and out of doors, enemies notice you as well in a storm as on a clear day. Each of Wandering's fronts says how far one can see in it, and nothing asks.
 - **Chaos has four fixed moods,** and wants weather that changes a battle, a fire and a trail.
 
 ## As much or as little as a game likes
@@ -186,7 +186,22 @@ It stays as it is, in Dagger's own file. These are the woodlands, in hundredths:
 - **It rains a little more often than the table says,** because each front has a soft edge. Such drizzle doesn't count as rain for people, music and tables.
 - **A place always has one kind, by Dagger's names.** Schedules, music, the sky picture and the travel table all go by that. Beside it come how hard it falls, the wind, and how wet the ground is, as `DaggerfallWeatherConditions` has them today.
 
-**What Dagger would have to change for the second way:** its save holds the weather of six climates, and would hold none. Its travel map asks for each place on the way. Its lead expects old saves from development to break. Snow that lies through the winter stays its own rule.
+### Everything in Dagger goes on asking one place
+
+Its lead asked for this, and it holds. I went through every place in its code that asks for the weather. They all go through one owner, `DaggerfallWeather`, which the session keeps as `LocalWeather`. That stays, with the same names and the same answers, and only what is behind it changes.
+
+| Who asks | What they ask today | By the day | Passing over |
+| --- | --- | --- | --- |
+| People and who goes in, music, sounds and thunder, light, sky, falling rain, wet ground, the sea, quests, summoning | What is it like here? | Nothing changes | Nothing changes |
+| The travel map: time, tiredness, how far bands see, its haze and its rain. Also whether a town nearby shows its rainy walls | What is it like in this climate? | Nothing changes | They have to ask about the place, because one climate no longer has one weather |
+
+- **That second question comes in at five places in the code.** Each knows the spot on the map already, and turns it into a climate just before it asks.
+- **What it gets back is what it has today:** one of the seven kinds, how hard it falls, the wind and where it blows, how wet the ground is and how much snow lies.
+- **Its people keep their own rule.** Most go home in rain, the hardier ones only in thunder and snow, each after a delay of their own. For that Dagger watches when the rain began, and starts afresh after time has jumped. Here it can simply ask since when it has been raining.
+- **Its pictures stay its own.** It goes on drawing its painted skies, clouds and fog from the kind, in classic art too, and doesn't have to let the Engine draw the weather.
+- **One thing doesn't ask:** footsteps crunch by the season and the climate, whether or not snow lies. That stays as it is, unless Dagger wants to change it.
+
+**What else the second way would change:** Dagger's save holds the weather of six climates, how wet they are and how much snow lies there. It would hold none of that, because all of it can be worked out for any place. Snow that lies all winter follows from what has fallen there since the winter began. Its lead expects old saves from development to break.
 
 ## Time
 
