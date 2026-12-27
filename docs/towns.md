@@ -18,15 +18,15 @@ Patch asked for this page on 2026-12-27 and hasn't agreed to it yet. [What he is
 ## Why
 
 - **People can't be shared before towns are.** [People](people.md) asks where somebody is, and the answer is a bed, a counter or a chair. Each game finds those in its own way, so each needs its own rules on top.
-- **Both games guess.** Dagger lets six people shelter in a tavern, four in a temple and three in a house, whatever stands in it. Wandering puts the second and third worker of a building a fixed step to the side of the first, and tells what sort of work it is by the spelling of its name.
+- **Both games guess.** Dagger lets six visitors into a tavern, four into a temple and three into a house, whatever stands in it. If there turns out to be no room for one of them, they are nowhere. Wandering puts the second and third worker of a building a fixed step to the side of the first, and tells what sort of work it is by the spelling of its name.
 - **Two games make up towns now.** When only Wandering did, sharing that wasn't worth it, and the Features page says so. Chaos has two towns of boxes laid by hand, and wants more.
 
 ## 1. What a town says about itself
 
 | It says | For example | Who asks |
 | --- | --- | --- |
-| **Buildings:** a name that stays, what it is for, where it stands and how high it is, where its doors are | The inn, two floors, a door on the square and one on the yard | People, shops, quests, the map, "Where is the smith?", a town seen from far away |
-| **Spots:** a place for one person, what it is good for, which way they face, whether there is a roof | A bed. The keeper's side of the counter. The bench at the well | A person's day, guards, whoever needs shelter |
+| **Buildings:** a number that stays, a name to show, what it is for, where it stands and how high it is, where its doors are | The inn, two floors, a door on the square and one on the yard | People, shops, quests, the map, "Where is the smith?", a town seen from far away |
+| **Spots:** a place for one person, what it is good for, for whom it is, which way they face, whether it is in a house or outside | A bed for a guest. The keeper's side of the counter. The bench at the well | A person's day, guards, whoever needs shelter |
 | **Streets and squares** | The lane from the gate to the granary | Strollers, wagons, anyone who tells you the way |
 | **Ways in,** and whether they are open | The west gate, shut at night. A gap in the wall | Travellers, wagons, guards, attackers |
 
@@ -34,13 +34,15 @@ Patch asked for this page on 2026-12-27 and hasn't agreed to it yet. [What he is
 
 1. **It doesn't matter who made the town.** Old data, a seed, a list drawn by hand: whoever asks can't tell.
 2. **The words are the game's.** Worlds doesn't know what a tavern or a mill is. It knows that this building is good for sleeping, and for how many.
-3. **How many is known from afar, and exactly where only up close.** That nine can sleep at the inn has to be known without loading the inn. Which bed is by the window is worked out when somebody comes near. Both say the same number.
-4. **One spot, one person.** If a counter has room for two, there are two spots.
-5. **A spot can be stood on, and looks at something open.** The game gives it. Once the ground is there it is checked, and moved a little if need be. Nobody is sent into a wall, and nobody faces a corner. If no good spot is left, the town says that it has one fewer.
-6. **Names last.** A house keeps its name when it is rebuilt or grows a floor, so the people in it keep their home. Only what has changed is saved.
-7. **It says what is true, and not what people believe.** That the wall has a gap is the town's to say. Whether the enemy's commander has heard of it is a matter for [noticing](noticing.md) and [people](people.md).
-8. **It is no second list of anything.** A town and a house are [places](places.md) already, a [post](actors.md#a-post-is-not-a-person) says who works there, and the ledger has the people. This only adds what stands where, and what it is good for.
-9. **Parts may be missing.** A farm has no streets, and a camp no buildings.
+3. **You get only as much as you ask for.** A question about every inn in the country mustn't load a single one. Which buildings there are is quick to say for any town. Where their doors are may take longer, and the exact spots are there only up close.
+4. **How many is known from afar, and it says for whom.** Six guests can sleep at the inn, besides those who live there. Up close it may turn out that there is room for five only. Then the last to come goes to the next place on their list, as if the inn had been full, and it stays five from then on. Nobody ends up nowhere.
+5. **One spot, one person.** If a counter has room for two, there are two spots.
+6. **Whether somebody may use it is asked too.** This person, at this hour: the game says yes or no. So nobody is sent to a stranger's bed, or into a shop that has closed.
+7. **A spot can be stood on, and looks at something open.** The game names places that would do. Once the ground is there, Worlds checks them against floor and walls and moves them a little if need be. Nobody is sent into a wall, and nobody faces a corner.
+8. **The number of a house lasts,** also when it is rebuilt, grows a floor or gets a new name over the door. So the people in it keep their home. Only what has changed is saved.
+9. **It says what is true, and not what people believe.** That the wall has a gap is the town's to say. Whether the enemy's commander has heard of it is a matter for [noticing](noticing.md) and [people](people.md).
+10. **It is no second list of anything.** A town and a house are [places](places.md) already, a [post](actors.md#a-post-is-not-a-person) says who works there, and the ledger has the people. This only adds what stands where, and what it is good for.
+11. **Parts may be missing.** A farm has no streets, and a camp no buildings.
 
 ### When something changes
 
@@ -92,7 +94,7 @@ Redgate in Chaos, an afternoon in the war.
 | 18:00 | The family goes to an aunt who has one bed free. The other three get the last beds at the inn | The list in [people](people.md) |
 | Next week | The gap is boarded up, and the house has a roof of canvas | A swap |
 
-In Dagger no house ever falls. But a quest can swap a block for another version, and today everything that remembers the old houses has to find that out for itself. That would be the same "something has changed".
+In Dagger no house ever falls. What changes there are its city gates, which shut at night.
 
 ## What Patch is asked
 
@@ -118,10 +120,13 @@ Rooms inside houses aren't made up here. A game says which spots are in a house,
 
 **Dagger**
 
-- An adapter, and nothing in how its towns are put together. Its old data has the buildings with their kinds, doors and people. Its city gates are there, open by day.
-- Its limits of six, four and three can stay, as the numbers its adapter gives.
-- Finding a place to stand or a bed in a house stays its own. It is asked for once the house is loaded.
-- A quest's version of a block becomes a change that everybody is told of.
+- An adapter, and nothing in how its towns are put together. Which buildings a town has, and of what kind, its old data says at once for any town. Where they stand and where their doors are is in the plans of the blocks, and has to be read from there. How long that takes in the largest city has to be measured before anything relies on it.
+- Its limits of six, four and three can stay. They count visitors, and not those who live there.
+- It names the beds and places in a house once that is loaded. Worlds checks them, also against walls, which nobody does today.
+- What a building is for follows from its kind together with whose it is: some temples are guild halls.
+- The people whom the old plans put in the streets keep their numbers. Otherwise saves and quests would lose them.
+- A quest can show another version of a block. That changes how it looks and never which houses there are, so nobody needs to be told.
+- Offices and quests ask about whole regions. They go on asking the old data, unless it is as quick here.
 
 **Wandering**
 
@@ -145,7 +150,8 @@ On a page of the developer menu: another village, burn this house, open the wall
 
 - Wandering's blocks and rules, copied as test data, give the same towns, block for block.
 - A thousand made-up towns have no door onto nothing, no street cut off, and no spot in a wall. Each that can't be made says why.
-- What is known from afar and what is found up close are the same number, in every building.
+- Where there is less room up close than was said from afar, everybody still has somewhere to be, and it comes out the same after loading.
+- A question about a thousand towns loads none of them.
 - A house is lost and rebuilt, with a save in between: the same people live in it.
 
 **To be measured, on the size of Dagger's largest cities:** a day's change of places for everyone in town, and asking for the nearest free bed. Neither may be felt in play. Making up a town happens away from the picture, so it may take some milliseconds.
