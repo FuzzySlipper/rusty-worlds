@@ -50,6 +50,9 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     /// </summary>
     private const float Within = .05f, Moved = .1f, MovedShare = .05f;
 
+    /// <summary>How far ahead of one that only heads a way, as round its target, its goal lies, in metres. It is there never, and so never slows down for it.</summary>
+    internal const float Ahead = 1f;
+
     /// <summary>How far one going by itself may brush past another's body, in metres.</summary>
     private const float Brushes = .03f;
 
@@ -92,6 +95,8 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         internal Asked Asked;
         internal Vector3 Wants;
         internal ulong Whom;
+        /// <summary>It only heads that way, and has no place to come to.</summary>
+        internal bool Heading;
         internal float Speed;
         internal ulong Grid, Seen;
         /// <summary>For how long it hasn't got on, for how much longer it looks for a gap, where that is, and where it looked last: behind it, or on one side or the other.</summary>
@@ -128,10 +133,11 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     /// <param name="way">Where to.</param>
     /// <param name="whom">Who it goes for, or 0.</param>
     /// <param name="ground">What it walks on.</param>
-    internal ApartStep Going(in Walker walker, in WalkWay way, ulong whom, WalkGround ground)
+    /// <param name="heading">It only heads that way: the goal lies ahead of it wherever it is.</param>
+    internal ApartStep Going(in Walker walker, in WalkWay way, ulong whom, WalkGround ground, bool heading = false)
     {
         One one = Of(walker);
-        (one.Asked, one.Wants, one.Whom, one.Speed, one.Grid) = (Asked.Way, way.Goal, whom, way.Most / way.Seconds, way.Grid);
+        (one.Asked, one.Wants, one.Whom, one.Heading, one.Speed, one.Grid) = (Asked.Way, way.Goal, whom, heading, way.Most / way.Seconds, way.Grid);
         grid = way.Grid;
         return Told(walker, one, way.Seconds, ground.Walled(walker.Body, way.Floor, way.Goal) ? way.Waypoint : way.Goal);
     }
@@ -146,11 +152,14 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         return Told(walker, one, seconds, faces);
     }
 
-    /// <summary>The grid that the crowd has a walker on and on its way, though the grid itself may have no cell under it; none, it hasn't.</summary>
+    /// <summary>
+    /// The grid that the crowd has a walker on and on its way, though the grid itself may have no cell under it; none, it hasn't, or its game has put it
+    /// somewhere else since. The crowd is a step ahead of it, so what counts is where it stood when that was thought of.
+    /// </summary>
     internal ulong? Carries(in Walker walker, IReadOnlyList<ulong> grids)
     {
         if (!ones.TryGetValue(walker.Id, out One? one) || one.Body.Id == 0 || one.State is not (CrowdState.Walks or CrowdState.Stands or CrowdState.Waits)
-            || Vector3.DistanceSquared(walker.Feet, one.At) > There * There) return null;
+            || Vector3.DistanceSquared(walker.Feet, one.Stood) > There * There) return null;
         for (int i = 0; i < grids.Count; i++)
             if (grids[i] == one.Grid) return one.Grid;
         return null;
@@ -232,9 +241,9 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
                 Add(ref places, ref put, new CrowdPlace(walker.Id, walker.Feet, went.Length() > SetDown ? Vector3.Zero : AtMost(went / seconds, MathF.Max(one.Speed, Bodies.Planar(one.Velocity)), mover), walker.Yaw));
             // The Engine has to know whom one goes for.
             ulong whom = one.Whom != 0 && ones.TryGetValue(one.Whom, out One? target) && target.Body.Id != 0 ? one.Whom : 0;
-            CrowdGoal goal = one.Asked == Asked.Way ? CrowdGoal.Go(walker.Id, Heads(one, walker, seconds), Within, whom, atFullSpeed: whom != 0) : CrowdGoal.Stand(walker.Id);
+            CrowdGoal goal = one.Asked == Asked.Way ? CrowdGoal.Go(walker.Id, Heads(one, walker, seconds), Within, whom, atFullSpeed: whom != 0 || one.Heading) : CrowdGoal.Stand(walker.Id);
             if (isNew || goal.Aim != one.Goal.Aim || goal.Whom != one.Goal.Whom || goal.Aim == CrowdAim.Go
-                && Vector3.Distance(goal.Point, one.Goal.Point) > MathF.Max(Moved, MovedShare * Vector3.Distance(walker.Feet, goal.Point))) Add(ref goals, ref sent, one.Goal = goal);
+                && Vector3.Distance(goal.Point, one.Goal.Point) > (one.Heading ? There : MathF.Max(Moved, MovedShare * Vector3.Distance(walker.Feet, goal.Point)))) Add(ref goals, ref sent, one.Goal = goal);
             (one.Stood, one.Asked) = (walker.Feet, Asked.Nothing);
         }
         foreach ((ulong id, One one) in ones)

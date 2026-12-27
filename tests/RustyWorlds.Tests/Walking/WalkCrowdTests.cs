@@ -130,6 +130,48 @@ public sealed class WalkCrowdTests
         Assert.True(Figures.Planar(thrown.Feet - new Vector3(0, 0, -5)) < .1f, pack.Figures.Where());
     });
 
+    /// <summary>The grid loses the cell under one on its way, as beside a wall in a press, while the crowd has thought of its next step already.</summary>
+    [Fact]
+    public void One_that_walks_goes_on_where_the_grid_has_no_cell_for_it_and_one_put_there_does_not() => Bed.Run([], bed =>
+    {
+        foreach (bool put in new[] { false, true })
+        {
+            Pack pack = new(bed, new Vector3(0, 0, 5));
+            Figure walks = pack.Figures.All[0];
+            for (int step = 0; step < 30; step++) pack.Step(figure => pack.Goes(figure, new(0, 0, -5)));
+            if (put) walks.Feet += new Vector3(1, 0, 0);
+            Vector3 stood = walks.Feet;
+            // The grid is derived again and ends a little before it.
+            pack.Ends(stood.Z - 1.5f);
+            WalkStep next = default;
+            pack.Step(figure => next = pack.Goes(figure, new(0, 0, -5)));
+            Assert.Equal(put ? WalkKind.Straight : WalkKind.Walk, next.Kind);
+            if (!put) Assert.InRange(stood.Z - walks.Feet.Z, Speed * Seconds * .8f, Speed * Seconds * 1.2f);
+        }
+    });
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void One_that_circles_its_target_keeps_its_distance(int side) => Bed.Run([], bed =>
+    {
+        Pack pack = new(bed, new Vector3(0, 0, 3));
+        Pursuit pursuit = new(pack.Ways);
+        Figure circles = pack.Figures.All[0];
+        PursuitMemory memory = default;
+        float nearest = float.MaxValue, farthest = 0f, round = 0f;
+        for (ulong step = 1; step <= 240; step++)
+        {
+            Vector3 stood = circles.Feet;
+            pack.Step(figure => figure.Place(pursuit.Step(figure.Walker, ref memory, new Quarry(99, Vector3.Zero, .3f, Noticed: true, InSight: true, Figures.Planar(figure.Feet)),
+                new PursuitOrder(PursuitMove.Strafe, 1.5f) { Side = side }, new Gait(Speed * Seconds, Seconds, [1], 8192, step)).Walk));
+            round += Figures.Planar(circles.Feet - stood);
+            (nearest, farthest) = (MathF.Min(nearest, Figures.Planar(circles.Feet)), MathF.Max(farthest, Figures.Planar(circles.Feet)));
+        }
+        Assert.True(nearest > 2.8f && farthest < 3.2f, $"It came from 3 m to between {nearest:0.00} and {farthest:0.00} m.");
+        Assert.True(round > 10f, $"In four seconds it went {round:0.0} m.");
+    });
+
     [Fact]
     public void Two_put_into_each_other_walk_apart_and_do_not_jump() => Bed.Run([], bed =>
     {
@@ -243,6 +285,8 @@ public sealed class WalkCrowdTests
             if (put) figure.Place(next);
             return next;
         }
+
+        internal void Ends(float z) => grid.Derive(new(-12, -2, -12), new(12, 4, z));
 
         internal void MoveOrigin(Vector3 by)
         {

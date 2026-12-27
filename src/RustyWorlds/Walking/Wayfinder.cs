@@ -334,7 +334,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         {
             straight = Bodies.Within(floor, straight, request.Stride);
             if (Free(walker.Body, request, floor, straight) is ulong free)
-                return Onward(walker, request, floor, straight, straight, request.Goal, free, NavigationPathOutcome.Reached) with { Waypoint = null };
+                return rules.Crowd is not null && request.Height is null ? Heading(walker, request, floor, straight, free)
+                    : Onward(walker, request, floor, straight, straight, request.Goal, free, NavigationPathOutcome.Reached) with { Waypoint = null };
         }
 
         Way route = default, first = default, closed = default;
@@ -587,6 +588,25 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         waits.Clear();
         legs.Clear();
         crossings.Clear();
+    }
+
+    /// <summary>
+    /// A step just the way it is asked for, in a crowd. The goal may lie the length of a chord away and the step round a circle, so the crowd isn't told
+    /// that goal but a place straight ahead, as far as nothing is in the way.
+    /// </summary>
+    private WalkStep Heading(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 straight, ulong grid)
+    {
+        Vector3 on = straight - floor, ahead = straight;
+        float stride = on.Length();
+        for (float far = WalkCrowd.Ahead; far > stride && stride > 0f; far /= 2f)
+        {
+            Vector3 to = floor + on * (far / stride);
+            if (!ground.Admits(grid, to) || ground.Walled(walker.Body, floor, to) || !ground.ClearWay(walker.Body, floor, to)) continue;
+            ahead = to;
+            break;
+        }
+        ApartStep going = rules.Crowd!.Going(walker, new(grid, floor, straight, ahead, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground, heading: true);
+        return Placed(going.Held ? WalkKind.Stay : WalkKind.Walk, walker, request, going.Floor, going.Yaw, NavigationPathOutcome.Reached, grid);
     }
 
     /// <summary>
