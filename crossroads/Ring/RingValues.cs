@@ -554,7 +554,7 @@ internal sealed class RingValues
     // What the curve of a blow says there isn't in a shot, but how long the weapon is drawn.
     private FoeValues Shooter(string who) => new()
     {
-        Name = who, Curves = new Dictionary<Blow, BlowCurve> { [Blow.Shot] = new(who == Gunner ? 1.35f : 1, 0) }, Costs = new Dictionary<Blow, float> { [Blow.Shot] = 0 },
+        Name = who, Curves = new Dictionary<Blow, BlowCurve> { [Blow.Shot] = new(who == Gunner ? 1.35f : 1, 0) { GrowsFrom = 1 } }, Costs = new Dictionary<Blow, float> { [Blow.Shot] = 0 },
         Threatens = this[who, "threatens"], Warning = this[who, "warning"], Hold = this[who, "hold"], Strike = this[who, "strike"], Recovery = this[who, "recovery"], GrowsFrom = 1, Leaves = this[who, "leaves"],
         Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"], AimsAhead = this[who, "aimsAhead"], FlinchStops = true, Flies = this[who, "flies"], Takes = this[who, "takes"] / 100,
         Turning = new(this[who, "turnsInWarning"], this[who, "turnsUntil"], this[who, "turnsBetween"], this[who, "turnsSmoothly"]),

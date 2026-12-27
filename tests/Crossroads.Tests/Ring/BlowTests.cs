@@ -58,6 +58,18 @@ public sealed class BlowTests
         Assert.Equal((6, 0), (fight.Struck, fight.Missed));
     });
 
+    /// <summary>A shot has no curve. Until it leaves, the view from above draws no reach for it, and then as far as the weapon is drawn.</summary>
+    [Theory]
+    [InlineData(RingValues.Archer, 1)]
+    [InlineData(RingValues.Gunner, 1.35f)]
+    public void A_shot_reaches_nowhere_until_it_leaves(string who, float drawn)
+    {
+        RingValues values = new();
+        values.Choose(who);
+        BlowCurve curve = values.Foe.Curves[Blow.Shot];
+        Assert.Equal((0, 0, drawn), (curve.Reaches(.5f), curve.Reaches(.99f), curve.Reaches(1)));
+    }
+
     /// <summary>What gets you out of which blow at Dagger's pace, if you go so long before the hit point, and that the smear still has you when you go late.</summary>
     [Theory]
     [InlineData(nameof(Blow.Above), "aside", .2f, false)]
