@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Walking;
@@ -60,6 +61,55 @@ public sealed class SlopeTests
         // The same number, though the drop is a double and the step a float, and that one is a little more.
         Assert.True(.6 < .6f);
         _ = new WalkGrid(bed.Engine.Spatial, bed.Session, config with { Character = Steps(bed, .6f, .3f), MaximumDrop = .6 });
+    });
+
+    /// <summary>
+    /// The Engine has nobody stand on a cell from much below its floor, so on a steep ramp the lower part of each cell is off the
+    /// grid. The way leads across it all the same, and nobody turns back there for the ground behind them.
+    /// </summary>
+    [Theory]
+    [InlineData(.5, false)]
+    [InlineData(.8, false)]
+    [InlineData(1, false)]
+    [InlineData(.5, true)]
+    [InlineData(.8, true)]
+    [InlineData(1, true)]
+    public void Nobody_with_a_footing_turns_back_on_a_ramp_as_steep_as_a_body_walks(double cell, bool pushed) => Bed.Run([], bed =>
+    {
+        float steepest = MathF.Tan((float)bed.Body.Surface.MaximumSlopeRadians) * .98f, size = (float)cell;
+        foreach (float rise in new[] { .1f, .2f, .3f, .5f, .8f, 1, steepest })
+        {
+            // A round body touches a slope beside its middle, and so stands a little over the ground there.
+            float over = Bed.Person.Radius * (MathF.Sqrt(1 + rise * rise) - 1);
+            bed.LaySlope(rise * 40);
+            WalkGrid grid = new(bed.Engine.Spatial, bed.Session, bed.Engine.Spatial.DefaultCollisionNavigationConfig() with
+            {
+                GridId = 1, CellSize = cell, Character = bed.Body, DiagonalNeighbors = true,
+                // Over 45 degrees the next cell is more than one level up.
+                VerticalSearchCells = 2,
+            });
+            grid.Derive(new(-10, -2, -10), new(10, 42, 10));
+            WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+            foreach (bool up in new[] { true, false })
+                foreach (float aside in new[] { 0, 5.5f })
+                {
+                    Vector3 low = At(Middle(-2.87f), Middle(6)), high = At(Middle(-2.87f + aside), Middle(-6)), goal = up ? high : low;
+                    Wayfinder ways = new(ground, new WalkRules { Footing = new Footing(ground, [grid], new(6, 1), 0, 0) });
+                    Figure figure = new(1, up ? low : high, Bed.Person);
+                    ulong step = 0;
+                    // One pushed climbs the steepest at a third of its speed.
+                    for (; step < 1500 && Figures.Planar(figure.Feet - goal) > .2f; step++)
+                    {
+                        WalkStep next = ways.Step(figure.Walker, new WalkRequest(goal, Bed.Speed / 60, 1f / 60, [1], 8192, step + 1));
+                        if (pushed) figure.Push(bed, next, 1f / 60);
+                        else figure.Place(next with { Feet = At(next.Feet.X, next.Feet.Z) });
+                    }
+                    Assert.True(step < 1500, $"With a rise of {rise:0.00}, going {(up ? "up" : "down")} and {aside} m aside, it is at {figure.Feet} and not at {goal}.");
+                }
+
+            float Middle(float at) => (MathF.Floor(at / size) + .5f) * size;
+            Vector3 At(float x, float z) => new(x, (20 - z) * rise + over, z);
+        }
     });
 
     private static CharacterControllerConfig Steps(Bed bed, float step, float radius) =>

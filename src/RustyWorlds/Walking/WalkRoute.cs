@@ -53,6 +53,8 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     // Where it was to end before shut doors were thought of, if not at the goal itself.
     private Vector3? beside;
     private RouteStop? settled;
+    // Whether it was planned to a spot, beside which no ground is looked for.
+    private bool spot;
 
     public WalkGrid Grid => grid;
 
@@ -99,20 +101,22 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     /// Takes the cells the Engine found from a floor as this route, ending at a point, for a walker that asked for a goal, and
     /// where the first of them is stood in.
     /// </summary>
-    internal void Take(ReadOnlySpan<PlanarNavCell> cells, Vector3 start, Vector3 from, Vector3 last, Vector3 goal, RouteEnd ends, Vector3? instead = null, RouteStop? stop = null)
+    internal void Take(ReadOnlySpan<PlanarNavCell> cells, Vector3 start, Vector3 from, Vector3 last, Vector3 goal, RouteEnd ends, Vector3? instead = null, RouteStop? stop = null, bool toSpot = false)
     {
         Clear();
         // The first cell is the one it stands in.
         for (int i = 1; i < cells.Length - 1; i++) points.Add(PointOf(cells[i]));
         points.Add(last);
-        (revision, plannedFrom, plannedFor, end, beside, settled) = (grid.Revision, from, goal, ends, instead, stop);
+        (revision, plannedFrom, plannedFor, end, beside, settled, spot) = (grid.Revision, from, goal, ends, instead, stop, toSpot);
         // The Engine says of the first on which side of a thin wall it is.
         (firstStand, lastStand) = (start, cells.Length > 1 ? PointOf(cells[^1]) : start);
     }
 
     /// <summary>The next point for a walker standing here, or none when the route no longer serves and must be planned again.</summary>
-    internal Vector3? Next(Vector3 floor, Vector3 goal, bool nearest = false)
+    internal Vector3? Next(Vector3 floor, Vector3 goal, bool nearest = false, bool toSpot = false)
     {
+        // Ground beside someone is no way to a spot.
+        if (end == RouteEnd.Beside && spot != toSpot) return null;
         if (!Planned || end == RouteEnd.Nearest != nearest || Vector3.DistanceSquared(plannedFor, goal) > drift * drift) return null;
         (long X, long Z) cell = grid.ColumnAt(floor);
         // In a point's cell it makes for the one after. A long step may have taken it a cell further.

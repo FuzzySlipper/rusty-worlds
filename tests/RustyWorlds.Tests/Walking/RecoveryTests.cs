@@ -8,6 +8,139 @@ namespace RustyWorlds.Tests.Walking;
 /// <summary>Walkers standing where they shouldn't, or sent where they can't: each has an answer other than standing still for good.</summary>
 public sealed class RecoveryTests
 {
+    /// <summary>
+    /// Someone right against a wall is gone up to, and a mere spot there has no way. Each answer holds for its own kind of goal, though the
+    /// walker keeps its route, or waits before it asks again.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_spot_off_the_grid_has_no_way_after_someone_there_was_gone_up_to(bool keeps) => Bed.Run([new(new(-7, 0, -8), new(-4.8f, 3, 8))], bed =>
+    {
+        WalkGrid grid = bed.Grid(1, new(-14, -2, -14), new(14, 4, 14));
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+        Wayfinder ways = new(ground, new WalkRules { Footing = new Footing(ground, [grid], new(6, 1), 0, 0), Backoff = new(8, 64) });
+        Figure figure = new(1, new(0, 0, 0), Bed.Person);
+        WalkRequest someone = To(new(-4.7f, 0, 0), 1) with { Route = keeps ? new WalkRoute(grid, drift: .5f) : null };
+        for (ulong step = 1; step <= 200; step++)
+        {
+            WalkStep next = ways.Step(figure.Walker, someone with { Step = step });
+            Assert.True(next.Joined);
+            figure.Place(next);
+        }
+        Assert.InRange(figure.Feet.X, -4.7f, -4);
+        Assert.Equal(NavigationPathOutcome.GoalNotWalkable, ways.Step(figure.Walker, someone with { Step = 201, ToSpot = true }).Route);
+        Assert.True(ways.Step(figure.Walker, someone with { Step = 202 }).Joined);
+    });
+
+    /// <summary>
+    /// Among walls that stand anyhow, a way leads from one cell to the next across the corner of a third that nobody can stand in.
+    /// Whoever cuts across that one goes on, and isn't sent back to the ground they came from.
+    /// </summary>
+    [Theory]
+    [InlineData(.5, false)]
+    [InlineData(.8, false)]
+    [InlineData(1, true)]
+    public void Nobody_with_a_footing_turns_back_at_a_corner_between_cells(double cell, bool pushed)
+    {
+        for (int seed = 0; seed < 4; seed++)
+        {
+            Random random = new(seed);
+            float Between(float least, float most) => least + random.NextSingle() * (most - least);
+            Solid[] walls = [.. Enumerable.Range(0, 28).Select(i =>
+            {
+                Vector3 at = new(Between(-9, 9), 0, Between(-9, 9)), reach = i % 2 == 0 ? new(Between(1, 3), 3, .2f) : new(.2f, 3, Between(1, 3));
+                return new Solid(at, at + reach);
+            })];
+            Bed.Run(walls, bed =>
+            {
+                WalkGrid grid = bed.Grid(1, new(-10, -1, -10), new(10, 3, 10), cell, Bed.Person, corners: true);
+                WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+                for (int walk = 0; walk < 15; walk++)
+                {
+                    (Vector3 from, Vector3 to) = (Spot(), Spot());
+                    if (!grid.Joined(from, to, 8192)) continue;
+                    Wayfinder ways = new(ground, new WalkRules { Footing = new Footing(ground, [grid], new(6, 1), 0, 0) });
+                    Figure figure = new(1, from, Bed.Person);
+                    ulong step = 0;
+                    for (; step < 2400 && Figures.Planar(figure.Feet - to) > .2f; step++)
+                    {
+                        WalkStep next = ways.Step(figure.Walker, new WalkRequest(to, Bed.Speed / 60, 1f / 60, [1], 8192, step + 1));
+                        Assert.True(next.Kind == WalkKind.Walk, $"Among the walls {seed}, on the walk {walk} from {from} to {to}, the step at {figure.Feet} was {next.Kind}.");
+                        if (pushed) figure.Push(bed, next, 1f / 60);
+                        else figure.Place(next);
+                    }
+                    Assert.True(step < 2400, $"Among the walls {seed}, the walk {walk} from {from} to {to} ended at {figure.Feet}.");
+                }
+
+                Vector3 Spot()
+                {
+                    while (true)
+                    {
+                        Vector3 at = new(Between(-9.5f, 9.5f), 0, Between(-9.5f, 9.5f));
+                        if (ground.Admits(1, at) && ground.Fits(Bed.Person, at)) return at;
+                    }
+                }
+            });
+        }
+    }
+
+    /// <summary>
+    /// A body that collides rides up over the edge of a step while its middle is still in the cell below, and may rest lower than the grid
+    /// has anybody stand by such an edge. That is on its way all the same, and no reason to look for ground.
+    /// </summary>
+    [Theory]
+    [InlineData(.5, .15f)]
+    [InlineData(.5, .25f)]
+    [InlineData(.5, .35f)]
+    [InlineData(.8, .35f)]
+    [InlineData(1, .35f)]
+    public void One_pushed_as_a_body_goes_up_and_down_low_steps_with_a_footing(double cell, float high)
+    {
+        List<string> stuck = [];
+        for (float off = 0; off < .5f; off += .2f)
+        {
+            Vector3 middle = new(off, 0, off / 2);
+            Solid[] tiers = [.. Enumerable.Range(0, 3).Select(tier => new Solid(middle - new Vector3(4 - 1.5f * tier, 0, 4 - 1.5f * tier), middle + new Vector3(4 - 1.5f * tier, high * (tier + 1), 4 - 1.5f * tier)))];
+            Bed.Run(tiers, bed =>
+            {
+                WalkGrid grid = bed.Grid(1, new(-9, -1, -9), new(9, 4, 9), cell);
+                WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+                for (int side = 0; side < 12; side++)
+                {
+                    Vector3 from = Vector3.Transform(new(0, 0, 7), Quaternion.CreateFromAxisAngle(Vector3.UnitY, side * MathF.Tau / 12)), top = middle with { Y = high * 3 };
+                    foreach ((Vector3 start, Vector3 goal) in new[] { (from, top), (top, from) })
+                    {
+                        Wayfinder ways = new(ground, new WalkRules { Footing = new Footing(ground, [grid], new(6, 1), 0, 0) });
+                        Figure figure = new(1, start, Bed.Person);
+                        ulong step = 0;
+                        for (; step < 600 && Figures.Planar(figure.Feet - goal) > .3f; step++)
+                            figure.Push(bed, ways.Step(figure.Walker, new WalkRequest(goal, Bed.Speed / 60, 1f / 60, [1], 8192, step + 1)), 1f / 60);
+                        if (step == 600) stuck.Add($"off {off:0.0}, side {side}, to {(goal == top ? "the top" : "the floor")}: at {figure.Feet}");
+                    }
+                }
+            });
+        }
+        Assert.True(stuck.Count == 0, $"{stuck.Count} of 72: {string.Join("; ", stuck.Take(6))}");
+    }
+
+    /// <summary>One knocked off a walkway is no longer on their way, though it is right over them: they look for ground.</summary>
+    [Fact]
+    public void One_that_falls_off_its_way_looks_for_ground_again() => Bed.Run([new(new(-6, 2.8f, -.6f), new(6, 3, .6f)), new(new(-6, 0, -.6f), new(-5.8f, 2.8f, .6f))], bed =>
+    {
+        WalkGrid grid = bed.Grid(1, new(-7, -1, -4), new(7, 6, 4), .5);
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+        Wayfinder ways = new(ground, new WalkRules { Footing = new Footing(ground, [grid], new(3, 2), 0, 0) });
+        Figure figure = new(1, new(-4, 3, 0), Bed.Person);
+        WalkStep Next(ulong step) => ways.Step(figure.Walker, new WalkRequest(new(4, 3, 0), Bed.Speed / 60, 1f / 60, [1], 8192, step));
+        for (ulong step = 1; step <= 20; step++) figure.Place(Next(step));
+        Assert.Equal((WalkKind.Walk, 3f), (Next(21).Kind, figure.Feet.Y));
+        figure.Feet += new Vector3(0, -1.5f, 1);
+        Assert.Equal(WalkKind.Straight, Next(22).Kind);
+        figure.Feet += new Vector3(0, 0, -1);
+        Assert.Equal(WalkKind.Straight, Next(23).Kind);
+    });
+
     private const float Seconds = 1f / 30;
     private static readonly Vector3 Min = new(-8, -2, -8), Max = new(8, 4, 8);
 
@@ -70,6 +203,30 @@ public sealed class RecoveryTests
                 Assert.All(route.Points, point => Assert.True(ground.Fits(least, point), $"The route leads to {point}, with a wall at {lies} and a doorway at {aside}."));
             }
         }
+    });
+
+    /// <summary>The ground goes on beyond the box a grid is made for, and no route does.</summary>
+    [Theory]
+    [InlineData(.5)]
+    [InlineData(.8)]
+    [InlineData(1)]
+    public void Nobody_is_stood_in_for_beyond_the_box_of_a_grid(double cell) => Bed.Run([], bed =>
+    {
+        Vector3 min = new(-3.3f, -1, -3.3f), max = new(3.3f, 3, 3.3f);
+        WalkGrid grid = bed.Grid(1, min, max, cell);
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+        int found = 0;
+        for (float x = -5; x <= 5; x += .35f)
+            for (float z = -5; z <= 5; z += .35f)
+                if (grid.StandIn(new(x, 0, z), new(4, 1)) is Vector3 stands)
+                {
+                    found++;
+                    Assert.True(ground.Admits(1, stands), $"For {x}, {z} that is {stands}.");
+                }
+        Assert.True(found > 400, $"Only {found} were stood in for.");
+        // It holds the whole of a cell its box ends in, and offers that.
+        Vector3 last = grid.Middle(grid.ColumnAt(max).X, 0, 0);
+        Assert.Equal(last, grid.StandIn(last, new(1, 1)));
     });
 
     /// <summary>A grid is made for one body, and may be walked by a wider or a taller one.</summary>
