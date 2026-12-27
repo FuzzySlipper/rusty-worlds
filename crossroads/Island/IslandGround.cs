@@ -29,6 +29,12 @@ internal sealed class IslandGround : IDisposable
 
     private const int TilesAtOnce = 12;
 
+    /// <summary>
+    /// How many tiles are worked out at a time, or 0 for as many as the Engine takes, which is two for each processor. A page in the browser counts as one
+    /// processor, and two in every update would have the thousands of an island take the better part of a minute there.
+    /// </summary>
+    internal static int Ahead(int onAPage) => OperatingSystem.IsBrowser() ? onAPage : 0;
+
     private readonly IEngineContext engine;
     private readonly IslandCoast coast;
     private readonly RenderResource ripples, foam, rivers;
@@ -61,8 +67,8 @@ internal sealed class IslandGround : IDisposable
             HeightfieldFocus.At(land.Start.X, land.Start.Z)) { Water = water });
         solid = engine.Spatial.CreateHeightfieldCollider(new(session, TileCells, Cell, SolidTo, default));
         tiles = land.Drawn(coast);
-        draws = new HeightfieldStreamer(engine.Heightfield, drawn, tiles, TilesAtOnce);
-        sets = new HeightfieldColliderStreamer(engine.Spatial, solid, land.Solid, TilesAtOnce);
+        draws = new HeightfieldStreamer(engine.Heightfield, drawn, tiles, TilesAtOnce, Ahead(TilesAtOnce));
+        sets = new HeightfieldColliderStreamer(engine.Spatial, solid, land.Solid, TilesAtOnce, Ahead(TilesAtOnce));
     }
 
     /// <summary>One of the pictures that <c>water-pictures.py</c> makes, which are in the program itself.</summary>
