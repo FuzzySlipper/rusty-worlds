@@ -1,5 +1,5 @@
 using System.Numerics;
-using RustyWorlds.Walking;
+using RustyWorlds.Actors;
 
 namespace Crossroads.Ring;
 
@@ -10,18 +10,12 @@ internal enum YourDoing { Ready, Warning, Recovery, Raising, Guarding, Lowering 
 /// the blow, it did and broke, or it was there and let the blow through, all of it or a part.</summary>
 internal enum Guarded { Down, Aside, Dice, Stopped, Broke, Through }
 
-/// <summary>Your guard as the values have it.</summary>
-/// <param name="Rises">How long your arms take to come up, in seconds.</param>
-/// <param name="Falls">How long they take to come down.</param>
-/// <param name="CountsFrom">From how far up it stops a blow, as a share of the way. It is the same on the way down, so that what you see and what holds agree.</param>
-/// <param name="Least">How long a tap keeps it up at least, from the moment it begins to rise.</param>
-/// <param name="Covers">How far to either side of where you look somebody may stand whose blow it stops, in degrees.</param>
-/// <param name="Holds">What it costs while it is up, in breath a second, once it is tired.</param>
+/// <summary>What your guard does to your own swing.</summary>
 /// <param name="BreaksOff">Whether asking for it breaks off your own swing, as long as you haven't committed yourself.</param>
 /// <param name="CommitsAt">When you commit yourself, as a share of the time until your hit point.</param>
 /// <param name="CutsRecovery">Whether it comes up as soon as your blow has been struck, and cuts the rest short.</param>
 /// <param name="CallsOff">Whether it calls off a heavy blow that you are drawing back for.</param>
-internal readonly record struct GuardValues(float Rises, float Falls, float CountsFrom, float Least, float Covers, float Holds, bool BreaksOff, float CommitsAt, bool CutsRecovery, bool CallsOff);
+internal readonly record struct GuardAndSwing(bool BreaksOff, float CommitsAt, bool CutsRecovery, bool CallsOff);
 
 /// <summary>What a guard does in Dagger today, each for itself, to feel which of it is in the way (docs/fighting.md, "The ring").</summary>
 /// <param name="Dice">A raised guard is only a chance, against a blow from any side.</param>
@@ -38,8 +32,8 @@ internal readonly record struct AsInDagger(bool Dice, float Chance, bool FalseCa
 }
 
 /// <summary>
-/// You in the fight: your blow and your guard, which are one state, and your breath. A guard is certain from the front. It goes by where
-/// the one who strikes stands, and not by which way his weapon comes.
+/// You in the fight: your blow, your breath and your guard, which is Worlds'. Of the blow and the guard only one is ever going on. A guard is
+/// certain from the front. It goes by where the one who strikes stands, and not by which way his weapon comes.
 /// </summary>
 internal sealed class YourSide(RingFight fight, uint dice)
 {
@@ -49,16 +43,16 @@ internal sealed class YourSide(RingFight fight, uint dice)
     /// <summary>How long your arms are still driven in after they caught a blow, in seconds.</summary>
     internal const float Jolts = .18f;
 
-    private bool held, asked, fresh;
-    private float up, lasts, blending, opens;
+    private float swung, lasts, blending, opens;
+    private YourDoing swing;
     private RaisedGuard raised;
     private int revision = -1;
     private readonly Breath breath = new();
+    private readonly Guard guard = new();
     private Swing.Arm raisedFrom = Form.Man.AtRest, was = Form.Man.AtRest;
 
-
     private RingValues Values => fight.Values;
-    private GuardValues Guard => As.Values;
+    private GuardAndSwing ByHand => Values.ByHand;
 
     /// <summary>Your guard as the game has it, for what is in your hands. It is asked whenever you raise it, and when a slider has moved.</summary>
     private ref readonly RaisedGuard As
@@ -70,42 +64,45 @@ internal sealed class YourSide(RingFight fight, uint dice)
         }
     }
 
-    private void Raised() => (raised, revision) = (fight.Rules.Raised(0, Holding, Values.Guard, Values.Tires), Values.Revision);
+    private void Raised()
+    {
+        (raised, revision) = (fight.Rules.Raised(0, Holding, Values.Guard), Values.Revision);
+        // The dice go for a blow from any side, a guard there costs the same from the start, and it counts from the first moment.
+        if (Dagger.Dice) raised.Values = raised.Values with { Covers = 180 };
+        if (Dagger.Flickers) raised.Values = raised.Values with { FromStart = 1, BreaksAt = AsInDagger.Winded - 1e-4f, Again = MathF.BitIncrement(AsInDagger.Winded) };
+        if (Dagger.Gap) raised.Values = raised.Values with { Rises = AsInDagger.Rises, Falls = AsInDagger.Falls, CountsFrom = 0 };
+    }
 
     /// <summary>What you have in your hands.</summary>
     internal Held Holding => Values.Hands == RingValues.Empty ? Held.Nothing : Held.Sword;
     private Form Form => Holding == Held.Nothing ? Form.Fists : Form.Man;
 
     /// <summary>Whether your hands are up as they only are for the first moments of a guard.</summary>
-    internal bool AtFirst => Height > 0 && breath.Up < As.AtFirstFor;
+    internal bool AtFirst => Height > 0 && guard.Up < As.AtFirstFor;
     private AsInDagger Dagger => Values.Dagger;
 
-    internal YourDoing Does { get; private set; }
-    internal float Into { get; private set; }
+    internal YourDoing Does => swing != YourDoing.Ready ? swing : guard.Does switch { GuardIs.Rising => YourDoing.Raising, GuardIs.Up => YourDoing.Guarding, GuardIs.Falling => YourDoing.Lowering, _ => YourDoing.Ready };
     internal Blow Blow { get; private set; }
     internal bool Hard { get; private set; }
 
     /// <summary>How much breath you have, and whether you ran out of it and have yet to get enough back for a guard.</summary>
     internal float Breath => breath.Left(Values.Breath);
-    internal bool Winded => breath.Out;
+    internal bool Winded => guard.Out && Breath < As.Values.Again;
 
     /// <summary>How tired your guard is, from 0, fresh, to 1, where it has its whole cost. With the flat cost of before it doesn't tire, and this is null.</summary>
-    internal float? Tired => Tires.Flat ? null : breath.Tired(Tires);
-
-    // In Dagger a guard costs the same from the start.
-    private TiringValues Tires => Dagger.Flickers ? As.Tires with { Flat = true } : As.Tires;
+    internal float? Tired => Flat ? null : guard.Tired(As.Values);
+    private bool Flat => As.Values.FromStart >= 1;
 
     /// <summary>Whether you are drawing back for a blow, which the key for it knows, and what drops that.</summary>
     internal Func<bool> Draws { get; set; } = static () => false;
     internal Action CallsOff { get; set; } = static () => { };
 
     /// <summary>Whether you want your guard up, or it is.</summary>
-    internal bool WantsGuard => held || asked || IsUp;
+    internal bool WantsGuard => guard.Wanted;
 
     /// <summary>Whether you hold the guard, and don't only tap it.</summary>
-    internal bool Holds => held;
-    internal bool Strikes => Does is YourDoing.Warning or YourDoing.Recovery;
-    private bool IsUp => Does is YourDoing.Raising or YourDoing.Guarding;
+    internal bool Holds => guard.Held;
+    internal bool Strikes => swing != YourDoing.Ready;
 
     /// <summary>When you asked for it last and since when it has counted, by the clock of the fight, or null.</summary>
     internal double? AskedAt { get; private set; }
@@ -120,14 +117,11 @@ internal sealed class YourSide(RingFight fight, uint dice)
     /// <summary>How long since your arms last caught a blow.</summary>
     internal float SinceCaught { get; private set; } = 100;
 
-    private float Rises => Dagger.Gap ? AsInDagger.Rises : MathF.Max(.001f, Guard.Rises);
-    private float Falls => Dagger.Gap ? AsInDagger.Falls : MathF.Max(.001f, Guard.Falls);
-
     /// <summary>How far up your arms are, from 0 to 1. This is what is drawn, and it is what counts.</summary>
-    internal float Height => Does switch { YourDoing.Raising => Math.Clamp(Into / Rises, 0, 1), YourDoing.Guarding => 1, YourDoing.Lowering => 1 - Math.Clamp(Into / Falls, 0, 1), _ => 0 };
+    internal float Height => guard.Height;
 
     /// <summary>Whether it would stop a blow now.</summary>
-    internal bool Counts => Dagger.Gap ? IsUp : Does is YourDoing.Raising or YourDoing.Guarding or YourDoing.Lowering && Height > 0 && Height >= Guard.CountsFrom - 1e-4f;
+    internal bool Counts => Dagger.Gap ? guard.IsUp : guard.Counts(As.Values);
 
     /// <summary>How long your blow takes to the hit point, and how long after it you can't strike. A hard one takes longer.</summary>
     internal float Warning => Values.Yours.Warning * (Hard ? 1.5f : 1);
@@ -138,20 +132,17 @@ internal sealed class YourSide(RingFight fight, uint dice)
     {
         get
         {
-            float left = Does switch
-            {
-                YourDoing.Warning => Warning - Into,
-                YourDoing.Recovery => Recovery - Into,
-                YourDoing.Raising => Next(Rises, Guard.CountsFrom * Rises),
-                YourDoing.Lowering => Next(Falls, (1 - Guard.CountsFrom) * Falls),
-                _ => float.PositiveInfinity,
-            };
-            if (IsUp && !held && up < Guard.Least) left = MathF.Min(left, Guard.Least - up);
+            float left = MathF.Min(guard.Until(How()), swing switch { YourDoing.Warning => Warning - swung, YourDoing.Recovery => Recovery - swung, _ => float.PositiveInfinity });
             if (lasts > 0) left = MathF.Min(left, lasts);
-            if (IsUp) left = MathF.Min(left, breath.FreshFor(Tires));
+            // In the comparison the arms don't show when it counts, and still that moment is worked out.
+            float shows = !Dagger.Gap ? 0 : guard.Does switch
+            {
+                GuardIs.Rising => Values.Guard.CountsFrom * As.Values.Rises - guard.State.Into,
+                GuardIs.Falling => (1 - Values.Guard.CountsFrom) * As.Values.Falls - guard.State.Into,
+                _ => 0,
+            };
+            if (shows > 1e-5f) left = MathF.Min(left, shows);
             return MathF.Max(1e-6f, left);
-
-            float Next(float end, float counts) => Into < counts - 1e-5f ? counts - Into : end - Into;
         }
     }
 
@@ -162,23 +153,23 @@ internal sealed class YourSide(RingFight fight, uint dice)
         {
             if (Counts) return 0;
             if (As.Forbids is not null) return float.PositiveInfinity;
-            float back = !Winded ? 0 : breath.Back(Dagger.Flickers ? AsInDagger.Winded : Values.Breath.Again, Values.Breath);
-            float swing = Does switch
+            float back = !Winded ? 0 : breath.Back(As.Values.Again, Values.Breath);
+            float busy = swing switch
             {
-                YourDoing.Warning when Dagger.SwingHolds || !Guard.BreaksOff || Into > Guard.CommitsAt * Warning + 1e-5f => Warning - Into + (Dagger.SwingHolds || Guard.CutsRecovery ? 0 : Values.Yours.Recovery * (Hard ? 1.4f : 1)),
-                YourDoing.Recovery when opens > 0 || !Dagger.SwingHolds && !Guard.CutsRecovery => Recovery - Into,
+                YourDoing.Warning when Dagger.SwingHolds || !ByHand.BreaksOff || swung > ByHand.CommitsAt * Warning + 1e-5f => Warning - swung + (Dagger.SwingHolds || ByHand.CutsRecovery ? 0 : Values.Yours.Recovery * (Hard ? 1.4f : 1)),
+                YourDoing.Recovery when opens > 0 || !Dagger.SwingHolds && !ByHand.CutsRecovery => Recovery - swung,
                 _ => 0,
             };
             // As long as your arms don't come down further meanwhile.
-            return MathF.Max(back, swing) + (Dagger.Gap ? 0 : MathF.Max(0, Guard.CountsFrom - Height) * Rises);
+            return MathF.Max(back, busy) + MathF.Max(0, As.Values.CountsFrom - Height) * As.Values.Rises;
         }
     }
 
     /// <summary>What you are at in a word, and how much of it is over, from 0 to 1.</summary>
     internal (string Is, float Over) State => Does switch
     {
-        YourDoing.Warning => ("strike", Into / Warning),
-        YourDoing.Recovery => (opens > 0 ? "open" : "recovery", Into / Recovery),
+        YourDoing.Warning => ("strike", swung / Warning),
+        YourDoing.Recovery => (opens > 0 ? "open" : "recovery", swung / Recovery),
         YourDoing.Raising => ("guard-rises", Height),
         YourDoing.Guarding => ("guard", 1),
         YourDoing.Lowering => ("guard-falls", 1 - Height),
@@ -189,10 +180,11 @@ internal sealed class YourSide(RingFight fight, uint dice)
     internal bool Strike(bool hard)
     {
         if (Strikes) return false;
-        if (Height > 0) Blends();
+        if (Height > 0) Blends(ArmDrawn());
         Blow = hard ? Blow.Above : Blow == Blow.FromRight ? Blow.FromLeft : Blow.FromRight;
         // A guard that is still held comes up again after the blow, and doesn't break it off.
-        (Hard, asked, fresh) = (hard, false, false);
+        Hard = hard;
+        guard.Swings();
         Now(YourDoing.Warning);
         Turned();
         return true;
@@ -205,20 +197,22 @@ internal sealed class YourSide(RingFight fight, uint dice)
     {
         if (!down)
         {
-            if (held) fight.Notes("let-go");
-            (held, lasts) = (false, 0);
+            if (guard.Held) fight.Notes("let-go");
+            guard.Release();
+            lasts = 0;
             return;
         }
-        (held, asked, fresh, lasts) = (true, true, true, seconds);
+        guard.Press();
+        lasts = seconds;
         AskedAt = fight.Clock;
         WasHeldBack = null;
         fight.Asked();
-        if (Draws() && !Dagger.SwingHolds && Guard.CallsOff)
+        if (Draws() && !Dagger.SwingHolds && ByHand.CallsOff)
         {
             CallsOff();
             fight.Notes("called-off");
         }
-        Raises();
+        Guards(0);
         Turned();
     }
 
@@ -227,31 +221,72 @@ internal sealed class YourSide(RingFight fight, uint dice)
     {
         SinceCaught += seconds;
         blending = MathF.Max(0, blending - seconds);
-        Breathes(seconds);
-        Into += seconds;
-        if (IsUp) up += seconds;
-        if (lasts > 0 && (lasts -= seconds) <= 1e-5f) Asks(false);
-        switch (Does)
+        bool rests = !guard.IsUp;
+        Guards(seconds);
+        if (rests) breath.Rests(seconds, Values.Breath);
+        bool changes = lasts > 0 && (lasts -= seconds) <= 1e-5f;
+        if (changes) Asks(false);
+        YourDoing at = swing;
+        swung += seconds;
+        switch (swing)
         {
-            case YourDoing.Warning when Into >= Warning - 1e-6f:
+            case YourDoing.Warning when swung >= Warning - 1e-6f:
                 Now(YourDoing.Recovery);
                 // Out of breath a blow costs nothing more, and one that you broke off never does.
-                if ((Hard ? Values.Yours.CostsHard : Values.Yours.Costs) is > 0 and float costs && !Winded) breath.Spend(costs, Values.Breath);
+                if ((Hard ? Values.Yours.CostsHard : Values.Yours.Costs) is > 0 and float costs && !Winded)
+                {
+                    breath.Spend(costs, Values.Breath);
+                    if (Breath <= As.Values.BreaksAt + 1e-4f) guard.RunsOut();
+                }
                 fight.YourBlowFalls(eyes, way);
                 break;
-            case YourDoing.Recovery when Into >= Recovery - 1e-6f:
-                Now(YourDoing.Ready);
-                break;
-            case YourDoing.Raising when Into >= Rises - 1e-6f:
-                Now(YourDoing.Guarding);
-                break;
-            case YourDoing.Lowering when Into >= Falls - 1e-6f:
+            case YourDoing.Recovery when swung >= Recovery - 1e-6f:
                 Now(YourDoing.Ready);
                 break;
         }
-        if (IsUp && (!held && up >= Guard.Least - 1e-5f || Dagger.SwingHolds && Draws())) Lowers();
-        Raises();
+        // With your swing, the key and your breath as they are now.
+        if (changes || swing != at || guard.Out && !Winded) Guards(0);
         Turned();
+    }
+
+    /// <summary>What your guard goes by.</summary>
+    /// <param name="hands">What your arms are at.</param>
+    private GuardNow How(GuardHands hands = GuardHands.Free) => new() { Values = As.Values, Breath = Breath, Hands = hands, Forbidden = As.Forbids is not null };
+
+    /// <summary>What your arms are at besides your guard, and why that keeps it down.</summary>
+    private (GuardHands Hands, string? Why) Busy() =>
+        // A guard that is up stays up while you draw back, but for the comparison.
+        Draws() && (Dagger.SwingHolds || !ByHand.CallsOff) ? (guard.IsUp && !Dagger.SwingHolds ? GuardHands.Free : GuardHands.Taken, DrawingBack)
+        : swing == YourDoing.Warning ? (Dagger.SwingHolds || !ByHand.BreaksOff || swung > ByHand.CommitsAt * Warning + 1e-5f ? GuardHands.Taken : GuardHands.GiveWay, OwnSwing)
+        : swing == YourDoing.Recovery && opens > 0 ? (GuardHands.Taken, TurnedAway)
+        : swing == YourDoing.Recovery && !Dagger.SwingHolds && !ByHand.CutsRecovery ? (GuardHands.Taken, OwnSwing)
+        : (GuardHands.Free, null);
+
+    /// <summary>Your guard goes on for so long, and you see and pay what comes of it.</summary>
+    private void Guards(float seconds)
+    {
+        // Asked anew each time, so that it can go by whatever is so now.
+        if (guard.Wanted && !guard.IsUp) Raised();
+        (GuardHands hands, string? why) = Busy();
+        bool was = guard.IsUp;
+        float height = guard.Height;
+        Swing.Arm drawn = ArmDrawn();
+        GuardStep step = guard.Step(seconds, How(hands));
+        if (step.Spends > 0 || was && Flat) breath.Spend(step.Spends, Values.Breath);
+        // As long as it is fresh, breath goes on coming back.
+        else if (was) breath.Rests(seconds, Values.Breath);
+        HeldBack = Says(guard.KeptDown);
+        WasHeldBack = Says(step.Kept) ?? WasHeldBack;
+        if (step.Broke) Blends(drawn);
+        // It comes down from where it was, and not from where it was raised.
+        else if (was && guard.Does == GuardIs.Falling && guard.Height < 1) Blends(Drawn(Swing.Between(raisedFrom, As.Posed(guard.Up), guard.Height)));
+        if (!step.Rose) return;
+        if (swing == YourDoing.Warning) fight.YourBlowBreaksOff();
+        // From wherever your arms are. Coming down already, they turn round where they are.
+        raisedFrom = height > 0 ? Form.AtRest : drawn;
+        Now(YourDoing.Ready);
+
+        string? Says(KeptDown by) => by switch { KeptDown.Forbidden => As.Forbids, KeptDown.Breath => NoBreath, KeptDown.Hands => why, _ => null };
     }
 
     /// <summary>Whether your guard is up and covers the side from which somebody strikes. The rest is asked once, when the blow is settled.</summary>
@@ -259,23 +294,33 @@ internal sealed class YourSide(RingFight fight, uint dice)
     /// <param name="off">How far to your right he stands of where you look, in degrees, and below 0 to your left.</param>
     internal Guarded Covers(Vector3 from, out float off)
     {
-        off = MathF.IEEERemainder(Facing.Yaw(from - fight.You) - Facing.Yaw(fight.Looks), MathF.Tau) * 180 / MathF.PI;
+        off = Guard.Off(fight.You, fight.Looks, from);
         if (!Counts) return Guarded.Down;
-        if (!Dagger.Dice) return MathF.Abs(off) > Guard.Covers ? Guarded.Aside : Guarded.Stopped;
+        if (!Dagger.Dice) return guard.Meets(How(), off, 0).Usual == GuardMet.Aside ? Guarded.Aside : Guarded.Stopped;
         dice = dice * 1664525 + 1013904223;
         return (dice >> 8) / (float)(1 << 24) >= Dagger.Chance ? Guarded.Dice : Guarded.Stopped;
     }
 
     /// <summary>What your guard does to a blow that meets it.</summary>
-    /// <param name="blow">The blow, which gets the answer.</param>
-    /// <param name="usual">Whether it covers that side.</param>
+    /// <param name="usual">What <see cref="Covers"/> said, or that it lets this kind of blow through unless the game says otherwise.</param>
+    /// <param name="off">And from which side.</param>
     /// <param name="costs">What it costs to stop it, in breath.</param>
-    internal Guarded Meets(ref GuardedBlow blow, Guarded usual, float costs)
+    /// <param name="of">Who strikes, and with what.</param>
+    /// <param name="blow">What it did.</param>
+    internal Guarded Meets(Guarded usual, float off, float costs, ref Exchange of, out GuardedBlow blow)
     {
-        Guarded guarded = fight.Rules.Answers(ref blow, usual, Dagger.Flickers ? 0 : costs, breath, Values.Breath, Tires);
+        GuardNow now = How();
+        blow = guard.Meets(now, off, Dagger.Flickers ? 0 : costs);
+        if (usual is Guarded.Dice or Guarded.Through) (blow.Stops, blow.Costs, blow.Breaks) = (0, 0, false);
+        Swing.Arm drawn = ArmDrawn();
+        Guarded guarded = fight.Rules.Settles(guard, now, ref blow, ref of, breath, Values.Breath);
         if (blow.Stops > 0) SinceCaught = 0;
-        if (blow.Breaks) Drops();
-        return guarded;
+        if (blow.Breaks)
+        {
+            Blends(drawn);
+            Turned();
+        }
+        return usual == Guarded.Dice && blow.Stops <= 0 ? usual : guarded;
     }
 
     /// <summary>His guard has turned your weapon aside, and for so long you can neither strike nor guard.</summary>
@@ -284,58 +329,7 @@ internal sealed class YourSide(RingFight fight, uint dice)
     /// <summary>For the comparison in which a blow that gets through looks as if it was caught.</summary>
     internal void SeemsCaught() => SinceCaught = 0;
 
-    private void Raises()
-    {
-        HeldBack = null;
-        if (!held && !asked || IsUp) return;
-        // Asked anew each time, so that it can go by whatever is so now.
-        Raised();
-        HeldBack = As.Forbids is string forbids ? forbids
-            : Winded ? NoBreath
-            : Draws() && (Dagger.SwingHolds || !Guard.CallsOff) ? DrawingBack
-            : Does == YourDoing.Warning && (Dagger.SwingHolds || !Guard.BreaksOff || !fresh || Into > Guard.CommitsAt * Warning + 1e-5f) ? OwnSwing
-            : Does == YourDoing.Recovery && opens > 0 ? TurnedAway
-            : Does == YourDoing.Recovery && !Dagger.SwingHolds && !Guard.CutsRecovery ? OwnSwing
-            : null;
-        WasHeldBack = HeldBack ?? WasHeldBack;
-        // Whoever has no breath has to ask again, unless they go on holding it.
-        if (HeldBack is NoBreath || As.Forbids is not null) asked = false;
-        if (HeldBack is not null) return;
-        if (Does == YourDoing.Warning) fight.YourBlowBreaksOff();
-        // From wherever your arms are. Coming down already, they turn round where they are.
-        float height = Height;
-        raisedFrom = height > 0 ? Form.AtRest : ArmDrawn();
-        (asked, up) = (false, height * Rises);
-        Now(YourDoing.Raising);
-        Into = height * Rises;
-    }
-
-    private void Lowers()
-    {
-        float height = Height;
-        if (height < 1) Blends();
-        Now(YourDoing.Lowering);
-        Into = (1 - height) * Falls;
-    }
-
-    /// <summary>It is knocked down, or falls for want of breath. It stops nothing any more, and your arms come down.</summary>
-    private void Drops()
-    {
-        // Down to where it counts no more at once, but for the comparison, where the arms come down behind the rule.
-        float height = Dagger.Gap ? Height : MathF.Min(Height, MathF.Max(0, Guard.CountsFrom - .05f));
-        Blends();
-        Now(YourDoing.Lowering);
-        Into = (1 - height) * Falls;
-        Turned();
-    }
-
-    private void Breathes(float seconds)
-    {
-        breath.Step(seconds, IsUp, Guard.Holds, Values.Breath, Tires, Dagger.Flickers ? AsInDagger.Winded : null);
-        if (Winded && IsUp) Drops();
-    }
-
-    private void Now(YourDoing does) => (Does, Into, opens) = (does, 0, 0);
+    private void Now(YourDoing does) => (swing, swung, opens) = (does, 0, 0);
 
     // What began or ceased to count is told once, by whatever it came.
     private void Turned()
@@ -345,15 +339,16 @@ internal sealed class YourSide(RingFight fight, uint dice)
         fight.Turned(Counts);
     }
 
-    private void Blends() => (was, blending) = (ArmDrawn(), Values.Blends);
+    private void Blends(in Swing.Arm from) => (was, blending) = (from, Values.Blends);
 
     /// <summary>Your arm as it is drawn. Out of a guard into a blow it comes over within a moment.</summary>
-    internal Swing.Arm ArmDrawn() => blending <= 0 ? ArmNow() : Swing.Between(was, ArmNow(), 1 - blending / MathF.Max(.001f, Values.Blends));
+    internal Swing.Arm ArmDrawn() => Drawn(ArmNow());
+    private Swing.Arm Drawn(in Swing.Arm now) => blending <= 0 ? now : Swing.Between(was, now, 1 - blending / MathF.Max(.001f, Values.Blends));
 
     private Swing.Arm ArmNow()
     {
         Form man = Form;
-        float into = Into / MathF.Max(.01f, Does == YourDoing.Warning ? Warning : Recovery);
+        float into = swung / MathF.Max(.01f, Does == YourDoing.Warning ? Warning : Recovery);
         return Does switch
         {
             // The arm goes back for the first half of the time until the hit point, and comes round in the second.
@@ -362,12 +357,12 @@ internal sealed class YourSide(RingFight fight, uint dice)
             // Turned aside, your arm is thrown out to the side and comes back late.
             YourDoing.Recovery when opens > 0 => Swing.Between(Swing.ThrownOut, man.AtRest, Swing.Eased((into - .5f) / .5f)),
             YourDoing.Recovery => man.Runs(Blow, into),
-            YourDoing.Raising => Swing.Between(raisedFrom, As.Posed(breath.Up), Height),
-            YourDoing.Guarding => As.Posed(breath.Up),
-            YourDoing.Lowering => Swing.Between(man.AtRest, As.Posed(breath.Up), Height),
+            YourDoing.Raising => Swing.Between(raisedFrom, As.Posed(guard.Up), Height),
+            YourDoing.Guarding => As.Posed(guard.Up),
+            YourDoing.Lowering => Swing.Between(man.AtRest, As.Posed(guard.Up), Height),
             _ => man.AtRest,
         };
     }
 
-    internal string Everything => $"{Does} {Into:R} {Blow} {held} {asked} {fresh} {up:R} {lasts:R} {opens:R} {breath.Everything} {dice}";
+    internal string Everything => $"{swing} {swung:R} {Blow} {guard.State} {lasts:R} {opens:R} {breath.Everything} {dice}";
 }
