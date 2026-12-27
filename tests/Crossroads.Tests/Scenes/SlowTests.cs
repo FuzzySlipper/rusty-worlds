@@ -28,6 +28,20 @@ public sealed class SlowTests
         Assert.Equal(60, product.Timings.Parts().Single(part => part.Path is ["the scene"]).Updates);
     });
 
+    /// <summary>A stop is often in the walking, so it says which part of that.</summary>
+    [Theory]
+    [InlineData("raid", "deciding > acting > going after somebody > walking > looking for a way")]
+    [InlineData("raid", "deciding > acting > going after somebody > walking > keeping apart")]
+    [InlineData("raid", "deciding > sensing > what stands between")]
+    [InlineData("walking", "keeping up the map for walking")]
+    public void Walking_has_names_for_its_parts(string scene, string part) => Loaded.InTheWindow(scene, (product, window) =>
+    {
+        window.Tap(KeyboardControl.KeyT);
+        product.Timings.Switch(true);
+        window.Update(300);
+        Assert.Contains($"the scene > {part}", product.Timings.Parts().Select(one => string.Join(" > ", one.Path)));
+    });
+
     [Theory]
     [InlineData("raid")]
     [InlineData("night")]

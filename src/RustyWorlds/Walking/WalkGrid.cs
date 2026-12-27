@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rusty.Engine;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Walking;
 
@@ -111,6 +112,9 @@ public sealed class GridCells
 /// </summary>
 public sealed class WalkGrid
 {
+    private static readonly Part updating = new("keeping up the map for walking"), making = new("making the map for walking"), blocking = new("what is blocked on that map"),
+        column = new("reading a column of that map"), search = new("looking for a way");
+
     private readonly ISpatialService spatial;
     private readonly IGridCells[] parts;
     private readonly GridCells[] handed;
@@ -237,6 +241,7 @@ public sealed class WalkGrid
 
     private void Derive(Vector3 min, Vector3 max, Vector3 feet, bool deferred)
     {
+        using Timing timing = making.Time();
         // The Engine keeps the boxes of whoever had this grid's number before.
         if (!derived) spatial.ClearNavigation(new NavigationClearRequest(Session, Id));
         derived = true;
@@ -253,6 +258,7 @@ public sealed class WalkGrid
     /// </summary>
     public bool Update()
     {
+        using Timing timing = updating.Time();
         if (Pending)
         {
             CollisionNavigationReadout readout = spatial.ReadCollisionNavigation(new CollisionNavigationReadRequest(Session, Id));
@@ -282,6 +288,7 @@ public sealed class WalkGrid
     /// </summary>
     public void PublishCells()
     {
+        using Timing timing = blocking.Time();
         merged.Clear();
         for (int i = 0; i < parts.Length; i++)
         {
@@ -345,6 +352,7 @@ public sealed class WalkGrid
     /// <summary>What the Engine says of a column, and which cells of it are closed.</summary>
     private GridSupport[] Supports(long x, long z, HashSet<PlanarNavCell>? closed)
     {
+        using Timing timing = column.Time();
         List<GridSupport> supports = [];
         foreach (CollisionNavigationSample sample in spatial.ExplainCollisionNavigationColumn(new CollisionNavigationColumnRequest(Session, x, z, Id)).Samples.Span)
         {
@@ -393,12 +401,16 @@ public sealed class WalkGrid
     /// Whether a route runs from one point to another. Asked both ways, it tells a place on the way from a ledge someone
     /// could only drop from.
     /// </summary>
-    public bool Joined(Vector3 from, Vector3 to, uint mostVisited) =>
-        spatial.EvaluateNavigationWaypoint(new NavigationStepRequest(Session, from, to, 1f, mostVisited, Id)).Outcome == NavigationPathOutcome.Reached;
+    public bool Joined(Vector3 from, Vector3 to, uint mostVisited)
+    {
+        using Timing timing = search.Time();
+        return spatial.EvaluateNavigationWaypoint(new NavigationStepRequest(Session, from, to, 1f, mostVisited, Id)).Outcome == NavigationPathOutcome.Reached;
+    }
 
     /// <summary>Whether a route runs from one point to another over no more than so many cells, so not round by another door.</summary>
     internal bool Leads(Vector3 from, Vector3 to, int cells, uint mostVisited)
     {
+        using Timing timing = search.Time();
         NavigationStepResult found = spatial.EvaluateNavigationStep(new NavigationStepRequest(Session, from, to, 1f, mostVisited, Id));
         return found.Outcome == NavigationPathOutcome.Reached && found.Path.Length <= cells;
     }

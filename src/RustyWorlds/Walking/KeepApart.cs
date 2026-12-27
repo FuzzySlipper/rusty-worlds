@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Walking;
 
@@ -66,6 +67,8 @@ public sealed record BodiesApartTuning(float Gap = .1f, float Near = .25f, float
 /// <param name="counts">Whether the first of two walkers keeps clear of the second; none, everyone does of everyone.</param>
 public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning tuning, Func<Walker, Walker, bool>? counts = null) : IKeepApart
 {
+    private static readonly Part timedAs = new("keeping apart");
+
     /// <summary>How far aside of where it heads a walker held by the bodies in its way tries to go around them, in radians.</summary>
     private const float FirstFlank = MathF.PI / 4f, LastFlank = MathF.PI / 2f;
 
@@ -121,6 +124,7 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
 
     public ApartStep Step(in Walker walker, in WalkWay way, WalkGround ground)
     {
+        using Timing timing = timedAs.Time();
         Vector3 from = way.Floor, waypoint = way.Waypoint;
         float stride = Bodies.Planar(waypoint - from), most = way.Most + tuning.Ease * way.Seconds;
         int count = Gather(walker, from, most);

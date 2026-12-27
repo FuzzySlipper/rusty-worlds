@@ -332,11 +332,13 @@ using (errands.Time()) PlanErrands();
 
 Inside `PlanErrands` other parts can have names in the same way. That is worth it wherever something is done for many people at once, or only now and then. What is done a thousand times in a step gets one name around all of it.
 
-These parts of Worlds have names: the clock and time passing at once, coming and going, catching up, deciding (with sensing, choosing and acting), fighting, noticing, effects, journeys, weather, things, using things, gathering, containers, doors, places, pointing, maps, what the player sees, overlays and loading. Walking gets its names once the work on it is done.
+These parts of Worlds have names: the clock and time passing at once, coming and going, catching up, deciding (with sensing, choosing and acting), fighting, noticing, effects, journeys, weather, things, using things, gathering, containers, doors, places, pointing, maps, what the player sees, overlays, loading, and walking.
+
+Walking has the most of them, because a stop is often there: going after somebody, keeping apart, a place to strike from, looking for a way, what stands between, light on a place, and the map for walking. Keeping up that map, making it, what is blocked on it and reading a column of it each have a name of their own.
 
 **Nothing in the game can go by it.** What `Time()` returns can only be ended. A game comes out the same with it on or off.
 
-**What it costs.** Off, a part costs about 4 ns more than the bare call, a twentieth of taking the time twice by hand. On, it costs about one and a half times as much as that. Neither makes new memory, except when a moment is kept. All of it was compared in one run, on a busy machine. In a raid in the village no difference could be measured.
+**What it costs.** Off, a part costs about 4 ns more than the bare call, a twentieth of taking the time twice by hand. On, it costs about one and a half times as much as that. Neither makes new memory, except when a moment is kept. All of it was compared in one run, on a busy machine. In a raid in the village the difference was smaller than that between one run and the next.
 
 ### What a game does for it
 
