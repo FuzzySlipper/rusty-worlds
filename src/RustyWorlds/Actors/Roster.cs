@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
+using RustyWorlds.Developing;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Actors;
@@ -14,6 +15,8 @@ namespace RustyWorlds.Actors;
 /// </summary>
 public sealed class Roster
 {
+    private static readonly Part timedAs = new("coming and going"), catchingUp = new("catching up");
+
     /// <summary>How far making room may move someone, in metres, before they have been taken somewhere else.</summary>
     private const float MakesRoom = 1;
 
@@ -480,6 +483,7 @@ public sealed class Roster
     /// </summary>
     public void Step(double now)
     {
+        using Timing timing = timedAs.Time();
         Lived(now);
         (due, seenTo) = (seenTo, due);
         foreach (Stay stay in seenTo) stay.Due = false;
@@ -896,6 +900,7 @@ public sealed class Roster
 
     private void CatchUp(Stay stay, double from, double until, bool isHere)
     {
+        using Timing timing = catchingUp.Time();
         stay.CatchingUp = (from, until, null);
         try
         {

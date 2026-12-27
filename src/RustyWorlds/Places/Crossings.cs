@@ -1,6 +1,7 @@
 using System.Numerics;
 using Rusty.Engine;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Places;
 
@@ -25,6 +26,8 @@ namespace RustyWorlds.Places;
 /// <param name="origins">The origin of each session a trip can lead to, for a game that moves it. One that isn't here stays where it is.</param>
 public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges edges, ICrossingRules rules, params IReadOnlyList<SceneOrigin> origins)
 {
+    private static readonly Part timedAs = new("places");
+
     /// <summary>How long it is before someone who had no room is asked in again, in seconds of play.</summary>
     private const double Again = 1;
 
@@ -99,6 +102,7 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
     /// </summary>
     public void Step()
     {
+        using Timing timing = timedAs.Time();
         for (int i = unseen.Count - 1; i >= 0; i--)
         {
             if (unseen[i].At > roster.Now) continue;

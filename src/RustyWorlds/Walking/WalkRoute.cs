@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Walking;
 
@@ -39,6 +40,8 @@ internal readonly record struct RouteStop(BodySize Body, Vector3 Goal, bool Clos
 /// </param>
 public sealed class WalkRoute(WalkGrid grid, float drift)
 {
+    private static readonly Part search = new("looking for a way");
+
     private readonly List<Vector3> points = [];
     private ulong revision;
     private Vector3 plannedFrom, plannedFor;
@@ -65,6 +68,7 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     /// <summary>Plans the whole route now, without a walker's step. What the Engine said is returned; there are points only when it reached.</summary>
     public NavigationPathOutcome Plan(ISpatialService spatial, Vector3 from, Vector3 goal, uint mostVisited)
     {
+        using Timing timing = search.Time();
         NavigationStepResult found = spatial.EvaluateNavigationStep(new NavigationStepRequest(grid.Session, from, goal, float.MaxValue, mostVisited, grid.Id));
         if (found.Outcome == NavigationPathOutcome.Reached) Take(found.Path.Span, found.Start, from, goal, goal, RouteEnd.Goal);
         else Clear();

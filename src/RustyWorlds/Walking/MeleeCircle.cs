@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Walking;
 
@@ -95,6 +96,8 @@ public interface IMeleeTurns
 /// </summary>
 public sealed class MeleeCircle : IMeleeTurns
 {
+    private static readonly Part timedAs = new("a place to strike from");
+
     private readonly MeleeCircleTuning tuning;
     private readonly Func<MeleeBody, Vector3, float, bool> reachable;
     private readonly Dictionary<ulong, Ring> rings = [];
@@ -169,6 +172,7 @@ public sealed class MeleeCircle : IMeleeTurns
 
     public MeleeTurn Claim(in MeleeClaim claim)
     {
+        using Timing timing = timedAs.Time();
         if (!float.IsFinite(claim.Reach) || claim.Reach <= 0f) throw new ArgumentOutOfRangeException(nameof(claim), "A reach is finite and more than nothing.");
         if (!float.IsFinite(claim.MeasuredShort)) throw new ArgumentOutOfRangeException(nameof(claim), "MeasuredShort is finite.");
         (MeleeBody attacker, MeleeBody target, ulong step) = (claim.Attacker, claim.Target, claim.Step);

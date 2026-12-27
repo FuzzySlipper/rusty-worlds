@@ -32,7 +32,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly UiValueBuilder values = new();
     private readonly PlayConsole console;
     private readonly Overlays overlays;
+    private readonly Timings timings;
     private readonly Pages pages;
+    private static readonly Part keys = new("keys"), drawing = new("drawing"), showing = new("the page");
     private readonly Func<bool> step;
     private float stepSeconds;
     // The scene whose overlays there are.
@@ -55,6 +57,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         };
         pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new CompassPage(), new MapPage(), new JournalPage());
         overlays = new Overlays(engine.Graphics);
+        timings = new Timings(() => $"{stage.Name}, after {(int)stage.Played / 60}:{(int)stage.Played % 60:00} of play");
         step = () => stage.Step(stepSeconds);
         stream = engine.Ui.OpenStream(new UiStreamRequest("crossroads", "crossroads.room.v1"));
         projection = new UiProjectionPublisher(engine.Ui, stream);
@@ -66,6 +69,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal Stage Stage => stage;
     internal PlayConsole Console => console;
     internal Overlays Overlays => overlays;
+    internal Timings Timings => timings;
 
     public void Start()
     {
@@ -79,6 +83,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         if (!running || disposed) return ProductUpdateResult.None;
         broken = true;
         ProductUpdateFacts facts = update.Facts;
+        using Timings.Update timed = timings.Begin(facts);
         // The console can open and close while something is loading.
         if (stage.Loading!.IsOpen && console.TakesKeys != typing) Types();
         // The way to another scene has the update to itself.
@@ -148,6 +153,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         Jumps jumps = new(new Jumping(stage));
         registrar.Register(new JumpDebugModule(() => jumps, stage.Meddling));
         registrar.Register(new PaceDebugModule(stage.Pace, () => stage.Play));
+        registrar.Register(new SlowDebugModule(timings));
         registrar.Register(new InspectDebugModule(() => stage.Scene.Inspector, () => stage.Scene.Minds));
         DeveloperPage[] menu =
         [
@@ -161,6 +167,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             EveryGamesPages.OverlaysOf(overlays),
             EveryGamesPages.People(() => stage.Scene.Inspector),
             EveryGamesPages.JumpingAbout(() => jumps, stage.View),
+            EveryGamesPages.Slow(timings, page => page.Button("Keep the world for 300 ms", "scene.dawdle 300", "Something in the next step takes that long, and is found.")),
         ];
         DeveloperPage[] weather = [EveryGamesPages.Weather(() => jumps, () => stage.Scene.WeatherSays)];
         registrar.Register(new MenuDebugModule(() => [menu[0], .. stage.Scene.Pages, .. jumps.Weathers.Count > 0 ? weather : [], .. menu[1..]]));
@@ -176,6 +183,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     /// </summary>
     private bool Keys(ReadOnlySpan<ProductInputEvent> input, float hostSeconds)
     {
+        using Timing timing = keys.Time();
         if (Types()) return false;
         (float yaw, float pitch) = (stage.Player.YawDegrees, stage.Player.PitchDegrees);
         IScene before = stage.Scene;
@@ -252,9 +260,13 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     {
         // Where they point is worked out last, so that the key does what the words on the screen say.
         stage.Look();
-        stage.Player.Publish(worldSeconds, stage.View);
-        stage.Scene.Publish();
-        DrawOver(steps);
+        using (drawing.Time())
+        {
+            stage.Player.Publish(worldSeconds, stage.View);
+            stage.Scene.Publish();
+            DrawOver(steps);
+        }
+        using Timing timing = showing.Time();
         values.Clear();
         (Search? open, Quick? quick, MapView? map, JournalView? journal) = OnPage;
         // What is on top says why nothing came of the last thing they did.

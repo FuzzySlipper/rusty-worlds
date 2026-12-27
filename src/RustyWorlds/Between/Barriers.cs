@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Developing;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Between;
@@ -52,6 +53,8 @@ public interface IBarrierRules
 /// <param name="rules">What gets past in this game; none, nothing does.</param>
 public sealed class Barriers(ISpatialService spatial, SpatialSession session, ShutDoors? doors = null, IBarrierRules? rules = null)
 {
+    private static readonly Part timedAs = new("what stands between"), light = new("light on a place");
+
     /// <summary>What is nearer than this to the start is no line, in metres.</summary>
     private const float Nothing = .0001f;
 
@@ -90,6 +93,7 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
     /// <inheritdoc cref="Clear(Reaching, Vector3, Vector3)"/>
     public float Clear(Reaching what, Vector3 from, Vector3 to, out SpatialHit met)
     {
+        using Timing timing = timedAs.Time();
         Vector3 way = to - from;
         float length = way.Length(), gone = 0;
         met = default;
@@ -121,6 +125,7 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
     /// </summary>
     public float Heard(Vector3 from, Vector3 to)
     {
+        using Timing timing = timedAs.Time();
         Vector3 way = to - from;
         float length = way.Length();
         if (length <= Nothing) return 1;
@@ -138,8 +143,11 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
     /// <param name="at">The points, in the session's coordinates.</param>
     /// <param name="lights">The lights, as they are drawn.</param>
     /// <returns>One for each point, in their order.</returns>
-    public ReadOnlyMemory<SpatialLightSample> Lit(ReadOnlyMemory<SpatialLightPoint> at, ReadOnlyMemory<LightDescriptor> lights) =>
-        spatial.SampleLight(new SpatialLightRequest(session, at, lights, doors?.Leaves ?? default, TowardSun));
+    public ReadOnlyMemory<SpatialLightSample> Lit(ReadOnlyMemory<SpatialLightPoint> at, ReadOnlyMemory<LightDescriptor> lights)
+    {
+        using Timing timing = light.Time();
+        return spatial.SampleLight(new SpatialLightRequest(session, at, lights, doors?.Leaves ?? default, TowardSun));
+    }
 
     private SpatialHit Cast(Vector3 from, Vector3 along, float length) =>
         spatial.CastRay(new SpatialRaycastRequest(session, from, along, length, Anything, doors?.Near(from, from + along * length) ?? default, default, default));

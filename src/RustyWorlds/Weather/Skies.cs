@@ -1,4 +1,5 @@
 using Rusty.Engine;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Weather;
 
@@ -30,6 +31,8 @@ public readonly record struct Meeting(Front Front, double At);
 /// </summary>
 public sealed class Skies
 {
+    private static readonly Part timedAs = new("weather");
+
     private readonly IWeatherService engine;
     private readonly IFronts fronts;
     private readonly double hour, every;
@@ -87,6 +90,7 @@ public sealed class Skies
     /// <summary>What the weather is at a place.</summary>
     public Outside At(double x, double z, double at)
     {
+        using Timing timing = timedAs.Time();
         (double moment, double hours) = MomentOf(at);
         return new(moment, Ask(x, z, hours), Over(x, z, hours));
     }
@@ -115,6 +119,7 @@ public sealed class Skies
     /// <param name="least">How long it has to do so, by the game's clock.</param>
     public Stay? Strongest(double x, double z, double at, double covers = 1e-3, double least = 0)
     {
+        using Timing timing = timedAs.Time();
         double hours = MomentOf(at).Hours;
         foreach (Covering one in Over(x, z, hours))
         {
@@ -136,6 +141,7 @@ public sealed class Skies
     /// <param name="covers">How much of it has to cover the place to count, from 0 to 1.</param>
     public IReadOnlyList<Stay> Coming(double x, double z, double from, double to, double covers = .3)
     {
+        using Timing timing = timedAs.Time();
         near.Clear();
         fronts.Near(x, z, 0, from / hour, to / hour, near);
         return [.. near.SelectMany(front => front.Over(x, z, covers)).Where(one => one.Until * hour > from && one.From * hour <= to).Select(Told).OrderBy(one => one.From).ThenBy(one => one.Front.Id, StringComparer.Ordinal)];
@@ -144,6 +150,7 @@ public sealed class Skies
     /// <summary>The fronts that somebody comes under who will be at these places at these times, each once, where it first covers them so much.</summary>
     public IReadOnlyList<Meeting> Met(IEnumerable<Waypoint> way, double covers = .3)
     {
+        using Timing timing = timedAs.Time();
         ArgumentNullException.ThrowIfNull(way);
         List<Meeting> met = [];
         foreach (Waypoint point in way)
@@ -158,6 +165,7 @@ public sealed class Skies
     /// </summary>
     public double? When(double x, double z, double after, double until, Func<Outside, bool> holds)
     {
+        using Timing timing = timedAs.Time();
         ArgumentNullException.ThrowIfNull(holds);
         near.Clear();
         fronts.Near(x, z, 0, after / hour, until / hour, near);
@@ -181,6 +189,7 @@ public sealed class Skies
     /// </summary>
     public double? Fell(double x, double z, double from, double to)
     {
+        using Timing timing = timedAs.Time();
         long first = (long)Math.Floor(from / Measured);
         if (first * Measured / hour < fronts.KnownSince) return null;
         if (to <= from) return 0;
@@ -214,6 +223,7 @@ public sealed class Skies
     /// </summary>
     public void Show(double x, double z, double about, double at, double ahead)
     {
+        using Timing timing = timedAs.Time();
         near.Clear();
         fronts.Near(x, z, about, at / hour - PushedFronts.Dries, (at + ahead) / hour, near);
         bool same = revision == fronts.Revision && drawn.Count == near.Count;

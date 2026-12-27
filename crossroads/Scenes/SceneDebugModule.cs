@@ -17,6 +17,14 @@ internal sealed class SceneDebugModule(Func<Stage> stage, Func<DebugCommandResul
         return observe();
     }
 
+    [DebugCommand("scene.dawdle", Description = "Have something keep the next step of the world for so many milliseconds, to see how slow.list finds it.")]
+    public DebugCommandResult Dawdle(double milliseconds)
+    {
+        if (!(milliseconds is >= 1 and <= 2000)) return DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, "It takes from 1 to 2000 milliseconds.");
+        stage().Dawdles = milliseconds;
+        return DebugCommandResult.Success(System.FormattableString.Invariant($"Something takes {milliseconds} ms in the next step."));
+    }
+
     [DebugCommand("scene.reset", Description = "Start the scene now playing again.")]
     public DebugCommandResult Reset()
     {

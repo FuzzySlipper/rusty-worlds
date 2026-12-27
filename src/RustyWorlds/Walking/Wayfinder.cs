@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Walking;
 
@@ -143,6 +144,8 @@ internal readonly record struct Walked(Walker Walker, WalkRequest Request, WalkS
 /// </summary>
 public sealed class Wayfinder(WalkGround ground, WalkRules rules)
 {
+    private static readonly Part timedAs = new("walking");
+
     /// <summary>How close to the nearest point it can reach a walker with no route counts as there, in metres.</summary>
     private const float NearestSlack = .05f;
 
@@ -195,6 +198,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// <summary>The next step of a walker on its way to a goal.</summary>
     public WalkStep Step(in Walker walker, in WalkRequest request)
     {
+        using Timing timing = timedAs.Time();
         WalkStep step = Taken(walker, request);
         if (Watched is not null) Watched[walker.Id] = new Walked(walker, request, step, 0);
         return step;
@@ -241,6 +245,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// </summary>
     public WalkStep Hover(in Walker walker, in WalkRequest request)
     {
+        using Timing timing = timedAs.Time();
         request.Validate();
         if (walker.Down || request.Height is not float height || ground.FloorUnder(walker.Feet, FloorAbove, FloorBelow + height) is not float under)
             return new(WalkKind.Stay, walker.Feet, walker.Yaw, NavigationPathOutcome.Reached, null);

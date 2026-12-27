@@ -121,6 +121,8 @@ public readonly record struct Decision(double At, Wish Wish, string? Why);
 /// <summary>Asks everyone awake, alive and minded what they want, once a step, and has it carried out.</summary>
 public sealed class Minds(Ledger ledger, Roster roster, IMindRules rules) : IExplains
 {
+    private static readonly Part timedAs = new("deciding"), sensing = new("sensing"), choosing = new("choosing"), acting = new("acting");
+
     /// <summary>How many decisions are kept of whoever is followed, and how far a point has to move to count as another, in metres.</summary>
     private const int Kept = 30;
     private const float Another = 1;
@@ -182,16 +184,18 @@ public sealed class Minds(Ledger ledger, Roster roster, IMindRules rules) : IExp
 
     public void Step(float seconds)
     {
+        using Timing timing = timedAs.Time();
         foreach (ActorId who in roster.Awake)
         {
             // Parts are looked up as they are now: a mind or a body may have been replaced since the last step.
             if (ledger.FateOf(who) != Fate.Alive || !roster.TryGet(who, out Actor? actor) || !actor.TryGet(out IMind? mind)) continue;
             (knowing.Self, knowing.Here, knowing.Now, knowing.Seconds) = (who, roster.Where(who)!.Value, roster.Now, seconds);
             knowing.Aware.Clear();
-            rules.Sense(who, actor, knowing.Aware);
-            Wish wish = mind.Choose(knowing);
+            using (sensing.Time()) rules.Sense(who, actor, knowing.Aware);
+            Wish wish;
+            using (choosing.Time()) wish = mind.Choose(knowing);
             if (who == Followed) Note(who, actor, mind, wish);
-            rules.Carry(who, actor, wish, seconds);
+            using (acting.Time()) rules.Carry(who, actor, wish, seconds);
             // Those after them see where they are now.
             roster.Moved(who);
         }
