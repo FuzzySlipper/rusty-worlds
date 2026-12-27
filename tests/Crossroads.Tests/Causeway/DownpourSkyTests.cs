@@ -164,6 +164,22 @@ public sealed class DownpourSkyTests
         float Flash() => ((WagonScene)product.Stage.Scene).Flash;
     });
 
+    /// <summary>Whoever is told how long the thunder takes also hears it, from as far off as they can ask for.</summary>
+    [Fact]
+    public void The_farthest_lightning_to_be_had_is_still_heard() => InTheWindow("downpour", (product, window, told) =>
+    {
+        window.Update(3);
+        Assert.False(product.Console.Do($"lightning {DownpourThunder.TrialsTo + 50}").Done);
+        (bool done, string says) = product.Console.Do($"lightning {DownpourThunder.TrialsTo}");
+        Assert.True(done);
+        Assert.Contains("The thunder comes 35 seconds later.", says);
+        window.Update(34 * 60);
+        // The storm has some of its own.
+        int before = told.Loud.Count;
+        window.Update(3 * 60);
+        Assert.Contains(told.Loud.Skip(before), loud => loud > .15f && Math.Abs(loud - DownpourThunder.Loud(DownpourThunder.TrialsTo)) < .001f);
+    });
+
     [Fact]
     public void Whoever_stands_by_sees_the_old_tree_struck_and_hears_it_at_once() => InTheWindow("downpour-near", (product, window, told) =>
     {
@@ -254,8 +270,9 @@ public sealed class DownpourSkyTests
         internal uint Drops { get; private set; }
         internal double Hour { get; private set; }
 
-        /// <summary>How many sounds there have been.</summary>
-        internal int Sounds { get; private set; }
+        /// <summary>How many sounds there have been, and how loud each was.</summary>
+        internal int Sounds => Loud.Count;
+        internal List<float> Loud { get; } = [];
 
         internal static Told Of(IEngineContext engine)
         {
@@ -281,7 +298,7 @@ public sealed class DownpourSkyTests
             if (view is not null && method!.ReturnType == typeof(ICameraViewService)) return view;
             if (weather is not null && method!.ReturnType == typeof(IWeatherService)) return weather;
             if (audio is not null && method!.ReturnType == typeof(IAudioService)) return audio;
-            if (arguments is [AudioEmitRequest]) notes.Sounds++;
+            if (arguments is [AudioEmitRequest sound]) notes.Loud.Add(sound.Descriptor.Volume);
             if (arguments is [PrecipitationRequest rain]) notes.Drops = rain.Drops;
             if (arguments is [WeatherClock clock]) notes.Hour = clock.Hours;
             return method!.Invoke(real, arguments);

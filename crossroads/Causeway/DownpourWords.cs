@@ -145,7 +145,7 @@ internal sealed class DownpourWords : IKnowingRules
         page.Button("Just before the rain", PageLines.Command("jump.hour", Math.Round((before ?? 0) / 3600 % 24, 4)), "Has the time pass until five minutes before it gets to you.", whyNot);
         (double? tree, string? whyNoTree) = rain.BeforeTheTree;
         page.Button("Just before lightning strikes the tree", PageLines.Command("jump.hour", Math.Round((tree ?? 0) / 3600 % 24, 4)), "Has the time pass until ten seconds before it. The old tree stands in the field to the north-west of the depot.", whyNoTree);
-        page.Slider("Lightning now, this far off", $"words.do \"lightning {PageLines.Value}\"", 1000, 50, 15_000, 50, "m");
+        page.Slider("Lightning now, this far off", $"words.do \"lightning {PageLines.Value}\"", 1000, 50, DownpourThunder.TrialsTo, 50, "m");
         page.Button("Five minutes on", "words.do rest", "You lie down for them, and they pass at once.");
         double hour = Math.Ceiling(game.Clock.Now / 3600 % 24 * 4) / 4;
         if (hour < 23.5) page.Slider("Until the hour", $"jump.hour {PageLines.Value}", hour, hour, 23.75, .25, "h");

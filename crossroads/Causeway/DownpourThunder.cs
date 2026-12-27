@@ -14,6 +14,9 @@ internal sealed class DownpourThunder : IDisposable
 {
     /// <summary>How far thunder is heard here, how far off a bolt is still drawn, and for how long it stands, in metres and seconds.</summary>
     internal const double Heard = 15_000;
+
+    /// <summary>How far off somebody can ask for a strike, so that its thunder is still clearly heard.</summary>
+    internal const double TrialsTo = 12_000;
     private const double BoltsTo = 11_000, Stands = .22;
 
     /// <summary>Up to here it cracks, and from there on it only rumbles, in metres.</summary>
@@ -108,10 +111,12 @@ internal sealed class DownpourThunder : IDisposable
         AudioClip clip = clips[clap.Metres < Cracks ? 0 : clap.Metres < Rumbles ? 1 : 2];
         Vector3 way = Vector3.Normalize(new Vector3((float)(clap.Strike.X - ears.X), 0, (float)(clap.Strike.Z - ears.Z)) + Vector3.UnitY * 200);
         // It comes from that side, and how loud it is after so many kilometres is worked out here.
-        float loud = (float)(1 / (1 + clap.Metres / 3500) * Math.Clamp((Heard - clap.Metres) / 4000, 0, 1));
-        playing.Add((engine.Audio.Emit(new($"thunder-{Interlocked.Increment(ref signals)}", new AudioSourceDescriptor(clip, AudioBus.Sfx, loud, (float)(.92 + .16 * clap.Strike.Draw), false, .7f, 1000,
+        playing.Add((engine.Audio.Emit(new($"thunder-{Interlocked.Increment(ref signals)}", new AudioSourceDescriptor(clip, AudioBus.Sfx, Loud(clap.Metres), (float)(.92 + .16 * clap.Strike.Draw), false, .7f, 1000,
             AudioRolloff.Linear, 0, AudioEmitterKind.World3d, ears + way * 20, 0, Vector3.Zero))), 0));
     }
+
+    /// <summary>How loud thunder is after so many metres, from 1 to 0. Over the last four kilometres it fades to nothing.</summary>
+    internal static float Loud(double metres) => (float)(1 / (1 + metres / 3500) * Math.Clamp((Heard - metres) / 4000, 0, 1));
 
     /// <summary>Lights the land for this moment, or not at all.</summary>
     internal void Light(bool goes)

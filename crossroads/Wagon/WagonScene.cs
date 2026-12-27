@@ -194,7 +194,7 @@ internal sealed class WagonScene : IScene
             // For whoever wants to see and hear some without waiting. It comes from no storm, and hits nothing.
             actions.Add(new("lightning", "Has lightning strike so many metres ahead of you, to see and hear. It hits nothing. Without a number it is a kilometre off.", asked => came = thunder!.Trial(Game.Clock.Now, Game.Roster.StandingOf(Game.Player).Feet, looking, asked.Much ?? 1000))
             {
-                Plain = true, Much = new("metres", 50, 15_000),
+                Plain = true, Much = new("metres", 50, DownpourThunder.TrialsTo),
             });
             actions.Add(new("push", "Has somebody push the storm away to the north, or stop.", _ => came = rain.Push()) { Plain = true, Refuses = _ => rain.CantPush is string why ? new(RefusalKind.AgainstTheRules, why) : null });
         }

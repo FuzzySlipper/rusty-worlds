@@ -18,6 +18,7 @@ public readonly record struct Strike(Front Front, double At, double X, double Z,
 /// When and where the lightning of the fronts strikes (<see cref="WeatherKind.StrikesAnHour"/>). Each strike follows from the seed and its front, as the
 /// front does from the seed and the clock. So it is the same for whoever stands under it, for whoever is far away, and in hours that passed at once, and
 /// no save has anything of it. Where a front is weaker fewer strike, and one that is pushed takes its lightning along.
+/// <para>By the day (<see cref="FrontsByDay"/>) the weather at the very place of a strike counts, however small the climate there is.</para>
 /// <para>What a strike does is the game's (<see cref="Line"/>), and so is how it looks. Worlds says when its thunder is heard (<see cref="Thunder"/>).</para>
 /// </summary>
 /// <param name="fronts">Which fronts come.</param>
@@ -33,8 +34,15 @@ public sealed class Lightning(IFronts fronts, ulong seed, double hour)
 
     private readonly IFronts fronts = fronts ?? throw new ArgumentNullException(nameof(fronts));
     private readonly double hour = hour > 0 ? hour : throw new ArgumentOutOfRangeException(nameof(hour));
-    private readonly List<Front> near = [], here = [], there = [];
+    private readonly List<Front> near = [], there = [];
     private readonly List<Strike> found = [];
+
+    /// <summary>
+    /// The most that strike by the day (<see cref="FrontsByDay"/>), counted as <see cref="WeatherKind.StrikesAnHour"/> is. Which climates lie about isn't
+    /// known beforehand there, so as many places as this are tried, and each has a strike by the weather that it has. A kind with more is refused. Another
+    /// number has other strikes. Fronts that pass over don't need it.
+    /// </summary>
+    public double MostByDay { get; init => field = value > 0 && double.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(nameof(value)); } = 600;
 
     /// <summary>Changes whenever somebody has changed the fronts, and with them the strikes that are still to come.</summary>
     public int Revision => fronts.Revision;
@@ -63,26 +71,22 @@ public sealed class Lightning(IFronts fronts, ulong seed, double hour)
             else if (front.Kind.StrikesAnHour > 0)
                 for (long i = Of(x - about); i <= Of(x + about); i++)
                     for (long k = Of(z - about); k <= Of(z + about); k++) In(front, i, k);
-        // The weather of a climate lies over all the world as far as its front knows, so each square is asked about by itself.
+        // The weather of a climate lies over all the world as far as its front knows, so each place that is tried is asked about by itself.
         if (byClimate)
             for (long i = Of(x - about); i <= Of(x + about); i++)
-                for (long k = Of(z - about); k <= Of(z + about); k++)
-                {
-                    here.Clear();
-                    fronts.Near((i + .5) * Square, (k + .5) * Square, 0, after / hour, until / hour, here);
-                    foreach (Front front in here) if (front is { Climate: not null, Kind.StrikesAnHour: > 0 }) In(front, i, k);
-                }
+                for (long k = Of(z - about); k <= Of(z + about); k++) In(null, i, k);
         if (into.Count - first > 1) into.Sort(first, into.Count - first, InOrder);
 
         static long Of(double metres) => (long)Math.Floor(metres / Square);
 
-        // One square's strikes from a front. Each piece of time has one or none.
-        void In(Front front, long i, long k)
+        // One square's strikes from a front, or from the weather of whatever climates lie in it. Each piece of time has one or none.
+        void In(Front? front, long i, long k)
         {
-            double anHour = front.Kind.StrikesAnHour * (Square * Square / 1e8), pieces = Math.Max(1, Math.Ceiling(anHour / Most)), chance = anHour / pieces;
-            ulong its = seed ^ Number(front.Id);
+            double anHour = (front?.Kind.StrikesAnHour ?? MostByDay) * (Square * Square / 1e8), pieces = Math.Max(1, Math.Ceiling(anHour / Most)), chance = anHour / pieces;
+            ulong its = seed ^ Number(front?.Id ?? "by the day");
             long square = (i << 32) ^ (uint)k;
-            for (long piece = (long)Math.Floor(Math.Max(after / hour, front.Born) * pieces), last = (long)Math.Floor(Math.Min(until / hour, front.Ends) * pieces); piece <= last; piece++)
+            double begins = Math.Max(after / hour, front?.Born ?? double.NegativeInfinity), ends = Math.Min(until / hour, front?.Ends ?? double.PositiveInfinity);
+            for (long piece = (long)Math.Floor(begins * pieces), last = (long)Math.Floor(ends * pieces); piece <= last; piece++)
             {
                 double there = Draws.Unit(its, square, piece);
                 if (there >= chance) continue;
@@ -91,8 +95,8 @@ public sealed class Lightning(IFronts fronts, ulong seed, double hour)
                 if (!(at > after && at <= until)) continue;
                 double strikesX = (i + Draw(2)) * Square, strikesZ = (k + Draw(3)) * Square;
                 if ((strikesX - x) * (strikesX - x) + (strikesZ - z) * (strikesZ - z) > about * about) continue;
-                if (there >= chance * front.Covers(strikesX, strikesZ, hours) || front.Climate is not null && !Lies(front, strikesX, strikesZ, hours)) continue;
-                into.Add(new(front, at, strikesX, strikesZ, Draw(4)));
+                Front? of = front is null ? ByClimate(strikesX, strikesZ, hours, there / chance * MostByDay) : there < chance * front.Covers(strikesX, strikesZ, hours) ? front : null;
+                if (of is not null) into.Add(new(of, at, strikesX, strikesZ, Draw(4)));
 
                 double Draw(ulong which) => Draws.Unit(unchecked(its + which * Draws.Spread), square, piece);
             }
@@ -144,13 +148,19 @@ public sealed class Lightning(IFronts fronts, ulong seed, double hour)
         });
     }
 
-    /// <summary>Whether that front is the weather there, for one that is the weather of a climate.</summary>
-    private bool Lies(Front front, double x, double z, double hours)
+    /// <summary>The weather of the climate there, if so many strikes an hour are fewer than it has, or null.</summary>
+    private Front? ByClimate(double x, double z, double hours, double fewer)
     {
         there.Clear();
         fronts.Near(x, z, 0, hours, hours, there);
-        foreach (Front one in there) if (one.Id == front.Id) return true;
-        return false;
+        foreach (Front one in there)
+        {
+            if (one.Climate is null) continue;
+            if (one.Kind.StrikesAnHour > MostByDay)
+                throw new InvalidOperationException($"The weather '{one.Kind.Name}' has {one.Kind.StrikesAnHour} strikes an hour, and by the day there are {MostByDay} at the most. Set Lightning.MostByDay.");
+            if (fewer < one.Kind.StrikesAnHour * one.Covers(x, z, hours)) return one;
+        }
+        return null;
     }
 
     private static readonly Comparison<Strike> ByTime = (one, other) => one.At != other.At ? one.At.CompareTo(other.At) : one.X != other.X ? one.X.CompareTo(other.X) : one.Z.CompareTo(other.Z);

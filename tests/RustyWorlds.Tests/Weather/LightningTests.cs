@@ -93,6 +93,33 @@ public sealed class LightningTests
         Assert.Equal(all.Where(one => one.From(5000, 0) <= 15_000).Select(Of), All(lightning, 5000, 0, 15_000, 0, 72 * Hour).Select(Of));
     }
 
+    /// <summary>Two strips, each narrower than the squares into which the ground is cut. One lies across the edge of two squares, and the other at the side of one.</summary>
+    [Theory]
+    [InlineData(0, 1000)]
+    [InlineData(3700, 4300)]
+    public void By_the_day_a_small_climate_has_as_much_lightning_as_a_large_one(double from, double to)
+    {
+        FrontsByDay days = new((x, _) => x >= from && x < to ? "woods" : "desert", (climate, day) => climate == "woods" && day == 1 ? Storm : Kinds.Fine);
+        Lightning lightning = new(days, 7, Hour);
+        List<Strike> all = All(lightning, 2000, 0, 30_000, 0, 72 * Hour);
+        Assert.All(all, one => Assert.True(one.X >= from && one.X < to && one.At is >= 24 * Hour and < 48 * Hour));
+        Assert.Equal(120, all.Count / ((to - from) * 60_000 / 1e8) / 24, 12.0);
+        // From near by, from far away and piece by piece they are the same ones.
+        Assert.Equal(all.Where(one => one.From(500, 9000) <= 3000).Select(Of), All(lightning, 500, 9000, 3000, 0, 72 * Hour).Select(Of));
+        List<Strike> pieces = [];
+        for (double at = 0; at < 72 * Hour; at += 777.7) new Lightning(days, 7, Hour).Between(2000, 0, 30_000, at, Math.Min(at + 777.7, 72 * Hour), pieces);
+        Assert.Equal(all.Select(Of), pieces.Select(Of));
+    }
+
+    [Fact]
+    public void By_the_day_a_kind_with_more_than_is_tried_for_is_refused_until_the_game_says_so()
+    {
+        FrontsByDay days = new((_, _) => "woods", (_, _) => Storm with { StrikesAnHour = 900 });
+        Assert.Contains("MostByDay", Assert.Throws<InvalidOperationException>(() => All(new(days, 7, Hour), 0, 0, 20_000, 0, 24 * Hour)).Message);
+        int all = All(new(days, 7, Hour) { MostByDay = 1000 }, 0, 0, 10_000, 0, 24 * Hour).Count;
+        Assert.Equal(900, all / Math.PI / 24, 25.0);
+    }
+
     [Fact]
     public void A_line_on_the_clock_has_every_strike_near_a_place_at_its_moment()
     {
