@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Walking;
 using static RustyWorlds.Tests.Actors.FightingPageTests.Weapon;
@@ -27,12 +28,11 @@ public sealed class FightingPageTests
         internal bool Friend;
         internal readonly Guard Guard = new();
         internal readonly Doing Doing = new();
-        internal readonly Lunging Lunging = new();
         internal readonly StruckAt StruckAt = StruckAt.SeenFromInside;
         internal readonly BodySize Body = new(.3f, 1.8f);
         internal Vector3 At, Going = default;
         internal float Yaw;
-        internal Striker Stands => new(At, Yaw, Lunging.Rise);
+        internal Striker Stands => new(At, Yaw, Doing.Rise);
         internal ReelValues Reels = new();
         internal GuardNow Now => new() { Values = new() { Grace = 0, Grows = .1f }, Breath = Stamina };
         internal void Moves(Vector3 by) => At += by;
@@ -182,7 +182,7 @@ public sealed class FightingPageTests
 
         // page
         striker.Doing.Begin(cut.TimesFor(met.StruckAt));                    // it takes longer if they would have too little time
-        striker.Lunging.Begins(cut);
+        striker.Doing.Lunging.Begins(cut);
         // end
         for (float gone = 0; gone < 1.2f; gone += seconds) Goes(seconds);
         Assert.Equal((meets, meets ? 1 : 0), (hasMet, times));
@@ -195,7 +195,7 @@ public sealed class FightingPageTests
             {
                 piece = MathF.Min(left, Lunging.Until(striker.Doing));          // a blow is cut finer, or its blade would go past somebody
                 striker.Doing.Step(piece);
-                LungeStep goes = striker.Lunging.Goes(piece, striker.Doing, striker.Stands, new LungeTarget(met.At, met.Going));
+                LungeStep goes = striker.Doing.Lunging.Goes(piece, striker.Doing, striker.Stands, new LungeTarget(met.At, met.Going));
                 striker.Yaw = goes.Yaw;                                         // toward them until the commitment, and then no more
                 striker.Moves(goes.By + striker.Doing.Goes());                  // walls and other bodies stop it
                 if (striker.Doing.Is != DoingIs.Strike || hasMet) continue;     // it meets each person once
@@ -209,6 +209,125 @@ public sealed class FightingPageTests
 
         void Meets() => times++;
         bool WallBetween(Person _, Person __) => wall;
+    }
+
+    /// <summary>Whose turn it is, for a game that has no roster.</summary>
+    [Fact]
+    public void Whose_turn_it_is()
+    {
+        // page
+        Pressure pressure = new(new() { Pause = 2, AtOnce = 2, Knows = 5, UnknownLast = true, FirstMisses = true });    // on the one who is struck at
+        Threat threat = pressure.Adds();                                    // one for each who is after them
+        // end
+        Person met = who;
+        Vector3 looks = Vector3.UnitZ, aimed = default;
+        List<Coming> all = [];
+        bool began = false;
+        float away = 10;
+        striker.At = new(0, 0, 10);
+        Looks(1);
+        Assert.True(pressure.Knows(threat));
+        Begins(0);
+        Assert.True(began);
+        all.Add(new(pressure.Adds(), 1.1f, IsShot: false));
+        Begins(0);
+        Assert.False(began);
+        all.Clear();
+        Shoots(aimedLonger: false);
+        Assert.Equal((.65f, 1.5f), (MathF.Abs(aimed.X), aimed.Y));
+        threat.Shoots();
+        Shoots(aimedLonger: false);
+        Assert.Equal(new(0, 1.2f, 0), aimed);
+
+        void Looks(float seconds)
+        {
+            // page
+            pressure.Step(seconds);
+            if (!Pressure.Unseen(met.At, looks, striker.At) && !WallBetween(striker, met)) threat.Noticed();     // so is whoever is heard, or strikes
+            // end
+        }
+
+        void Begins(float late)
+        {
+            began = false;
+            ReadOnlySpan<Coming> coming = all.ToArray();
+            // page
+            if (!pressure.HasTurn(threat, hitsIn: 1, late, patience: 2, coming)) return;                          // coming: what else is under way at them
+            // end
+            began = true;
+        }
+
+        void Shoots(bool aimedLonger)
+        {
+            ReadOnlySpan<Coming> coming = all.ToArray();
+            // page
+            ShotSettled shot = pressure.Settles(threat, hitsIn: .6f, away, aimedLonger, coming);
+            if (shot.AimsOn) return;                                            // too near to miss on purpose
+            Vector3 way = Vector3.Normalize(met.At - striker.At), aim = met.At + Vector3.UnitY * 1.2f;
+            if (shot.Why != Spared.No) aim = WideShot.PastTheEar(met.At, way, WideShot.Side(way, met.Going) is 0 ? 1 : WideShot.Side(way, met.Going), met.Body.Radius, ear: 1.5f);
+            // end
+            aimed = aim;
+        }
+
+        static bool WallBetween(Person _, Person __) => false;
+    }
+
+    /// <summary>The same blow for whoever is in a roster: the game begins it and answers three questions.</summary>
+    [Fact]
+    public void An_enemy_in_a_roster_who_comes_at_you()
+    {
+        Hamlet game = new() { Between = static (_, _) => Attitude.Hostile };
+        Lunge cut = new(new(.4f, .12f, .6f) { Holds = .48f }, new(new(.62f, 1.4f, -.1f), new(.05f, 1.3f, .5f), 125, 12), new(1.4f, 2) { From = SwingsFrom.Right, Leads = 16, OutAt = .6f }, new(60, .6f, 150, .25f)) { ComesTo = 1.8f, ComesAtMost = 1.5f };
+        ActorId soldier = game.Roster.Make(ActorOrigin.Made("guard"), new Spot(Hamlet.Gate, default)), player = game.Roster.Make(ActorOrigin.Made("captain"), new Spot(Hamlet.Gate, new(0, 0, -2.4f)));
+        game.Roster.Step(game.Roster.Now);
+        InARoster rules = new(game.Roster, player);
+        game.StrikesAt = who => rules.HowStruck(who, ActorOf(who));
+        game.Guarding = who => rules.GuardsIn(who, ActorOf(who), soldier);
+        game.Moves = (who, actor, step) => rules.Comes(who, actor, step, 0);
+        Strikes strikes = game.Strikes;
+        // page
+        Attack swing = new("sword", cut) { Push = .4f };                    // its times and its reach are the lunge's
+        // end
+        game.Attacks["cut"] = swing;
+        // page
+        strikes.Begin(soldier, "cut", at: player);                          // as any other attack
+        // end
+        rules.Walks(soldier, ActorOf(soldier));
+        for (int i = 0; i < 70; i++) strikes.Step(1f / 60);
+        Assert.Equal((17, 0), (game.LifeOf(player), rules.Walked));
+        Assert.Equal(-.6f, game.Roster.StandingOf(soldier).Feet.Z, .01f);
+
+        Actor ActorOf(ActorId who) => game.Roster.TryGet(who, out Actor? actor) ? actor : throw new InvalidOperationException();
+    }
+
+    private sealed class InARoster(Roster roster, ActorId player)
+    {
+        private static readonly GuardValues Values = new();
+        internal int Walked { get; private set; }
+
+        // page
+        public StruckAt HowStruck(ActorId who, Actor actor) => who == player ? StruckAt.SeenFromInside : StruckAt.SeenFromOutside;
+
+        public void Comes(ActorId who, Actor actor, in LungeStep step, float seconds)
+        {
+            Vector3 way = step.By + actor.Get<Doing>().Goes();              // his way in, and a push
+            roster.Walk(who, StopsAtWalls(who, way), step.Yaw);             // at once, for the blow is asked from there
+        }
+
+        public float? GuardsIn(ActorId who, Actor actor, ActorId by) =>     // how soon a guard would count, if they asked for it now
+            actor.TryGet(out Doing? doing) && doing.Guard is Guard guard && !guard.Counts(Values) ? (Values.CountsFrom - guard.Height) * Values.Rises : null;
+        // end
+
+        internal void Walks(ActorId who, Actor actor)
+        {
+            Doing doing = actor.Get<Doing>();
+            // page
+            if (doing.IsComing) return;                                     // in whatever walks him: his feet are the blow's
+            // end
+            Walked++;
+        }
+
+        private Vector3 StopsAtWalls(ActorId who, Vector3 way) => roster.StandingOf(who).Feet + way;
     }
 
     /// <summary>The page has each of these examples line for line.</summary>

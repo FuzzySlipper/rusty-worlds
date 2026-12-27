@@ -373,12 +373,22 @@ internal sealed class RingValues
     /// <summary>Where the second or the third stands, or that there is none.</summary>
     internal string PlaceOf(int number) => number == 2 ? Second : Third;
 
-    internal PressureValues Pressure => pressureNow ??= new(this[Ring, "pause"], (int)MathF.Round(this[Ring, "atOnce"]), this[Ring, "knows"], Is("unknownLast", Ring), Is("firstMisses", Ring), this[Ring, "near"]);
+    internal PressureValues Pressure => pressureNow ??= new()
+    {
+        Pause = this[Ring, "pause"], AtOnce = (int)MathF.Round(this[Ring, "atOnce"]), Knows = this[Ring, "knows"], UnknownLast = Is("unknownLast", Ring), FirstMisses = Is("firstMisses", Ring),
+        Near = this[Ring, "near"], Apart = this[Ring, "apart"], FromBehind = this[Ring, "fromBehind"],
+    };
     internal bool Marks => Is("marks", Ring);
 
     /// <summary>The two sets of those that there are, by name, from loose to tight.</summary>
-    internal static readonly IReadOnlyDictionary<string, PressureValues> Pressures = new Dictionary<string, PressureValues> { ["adventurous"] = new(2, 2, 5, true, true, 5), ["tactical"] = new(.5f, 4, 2, false, false, 5) };
-    internal string PressureLike => Pressures.FirstOrDefault(one => one.Value == Pressure).Key ?? "own";
+    internal static readonly IReadOnlyDictionary<string, PressureValues> Pressures = new Dictionary<string, PressureValues>
+    {
+        ["adventurous"] = new() { Pause = 2, AtOnce = 2, Knows = 5, UnknownLast = true, FirstMisses = true },
+        ["tactical"] = new() { Pause = .5f, AtOnce = 4, Knows = 2 },
+    };
+
+    /// <summary>Which of the two it is. How far apart two hits are and how long a warning from behind takes belong to neither.</summary>
+    internal string PressureLike => Pressures.FirstOrDefault(one => one.Value with { Apart = Pressure.Apart, FromBehind = Pressure.FromBehind } == Pressure).Key ?? "own";
 
     internal void Press(PressureValues like)
     {
@@ -410,8 +420,6 @@ internal sealed class RingValues
         Changed();
     }
 
-    internal float Apart => this[Ring, "apart"];
-    internal float FromBehind => this[Ring, "fromBehind"];
     internal bool Varies => Is("varies", Ring);
     internal bool Holds => Is("holds", Ring);
     internal bool WaitsForSliders => Is("waits", Ring);

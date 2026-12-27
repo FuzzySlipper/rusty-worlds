@@ -69,7 +69,7 @@ public sealed class PressureTests
         {
             RingFight fight = Begins(RingValues.Archer);
             List<Seen> shots = Shots(fight, 2, looks);
-            Assert.Equal([Pressure.First, null], shots.Select(shot => shot.Shot!.Spared));
+            Assert.Equal([Aimed.First, null], shots.Select(shot => shot.Shot!.Spared));
             Assert.Equal([Came.Missed, Came.Shot], shots.Select(shot => shot.Came));
         }
     }
@@ -83,7 +83,7 @@ public sealed class PressureTests
         while (he.UnderWay is not { Shot: not null }) Goes(fight, Toward);
         fight.Strays(he, he, Away);
         Assert.Equal(Came.BrokenOff, he.Last!.Came);
-        Assert.Equal(Pressure.First, Shots(fight, 1, Toward)[0].Shot!.Spared);
+        Assert.Equal(Aimed.First, Shots(fight, 1, Toward)[0].Shot!.Spared);
     }
 
     /// <summary>The second pair: in a pause a swordsman begins at the same moment, seen or not. Unseen his blow falls later by what he holds longer, and the one after it comes no later.</summary>
@@ -147,17 +147,17 @@ public sealed class PressureTests
     {
         RingFight fight = Begins(RingValues.Sword);
         Fighter he = fight.Foes[0];
-        Assert.False(fight.Pressure.Knows(he));
+        Assert.False(fight.Knows(he));
         Looks(new(0, -5, -1), 1);
-        Assert.True(fight.Pressure.Knows(he));
+        Assert.True(fight.Knows(he));
         // Past 45 degrees he isn't in the picture any more, however wide it is.
         Looks(new(1.05f, 0, -1), 290);
-        Assert.True(fight.Pressure.Knows(he));
+        Assert.True(fight.Knows(he));
         Looks(new(1.05f, 0, -1), 20);
-        Assert.False(fight.Pressure.Knows(he));
+        Assert.False(fight.Knows(he));
         // Looking round takes no time, so it goes for a world that waits as well.
-        fight.Pressure.Looks(Toward);
-        Assert.True(fight.Pressure.Knows(he));
+        fight.LooksAt(Toward);
+        Assert.True(fight.Knows(he));
 
         // He is held where he can't strike, or you would hear him.
         void Looks(Vector3 way, int steps)
@@ -189,9 +189,9 @@ public sealed class PressureTests
         for (int i = 0; i < 60 * 120; i++)
         {
             // Whatever you see and hear, here it is said whom you know about.
-            foreach (Fighter foe in fight.Foes) foe.SinceKnown = foe == unknown ? 100 : 0;
-            bool another = fight.Foes.Any(foe => foe != unknown && foe.WantsTurn), was = unknown.UnderWay is null;
-            wants = unknown.WantsTurn ? wants + Step : 0;
+            foreach (Fighter foe in fight.Foes) foe.Threat.State = foe.Threat.State with { SinceKnown = foe == unknown ? 100 : 0 };
+            bool another = fight.Foes.Any(foe => foe != unknown && foe.Threat.WantsTurn), was = unknown.UnderWay is null;
+            wants = unknown.Threat.WantsTurn ? wants + Step : 0;
             float so = wants;
             Goes(fight, Toward);
             if (was && unknown.UnderWay is not null && another) waited.Add(so);
@@ -240,7 +240,7 @@ public sealed class PressureTests
                     fight.Step(Step, you, you + Vector3.UnitY * 1.6f, looks);
                 }
                 Seen shot = fight.Last;
-                Assert.Equal((Pressure.First, Came.Missed), (shot.Shot!.Spared, shot.Came));
+                Assert.Equal((Aimed.First, Came.Missed), (shot.Shot!.Spared, shot.Came));
                 Assert.InRange(shot.Gap, .05f, 1.6f);
                 float beside = shot.Shot.Aim.X - shot.Shot.Going.X;
                 if (side != 0) Assert.True(beside * side < 0, $"{beside} while you go {side}");
@@ -313,7 +313,7 @@ public sealed class PressureTests
         FoeValues his = shots[0].Foe;
         Assert.Equal(his.HitsAt + his.CommitsAt, shots[0].Ended, .12);
         // And that counts as his first.
-        Assert.True(fight.Foes[0].HasShot);
+        Assert.True(fight.Foes[0].Threat.HasShot);
     }
 
     /// <summary>Of those who are settled at the same time only one is meant to hit you.</summary>
@@ -464,13 +464,13 @@ public sealed class PressureTests
                     continue;
                 }
                 // Now the world waits for you.
-                if (turned < 0 && fight.Pressure.Left > 0 && !fight.Pressure.Knows(he) && fight.Shots.FirstOrDefault(one => one.Flies) is { } shot)
+                if (turned < 0 && fight.Pressure.Left > 0 && !fight.Knows(he) && fight.Shots.FirstOrDefault(one => one.Flies) is { } shot)
                 {
                     (double clock, float pause, Vector3 at) = (fight.Clock, fight.Pressure.Left, shot.At);
                     Turns(stage);
                     done.Add((turned = steps, true));
                     for (int i = 0; i < 60; i++) Assert.False(stage.Step(default, Step));
-                    Assert.True(fight.Pressure.Knows(he));
+                    Assert.True(fight.Knows(he));
                     Assert.Equal((clock, pause, at), (fight.Clock, fight.Pressure.Left, shot.At));
                 }
                 Does(stage, turns: false);

@@ -192,6 +192,12 @@ public readonly record struct LungeNear(bool Meets, bool ByTheBlade, float Ahead
 
     /// <summary>Whether they are too far out for that swing, and not beside it.</summary>
     public bool Beyond { get; init; }
+
+    /// <summary>How far the drawn weapon is from their body, in metres. It is 0 or less when it touches them.</summary>
+    public float Blade { get; init; }
+
+    /// <summary>By how much they stand higher than the lane or the smear counts, in metres, or below 0 by how much lower. It is 0 for whoever is as high.</summary>
+    public float Above { get; init; }
 }
 
 /// <summary>
@@ -216,6 +222,12 @@ public sealed record Lunge(BlowTimes Times, BlowPath Path, BlowCurve Curve, Turn
 
     /// <summary>How far ahead of somebody who moves they aim: 0 is where that one is, and 1 where that one would be at the hit point.</summary>
     public float AimsAhead { get; init; }
+
+    /// <summary>
+    /// How far off somebody can be at most when it begins, so that it can still meet them, in metres: as far as it counts and as far as it comes in. Whoever is seen
+    /// from outside is met by the drawn weapon alone, and that is less (<see cref="CouldMeet"/>).
+    /// </summary>
+    public float Reach => ComesAtMost + MathF.Max(Curve.Drawn, Curve.Climax);
 
     /// <summary>How long the weapon is.</summary>
     public float Length => Path.LengthFor(Curve.Drawn);
@@ -263,21 +275,61 @@ public sealed record Lunge(BlowTimes Times, BlowPath Path, BlowCurve Curve, Turn
     {
         (float ahead, float aside) = by.Where(feet);
         WeaponArm arm = Path.At(into);
-        bool blade = Lines.Near(by.At(arm.Hand), by.At(arm.Hand + arm.Blade * Length), feet, body, out _) <= body.Radius, sweeps = Curve.From != SwingsFrom.Ahead, beyond = false;
+        float near = Lines.Near(by.At(arm.Hand), by.At(arm.Hand + arm.Blade * Length), feet, body, out _), above = Above(by.Feet.Y + by.Rise, feet.Y, body.Height);
+        bool blade = near <= body.Radius, sweeps = Curve.From != SwingsFrom.Ahead, beyond = false;
         float reaches = at.Smear ? Curve.Reaches(into) : 0;
         float gap = sweeps && reaches > 0 ? SmearAt(arm, reaches).From(new(aside, ahead), out beyond) - body.Radius : float.PositiveInfinity;
         bool lane = !sweeps && ahead > 0 && ahead <= reaches && MathF.Abs(aside) <= Curve.ToSide;
-        bool smear = (sweeps ? gap <= 0 : lane) && IsAsHigh(by.Feet.Y + by.Rise, feet.Y, body.Height);
-        return new(blade || smear, blade || lane && ahead <= Curve.Drawn, ahead, aside) { Gap = gap, Beyond = beyond };
+        bool smear = (sweeps ? gap <= 0 : lane) && above == 0;
+        return new(blade || smear, blade || lane && ahead <= Curve.Drawn, ahead, aside) { Gap = gap, Beyond = beyond, Blade = near - body.Radius, Above = above };
     }
 
-    private bool IsAsHigh(float from, float feet, float height)
+    /// <summary>
+    /// Whether it could meet somebody where they are now, if it began now: near enough once it has come in as far as it can, and as high as it counts. It asks for no
+    /// side, because whoever strikes turns to them first, and for no wall. It is for whoever thinks about beginning it.
+    /// </summary>
+    public bool CouldMeet(in Striker by, Vector3 feet, BodySize body, in StruckAt at)
     {
-        float high = Curve.High ?? Highest(Path.At(1));
-        return feet <= from + high && feet + height >= from + Curve.Low;
-
-        float Highest(in WeaponArm arm) => MathF.Max(arm.Hand.Y, arm.Hand.Y + arm.Blade.Y * Length);
+        float far = new Vector2(feet.X - by.Feet.X, feet.Z - by.Feet.Z).Length() - ComesAtMost, smear = Curve.From == SwingsFrom.Ahead ? Curve.Climax : Curve.Climax + body.Radius;
+        return (far <= Curve.Drawn + body.Radius || at.Smear && far <= smear) && Above(by.Feet.Y + Leaps, feet.Y, body.Height) <= 0 && Above(by.Feet.Y, feet.Y, body.Height) >= 0;
     }
+
+    /// <summary>
+    /// Where it counts, as a line round it at the height of somebody's feet and one metre up, for whoever draws it: the lane, or all that a swing from the side goes over.
+    /// It makes a new list each time.
+    /// </summary>
+    public List<Vector3> Outline(in Striker by, in StruckAt at)
+    {
+        const float high = 1;
+        const int pieces = 8;
+        float reaches = at.Smear ? Curve.Climax : Curve.Drawn;
+        if (Curve.From == SwingsFrom.Ahead)
+        {
+            float side = at.Smear ? Curve.ToSide : .05f;
+            return [by.At(new(-side, high, 0)), by.At(new(side, high, 0)), by.At(new(side, high, reaches)), by.At(new(-side, high, reaches))];
+        }
+        List<Vector3> round = [];
+        Smear last = default;
+        for (int i = 0; i <= pieces; i++)
+        {
+            float into = Curve.GrowsFrom + (1 - Curve.GrowsFrom) * i / pieces;
+            last = SmearAt(Path.At(into), at.Smear ? Curve.Reaches(into) : 0);
+            round.Add(by.At(new(last.Far.X, high, last.Far.Y)));
+        }
+        if (at.Smear) round.Add(by.At(new(last.Front.X, high, last.Front.Y)));
+        round.Add(by.At(new(last.Hand.X, high, last.Hand.Y)));
+        return round;
+    }
+
+    /// <summary>As far about whoever strikes as anybody can be whom it meets at one moment, in metres, counted from anywhere in their body. It is a little too far.</summary>
+    internal float Around => MathF.Max(MathF.Max(Path.From.Length(), Path.To.Length()) + Length, MathF.Max(Curve.Drawn, Curve.Climax) + Curve.ToSide) + Leaps + High;
+
+    private float High => Curve.High ?? Highest(Path.At(1), Length);
+
+    private static float Highest(in WeaponArm arm, float length) => MathF.Max(arm.Hand.Y, arm.Hand.Y + arm.Blade.Y * length);
+
+    /// <summary>By how much somebody is higher than where it counts, or below 0 by how much lower.</summary>
+    private float Above(float from, float feet, float height) => MathF.Max(0, feet - from - High) is > 0 and float over ? over : MathF.Min(0, feet + height - from - Curve.Low);
 }
 
 /// <summary>Whom a blow is meant for, as they are now: where their feet are, and how fast they have been going lately, in metres a second.</summary>
@@ -311,6 +363,12 @@ public sealed class Lunging
     private float comes;
     private double committed;
 
+    /// <summary>The place in whose coordinates Strikes asks, which is the one where the blow began. The scene's own can move.</summary>
+    internal string Place { get; set; } = "";
+
+    /// <summary>Whom the weapon has met whose guard may still be up by the hit point.</summary>
+    internal List<ActorId> Waiting { get; } = [];
+
     /// <summary>The blow they are at, or were last.</summary>
     public Lunge? Lunge { get; private set; }
 
@@ -328,6 +386,7 @@ public sealed class Lunging
     {
         ArgumentNullException.ThrowIfNull(lunge);
         (Lunge, IsCommitted, comes) = (lunge, false, 0);
+        Waiting.Clear();
     }
 
     /// <summary>
@@ -344,8 +403,9 @@ public sealed class Lunging
     /// <param name="seconds">How long it is.</param>
     /// <param name="doing">What they are doing.</param>
     /// <param name="me">How they really stand now.</param>
-    /// <param name="target">Whom it is meant for, or null for nobody. Then they strike the way they face, and don't come in.</param>
-    public LungeStep Goes(float seconds, Doing doing, in Striker me, in LungeTarget? target)
+    /// <param name="target">Whom it is meant for, or null for nobody. Then they don't come in.</param>
+    /// <param name="toward">Which way they turn when it is meant for nobody. Without one they strike the way they face.</param>
+    public LungeStep Goes(float seconds, Doing doing, in Striker me, in LungeTarget? target, Vector3 toward = default)
     {
         ArgumentNullException.ThrowIfNull(doing);
         if (Lunge is not Lunge lunge || !doing.IsUnderWay) return new(me.Yaw, default, Rise, false);
@@ -358,8 +418,9 @@ public sealed class Lunging
             if (target is LungeTarget whom)
             {
                 aim = whom.Feet + whom.Going * (lunge.AimsAhead * MathF.Max(0, times.HitsAt - (float)at));
-                (yaw, _) = InWarning(me.Yaw, Facing.Yaw((aim - me.Feet) with { Y = 0 }, me.Yaw), lunge.Turns, seconds, times.CommitsAt - (float)at);
+                toward = aim - me.Feet;
             }
+            if (target is not null || toward != default) (yaw, _) = InWarning(me.Yaw, Facing.Yaw(toward with { Y = 0 }, me.Yaw), lunge.Turns, seconds, times.CommitsAt - (float)at);
             if (!doing.HasCommitted) return new(yaw, default, Rise, false);
             (IsCommitted, committed, Spin, from) = (true, at, 0, me.Feet);
             comes = Math.Clamp(Vector3.Dot((aim - me.Feet) with { Y = 0 }, Facing.Forward(yaw)) - lunge.ComesTo, 0, lunge.ComesAtMost);
@@ -376,7 +437,18 @@ public sealed class Lunging
     public void ComesDown(float seconds) => Rise = MathF.Max(0, Rise - Down * seconds);
 
     /// <summary>They stand still at once, on the ground, as somebody who fell, slept or was put somewhere else.</summary>
-    public void Stops() => (Lunge, IsCommitted, comes, Rise, Spin) = (null, false, 0, 0, 0);
+    public void Stops()
+    {
+        Ends();
+        Rise = 0;
+    }
+
+    /// <summary>Their blow is over or was lost. Of it nothing is left, but whoever has leapt is still to come down.</summary>
+    internal void Ends()
+    {
+        (Lunge, IsCommitted, comes, Spin) = (null, false, 0, 0);
+        Waiting.Clear();
+    }
 
     /// <summary>Turns them toward a yaw between two blows. Returns which way they face then, and how far off they were, in radians.</summary>
     public (float Yaw, float Off) Between(float yaw, float to, in TurnValues turns, float seconds) => Turn(yaw, to, turns.Between, turns.Smooth, seconds, float.PositiveInfinity);

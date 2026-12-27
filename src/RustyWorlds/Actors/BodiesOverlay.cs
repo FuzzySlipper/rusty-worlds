@@ -49,6 +49,11 @@ public sealed class BodiesOverlay(Roster roster, Strikes? strikes = null, float 
 
     private static void Draw(Drawing on, in Standing one, Doing doing, Attack attack)
     {
+        if (attack.Lunge is Lunge lunge)
+        {
+            Draw(on, one, doing, lunge);
+            return;
+        }
         Vector3 from = Strikes.StartOf(attack, one), way = doing.Aim;
         Color ink = doing.Into < attack.WindUp ? Ink.Coming : doing.Into < attack.WindUp + MathF.Max(attack.Lasts, Glimpse) ? Ink.Refused : Ink.Quiet;
         if (attack.Speed > 0)
@@ -57,6 +62,18 @@ public sealed class BodiesOverlay(Roster roster, Strikes? strikes = null, float 
             return;
         }
         Swing(on, from, Facing.Yaw(way, one.Yaw), attack.Reach, attack.HalfArc, ink);
+    }
+
+    /// <summary>Where a blow with a lunge counts for whoever sees it from inside, from where they stand now, and the weapon as it is drawn.</summary>
+    private static void Draw(Drawing on, in Standing one, Doing doing, Lunge lunge)
+    {
+        Color ink = doing.Is is DoingIs.Warning or DoingIs.Committed ? Ink.Coming : doing.Is == DoingIs.Strike ? Ink.Refused : Ink.Quiet;
+        Striker by = new(one.Feet, one.Yaw, doing.Rise);
+        List<Vector3> outline = lunge.Outline(by, StruckAt.SeenFromInside);
+        for (int i = 0; i < outline.Count; i++) on.Line(outline[i], outline[(i + 1) % outline.Count], ink);
+        if (!doing.IsUnderWay) return;
+        (Vector3 hand, Vector3 tip) = lunge.WeaponAt(doing.IntoStrike, by);
+        on.Line(hand, tip, ink);
     }
 
     /// <summary>How far and as wide as a swing reaches.</summary>

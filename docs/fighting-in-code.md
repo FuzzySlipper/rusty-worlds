@@ -2,7 +2,7 @@
 
 For whoever builds [fighting](fighting.md), or takes it into a game.
 
-**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, [an enemy's blow at you](#how-an-enemy-comes-at-you), and [how a shot ended](#how-a-shot-ended). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. Two things follow: his blow for whoever is in a roster, and whose turn it is. The rest of the page is still a proposal.
+**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, [an enemy's blow at you](#how-an-enemy-comes-at-you), [whose turn it is](#whose-turn-it-is), and [how a shot ended](#how-a-shot-ended). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. `Strikes` doesn't ask whose turn it is yet, and that comes next. The rest of the page is still a proposal.
 
 ## One place, and where a game hooks in
 
@@ -64,9 +64,9 @@ guards.Meets = (ref GuardedBlow blow, ref Exchange of) =>
 ```
 
 ```csharp
-// All three, and not built yet: how you are struck at and how you aim are values on whoever plays, and no step asks who that is.
+// All three: how you are struck at is a value on whoever plays, and no step asks who that is. How you aim becomes one too, and isn't built yet.
+public StruckAt HowStruck(ActorId who, Actor actor) => who == player ? StruckAt.SeenFromInside : StruckAt.SeenFromOutside;
 person.Add(Aims.ByCrosshair);
-person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastTime = .37f });
 ```
 
 **What a game doesn't do beside it:**
@@ -140,7 +140,7 @@ guard.Swings();
 
 `Actors/HitSteps.cs` has the steps, and `Actors/Doing.cs` what somebody is doing. There are two ways to have them.
 
-**With a roster,** [`Strikes`](actors.md) does it all. The game gives three answers in its `IStrikeRules`:
+**With a roster,** [`Strikes`](actors.md) does it all. The game gives three answers about this in its `IStrikeRules`:
 
 - **`Steps`** is the list with the game's formulas. As long as it is null a hit does its harm and nothing else, as before.
 - **`ReelsOf`** says for each person how heavy they are, and how long they flinch and stagger.
@@ -211,18 +211,47 @@ Lunge cut = new(
 };
 ```
 
-`Lunging` is what goes on, one for each person beside their `Doing`. It has him turn, commit himself and come in, and moves nobody by itself. So far a game without a roster can use it, as the ring does:
+**With a roster** it is an attack like any other. `Strikes` has the clock, turns him, commits him and asks whom he meets. The game answers three questions in its `IStrikeRules`, and moves the body:
+
+```csharp
+Attack swing = new("sword", cut) { Push = .4f };                    // its times and its reach are the lunge's
+strikes.Begin(soldier, "cut", at: player);                          // as any other attack
+
+// In the game's IStrikeRules:
+public StruckAt HowStruck(ActorId who, Actor actor) => who == player ? StruckAt.SeenFromInside : StruckAt.SeenFromOutside;
+
+public void Comes(ActorId who, Actor actor, in LungeStep step, float seconds)
+{
+    Vector3 way = step.By + actor.Get<Doing>().Goes();              // his way in, and a push
+    roster.Walk(who, StopsAtWalls(who, way), step.Yaw);             // at once, for the blow is asked from there
+}
+
+public float? GuardsIn(ActorId who, Actor actor, ActorId by) =>     // how soon a guard would count, if they asked for it now
+    actor.TryGet(out Doing? doing) && doing.Guard is Guard guard && !guard.Counts(Values) ? (Values.CountsFrom - guard.Height) * Values.Rises : null;
+
+if (doing.IsComing) return;                                     // in whatever walks him: his feet are the blow's
+```
+
+- **Its times and its reach are said once,** in the lunge. An `Attack` that has one and says its own as well is an error at once. `Attack.Reach` is how far off somebody can be when it begins: as far as he comes in and the curve then counts.
+- **A long step comes to the same as many short ones,** because `Comes` is called for each small piece of it. As long as anybody is at such a blow, everybody goes through the step together, with ordinary swings and with the shots in the air. So whatever comes first also strikes first. What stands still during one of your steps, such as the one he strikes at, stands still here too. A game whose bodies move only after `Strikes` gives it shorter steps.
+- **It is lost when the one it is meant for falls, sleeps or leaves,** as it is when he does himself. Then he is free, and neither a turn, a push nor a leap is left of it. That goes too for one that has met them and still waits for their guard. Whoever it fells has it end as it began. Nobody begins one at somebody who isn't there or is down: that is refused as "gone".
+- **Whoever stands between is met by the drawn weapon,** unless the game says that they see it from inside. `Most` says how many it meets.
+- **`Strikes.Aim` turns nobody faster.** At somebody it changes nothing. At nobody he turns that way as his values have it, until he commits himself.
+- **`Ahead` and `InReach`** say whom he could meet if he began now, with his way in, by how they are struck at and as high as they stand. `Lunge.CouldMeet` says it of one person. **`Meets`** asks the hit point alone, from where he stands.
+- **The log of blows** says by how many centimetres it missed, on which side, and whether it went over or under them, and draws where it counted.
+
+**Without one,** as in the ring, the game passes the time. `Doing.Lunging` is what goes on. It has him turn, commit himself and come in, and moves nobody by itself:
 
 ```csharp
 striker.Doing.Begin(cut.TimesFor(met.StruckAt));                    // it takes longer if they would have too little time
-striker.Lunging.Begins(cut);
+striker.Doing.Lunging.Begins(cut);
 
 // In each step of the world:
 for (float left = seconds, piece; left > 0; left -= piece)
 {
     piece = MathF.Min(left, Lunging.Until(striker.Doing));          // a blow is cut finer, or its blade would go past somebody
     striker.Doing.Step(piece);
-    LungeStep goes = striker.Lunging.Goes(piece, striker.Doing, striker.Stands, new LungeTarget(met.At, met.Going));
+    LungeStep goes = striker.Doing.Lunging.Goes(piece, striker.Doing, striker.Stands, new LungeTarget(met.At, met.Going));
     striker.Yaw = goes.Yaw;                                         // toward them until the commitment, and then no more
     striker.Moves(goes.By + striker.Doing.Goes());                  // walls and other bodies stop it
     if (striker.Doing.Is != DoingIs.Strike || hasMet) continue;     // it meets each person once
@@ -236,13 +265,45 @@ for (float left = seconds, piece; left > 0; left -= piece)
 - **He turns only until he commits himself.** Then the way is fixed, and he comes in along it. No value changes that.
 - **How somebody is struck at belongs to them** (`StruckAt`), and not to the blow. For whoever sees it from inside the curve counts, and they have at least 0.37 seconds to get away: where the blow leaves less, he holds it longer. For everybody else the drawn weapon alone decides. A game may make a set of its own.
 - **It is asked all through the strike, and at last at exactly the hit point.** Whoever walks into the blade is met a moment sooner. It meets each person once, and the game keeps whom it has met, because only the game knows whether a wall was in between.
-- **The smear meets them a little before the hit point,** which is what they see and hear. A guard that they ask for in between and that is up by the hit point has to count. So the ring keeps a blow that has met you until either is sure.
+- **The smear meets them a little before the hit point,** which is what they see and hear. A guard that they ask for in between and that is up by the hit point has to count. So a blow that has met you is kept until either is sure, by `Strikes` with `GuardsIn`, and by the ring itself.
 - **It is asked from where he really stands.** If a wall, another body or a push stopped him on his way, he strikes short.
 - **The lane and the smear have an upper and a lower end:** from his feet up to as high as the weapon is at the hit point, and higher by a leap. So nobody is met who stands on a wall far above him or far below. `Low` and `High` change that for a blow.
 - **While he draws back and strikes, his feet are the blow's.** Whoever walks him gives his walking up from the beginning of the warning until the hit point, or the two pull against each other. Between two blows he walks as he likes, and `Lunging.Between` turns him.
 - **Turning is four values** (`TurnValues`). The sets that the ring calls calm and sharp are its own data.
 - **A shot commits itself by a rule of the game's.** It can turn its shooter with `Lunging.InWarning`, as the ring does.
 - **None of it is saved.** After loading he is free, and turns from standing still.
+
+### Whose turn it is
+
+[Who may hurt you next](fighting.md#who-may-hurt-you-next) is `Actors/Pressure.cs`. There is one `Pressure` for each person who is seen from inside, and one `Threat` for each who is after them. How much comes at once is the game's data (`PressureValues`). So are the sets that the ring calls adventurous and tactical, and the page has [a table of them](fighting.md#each-game-chooses-how-hard).
+
+```csharp
+Pressure pressure = new(new() { Pause = 2, AtOnce = 2, Knows = 5, UnknownLast = true, FirstMisses = true });    // on the one who is struck at
+Threat threat = pressure.Adds();                                    // one for each who is after them
+
+// In each step of the world:
+pressure.Step(seconds);
+if (!Pressure.Unseen(met.At, looks, striker.At) && !WallBetween(striker, met)) threat.Noticed();     // so is whoever is heard, or strikes
+
+// Before a blow begins:
+if (!pressure.HasTurn(threat, hitsIn: 1, late, patience: 2, coming)) return;                          // coming: what else is under way at them
+
+// When somebody who shoots commits himself:
+ShotSettled shot = pressure.Settles(threat, hitsIn: .6f, away, aimedLonger, coming);
+if (shot.AimsOn) return;                                            // too near to miss on purpose
+Vector3 way = Vector3.Normalize(met.At - striker.At), aim = met.At + Vector3.UnitY * 1.2f;
+if (shot.Why != Spared.No) aim = WideShot.PastTheEar(met.At, way, WideShot.Side(way, met.Going) is 0 ? 1 : WideShot.Side(way, met.Going), met.Body.Radius, ear: 1.5f);
+```
+
+- **It knows nobody's place and nobody's blow.** Whoever has those hands in what would hit that person as things stand (`Coming`): the shots in the air first, and then what each of them is at.
+- **Whoever is refused wants the turn from then on,** and those who aren't known about let them go first. `Threat.LetsGo` ends that.
+- **`Hurt` begins the pause,** with the share of their health that a blow or a shot took. What hurts without one, such as a fall or a poison, isn't for it.
+- **`Settles` is asked as the shooter commits himself.** From too near he goes on aiming and it is asked again. A first shot may hit once he has aimed for twice as long as he needs.
+- **`WideShot` says where a shot goes that isn't meant to hit:** into the ground ahead of them where they see it, or past their ear. Then it flies like any other.
+- **A save keeps** `Pressure.Left` and the `State` of each threat: since when they are known about, and whether their first shot is used up.
+- **Time is what the game gives `Step`,** so in a world that waits standing still uses up no pause.
+- **`Strikes` doesn't use it yet.** For whoever is in a roster that comes next.
+- **Not built:** a volley of which more than one ball may hit, a longer pause for whoever shoots from far away or badly, and shots from the far hill.
 
 ### How a shot ended
 
@@ -401,5 +462,5 @@ Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/Combat/` and Wandering
 | Force | `DaggerfallStrikes.cs`; `src/WorldRpg.Kit/Actors/ActorReactions.cs` | `Creatures/CreatureModule.Combat.cs` | `Actors/HitSteps.cs`, `Actors/Doing.cs`. Moving the body is the game's |
 | Feel | `DaggerfallStrikeFeel.cs` | `Combat/FirstPersonHeldView.cs` | None. Engine: `Rusty.Engine.FirstPerson` |
 | The dead | `src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallCorpseLootModule.cs` | `Creatures/` | None |
-| Turns | `src/WorldRpg.Kit/Ai/PursuitCoordinator.cs` | None | `Walking/MeleeCircle.cs`: who may come close. Nothing about who may hurt you next, nor about shots |
+| Turns | `src/WorldRpg.Kit/Ai/PursuitCoordinator.cs` | None | `Walking/MeleeCircle.cs`: who may come close. `Actors/Pressure.cs`: who may hurt you next, and which shots may |
 | Far fights | None | None | `crossroads/Causeway/SmallFight.cs` |

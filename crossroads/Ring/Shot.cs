@@ -72,4 +72,16 @@ internal sealed class Shot(RingFight fight, Fighter by, Seen seen, Vector3 from,
 /// <param name="Aim">Where it is aimed.</param>
 /// <param name="Spared">Why it is meant to miss you, or null if it may hit.</param>
 /// <param name="Going">Where you would be then if you went on as you did.</param>
-internal sealed record Aimed(Vector3 Aim, string? Spared, Vector3 Going);
+internal sealed record Aimed(Vector3 Aim, string? Spared, Vector3 Going)
+{
+    internal const string First = "it was his first at you";
+
+    internal static string? Says(Spared why) => why switch
+    {
+        RustyWorlds.Actors.Spared.No => null,
+        RustyWorlds.Actors.Spared.JustHit => "you had just been hit",
+        RustyWorlds.Actors.Spared.AnotherShot => "another shot was meant to hit you",
+        RustyWorlds.Actors.Spared.ABlow => "a blow was about to hit you",
+        _ => First,
+    };
+}

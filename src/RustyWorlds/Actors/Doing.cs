@@ -125,6 +125,7 @@ public sealed class Doing
 
     private Phase phase;
     private BlowTimes times;
+    private Lunging? lunging;
     private Line? line;
 
     // How much of the blow lies before what they are at now, how long they have been at that, and, under the clock of Strikes, where in it that began.
@@ -202,6 +203,21 @@ public sealed class Doing
     /// <summary>Their guard, if they have one. A blow, a flinch, a stagger or a fall takes their arms from it.</summary>
     public Guard? Guard { get; set; }
 
+    /// <summary>
+    /// How they turn and come in with a blow that has a <see cref="Lunge"/>. <see cref="Strikes"/> goes on with it for whoever is in a roster, and a game without one does
+    /// so itself. Such a game may also turn them with it between two blows, and so may one with a roster.
+    /// </summary>
+    public Lunging Lunging => lunging ??= new();
+
+    /// <summary>
+    /// Whether a blow with a <see cref="Lunge"/> has their feet, from its beginning until the hit point. As long as it does, whoever walks somebody in a roster lets them
+    /// be: neither their own way nor a turn.
+    /// </summary>
+    public bool IsComing => IsUnderWay && Making?.Lunge is not null;
+
+    /// <summary>How high a leap has them now, in metres. It is where they are drawn, and their feet stay on the ground.</summary>
+    public float Rise => lunging?.Rise ?? 0;
+
     /// <summary>The attack they are making, or null. A game that passes the time itself knows its own blows, and has none here.</summary>
     public Attack? Attack => IsFallen ? null : Making;
 
@@ -234,6 +250,7 @@ public sealed class Doing
             Enter(value.Is switch { DoingIs.Recovery => Phase.Recovery, DoingIs.Flinch => Phase.Flinch, DoingIs.Stagger => Phase.Stagger, DoingIs.Down when line is null => Phase.Down, _ => Phase.None });
             if (phase != Phase.None) (into, lasts, times, opens) = (value.Into, value.Lasts, new(0, 0, value.Lasts), value.IsOpen ? value.Lasts : 0);
             (pushing, pushLeft, pushTakes, sinceFlinch, goes, Seen) = (value.Push, value.PushLasts, value.PushLasts, value.SinceFlinch, default, null);
+            lunging?.Stops();
         }
     }
 
@@ -245,7 +262,7 @@ public sealed class Doing
     internal bool Loosed { get; set; }
 
     /// <summary>How long after the beginning of their attack they are free again. That is later than the attack says if their weapon was turned aside.</summary>
-    internal float Whole => Making is Attack attack ? MathF.Max(attack.Whole, attack.WindUp + attack.Lasts + opens) : 0;
+    internal float Whole => Making is not Attack attack ? 0 : attack.Lunge is null ? MathF.Max(attack.Whole, attack.WindUp + attack.Lasts + opens) : times.HitsAt + MathF.Max(times.Recovery, opens);
     internal bool IsOver { get; set; }
 
     /// <summary>The step in which Strikes last had them, or null if it never has. Whoever was left out of one has slept.</summary>
@@ -288,10 +305,15 @@ public sealed class Doing
     public DoingStep Step(float seconds)
     {
         ByHand();
+        return Steps(seconds);
+    }
+
+    private DoingStep Steps(float seconds, bool adds = false)
+    {
         Next();
         Notices();
         float left = Until, piece = seconds <= left + Tiny ? seconds : left;
-        Passes(piece);
+        Passes(piece, adds);
         bool now = IsUnderWay && !commits && (double)Into >= times.CommitsAt - 1e-6;
         if (now) Commits();
         ended = Lasted >= Ends - Tiny;
@@ -413,6 +435,7 @@ public sealed class Doing
     /// <summary>They have gone down, or up again. Their own blow is gone with it.</summary>
     internal void FateChanged(Fate was)
     {
+        lunging?.Stops();
         if (was == Fate.Alive || !IsFallen) Enter(Phase.None);
     }
 
@@ -427,9 +450,10 @@ public sealed class Doing
         IsDriven = true;
     }
 
-    internal void Begin(Attack attack, ActorId? at, Vector3 aim, ulong step)
+    internal void Begin(Attack attack, in BlowTimes times, ActorId? at, Vector3 aim, ulong step)
     {
-        Begin(new BlowTimes(attack.WindUp, attack.Lasts, attack.Recovery), attack);
+        Begin(times, attack);
+        if (attack.Lunge is Lunge lunge) Lunging.Begins(lunge);
         (At, Aim, Seen, Loosed, IsOver, Nearly) = (at, aim, step, false, false, null);
         Struck.Clear();
         Broken.Clear();
@@ -441,9 +465,11 @@ public sealed class Doing
     /// </summary>
     internal void Go(float seconds, ulong step)
     {
+        bool again = Seen == step;
         Seen = step;
         Notices();
-        Passes(seconds);
+        Passes(seconds, again);
+        if (Rise > 0) Lunging.ComesDown(seconds);
         if (Making is not Attack attack)
         {
             if (!IsFallen && Lasted >= Ends - Tiny) Enter(Phase.None, keepsArms: true);
@@ -453,12 +479,26 @@ public sealed class Doing
         if (phase == Phase.Strike && into >= attack.WindUp + attack.Lasts) Turns(Phase.Recovery, attack.WindUp + attack.Lasts);
     }
 
+    /// <summary>
+    /// A piece of a step of a blow with a <see cref="Lunge"/>, also under the clock of Strikes. That one goes to exactly each of its moments, so that a long step comes to
+    /// the same as many short ones.
+    /// </summary>
+    internal DoingStep GoOn(float seconds, ulong step)
+    {
+        bool again = Seen == step;
+        Seen = step;
+        DoingStep now = Steps(seconds, again);
+        if (Rise > 0 && !IsUnderWay) Lunging.ComesDown(seconds);
+        return now;
+    }
+
     internal void Stop() => Enter(Phase.None, keepsArms: true);
 
-    /// <summary>They have slept, and whatever they were at is long over.</summary>
-    internal void Slept()
+    /// <summary>Whatever they were at is lost, because they have slept or because the one it was meant for is gone. Not even a push or a leap is left of it.</summary>
+    internal void Drops()
     {
         (pushLeft, goes) = (0, default);
+        lunging?.Stops();
         if (phase != Phase.None) Stop();
     }
 
@@ -485,6 +525,7 @@ public sealed class Doing
     {
         (phase, before, into, start, opens, commits, ended, hits, Making, At) = (to, 0, 0, 0, 0, false, false, false, null, null);
         Changes++;
+        if (IsDriven && to != Phase.Back) lunging?.Ends();
         if (!keepsArms) Guard?.Swings();
         guards = GuardIs.Down;
     }
@@ -498,14 +539,16 @@ public sealed class Doing
         (guards, into, start) = (now, 0, 0);
     }
 
-    private void Passes(float seconds)
+    /// <param name="seconds">How long.</param>
+    /// <param name="adds">Whether it is one more piece of the same step, of which nobody may have asked yet how far a push moves them.</param>
+    private void Passes(float seconds, bool adds)
     {
         sinceFlinch = MathF.Min(Long, sinceFlinch + seconds);
-        goes = default;
+        if (!adds) goes = default;
         if (pushLeft > 0)
         {
             float part = MathF.Min(seconds, pushLeft);
-            goes = pushing * (part / pushTakes);
+            goes += pushing * (part / pushTakes);
             pushLeft -= part;
         }
         into += seconds;

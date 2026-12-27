@@ -171,7 +171,7 @@ internal static class MadeUp
             {
                 if (foe.UnderWay is not { } blow) continue;
                 // At the floor it sees nobody, although he counts as being in its picture.
-                bool sees = eyes != "floor" && !fight.Pressure.Unseen(foe, way);
+                bool sees = eyes != "floor" && !fight.Unseen(foe, way);
                 bool commits = sees && blow.Committed is not null;
                 // One that it only heard it can still see, and then it steps again.
                 if (!noticed.TryGetValue(blow.Number, out var it) ? commits || !sees || moves == "run" : commits && !it.Saw && moves == "step") noticed[blow.Number] = it = (fight.Clock, commits, 0);

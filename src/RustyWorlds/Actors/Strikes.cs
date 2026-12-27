@@ -17,22 +17,37 @@ namespace RustyWorlds.Actors;
 public sealed record Attack(string Name, float Reach, float WindUp, float Recovery)
 {
     /// <summary>
+    /// A blow with which somebody comes at another: they turn, commit themselves, come in and strike along a curve. Its times and its reach are the lunge's and are said
+    /// nowhere else. Here they are only read, as the blow has them. Against somebody who has to have more time the arm stays back longer.
+    /// </summary>
+    public Attack(string name, Lunge lunge) : this(name, (lunge ?? throw new ArgumentNullException(nameof(lunge))).Reach, Before(lunge), lunge.Times.Recovery, lunge.Times.Strike) => Lunge = lunge;
+
+    private Attack(string name, float reach, float windUp, float recovery, float lasts) : this(name, reach, windUp, recovery) => Lasts = lasts;
+
+    /// <summary>How they come at whoever it is meant for, or null for a swing across the floor or a shot.</summary>
+    public Lunge? Lunge { get; }
+
+    public float Reach { get; init => field = Own(value); } = Reach;
+    public float WindUp { get; init => field = Own(value); } = WindUp;
+    public float Recovery { get; init => field = Own(value); } = Recovery;
+
+    /// <summary>
     /// How high up the striker's body it starts, as a share of their height. Someone who aims by a mark at their eyes needs a
     /// shot to start there, or it hits the low wall they are looking over.
     /// </summary>
     public float Starts { get; init; } = .5f;
 
     /// <summary>For how long after the wind-up a swing goes on meeting those it reaches; nothing, it falls at once.</summary>
-    public float Lasts { get; init; }
+    public float Lasts { get; init => field = Own(value); }
 
     /// <summary>How far to either side of where they look a swing goes.</summary>
-    public float HalfArc { get; init; } = MathF.PI / 4;
+    public float HalfArc { get; init => field = Own(value); } = MathF.PI / 4;
 
     /// <summary>How many one swing can strike.</summary>
     public int Most { get; init; } = 1;
 
     /// <summary>For a shot, how fast it flies; nothing, it is a swing.</summary>
-    public float Speed { get; init; }
+    public float Speed { get; init => field = Own(value); }
 
     /// <summary>For a shot, how far about its path it touches.</summary>
     public float Girth { get; init; } = .05f;
@@ -53,6 +68,10 @@ public sealed record Attack(string Name, float Reach, float WindUp, float Recove
     public bool Heavy { get; init; }
 
     public float Whole => WindUp + Lasts + Recovery;
+
+    private static float Before(Lunge lunge) => lunge.TimesFor(StruckAt.SeenFromOutside) is var times ? times.Back + times.Holds : 0;
+
+    private float Own(float value) => Lunge is null ? value : throw new InvalidOperationException($"The attack \"{Name}\" has a Lunge, and that alone says how long it takes, how far it reaches and where it goes. Give it another Lunge instead.");
 }
 
 /// <summary>Something that can be struck but is nobody, such as a sealed doorway, as a box in the scene.</summary>
@@ -115,6 +134,30 @@ public interface IStrikeRules
     /// so a blow that can't hurt them never tires a guard.
     /// </summary>
     void Guards(ref Impact<BlowAt> hit, Actor actor, Doing struck) { }
+
+    // For attacks that have a Lunge.
+
+    /// <summary>
+    /// How this person or creature is struck at, whoever strikes and whomever it is meant for. A player in first person is <see cref="StruckAt.SeenFromInside"/>. Everybody
+    /// else is met by the drawn weapon alone. The least time counts for the one a blow is meant for, as it begins.
+    /// </summary>
+    StruckAt HowStruck(ActorId who, Actor actor) => StruckAt.SeenFromOutside;
+
+    /// <summary>How fast somebody has been going lately, in metres a second, for a blow that aims ahead of them (<see cref="Lunge.AimsAhead"/>).</summary>
+    Vector3 GoingOf(ActorId who, Actor actor) => default;
+
+    /// <summary>
+    /// Their blow turns them and has them come in, and the game moves the body now: it turns it, adds the way and what <see cref="Doing.Goes"/> says of a push, stops at walls
+    /// and other bodies, and puts them there (<see cref="Roster.Walk"/>). Then the blow is asked from where they really stand. A long step comes here in many pieces. A game
+    /// whose bodies are moved only after it gives Strikes shorter steps instead.
+    /// </summary>
+    void Comes(ActorId who, Actor actor, in LungeStep step, float seconds) => throw new InvalidOperationException("Worlds moves nobody. A game whose attacks have a Lunge says in IStrikeRules.Comes how somebody is turned and moved.");
+
+    /// <summary>
+    /// In how many seconds a guard of theirs would hold off a blow of that one, if they only asked for it now, or null when none will or one does already. The smear meets
+    /// somebody a little before the hit point, and that is what they see and hear. So as long as their guard could still be up by then, nothing is settled.
+    /// </summary>
+    float? GuardsIn(ActorId who, Actor actor, ActorId by) => null;
 }
 
 /// <summary>A shot in the air. It stays its shooter's, whatever becomes of them or whoever drives them.</summary>
@@ -217,6 +260,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         if (!doing.IsDriven) doing.Drives(ledger.Line(who));
         if (ledger.FateOf(who) != Fate.Alive) refusal = "down";
         else if (doing.IsBusy && !(doing.Seen + 1 < step)) refusal = "busy";
+        else if (attack?.Lunge is not null && at is ActorId whom && WhyLost(whom, StandingOf(who).Place) is not null) refusal = "gone";
         if (refusal is not null)
         {
             Tell(who, new News(NewsKind.Refused, at, Why: refusal));
@@ -224,7 +268,8 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         }
         Standing own = StandingOf(who);
         if (aim is null && at is ActorId target && roster.PresenceOf(target) != Presence.Away) aim = StandingOf(target).Middle - StartOf(attack!, own);
-        doing.Begin(attack!, at, aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : Walking.Facing.Forward(own.Yaw), step);
+        doing.Begin(attack!, TimesOf(attack!, at), at, aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : Walking.Facing.Forward(own.Yaw), step);
+        if (attack!.Lunge is not null) (doing.Lunging.Place, comes) = (own.Place, true);
         Note(own, doing);
         rules.Began(who, actor, attack!);
         Tell(who, new News(NewsKind.Began, at));
@@ -237,6 +282,13 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         using Timing timing = timedAs.Time();
         step++;
         Log?.Step(seconds);
+        if (comes) PassesInPieces(seconds);
+        else Passes(seconds);
+        if (underWay.Count > 0) KeepLost();
+    }
+
+    private void Passes(float seconds)
+    {
         // Shots first, so that one loosed in this step starts where the shooter stands.
         for (int i = 0; i < shots.Count; i++)
             if (Fly(shots[i], seconds) is Shot on) shots[i] = on;
@@ -250,35 +302,44 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
             if (doing.Seen + 1 < step)
             {
                 if (doing is { Attack: Attack slept, Nearly: Nearly lost }) KeepLost(who, slept, lost);
-                doing.Slept();
+                doing.Drops();
             }
-            doing.Go(seconds, step);
-            if (doing.Attack is not Attack attack) continue;
-            uint count = doing.Count;
-            float ends = attack.WindUp + attack.Lasts;
-            if (doing.Into >= attack.WindUp && (!doing.Loosed || doing.Into < ends))
-            {
-                if (attack.Speed <= 0) Swing(who, doing);
-                else if (!doing.Loosed) Loose(who, doing);
-                // What they struck may have struck back, or thrown them down.
-                if (doing.Attack != attack || doing.Count != count) continue;
-                doing.Loosed = true;
-            }
-            if (doing.Into >= ends && !doing.IsOver)
-            {
-                doing.IsOver = true;
-                if (attack.Speed <= 0 && doing.Struck.Count + doing.Broken.Count == 0) Tell(who, new News(NewsKind.Missed, doing.At));
-                if (attack.Speed <= 0) Keep(who, attack, doing.Nearly);
-                doing.Nearly = null;
-            }
-            if (doing.Into >= doing.Whole) doing.Stop();
+            if (doing.Attack is { Lunge: Lunge lunge } attack) Comes(who, actor, doing, attack, lunge, seconds);
+            else Goes(who, doing, seconds);
         }
-        if (underWay.Count > 0) KeepLost();
+    }
+
+    private void Goes(ActorId who, Doing doing, float seconds)
+    {
+        doing.Go(seconds, step);
+        if (doing.Attack is not Attack attack) return;
+        uint count = doing.Count;
+        float ends = attack.WindUp + attack.Lasts;
+        if (doing.Into >= attack.WindUp && (!doing.Loosed || doing.Into < ends))
+        {
+            if (attack.Speed <= 0) Swing(who, doing);
+            else if (!doing.Loosed) Loose(who, doing);
+            // What they struck may have struck back, or thrown them down.
+            if (doing.Attack != attack || doing.Count != count) return;
+            doing.Loosed = true;
+        }
+        if (doing.Into >= ends) IsOver(who, doing, attack);
+        if (doing.Into >= doing.Whole) doing.Stop();
+    }
+
+    private void IsOver(ActorId who, Doing doing, Attack attack)
+    {
+        if (doing.IsOver) return;
+        doing.IsOver = true;
+        if (attack.Speed <= 0 && doing.Struck.Count + doing.Broken.Count == 0) Tell(who, new News(NewsKind.Missed, doing.At));
+        if (attack.Speed <= 0) Keep(who, attack, doing.Nearly);
+        doing.Nearly = null;
     }
 
     /// <summary>
     /// Whom an attack would be meant for when someone only points it: of those within its reach, whoever a line that way goes
-    /// through most nearly at the middle, and the nearest of several in one line. Null when it goes through nobody.
+    /// through most nearly at the middle, and the nearest of several in one line. Null when it goes through nobody. An attack with a
+    /// <see cref="Lunge"/> reaches as far as it comes in and then counts, for whoever it is and as high as they stand (<see cref="Lunge.CouldMeet"/>).
     /// </summary>
     /// <param name="who">Who strikes.</param>
     /// <param name="attack">With what, for how far it reaches and where it starts.</param>
@@ -291,14 +352,14 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         way = Vector2.Normalize(way);
         Standing own = StandingOf(who);
         Vector3 from = StartOf(attack, own);
-        roster.Near(own.Place, from, attack.Reach, near);
+        roster.Near(own.Place, from, Around(attack), near);
         ActorId? ahead = null;
         (float least, float nearest) = (float.MaxValue, float.MaxValue);
         foreach (Standing met in near.All)
         {
             Vector2 there = new(met.Feet.X - from.X, met.Feet.Z - from.Z);
             float far = there.Length(), beside = MathF.Abs(way.X * there.Y - way.Y * there.X);
-            if (met.Who == who || met.Fate is Fate.Dead or Fate.Removed || Vector2.Dot(way, there) <= 0 || beside > met.Body.Radius) continue;
+            if (met.Who == who || met.Fate is Fate.Dead or Fate.Removed || Vector2.Dot(way, there) <= 0 || beside > met.Body.Radius || !Could(attack, own, met)) continue;
             // Two who stand in one line are as good as equally far beside it.
             float off = beside / far;
             if (off > least + InLine || off > least - InLine && far >= nearest || barriers.Stops(attack.As, from, met.Middle)) continue;
@@ -310,7 +371,8 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     /// <summary>
     /// Adds everyone on their feet whom an attack could meet from where someone is now, no further beside the way they look than so
     /// many radians. Whoever is out of its reach, behind something that stops it or hidden from their eyes isn't among them. It is for what
-    /// helps a player keep their view on somebody (<see cref="Handling.ViewHelp"/>), and changes no attack.
+    /// helps a player keep their view on somebody (<see cref="Handling.ViewHelp"/>), and changes no attack. How far one with a <see cref="Lunge"/> reaches is as
+    /// <see cref="Ahead"/> says.
     /// </summary>
     /// <param name="who">Who would strike.</param>
     /// <param name="attack">With what, for how far it reaches and what stops it.</param>
@@ -329,27 +391,33 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         Standing own = StandingOf(who);
         Vector3 from = StartOf(attack, own);
         float least = MathF.Cos(MathF.Min(beside, MathF.PI));
-        roster.Near(own.Place, from, attack.Reach, near);
+        roster.Near(own.Place, from, Around(attack), near);
         foreach (ref readonly Standing met in near.All)
         {
             Vector3 at = Standing.HeldOn(met.Middle, met.Body.Height / 2, eyes, way), there = at - eyes;
-            if (met.Who == who || met.Fate != Fate.Alive || Vector3.Dot(there, way) < least * there.Length() || !foe(met.Who)
+            if (met.Who == who || met.Fate != Fate.Alive || Vector3.Dot(there, way) < least * there.Length() || !Could(attack, own, met) || !foe(met.Who)
                 // What lets the attack by may still hide them: a gap that a swing goes through below the eyes, or a wall that a spell goes through.
                 || barriers.Stops(attack.As, from, met.Middle) || barriers.Stops(Reaching.Look, eyes, met.Middle)) continue;
             into.Add(new(new(met.Who.Value, 0), "", at, float.MaxValue, InteractionVisibility.Visible, InteractionAvailability.Available));
         }
     }
 
-    /// <summary>Turns an attack that hasn't fallen yet, as someone at the controls looks elsewhere.</summary>
+    /// <summary>
+    /// Turns an attack that hasn't fallen yet, as someone at the controls looks elsewhere. One with a <see cref="Lunge"/> isn't turned by it. If it is meant for nobody,
+    /// they turn that way as fast as their <see cref="TurnValues"/> have it, until they commit themselves. After that, and if it is meant for somebody, this changes nothing.
+    /// </summary>
     public void Aim(ActorId who, Vector3 aim)
     {
-        if (aim.LengthSquared() > .000001f && roster.TryGet(who, out Actor? actor) && actor.TryGet(out Doing? doing)) doing.Aim = Vector3.Normalize(aim);
+        if (aim.LengthSquared() <= .000001f || !roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return;
+        if (doing.Attack?.Lunge is not null && (doing.At is not null || !doing.IsUnderWay || doing.HasCommitted)) return;
+        doing.Aim = Vector3.Normalize(aim);
     }
 
     /// <summary>
     /// Whom a swing meets from where someone stands now: the one it is meant for first, and then the nearest, for as many as it can
     /// strike. It harms nobody, costs nothing and changes no attack of theirs. It is for a game that keeps the moments of its blows
-    /// itself, such as on the clock's list, and only asks the blade when one of them falls.
+    /// itself, such as on the clock's list, and only asks the blade when one of them falls. For an attack with a <see cref="Lunge"/> this is its hit point alone, as of
+    /// somebody who has come in to where they stand and has leapt as high as it goes.
     /// </summary>
     /// <param name="who">Who strikes. They have to be here.</param>
     /// <param name="attack">With what.</param>
@@ -361,8 +429,9 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         ArgumentNullException.ThrowIfNull(attack);
         ArgumentNullException.ThrowIfNull(met);
         Standing own = StandingOf(who);
-        roster.Near(own.Place, StartOf(attack, own), attack.Reach, near);
-        while (MeetsNext(own, attack, aim, at, met, null) is ActorId next) met.Add(next);
+        roster.Near(own.Place, StartOf(attack, own), Around(attack), near);
+        Striker by = new(own.Feet, Facing.Yaw(aim, own.Yaw), attack.Lunge?.Leaps ?? 0);
+        while (MeetsNext(own, attack, aim, at, met, null, by) is ActorId next) met.Add(next);
     }
 
     private void Swing(ActorId who, Doing doing)
@@ -393,7 +462,15 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     }
 
     /// <summary>Of those found near: the one a swing is meant for, or else the nearest it hasn't met yet. Null when it meets nobody more.</summary>
-    private ActorId? MeetsNext(in Standing own, Attack attack, Vector3 aim, ActorId? at, List<ActorId> already, Nearly? nearly)
+    /// <param name="own">Who strikes.</param>
+    /// <param name="attack">With what.</param>
+    /// <param name="aim">Which way it goes.</param>
+    /// <param name="at">Whom it is meant for.</param>
+    /// <param name="already">Whom it has met.</param>
+    /// <param name="nearly">What is noted of it.</param>
+    /// <param name="by">For one with a lunge, how they stand.</param>
+    /// <param name="into">And how far into the strike they are.</param>
+    private ActorId? MeetsNext(in Standing own, Attack attack, Vector3 aim, ActorId? at, List<ActorId> already, Nearly? nearly, in Striker by = default, float into = 1)
     {
         if (already.Count >= attack.Most) return null;
         Vector3 from = StartOf(attack, own);
@@ -404,7 +481,11 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
             Standing met = near.All[i];
             float distance = met.Who == at ? -1 : met.From(from);
             if (distance >= nearest || met.Who == own.Who || met.Fate is Fate.Dead or Fate.Removed || already.Contains(met.Who)) continue;
-            if (!Toward(attack, aim, met.Middle - from, met.Body.Radius, out float off, out float most))
+            if (attack.Lunge is Lunge lunge)
+            {
+                if (!lunge.Near(into, by, met.Feet, met.Body, HowStruck(met.Who)).Meets) continue;
+            }
+            else if (!Toward(attack, aim, met.Middle - from, met.Body.Radius, out float off, out float most))
             {
                 nearly?.Notes(Of(met, own.Place, Kept.Beside, off - most, off, SideOf(aim, met.Middle - from)));
                 continue;

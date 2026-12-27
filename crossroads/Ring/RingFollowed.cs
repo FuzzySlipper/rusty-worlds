@@ -54,7 +54,7 @@ internal sealed class RingFollowed(RingFight fight, Func<int, string> name, Func
         if (tells is null || Called(whom) is not { } foe) return;
         // The warning, the time after he has committed himself and the strike are one blow.
         DoingIs does = foe.Is is DoingIs.Committed or DoingIs.Strike ? DoingIs.Warning : foe.Is;
-        (DoingIs, Blow?, bool) now = (does, does == DoingIs.Warning ? foe.UnderWay?.Blow : null, foe.WantsTurn);
+        (DoingIs, Blow?, bool) now = (does, does == DoingIs.Warning ? foe.UnderWay?.Blow : null, foe.Threat.WantsTurn);
         if (now == was) return;
         was = now;
         tells(new(Now, Says(now), Why(now)));
