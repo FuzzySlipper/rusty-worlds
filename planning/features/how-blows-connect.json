@@ -41,7 +41,7 @@
     "tasks": [
       12979
     ],
-    "notes": "An enemy's blow at whoever sees it from inside came from Crossroads' ring: its path, how far it counts, how high, how he turns, commits himself and comes in. Whoever is in a roster can't use it yet. Everybody else's blow is still an arc across the floor.",
+    "notes": "An enemy's blow at whoever sees it from inside came from Crossroads' ring: its path, how far it counts, how high, how he turns, commits himself and comes in. It is there with a roster and without one. Everybody else's blow is still an arc across the floor.",
     "needs": [
       "attack-moves"
     ]

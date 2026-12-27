@@ -30,6 +30,9 @@ internal sealed class Nearly(ActorId? whom)
     internal Vector3? First { get; set; }
     internal bool WouldHaveMet { get; set; }
 
+    /// <summary>Whether it is a blow with a <see cref="Lunge"/>. That is asked at many moments, and the one at which it came nearest counts, whether it was too far or beside then.</summary>
+    internal bool Comes { get; init; }
+
     /// <summary>Where it began and where it went to, at the moment at which it came nearest.</summary>
     internal Vector3 From { get; private set; }
     internal Vector3 To { get; private set; }
@@ -63,10 +66,12 @@ internal sealed class Nearly(ActorId? whom)
     /// <summary>Notes it, if it is about the one it is meant for, and nearer to landing than what was noted before. Answers whether it was.</summary>
     internal bool Notes(in KeptFrom one)
     {
-        if (whom is ActorId meant && meant != one.Who || Best is KeptFrom best && (best.Is < one.Is || best.Is == one.Is && best.By <= one.By)) return false;
+        if (whom is ActorId meant && meant != one.Who || Best is KeptFrom best && (Rank(best.Is) < Rank(one.Is) || Rank(best.Is) == Rank(one.Is) && best.By <= one.By)) return false;
         (Best, From, To) = (one, from, to);
         return true;
     }
+
+    private Kept Rank(Kept one) => !Comes ? one : one switch { Kept.Spared => Kept.Beside, Kept.Beside or Kept.TooFar => Kept.TooFar, _ => one };
 
     /// <summary>Something solid stopped it, and nobody whom it came near matters.</summary>
     internal void IsStopped((string What, Vector3 At) by) => (Best, Wall, From, To) = (null, by, from, to);
@@ -99,17 +104,56 @@ public sealed partial class Strikes
     {
         if (Log is not { IsOn: true }) return doing.Nearly = null;
         if (doing.Nearly is not null) return doing.Nearly;
-        Nearly nearly = new(doing.At);
         Attack attack = doing.Attack!;
+        Nearly nearly = new(doing.At) { Comes = attack.Lunge is not null };
         Vector3 from = StartOf(attack, own);
         nearly.Goes(own.Place, roster.InPlace(own.Place, from), roster.InPlace(own.Place, from + Flat(doing.Aim) * attack.Reach));
         if (doing.At is ActorId at && Here(at, own.Place) is Standing met)
         {
             (nearly.First, nearly.Body) = (roster.InPlace(own.Place, met.Feet), met.Body);
-            nearly.WouldHaveMet = met.From(from) <= attack.Reach && (attack.Speed > 0 ? Past(from, doing.Aim, met.Feet, met.Body, attack.Girth, out _, out _) <= 0 : Toward(attack, doing.Aim, met.Middle - from, met.Body.Radius, out _, out _));
+            nearly.WouldHaveMet = attack.Lunge is null && met.From(from) <= attack.Reach && (attack.Speed > 0 ? Past(from, doing.Aim, met.Feet, met.Body, attack.Girth, out _, out _) <= 0 : Toward(attack, doing.Aim, met.Middle - from, met.Body.Radius, out _, out _));
         }
         underWay.Add((own.Who, doing, attack, nearly));
         return doing.Nearly = nearly;
+    }
+
+    /// <summary>They have committed themselves. From now on it only depends on the one it is meant for whether it meets them, so that is where they stood first.</summary>
+    private void NoteCommitted(Nearly nearly, string place)
+    {
+        if (nearly.Whom is ActorId whom && Here(whom, place) is Standing met) nearly.First = roster.InPlace(place, met.Feet);
+    }
+
+    /// <summary>By how much one moment of a strike with a <see cref="Lunge"/> misses the one it is meant for, or anybody if that is nobody.</summary>
+    private void NoteNear(Nearly nearly, in Standing own, Lunge lunge, in Striker by, float into, Doing doing)
+    {
+        nearly.Goes(own.Place, roster.InPlace(own.Place, own.Middle), roster.InPlace(own.Place, own.Middle + by.Ahead * lunge.Curve.Climax));
+        // Before it counts as far as it is seen the arm is still up, and how near that is to somebody says nothing.
+        if (into < lunge.Curve.GrowsFrom) return;
+        if (nearly.Whom is not ActorId whom)
+        {
+            foreach (ref readonly Standing one in near.All)
+                if (one.Who != own.Who && one.Fate is not (Fate.Dead or Fate.Removed) && !doing.Struck.Contains(one.Who)) nearly.Notes(Missed(lunge, one, own.Place, by, into));
+            return;
+        }
+        if (doing.Struck.Contains(whom) || Here(whom, own.Place) is not Standing met) return;
+        nearly.Notes(Missed(lunge, met, own.Place, by, into));
+        if (nearly.First is Vector3 first) nearly.WouldHaveMet |= lunge.Near(into, by, roster.InScene(own.Place, first), met.Body, HowStruck(whom)).Meets;
+    }
+
+    private KeptFrom Missed(Lunge lunge, in Standing met, string place, in Striker by, float into)
+    {
+        StruckAt at = HowStruck(met.Who);
+        LungeNear now = lunge.Near(into, by, met.Feet, met.Body, at);
+        (float misses, bool far) = (now.Blade, now.Ahead > lunge.Curve.Drawn);
+        if (at.Smear && lunge.Curve.Reaches(into) is > 0 and float reaches)
+        {
+            float beyond = MathF.Max(now.Ahead - reaches, -now.Ahead), beside = MathF.Abs(now.Aside) - lunge.Curve.ToSide;
+            (float smear, bool further) = lunge.Curve.From != SwingsFrom.Ahead ? (now.Gap, now.Beyond) : (new Vector2(MathF.Max(0, beyond), MathF.Max(0, beside)).Length(), now.Ahead > reaches && beyond > beside);
+            float level = MathF.Max(0, smear), high = MathF.Abs(now.Above);
+            (misses, far) = (new Vector2(level, high).Length(), further);
+            if (high > level) return Of(met, place, Kept.Beside, misses, side: now.Above > 0 ? "under" : "over");
+        }
+        return Of(met, place, far ? Kept.TooFar : Kept.Beside, MathF.Max(0, misses), side: far ? null : now.Aside > 0 ? "right" : "left");
     }
 
     /// <summary>It leaves now. Whoever strikes at the controls has turned since they began, so whom it would meet counts from here.</summary>
@@ -256,14 +300,21 @@ public sealed partial class Strikes
             Kept.Gone => WhyMissed.Gone,
             _ => nearly.Wall is not null ? WhyMissed.Between : meant ? WhyMissed.Gone : WhyMissed.Nobody,
         });
-        bool swings = attack.Speed <= 0, beside = over is null && best is { Is: Kept.Beside }, tooFar = over is null && best is { Is: Kept.TooFar };
+        // A swing across the floor misses by an angle, and everything else by so many metres.
+        bool swings = attack.Speed <= 0 && attack.Lunge is null, beside = over is null && best is { Is: Kept.Beside }, tooFar = over is null && best is { Is: Kept.TooFar };
         Log.Add(new LoggedStrike
         {
-            By = Name(who), With = attack.Name, IsShot = !swings, Whom = whom is ActorId named ? Name(named) : null, WasMeant = meant, Struck = nearly.Struck, Why = why, Also = also,
+            By = Name(who), With = attack.Name, IsShot = attack.Speed > 0, Whom = whom is ActorId named ? Name(named) : null, WasMeant = meant, Struck = nearly.Struck, Why = why, Also = also,
             Metres = tooFar || beside && !swings ? best!.Value.By : null, Degrees = beside && swings ? Degrees(best!.Value.By) : null, Off = beside && swings ? Degrees(best!.Value.Off) : null, Side = beside ? best!.Value.Side : null,
             Between = why == WhyMissed.Between ? nearly.Wall?.What : null, StoppedAt = why == WhyMissed.Between && nearly.Wall is var (_, at) ? roster.InPlace(nearly.Place, at) : null,
-            Place = nearly.Place, From = nearly.From, To = nearly.To, HalfArc = swings ? attack.HalfArc : 0, Stood = best?.Stood ?? nearly.First, StoodFirst = nearly.First, Body = best?.Body ?? nearly.Body,
+            Place = nearly.Place, From = nearly.From, To = nearly.To, HalfArc = swings ? attack.HalfArc : 0, Outline = over is null ? OutlineOf(who, attack, whom, nearly.Place) : null, Stood = best?.Stood ?? nearly.First, StoodFirst = nearly.First, Body = best?.Body ?? nearly.Body,
         });
+    }
+
+    private List<Vector3>? OutlineOf(ActorId who, Attack attack, ActorId? whom, string place)
+    {
+        if (attack.Lunge is not Lunge lunge || Here(who, place) is not Standing own) return null;
+        return lunge.Outline(new(roster.InPlace(place, own.Feet), own.Yaw, lunge.Leaps), whom is ActorId met ? HowStruck(met) : default);
     }
 
     private string Name(ActorId who) => ledger.Knows(who) ? Log!.NameOf(who) : who.ToString();

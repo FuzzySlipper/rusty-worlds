@@ -4,6 +4,7 @@ using Crossroads.Player;
 using Crossroads.Ring;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 using Asked = RustyWorlds.Playing.Asked;
 using BlowCurve = RustyWorlds.Actors.BlowCurve;
@@ -17,7 +18,7 @@ using WeaponArm = RustyWorlds.Actors.WeaponArm;
 namespace Crossroads.Tests.Ring;
 
 /// <summary>How a blow counts in the ring, as docs/fighting.md has it. You are moved here by hand, and he stands where he has threatened you from.</summary>
-public sealed class BlowTests
+public sealed partial class BlowTests
 {
     private const float Step = 1f / 60;
 
@@ -529,11 +530,13 @@ public sealed class BlowTests
         // Without a wait between blows that differs, and with the arm steady, a test knows what comes.
         RingFight fight = new(scene.Values, scene.Ground.Barriers);
         at = start ?? new(0, 0, 0);
+        between = scene.Ground.Barriers;
         fight.Begin(at - new Vector3(0, 0, start is null ? scene.Values.Foe.Threatens : 1.8f), at);
         play(fight, scene.Values);
     });
 
     [ThreadStatic] private static Vector3 at;
+    [ThreadStatic] private static Barriers? between;
 
     /// <summary>Lets time pass until his next blow is over, the next of its kind if one is asked for, and says what came of it.</summary>
     /// <param name="goes">How fast you go, given his blow and the way from him to you.</param>

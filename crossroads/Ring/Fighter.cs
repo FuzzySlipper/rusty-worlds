@@ -38,7 +38,6 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private float raisesAt = -1, keepsUp, answersIn = -1;
     private readonly Breath breath = new();
     private readonly Doing doing = new() { Guard = new() };
-    private readonly Lunging lunging = new();
     private Guard OwnGuard => doing.Guard!;
     private RaisedGuard raised;
     private int revision = -1;
@@ -57,7 +56,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal Vector3 Feet { get; private set; }
 
     /// <summary>How high a leap has him now, in metres.</summary>
-    internal float Rise => lunging.Rise;
+    internal float Rise => doing.Lunging.Rise;
     internal float Yaw { get; private set; }
 
     /// <summary>What he is at. It is the one truth about him: what is drawn follows it and never decides.</summary>
@@ -135,7 +134,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (Kind.Guards && !OwnGuard.IsUp) breath.Rests(seconds, HisBreath);
         Guards(seconds);
         // Whoever has leapt comes down again when the blow is over, or was broken off.
-        if (now is null) lunging.ComesDown(seconds);
+        if (now is null) doing.Lunging.ComesDown(seconds);
         switch (at)
         {
             case DoingIs.Free:
@@ -335,7 +334,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         now = Last = fight.Begins(blow, his, this);
         (met, raisesAt, answersIn) = (null, -1, -1);
         doing.Begin(his.Times);
-        lunging.Begins(his.LungeOf(blow));
+        doing.Lunging.Begins(his.LungeOf(blow));
         fight.Tell(unseen ? "draws back behind" : "draws back", this);
     }
 
@@ -355,7 +354,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     /// <summary>Between two blows, and behind his guard, he turns to you. Returns how far off he still was.</summary>
     private float Turns(float seconds)
     {
-        (Yaw, float off) = lunging.Between(Yaw, Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning, seconds);
+        (Yaw, float off) = doing.Lunging.Between(Yaw, Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning, seconds);
         return off;
     }
 
@@ -366,15 +365,15 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         {
             if (now!.Committed is not null) return;
             Vector3 aim = fight.You + fight.Going * (Values.AimsAhead * MathF.Max(0, Values.HitsAt - (float)BlowInto));
-            (Yaw, _) = lunging.InWarning(Yaw, Facing.Yaw((aim - Feet) with { Y = 0 }, Yaw), Values.Turning, seconds);
+            (Yaw, _) = doing.Lunging.InWarning(Yaw, Facing.Yaw((aim - Feet) with { Y = 0 }, Yaw), Values.Turning, seconds);
             if (BlowInto < Values.CommitsAt - 1e-6 || !Aims()) return;
-            lunging.Stops();
+            doing.Lunging.Stops();
             Commits();
             return;
         }
         // The one of the comparisons that follows you to the last moment.
-        if (Values.Counts == Counts.AimedAtYou && lunging.IsCommitted && Is != DoingIs.Strike) (Yaw, _) = lunging.InWarning(Yaw, Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning, seconds);
-        LungeStep goes = lunging.Goes(seconds, doing, Stance, new LungeTarget(fight.You, fight.Going));
+        if (Values.Counts == Counts.AimedAtYou && doing.Lunging.IsCommitted && Is != DoingIs.Strike) (Yaw, _) = doing.Lunging.InWarning(Yaw, Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning, seconds);
+        LungeStep goes = doing.Lunging.Goes(seconds, doing, Stance, new LungeTarget(fight.You, fight.Going));
         Yaw = goes.Yaw;
         if (goes.Commits) Commits();
         Move(goes.By);
@@ -449,7 +448,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (now!.Moments is [.., var last] && at - last.At < (Is == DoingIs.Strike ? .004 : .02) && doing.Until > 1e-6f) return;
         WeaponArm arm = ArmNow();
         (Vector3 hand, Vector3 tip) = Weapon(arm);
-        Smear smear = reaches > 0 && Sweeps ? lunging.Lunge!.SmearAt(into) : new(new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z));
+        Smear smear = reaches > 0 && Sweeps ? doing.Lunging.Lunge!.SmearAt(into) : new(new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z));
         now.Moments.Add(new(at, Flat(Feet), Yaw, reaches, Flat(hand), Flat(tip), Flat(fight.You), Facing.Yaw(fight.Looks), Flat(InTheRing(new(smear.Far.X, 0, smear.Far.Y))), Flat(InTheRing(new(smear.Front.X, 0, smear.Front.Y))), fight.Yours.Height, fight.Yours.Counts, fight.Yours.Tired) { Around = fight.Around(this), Knows = fight.Pressure.Knows(this), Pause = fight.Pressure.Left });
     }
 
@@ -483,7 +482,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     /// <summary>Where somebody of your size who stands there is to his blow.</summary>
     private LungeNear NearTo(float into, Vector3 feet)
     {
-        if (Values.Counts != Counts.AimedAtYou) return lunging.Lunge!.Near(into, Stance, feet, RingFight.Body, StruckAt.SeenFromInside);
+        if (Values.Counts != Counts.AimedAtYou) return doing.Lunging.Lunge!.Near(into, Stance, feet, RingFight.Body, StruckAt.SeenFromInside);
         (float ahead, float aside) = Stance.Where(feet);
         return new(into >= 1 && MathF.Sqrt(ahead * ahead + aside * aside) <= now!.Curve.Climax && MathF.Abs(MathF.Atan2(aside, ahead)) <= Seen.ToEitherSide, false, ahead, aside);
     }
@@ -633,5 +632,5 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         return (dice >> 8) / (float)(1 << 24);
     }
 
-    internal string Everything => $"{MathF.Min(SinceKnown, 1000):R} {HasShot} {WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice}";
+    internal string Everything => $"{MathF.Min(SinceKnown, 1000):R} {HasShot} {WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {doing.Lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice}";
 }
