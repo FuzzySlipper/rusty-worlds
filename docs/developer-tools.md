@@ -93,7 +93,7 @@ A page is written anew about once a second while somebody looks at it, and after
 
 ### What a game does for it
 
-It registers `MenuDebugModule` with its pages. Those above are in `EveryGamesPages`, and each takes the part that it is for. On its page in the browser it calls `mountDeveloperMenu`, and gives it the Engine's shell and console. In Crossroads that is about forty lines, with the key. A game with the line to type in too asks `takesBack` when that closes, before it takes the keys back.
+It registers `MenuDebugModule` with its pages. Those above are in `EveryGamesPages`, and each takes the part that it is for. On its page in the browser it calls `mountDeveloperMenu`, and gives it the Engine's shell and console. In Crossroads that is about forty lines, with the key. A game with the line to type in too asks `takesBack` when that closes, before it takes the keys back. A game that is also built as a page (`rusty build --web`) gives both the link to its commands as `linkHere(createLiveDebugHttpTransport())`. Of the Engine's own tabs only Objects works there.
 
 ### What each game would delete
 

@@ -86,6 +86,23 @@ sets how fast, E has you stand under it, and Tab brings it back. From a tool,
 The street is drawn in [small cubes](docs/small-cubes.md). That page says how to
 compare them with plain boxes, and how to change a model.
 
+### As a page, drawn by the browser
+
+```bash
+rusty build --web .runtime/web-preview --live-debug
+```
+
+makes a folder that any static file host can serve, over `https` or from
+`localhost`. The whole game runs in the browser and is drawn by the graphics
+card of the machine it is on, so a busy machine that serves it does no harm. The
+build needs the .NET workload `wasm-tools`, and takes minutes and many cores.
+Asset Studio's tab Crossroads builds it and shows it, with a button for each
+scene.
+
+The developer menu and the line to type in work there. The island and the
+downpours don't start yet and say so, because the Engine needs a worker for them
+that a page doesn't have. The menu's tab Commands stays empty, and says why.
+
 ### On Windows, in a window of its own
 
 It needs Git, the .NET 10 SDK, Node.js 22 or later, and a graphics driver with
