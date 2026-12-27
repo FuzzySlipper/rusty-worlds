@@ -48,7 +48,7 @@ public sealed partial class Strikes
     private readonly List<Coming> under = [];
     private readonly List<ActorId> gone = [];
 
-    /// <summary>The pressure on somebody, to be read, or null when the game has given them none or nobody has been after them yet.</summary>
+    /// <summary>The pressure on somebody, to be read, or null when the game has given them none. It is there from their first step on, or as soon as somebody is after them.</summary>
     public Pressure? PressureOn(ActorId whom) => pressed.TryGetValue(whom, out Pressed? on) ? on.Pressure : null;
 
     /// <summary>How one is after another, to be read, or null when they aren't.</summary>
@@ -97,12 +97,12 @@ public sealed partial class Strikes
     public bool HasTurn(ActorId who, Attack attack, ActorId at)
     {
         ArgumentNullException.ThrowIfNull(attack);
+        LeavesOthers(who, at);
         return On(at) is not Pressed on || HasTurn(on, who, attack, at, Longer(on, who, at));
     }
 
     private bool HasTurn(Pressed on, ActorId who, Attack attack, ActorId at, float longer)
     {
-        LeavesOthers(who, at);
         Threat threat = After(on, at, who);
         if (attack.Speed > 0) return true;
         bool waited = threat.WantsTurn;
@@ -187,6 +187,20 @@ public sealed partial class Strikes
                 else if (!CanWait(who)) threat.LetsGo();
             foreach (ActorId who in gone) on.Drops(who);
         }
+        // Everybody awake who has one is known before anything strikes them, so that a blow at nobody in particular begins their pause at its own moment too.
+        int before = pressed.Count;
+        foreach (ActorId who in roster.Awake) On(who);
+        if (pressed.Count > before) comes = NeedsPieces();
+    }
+
+    /// <summary>Whoever strikes or aims at somebody under pressure who is gone has lost it, as with a <see cref="Lunge"/>. So nobody goes on with a turn that isn't theirs any more when that one is back.</summary>
+    private bool LosesThem(ActorId who, Doing doing, Attack attack)
+    {
+        if (pressed.Count == 0 || doing.At is not ActorId at || !pressed.ContainsKey(at)) return false;
+        if (attack.Speed > 0 ? doing.Loosed : doing.IsOver || doing.Struck.Contains(at)) return false;
+        if (WhyLost(at, StandingOf(who).Place) is not string why) return false;
+        BreaksOff(who, doing, attack, at, why);
+        return true;
     }
 
     /// <summary>Time passes. Whoever has stopped asking doesn't wait any more, however long the step is in which that falls.</summary>
@@ -281,9 +295,12 @@ public sealed partial class Strikes
         foreach (float to in (ReadOnlySpan<float>)[side, -side])
         {
             Vector3 past = WideShot.PastTheEar(then, way, to, met.Body.Radius + attack.Girth, met.Body.Height * (5f / 6));
-            if (IsFree(attack, own, met.Who, from, from + Vector3.Normalize(past - from) * attack.Reach)) return past;
+            if (IsFree(attack, own, met.Who, from, past)) return past;
         }
-        return ground;
+        // Somebody is in the way of all of that. So it goes into the ground before them, and at last at the shooter's own feet.
+        for (float share = 1; share > .02f; share *= .85f)
+            if (Vector3.Lerp(own.Feet, ground, share) is var nearer && IsFree(attack, own, met.Who, from, nearer)) return nearer;
+        return own.Feet + way * .05f;
     }
 
     /// <summary>What the log of blows says of a shot that wasn't meant to hit.</summary>
@@ -296,10 +313,11 @@ public sealed partial class Strikes
         _ => "meant to miss, because it was the first at them",
     };
 
-    /// <summary>Whether nobody stands where a shot would go, friend or not, before something solid stops it.</summary>
-    private bool IsFree(Attack attack, in Standing own, ActorId but, Vector3 from, Vector3 to)
+    /// <summary>Whether nobody stands where a shot would go that is aimed at some point, friend or not, as far as it flies or until something solid stops it.</summary>
+    private bool IsFree(Attack attack, in Standing own, ActorId but, Vector3 from, Vector3 aim)
     {
-        float far = Vector3.Distance(from, to), clear = barriers.Clear(attack.As, from, to);
+        Vector3 to = from + Vector3.Normalize(aim - from) * attack.Reach;
+        float far = attack.Reach, clear = barriers.Clear(attack.As, from, to);
         if (clear < far) to = from + (to - from) * (clear / far);
         roster.Near(own.Place, (from + to) / 2, Vector3.Distance(from, to) / 2 + 1, near);
         foreach (ref readonly Standing one in near.All)

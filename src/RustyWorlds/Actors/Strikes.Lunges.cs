@@ -30,7 +30,7 @@ public sealed partial class Strikes
     /// <summary>Whether it could meet one of those, if it began now.</summary>
     private bool Could(Attack attack, in Standing own, in Standing met) => attack.Lunge is not Lunge lunge || lunge.CouldMeet(new(own.Feet, own.Yaw), met.Feet, met.Body, HowStruck(met.Who));
 
-    /// <summary>Why a lunge at somebody is lost, or null as long as they are there and on their feet.</summary>
+    /// <summary>Why a blow at somebody is lost, or null as long as they are there and on their feet.</summary>
     private string? WhyLost(ActorId whom, string place) => Here(whom, place) is not Standing met ? "because whoever it was meant for has left"
         : met.Fate != Fate.Alive ? "because whoever it was meant for is down" : roster.PresenceOf(whom) == Presence.Asleep ? "because whoever it was meant for has fallen asleep" : null;
 
@@ -54,8 +54,22 @@ public sealed partial class Strikes
             left -= piece;
         }
         while (left > 0);
-        comes = pressed.Count > 0 && shots.Count > 0;
-        foreach (ActorId who in roster.Awake) comes |= roster.TryGet(who, out Actor? actor) && actor.TryGet(out Doing? doing) && doing.Attack is Attack attack && (attack.Lunge is not null || pressed.Count > 0);
+        comes = NeedsPieces();
+    }
+
+    private bool NeedsPieces()
+    {
+        bool needs = pressed.Count > 0 && shots.Count > 0;
+        foreach (ActorId who in roster.Awake) needs |= roster.TryGet(who, out Actor? actor) && actor.TryGet(out Doing? doing) && doing.Attack is Attack attack && (attack.Lunge is not null || pressed.Count > 0);
+        return needs;
+    }
+
+    private void BreaksOff(ActorId who, Doing doing, Attack attack, ActorId at, string why)
+    {
+        Keep(who, attack, doing.Nearly, WhyMissed.BrokenOff, why);
+        doing.Nearly = null;
+        doing.Drops();
+        Tell(who, new News(NewsKind.BrokeOff, at));
     }
 
     private void Comes(ActorId who, Actor actor, Doing doing, Attack attack, Lunge lunge, float seconds)
@@ -72,10 +86,7 @@ public sealed partial class Strikes
                 // Whoever has fallen to this same blow has it end as it began. One that has met them and waits for their guard hasn't struck yet.
                 if ((!doing.Struck.Contains(at) || lunging.Waiting.Contains(at)) && WhyLost(at, own.Place) is string why)
                 {
-                    Keep(who, attack, doing.Nearly, WhyMissed.BrokenOff, why);
-                    doing.Nearly = null;
-                    doing.Drops();
-                    Tell(who, new News(NewsKind.BrokeOff, at));
+                    BreaksOff(who, doing, attack, at, why);
                     return;
                 }
                 if (roster.TryGet(at, out Actor? whom)) target = new(roster.InPlace(lunging.Place, StandingOf(at).Feet), rules.GoingOf(at, whom));

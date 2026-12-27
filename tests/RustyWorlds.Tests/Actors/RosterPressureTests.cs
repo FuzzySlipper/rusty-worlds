@@ -85,7 +85,6 @@ public sealed class RosterPressureTests
                 case "leaves": fight.Game.Roster.Leave(one); break;
                 case "strikes": fight.Goes(with == "slow" ? 1.25f : .75f); break;
                 default:
-                    if (with == "slow") continue;
                     fight.Game.Roster.Sleep(fight.You);
                     fight.Game.Roster.Step(fight.Game.Roster.Now);
                     fight.Goes(Seconds);
@@ -97,6 +96,25 @@ public sealed class RosterPressureTests
         }
     }
 
+    /// <summary>Whoever aims at somebody who is gone for a moment has to begin again too. Where nobody has a pressure an ordinary attack goes on, as it always has.</summary>
+    [Theory]
+    [InlineData("shoot", true)]
+    [InlineData("slow", true)]
+    [InlineData("shoot", false)]
+    [InlineData("slow", false)]
+    public void An_attack_at_somebody_who_is_gone_is_broken_off(string with, bool pressure)
+    {
+        Fight fight = new(pressure ? Loose : null);
+        ActorId one = fight.Put(new(0, 0, -2));
+        Assert.True(fight.Begins(one, with));
+        fight.Goes(.3f);
+        fight.Game.Roster.Sleep(fight.You);
+        fight.Game.Roster.Step(fight.Game.Roster.Now);
+        fight.Goes(Seconds);
+        Assert.Equal(pressure ? DoingIs.Free : DoingIs.Warning, fight.DoingOf(one).Is);
+        if (pressure) Assert.Contains("fallen asleep", fight.Game.Log.Last[^1].Says);
+    }
+
     /// <summary>Whoever isn't known about lets those go first who are and who want the turn. That is over as soon as they don't.</summary>
     [Theory]
     [InlineData("goes on", false)]
@@ -105,10 +123,12 @@ public sealed class RosterPressureTests
     [InlineData("sleeps", true)]
     [InlineData("leaves", true)]
     [InlineData("goes for another", true)]
+    [InlineData("asks at another", true)]
+    [InlineData("asks at a stranger", true)]
     public void Whoever_wants_the_turn_wants_it_only_as_long_as_they_can_and_ask(string how, bool goes)
     {
         Fight fight = new(Loose with { AtOnce = 1 });
-        ActorId busy = fight.Put(new(-1, 0, -1)), known = fight.Put(new(1, 0, -1)), unknown = fight.Put(new(0, 0, 1)), another = fight.Put(new(3, 0, -1), "captain");
+        ActorId busy = fight.Put(new(-1, 0, -1)), known = fight.Put(new(1, 0, -1)), unknown = fight.Put(new(0, 0, 1)), another = fight.Put(new(3, 0, -1), "captain"), stranger = fight.Put(new(3, 0, 1));
         Assert.True(fight.Begins(busy, "cut"));
         Assert.False(fight.Begins(known, "cut"));
         Assert.True(fight.Strikes.ThreatTo(fight.You, known) is { WantsTurn: true });
@@ -122,6 +142,8 @@ public sealed class RosterPressureTests
             case "dies": fight.Game.Harm.Hurt(known, Blow.Everything("cold")); break;
             case "sleeps": fight.Game.Roster.Sleep(known); break;
             case "leaves": fight.Game.Roster.Leave(known); break;
+            case "asks at another": fight.Strikes.HasTurn(known, fight.Game.Attacks["cut"], another); break;
+            case "asks at a stranger": Assert.True(fight.Strikes.HasTurn(known, fight.Game.Attacks["cut"], stranger)); break;
             default: fight.Strikes.Begin(known, "cut", at: another); break;
         }
         fight.Game.Roster.Step(fight.Game.Roster.Now);
@@ -193,6 +215,30 @@ public sealed class RosterPressureTests
         fight.Begins(one, "cut");
         fight.Goes(1);
         Assert.Equal((1, 0), (fight.Left, fight.Pressure.Left));
+    }
+
+    /// <summary>A blow at nobody in particular begins it too, at the moment at which it lands, however long the step is. Nobody was known to be after them before.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(.5f)]
+    [InlineData(Seconds)]
+    public void The_pause_begins_when_the_blow_lands(float step)
+    {
+        foreach (string with in (string[])["cut", "shoot"])
+        {
+            Fight fight = new(Loose);
+            ActorId one = fight.Put(new(0, 0, with == "cut" ? -1 : -8));
+            Assert.True(fight.Strikes.Begin(one, with, aim: Vector3.UnitZ));
+            // The cut lands after half a second, and the arrow after 1.4.
+            fight.Goes(with == "cut" ? 1 : 2, step);
+            Assert.Equal(97, fight.Left);
+            Assert.Equal(with == "cut" ? .1f : 0, fight.Pressure.Left, .03f);
+            if (with == "cut") continue;
+            fight = new(Loose with { Pause = 20 });
+            Assert.True(fight.Strikes.Begin(fight.Put(new(0, 0, -8)), with, aim: Vector3.UnitZ));
+            fight.Goes(2, step);
+            Assert.Equal(5.4f, fight.Pressure.Left, .04f);
+        }
     }
 
     /// <summary>The first shot of each goes past, and the next may hit. Then there is the pause, in which others miss.</summary>
@@ -280,6 +326,27 @@ public sealed class RosterPressureTests
         }
         // With room on both sides it goes by either, and else by the free one or into the ground.
         if (!left && !right) Assert.Equal(2, sides.Count);
+    }
+
+    /// <summary>With somebody in the very way of it, it goes into the ground before them.</summary>
+    [Theory]
+    [InlineData(-10)]
+    [InlineData(-14.2f)]
+    [InlineData(-1)]
+    public void A_spared_shot_goes_into_the_ground_before_whoever_is_in_the_way(float z)
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            Fight fight = new(Loose);
+            for (int more = 0; more < i; more++) fight.Put(new(30 + more, 0, 30));
+            ActorId archer = fight.Put(new(0, 0, -15));
+            ActorId[] between = [fight.Put(new(0, 0, z), "captain"), fight.Put(new(-.6f, 0, z)), fight.Put(new(.6f, 0, z))];
+            double[] had = [.. between.Select(fight.Game.LifeOf)];
+            Assert.True(fight.Begins(archer, "shoot"));
+            fight.Goes(4);
+            Assert.Equal(had, between.Select(fight.Game.LifeOf));
+            Assert.Equal((100, Spared.First), (fight.Left, Assert.Single(fight.Game.Ended).Shot.Spared));
+        }
     }
 
     /// <summary>Whoever walks into one is hit, as by any shot.</summary>

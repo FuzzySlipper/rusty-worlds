@@ -321,7 +321,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         using Timing timing = timedAs.Time();
         step++;
         Log?.Step(seconds);
-        if (pressed.Count > 0) PressureBegins();
+        PressureBegins();
         if (comes) PassesInPieces(seconds);
         else Passes(seconds);
         if (underWay.Count > 0) KeepLost();
@@ -354,7 +354,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     private void Goes(ActorId who, Doing doing, float seconds)
     {
         doing.Go(seconds, step);
-        if (doing.Attack is not Attack attack) return;
+        if (doing.Attack is not Attack attack || LosesThem(who, doing, attack)) return;
         if (doing.Settled is null && doing.Into >= SettlesAt(attack) - Least)
         {
             if (!Settles(who, doing, attack)) return;

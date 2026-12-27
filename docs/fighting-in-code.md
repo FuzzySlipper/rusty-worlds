@@ -319,11 +319,11 @@ PressureState? kept = strikes.KeepsPressure(player);                // for a sav
 - **A shot is always let begin.** `Attack.Settles` says how long before it leaves he commits himself: 0.4 seconds, if the game says nothing. Then it is settled whether it may hit, and nothing follows them any more.
 - **A blow at nobody is never asked for a turn.** `at` is what names somebody.
 - **Whoever is refused waits as long as he goes on asking,** at least once a second. That is over when he falls, sleeps, leaves or goes for somebody else. Those who aren't known about let others go first for `PressureValues.Patience` at most, 2 seconds if the game says nothing.
-- **Nobody holds a turn.** What is under way is read from what everybody is doing at that moment. So a blow that ends in whatever way has given its turn back.
+- **Nobody holds a turn.** What is under way is read from what everybody is doing at that moment. So a blow that ends in whatever way has given its turn back. Any attack at them is broken off when they leave, sleep or fall, as a lunge is (`NewsKind.BrokeOff`).
 - **The pause begins with what another's blow or shot really took,** after the guard and the armour. Fire, poison, a fall and one's own harm don't begin it.
 - **Whether they know about him** is asked at each step: is he in the picture, with nothing in between? They face where the roster has them face, so a game turns its player there. In a world that waits, `LooksAbout` asks it when they turn while it stands still.
 - **If they can't see him,** his arm stays back longer and he is known about from then on. `Doing.Longer` says by how much, for the game to take off his wait.
-- **A shot that isn't meant to hit goes where nobody else stands either,** friend or stranger. If neither side of them is free, it goes into the ground ahead of them. Whoever walks into it later is hit.
+- **A shot that isn't meant to hit goes where nobody else stands either,** friend or stranger. If neither side of them is free, it goes into the ground ahead of them, or before whoever is in the way. Whoever walks into it later is hit.
 - **It belongs to a pair.** Of two who have a pressure, one may know about an enemy whom the other doesn't, and his first shot at each of them misses.
 - **An enemy who is dead or removed is dropped.** Otherwise a fight is over only when the game says so.
 
