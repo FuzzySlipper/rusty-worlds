@@ -265,7 +265,7 @@ ground.Fill(new GroundPatch(west, north, 0.125, 34, 34), spots);
 | `Crossing` | The crossing that the road has there |
 | `Land` | What the map has there: warmth, damp, rock, the river and its current |
 
-`At` works out ten heights, nine of them for the slope, and takes 2 to 5 µs. `HeightAt` gives the height alone, in about 0.2 µs. `Natural` and `NaturalHeight` give the ground without places and roads. A place's height has to be worked out from those, or it would go by itself.
+`At` works out ten heights, nine of them for the slope, and takes 2 to 5 µs. `At(x, z, slope: false)` leaves the slope out and takes a tenth of that. `HeightAt` gives the height alone, in about 0.2 µs. `Natural` and `NaturalHeight` give the ground without places and roads. A place's height has to be worked out from those, or it would go by itself.
 
 **Bumps** are layers of noise, each with a length and a height. Without a `Weight` there is as much of a layer as the map calls the ground uneven. They fade towards the sea and beside rivers. A layer can have another `Shape` than noise, and one with `ReadsSlope` is told how steep the map's land is there and which way it rises.
 
@@ -298,7 +298,7 @@ new Road("mill road", "island", road.Line.Select(p => new Vector3((float)p.X, (f
 | On a `LandMap` | 150 to 200 | 240 to 510 |
 | On `LandPieces` | 240 | 400 to 470 |
 
-Eight threads at once hardly slow each other down. Slopes are measured over `SlopeOver` metres, on a grid of their own. A fine patch has few of those points. One whose points are further apart than that takes up to ten times as long for its slopes. For distant ground ask for the heights alone.
+Eight threads at once hardly slow each other down. Slopes are measured over `SlopeOver` metres, on a grid of their own. A fine patch has few of those points. One whose points are further apart than that takes up to ten times as long for its slopes. For distant ground ask for the heights alone, or for everything but the slopes with `Fill(patch, spots, slopes: false)`.
 
 **A game that changes the land first,** say for a deeper sea, gives its own `ILand`: the land without rivers, the river at a point, and how that cuts in. `LandMap` and `LandPieces` are the two that are there.
 

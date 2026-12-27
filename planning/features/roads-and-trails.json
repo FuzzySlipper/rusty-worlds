@@ -39,6 +39,7 @@
       12964
     ],
     "release": "0.1.20-dev",
-    "design": "docs/land.md"
+    "design": "docs/land.md",
+    "notes": "Routes and smoothed paths came with 0.1.20-dev. The road as ground under foot, cut and filled into the slope and with both banks of a crossing, came with 0.1.72-dev. The bridge itself is each game's."
   }
 }

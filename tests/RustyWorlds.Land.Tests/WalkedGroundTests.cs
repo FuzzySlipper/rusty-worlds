@@ -57,21 +57,30 @@ public class WalkedGroundTests(ITestOutputHelper output)
         (WalkedGround ground, LevelPlace town, LevelPlace yard, LevelRoad road, RiverPoint river) = Built;
         RoadPoint bank = road.Crossings[0].From;
         WalkedSpot[] spots = new WalkedSpot[side * side];
+        WalkedSpot[] flat = new WalkedSpot[side * side];
         double[] heights = new double[side * side];
         foreach ((double x, double z) in (ReadOnlySpan<(double, double)>)[(town.X + town.Corner, town.Z), (yard.X, yard.Z + 12), (bank.X, bank.Z), (river.X, river.Z), (CrescentIsland.LakeX, CrescentIsland.LakeZ), (1000, 1500), (-1500, 1500)])
         {
             GroundPatch patch = new(Math.Floor(x) - side * step / 2, Math.Floor(z) - side * step / 2, step, side, side);
             ground.Fill(patch, spots);
             ground.Fill(patch, heights);
+            ground.Fill(patch, flat, slopes: false);
             for (int j = 0, at = 0; j < side; j++)
                 for (int i = 0; i < side; i++, at++)
                 {
                     Assert.Equal(ground.At(patch.X(i), patch.Z(j)), spots[at]);
                     Assert.Equal(spots[at].Height, heights[at]);
                     Assert.Equal(spots[at].Height, ground.HeightAt(patch.X(i), patch.Z(j)));
+                    // Without the slope all else is the same, and nobody can take it for level ground.
+                    Assert.Equal(AllButSlope(spots[at]), AllButSlope(flat[at]));
+                    Assert.True(double.IsNaN(flat[at].SlopeX) && double.IsNaN(flat[at].SlopeZ) && double.IsNaN(flat[at].Slope));
+                    Assert.Equal(flat[at], ground.At(patch.X(i), patch.Z(j), slope: false));
                 }
         }
     }
+
+    private static (double, Ground, WaterKind, double, LevelPlace?, double, LevelRoad?, double, RoadCrossing?) AllButSlope(WalkedSpot spot) =>
+        (spot.Height, spot.Land, spot.Water, spot.WaterSurface, spot.Place, spot.PlaceShare, spot.Road, spot.RoadShare, spot.Crossing);
 
     [Fact]
     public void The_slope_of_a_point_is_the_same_in_every_patch()
