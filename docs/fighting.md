@@ -1,6 +1,6 @@
 # Fighting
 
-This is a proposal. Nothing on it is built until Patch agrees, and so far that is the [four border cases](#what-crossroads-has-to-show), which have been tried and hold, [the ring](#the-ring), which can be played, and [the guard](fighting-in-code.md#how-a-game-takes-the-guard), which a game can take from Worlds. He has answered every question so far ([what he decided](#decided-so-far)), and none is open. The numbers are first guesses, and the ring is there to find better ones.
+This is a proposal, and parts of it are built. The [four border cases](#what-crossroads-has-to-show) have been tried and hold, and [the ring](#the-ring) can be played. A game can take from Worlds [the guard](fighting-in-code.md#how-a-game-takes-the-guard), [what somebody is doing](#what-somebody-is-doing), and [the nine steps from a hit to a wound](#from-the-hit-to-the-wound) with the push, the flinch and the stagger. Patch chose on 2026-12-27 that the ring's enemy becomes shared code. How he strikes at you and whose turn it is come next. Nothing else is built until Patch agrees. He has answered every question so far ([what he decided](#decided-so-far)), and none is open. The numbers are first guesses, and the ring is there to find better ones.
 
 New since then:
 
@@ -106,6 +106,7 @@ He wants all of a fight's rules in one place, with what is special for a first-p
 - **Whom it goes past:** the striker's own side, always. Townspeople, unless the striker aimed at them. Nobody else. That only says whom it touches. Whether they can die of it is asked [later](#from-the-hit-to-the-wound).
 - **How many it can hit** belongs to the attack. Most hit one. One of Wandering's weapons can hit up to three.
 - **Pointing help turns you, and never the blow** ([actions](actions.md)).
+- **A long creature strikes from its front, and sees from there.** Where a wall stands between its middle and its front, as when it has its nose through one, both go from the middle, or it would bite people on the other side. Dagger does it so. Worlds has no long bodies yet.
 
 **An arrow is a thing on its way.** It has a speed, may drop, and meets the first body or wall. It stays its shooter's, whatever becomes of them. A gun is the same with a very fast shot, a wider spread and a kick. Whether it uses ammunition is the game's choice.
 
@@ -415,7 +416,7 @@ Near you a soldier has a body, and his blow has to meet someone. Far away he is 
 
 ## What a save holds, and hours that pass at once
 
-**All of this is new.** Today a save in Worlds forgets a blow and an arrow too, and says so when you load. Only the small fight waits for your arrow before days pass. Elsewhere in Crossroads you are refused a rest, on the road while you strike or your arrow flies, and in the village while an enemy is near.
+**Most of this isn't built.** A stagger, a flinch, a push and a guard can be saved now. Today a save in Worlds forgets a blow and an arrow, and says so when you load. Only the small fight waits for your arrow before days pass. Elsewhere in Crossroads you are refused a rest, on the road while you strike or your arrow flies, and in the village while an enemy is near.
 
 - **A blow under way is saved:** which one, since when, whether he has committed himself, and to which way and place, whom it has met already, which side is deciding it, and whether that is over. A blow that has missed and one that hasn't reached anyone yet have both met nobody, and only the second may still hit. After loading, it goes on from there. If you were drawing back a heavy blow and aren't holding the key any more, it is dropped, as it is when the window loses the keys.
 - **So are its dice.** What a blow rolls depends on who strikes and which of their blows it is, and not on how long the game has been running. So a loaded fight goes on as it would have.
@@ -561,7 +562,7 @@ Choosing which attack to use, and noticing someone, belong to Noticing and minds
 
 Patch said yes to it on 2026-12-25. It is a small room in Crossroads, the scene `ring`, where he can find these numbers by trying. All of the list below is in it.
 
-Nothing in it decides the final code. If the curve turns out wrong there, that is what it is for.
+It began as a place to try things. What has held there moves to Worlds piece by piece, and the ring then runs on that. So far those are the guard, what somebody is doing, and the way from a hit to a wound.
 
 **It can be played.** Choose the scene `ring` in Crossroads, in the [developer menu](developer-tools.md#the-menu), or `scene.start ring` from a tool. It has to run with `rusty dev --live-debug`, or the sliders don't answer.
 

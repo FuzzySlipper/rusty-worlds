@@ -5,6 +5,8 @@ using Crossroads.Tests.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using Asked = RustyWorlds.Playing.Asked;
+using DoingIs = RustyWorlds.Actors.DoingIs;
+using GuardIs = RustyWorlds.Actors.GuardIs;
 using GuardValues = RustyWorlds.Actors.GuardValues;
 
 namespace Crossroads.Tests.Ring;
@@ -208,12 +210,12 @@ public sealed class GuardTests
         for (int i = 0; i < 120; i++)
         {
             Goes(fight, Step);
-            if (fight.Yours.Does is YourDoing.Raising or YourDoing.Guarding) up += Step;
+            if (fight.Yours.GuardIs is GuardIs.Rising or GuardIs.Up) up += Step;
             most = MathF.Max(most, fight.Yours.Height);
         }
         Assert.Equal(1, most);
         Assert.Equal(fight.Values.Guard.Least, up, Step + .001f);
-        Assert.Equal(YourDoing.Ready, fight.Yours.Does);
+        Assert.Equal(DoingIs.Free, fight.Yours.Is);
     }
 
     /// <summary>Asked for in your own swing: before you commit yourself it breaks the swing off, and after that it comes up as the blow has fallen. Each can be turned off.</summary>
@@ -230,10 +232,10 @@ public sealed class GuardTests
         Assert.True(fight.Strike(hard: false));
         bool falls = false;
         float at = 0;
-        while (fight.Yours.Does is not (YourDoing.Raising or YourDoing.Guarding))
+        while (fight.Yours.GuardIs is not (GuardIs.Rising or GuardIs.Up))
         {
             if (at >= asked - .0001f && !fight.Yours.Holds) fight.Yours.Asks(true);
-            if (fight.Yours.Does == YourDoing.Raising) break;
+            if (fight.Yours.GuardIs == GuardIs.Rising) break;
             if (at > 0) Assert.True(!fight.Yours.Holds || fight.Yours.HeldBack == YourSide.OwnSwing);
             Goes(fight, .01f);
             at += .01f;
@@ -341,20 +343,20 @@ public sealed class GuardTests
             Slide(fight, "breath.back", 0);
             Fighter he = fight.Foes[0];
             int stopped = 0;
-            Doing was = he.Does;
+            DoingIs was = he.Is;
             for (float passed = 0; passed < 60 && !fight.Happened.Exists(one => one.What == "you break his guard"); passed += Step)
             {
-                bool sure = he.GuardCounts && he.Does == Doing.Guarding;
-                if (he.Does == Doing.Guarding) fight.Strike(hard);
+                bool sure = he.GuardCounts && he.GuardIs == GuardIs.Up;
+                if (he.GuardIs == GuardIs.Up) fight.Strike(hard);
                 Goes(fight, Step);
                 if (fight.Happened.Exists(one => one.What == "he stops it")) stopped++;
                 if (sure) Assert.DoesNotContain(fight.Happened, one => one.What == "you hit");
-                if (he.Does == Doing.Warning && was != Doing.Warning) Assert.Equal(Doing.Ready, was);
-                was = he.Does;
+                if (he.Is == DoingIs.Warning && was != DoingIs.Warning) Assert.Equal(DoingIs.Free, was);
+                was = he.Is;
             }
             // 30 of breath, a light one costs 8 and a hard one 18.
             Assert.Equal(hard ? 1 : 3, stopped);
-            Assert.Equal(Doing.Staggered, he.Does);
+            Assert.Equal(DoingIs.Stagger, he.Is);
         }
     }
 
@@ -368,7 +370,7 @@ public sealed class GuardTests
         Slide(fight, "threatens", 1.5f, RingValues.Sword);
         Slide(fight, "turnsBetween", 10, RingValues.Sword);
         Fighter he = fight.Foes[0];
-        while (he.Does != Doing.Guarding) Goes(fight, Step);
+        while (he.GuardIs != GuardIs.Up) Goes(fight, Step);
         Vector3 beside = he.Feet + Vector3.UnitX * 1.4f;
         fight.Strike(hard: false);
         for (int i = 0; i < 30; i++) fight.Step(Step, beside, Eyes(beside), Vector3.Normalize(he.Feet + Vector3.UnitY * 1.2f - Eyes(beside)));
@@ -417,10 +419,10 @@ public sealed class GuardTests
         Assert.Equal(dagger ? YourSide.DrawingBack : null, scene.Fight.Yours.HeldBack);
         Press(strike, ActionEdge.Released);
         Steps(2);
-        Assert.Equal(dagger ? YourDoing.Warning : YourDoing.Guarding, scene.Fight.Yours.Does);
+        Assert.Equal(dagger ? DoingIs.Warning : DoingIs.Guard, scene.Fight.Yours.Is);
         Press(guard, ActionEdge.Released);
         Steps(100);
-        Assert.Equal(YourDoing.Ready, scene.Fight.Yours.Does);
+        Assert.Equal(DoingIs.Free, scene.Fight.Yours.Is);
 
         void Press(Key key, ActionEdge edge) => stage.Presses.Take(key.Now(stage.Controls)!, edge);
         void Steps(int many)
@@ -455,7 +457,7 @@ public sealed class GuardTests
                     {
                         if (at >= 0) Assert.True(fight.Strike(hard: at % 2 == 0));
                         window.Update(Math.Max(0, at));
-                        float left = fight.Yours.Does switch { YourDoing.Warning => fight.Yours.Until, _ => 0 };
+                        float left = fight.Yours.Is switch { DoingIs.Warning => fight.Yours.Until, _ => 0 };
                         window.Send(Window.Edge(control, InputEdge.Pressed));
                         int counts = 0, first = -1, gaps = 0;
                         for (int i = 1; i <= 130; i++)
@@ -471,7 +473,7 @@ public sealed class GuardTests
                         string says = $"{control} {at} {down}: from {first}, {counts} steps, {gaps} without";
                         Assert.True(first >= 0 && first * Step <= left + scene.Values.Guard.Rises + 2 * Step, says);
                         Assert.True(counts * Step >= scene.Values.Guard.Least - scene.Values.Guard.Rises && gaps == 0 && counts >= down - first, says);
-                        Assert.Equal(YourDoing.Ready, fight.Yours.Does);
+                        Assert.Equal(DoingIs.Free, fight.Yours.Is);
                         how.Add($"{at} {down} {first} {counts}");
                     }
                 all.Add($"{string.Join('\n', how)}\n{fight.Everything}");

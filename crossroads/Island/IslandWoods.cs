@@ -170,11 +170,11 @@ internal sealed class IslandWoods : IDisposable
     /// <summary>Grass grows only on ground that has the class of its country. None has the class 0.</summary>
     private static uint Class(Biome country) => (uint)country + 1;
 
-    private static void Rise(IslandLand land, VegetationTileRequest tile, VegetationTileSamples samples)
+    /// <summary>A square's points, with one more on each side, which is what the Engine wants the heights for.</summary>
+    private static GroundPatch Points(VegetationTileRequest tile)
     {
-        for (int row = -1; row <= tile.TileCells + 1; row++)
-            for (int column = -1; column <= tile.TileCells + 1; column++)
-                samples.SetHeight(column, row, (float)land.Height(tile.SampleX(column), tile.SampleZ(row)));
+        int side = (int)tile.TileCells + 3;
+        return new(tile.SampleX(-1), tile.SampleZ(-1), tile.CellSize, side, side);
     }
 
     /// <summary>The trees and shrubs of one square.</summary>
@@ -182,7 +182,10 @@ internal sealed class IslandWoods : IDisposable
     {
         public void Sample(VegetationTileRequest tile, VegetationTileSamples samples)
         {
-            Rise(land, tile, samples);
+            GroundPatch points = Points(tile);
+            double[] heights = new double[points.Count];
+            land.Fill(points, heights);
+            for (int at = 0; at < heights.Length; at++) samples.SetHeight(at % points.Columns - 1, at / points.Columns - 1, (float)heights[at]);
             foreach (Plant plant in land.Plants.In(tile.OriginX, tile.OriginZ, tile.TileCells * tile.CellSize))
                 samples.Records.Add(new((uint)plant.Kind, new((float)(plant.Foot.X - tile.OriginX), plant.Foot.Y - IntoTheGround, (float)(plant.Foot.Z - tile.OriginZ)), plant.Yaw, plant.Scale));
         }
@@ -193,11 +196,16 @@ internal sealed class IslandWoods : IDisposable
     {
         public void Sample(VegetationTileRequest tile, VegetationTileSamples samples)
         {
-            Rise(land, tile, samples);
-            for (int row = 0; row <= tile.TileCells; row++)
-                for (int column = 0; column <= tile.TileCells; column++)
+            GroundPatch points = Points(tile);
+            WalkedSpot[] spots = new WalkedSpot[points.Count];
+            land.Fill(points, spots);
+            for (int row = -1; row <= tile.TileCells + 1; row++)
+                for (int column = -1; column <= tile.TileCells + 1; column++)
                 {
-                    (Biome country, double close) = land.Plants.Grass(tile.SampleX(column), tile.SampleZ(row));
+                    ref readonly WalkedSpot at = ref spots[(row + 1) * points.Columns + column + 1];
+                    samples.SetHeight(column, row, (float)at.Height);
+                    if (row < 0 || column < 0 || row > tile.TileCells || column > tile.TileCells) continue;
+                    (Biome country, double close) = IslandPlants.Grass(at, points.X(column + 1), points.Z(row + 1));
                     samples.SetGround(column, row, Class(country));
                     samples.SetCover(column, row, (float)close);
                 }

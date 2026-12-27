@@ -1,6 +1,8 @@
 # Fighting in code
 
-For whoever builds [fighting](fighting.md), and part of the same proposal. Nothing here is built before Patch agrees.
+For whoever builds [fighting](fighting.md), or takes it into a game.
+
+**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, and [how a shot ended](#how-a-shot-ended). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. Two parts of him follow: his blow at you with its curve, and whose turn it is. The rest of the page is still a proposal.
 
 ## One place, and where a game hooks in
 
@@ -24,26 +26,26 @@ For whoever builds [fighting](fighting.md), and part of the same proposal. Nothi
 
 **A step is a small piece of the game's own code.** It is given the blow, who struck, who was struck and from which side, what has come of it so far, and that struck person's set of values. It may change the harm or the push, or turn the blow aside. Numbers such as accuracy or powder are the game's, and Worlds doesn't know their names. So a game can add a step, replace one or leave one out, and bring in a number, and Worlds stays as it is.
 
-How that could look, for one thing in each game. The names aren't settled.
+How that looks, for one thing in each game. The steps are built, and their lines here are tested as they stand. What a game says about guards and about beginning a blow is its own code.
 
 ```csharp
 // Dagger: a dodge is a chance, and both it and a guard only halve a strike with a blunt weapon.
 guards.Meets = (ref GuardedBlow blow, ref Exchange of) => { if (of.With.Is(Blunt)) blow.Stops *= .5f; };
-steps.Aside  = (ref Hit hit) => { if (dice.Under(DodgeChance(hit.Struck))) hit.TurnAside(hit.With.Is(Blunt) ? .5f : 1f); };
-steps.Armour = (ref Hit hit) => hit.Harm -= ArmourOn(hit.Struck, dice.BodyPart());
+steps.Aside  = (ref Impact<Exchange> hit) => { if (dice.Under(DodgeChance(hit.Of.Struck))) hit.TurnAside(hit.Of.With.Is(Blunt) ? .5f : 1f); };
+steps.Armour = (ref Impact<Exchange> hit) => hit.Harm -= ArmourOn(hit.Of.Struck, dice.BodyPart());
 ```
 
 ```csharp
 // Wandering: no dodge, and a guard as Worlds has it. Accuracy makes critical blows likelier, and gunpowder brings a step of its own.
 steps.Aside    = null;
-steps.Critical = (ref Hit hit) => { if (dice.Under(Accuracy(hit.Striker) * .01f)) hit.Harm *= 2; };
-steps.After(Step.Armour, "powder burn", (ref Hit hit) => { if (hit.With.Is(Gun) && hit.Distance < 2) hit.Harm += 3; });
+steps.Critical = (ref Impact<Exchange> hit) => { if (dice.Under(Accuracy(hit.Of.Striker) * .01f)) hit.Harm *= 2; };
+steps.After(HitStep.Armour, "powder burn", (ref Impact<Exchange> hit) => { if (hit.Of.With.Is(Gun) && hit.Distance < 2) hit.Harm += 3; });
 ```
 
 ```csharp
 // The new game: soldiers. No critical blows, and a ball doesn't care about a coat.
 steps.Critical = null;
-steps.Armour   = (ref Hit hit) => { if (!hit.With.Is(Musket)) hit.Harm *= CoatOf(hit.Struck); };
+steps.Armour   = (ref Impact<Exchange> hit) => { if (!hit.Of.With.Is(Musket)) hit.Harm *= CoatOf(hit.Of.Struck); };
 rules.MayBegin = (who, blow) => blow.Is(Musket) && !Loaded(who) ? "not loaded" : null;
 ```
 
@@ -62,7 +64,7 @@ guards.Meets = (ref GuardedBlow blow, ref Exchange of) =>
 ```
 
 ```csharp
-// All three: how you are struck at and how you aim are values on whoever plays, and no step asks who that is.
+// All three, and not built yet: how you are struck at and how you aim are values on whoever plays, and no step asks who that is.
 person.Add(Aims.ByCrosshair);
 person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastTime = .37f });
 ```
@@ -75,7 +77,7 @@ person.Add(StruckAt.SeenFromInside with { ComesTo = 1.8f, LeastTime = .37f });
 - ask in a step whether somebody is the player. What is special about first person is in those two values, and what is special about steering is over before the blow begins
 - change something when it is told what happened. If a hit has consequences for the fight, it is a step. If they start another blow, that one goes down the road after this one
 
-**How that is kept.** Worlds brings a test that each game runs with its usual check. It reads the built game and fails, with file and line, when anything outside the road lowers health, looks for bodies in order to strike them, reads the length or the end of an animation inside a fight, or compares somebody with the player inside a step. Exceptions are on a list in the game, each with a reason. Dagger begins with all of today's places on it. The list may only get shorter, and Dagger's change is done when nothing old is left on it.
+**How that is kept.** Worlds will bring a test that each game runs with its usual check. It isn't built. It reads the built game and fails, with file and line, when anything outside the road lowers health, looks for bodies in order to strike them, reads the length or the end of an animation inside a fight, or compares somebody with the player inside a step. Exceptions are on a list in the game, each with a reason. Dagger begins with all of today's places on it. The list may only get shorter, and Dagger's change is done when nothing old is left on it.
 
 ### What a guard does is the game's to say
 
@@ -94,7 +96,7 @@ So there are two questions. Each comes with Worlds' answer already in it, and th
 - **It is the same for everybody.** Neither question says who is the player. A monk turns your sword aside the same way, and then you are the one who is open.
 - **Far away nobody has raised a guard.** So Worlds throws for it at the moment of the blow, from the two numbers that person has near you as well: how often they answer a blow with their guard, and how often they have it up already, and for how long. That gives whether it is up, and since when. With this the second question is asked as always, and the game writes its rule once. Far fights aren't built, so this part hasn't been tried.
 
-**The rest has been tried** in [the ring](fighting.md#the-ring), where the example above is Crossroads' own code. The stagger as an answer is the only thing missing there.
+**The rest has been tried** in [the ring](fighting.md#the-ring), where the example above is Crossroads' own code. A stagger as an answer hasn't been: the game would call `Takes(HitDoes.Stagger, …)` on what the striker is doing.
 
 **Both questions are the game's own code,** and Worlds never asks them. Its guard doesn't know weapons, so who strikes and with what is in a type of the game's, `Exchange` in the ring.
 
@@ -134,18 +136,82 @@ guard.Swings();
 - **A shot asks like a blow.** Whether a sword stops an arrow is the game's rule, so in the ring it sets `Stops` to 0 first.
 - **In a save** goes `guard.State`, which is all of it. A game that doesn't save the keys calls `Drops()` after loading: the guard comes down, and stays as tired or broken as it was.
 
+### How a game takes the nine steps
+
+`Actors/HitSteps.cs` has the steps, and `Actors/Doing.cs` what somebody is doing. There are two ways to have them.
+
+**With a roster,** [`Strikes`](actors.md) does it all. The game gives three answers in its `IStrikeRules`:
+
+- **`Steps`** is the list with the game's formulas. As long as it is null a hit does its harm and nothing else, as before.
+- **`ReelsOf`** says for each person how heavy they are, and how long they flinch and stagger.
+- **`Guards`** settles the blow with their guard and sets `hit.Stops`. Without guards it stays empty.
+
+`Attack` has the way the weapon goes (`Way`: to the striker's right, up, and ahead), how far it pushes (`Push`) and whether it is a heavy one (`Heavy`). Whoever moves the bodies adds `doing.Goes()` once in each step. Worlds moves nobody by itself.
+
+**Without one,** as in the ring, the game passes the time and brings its own word for who strikes whom:
+
+```csharp
+// Somebody's time passes, in pieces that end where something happens.
+for (float left = seconds; left > 0;)
+{
+    DoingStep step = who.Doing.Step(left);                          // goes no further than to the next moment
+    who.Moves(who.Doing.Goes());                                    // a push, once, and walls stop it
+    if (step.Hits) Meets();
+    left = step.Left;
+}
+
+// Their blow meets somebody. The order matters.
+Impact<Exchange> hit = new() { Of = of, Harm = 10, Way = way, Push = .4f };
+if (steps.May(ref hit))                                             // 1: a friend's blow ends here, and tires no guard
+{
+    GuardedBlow blow = met.Guard.Meets(met.Now, off: 0, costs: 20);
+    met.Guard.Takes(met.Now, ref blow);
+    met.Stamina -= blow.Spends;
+    hit.Stops = blow.Stops;                                         // before May it would be an error
+    steps.Meets(ref hit, met.Doing, met.Reels);                     // 2 to 9
+    met.Doing.Takes(hit, met.Reels);                                // they flinch, stagger or fall, and their blow is gone
+}
+```
+
+- **Whether it may hurt them is asked before the guard.** So a friend's blow, or one that can't touch them, tires nobody's guard. Setting `Stops` too early is an error.
+- **What was turned aside comes off as the harm is done,** so armour meets the blow as it came.
+- **Harm is taken in one place.** With a roster that is `Harm`, and a `Harm` step of the game's own is an error there. Without one the game sets that step, and says in it how much was lost and whether they fell.
+- **Harm without a blow gets on at step 7:** call `Harm.Hurt`. It breaks off whatever takes somebody time, and has nobody flinch. A game that wants that calls `Takes` when it is told of the harm.
+- **The ninth step has an answer already:** the push by weight, a stagger from a heavy blow and a flinch from a light one. `steps.Push` is asked after it and may change both.
+- **A push is said once.** It isn't kept for somebody who is held or stands at a wall. It comes to the same in long steps and short ones, and while the world waits it doesn't move.
+- **Being thrown down alive isn't built for whoever is in a roster.** There, somebody is down only without health. A game that wants it from a kick gets an error for now, and can use a stagger.
+
 ### One state, and the animation after it
 
-[What somebody is doing](fighting.md#what-somebody-is-doing), for whoever builds it:
+[What somebody is doing](fighting.md#what-somebody-is-doing) is `Actors/Doing.cs`:
 
-- **The state is one part of a person,** and the only one who writes it is the road. It holds which state, how long it has lasted, how long it will, and the blow with its hit point, its commitment and whom it has met. A flinch, a stagger or a fall puts a new state in its place, and the blow has nowhere else to be. A shot or a spell that has left is a thing of its own and stays.
-- **Who draws reads it and never writes.** It gets the state, how far along it is from 0 to 1, and a number that goes up with each new state, so that the same one twice is drawn twice. It looks up the motion and blends.
-- **The times are in the game's files,** written by the tool: `length`, `back`, `strike`, `hit`, `end`, and `way`, the direction at the hit point. A value that the game has set itself says so, and the tool leaves it alone.
+- **The state is one part of a person,** and the only one who writes it is the road. `Is` says which state, `Lasted` and `Until` how long it has lasted and will, and `Over` how much of it is over. A flinch, a stagger or a fall puts a new state in its place, and the blow has nowhere else to be. A shot or a spell that has left is a thing of its own and stays.
+- **Who draws reads it and never writes.** It gets the state, how far along it is from 0 to 1, and `Changes`, a number that goes up with each new state, so that the same one twice is drawn twice. It looks up the motion and blends.
+- **`Now` is only how somebody carries themselves:** standing, walking, falling or striking. It is read from the same state and can't disagree with it.
+- **Down is the ledger's word** for whoever is in one, whatever brought them down, and it is saved there only. Without a ledger the game or the count puts them down, and they get up when the time is over.
+- **Each person has one clock.** For whoever is in a roster it is `Strikes`. A game that calls `Step` or `Begin` for them as well gets an error at the first call.
+- **A save keeps `doing.State`:** a flinch, a stagger, a recovery and whether they are open in it, a push, and how long ago they flinched. **A blow under way isn't kept yet,** and whoever was at one is free after loading. It can be added later as one more value, and older saves then have none.
+- **The times are to be in the game's files,** written by a tool that isn't built: `length`, `back`, `strike`, `hit`, `end`, and `way`, the direction at the hit point. A value that the game has set itself says so, and the tool leaves it alone.
 - **The test needs no pictures and no window.** It reads the motions' files and the values, and fails where they are more than 0.03 seconds apart. That is a first guess, two pictures at sixty a second.
 
-`Actors/Doing.cs` in Worlds is most of the way there: a new attack takes the place of the old one, and it holds how far along it is. It has no flinch, stagger or fall yet, the [guard](#how-a-game-takes-the-guard) is beside it, and calls the attack `Striking` from beginning to end.
-
 **Where the times could come from:** Dagger's `authoring/tools/people/strike_marks.py` finds two marks in a clip, when the arm is back and when the blow meets, and writes them into the pack of assets. The player's held weapons have four marks each. That is the beginning of the tool. It lacks where the strike begins and which way it goes, does only an enemy's melee blows, and nobody corrects what it finds.
+
+### How a shot ended
+
+`Strikes` tells the game once of every shot in `IStrikeRules.Ended`: where it ended, on what and why. Holes, dust and sounds come from that, and nobody has to ask a second time what a shot met.
+
+```csharp
+void IStrikeRules.Ended(in ShotEnd end)
+{
+    if (end is { On: EndedOn.Wall, Wall: SpatialHit wall }) Chips(wall.Point, wall.Normal);   // in the coordinates of the scene
+    else if (end.On == EndedOn.Somebody) Thuds(end.Shot.Place, end.Shot.At);                  // in those of its place
+}
+```
+
+- **There are five ends:** somebody, something that can be struck, something solid, as far as it flies, and where the ground isn't ready.
+- **Where the ground isn't ready, nobody knows what it would have met.** So that is never called a miss, neither to the game, nor to the mind of whoever shot (`NewsKind.Lost`), nor in the [log of blows](developer-tools.md).
+- **Speed changes nothing about the end.** A ball that goes thirty metres in one step stops at the same edge as an arrow that takes a second for them. It is asked at each whole metre of the flight, so a gap between two of those stops neither.
+- **A game that wants to shoot further than its ground is ready** has to make more of it ready. Worlds doesn't guess what lies beyond.
 
 ## What Dagger has today
 
@@ -274,7 +340,7 @@ The last three are reckoned and not measured.
 
 ## Where it is in the code
 
-When this is agreed, [playing in words](playing-in-words.md) has to change too: it says that a swing isn't saved.
+When blows are saved, [playing in words](playing-in-words.md) has to change too: it says that a swing isn't saved.
 
 Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/Combat/` and Wandering's at `src/CraftSurvive.Game/Modules/`, both on their `worlds` branches, where nothing else is said. Those of Worlds start at `src/RustyWorlds/`.
 
@@ -282,9 +348,9 @@ Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/Combat/` and Wandering
 | --- | --- | --- | --- |
 | Times of a blow | `DaggerfallPlayerAttackClock.cs`, `DaggerfallAttackTuning.cs`; `src/WorldRpg.Kit/Combat/AttackExecution.cs` | `Combat/CombatModule.cs`, `Creatures/HunterRules.cs` | `Actors/Strikes.cs`, `Actors/Doing.cs` |
 | What it meets | `src/WorldRpg.Kit/Combat/ActorContact.cs` | `Combat/StrikeRules.cs`, `Combat/PlayerStrike.cs` | `Actors/Strikes.cs`: an arc across the floor, which becomes a path |
-| Hit to wound | `DaggerfallContactDelivery.cs` | `Rpg/CombatRules.cs` | `Actors/Harm.cs`: the harm only |
+| Hit to wound | `DaggerfallContactDelivery.cs` | `Rpg/CombatRules.cs` | `Actors/HitSteps.cs`, `Actors/Harm.cs` |
 | Guard | `DaggerfallContactGuard.cs` | None | `Actors/Guard.cs`; what is around it in `crossroads/Ring/` |
-| Force | `DaggerfallStrikes.cs`; `src/WorldRpg.Kit/Actors/ActorReactions.cs` | `Creatures/CreatureModule.Combat.cs` | None |
+| Force | `DaggerfallStrikes.cs`; `src/WorldRpg.Kit/Actors/ActorReactions.cs` | `Creatures/CreatureModule.Combat.cs` | `Actors/HitSteps.cs`, `Actors/Doing.cs`. Moving the body is the game's |
 | Feel | `DaggerfallStrikeFeel.cs` | `Combat/FirstPersonHeldView.cs` | None. Engine: `Rusty.Engine.FirstPerson` |
 | The dead | `src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallCorpseLootModule.cs` | `Creatures/` | None |
 | Turns | `src/WorldRpg.Kit/Ai/PursuitCoordinator.cs` | None | `Walking/MeleeCircle.cs`: who may come close. Nothing about who may hurt you next, nor about shots |

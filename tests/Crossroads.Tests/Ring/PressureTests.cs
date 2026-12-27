@@ -81,7 +81,7 @@ public sealed class PressureTests
         RingFight fight = Begins(RingValues.Archer);
         Fighter he = fight.Foes[0];
         while (he.UnderWay is not { Shot: not null }) Goes(fight, Toward);
-        he.Struck(Away, hard: false);
+        fight.Strays(he, he, Away);
         Assert.Equal(Came.BrokenOff, he.Last!.Came);
         Assert.Equal(Pressure.First, Shots(fight, 1, Toward)[0].Shot!.Spared);
     }

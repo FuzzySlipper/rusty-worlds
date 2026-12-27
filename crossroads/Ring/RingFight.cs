@@ -40,6 +40,25 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     /// <summary>What the game has to say about guards.</summary>
     internal GuardRules Rules { get; init; } = GuardRules.Usual;
 
+    /// <summary>
+    /// The road from a hit to a wound, for whoever is struck here but you. The ring knows no armour and no health, so all it has to say is how many hits somebody
+    /// bears. The push, the flinch and the stagger are Worlds'.
+    /// </summary>
+    internal HitSteps<Exchange> Steps => steps ??= new() { Harm = (ref Impact<Exchange> hit) => FoeOf(hit.Of.At).Bears(ref hit) };
+    private HitSteps<Exchange>? steps;
+
+    private Fighter FoeOf(int number)
+    {
+        foreach (Fighter foe in foes) if (foe.Number == number) return foe;
+        throw new InvalidOperationException($"There is no enemy {number}.");
+    }
+
+    /// <summary>A hit at one of them. A heavy one has twice the force.</summary>
+    /// <param name="of">Who strikes whom, and with what.</param>
+    /// <param name="way">Which way the weapon goes, in the ring's own directions.</param>
+    /// <param name="heavy">Whether it is a heavy one.</param>
+    private Impact<Exchange> HitOf(in Exchange of, Vector3 way, bool heavy) => new() { Of = of, Way = way, Heavy = heavy, Harm = heavy ? 2 : 1, Push = values.Yours.Push * (heavy ? 2 : 1) };
+
     /// <summary>Who may hurt you next, and whom you know about.</summary>
     internal Pressure Pressure => pressure ??= new Pressure(this);
     private Pressure? pressure;
@@ -155,7 +174,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         while (left > 1e-6f)
         {
             float most = Piece;
-            foreach (Fighter foe in foes) most = MathF.Min(most, MathF.Min(foe.Until, foe.Does == Doing.Strike ? InStrike : Piece));
+            foreach (Fighter foe in foes) most = MathF.Min(most, MathF.Min(foe.Until, foe.Is == DoingIs.Strike ? InStrike : Piece));
             most = MathF.Min(most, Yours.Until);
             float piece = Math.Clamp(most, 1e-6f, left);
             left -= piece;
@@ -238,7 +257,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         if (another is not null)
         {
             seen.Came = Came.AnotherOne;
-            another.Struck(shot.Way, hard: false);
+            Strays(by, another, shot.Way);
         }
         else if (you)
         {
@@ -264,6 +283,13 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         else seen.Came = seen.Shot!.Spared is null && Vector3.Dot(You - shot.At, shot.Way) > Body.Radius ? Came.WallBetween : Came.Missed;
         Missed++;
         Tell("missed", by);
+    }
+
+    /// <summary>A shot meets one of them who only stood in its way.</summary>
+    internal void Strays(Fighter by, Fighter met, Vector3 way)
+    {
+        Impact<Exchange> hit = HitOf(new() { By = by.Number, With = by.Kind.Holds, Blow = Blow.Shot, Hard = false, At = met.Number, Holds = met.Kind.Holds }, way, heavy: false);
+        met.Struck(ref hit);
     }
 
     internal Seen Begins(Blow blow, FoeValues his, Fighter foe)
@@ -367,7 +393,12 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         foreach ((Fighter foe, string by) in met)
         {
             string whom = foes.Count == 1 ? "him" : foe.Number switch { 1 => "the first", 2 => "the second", _ => "the third" };
-            Guarded guarded = foe.Guards(Yours.Hard, out GuardedBlow at, out Exchange of);
+            Exchange of = new() { By = 0, With = Yours.Holding, Blow = Yours.Blow, Hard = Yours.Hard, At = foe.Number, Holds = foe.Kind.Holds };
+            Vector3 thrown = Swing.Turned(goes, Facing.Yaw(way));
+            Impact<Exchange> hit = HitOf(of, thrown, Yours.Hard);
+            // Whether it may hurt him at all comes first, and then his guard.
+            if (!Steps.May(ref hit)) continue;
+            Guarded guarded = foe.Guards(ref of, out GuardedBlow at);
             if (of.OpensFor > 0) Yours.TurnedAside(of.OpensFor);
             if (guarded is Guarded.Stopped or Guarded.Broke)
             {
@@ -378,7 +409,9 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
                 continue;
             }
             YouStruck++;
-            came.Add($"You hit {whom} {by}{(guarded == Guarded.Aside ? ", past his guard" : "")}. He {foe.Struck(Swing.Turned(goes, Facing.Yaw(way)), Yours.Hard && at.Stops <= 0)}.{(at.Stops > 0 ? $" His guard took {at.Stops * 100:0} percent of it." : "")}{(of.Why is string why ? $" He had his {why}." : "")}");
+            // One that his guard took some of is no heavy one any more.
+            if (at.Stops > 0) (hit.Stops, hit.Heavy, hit.Harm, hit.Push) = (at.Stops, false, 1, values.Yours.Push);
+            came.Add($"You hit {whom} {by}{(guarded == Guarded.Aside ? ", past his guard" : "")}. He {foe.Struck(ref hit)}.{(at.Stops > 0 ? $" His guard took {at.Stops * 100:0} percent of it." : "")}{(of.Why is string why ? $" He had his {why}." : "")}");
             if (foe.Last is { Came: Came.BrokenOff } broken) Last = broken;
             Tell("you hit", foe);
             struck?.Add(new(RingScene.NameOf(foe.Number), 0));

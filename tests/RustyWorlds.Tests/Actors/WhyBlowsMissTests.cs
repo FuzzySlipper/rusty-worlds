@@ -189,7 +189,7 @@ public sealed class WhyBlowsMissTests
         Hamlet game = new() { Kinds = { ["wolf"] = (20, new Body(Hamlet.Person)) }, Half = spot => gone && spot.Feet.Z < -5 ? Ground.Elsewhere : Ground.Ready };
         ActorId wolf = Put(game, "wolf", 0), guard = Put(game, "guard", 30);
         LoggedStrike one = Strike(game, wolf, "shoot", at: guard, meanwhile: () => gone = true);
-        Assert.Equal((WhyMissed.NoGround, "guard", "the ground there is no longer loaded"), (one.Why, one.Whom, one.Says));
+        Assert.Equal((WhyMissed.NoGround, "guard", "it flew to where the ground isn't loaded, so nobody knows what it would have met"), (one.Why, one.Whom, one.Says));
         Assert.InRange(one.To.Z, -8, -5);
     }
 

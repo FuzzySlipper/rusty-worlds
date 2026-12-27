@@ -219,16 +219,17 @@ public sealed partial class Strikes
         for (int i = underWay.Count - 1; i >= 0; i--)
         {
             (ActorId who, Doing doing, Attack attack, Nearly nearly) = underWay[i];
-            if (doing.Nearly == nearly && doing.Step == step) continue;
+            if (doing.Nearly == nearly && doing.Seen == step && doing.Attack == attack) continue;
             underWay.RemoveAt(i);
             if (doing.Nearly != nearly) continue;
-            KeepLost(who, attack, nearly);
+            KeepLost(who, attack, nearly, doing);
             doing.Nearly = null;
         }
     }
 
-    private void KeepLost(ActorId who, Attack attack, Nearly nearly) => Keep(who, attack, nearly, WhyMissed.BrokenOff,
-        ledger.FateIfKnown(who) is not Fate.Alive ? "because they went down first" : roster.PresenceOf(who) == Presence.Away ? "because they left" : "because they fell asleep");
+    private void KeepLost(ActorId who, Attack attack, Nearly nearly, Doing? now = null) => Keep(who, attack, nearly, WhyMissed.BrokenOff,
+        ledger.FateIfKnown(who) is not Fate.Alive ? "because they went down first" : roster.PresenceOf(who) == Presence.Away ? "because they left"
+        : now is null || now.Seen != step ? "because they fell asleep" : now.Is switch { DoingIs.Flinch => "because a hit had them flinch", DoingIs.Stagger => "because a hit had them stagger", _ => "because they gave it up" });
 
     /// <summary>It is over, and goes into the log.</summary>
     /// <param name="who">Who struck.</param>

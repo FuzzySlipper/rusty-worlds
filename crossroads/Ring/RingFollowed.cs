@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using RustyWorlds.Actors;
 using RustyWorlds.Developing;
 using RustyWorlds.Walking;
 
@@ -16,7 +17,7 @@ internal sealed class RingFollowed(RingFight fight, Func<int, string> name, Func
 
     private Action<FollowedDecision>? tells;
     private ulong whom;
-    private (Doing Does, Blow? With, bool Waits)? was;
+    private (DoingIs Does, Blow? With, bool Waits)? was;
 
     public IEnumerable<(ulong Who, string Name)> Everybody => fight.Foes.Select(foe => ((ulong)foe.Number, name(foe.Number)));
     public string Now => string.Create(CultureInfo.InvariantCulture, $"{fight.Clock:0.0} s");
@@ -42,7 +43,7 @@ internal sealed class RingFollowed(RingFight fight, Func<int, string> name, Func
         : new(foe.Feet + Vector3.UnitY * foe.Rise, foe.Yaw, foe.Stands ? foe.Kind.Body.Height : .3f)
         {
             State = foe.Stands ? null : "is down",
-            Goes = foe.Does == Doing.Ready && Vector3.Distance(foe.Feet, fight.You) > foe.Values.Threatens + There,
+            Goes = foe.Is == DoingIs.Free && Vector3.Distance(foe.Feet, fight.You) > foe.Values.Threatens + There,
         };
 
     public void Tells(ulong who, Action<FollowedDecision>? to) => (whom, tells, was) = (who, to, null);
@@ -51,9 +52,9 @@ internal sealed class RingFollowed(RingFight fight, Func<int, string> name, Func
     internal void Step()
     {
         if (tells is null || Called(whom) is not { } foe) return;
-        // The warning, the stretch at its end and the strike are one blow, and so are the parts of a guard.
-        Doing does = foe.Does switch { Doing.Hold or Doing.Strike => Doing.Warning, Doing.Guarding or Doing.Lowering => Doing.Raising, var other => other };
-        (Doing, Blow?, bool) now = (does, does == Doing.Warning ? foe.UnderWay?.Blow : null, foe.WantsTurn);
+        // The warning, the time after he has committed himself and the strike are one blow.
+        DoingIs does = foe.Is is DoingIs.Committed or DoingIs.Strike ? DoingIs.Warning : foe.Is;
+        (DoingIs, Blow?, bool) now = (does, does == DoingIs.Warning ? foe.UnderWay?.Blow : null, foe.WantsTurn);
         if (now == was) return;
         was = now;
         tells(new(Now, Says(now), Why(now)));
@@ -65,16 +66,16 @@ internal sealed class RingFollowed(RingFight fight, Func<int, string> name, Func
         return null;
     }
 
-    private static string Says((Doing Does, Blow? With, bool Waits) now) => now.Does switch
+    private static string Says((DoingIs Does, Blow? With, bool Waits) now) => now.Does switch
     {
-        Doing.Warning => now.With is Blow blow ? $"strike: {Words.Of(blow).Says.ToLowerInvariant()}" : "strike",
-        Doing.Recovery => "draw back after a blow",
-        Doing.Raising => "guard",
-        Doing.Flinching => "flinch",
-        Doing.Staggered => "stagger",
-        Doing.Fallen => "lie there",
+        DoingIs.Warning => now.With is Blow blow ? $"strike: {Words.Of(blow).Says.ToLowerInvariant()}" : "strike",
+        DoingIs.Recovery => "draw back after a blow",
+        DoingIs.Guard => "guard",
+        DoingIs.Flinch => "flinch",
+        DoingIs.Stagger => "stagger",
+        DoingIs.Down => "lie there",
         _ => now.Waits ? "wait for a turn" : "keep the distance and look for an opening",
     };
 
-    private static string? Why((Doing Does, Blow? With, bool Waits) now) => now.Waits ? "it is not their turn to hurt you yet" : null;
+    private static string? Why((DoingIs Does, Blow? With, bool Waits) now) => now.Waits ? "it is not their turn to hurt you yet" : null;
 }

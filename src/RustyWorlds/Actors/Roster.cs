@@ -959,6 +959,8 @@ public sealed class Roster
             store.Destroy(stay.Actor.Entity);
             throw;
         }
+        // Whether they are down is in the ledger, and so in a save, and nowhere else.
+        if (stay.Actor.TryGet(out Doing? doing)) doing.Follows(line);
         visited.Add(line.Id, stay);
         return stay;
     }

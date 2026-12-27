@@ -1,6 +1,7 @@
 using System.Numerics;
 using Crossroads.Scenes;
 using Rusty.Engine;
+using RustyWorlds.Actors;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Ring;
@@ -39,7 +40,7 @@ internal static class RingLook
         Body(new(0, 1.63f, forward * .5f + .12f), new(.14f, .05f, .02f), Trousers, Quaternion.Identity);
 
         // With a bow the left hand is the one in front, and the right draws the string to his chin.
-        float draws = !bow ? 0 : fight.Does == Doing.Warning ? Swing.Eased(fight.Into / (fight.Values.CommitsAt * .8f)) : fight.Does is Doing.Hold ? 1 : 0;
+        float draws = !bow ? 0 : !fight.DrawsBack ? 0 : fight.Holds ? 1 : Swing.Eased(fight.Into / (fight.Values.CommitsAt * .8f));
         Vector3 string_ = arm.Hand - arm.Blade * (.16f + .4f * draws);
         Limb((RightShoulder + new Vector3(0, 0, forward * .4f)) * large, bow ? string_ : arm.Hand, .11f * large, Coat);
         // With empty hands the left one goes along with the right while he guards, and else it is held before him.
@@ -71,15 +72,15 @@ internal static class RingLook
                 Limb(arm.Hand, end, .04f, Wood);
                 Limb(end, string_, .012f, Steel);
             }
-            if (fight.Does is Doing.Warning or Doing.Hold) Limb(string_, string_ + arm.Blade * .72f, .025f, blade);
+            if (fight.DrawsBack) Limb(string_, string_ + arm.Blade * .72f, .025f, blade);
         }
         else if (gun)
         {
             Limb(arm.Hand - arm.Blade * .35f, arm.Hand + arm.Blade * .1f, .08f, Wood);
             Limb(arm.Hand + arm.Blade * .05f, tip, .045f, fight.UnderWay is { Committed: not null } ? Bright : Dull);
-            if (fight.Does == Doing.Recovery && fight.Into < .08f) Turned(tip + arm.Blade * .15f, new(.22f, .22f, .3f), Bright, arm.Blade);
+            if (fight.Is == DoingIs.Recovery && fight.Into < .08f) Turned(tip + arm.Blade * .15f, new(.22f, .22f, .3f), Bright, arm.Blade);
             // Its smoke hangs before him for a while, and shows where he fired from.
-            else if (fight.Does == Doing.Recovery) Turned(kind.Form.Back(Blow.Shot).Hand + Vector3.UnitZ * (length + .3f + .3f * fight.Into), new Vector3(.25f, .22f, .3f) * (1 + fight.Into), Smoke, Vector3.UnitZ);
+            else if (fight.Is == DoingIs.Recovery) Turned(kind.Form.Back(Blow.Shot).Hand + Vector3.UnitZ * (length + .3f + .3f * fight.Into), new Vector3(.25f, .22f, .3f) * (1 + fight.Into), Smoke, Vector3.UnitZ);
         }
         else if (axe)
         {
@@ -114,7 +115,7 @@ internal static class RingLook
         Quaternion faces = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -rat.Yaw);
         bool committed = rat.UnderWay is { Committed: not null };
         Swing.Arm arm = rat.ArmDrawn();
-        float gapes = rat.Does is Doing.Hold or Doing.Strike ? .45f : rat.Does == Doing.Warning ? .45f * Swing.Eased(rat.Into / rat.Values.Warning) : 0, step = MathF.Sin(walked * 14) * .06f;
+        float gapes = rat.Holds || rat.Is == DoingIs.Strike ? .45f : rat.DrawsBack ? .45f * Swing.Eased(rat.Into / rat.Values.Warning) : 0, step = MathF.Sin(walked * 14) * .06f;
         // It crouches before it leaps, and in the air its nose is up.
         Quaternion pitch = Quaternion.CreateFromAxisAngle(Vector3.UnitX, rat.Rise > 0 ? .3f : -.1f * gapes);
         float ahead = arm.Hand.Z;
@@ -141,15 +142,15 @@ internal static class RingLook
     {
         Vector3 way = fight.Thrown with { Y = 0 };
         float across = way.Length(), much = 0, sinks = 0;
-        if (fight.Does == Doing.Fallen)
+        if (fight.Is == DoingIs.Down)
         {
             float down = Swing.Eased(fight.Into / .45f) * (1 - Swing.Eased((fight.Into - (Fighter.Lies - .5f)) / .5f));
             // Struck straight down, he buckles before he lies.
             (much, sinks) = (down * MathF.PI / 2 * .97f, across < .2f ? down * .35f : 0);
             if (across < .2f) way = -Facing.Forward(fight.Yaw);
         }
-        else if (fight.Does == Doing.Staggered) (much, sinks) = (MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Staggers)) * .45f * across, MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Staggers)) * .25f * (1 - across * .5f));
-        else if (fight.Does == Doing.Flinching) much = MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Flinches)) * .22f;
+        else if (fight.Is == DoingIs.Stagger) (much, sinks) = (MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Staggered)) * .45f * across, MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Staggered)) * .25f * (1 - across * .5f));
+        else if (fight.Is == DoingIs.Flinch) much = MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Flinches)) * .22f;
         // One who doesn't flinch goes on with what he is at, and all of it is seen.
         else if (fight.SinceStruck < Fighter.Jolts) much = MathF.Sin(MathF.PI * fight.SinceStruck / Fighter.Jolts) * .05f;
         if (much == 0 || way.LengthSquared() < 1e-6f) return (Quaternion.Identity, sinks);

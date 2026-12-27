@@ -1,24 +1,198 @@
+using System.Numerics;
+
 namespace RustyWorlds.Actors;
 
+/// <summary>How somebody carries themselves. What they are doing is <see cref="DoingIs"/>.</summary>
 public enum Stance { Standing, Walking, Falling, Striking }
 
+/// <summary>What somebody is doing. It is one thing at a time, and changes at once.</summary>
+public enum DoingIs
+{
+    Free,
+
+    /// <summary>They draw back for a blow, and may still turn and give it up.</summary>
+    Warning,
+
+    /// <summary>They still draw back, and where the blow goes is settled.</summary>
+    Committed,
+
+    /// <summary>The weapon is on its way. A blow without a time for that is only a moment, and this is never seen of it.</summary>
+    Strike,
+
+    /// <summary>The blow is over, and they can't do anything else yet. <see cref="Doing.IsOpen"/> says whether that is because their weapon was turned aside.</summary>
+    Recovery,
+
+    /// <summary>Their guard is up, or on its way up or down. <see cref="Doing.Guard"/> says which.</summary>
+    Guard,
+    Flinch,
+    Stagger,
+
+    /// <summary>They are down or dead. For whoever is in a ledger that is their <see cref="Fate"/>, and nothing else says so.</summary>
+    Down,
+}
+
+/// <summary>How long each part of a blow takes, in seconds. The numbers are the game's.</summary>
+/// <param name="Back">From the beginning until the arm is back.</param>
+/// <param name="Strike">How long the weapon then takes to the hit point.</param>
+/// <param name="Recovery">How long after that until they can do anything else.</param>
+public readonly record struct BlowTimes(float Back, float Strike, float Recovery)
+{
+    /// <summary>How long the arm stays back before the weapon comes.</summary>
+    public float Holds { get; init; }
+
+    /// <summary>How long after the beginning they commit themselves. Without a number that is when the weapon comes.</summary>
+    public float? Commits { get; init; }
+
+    /// <summary>How long after the beginning the hit point is.</summary>
+    public float HitsAt => Back + Holds + Strike;
+    internal float CommitsAt => Commits ?? Back + Holds;
+}
+
+/// <summary>What a step came to. It goes no further than to the next moment at which something happens, so there is never more than one end in it.</summary>
+/// <param name="Commits">Whether they have committed themselves now.</param>
+/// <param name="Hits">Whether this is the hit point: whom does it meet?</param>
+/// <param name="Ends">Whether what they are doing is at its end. They are still at it, so all of it can be read as it is at that moment, until <see cref="Doing.Next"/> or the next step.</param>
+/// <param name="Left">How much of the step is left, in seconds, for another call.</param>
+public readonly record struct DoingStep(bool Commits, bool Hits, bool Ends, float Left);
+
+/// <summary>What a hit does to whoever is struck, as they are and as the game has them.</summary>
+public readonly record struct ReelValues()
+{
+    /// <summary>How hard they are to push, against a man.</summary>
+    public float Weight { get; init; } = 1;
+
+    /// <summary>As light as anybody counts for a push, or something small would fly out of the room.</summary>
+    public float Lightest { get; init; } = .4f;
+
+    /// <summary>From what weight on a heavy blow has nobody stagger any more.</summary>
+    public float StandsFrom { get; init; } = 3;
+
+    /// <summary>Whether a light hit has them flinch out of their own blow. Without that it only jolts them while they are at one.</summary>
+    public bool FlinchStops { get; init; } = true;
+
+    /// <summary>How soon after the last time they can flinch again, in seconds, or quick cuts would hold them for ever.</summary>
+    public float FlinchesAgain { get; init; } = 1;
+
+    /// <summary>How long they flinch, stagger and lie, in seconds, and how long a push takes. Whoever is in a ledger lies until something has them get up.</summary>
+    public float Flinches { get; init; } = .3f;
+    public float Staggers { get; init; } = .9f;
+    public float Lies { get; init; } = 3;
+    public float Pushed { get; init; } = .15f;
+}
+
 /// <summary>
-/// The part that says what someone is doing now, for whoever draws and hears them. Whatever moves them writes how they hold
-/// themselves, and <see cref="Strikes"/> writes an attack over it for as long as that lasts. It is of the moment and isn't
-/// saved.
+/// What a save keeps of <see cref="Doing"/>, as plain values. A blow under way isn't among them yet: whoever is at one is free after loading. It can be
+/// added as one more value here, and older saves then simply have none. That somebody in a ledger is down is never in it, because the ledger says so.
 /// </summary>
+public readonly record struct DoingState()
+{
+    public DoingIs Is { get; init; }
+
+    /// <summary>For how long already, and how long it lasts in all, in seconds.</summary>
+    public float Into { get; init; }
+    public float Lasts { get; init; }
+
+    /// <summary>Whether it is a recovery in which they are open because their weapon was turned aside.</summary>
+    public bool IsOpen { get; init; }
+
+    /// <summary>How far a push still moves them, and in how many seconds.</summary>
+    public Vector3 Push { get; init; }
+    public float PushLasts { get; init; }
+
+    /// <summary>How long ago they last flinched, in seconds.</summary>
+    public float SinceFlinch { get; init; } = Doing.Long;
+}
+
+/// <summary>
+/// The part that says what someone is doing now. It is the one truth about it: a flinch, a stagger or a fall takes the place of their blow, which then is
+/// nowhere any more. Whoever draws and hears them reads it and never writes. Whatever moves them writes how they carry themselves.
+/// </summary>
+/// <remarks>
+/// It has one clock. For whoever is here in a <see cref="Roster"/>, <see cref="Strikes"/> begins their blows and passes the time. A game without one calls
+/// <see cref="Begin(in BlowTimes)"/> and <see cref="Step"/> itself. Doing both for one person is an error, and says so at once.
+/// </remarks>
 public sealed class Doing
 {
+    private enum Phase { None, Back, Hold, Strike, Recovery, Flinch, Stagger, Down }
+
+    /// <summary>As near to a moment as counts for being there, in seconds.</summary>
+    private const float Tiny = 1e-6f;
+
+    /// <summary>Longer than anything here lasts, in seconds.</summary>
+    internal const float Long = 1000;
+
+    private Phase phase;
+    private BlowTimes times;
+    private Line? line;
+
+    // How much of the blow lies before what they are at now, how long they have been at that, and, under the clock of Strikes, where in it that began.
+    private float before, into, start;
+    private float lasts, opens, committed;
+    private bool commits, ended, byHand;
+    private GuardIs guards;
+
+    private Vector3 pushing, goes;
+    private float pushLeft, pushTakes, sinceFlinch = Long;
+
     /// <summary>How they hold themselves when they aren't striking.</summary>
     public Stance Rest { get; set; }
 
-    public Stance Now => Attack is null ? Rest : Stance.Striking;
+    public Stance Now => !IsFallen && phase is >= Phase.Back and <= Phase.Recovery ? Stance.Striking : Rest;
 
-    /// <summary>The attack they are making, or null.</summary>
-    public Attack? Attack { get; private set; }
+    public DoingIs Is => IsFallen ? DoingIs.Down : phase switch
+    {
+        Phase.Back or Phase.Hold => commits ? DoingIs.Committed : DoingIs.Warning,
+        Phase.Strike => DoingIs.Strike,
+        Phase.Recovery => DoingIs.Recovery,
+        Phase.Flinch => DoingIs.Flinch,
+        Phase.Stagger => DoingIs.Stagger,
+        Phase.Down => DoingIs.Down,
+        _ => Guard is { Does: not GuardIs.Down } ? DoingIs.Guard : DoingIs.Free,
+    };
 
-    /// <summary>How long they have been at it, in seconds.</summary>
-    public float Into { get; private set; }
+    /// <summary>Goes up with each new thing they do, so that the same one twice is drawn twice.</summary>
+    public uint Changes { get; private set; }
+
+    /// <summary>How much of it is over, from 0 to 1. What has no end of its own is at 0 while they are free, and at 1 while they are down.</summary>
+    public float Over => Is switch
+    {
+        DoingIs.Free => 0,
+        DoingIs.Warning => Share(Into, times.CommitsAt),
+        DoingIs.Committed => Share(Into - committed, times.Back + times.Holds - committed),
+        DoingIs.Guard => Guard!.Does == GuardIs.Falling ? 1 - Guard.Height : Guard.Height,
+        DoingIs.Down when IsFallen => 1,
+        _ => Share(Lasted, Ends),
+    };
+
+    /// <summary>How long they have been at what <see cref="Is"/> says, in seconds. A warning goes on when they commit themselves. Whoever was down already when they came has lain there for 1000.</summary>
+    public float Lasted => into - start;
+
+    /// <summary>
+    /// How long until something about it changes by itself, in seconds: they commit themselves, or it is at its end. A game that cuts its time there works
+    /// everything out at exactly its moment. A guard has moments of its own (<see cref="Guard.Until"/>).
+    /// </summary>
+    public float Until => MathF.Min(IsFallen ? float.PositiveInfinity : MathF.Max(0, Ends - Lasted), IsUnderWay && !commits && times.CommitsAt - Into is > Tiny and float left ? left : float.PositiveInfinity);
+
+    /// <summary>Whether a blow is under way that hasn't come to its hit point.</summary>
+    public bool IsUnderWay => !IsFallen && phase is Phase.Back or Phase.Hold or Phase.Strike;
+
+    /// <summary>Whether their arm is back and waits there.</summary>
+    public bool IsHeld => !IsFallen && phase == Phase.Hold;
+
+    /// <summary>Whether they can do nothing after a blow because their weapon was turned aside.</summary>
+    public bool IsOpen => !IsFallen && opens > 0;
+
+    /// <summary>Whether a push still moves them.</summary>
+    public bool IsPushed => pushLeft > 0;
+
+    /// <summary>Their guard, if they have one. A blow, a flinch, a stagger or a fall takes their arms from it.</summary>
+    public Guard? Guard { get; set; }
+
+    /// <summary>The attack they are making, or null. A game that passes the time itself knows its own blows, and has none here.</summary>
+    public Attack? Attack => IsFallen ? null : Making;
+
+    /// <summary>How long they have been at it, in seconds: at their blow since it began, and at anything else as <see cref="Lasted"/> says.</summary>
+    public float Into => before + into;
 
     /// <summary>Whom it was meant for, if anyone in particular.</summary>
     public ActorId? At { get; private set; }
@@ -29,26 +203,303 @@ public sealed class Doing
     /// <summary>Goes up with every harm that costs them health. It ends whatever takes them time.</summary>
     public uint Hurts { get; internal set; }
 
+    /// <summary>What a save keeps of it. Setting it goes on from there.</summary>
+    public DoingState State
+    {
+        get
+        {
+            bool keeps = !IsFallen && phase >= Phase.Recovery;
+            return new()
+            {
+                Is = keeps ? Is : DoingIs.Free, Into = keeps ? Lasted : 0, Lasts = keeps ? Ends : 0, IsOpen = keeps && opens > 0,
+                Push = pushLeft > 0 ? pushing * (pushLeft / pushTakes) : default, PushLasts = pushLeft, SinceFlinch = sinceFlinch,
+            };
+        }
+        set
+        {
+            Enter(value.Is switch { DoingIs.Recovery => Phase.Recovery, DoingIs.Flinch => Phase.Flinch, DoingIs.Stagger => Phase.Stagger, DoingIs.Down when line is null => Phase.Down, _ => Phase.None });
+            if (phase != Phase.None) (into, lasts, times, opens) = (value.Into, value.Lasts, new(0, 0, value.Lasts), value.IsOpen ? value.Lasts : 0);
+            (pushing, pushLeft, pushTakes, sinceFlinch, goes, Seen) = (value.Push, value.PushLasts, value.PushLasts, value.SinceFlinch, default, null);
+        }
+    }
+
+    /// <summary>The attack as it was begun, also of somebody who has fallen since and is yet to lose it.</summary>
+    internal Attack? Making { get; private set; }
+
     /// <summary>Which way it goes: where they looked when they began or have looked since.</summary>
-    internal System.Numerics.Vector3 Aim { get; set; }
+    internal Vector3 Aim { get; set; }
     internal bool Loosed { get; set; }
-    internal bool Over { get; set; }
-    internal ulong Step { get; private set; }
+
+    /// <summary>How long after the beginning of their attack they are free again. That is later than the attack says if their weapon was turned aside.</summary>
+    internal float Whole => Making is Attack attack ? MathF.Max(attack.Whole, attack.WindUp + attack.Lasts + opens) : 0;
+    internal bool IsOver { get; set; }
+
+    /// <summary>The step in which Strikes last had them, or null if it never has. Whoever was left out of one has slept.</summary>
+    internal ulong? Seen { get; private set; }
     internal List<ActorId> Struck { get; } = [];
     internal List<ulong> Broken { get; } = [];
 
     /// <summary>What is noted of it for the log, while that is on.</summary>
     internal Nearly? Nearly { get; set; }
 
-    internal void Begin(Attack attack, ActorId? at, System.Numerics.Vector3 aim, ulong step)
+    /// <summary>Whether they are at something that has to end before they can begin anything else.</summary>
+    internal bool IsBusy => Is is not (DoingIs.Free or DoingIs.Guard);
+    private bool IsFallen => line is { Fate: not Fate.Alive };
+
+    private float Ends => phase switch
     {
-        (Attack, At, Aim, Into, Step, Loosed, Over) = (attack, at, aim, 0, step, false, false);
-        Nearly = null;
+        Phase.Back => times.Back,
+        Phase.Hold => times.Holds,
+        Phase.Strike => times.Strike,
+        Phase.Recovery => MathF.Max(opens, times.Recovery),
+        Phase.Flinch or Phase.Stagger or Phase.Down => lasts,
+        _ => float.PositiveInfinity,
+    };
+
+    private static float Share(float into, float whole) => whole > 0 ? Math.Clamp(into / whole, 0, 1) : 1;
+
+    // For a game that passes the time itself.
+
+    /// <summary>A blow begins. It takes the place of whatever they were at, and their arms from their guard.</summary>
+    public void Begin(in BlowTimes blow)
+    {
+        ByHand();
+        Begin(blow, null);
+    }
+
+    /// <summary>
+    /// Time passes, but no further than to the next moment at which something happens. While some is <see cref="DoingStep.Left"/>, call it again. So a long
+    /// step comes to the same as many short ones.
+    /// </summary>
+    public DoingStep Step(float seconds)
+    {
+        ByHand();
+        Next();
+        Notices();
+        float left = Until, piece = seconds <= left + Tiny ? seconds : left;
+        Passes(piece);
+        bool now = IsUnderWay && !commits && (double)Into >= times.CommitsAt - 1e-6;
+        if (now) Commits();
+        ended = Lasted >= Ends - Tiny;
+        bool hits = ended && phase switch { Phase.Back => times.Holds <= 0 && times.Strike <= 0, Phase.Hold => times.Strike <= 0, var other => other == Phase.Strike };
+        return new(now, hits, ended, seconds - piece);
+    }
+
+    /// <summary>
+    /// Goes on to what comes next, if what they are doing is at its end. The next step does that too. A game calls it when it has read what it wants of that
+    /// moment, and wants the next thing to begin now.
+    /// </summary>
+    public void Next()
+    {
+        if (!ended) return;
+        float sum = phase switch { Phase.Back => times.Back, Phase.Hold => times.Back + times.Holds, Phase.Strike => times.HitsAt, _ => 0 };
+        Phase next = phase switch
+        {
+            Phase.Back when times.Holds > 0 => Phase.Hold,
+            Phase.Back or Phase.Hold when times.Strike > 0 => Phase.Strike,
+            Phase.Back or Phase.Hold or Phase.Strike => Phase.Recovery,
+            _ => Phase.None,
+        };
+        if (next == Phase.None)
+        {
+            Enter(next, keepsArms: true);
+            return;
+        }
+        (phase, before, into, ended) = (next, sum, 0, false);
+        // The arm that is back is still the same warning.
+        if (next != Phase.Hold) Changes++;
+    }
+
+    /// <summary>They don't commit themselves yet, although it was time for it, as somebody who goes on aiming. They are asked again after so many seconds.</summary>
+    public void Waits(float seconds)
+    {
+        if (!commits) return;
+        commits = false;
+        into -= seconds;
+    }
+
+    /// <summary>
+    /// The step of their guard, for a game that passes the time itself. It is <see cref="Guard.Step"/>, and what they are doing knows of it at once: a guard that
+    /// rises ends their own blow and the rest of one, and none rises while they flinch, stagger or lie.
+    /// </summary>
+    public GuardStep Guards(float seconds, in GuardNow now)
+    {
+        if (Guard is not Guard guard) return default;
+        GuardStep step = guard.Step(seconds, Is is DoingIs.Flinch or DoingIs.Stagger or DoingIs.Down ? now with { Hands = GuardHands.Taken } : now);
+        if (step.Rose) Stops();
+        Notices();
+        return step;
+    }
+
+    // For everybody.
+
+    /// <summary>They give their blow up, or what is left after one, and are free.</summary>
+    public void Stops()
+    {
+        if (phase is >= Phase.Back and <= Phase.Recovery) Enter(Phase.None, keepsArms: true);
+    }
+
+    /// <summary>Their weapon was turned aside: from the hit point on they can neither strike nor guard for so long. Whoever is at no blow is open from now on.</summary>
+    public void Opens(float seconds)
+    {
+        if (seconds <= 0 || IsFallen) return;
+        if (phase == Phase.None)
+        {
+            times = default;
+            Enter(Phase.Recovery);
+        }
+        if (phase <= Phase.Recovery) opens = MathF.Max(opens, seconds);
+    }
+
+    /// <summary>What a hit has done to them, as the road has it (<see cref="HitSteps{TOf}"/>). Returns whether they have lost a blow that was under way.</summary>
+    public bool Takes<TOf>(in Impact<TOf> hit, in ReelValues reels) => Takes(hit.Does, hit.Moves, reels);
+
+    /// <summary>They flinch, stagger or fall, for whatever reason the game has, and are pushed. Returns whether they have lost a blow that was under way.</summary>
+    /// <param name="does">What becomes of them. Whoever is in a ledger falls by their health alone (<see cref="Harm"/>), and here it is an error.</param>
+    /// <param name="push">Which way and how far they are pushed, in metres. It takes the place of a push that is still going on.</param>
+    /// <param name="reels">How long all of that lasts.</param>
+    public bool Takes(HitDoes does, Vector3 push, in ReelValues reels)
+    {
+        if (push != default) (pushing, pushLeft, pushTakes) = (push, MathF.Max(.001f, reels.Pushed), MathF.Max(.001f, reels.Pushed));
+        if (IsFallen || does is HitDoes.Nothing or HitDoes.Jolt) return false;
+        if (does == HitDoes.Fall && line is not null) throw new InvalidOperationException("Somebody in a ledger goes down by losing their health. Use Harm.");
+        bool loses = IsUnderWay;
+        // Whoever flinches while they recover isn't free any sooner for it.
+        float flinches = MathF.Max(reels.Flinches, phase is Phase.Recovery or Phase.Flinch ? Ends - Lasted : 0);
+        Enter(does switch { HitDoes.Flinch => Phase.Flinch, HitDoes.Stagger => Phase.Stagger, _ => Phase.Down });
+        lasts = does switch { HitDoes.Flinch => flinches, HitDoes.Stagger => reels.Staggers, _ => reels.Lies };
+        if (does == HitDoes.Flinch) sinceFlinch = 0;
+        return loses;
+    }
+
+    /// <summary>
+    /// How far a push moves them in this step, for whoever moves the body: they add it, and stop at walls. It is said once. Asking again gives nothing, and
+    /// neither what a wall held back nor what nobody asked for is kept for the next step.
+    /// </summary>
+    public Vector3 Goes()
+    {
+        Vector3 now = goes;
+        goes = default;
+        return now;
+    }
+
+    /// <summary>Whether a light hit has them flinch now.</summary>
+    internal bool Flinches(in ReelValues reels) => !IsFallen && phase is not (Phase.Stagger or Phase.Down) && sinceFlinch >= reels.FlinchesAgain && (!IsUnderWay || reels.FlinchStops);
+
+    // For Strikes, Harm and the roster.
+
+    /// <summary>Whose it is. From then on it is their fate that says whether they are down.</summary>
+    internal void Follows(Line of)
+    {
+        if (line == of) return;
+        line = of;
+        if (IsFallen) (into, start) = (Long, 0);
+    }
+
+    /// <summary>They have gone down, or up again. Their own blow is gone with it.</summary>
+    internal void FateChanged(Fate was)
+    {
+        if (was == Fate.Alive || !IsFallen) Enter(Phase.None);
+    }
+
+    /// <summary>Whether Strikes passes the time.</summary>
+    internal bool IsDriven { get; private set; }
+
+    /// <summary>Strikes passes the time from now on.</summary>
+    internal void Drives(Line of)
+    {
+        if (byHand) throw new InvalidOperationException("The time of somebody whom Strikes has was passed by Doing.Step too, or their blow begun by Doing.Begin. Leave both to Strikes.");
+        Follows(of);
+        IsDriven = true;
+    }
+
+    internal void Begin(Attack attack, ActorId? at, Vector3 aim, ulong step)
+    {
+        Begin(new BlowTimes(attack.WindUp, attack.Lasts, attack.Recovery), attack);
+        (At, Aim, Seen, Loosed, IsOver, Nearly) = (at, aim, step, false, false, null);
         Struck.Clear();
         Broken.Clear();
+    }
+
+    /// <summary>
+    /// A step under the clock of Strikes. The seconds of an attack are added up from its beginning, and it falls in the first step that ends after its
+    /// wind-up.
+    /// </summary>
+    internal void Go(float seconds, ulong step)
+    {
+        Seen = step;
+        Notices();
+        Passes(seconds);
+        if (Making is not Attack attack)
+        {
+            if (!IsFallen && Lasted >= Ends - Tiny) Enter(Phase.None, keepsArms: true);
+            return;
+        }
+        if (phase == Phase.Back && into >= attack.WindUp) Turns(Phase.Strike, attack.WindUp);
+        if (phase == Phase.Strike && into >= attack.WindUp + attack.Lasts) Turns(Phase.Recovery, attack.WindUp + attack.Lasts);
+    }
+
+    internal void Stop() => Enter(Phase.None, keepsArms: true);
+
+    /// <summary>They have slept, and whatever they were at is long over.</summary>
+    internal void Slept()
+    {
+        (pushLeft, goes) = (0, default);
+        if (phase != Phase.None) Stop();
+    }
+
+    private void Begin(in BlowTimes blow, Attack? attack)
+    {
+        Enter(Phase.Back);
+        (times, Making) = (blow, attack);
         Count++;
     }
 
-    internal void Go(float seconds, ulong step) => (Into, Step) = (Into + seconds, step);
-    internal void Stop() => (Attack, At, Nearly) = (null, null, null);
+    private void Turns(Phase to, float at)
+    {
+        (phase, start) = (to, at);
+        Changes++;
+    }
+
+    private void Commits()
+    {
+        (commits, committed) = (true, Into);
+        if (phase != Phase.Strike) Changes++;
+    }
+
+    private void Enter(Phase to, bool keepsArms = false)
+    {
+        (phase, before, into, start, opens, commits, ended, Making, At) = (to, 0, 0, 0, 0, false, false, null, null);
+        Changes++;
+        if (!keepsArms) Guard?.Swings();
+        guards = GuardIs.Down;
+    }
+
+    /// <summary>Their guard may have begun to rise, or be down again.</summary>
+    private void Notices()
+    {
+        GuardIs now = phase == Phase.None && !IsFallen && Guard is Guard guard ? guard.Does : GuardIs.Down;
+        if (now == guards) return;
+        if (now == GuardIs.Down || guards == GuardIs.Down) Changes++;
+        (guards, into, start) = (now, 0, 0);
+    }
+
+    private void Passes(float seconds)
+    {
+        sinceFlinch = MathF.Min(Long, sinceFlinch + seconds);
+        goes = default;
+        if (pushLeft > 0)
+        {
+            float part = MathF.Min(seconds, pushLeft);
+            goes = pushing * (part / pushTakes);
+            pushLeft -= part;
+        }
+        into += seconds;
+    }
+
+    private void ByHand()
+    {
+        if (IsDriven) throw new InvalidOperationException("Strikes passes the time of whoever is here, and begins their blows. Doing.Step and Doing.Begin are for a game without a roster.");
+        byHand = true;
+    }
 }
