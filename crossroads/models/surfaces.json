@@ -281,6 +281,25 @@
     },
     "relief": "block"
    },
+   "stone_plain": {
+    "color": "#6d6c6b",
+    "roughness": 0.95,
+    "tones": {
+     "cube": 0.22,
+     "patch": 0.2,
+     "stretch": 0.2,
+     "patch_size": [
+      6,
+      3
+     ],
+     "stretch_size": 32,
+     "dark": "#a8b4cc",
+     "light": "#fff2d4",
+     "grime": "#1a1816",
+     "grime_amount": 0.64,
+     "grain": 0.12
+    }
+   },
    "plaster": {
     "color": "#d0c19f",
     "roughness": 0.95,
