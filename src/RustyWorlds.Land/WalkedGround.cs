@@ -191,19 +191,19 @@ public sealed class WalkedGround
             // It is level as wide as the road before it leaves a place, so that its corners don't stand out.
             if (near is not null)
             {
-                if (Holding(near, x, z, out LevelPlace? place)) return new(place.Height, double.NegativeInfinity, WaterKind.None, true, place.Height, true);
-                if (here.Dry >= 1)
+                if (Holding(near, x, z, out LevelPlace? place)) return RoadPlan.OnLine.Known(place.Height, onPlace: true);
+                if (!here.Bed)
                 {
                     double nearest = rules.HalfWidth;
                     foreach (ref readonly LevelPlace.Shape shape in near.Places.AsSpan())
                         if (shape.Outside(x, z) is double outside && outside <= nearest) (nearest, place) = (outside, shape.Place);
-                    if (place is not null) return new(place.Height, double.NegativeInfinity, WaterKind.None, true, place.Height, false);
+                    if (place is not null) return RoadPlan.OnLine.Known(place.Height, onPlace: false);
                     OnRoads(near, x, z, out RoadHere other);
-                    if (other.Lies >= 1) return new(other.Height, double.NegativeInfinity, WaterKind.None, true, other.Height, false);
+                    if (other.Lies >= 1) return RoadPlan.OnLine.Known(other.Height, onPlace: false);
                 }
             }
-            double level = Math.Max(here.Level, here.Beside);
-            return new(here.Height, level, here.Kind, here.Dry >= 1, null, false);
+            (double surface, WaterKind kind) = Covering(here.Land, here.Height);
+            return new(here.Height, Math.Max(here.Level, here.Beside), surface, kind, here.Bed, here.Dry >= 1, null, false);
         });
         reader.Return();
         return road;
@@ -245,27 +245,26 @@ public sealed class WalkedGround
     }
 
     /// <summary>The ground at a point before any place or road, and the water about it.</summary>
-    /// <param name="Level">The surface of the water whose bed or shore this is, or negative infinity.</param>
+    /// <param name="Level">The surface of the water whose bed or shore this is. In a river's bed it is that of a full one, however little runs in it.</param>
     /// <param name="Dry">How far a road or a skirt may shape the ground there: not at all under water, and in full on dry land.</param>
     /// <param name="Beside">The surface of a river that runs beside it, or negative infinity.</param>
     /// <param name="Holds">How much the ground may not be dug below that.</param>
-    private readonly record struct Standing(Ground Land, double Height, double Level, WaterKind Kind, double Dry, double Beside, double Holds);
+    /// <param name="Bed">Whether it is under water, or in a river's channel, which may be dry.</param>
+    private readonly record struct Standing(Ground Land, double Height, double Level, double Dry, double Beside, double Holds, bool Bed);
 
     private Standing Stand(ref Reader reader, double x, double z)
     {
         (Ground bare, NearRiver? river) = reader.LandAt(land, x, z);
         Ground at = bare;
         double relief = settings.Layers.Count == 0 ? 0 : LandNoise.Ease(sea, sea + settings.ShoreFade, bare.Elevation);
-        double level = sea, beside = double.NegativeInfinity, holds = 0;
-        WaterKind kind = WaterKind.Sea;
-        if (bare.LakeSurface > level) (level, kind) = (bare.LakeSurface, WaterKind.Lake);
+        double level = Math.Max(sea, bare.LakeSurface), beside = double.NegativeInfinity, holds = 0;
         if (river is NearRiver near)
         {
             at = land.Cut(bare, near);
             double quiet = near.InChannel ? 0 : LandNoise.Ease(near.HalfWidth + near.Bank, land.Water.Quiet(near.HalfWidth), near.Distance);
             relief *= quiet;
             // A dry bed is a river's bed too.
-            if (near.InChannel && near.Surface > level) (level, kind) = (near.Surface, WaterKind.River);
+            if (near.InChannel) level = Math.Max(level, near.Surface);
             if (!near.InChannel) (beside, holds) = (near.WaterSurface, 1 - quiet);
         }
         double height = at.Elevation;
@@ -277,7 +276,7 @@ public sealed class WalkedGround
             foreach ((ReliefLayer layer, ulong seed) in layers) bumps += layer.At(seed, point);
             height = Math.Max(height + relief * bumps, land.Heights.Lowest);
         }
-        return new(at, height, level, kind, LandNoise.Ease(0, beach, height - level), beside, holds);
+        return new(at, height, level, LandNoise.Ease(0, beach, height - level), beside, holds, river is { InChannel: true } || Covering(at, height).Kind != WaterKind.None);
     }
 
     /// <summary>The ground at a point, all but its slope.</summary>
@@ -317,17 +316,21 @@ public sealed class WalkedGround
             }
         }
 
-        // Of the water there is, the highest covers the ground.
-        double level = sea;
-        WaterKind kind = WaterKind.Sea;
-        if (natural.Land.LakeSurface > level) (level, kind) = (natural.Land.LakeSurface, WaterKind.Lake);
-        if (natural.Land.RiverSurface > level) (level, kind) = (natural.Land.RiverSurface, WaterKind.River);
-        bool under = level > height;
+        (double surface, WaterKind kind) = Covering(natural.Land, height);
         return new()
         {
-            Height = height, Land = natural.Land, Water = under ? kind : WaterKind.None, WaterSurface = under ? level : double.NegativeInfinity,
+            Height = height, Land = natural.Land, Water = kind, WaterSurface = surface,
             Place = place, PlaceShare = placeShare, Road = road.Road, RoadShare = road.Share, Crossing = road.Crossing,
         };
+    }
+
+    /// <summary>The water that covers the ground at such a height, which is the highest there is, or negative infinity and none.</summary>
+    private (double Surface, WaterKind Kind) Covering(in Ground land, double height)
+    {
+        (double level, WaterKind kind) = (sea, WaterKind.Sea);
+        if (land.LakeSurface > level) (level, kind) = (land.LakeSurface, WaterKind.Lake);
+        if (land.RiverSurface > level) (level, kind) = (land.RiverSurface, WaterKind.River);
+        return level > height ? (level, kind) : (double.NegativeInfinity, WaterKind.None);
     }
 
     /// <summary>

@@ -9,14 +9,21 @@ internal static class RoadPlan
     private const double Islet = 4;
     // A road stays so far above water that it runs beside.
     private const double AboveWater = 0.2;
+    // A beach is part of a crossing up to where a road can lie on it in full, but no further than this from the water. A road can run along a shore for a long way.
+    private const double Beach = 10;
 
     /// <summary>What there is on the line at one point.</summary>
     /// <param name="Land">The ground before any road, and with the places if it lies in one.</param>
-    /// <param name="Level">The water there or beside it, or negative infinity.</param>
-    /// <param name="Dry">Whether a road may lie on the ground there.</param>
+    /// <param name="Level">How high the water stands whose bed or shore it is, or that it runs beside.</param>
+    /// <param name="Surface">How high the water stands that covers it, or negative infinity.</param>
+    /// <param name="Bed">Whether it is under water or in a river's dry bed, where no road can lie on the ground.</param>
+    /// <param name="Firm">Whether the ground there can be made as high as the road in full. On a low beach it can't.</param>
     /// <param name="Held">How high it has to be there, because there is a place or a road already.</param>
     /// <param name="OnPlace">Whether it is on a place itself, whose ground a road doesn't shape.</param>
-    internal readonly record struct OnLine(double Land, double Level, WaterKind Water, bool Dry, double? Held, bool OnPlace);
+    internal readonly record struct OnLine(double Land, double Level, double Surface, WaterKind Water, bool Bed, bool Firm, double? Held, bool OnPlace)
+    {
+        internal static OnLine Known(double height, bool onPlace) => new(height, double.NegativeInfinity, double.NegativeInfinity, WaterKind.None, false, true, height, onPlace);
+    }
 
     internal static LevelRoad Make(string name, IReadOnlyList<(double X, double Z)> line, RoadRules rules, Func<double, double, OnLine> look)
     {
@@ -93,7 +100,9 @@ internal static class RoadPlan
         {
             bool end = over[i] != over[i - 1] || (i + 1 < count && over[i] != over[i + 1]);
             bool edge = i + 1 < count && (seen[i].Held is null) != (seen[i + 1].Held is null) || (seen[i].Held is null) != (seen[i - 1].Held is null);
-            if (at[i].Corner || end || edge || i == count - 1 || at[i].Along - points[^1].Along >= Points - Look / 2) points.Add(Point(i));
+            // A ford can be so narrow that the next point would be on its other bank.
+            bool ford = over[i] >= 0 && waters[over[i]].Ford;
+            if (at[i].Corner || end || edge || ford || i == count - 1 || at[i].Along - points[^1].Along >= Points - Look / 2) points.Add(Point(i));
         }
         return new(name, rules, [.. points], crossings, steepest, filled, cut);
     }
@@ -106,9 +115,17 @@ internal static class RoadPlan
         List<(int First, int Last)> wet = [];
         for (int i = 0; i < seen.Length; i++)
         {
-            if (seen[i].Dry || seen[i].Held is not null) continue;
-            if (wet.Count > 0 && at[i].Along - at[wet[^1].Last].Along <= Islet + 2 * rules.Landing && !Enumerable.Range(wet[^1].Last, i - wet[^1].Last).Any(k => seen[k].Held is not null)) wet[^1] = (wet[^1].First, i);
-            else wet.Add((i, i));
+            if (!seen[i].Bed || seen[i].Held is not null) continue;
+            if (wet.Count > 0 && wet[^1].Last >= i) continue;
+            (int from, int to) = (i, i);
+            while (to + 1 < seen.Length && seen[to + 1] is { Bed: true, Held: null }) to++;
+            (int first, int last) = (from, to);
+            while (first > 0 && seen[first - 1] is { Firm: false, Held: null } && at[from].Along - at[first - 1].Along <= Beach) first--;
+            while (last + 1 < seen.Length && seen[last + 1] is { Firm: false, Held: null } && at[last + 1].Along - at[to].Along <= Beach) last++;
+            if (wet.Count > 0 && at[first].Along - at[wet[^1].Last].Along <= Islet + 2 * rules.Landing && !Enumerable.Range(wet[^1].Last, Math.Max(0, first - wet[^1].Last)).Any(k => seen[k].Held is not null))
+                wet[^1] = (Math.Min(first, wet[^1].First), Math.Max(last, wet[^1].Last));
+            else wet.Add((first, last));
+            i = to;
         }
         List<Span> waters = [];
         foreach ((int from, int to) in wet)
@@ -121,9 +138,9 @@ internal static class RoadPlan
             WaterKind kind = WaterKind.None;
             for (int i = from; i <= to; i++)
             {
-                if (seen[i].Dry) continue;
-                surface = Math.Max(surface, seen[i].Level);
-                if (seen[i].Level - seen[i].Land >= deepest) (deepest, kind) = (seen[i].Level - seen[i].Land, seen[i].Water);
+                if (seen[i].Water == WaterKind.None) continue;
+                surface = Math.Max(surface, seen[i].Surface);
+                if (seen[i].Surface - seen[i].Land >= deepest) (deepest, kind) = (seen[i].Surface - seen[i].Land, seen[i].Water);
             }
             waters.Add(new(first, last, deepest <= rules.FordTo, kind, surface, deepest));
         }

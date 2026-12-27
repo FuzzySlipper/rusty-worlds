@@ -311,13 +311,49 @@ public class WalkedGroundTests(ITestOutputHelper output)
     // ---- On land drawn by hand, where the right answer is known.
 
     /// <summary>Land with the heights of a function, without rivers and with the sea far below.</summary>
-    private sealed class Drawn(Func<double, double, double> height, double sea = -100) : ILand
+    /// <param name="full">With it a river runs along x = 0 that is this full: 8 m wide, 1 m deep, and 1 m high if it were full.</param>
+    private sealed class Drawn(Func<double, double, double> height, double sea = -100, double? full = null) : ILand
     {
         public HeightSettings Heights { get; } = new() { WaterLevel = sea, Lowest = -200 };
         public WaterSettings Water { get; } = new();
         public Ground WithoutRivers(double x, double z) => new(height(x, z), .5, .5, 0, 1);
-        public NearRiver? RiverAt(double x, double z) => null;
-        public Ground Cut(Ground land, NearRiver river) => throw new NotSupportedException();
+        public NearRiver? RiverAt(double x, double z) => full is double share && Math.Abs(x) < 12 ? new(0, Math.Abs(x), 1, 4, 1, 4, 0, 1, share) : null;
+
+        public Ground Cut(Ground land, NearRiver river)
+        {
+            if (!river.InChannel) return land;
+            double bed = river.Surface - river.Depth * (1 - Math.Pow(river.Distance / river.HalfWidth, 2));
+            return river.Full > 0 && river.WaterSurface > bed ? land with { Elevation = bed, RiverSurface = river.WaterSurface } : land with { Elevation = bed };
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 1, false)]
+    [InlineData(0.4, 0.4, true)]
+    [InlineData(0, 0, true)]
+    public void A_river_is_as_deep_as_the_water_in_it_and_keeps_all_of_its_bed(double full, double deep, bool fords)
+    {
+        WalkedGround ground = new(new Drawn((_, _) => 1.4, full: full), Seed, new());
+        LevelRoad road = ground.Plan("over", [(-50, 0), (50, 0)], new());
+        ground.Add(road);
+        RoadCrossing over = Assert.Single(road.Crossings);
+        Assert.Equal((fords, full > 0 ? WaterKind.River : WaterKind.None), (over.Ford, over.Water));
+        Assert.Equal(deep, over.Deepest, 0.01);
+        Assert.Equal(full > 0 ? full : double.NegativeInfinity, over.WaterSurface);
+        // From bank to bank, also where the sides of the bed are dry.
+        Assert.True(over.From.X <= -4 && over.To.X >= 4);
+        for (double x = -3.9; x < 4; x += 0.1) Assert.Equal(ground.Natural(x, 0).Height, ground.HeightAt(x, 0));
+        if (fords) Assert.All(road.Line, p => Assert.Equal(ground.HeightAt(p.X, p.Z), p.Height, 0.05));
+    }
+
+    [Fact]
+    public void A_narrow_ford_goes_down_to_its_bed_too()
+    {
+        WalkedGround ground = new(new Drawn((x, _) => x > -0.5 && x < 1.5 ? -0.3 : 1, sea: 0), Seed, new());
+        LevelRoad road = ground.Plan("ford", [(-10, 0), (10, 0)], new());
+        RoadCrossing ford = Assert.Single(road.Crossings);
+        Assert.Equal((true, 0.3), (ford.Ford, ford.Deepest));
+        Assert.Equal([-0.3, -0.3], road.Line.Where(p => p.X is > -0.5 and < 1.5).Select(p => p.Height));
     }
 
     [Fact]
@@ -434,7 +470,11 @@ public class WalkedGroundTests(ITestOutputHelper output)
     {
         // The land falls into the sea at x = 0, one in ten.
         WalkedGround ground = new(new Drawn((x, _) => x / 10, sea: 0), Seed, new(), [LevelPlace.Round("port", 30, 0, 20, 3, 30)]);
-        ground.Add(ground.Plan("along the shore", [(4, -100), (4, 100)], new() { HalfWidth = 2, Skirt = 5 }));
+        LevelRoad shore = ground.Plan("along the shore", [(4, -100), (4, 100)], new() { HalfWidth = 2, Skirt = 5 });
+        Assert.Empty(shore.Crossings);
+        ground.Add(shore);
+        // Straight into the sea it is a crossing from where the beach is firm enough for a road.
+        Assert.InRange(ground.Plan("into the sea", [(40, 80), (-20, 80)], new()).Crossings[0].From.X, 1, 7);
         for (double z = -90; z < 90; z += 3.1)
             for (double x = -20; x < 40; x += 0.37)
             {

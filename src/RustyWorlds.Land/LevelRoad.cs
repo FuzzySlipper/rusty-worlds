@@ -27,9 +27,9 @@ public readonly record struct RoadPoint(double X, double Height, double Z, doubl
 /// <param name="To">
 /// The bank on the other side. A deck is level, so this is as high as <paramref name="From"/>, unless there is a level place right at each bank.
 /// </param>
-/// <param name="Ford">Whether the water is shallow enough to go through.</param>
-/// <param name="WaterSurface">How high the water stands, where it is highest.</param>
-/// <param name="Deepest">How deep it is on the road's line.</param>
+/// <param name="Ford">Whether the water is shallow enough to go through. A river's dry bed is a ford too, without water.</param>
+/// <param name="WaterSurface">How high the water stands, where it is highest. In a dry bed it is negative infinity.</param>
+/// <param name="Deepest">How deep it is on the road's line, as much as runs there. In a dry bed it is 0.</param>
 public sealed record RoadCrossing(RoadPoint From, RoadPoint To, bool Ford, WaterKind Water, double WaterSurface, double Deepest)
 {
     public double Length => To.Along - From.Along;

@@ -282,7 +282,7 @@ ground.Fill(new GroundPatch(west, north, 0.125, 34, 34), spots);
 new Road("mill road", "island", road.Line.Select(p => new Vector3((float)p.X, (float)p.Height, (float)p.Z)));
 ```
 
-**A crossing** is there wherever the line meets a river, a lake or the sea. The road stops on one bank and goes on from the other, and the water keeps its bed. `From` and `To` are the two banks, each with its height and how far along the road it is. They tell a bridge builder where the deck goes, and a wagon where to stop if the bridge is down. The game builds the bridge itself. Water no deeper than `FordTo` is a ford, and there the line goes down to the bed.
+**A crossing** is there wherever the line meets a river, a lake or the sea. The road stops on one bank and goes on from the other, and the water keeps its bed. `From` and `To` are the two banks, each with its height and how far along the road it is. They tell a bridge builder where the deck goes, and a wagon where to stop if the bridge is down. The game builds the bridge itself. Water no deeper than `FordTo` is a ford, and there the line goes down to the bed. It counts what water runs there: a river that is low has its shallow bed forded, and a dry bed is a ford with a `Deepest` of 0. A road along a low shore has no crossing.
 
 **What gives way:**
 - A deck is as far above the water as `RoadRules.Clearance` says, or as high as the road can climb by then. `RoadCrossing.Clearance` says what it came to. If that is too little for boats, choose another way or a steeper road.
