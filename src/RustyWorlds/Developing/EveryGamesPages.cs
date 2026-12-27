@@ -147,7 +147,7 @@ public static class EveryGamesPages
         }
         if (says?.Invoke() is { Length: > 0 } so) page.Says(so);
         page.Choice("Have it be", here.WeatherNow, here.Weathers.Select(kind => (kind, PageLines.Command("jump.weather", kind))));
-        page.Says("It counts at once, and you see it within a second or so. What would have come by itself in that time doesn't come any more, until you begin again.");
+        page.Says("It counts at once, and the sky follows within a second or so. What would have come by itself in that time doesn't come any more, until you begin again.");
     });
 
     /// <summary>What made the game slow, and which part of it (<see cref="SlowDebugModule"/>). The last one adds what the game has of its own.</summary>
