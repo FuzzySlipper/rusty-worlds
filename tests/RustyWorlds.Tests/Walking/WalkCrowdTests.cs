@@ -81,6 +81,28 @@ public sealed class WalkCrowdTests
         }
     });
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(.5f, true)]
+    public void One_stuck_behind_others_who_hold_their_ground_looks_for_a_gap_once_it_is_out_of_patience(float? restless, bool looks) => Bed.Run(Doorway, bed =>
+    {
+        // Who asks for nothing holds its ground: one stands in the doorway, and the other wants to go through.
+        Pack pack = new(bed, null, new(Narrows: .9f, Restless: restless), [new(0, 0, .3f), new(.1f, 0, 3)]);
+        Figure waits = pack.Figures.All[1];
+        float walked = 0f, left = float.MaxValue, right = float.MinValue;
+        for (int step = 0; step < 600; step++)
+        {
+            Vector3 stood = waits.Feet;
+            pack.Step(figure => { if (figure == waits) pack.Goes(figure, new(0, 0, -4)); });
+            if (step < 240) continue;
+            walked += Figures.Planar(waits.Feet - stood);
+            (left, right) = (MathF.Min(left, waits.Feet.X), MathF.Max(right, waits.Feet.X));
+        }
+        Assert.True(looks ? walked > 1f && right - left > .5f : walked < .1f, $"It went {walked:0.00} m, from {left:0.00} to {right:0.00}.");
+        Assert.True(waits.Feet.Z > 0f, "It came through one who holds its ground.");
+        Assert.True(pack.Figures.Closest() > -.1f, pack.Figures.Where());
+    });
+
     [Fact]
     public void In_a_press_everyone_faces_where_it_heads_and_not_where_it_is_shoved() => Bed.Run([], bed =>
     {
@@ -121,7 +143,7 @@ public sealed class WalkCrowdTests
     public void A_pack_waits_at_a_shut_door_and_all_of_it_comes_through_once_somebody_opens_it() => Bed.Run(Doorway, bed =>
     {
         TestDoors door = new(new Door(7, new(-.5f, 0, -.05f), new(.5f, 2.5f, .05f), true));
-        Pack pack = new(bed, new ShutDoors(door), [.. Enumerable.Range(0, 6).Select(i => new Vector3(-1 + i % 3, 0, 3 + i / 3))]);
+        Pack pack = new(bed, new ShutDoors(door), new(), [.. Enumerable.Range(0, 6).Select(i => new Vector3(-1 + i % 3, 0, 3 + i / 3))]);
         for (int step = 0; step < 240; step++) pack.Step(figure => pack.Goes(figure, Place(figure)));
         Assert.All(pack.Figures.All, figure => Assert.True(figure.Feet.Z > 0, pack.Figures.Where()));
         Assert.True(pack.Figures.Closest() > -.05f, pack.Figures.Where());
@@ -186,14 +208,14 @@ public sealed class WalkCrowdTests
 
         private readonly Bed bed;
 
-        internal Pack(Bed bed, params Vector3[] feet) : this(bed, null, feet) { }
+        internal Pack(Bed bed, params Vector3[] feet) : this(bed, null, new(), feet) { }
 
-        internal Pack(Bed bed, ShutDoors? doors, Vector3[] feet)
+        internal Pack(Bed bed, ShutDoors? doors, WalkCrowdTuning tuning, Vector3[] feet)
         {
             this.bed = bed;
             Figures = new([.. feet.Select((at, index) => new Figure(100 + (ulong)index, at, Rat))]);
             grid = bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), .5, doors is null ? [] : [doors]);
-            crowd = new(bed.Engine.Crowd, bed.Session, Figures, new());
+            crowd = new(bed.Engine.Crowd, bed.Session, Figures, tuning);
             Ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, doors)), new WalkRules { Crowd = crowd });
         }
 

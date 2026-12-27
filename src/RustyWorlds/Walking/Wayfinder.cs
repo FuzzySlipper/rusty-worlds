@@ -249,6 +249,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// </summary>
     private bool TakesBack(in Walker walker, in WalkRequest request, in WalkStep step)
     {
+        // In a crowd others shove it, and to refuse that would leave it stuck between them.
+        if (rules.Crowd is not null && request.Height is null) return false;
         if (request.Straight is not Vector3 straight || step.Kind != WalkKind.Walk || step.Waypoint is null) return false;
         Vector3 back = (step.Feet - walker.Feet) with { Y = 0f }, on = Bodies.Within(walker.Feet, straight with { Y = walker.Feet.Y }, request.Stride) - walker.Feet;
         if (Vector3.Dot(back, on) >= 0f || (back + on).Length() >= request.Stride * LeastGained) return false;
