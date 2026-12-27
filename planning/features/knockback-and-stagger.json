@@ -36,6 +36,7 @@
     "reason": "Setting a blow's force against the target's weight is one sum, and Wandering's hunters run from knee-high to nearly five metres tall. Moving the body stays with each game.",
     "startFrom": "dagger",
     "design": "docs/fighting-in-code.md",
+    "release": "0.1.73-dev",
     "tasks": [
       12979
     ],

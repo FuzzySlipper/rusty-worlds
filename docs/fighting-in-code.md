@@ -2,7 +2,7 @@
 
 For whoever builds [fighting](fighting.md), or takes it into a game.
 
-**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, and [how a shot ended](#how-a-shot-ended). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. Two parts of him follow: his blow at you with its curve, and whose turn it is. The rest of the page is still a proposal.
+**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, [an enemy's blow at you](#how-an-enemy-comes-at-you), and [how a shot ended](#how-a-shot-ended). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. Two things follow: his blow for whoever is in a roster, and whose turn it is. The rest of the page is still a proposal.
 
 ## One place, and where a game hooks in
 
@@ -196,6 +196,54 @@ if (steps.May(ref hit))                                             // 1: a frie
 
 **Where the times could come from:** Dagger's `authoring/tools/people/strike_marks.py` finds two marks in a clip, when the arm is back and when the blow meets, and writes them into the pack of assets. The player's held weapons have four marks each. That is the beginning of the tool. It lacks where the strike begins and which way it goes, does only an enemy's melee blows, and nobody corrects what it finds.
 
+### How an enemy comes at you
+
+[An enemy's blow at you](fighting.md#an-enemys-blow-at-you) is `Actors/Lunge.cs`. A `Lunge` is one such blow, and all of it is the game's data: its times, the path of the hand, the curve, how he turns, and how near it brings him. This is the ring's man with a sword, who swings from his right:
+
+```csharp
+Lunge cut = new(
+    new BlowTimes(Back: .4f, Strike: .12f, Recovery: .6f) { Holds = .48f },
+    new BlowPath(From: new(.62f, 1.4f, -.1f), To: new(.05f, 1.3f, .5f), Right: 125, Up: 12),    // his hand, and how the blade is turned
+    new BlowCurve(Drawn: 1.4f, Climax: 2) { From = SwingsFrom.Right, Leads = 16, OutAt = .6f },
+    new TurnValues(InWarning: 60, Until: .6f, Between: 150, Smooth: .25f))
+{
+    ComesTo = 1.8f, ComesAtMost = 1.5f,
+};
+```
+
+`Lunging` is what goes on, one for each person beside their `Doing`. It has him turn, commit himself and come in, and moves nobody by itself. So far a game without a roster can use it, as the ring does:
+
+```csharp
+striker.Doing.Begin(cut.TimesFor(met.StruckAt));                    // it takes longer if they would have too little time
+striker.Lunging.Begins(cut);
+
+// In each step of the world:
+for (float left = seconds, piece; left > 0; left -= piece)
+{
+    piece = MathF.Min(left, Lunging.Until(striker.Doing));          // a blow is cut finer, or its blade would go past somebody
+    striker.Doing.Step(piece);
+    LungeStep goes = striker.Lunging.Goes(piece, striker.Doing, striker.Stands, new LungeTarget(met.At, met.Going));
+    striker.Yaw = goes.Yaw;                                         // toward them until the commitment, and then no more
+    striker.Moves(goes.By + striker.Doing.Goes());                  // walls and other bodies stop it
+    if (striker.Doing.Is != DoingIs.Strike || hasMet) continue;     // it meets each person once
+    LungeNear near = cut.Near(striker.Doing.IntoStrike, striker.Stands, met.At, met.Body, met.StruckAt);
+    if (!near.Meets || WallBetween(striker, met)) continue;
+    hasMet = true;
+    Meets();                                                        // their guard and the nine steps, as above
+}
+```
+
+- **He turns only until he commits himself.** Then the way is fixed, and he comes in along it. No value changes that.
+- **How somebody is struck at belongs to them** (`StruckAt`), and not to the blow. For whoever sees it from inside the curve counts, and they have at least 0.37 seconds to get away: where the blow leaves less, he holds it longer. For everybody else the drawn weapon alone decides. A game may make a set of its own.
+- **It is asked all through the strike, and at last at exactly the hit point.** Whoever walks into the blade is met a moment sooner. It meets each person once, and the game keeps whom it has met, because only the game knows whether a wall was in between.
+- **The smear meets them a little before the hit point,** which is what they see and hear. A guard that they ask for in between and that is up by the hit point has to count. So the ring keeps a blow that has met you until either is sure.
+- **It is asked from where he really stands.** If a wall, another body or a push stopped him on his way, he strikes short.
+- **The lane and the smear have an upper and a lower end:** from his feet up to as high as the weapon is at the hit point, and higher by a leap. So nobody is met who stands on a wall far above him or far below. `Low` and `High` change that for a blow.
+- **While he draws back and strikes, his feet are the blow's.** Whoever walks him gives his walking up from the beginning of the warning until the hit point, or the two pull against each other. Between two blows he walks as he likes, and `Lunging.Between` turns him.
+- **Turning is four values** (`TurnValues`). The sets that the ring calls calm and sharp are its own data.
+- **A shot commits itself by a rule of the game's.** It can turn its shooter with `Lunging.InWarning`, as the ring does.
+- **None of it is saved.** After loading he is free, and turns from standing still.
+
 ### How a shot ended
 
 `Strikes` tells the game once of every shot in `IStrikeRules.Ended`: where it ended, on what and why. Holes, dust and sounds come from that, and nobody has to ask a second time what a shot met.
@@ -347,7 +395,7 @@ Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/Combat/` and Wandering
 | | Dagger | Wandering | Worlds and Crossroads |
 | --- | --- | --- | --- |
 | Times of a blow | `DaggerfallPlayerAttackClock.cs`, `DaggerfallAttackTuning.cs`; `src/WorldRpg.Kit/Combat/AttackExecution.cs` | `Combat/CombatModule.cs`, `Creatures/HunterRules.cs` | `Actors/Strikes.cs`, `Actors/Doing.cs` |
-| What it meets | `src/WorldRpg.Kit/Combat/ActorContact.cs` | `Combat/StrikeRules.cs`, `Combat/PlayerStrike.cs` | `Actors/Strikes.cs`: an arc across the floor, which becomes a path |
+| What it meets | `src/WorldRpg.Kit/Combat/ActorContact.cs` | `Combat/StrikeRules.cs`, `Combat/PlayerStrike.cs` | `Actors/Lunge.cs`: an enemy's blow at you. `Actors/Strikes.cs`: an arc across the floor, which becomes a path |
 | Hit to wound | `DaggerfallContactDelivery.cs` | `Rpg/CombatRules.cs` | `Actors/HitSteps.cs`, `Actors/Harm.cs` |
 | Guard | `DaggerfallContactGuard.cs` | None | `Actors/Guard.cs`; what is around it in `crossroads/Ring/` |
 | Force | `DaggerfallStrikes.cs`; `src/WorldRpg.Kit/Actors/ActorReactions.cs` | `Creatures/CreatureModule.Combat.cs` | `Actors/HitSteps.cs`, `Actors/Doing.cs`. Moving the body is the game's |

@@ -101,7 +101,7 @@ internal static class RingLog
     {
         if (Swing.SideOf(seen.Blow) == 0)
         {
-            Vector3 near = foe.Feet + Vector3.UnitY * High, far = near + foe.Ahead * seen.Curve.Climax, side = Swing.Turned(Vector3.UnitX, foe.Yaw) * seen.Curve.ToSide;
+            Vector3 near = foe.Feet + Vector3.UnitY * High, far = near + foe.Ahead * seen.Curve.Climax, side = Striker.Turned(Vector3.UnitX, foe.Yaw) * seen.Curve.ToSide;
             return [near - side, near + side, far + side, far - side];
         }
         List<Vector3> round = [];

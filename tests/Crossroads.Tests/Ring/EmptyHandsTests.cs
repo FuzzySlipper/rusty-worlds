@@ -4,6 +4,7 @@ using Xunit;
 using DoingIs = RustyWorlds.Actors.DoingIs;
 using GuardIs = RustyWorlds.Actors.GuardIs;
 using GuardedBlow = RustyWorlds.Actors.GuardedBlow;
+using WeaponArm = RustyWorlds.Actors.WeaponArm;
 
 namespace Crossroads.Tests.Ring;
 
@@ -179,7 +180,7 @@ public sealed class EmptyHandsTests
         }
         Assert.False(fight.Yours.AtFirst);
 
-        static void Near(Swing.Arm one, Swing.Arm other) => Assert.True(Vector3.Distance(one.Hand, other.Hand) < .02f, $"{one} {other}");
+        static void Near(WeaponArm one, WeaponArm other) => Assert.True(Vector3.Distance(one.Hand, other.Hand) < .02f, $"{one} {other}");
     }
 
     // What a game can say beyond that example.

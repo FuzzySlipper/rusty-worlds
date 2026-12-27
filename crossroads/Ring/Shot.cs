@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Actors;
 
 namespace Crossroads.Ring;
 
@@ -39,7 +40,7 @@ internal sealed class Shot(RingFight fight, Fighter by, Seen seen, Vector3 from,
         }
         float far = speed * seconds, clear = fight.Meets(At, way, far), floor = way.Y < 0 ? -At.Y / way.Y : float.PositiveInfinity;
         Vector3 end = At + way * far;
-        float you = RingFight.Between(At, end, fight.You, RingFight.Body, out Vector3 on) - RingFight.Body.Radius;
+        float you = Lines.Near(At, end, fight.You, RingFight.Body, out Vector3 on) - RingFight.Body.Radius;
         seen.Nears(you, beyond: false);
         // The first thing in its way.
         float stops = MathF.Min(clear, floor);
@@ -48,11 +49,11 @@ internal sealed class Shot(RingFight fight, Fighter by, Seen seen, Vector3 from,
         if (hurts) stops = Vector3.Distance(At, on);
         foreach (Fighter other in fight.Foes)
         {
-            if (other == by || !other.Stands || RingFight.Between(At, end, other.Feet, other.Kind.Body, out Vector3 there) > other.Kind.Body.Radius || Vector3.Distance(At, there) >= stops) continue;
+            if (other == by || !other.Stands || Lines.Near(At, end, other.Feet, other.Kind.Body, out Vector3 there) > other.Kind.Body.Radius || Vector3.Distance(At, there) >= stops) continue;
             (stops, meets, hurts) = (Vector3.Distance(At, there), other, false);
         }
         // For the log of blows: whether it would have met you where you stood when he settled where it goes.
-        if (fight.Log.IsOn && seen.YouThen is Vector3 then && RingFight.Between(At, end, then, RingFight.Body, out Vector3 was) <= RingFight.Body.Radius && Vector3.Distance(At, was) < stops) seen.WouldHaveMet = true;
+        if (fight.Log.IsOn && seen.YouThen is Vector3 then && Lines.Near(At, end, then, RingFight.Body, out Vector3 was) <= RingFight.Body.Radius && Vector3.Distance(At, was) < stops) seen.WouldHaveMet = true;
         bool over = stops < far;
         At += way * MathF.Min(far, stops);
         gone += far;

@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Crossroads.Scenes;
 using Rusty.Engine.Debugging;
+using RustyWorlds.Actors;
 
 namespace Crossroads.Ring;
 
@@ -64,7 +65,7 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
                 ring.Doing = value == Exercise.None ? null : new(value);
                 return null;
             case "turning":
-                if (RingValues.Turnings.TryGetValue(value, out Turning like)) values.Turn(like);
+                if (RingValues.Turnings.TryGetValue(value, out TurnValues like)) values.Turn(like);
                 else if (value != Own) return $"There is no turning '{value}'.";
                 return null;
             case "guard":
