@@ -60,6 +60,26 @@ public sealed class RecoveryTests
         }
     }
 
+    /// <summary>One knocked off a walkway is no longer on their way, though it is right over them: they look for ground.</summary>
+    [Fact]
+    public void One_that_falls_off_its_way_looks_for_ground_again() => Bed.Run([new(new(-6, 2.8f, -.6f), new(6, 3, .6f)), new(new(-6, 0, -.6f), new(-5.8f, 2.8f, .6f))], bed =>
+    {
+        WalkGrid grid = bed.Grid(1, new(-7, -1, -4), new(7, 6, 4), .5);
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+        Wayfinder ways = new(ground, new WalkRules { Footing = new Footing(ground, [grid], new(3, 2), 0, 0) });
+        Figure figure = new(1, new(-4, 3, 0), Bed.Person);
+        WalkStep Next(ulong step) => ways.Step(figure.Walker, new WalkRequest(new(4, 3, 0), Bed.Speed / 60, 1f / 60, [1], 8192, step));
+        for (ulong step = 1; step <= 20; step++) figure.Place(Next(step));
+        Assert.Equal((WalkKind.Walk, 3f), (Next(21).Kind, figure.Feet.Y));
+        figure.Feet += new Vector3(0, -1.5f, 1);
+        Assert.Equal(WalkKind.Straight, Next(22).Kind);
+        figure.Feet += new Vector3(0, 0, -1);
+        Assert.Equal(WalkKind.Straight, Next(23).Kind);
+    });
+
+    private const float Seconds = 1f / 30;
+    private static readonly Vector3 Min = new(-8, -2, -8), Max = new(8, 4, 8);
+
     [Fact]
     public void A_walker_off_the_grid_is_set_on_the_nearest_ground_once_and_walks_there_the_next_time() =>
         // Hard against a wall, nearer than its grid's body can stand.
