@@ -28,13 +28,13 @@ internal sealed class Watch : INoticingRules
     }
 
     private readonly Barriers barriers;
-    internal Taking By { get; }
+    internal Taking By { get; set; }
     internal List<Watcher> Watching { get; } = [new(Guard, new(new(0, 1.65f, 0), -Vector3.UnitZ))];
     internal List<Subject> There { get; } = [];
     internal Knowledge Knows { get; private set; }
     internal Watching Notices { get; private set; }
     internal float Rain { get; set; } = 1;
-    internal float RoundIt { get; set; } = float.PositiveInfinity;
+    internal float? RoundIt { get; set; } = float.PositiveInfinity;
     internal double Now { get; private set; }
     internal List<string> Told { get; } = [];
     internal bool Everybody { get; set; }
@@ -67,7 +67,7 @@ internal sealed class Watch : INoticingRules
     public Spot? SpotOf(in Thing thing) => new Spot("street", thing.Feet);
     Account INoticingRules.Knows(in Watcher watcher, in Subject subject, double at) => new(subject.Thing.Id, Says) { At = at, Where = SpotOf(subject.Thing), By = subject.Thing.Id == Known ? Known : null };
     Taking INoticingRules.By(string watcher) => By;
-    public float Round(Vector3 from, Vector3 to, float within) => RoundIt;
+    public float? Round(Vector3 from, Vector3 to, float within) => RoundIt;
 
     private (Knowledge, Watching) Anew()
     {
@@ -125,7 +125,7 @@ internal sealed class Watch : INoticingRules
     internal Barriers Barriers => barriers;
 
     internal static void Run(Action<Watch> test, Solid[]? walls = null, Taking? by = null, IDoors? doors = null) =>
-        Bed.Run(walls ?? [], bed => test(new(new Barriers(bed.Engine.Spatial, bed.Session, doors is null ? null : new ShutDoors(doors)), by)));
+        Bed.Run(walls ?? [], bed => test(new(new Barriers(bed.Engine.Spatial, bed.Session, doors is null ? null : new ShutDoors(doors), audio: bed.Engine.Audio), by)));
 }
 
 public sealed class NoticingTests
@@ -641,6 +641,172 @@ public sealed class NoticingTests
         });
     }
 
+    // Behind the wall of the doorway. Its noise carries so far that nobody on the other side hears it whole through the wall.
+    private static readonly Sound Crash = new("crash", new(3, 0, -5.5f), 14, new("noise", "a crash") { At = 1 });
+
+    /// <summary>So many stand before the doorway.</summary>
+    private static void Crowd(Watch watch, int many)
+    {
+        watch.RoundIt = null;
+        watch.Watching.Clear();
+        for (int i = 0; i < many; i++) watch.Watching.Add(new($"p{i}", new(new(-4 + i % 20 * .25f, 1.65f, -2.5f + i / 20 * .5f), Vector3.UnitZ)));
+    }
+
+    private static string Heard(Watch watch, string? maker = null) => string.Join('\n', from one in watch.Watching
+                                                                   let aware = watch.Notices.Of(one.Id, maker ?? Crash.By)
+                                                                   select aware is null ? $"{one.Id} -" : $"{one.Id} {aware.Sum:0.0000} {aware.How} {aware.Since:0.000}");
+
+    /// <summary>
+    /// The Engine is asked for a few of them in each step, those nearest first, and it comes out for each as if they were alone. It begins a third of a second
+    /// after the sound, when the Engine has the air of a door that moved with it.
+    /// </summary>
+    [Fact]
+    public void A_sound_goes_round_a_corner_to_any_number_of_people_a_few_in_each_step() => Watch.Run(watch =>
+    {
+        Crowd(watch, 100);
+        watch.Step(1);
+        watch.Notices.Sounds(Crash, watch.Now);
+        Assert.Equal(100, watch.Watching.Count(Waits) + watch.Watching.Count(Knows));
+        List<float> metres = [];
+        int steps = 0;
+        for (int before = watch.Watching.Count(Waits); before > 0; steps++)
+        {
+            Watcher[] waited = [.. watch.Watching.Where(Waits)];
+            watch.Step(1 / 60.0);
+            Watcher[] asked = [.. waited.Where(one => !Waits(one))];
+            if (steps < 19) Assert.Empty(asked);
+            else Assert.InRange(asked.Length, 1, watch.Notices.MostAround);
+            metres.AddRange(asked.Select(one => Vector3.Distance(one.From.Eyes, Crash.Where)).Order());
+            before -= asked.Length;
+        }
+        Assert.InRange(steps, 39, 44);
+        Assert.Equal(metres.Order(), metres);
+        int round = watch.Watching.Count(one => watch.Notices.Of(one.Id, Crash.By)?.Why?.Each.Any(why => why.Name == "round the corner") == true);
+        Assert.True(round > 20, $"{round} of a hundred grew uneasy by the way round the corner");
+        // However long they waited, it counts from when it sounded.
+        Assert.All(watch.Watching.Select(one => watch.Notices.Of(one.Id, Crash.By)).OfType<Aware>().Where(aware => aware.How != Awareness.Unaware), aware => Assert.Equal(1, aware.Since, 1e-9));
+
+        // Each hears as much alone. The clock stands still for this, or what the first of them heard would have faded a little by the time the last are asked.
+        Watcher[] everybody = [.. watch.Watching];
+        foreach (Watcher one in everybody) watch.Notices.Forget(one.Id);
+        watch.Notices.Sounds(Crash, watch.Now);
+        for (int i = 0; i < 60; i++) watch.Notices.Step(watch.Now);
+        Dictionary<string, double?> together = everybody.ToDictionary(one => one.Id, one => watch.Notices.Of(one.Id, Crash.By)?.Sum);
+        foreach (Watcher one in everybody)
+        {
+            watch.Watching.Clear();
+            watch.Watching.Add(one);
+            watch.Notices.Forget(one.Id);
+            watch.Notices.Sounds(Crash, watch.Now);
+            for (int i = 0; i < 20; i++) watch.Notices.Step(watch.Now);
+            double? alone = watch.Notices.Of(one.Id, Crash.By)?.Sum;
+            Assert.True(together[one.Id] == alone, $"{one.Id} at {one.From.Eyes} takes in {alone} alone and {together[one.Id]} among a hundred");
+        }
+        // A way the game knows goes before what the Engine finds, and needs no turn.
+        Watcher last = watch.Watching[0];
+        watch.Notices.Forget(last.Id);
+        watch.RoundIt = Vector3.Distance(last.From.Eyes, Crash.Where) + .1f;
+        watch.Notices.Sounds(Crash, watch.Now);
+        Assert.False(Waits(last));
+        Assert.True(Knows(last));
+
+        bool Waits(Watcher one) => watch.Notices.Read().Any(each => each.Who == one.Id && each.Unheard.Count > 0);
+        bool Knows(Watcher one) => watch.Notices.Of(one.Id, Crash.By) is not null;
+    }, Doorway);
+
+    /// <summary>A save made while a sound is still on its way to some of them goes on where it was.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(24)]
+    [InlineData(48)]
+    public void Who_waits_to_hear_a_sound_round_a_corner_hears_it_after_a_save_as_well(int steps) => Watch.Run(watch =>
+    {
+        Crowd(watch, 100);
+        watch.Step(1);
+        string[] whole = Go(saves: false), parts = Go(saves: true);
+        Assert.Equal(whole, parts);
+        Assert.Contains("Uneasy", whole[^1]);
+        Assert.NotEqual(whole[0], whole[^1]);
+        Assert.Contains("Uneasy", Heard(watch, "again"));
+
+        string[] Go(bool saves)
+        {
+            foreach (Watcher one in watch.Watching) watch.Notices.Forget(one.Id);
+            List<string> each = [];
+            watch.Notices.Sounds(Crash, 1);
+            // A second one before the first has come to everybody.
+            watch.Notices.Sounds(Crash with { By = "again", Where = Crash.Where - Vector3.UnitX }, 1);
+            for (int i = 0; i < 80; i++)
+            {
+                if (saves && i == steps) watch.SaveAndLoad();
+                watch.Notices.Step(1);
+                each.Add(Heard(watch) + '\n' + Heard(watch, "again"));
+            }
+            return [.. each];
+        }
+    }, Doorway);
+
+    /// <summary>
+    /// What a sound comes to is settled when it is made. Rain that begins while they wait for the way round the corner drowns only what sounds after it, and so
+    /// it is with everything else the game says of them.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rain_that_begins_after_a_sound_takes_nothing_from_it(bool saves) => Watch.Run(watch =>
+    {
+        Crowd(watch, 100);
+        watch.Step(1);
+        string dry = Go(before: 1, after: 1), wet = Go(before: .45f, after: .45f);
+        Assert.Contains("Uneasy", dry);
+        Assert.NotEqual(dry, wet);
+        Assert.Equal(dry, Go(before: 1, after: .45f));
+        Assert.Equal(wet, Go(before: .45f, after: 1));
+
+        string Go(float before, float after)
+        {
+            foreach (Watcher one in watch.Watching) watch.Notices.Forget(one.Id);
+            (watch.Rain, watch.By) = (before, new Taking { Chance = 0, Warns = 100 });
+            watch.Notices.Sounds(Crash, 1);
+            (watch.Rain, watch.By) = (after, new Taking { Chance = .5f, Warns = 0 });
+            for (int i = 0; i < 80; i++)
+            {
+                if (saves && i == 24) watch.SaveAndLoad();
+                watch.Notices.Step(1);
+            }
+            return string.Join('\n', from one in watch.Watching
+                                     let aware = watch.Notices.Of(one.Id, Crash.By)
+                                     select $"{one.Id} {aware?.Sum:0.0000} {aware?.Enough:0.0000} {aware?.How} {(aware?.Why is { } why ? string.Join(", ", why.Each) : "")}");
+        }
+    }, Doorway);
+
+    /// <summary>Nobody waits for longer than a second or so, whoever is dead hears nothing, and hours that go by leave nobody waiting.</summary>
+    [Fact]
+    public void Nobody_waits_long_to_hear_a_sound_round_a_corner() => Watch.Run(watch =>
+    {
+        Crowd(watch, 100);
+        watch.Step(1);
+        for (int i = 0; i < 10; i++) watch.Notices.Sounds(Crash with { By = $"crash {i}" }, watch.Now);
+        IReadOnlyList<Noticer> state = watch.Notices.Read();
+        Unheard[] waits = [.. state.SelectMany(one => one.Unheard)];
+        Assert.InRange(waits.Length, 100, 31 * watch.Notices.MostAround);
+        Assert.Equal((20, 50), (waits.Min(one => one.Turn), waits.Max(one => one.Turn)));
+        Assert.All(waits.GroupBy(one => one.Turn), turn => Assert.Single(turn.Select(one => one.Sound.By).Distinct()));
+        // The last of them has come through the wall already, to whoever hears it so.
+        Assert.Contains(watch.Watching, one => watch.Notices.Of(one.Id, "crash 9") is not null);
+
+        watch.Notices.MoveOrigin(new(16, 0, 0));
+        Assert.Equal(waits.Select(one => one.Sound.Where + new Vector3(16, 0, 0)), watch.Notices.Read().SelectMany(one => one.Unheard).Select(one => one.Sound.Where));
+        watch.Notices.MoveOrigin(new(-16, 0, 0));
+        string dead = waits[0].Watcher.Id;
+        watch.Watching.RemoveAll(one => one.Id == dead);
+        watch.Notices.Forget(dead);
+        watch.Notices.Passes(watch.Now);
+        Assert.DoesNotContain(watch.Notices.Read(), one => one.Who == dead || one.Unheard.Count > 0);
+        Assert.Contains(watch.Watching, one => watch.Notices.Of(one.Id, "crash 0")?.How == Awareness.Uneasy);
+    }, Doorway);
+
     [Fact]
     public void Somebody_struck_knows_at_once_and_what_somebody_does_is_seen_by_those_who_know_them_there() => Watch.Run(watch =>
     {
@@ -816,6 +982,39 @@ public sealed class NoticingTests
             Array.Sort(took);
             lines.Add(string.Create(CultureInfo.InvariantCulture, $"a step, {what}: median {took[steps / 2]:0.0} us, one in a hundred over {took[steps * 99 / 100]:0.0} us, {looked / (double)steps:0.0} lines"));
         }
+        // One sound that a hundred hear through a wall: the straight way alone, and with the way round as the Engine finds it, a few in each step.
+        watch.There.Clear();
+        watch.Burning = [];
+        Crowd(watch, 100);
+        foreach (bool engine in (bool[])[false, true])
+        {
+            watch.RoundIt = engine ? null : float.PositiveInfinity;
+            int times = file is null ? 5 : 300;
+            List<double> sounds = [], follow = [], each = [];
+            for (int i = -times / 2; i < times; i++)
+            {
+                Sound crash = Crash with { Says = Crash.Says with { At = now += 1 } };
+                long from = Stopwatch.GetTimestamp();
+                watch.Notices.Sounds(crash, now);
+                if (i >= 0) sounds.Add(Stopwatch.GetElapsedTime(from).TotalMicroseconds);
+                double all = 0;
+                bool waits = true;
+                while (waits)
+                {
+                    from = Stopwatch.GetTimestamp();
+                    watch.Notices.Step(now += 1 / 60.0);
+                    double one = Stopwatch.GetElapsedTime(from).TotalMicroseconds;
+                    all += one;
+                    waits = engine && watch.Notices.Read().Any(who => who.Unheard.Count > 0);
+                    if (i >= 0) follow.Add(one);
+                }
+                if (i >= 0) each.Add(all);
+            }
+            sounds.Sort();
+            follow.Sort();
+            each.Sort();
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"a sound that a hundred hear, {(engine ? "round corners as well" : "straight")}: median {sounds[times / 2]:0.0} us, one in a hundred over {sounds[times * 99 / 100]:0.0} us; then {follow.Count / (double)times:0.0} steps of {follow[follow.Count / 2]:0.0} us, one in a hundred over {follow[follow.Count * 99 / 100]:0.0} us, the longest {follow[^1]:0.0} us, together {each[times / 2]:0.0} us"));
+        }
         if (file is not null) File.WriteAllLines(file, lines);
-    });
+    }, Doorway);
 }
