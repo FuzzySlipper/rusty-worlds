@@ -260,7 +260,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         if (!doing.IsDriven) doing.Drives(ledger.Line(who));
         if (ledger.FateOf(who) != Fate.Alive) refusal = "down";
         else if (doing.IsBusy && !(doing.Seen + 1 < step)) refusal = "busy";
-        else if (attack!.Lunge is not null && at is ActorId whom && WhyLost(whom, StandingOf(who).Place) is not null) refusal = "gone";
+        else if (attack?.Lunge is not null && at is ActorId whom && WhyLost(whom, StandingOf(who).Place) is not null) refusal = "gone";
         if (refusal is not null)
         {
             Tell(who, new News(NewsKind.Refused, at, Why: refusal));
