@@ -242,6 +242,7 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
             }
             else if (kind is not null && state == PursuitState.Chase) place = (end = ends!.For(walker, quarry!.Value, order.Reach!.Value, place ?? quarry.Value.Feet, gait)) ?? place;
             else if (kind is not null && state == PursuitState.Strike) end = ends!.Aside(walker, quarry!.Value, order.Reach!.Value, gait);
+            else if (kind is not null && state is PursuitState.Strafe or PursuitState.Retreat) ends!.Keeps(walker, quarry!.Value, gait.Step);
             else ends!.Leaves(walker.Id);
         }
 

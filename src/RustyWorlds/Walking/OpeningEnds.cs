@@ -118,15 +118,23 @@ internal sealed class OpeningEnds(Wayfinder ways)
             if (Both(walker, target, Along(target.Feet, walker.Feet, MathF.Max(line, far - .1f), 0f), MathF.Max(line, far - .1f), gait.Grids) is var (left, right))
             {
                 (Vector3 near, Vector3 other) = Bodies.Planar(left - walker.Feet) <= Bodies.Planar(right - walker.Feet) ? (left, right) : (right, left);
-                one.End = Leads(walker, one, near) ? near : Leads(walker, one, other) ? other : null;
+                one.End = Leads(walker, one, near) ? near : Leads(walker, one, other) ? other
+                    // Who stands in its way learns that the end is taken, and makes room.
+                    : !Taken(walker, one, near) ? near : !Taken(walker, one, other) ? other : null;
             }
         }
         // It is found once, and it goes all the way there: from half way the opening looks narrower.
         if (one.End is not Vector3 end || Bodies.Planar(end - walker.Feet) <= Spare) return null;
         if (Leads(walker, one, end)) return end;
-        // Somebody has come in its way: it strikes from where it stands, and soon looks again.
-        (one.End, one.Next) = (null, gait.Step + Again);
+        // Somebody is in its way: it strikes from where it stands, and soon looks again.
+        one.Next = Math.Min(one.Next, gait.Step + Again);
         return null;
+    }
+
+    /// <summary>One steps back or aside between its blows. Its end stays its own until another is nearer to that.</summary>
+    internal void Keeps(in Walker walker, in Quarry target, ulong step)
+    {
+        if (ones.ContainsKey(walker.Id)) Of(walker, target, step, strikes: false);
     }
 
     /// <summary>One that neither strikes nor closes in has no end.</summary>
