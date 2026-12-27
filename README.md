@@ -103,9 +103,9 @@ scene.
 screen there until the scene is drawn. Everywhere else they have the scene at
 once, for whatever tool asks.
 
-The developer menu and the line to type in work there. The island and the
-downpours don't start yet and say so, because the Engine needs a worker for them
-that a page doesn't have. The menu's tab Commands stays empty, and says why.
+Every scene, the developer menu and the line to type in work there. A page has no
+threads, though. So what is otherwise made in the background holds the game up for
+a moment, which is most of all to be seen on the island.
 
 ### On Windows, in a window of its own
 

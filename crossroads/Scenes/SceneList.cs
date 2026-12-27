@@ -72,14 +72,5 @@ internal static class SceneList
 
     internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near";
 
-    /// <summary>
-    /// Why a scene can't be begun on a page in the browser, or null. The Engine makes the plants and the fronts there with a worker of its own, and a page has none
-    /// (rusty-engine #12929). Once it does them without, this goes.
-    /// </summary>
-    internal static string? WhyNotOnAPage(string name) =>
-        name is "island" ? "The island can't be played in the browser yet: its plants are made in a way that no page can. It runs where the game is streamed."
-        : name.StartsWith("downpour", StringComparison.Ordinal) ? $"The {name} can't be played in the browser yet: its weather is worked out in a way that no page can. It runs where the game is streamed."
-        : null;
-
     internal static bool Has(string name) => Array.Exists(All, scene => scene.Name == name);
 }

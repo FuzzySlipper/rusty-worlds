@@ -35,7 +35,7 @@ function menu(more = {}) {
       let mounted = null;
       const shell = {
         get isOpen() { return mounted !== null; },
-        async open() { shell.slot = around.document.createElement('section'); host.append(shell.slot); mounted = options.panels.find((one) => one.title === (more.tab ?? options.panels[0].title)).mount(shell.slot); },
+        async open() { shell.slot = around.document.createElement('section'); host.append(shell.slot); mounted = options.panels[0].mount(shell.slot); },
         close() { mounted.dispose(); shell.slot.remove(); mounted = null; options.onClose(); },
         dispose() { if (mounted) shell.close(); },
       };
@@ -219,14 +219,5 @@ test('a game that takes no commands has no button for it', async () => {
   const { it, all } = menu({ link: { catalog: async () => ({ available: false, commands: [] }), execute: async () => { throw new Error('No.'); } } });
   await settled();
   assert.equal(all('opener')[0].hidden, true);
-  it.dispose();
-});
-
-test('where the commands cannot be listed, their tab says why', async () => {
-  const link = { catalog: async () => ({ available: true, commands: [{ name: 'menu.data', description: '', parameters: [] }], whyNotAll: 'Nobody can say.' }), execute: async () => ({ succeeded: true, message: '{}' }) };
-  const { it, all } = menu({ link, tab: 'Commands' });
-  await it.toggle();
-  await settled();
-  assert.deepEqual([all('hint').map((one) => one.textContent), all('row').length], [['Nobody can say.'], 0]);
   it.dispose();
 });
