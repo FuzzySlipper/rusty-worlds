@@ -21,8 +21,8 @@
 
 ## What is new
 
-- **A loader for voxel ground,** `VoxelStreamer`: it keeps the ground loaded round one or more places, and `GroundIsIn` answers whether somebody can be set
-  down at a point. A game that calls `ApplyResidency` itself has nothing to change. Worlds doesn't use it. (rusty-engine #12962)
+- **A loader for voxel ground,** `VoxelStreamer`: it keeps the ground loaded round one or more places, and `GroundIsIn` answers whether everything near a
+  point is there with its colliders. It is true over a pit as well, so a game still looks itself for ground to set somebody down on. A game that calls `ApplyResidency` itself has nothing to change. Worlds doesn't use it. (rusty-engine #12962)
 - **Whoever goes for somebody in a crowd can get close enough to strike.** `CrowdGoal.Go` and `GoAndFace` take `whom`, the body they go there for,
   and neither go round it nor brake for it. With `atFullSpeed` they don't slow down over the last metre either. Goals without the two come out as
   before, to the last bit. Worlds uses no crowds yet. (rusty-engine #12959)
