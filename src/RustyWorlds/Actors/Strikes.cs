@@ -52,6 +52,12 @@ public sealed record Attack(string Name, float Reach, float WindUp, float Recove
     /// <summary>For a shot, how far about its path it touches.</summary>
     public float Girth { get; init; } = .05f;
 
+    /// <summary>
+    /// For a shot, how long before it leaves whoever shoots commits themselves, in seconds. Then it is settled whether it may hit somebody under pressure, and nothing
+    /// follows them any more. At anybody else it changes nothing.
+    /// </summary>
+    public float Settles { get; init; } = .4f;
+
     /// <summary>What it is to a wall or a shut door in its way: a blow, or a spell.</summary>
     public Reaching As { get; init; } = Reaching.Blow;
 
@@ -158,6 +164,12 @@ public interface IStrikeRules
     /// somebody a little before the hit point, and that is what they see and hear. So as long as their guard could still be up by then, nothing is settled.
     /// </summary>
     float? GuardsIn(ActorId who, Actor actor, ActorId by) => null;
+
+    /// <summary>
+    /// How much may come at once at this person, or null for everybody at whom others strike and shoot as well as they can. It is for whoever is seen from inside, and it
+    /// is asked often, so it is one that is kept. Which way they look is the way they face in the roster.
+    /// </summary>
+    PressureValues? PressureOn(ActorId who, Actor actor) => null;
 }
 
 /// <summary>A shot in the air. It stays its shooter's, whatever becomes of them or whoever drives them.</summary>
@@ -172,6 +184,9 @@ public readonly record struct Shot(ActorId By, Attack Attack, string Place, Vect
     /// <summary>What is noted of it for the log, and whom it is meant for, for one that is switched on while it flies.</summary>
     internal Nearly? Nearly { get; init; }
     internal ActorId? Whom { get; init; }
+
+    /// <summary>Why it isn't meant to hit whoever it is shot at, or <see cref="Spared.No"/>. It hits whoever is in its way all the same.</summary>
+    public Spared Spared { get; init; }
 }
 
 /// <summary>What brought a shot to its end.</summary>
@@ -250,7 +265,10 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     /// <param name="who">Who strikes.</param>
     /// <param name="deed">The game's name for the action.</param>
     /// <param name="aim">Which way it goes. None is the way they face.</param>
-    /// <param name="at">Whom it is meant for. A shot goes to the middle of their body unless an aim is given.</param>
+    /// <param name="at">
+    /// Whom it is meant for. A shot goes to the middle of their body unless an aim is given. Whose turn it is (<see cref="IStrikeRules.PressureOn"/>) is asked for whoever
+    /// is named here, and never for a blow at nobody. So a game names whom its enemies go for.
+    /// </param>
     public bool Begin(ActorId who, string deed, Vector3? aim = null, ActorId? at = null)
     {
         if (!roster.TryGet(who, out Actor? actor)) return false;
@@ -261,15 +279,36 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         if (ledger.FateOf(who) != Fate.Alive) refusal = "down";
         else if (doing.IsBusy && !(doing.Seen + 1 < step)) refusal = "busy";
         else if (attack?.Lunge is not null && at is ActorId whom && WhyLost(whom, StandingOf(who).Place) is not null) refusal = "gone";
+        float longer = 1;
+        Pressed? on = null;
+        if (refusal is null)
+        {
+            LeavesOthers(who, at);
+            if (at is ActorId meant && meant != who && (on = On(meant)) is not null && !HasTurn(on, who, attack!, meant, longer = Longer(on, who, meant))) refusal = WhyMissed.NotTheirTurn;
+        }
         if (refusal is not null)
         {
             Tell(who, new News(NewsKind.Refused, at, Why: refusal));
             return true;
         }
         Standing own = StandingOf(who);
+        float usual = TimesOf(attack!, at).HitsAt;
+        // The arm stays back longer where they can't see it.
+        if (longer > 1 && attack!.Lunge is null) attack = attack with { WindUp = attack.WindUp * longer };
+        bool isAimed = aim is not null;
         if (aim is null && at is ActorId target && roster.PresenceOf(target) != Presence.Away) aim = StandingOf(target).Middle - StartOf(attack!, own);
-        doing.Begin(attack!, TimesOf(attack!, at), at, aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : Walking.Facing.Forward(own.Yaw), step);
-        if (attack!.Lunge is not null) (doing.Lunging.Place, comes) = (own.Place, true);
+        doing.Begin(attack!, TimesOf(attack!, at, longer), at, aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : Walking.Facing.Forward(own.Yaw), step);
+        if (attack!.Lunge is not null) doing.Lunging.Place = own.Place;
+        comes |= attack.Lunge is not null || pressed.Count > 0;
+        if (on is not null)
+        {
+            Threat threat = on.Of(who);
+            threat.LetsGo();
+            // They hear what they can't see.
+            if (longer > 1) threat.Noticed();
+            doing.Longer = doing.Times.HitsAt - usual;
+            if (attack.Speed > 0) (doing.Settled, doing.IsAimed) = (null, isAimed);
+        }
         Note(own, doing);
         rules.Began(who, actor, attack!);
         Tell(who, new News(NewsKind.Began, at));
@@ -282,13 +321,16 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         using Timing timing = timedAs.Time();
         step++;
         Log?.Step(seconds);
+        if (pressed.Count > 0) PressureBegins();
         if (comes) PassesInPieces(seconds);
         else Passes(seconds);
         if (underWay.Count > 0) KeepLost();
+        if (pressed.Count > 0) EverybodyLooks();
     }
 
     private void Passes(float seconds)
     {
+        if (pressed.Count > 0) PressurePasses(seconds);
         // Shots first, so that one loosed in this step starts where the shooter stands.
         for (int i = 0; i < shots.Count; i++)
             if (Fly(shots[i], seconds) is Shot on) shots[i] = on;
@@ -313,6 +355,11 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     {
         doing.Go(seconds, step);
         if (doing.Attack is not Attack attack) return;
+        if (doing.Settled is null && doing.Into >= SettlesAt(attack) - Least)
+        {
+            if (!Settles(who, doing, attack)) return;
+            doing.Settles();
+        }
         uint count = doing.Count;
         float ends = attack.WindUp + attack.Lasts;
         if (doing.Into >= attack.WindUp && (!doing.Loosed || doing.Into < ends))
@@ -409,7 +456,8 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     public void Aim(ActorId who, Vector3 aim)
     {
         if (aim.LengthSquared() <= .000001f || !roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return;
-        if (doing.Attack?.Lunge is not null && (doing.At is not null || !doing.IsUnderWay || doing.HasCommitted)) return;
+        if (doing.Attack is { } attack && (attack.Lunge is not null ? doing.At is not null || !doing.IsUnderWay || doing.HasCommitted : attack.Speed > 0 && doing.HasCommitted)) return;
+        doing.IsAimed = true;
         doing.Aim = Vector3.Normalize(aim);
     }
 
@@ -521,7 +569,8 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     private void Loose(ActorId who, Doing doing)
     {
         Standing own = StandingOf(who);
-        shots.Add(new Shot(who, doing.Attack!, own.Place, roster.InPlace(own.Place, StartOf(doing.Attack!, own)), doing.Aim, 0) { Nearly = Note(own, doing), Whom = doing.At });
+        shots.Add(new Shot(who, doing.Attack!, own.Place, roster.InPlace(own.Place, StartOf(doing.Attack!, own)), doing.Aim, 0) { Nearly = Note(own, doing), Whom = doing.At, Spared = doing.Settled ?? Spared.No });
+        if (doing.At is ActorId at && pressed.TryGetValue(at, out Pressed? on)) on.Of(who).Shoots();
         if (doing.Nearly is Nearly nearly) NoteLoosed(nearly, own, doing);
     }
 
@@ -570,7 +619,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
                 break;
         }
         if (nearly is not null && !leaves) NoteAhead(nearly, shot, meets, wall);
-        Keep(shot.By, shot.Attack, nearly, leaves ? WhyMissed.NoGround : null);
+        Keep(shot.By, shot.Attack, nearly, leaves ? WhyMissed.NoGround : null, Says(shot.Spared));
         rules.Ended(how);
     }
 
@@ -675,8 +724,10 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         // The blow may take them out of here.
         Standing stood = nearly is null ? default : StandingOf(met);
         string? named = nearly is null ? null : Name(met);
+        double most = who != met && On(met) is not null && roster.TryGet(met, out Actor? pressedOn) ? harm.HealthOf(pressedOn)?.MaximumValue ?? 0 : 0;
         double lost = rules.BlowOf(who, attack, met, out string? why) is not Blow blow ? -1
             : rules.Steps is HitSteps<BlowAt> steps && roster.TryGet(met, out Actor? struck) ? Goes(steps, new(who, attack, met), struck, blow, way, far, out why) : harm.Hurt(met, blow).Amount;
+        if (pressed.Count > 0 && who != met) Presses(who, met, lost, most);
         if (lost < 0) nearly?.Refused(Of(stood, place, Kept.ByTheRules), why);
         else if (nearly is not null)
         {

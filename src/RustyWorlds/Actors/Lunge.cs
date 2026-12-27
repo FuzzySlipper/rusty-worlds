@@ -233,7 +233,9 @@ public sealed record Lunge(BlowTimes Times, BlowPath Path, BlowCurve Curve, Turn
     public float Length => Path.LengthFor(Curve.Drawn);
 
     /// <summary>How long it takes against somebody who is struck at like that, and when the commitment is.</summary>
-    public BlowTimes TimesFor(in StruckAt at) => Turns.Times(Times, at.LeastTime, Curve.GrowsFrom);
+    /// <param name="at">How they are struck at.</param>
+    /// <param name="longer">How many times as long the arm takes to go back, as it does for whoever can't see it.</param>
+    public BlowTimes TimesFor(in StruckAt at, float longer = 1) => Turns.Times(Times with { Back = Times.Back * longer }, at.LeastTime, Curve.GrowsFrom);
 
     /// <summary>What a swing from the side counts in so far into the strike, for the one who sees it from inside: the drawn weapon carried on along its own line, and its front ahead of that.</summary>
     public Smear SmearAt(float into) => SmearAt(Path.At(into), Curve.Reaches(into));

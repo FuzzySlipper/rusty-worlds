@@ -18,13 +18,16 @@ public sealed class CrowdTests
     /// <summary>Bytes an actor a step that count as none, as for walking: .NET's own count is out by a little.</summary>
     private const double None = 4;
 
-    [Fact]
-    public void A_hundred_awake_among_a_thousand_asleep_step_without_new_memory() => Bed.Run([], bed =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_hundred_awake_among_a_thousand_asleep_step_without_new_memory(bool pressure) => Bed.Run([], bed =>
     {
+        PressureValues? values = pressure ? new() { Pause = 2, AtOnce = 2, Knows = 5, UnknownLast = true, FirstMisses = true } : null;
         bed.Grid(1, new(-19, -2, -19), new(19, 4, 19));
         Asked asked = Asked.Of(bed.Engine.Spatial);
         // Two alike, one that notes what it asks the Engine and one that asks it directly.
-        Crowd recorded = new(bed, asked.Service, Awake, Asleep), direct = new(bed, bed.Engine.Spatial, Awake, Asleep);
+        Crowd recorded = new(bed, asked.Service, Awake, Asleep, values), direct = new(bed, bed.Engine.Spatial, Awake, Asleep, values);
         for (int i = 0; i < 150; i++)
         {
             recorded.Step(Seconds);
@@ -51,6 +54,7 @@ public sealed class CrowdTests
         Assert.Equal(recorded.WhereAwake(), direct.WhereAwake());
         // They did do all of it while it was measured.
         Assert.True(direct.Blows - blows > 20 && direct.Arrows - arrows > 5 && direct.Moved - moved > steps, $"{direct.Blows - blows} blows, {direct.Arrows - arrows} arrows, {direct.Moved - moved} steps.");
+        if (pressure) Assert.Contains(direct.Roster.Awake.ToArray(), who => direct.Strikes.PressureOn(who) is { Threats.Count: > 1 });
         double worlds = (all - engines) / (double)(Awake * steps);
         Assert.True(worlds < None, $"Worlds allocated {worlds:0.0} bytes an actor a step, beside the Engine's {engines / (Awake * steps)}.");
     });

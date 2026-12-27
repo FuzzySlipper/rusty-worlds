@@ -54,8 +54,9 @@ internal sealed class Crowd : IActorMaker<Crowd.Nothing, Crowd.Nothing>, IRoster
         }
     }
 
-    internal Crowd(Bed bed, ISpatialService spatial, int awake, int asleep)
+    internal Crowd(Bed bed, ISpatialService spatial, int awake, int asleep, PressureValues? pressure = null)
     {
+        this.pressure = pressure;
         (this.spatial, session, ground) = (spatial, bed.Session, new WalkGround(new Barriers(spatial, bed.Session)));
         Wayfinder ways = new(ground, new WalkRules { KeepApart = new BodiesApart(about, new()), Backoff = new(8, 256) });
         pursuit = new Pursuit(ways, new MeleeCircle(new(Slots: 4, Gap: .1f, WaitMargin: .5f, Approach: 2f, KeepPace: .75f, PatienceSeconds: 4f),
@@ -75,6 +76,11 @@ internal sealed class Crowd : IActorMaker<Crowd.Nothing, Crowd.Nothing>, IRoster
         foreach (ActorId who in Sleepers) Roster.Sleep(who);
         Roster.Step(0);
     }
+
+    private readonly PressureValues? pressure;
+
+    /// <summary>One in ten is seen from inside, as far as whose turn it is goes, while those who come for them share the places round them.</summary>
+    public PressureValues? PressureOn(ActorId who, Actor actor) => who.Value % 10 == 0 ? pressure : null;
 
     internal EntityStore Store { get; } = new();
     internal Ledger<Nothing, Nothing> Ledger { get; }

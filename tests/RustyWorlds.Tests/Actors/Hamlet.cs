@@ -265,6 +265,10 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
         Roster.Walk(who, Holds?.Invoke(who, feet) ?? feet, step.Yaw);
     }
 
+    /// <summary>How much may come at once at somebody, for a test that has somebody seen from inside.</summary>
+    internal Func<ActorId, PressureValues?> Presses { get; set; } = _ => null;
+    public PressureValues? PressureOn(ActorId who, Actor actor) => Presses(who);
+
     /// <summary>Harm that may not touch them just now.</summary>
     internal Func<ActorId, bool> Immune { get; set; } = _ => false;
     public bool MayHurt(ActorId who, Actor actor, in Blow blow) => !Immune(who);

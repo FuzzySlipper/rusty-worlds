@@ -16,13 +16,13 @@ public sealed partial class Strikes
     /// <summary>By how much a guard may be later than the hit point and still count as up, in seconds.</summary>
     private const float JustUp = 1e-4f;
 
-    /// <summary>Whether anybody is at such an attack.</summary>
+    /// <summary>Whether anybody is at such an attack, or at any while there is pressure on somebody.</summary>
     private bool comes;
 
     private StruckAt HowStruck(ActorId who) => roster.TryGet(who, out Actor? actor) ? rules.HowStruck(who, actor) : default;
 
     /// <summary>How long it takes. The one it is meant for may have to have more time than the blow leaves them, and nobody else has.</summary>
-    private BlowTimes TimesOf(Attack attack, ActorId? at) => attack.Lunge is Lunge lunge ? lunge.TimesFor(at is ActorId whom ? HowStruck(whom) : default) : new(attack.WindUp, attack.Lasts, attack.Recovery);
+    private BlowTimes TimesOf(Attack attack, ActorId? at, float longer = 1) => attack.Lunge is Lunge lunge ? lunge.TimesFor(at is ActorId whom ? HowStruck(whom) : default, longer) : new(attack.WindUp, attack.Lasts, attack.Recovery);
 
     /// <summary>How far about somebody to look for those whom an attack could meet.</summary>
     private static float Around(Attack attack) => attack.Lunge is Lunge lunge ? lunge.Around + lunge.ComesAtMost : attack.Reach;
@@ -35,7 +35,7 @@ public sealed partial class Strikes
         : met.Fate != Fate.Alive ? "because whoever it was meant for is down" : roster.PresenceOf(whom) == Presence.Asleep ? "because whoever it was meant for has fallen asleep" : null;
 
     /// <summary>
-    /// As long as anybody is at a lunge, everybody goes through the step together and in small pieces, and so do the shots. So whoever strikes first in many short
+    /// As long as anybody is at a lunge, or at anything while there is pressure on somebody, everybody goes through the step together and in small pieces, and so do the shots. So whoever strikes first in many short
     /// steps also strikes first in a long one, with whatever it is.
     /// </summary>
     private void PassesInPieces(float seconds)
@@ -45,13 +45,17 @@ public sealed partial class Strikes
         {
             float piece = shots.Count > 0 ? MathF.Min(left, InFlight) : left;
             foreach (ActorId who in roster.Awake)
-                if (roster.TryGet(who, out Actor? actor) && actor.TryGet(out Doing? doing)) piece = MathF.Min(piece, MathF.Max(Least, Lunging.Until(doing)));
+            {
+                if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) continue;
+                piece = MathF.Min(piece, MathF.Max(Least, Lunging.Until(doing)));
+                if (doing is { Settled: null, Attack: Attack aims }) piece = MathF.Min(piece, MathF.Max(Least, SettlesAt(aims) - doing.Into));
+            }
             Passes(piece);
             left -= piece;
         }
         while (left > 0);
-        comes = false;
-        foreach (ActorId who in roster.Awake) comes |= roster.TryGet(who, out Actor? actor) && actor.TryGet(out Doing? doing) && doing.Attack?.Lunge is not null;
+        comes = pressed.Count > 0 && shots.Count > 0;
+        foreach (ActorId who in roster.Awake) comes |= roster.TryGet(who, out Actor? actor) && actor.TryGet(out Doing? doing) && doing.Attack is Attack attack && (attack.Lunge is not null || pressed.Count > 0);
     }
 
     private void Comes(ActorId who, Actor actor, Doing doing, Attack attack, Lunge lunge, float seconds)

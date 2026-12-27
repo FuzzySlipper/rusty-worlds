@@ -28,6 +28,9 @@ public sealed record PressureValues
     /// <summary>How far apart two hit points on them are at least, in seconds.</summary>
     public float Apart { get; init; } = .3f;
 
+    /// <summary>For how long somebody whom they don't know about lets the others go first at most, in seconds. That is for a <see cref="Roster"/>. A game without one says it of each.</summary>
+    public float Patience { get; init; } = 2;
+
     /// <summary>How many times as long an arm stays back that they can't see.</summary>
     public float FromBehind { get; init; } = 1.5f;
 }
@@ -57,10 +60,10 @@ public enum Spared
 public readonly record struct ShotSettled(Spared Why, bool AimsOn);
 
 /// <summary>One blow or shot that is under way and would hit, as things stand.</summary>
-/// <param name="By">Whose it is.</param>
+/// <param name="By">Whose it is, or null for a shot whose shooter is gone.</param>
 /// <param name="HitsIn">In how long, in seconds.</param>
 /// <param name="IsShot">Whether it is a shot, whether it has left yet or not. One that isn't meant to hit is none of these.</param>
-public readonly record struct Coming(Threat By, float HitsIn, bool IsShot);
+public readonly record struct Coming(Threat? By, float HitsIn, bool IsShot);
 
 /// <summary>What a save keeps of a <see cref="Threat"/>.</summary>
 public readonly record struct ThreatState()
@@ -83,6 +86,10 @@ public sealed class Threat
     /// <summary>Whether they could strike, and only wait for their turn.</summary>
     public bool WantsTurn { get; internal set; }
 
+    /// <summary>For how long they have been waiting for it, in seconds, and how long ago they last asked for it.</summary>
+    public float Waited { get; internal set; }
+    internal float SinceAsked { get; set; }
+
     /// <summary>They have been seen or heard, or have struck.</summary>
     public void Noticed() => SinceKnown = 0;
 
@@ -94,7 +101,7 @@ public sealed class Threat
     }
 
     /// <summary>They are at something else, and don't want the turn any more.</summary>
-    public void LetsGo() => WantsTurn = false;
+    public void LetsGo() => (WantsTurn, Waited) = (false, 0);
 
     public ThreatState State
     {
@@ -142,7 +149,12 @@ public sealed class Pressure(PressureValues values)
     public void Step(float seconds)
     {
         Left = MathF.Max(0, Left - seconds);
-        foreach (Threat one in threats) one.SinceKnown += seconds;
+        foreach (Threat one in threats)
+        {
+            one.SinceKnown += seconds;
+            one.SinceAsked += seconds;
+            if (one.WantsTurn) one.Waited += seconds;
+        }
     }
 
     /// <summary>A blow or a shot has hurt them, and the pause begins. A bigger hit gives a longer one.</summary>
