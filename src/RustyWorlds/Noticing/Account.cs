@@ -42,6 +42,8 @@ public enum Sure
 /// <param name="Matter">
 /// What it is about, in the game's words or as a <see cref="Thing.Id"/>: "store", "player", "shot 12". Of one matter there can be
 /// several accounts, and <see cref="Knowledge.GoesBy"/> says which of them somebody takes to be so.
+/// One matter is one question with one answer, and a later account takes the place of an earlier one. What somebody has to compare is
+/// two matters: how much was sent, and how much arrived.
 /// </param>
 /// <param name="What">What is said of it, in a word of the game's: "empty", "delivery", "stolen".</param>
 public sealed record Account(string Matter, string What)

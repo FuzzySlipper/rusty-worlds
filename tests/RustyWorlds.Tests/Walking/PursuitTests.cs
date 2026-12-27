@@ -174,6 +174,42 @@ public sealed class PursuitTests
         Assert.InRange(figure.Feet.Z, -4.2f, -3.5f);
     });
 
+    /// <summary>
+    /// Where it runs to, backs off to or circles to lies in a corner's walls or right against them. Ground is found beside someone who
+    /// stands so, but not beside a mere spot: it would go there and never hear that it is cornered.
+    /// </summary>
+    [Theory]
+    [InlineData(PursuitMove.Flee, -4.25f, -4.25f, -2.75f, -2.75f)]
+    [InlineData(PursuitMove.Retreat, -4.25f, -4.25f, -2.75f, -2.75f)]
+    [InlineData(PursuitMove.Strafe, -4.6f, -4.6f, -3.6f, -4.6f)]
+    public void One_that_is_cornered_is_told_so_and_can_try_another_way(PursuitMove move, float x, float z, float threatX, float threatZ) =>
+        Bed.Run([new(new(-5.2f, 0, -5.2f), new(-5, 3, 6)), new(new(-5.2f, 0, -5.2f), new(6, 3, -5))], bed =>
+        {
+            WalkGrid grid = bed.Grid(1, new(-14, -2, -14), new(14, 4, 14));
+            WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+            Pursuit pursuit = new(new Wayfinder(ground, new WalkRules { Footing = new Footing(ground, [grid], new(6, 1), 0, 0) }));
+            PursuitMemory memory = default;
+            Figure figure = new(1, new(x, 0, z), Bed.Person);
+            Vector3 threat = new(threatX, 0, threatZ);
+            int attempt = 0;
+            Vector3 refuge = Fleeing.Refuge(figure.Feet, threat, 1, attempt);
+            for (ulong step = 1; step <= 100; step++)
+            {
+                PursuitOrder order = Chase with { Move = move, Refuge = refuge, Aside = 1, MayStrike = false };
+                PursuitStep next = pursuit.Step(figure.Walker, ref memory, Seen(figure.Feet, threat.X, threat.Z), order, Gait(step));
+                figure.Place(next.Walk);
+                if (next.State == PursuitState.Blocked)
+                {
+                    if (move != PursuitMove.Flee) return;
+                    Assert.True(++attempt < Fleeing.Ways, $"It tried every way, and stands at {figure.Feet}.");
+                    refuge = Fleeing.Refuge(figure.Feet, threat, 1, attempt);
+                }
+                // By a wall its body comes no nearer.
+                else if (attempt > 0 && Figures.Planar(figure.Feet - refuge) < .3f) return;
+            }
+            Assert.Fail($"After {attempt} refuges given up it stands at {figure.Feet}, and heard nothing more.");
+        });
+
     [Fact]
     public void A_flyer_chases_strikes_and_waits_at_its_height_and_lands_when_told() => Field((_, pursuit) =>
     {

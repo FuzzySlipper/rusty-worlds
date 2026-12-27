@@ -61,6 +61,48 @@ public sealed class ShutDoorTests
     });
 
     /// <summary>
+    /// The grid knows nothing of the door here, so only the leaf itself stops anybody, however long their stride. One of exactly the
+    /// body's radius ends on the face of the leaf from where the body is held off it. One the door has shut on comes out of it.
+    /// </summary>
+    [Theory]
+    [InlineData(.25f, .25f)]
+    [InlineData(.3f, .3f)]
+    [InlineData(.4f, .4f)]
+    [InlineData(.3f, .1f)]
+    [InlineData(.3f, .15f)]
+    [InlineData(.3f, .299f)]
+    [InlineData(.3f, .301f)]
+    [InlineData(.3f, .9f)]
+    public void No_stride_goes_through_a_shut_door(float radius, float stride) => Bed.Run(Wall, bed =>
+    {
+        bed.Grid(1, Min, Max, .5);
+        BodySize body = new(radius, 1.8f);
+        // Whether a stride just reaches the leaf hangs on how its numbers are rounded, so the leaf hangs in many places.
+        for (float hangs = -.15f; hangs <= .15f; hangs += .0137f)
+        {
+            Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, new ShutDoors(new TestDoors(Leaf(hangs))))), new WalkRules());
+            foreach (float side in new[] { -1f, 1f })
+                for (float from = .8f; from < 1.6f; from += .1f)
+                {
+                    Figure figure = new(1, new(.1f, 0, side * from), body);
+                    for (ulong step = 1; step <= 40; step++)
+                    {
+                        figure.Place(ways.Step(figure.Walker, new WalkRequest(new(.1f, 0, side * -3), stride, Seconds, [1], 8192, step)));
+                        float off = (figure.Feet.Z - hangs) * side - HalfThick;
+                        Assert.True(off >= radius - .001f, $"With the leaf at {hangs}, from {from:0.0} m on side {side}, step {step} ended {off:0.000} m from it.");
+                    }
+                }
+            // In the leaf itself, on either side of its middle and on its very faces.
+            foreach (float at in new[] { -HalfThick, -.02f, .02f, HalfThick })
+            {
+                Figure caught = new(1, new(0, 0, hangs + at), body);
+                for (ulong step = 1; step <= 60; step++) caught.Place(ways.Step(caught.Walker, new WalkRequest(new(0, 0, MathF.Sign(at) * 3), stride, Seconds, [1], 8192, step)));
+                Assert.True(caught.Feet.Z * MathF.Sign(at) > 1, $"One the door at {hangs} shut on at {at} got no further out than {caught.Feet.Z:0.00}.");
+            }
+        }
+    });
+
+    /// <summary>
     /// A gate shuts on whoever is on their way through its house: a wall now, whose cells the first grid closes at once. The second
     /// still has the way through, until it is derived again. They walk out on their own side, and don't stand at the gate.
     /// </summary>
@@ -200,6 +242,28 @@ public sealed class ShutDoorTests
                 if (!pushed) Assert.Equal(WalkKind.Stay, next.Kind);
                 Assert.True(Figures.Planar(figure.Feet - goal) <= MathF.Max(0, figure.Body.Radius - beside) + (float)cell, $"Sent to {goal}, it stopped at {figure.Feet}.");
             }
+    });
+
+    /// <summary>Someone in a cell that the door closes is gone up to. A mere spot there is given up, so that one who flees tries another.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_refuge_right_beside_a_shut_door_is_told_to_have_no_way(bool keeps) => Bed.Run(Wall, bed =>
+    {
+        Door leaf = Leaf(.1f);
+        ShutDoors shut = new(new TestDoors(leaf));
+        WalkGrid grid = bed.Grid(1, Min, Max, .5, shut);
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules());
+        Walker walker = new Figure(1, new(.3f, 0, 4), Bed.Person).Walker;
+        Vector3 refuge = new(.1f, 0, leaf.Max.Z + .1f);
+        WalkRequest someone = To(refuge, 1) with { Route = keeps ? new WalkRoute(grid, drift: .5f) : null };
+        Assert.True(ways.Step(walker, someone).Joined);
+        Assert.Equal(NavigationPathOutcome.GoalBlocked, ways.Step(walker, someone with { ToSpot = true, Step = 2 }).Route);
+        PursuitMemory memory = default;
+        PursuitOrder flees = new(PursuitMove.Flee, null) { Refuge = refuge, BlockedAfter = 2 };
+        Pursuit pursuit = new(ways);
+        for (ulong step = 3; step <= 4; step++)
+            Assert.Equal(step == 3 ? PursuitState.Flee : PursuitState.Blocked, pursuit.Step(walker, ref memory, null, flees, new Gait(Stride, Seconds, [1], 4096, step) { Route = someone.Route }).State);
     });
 
     [Theory]

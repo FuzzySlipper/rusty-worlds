@@ -243,7 +243,12 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
                 PursuitState.Strafe => OnFloor(Around(walker.Feet, quarry!.Value.Feet, gait.Stride * order.Side), level),
                 _ => null,
             };
-            step = ways.Step(walker, gait.To(OnFloor(goal, level)) with { Straight = straight, ClosesIn = state == PursuitState.Chase && place is null });
+            step = ways.Step(walker, gait.To(OnFloor(goal, level)) with
+            {
+                Straight = straight, ClosesIn = state == PursuitState.Chase && place is null,
+                // Nobody stands where it runs to, backs off to or circles to: where that can't be walked to, the game picks another.
+                ToSpot = state is PursuitState.Flee or PursuitState.Retreat or PursuitState.Strafe,
+            });
             if (waiting && step.Joined && Bodies.Planar(walker.Feet - goal) - Bodies.Planar(step.Feet - goal) < gait.Stride * QueuedShare)
             {
                 // One that comes no nearer its place, queued behind others, waits where it stands rather than be slid
