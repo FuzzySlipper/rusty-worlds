@@ -204,6 +204,7 @@ And this from the ring:
 | spared | The game lets this one not hurt that one, such as a friend |
 | out of sight, gone | They were hidden, or away or dead, by the time it fell |
 | broken off | It never fell, because whoever struck went down, fell asleep or left |
+| no ground | A shot came to where the ground isn't loaded. Nobody knows what it would have met, so it doesn't count as a miss |
 | nobody near | It was meant for nobody, and nobody was near |
 | by the rules, or a reason of the game | It met them, and the game's own rules said no. In the village that is `by chance`, and with the blunt arrows of the parish `blunt` |
 

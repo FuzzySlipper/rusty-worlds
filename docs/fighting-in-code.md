@@ -109,6 +109,23 @@ So there are two questions. Each comes with Worlds' answer already in it, and th
 
 **Where the times could come from:** Dagger's `authoring/tools/people/strike_marks.py` finds two marks in a clip, when the arm is back and when the blow meets, and writes them into the pack of assets. The player's held weapons have four marks each. That is the beginning of the tool. It lacks where the strike begins and which way it goes, does only an enemy's melee blows, and nobody corrects what it finds.
 
+### How a shot ended
+
+`Strikes` tells the game once of every shot in `IStrikeRules.Ended`: where it ended, on what and why. Holes, dust and sounds come from that, and nobody has to ask a second time what a shot met.
+
+```csharp
+void IStrikeRules.Ended(in ShotEnd end)
+{
+    if (end is { On: EndedOn.Wall, Wall: SpatialHit wall }) Chips(wall.Point, wall.Normal);   // in the coordinates of the scene
+    else if (end.On == EndedOn.Somebody) Thuds(end.Shot.Place, end.Shot.At);                  // in those of its place
+}
+```
+
+- **There are five ends:** somebody, something that can be struck, something solid, as far as it flies, and where the ground isn't ready.
+- **Where the ground isn't ready, nobody knows what it would have met.** So that is never called a miss, neither to the game, nor to the mind of whoever shot (`NewsKind.Lost`), nor in the [log of blows](developer-tools.md).
+- **Speed changes nothing about the end.** A ball that goes thirty metres in one step stops at the same edge as an arrow that takes a second for them.
+- **A game that wants to shoot further than its ground is ready** has to make more of it ready. Worlds doesn't guess what lies beyond.
+
 ## What Dagger has today
 
 Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it, so what follows from numbers alone says so. Its lead added to it, and then checked the whole table against `main` at `ee3893036`. Not looked at closely: a monster's several hits, the drift of spectres, the curses of quest foes, spells that an item casts on a strike, and fights of whole bands out of sight. **Keep** means that it is Dagger's own. **Move** means that Worlds does it for everybody. **Delete** means that it is old, unused, or a second way to do the same thing.
