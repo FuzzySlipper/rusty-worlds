@@ -234,6 +234,10 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     public bool Spares(ActorId who, ActorId met) => Sides.Of(who, met) == Attitude.Friendly;
     public void Struck(ActorId who, Attack attack, Breakable met) => Told.Add($"{who} struck thing {met.Key}: {attack.Name}");
 
+    /// <summary>How each shot ended.</summary>
+    internal List<ShotEnd> Ended { get; } = [];
+    void IStrikeRules.Ended(in ShotEnd end) => Ended.Add(end);
+
     public void Breakables(string place, Vector3 at, float reach, List<Breakable> into) => into.AddRange(Seals);
 }
 

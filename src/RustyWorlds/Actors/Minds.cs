@@ -78,7 +78,11 @@ public enum Way
 /// <param name="With">Which thing it is meant for, by its identity: the door they open, or the body they search.</param>
 public readonly record struct Wish(Way Way = Way.Stay, Vector3 Toward = default, float Pace = 1, Vector3? Look = null, string? Do = null, ActorId? At = null, string? With = null);
 
-public enum NewsKind { Hurt, WentDown, GotUp, Died, Began, Refused, Landed, Missed, Used, BrokeOff }
+/// <summary>
+/// What a mind is told. Of an attack that has begun it hears that it landed or missed. <see cref="Lost"/> is said of a shot that left the ground that is
+/// ready, where nobody knows what it would have met.
+/// </summary>
+public enum NewsKind { Hurt, WentDown, GotUp, Died, Began, Refused, Landed, Missed, Used, BrokeOff, Lost }
 
 /// <summary>Something a mind is told.</summary>
 /// <param name="Kind">What it is.</param>
