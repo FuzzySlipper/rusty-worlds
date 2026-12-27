@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.ExceptionServices;
 using RustyWorlds.Actors;
 using RustyWorlds.Walking;
 
@@ -29,12 +30,16 @@ public sealed class Town
     // What the source has said, and the same as it is now.
     private IReadOnlyList<Building>? made, now;
     private SortedDictionary<int, Building>? said;
-    private TownPlan? madePlan, plan;
+    private TownPlan? plan;
     private readonly SortedDictionary<int, UpClose> close = [];
     private readonly Dictionary<(int Building, string Door), Spot?> doorsteps = [];
 
-    // Where buildings stand that the game has said something about, as far as that has been asked.
-    private readonly Dictionary<int, Site?> sites = [];
+    // Where buildings stand that the game has said something about.
+    private readonly Dictionary<int, Standing> elsewhere = [];
+    private bool areFound;
+
+    // Whether the places have still to be laid out as the town is now.
+    private bool isMadeAnew;
 
     // Which spots there are in each square of the town, of those that are known up close.
     private readonly Dictionary<(string Place, int X, int Z), List<(UpClose Of, int Spot)>> squares = [];
@@ -83,7 +88,7 @@ public sealed class Town
     /// Where everything stands, and how wide and how open it is now. Null while the game's source hasn't got it yet. Ask for it ahead of time, such as when somebody sets out for the
     /// town, if it takes long.
     /// </summary>
-    public TownPlan? Plan => plan ??= IsPlanned ? AsItIs(madePlan!) : null;
+    public TownPlan? Plan => plan ??= IsPlanned ? AsItIs(Laying.Plan!) : null;
 
     /// <summary>The ways in through which something of this size gets now, in metres. Null while the plan isn't in.</summary>
     public IEnumerable<WayIn>? WaysIn(float width, float height = 0) => Plan?.WaysIn.Where(way => way.Lets(width, height));
@@ -99,6 +104,7 @@ public sealed class Town
         seating.Guard();
         string? named = null, alsoNamed = null;
         HashSet<int> anew = [];
+        ExceptionDispatchInfo? wrong = null;
         switch (change)
         {
             case BuildingChange of:
@@ -121,7 +127,7 @@ public sealed class Town
             case StreetChange of:
                 if (of.Leaves is Narrow leaves && !(IsLength(leaves.Width) && leaves.From <= leaves.To && double.IsFinite(leaves.From) && double.IsFinite(leaves.To))) throw new ArgumentException($"'{of.Name}' can't leave {leaves}.", nameof(change));
                 (named, alsoNamed) = (of.Street, streetChanges.GetValueOrDefault(of.Name)?.Street);
-                if (Plan?.Streets.Any(street => street.Name == of.Street) == false) throw new KeyNotFoundException($"'{this}' has no street '{of.Street}'.");
+                if (PlanIfItCan(out wrong)?.Streets.Any(street => street.Name == of.Street) == false) throw new KeyNotFoundException($"'{this}' has no street '{of.Street}'.");
                 if (of.Leaves is null) streetChanges.Remove(of.Name);
                 else streetChanges[of.Name] = of;
                 plan = null;
@@ -130,7 +136,7 @@ public sealed class Town
                 named = of.Name;
                 if (!IsLength(of.Width ?? 0) || !IsLength(of.Height ?? 0)) throw new ArgumentException($"'{named}' can't be {of.Width} wide and {of.Height} high.", nameof(change));
                 if (wayChanges.GetValueOrDefault(named) is { At: not null } gap && !of.SaysNothing) of = of with { At = of.At ?? gap.At, Width = of.Width ?? gap.Width, Height = of.Height ?? gap.Height };
-                else if (!of.SaysNothing && of.At is null && Plan?.WaysIn.Any(way => way.Name == named) == false) throw new KeyNotFoundException($"'{this}' has no way in '{named}'.");
+                else if (!of.SaysNothing && of.At is null && PlanIfItCan(out wrong)?.WaysIn.Any(way => way.Name == named) == false) throw new KeyNotFoundException($"'{this}' has no way in '{named}'.");
                 if (of.At is not null && of.Width is null) throw new ArgumentException($"'{named}' wasn't there before, so how wide is it?", nameof(change));
                 if (of.SaysNothing) wayChanges.Remove(named);
                 else wayChanges[named] = of;
@@ -141,9 +147,9 @@ public sealed class Town
                 seating.LayOutLoaded(runs: false);
                 IReadOnlyList<Building> next = AskForBuildings();
                 SortedDictionary<int, Building>? before = said;
-                (made, now, said, madePlan, plan) = (next, null, null, null, null);
-                Layout++;
-                sites.Clear();
+                (made, now, said, plan) = (next, null, null, null);
+                LayAnew();
+                isMadeAnew = true;
                 if (of.Buildings is not null) anew.UnionWith(of.Buildings);
                 else anew.UnionWith([.. close.Keys, .. less.Keys.Select(key => key.Building), .. Said.Keys]);
                 // Whoever has a place in one that the game forgot to name must not keep it if it isn't there.
@@ -157,6 +163,7 @@ public sealed class Town
         foreach (ActorId who in relying.Where(one => one.What == named || one.What == alsoNamed || change is MadeAnew).Select(one => one.Who).Distinct()) untold.Enqueue((change, who));
         // If the game throws from here on, it is told in the next step.
         all.GoesOn(this);
+        wrong?.Throw();
         AskAnew(anew);
         Tell();
     }
@@ -352,9 +359,9 @@ public sealed class Town
         close.Clear();
         squares.Clear();
         doorsteps.Clear();
-        sites.Clear();
         differ.Clear();
-        (made, now, said, madePlan, plan) = (null, null, null, null, null);
+        (made, now, said, plan, isMadeAnew) = (null, null, null, null, false);
+        LayAnew();
     }
 
     /// <summary>Looks at one spot whose turn it is. False when its ground isn't there.</summary>
@@ -368,7 +375,7 @@ public sealed class Town
     /// <summary>Moves those whose place turned out not to be there, and tells them.</summary>
     internal void Settle()
     {
-        if (differ.Count > 0) TakeIn();
+        if (differ.Count > 0 || isMadeAnew) TakeIn();
         Tell();
     }
 
@@ -376,23 +383,71 @@ public sealed class Town
     /// <param name="left">How many may still be asked in this step.</param>
     internal void GoOn(ref int left)
     {
-        if (differ.Count > 0) TakeIn();
+        if (differ.Count > 0 || isMadeAnew) TakeIn();
         seating.GoOn(ref left);
         Tell();
     }
 
     /// <summary>Whether its plan is in. The source is asked for it if it wasn't.</summary>
-    internal bool IsPlanned => (madePlan ??= all.Source.Plan(Name)) is not null;
+    internal bool IsPlanned => (Laying.Plan ??= all.Source.Plan(Name)) is not null;
 
-    /// <summary>How often the town was made otherwise. Then everything may stand elsewhere.</summary>
-    internal int Layout { get; private set; } = 1;
+    /// <summary>How the town is laid out now.</summary>
+    internal Laying Laying { get; private set; } = new(new Dictionary<int, Standing>());
 
-    /// <summary>
-    /// Where the middle of a building is, once the plan is in. Somebody may still wait who has asked before anything was said of it.
-    /// </summary>
-    /// <param name="building">Which one.</param>
-    /// <param name="elsewhere">Whether the game has said something of it, so that it may stand elsewhere than in the plan.</param>
-    internal Vector3? MiddleOf(int building, bool elsewhere) => (elsewhere ? SiteAnew(building) : madePlan?.SiteOf(building))?.Middle;
+    private void LayAnew()
+    {
+        elsewhere.Clear();
+        Laying = new(buildingChanges.Keys.Where(IsSaidOf).ToDictionary(number => number, StandingOf));
+    }
+
+    /// <summary>Whether the game has said something of a building, so that it may stand elsewhere than in the plan.</summary>
+    private bool IsSaidOf(int building) => buildingChanges.TryGetValue(building, out BuildingChange? change) && change.IsMoreThanName;
+
+    private Standing StandingOf(int building)
+    {
+        if (elsewhere.TryGetValue(building, out Standing? its)) return its;
+        areFound = false;
+        elsewhere.Add(building, its = new Standing(building));
+        return its;
+    }
+
+    /// <summary>Where that is.</summary>
+    internal Site? Find(Standing its)
+    {
+        if (its.IsKnown) return its.Site;
+        Site? site = all.Source.SiteOf(Name, its.Building);
+        if (site is not null && site.Number != its.Building) throw new InvalidOperationException($"Building {its.Building} of '{this}' was asked for, and {site.Number} came.");
+        (its.Site, its.IsKnown) = (site, site is not null || Laying.Plan is not null);
+        return site;
+    }
+
+    /// <summary>Somebody has to wait. Where the buildings are is asked now, because the game may say otherwise before it is their turn.</summary>
+    internal void FindAll()
+    {
+        if (areFound) return;
+        foreach (int number in buildingChanges.Keys.Where(IsSaidOf).ToArray())
+            if (Said.ContainsKey(number) && StandingOf(number) is { IsKnown: false, WasAsked: false } its)
+            {
+                Find(its);
+                its.WasAsked = true;
+            }
+        areFound = true;
+    }
+
+    /// <summary>The plan, to see whether there is what somebody speaks of. If the game throws, what it has said counts all the same.</summary>
+    private TownPlan? PlanIfItCan(out ExceptionDispatchInfo? wrong)
+    {
+        wrong = null;
+        try
+        {
+            return Plan;
+        }
+        catch (Exception thrown)
+        {
+            wrong = ExceptionDispatchInfo.Capture(thrown);
+            return null;
+        }
+    }
 
     /// <summary>All its buildings, with their places as they are now.</summary>
     internal IEnumerable<Changed> AllAsTheyAre()
@@ -403,9 +458,9 @@ public sealed class Town
 
     private Changed AsItIs(int number, bool anew)
     {
-        if (!Said.TryGetValue(number, out Building? building)) return new Changed(number, null, [], anew, false);
+        if (!Said.TryGetValue(number, out Building? building)) return new Changed(number, null, [], anew, null);
         return new Changed(number, WithLess(building), [.. building.Rooms.Select(room => less.TryGetValue((number, room.For), out Less? found)
-            ? new Room(room.For, found.Many(room.Many), found.Within(room.Many), [.. found.Bad]) : new Room(room.For, room.Many, room.Many, []))], anew, buildingChanges.GetValueOrDefault(number)?.IsMoreThanName == true);
+            ? new Room(room.For, found.Many(room.Many), found.Within(room.Many), [.. found.Bad]) : new Room(room.For, room.Many, room.Many, []))], anew, IsSaidOf(number) ? StandingOf(number) : null);
     }
 
     /// <summary>A building has turned out to have more or less room. If the game throws before that is dealt with, it is in the next step.</summary>
@@ -419,9 +474,10 @@ public sealed class Town
     private void TakeIn(HashSet<int>? anew = null)
     {
         if (anew is not null) differ.UnionWith(anew);
-        if (differ.Count == 0) return;
+        if (differ.Count == 0 && !isMadeAnew) return;
         Changed[] buildings = [.. differ.Select(number => AsItIs(number, anew?.Contains(number) == true))];
         differ.Clear();
+        isMadeAnew = false;
         seating.Change(buildings);
     }
 
@@ -505,15 +561,7 @@ public sealed class Town
         foreach (Site site in from.Sites)
             if (!anew.Contains(site.Number) && Said.ContainsKey(site.Number)) yield return site;
         foreach (int number in anew.Order())
-            if (Said.ContainsKey(number) && SiteAnew(number) is Site site) yield return site;
-    }
-
-    private Site? SiteAnew(int building)
-    {
-        if (sites.TryGetValue(building, out Site? site)) return site;
-        site = all.Source.SiteOf(Name, building);
-        if (site is not null && site.Number != building) throw new InvalidOperationException($"Building {building} of '{this}' was asked for, and {site.Number} came.");
-        return sites[building] = site;
+            if (Said.ContainsKey(number) && Find(StandingOf(number)) is Site site) yield return site;
     }
 
     private Street WithWhatLiesThere(Street street)
@@ -541,7 +589,7 @@ public sealed class Town
         SortedDictionary<int, UpClose> near = [];
         foreach (int building in buildings)
         {
-            sites.Remove(building);
+            if (elsewhere.Remove(building)) areFound = false;
             if (!close.Remove(building, out UpClose? was)) continue;
             near.Add(building, was);
             was.Gone = true;
@@ -626,7 +674,7 @@ public sealed class Town
     {
         TownSpot named = seen.Spots[spot];
         (seen.Waits[spot], seen.At[spot]) = (false, found ?? named.At);
-        seen.HasPoint[spot] = found is Spot at && Flat(at.Feet, named.At.Feet) == 0;
+        (seen.IsGood[spot], seen.HasPoint[spot]) = (found is not null, found is Spot at && Flat(at.Feet, named.At.Feet) == 0);
         // One that the building isn't said to be good for is nobody's.
         if (!less.TryGetValue((seen.Building, named.For), out Less? those)) return;
         int index = seen.Order[named.For].IndexOf(spot);
@@ -652,8 +700,8 @@ public sealed class Town
     private static (string, int, int) SquareOf(in Spot at) => (at.Place, (int)MathF.Floor(at.Feet.X / Reach), (int)MathF.Floor(at.Feet.Z / Reach));
 
     /// <summary>
-    /// Whether a point is far enough on this spot's own side of every other spot. So two that are moved never come together, whichever was looked
-    /// at first. The point that was named is always its own.
+    /// Whether a point is far enough on this spot's own side of every other spot, and from wherever one stands at a spot that was found good. So two never come together, whichever was looked at first
+    /// and whichever house was known first. The point that was named is its own if nobody has it yet, and so is the one it had when it was looked at the last time.
     /// </summary>
     private bool KeepsToItself(UpClose seen, int spot, in Spot to, List<(UpClose Of, int Spot, float Apart)> about)
     {
@@ -661,22 +709,23 @@ public sealed class Town
         if (to.Place != own.At.Place) return true;
         BodySize size = all.SizeOf(own);
         float moved = Flat(to.Feet, own.At.Feet);
+        bool isBack = seen.IsGood[spot] && to.Feet == seen.At[spot].Feet;
         foreach ((UpClose of, int i, float apart) in about)
         {
-            Spot other = of.Spots[i].At;
-            if (MathF.Abs(other.Feet.Y - to.Feet.Y) >= size.Height) continue;
+            Vector3 named = of.Spots[i].At.Feet, stands = of.At[i].Feet;
+            float radius = all.SizeOf(of.Spots[i]).Radius, room = size.Radius + radius;
+            if (MathF.Abs((of.IsGood[i] ? stands : named).Y - to.Feet.Y) >= size.Height) continue;
+            // Two that were named close together stay so, such as chairs at a table.
+            if (of.IsGood[i] && (moved > 0 || apart == 0 || Flat(stands, named) > 0) && Flat(to.Feet, stands) < (of == seen && apart > 0 ? MathF.Min(2 * MathF.Min(size.Radius, radius), apart) - .001f : room)) return false;
+            // Of several on one point the first that was looked at has it, and the others go where there is room beside it. Of those that are known at once that is the first on the list.
             if (apart == 0)
             {
-                // Of several on one point the first that was looked at has it, and the others go where there is room beside it. Of those that are known at once that is the first on the list.
-                float room = size.Radius + all.SizeOf(of.Spots[i]).Radius;
-                if (of.Waits[i] ? IsBefore(of, i, seen, spot) && moved < room : !of.Bad(i, less) && Flat(to.Feet, of.At[i].Feet) < room) return false;
+                if (!of.IsGood[i] && of.Waits[i] && IsBefore(of, i, seen, spot) && moved < room) return false;
             }
-            else if (moved > 0)
+            else if (moved > 0 && !isBack)
             {
-                float far = Flat(to.Feet, other.Feet);
+                float far = Flat(to.Feet, named);
                 if ((far * far - moved * moved) / (2 * apart) < MathF.Min(size.Radius, apart / 2)) return false;
-                // The spots of another building may not have been known when this one's were moved.
-                if (of != seen && !of.Waits[i] && !of.Bad(i, less) && Flat(to.Feet, of.At[i].Feet) < size.Radius + all.SizeOf(of.Spots[i]).Radius) return false;
             }
         }
         return true;
@@ -690,7 +739,7 @@ internal sealed class UpClose
 {
     internal UpClose(int building, IReadOnlyList<TownSpot> spots)
     {
-        (Building, Spots, Waits, HasPoint, At) = (building, spots, new bool[spots.Count], new bool[spots.Count], [.. spots.Select(spot => spot.At)]);
+        (Building, Spots, Waits, IsGood, HasPoint, At) = (building, spots, new bool[spots.Count], new bool[spots.Count], new bool[spots.Count], [.. spots.Select(spot => spot.At)]);
         Array.Fill(Waits, true);
         for (int i = 0; i < spots.Count; i++)
         {
@@ -710,6 +759,9 @@ internal sealed class UpClose
 
     /// <summary>Where one stands.</summary>
     internal Spot[] At { get; }
+
+    /// <summary>Whether one could stand there when it was looked at the last time. It has that point until it is looked at again.</summary>
+    internal bool[] IsGood { get; }
 
     /// <summary>Whether that is the very point that was named.</summary>
     internal bool[] HasPoint { get; }

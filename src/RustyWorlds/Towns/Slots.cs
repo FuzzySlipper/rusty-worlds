@@ -21,17 +21,17 @@ internal sealed class Slots
     // Nothing below this is free.
     private int from;
 
-    internal Slots(Changed building, in Room room) => (Building, IsElsewhere, this.room) = (building.Building!, building.IsElsewhere, room);
-    private Slots(Slots like) => (Building, IsElsewhere, room, Located) = (like.Building, like.IsElsewhere, like.room, like.Located);
+    internal Slots(Changed building, in Room room) => (Building, Elsewhere, this.room) = (building.Building!, building.Elsewhere, room);
+    private Slots(Slots like) => (Building, Elsewhere, room, Located) = (like.Building, like.Elsewhere, like.room, like.Located);
 
     internal Building Building { get; private set; }
     internal GoodFor For => room.For;
 
-    /// <summary>Whether it may stand elsewhere than in the plan, as far as what has happened up to now goes.</summary>
-    internal bool IsElsewhere { get; private set; }
+    /// <summary>Where it is if that may be elsewhere than in the plan, as far as what has happened up to now goes.</summary>
+    internal Standing? Elsewhere { get; set; }
 
-    /// <summary>Where it is, or null when it stands nowhere, and by which layout of the town (<see cref="Town.Layout"/>). Anything else means that nobody has asked yet.</summary>
-    internal (int Layout, Vector3? Middle) Located { get; set; }
+    /// <summary>Where its middle is, or null when it stands nowhere, and by which plan or <see cref="Standing"/>. Anything else means that nobody has asked yet.</summary>
+    internal (object? By, Vector3? Middle) Located { get; set; }
 
     /// <summary>Who is where. Some may be one too many, or where there is nothing any more, until the change that did it has been dealt with.</summary>
     internal Dictionary<int, ActorId> Who { get; } = [];
@@ -42,7 +42,7 @@ internal sealed class Slots
     internal Slots Empty() => new(this);
     internal Seat SeatOf(int index) => new(Building.Number, For, index);
 
-    internal void Becomes(Changed building, in Room now) => (Building, IsElsewhere, room, from, Located) = (building.Building!, building.IsElsewhere, now, 0, default);
+    internal void Becomes(Changed building, in Room now) => (Building, Elsewhere, room, from, Located) = (building.Building!, building.Elsewhere, now, 0, default);
 
     internal bool Take(ActorId who, int index) => Free > 0 && IsThere(index) && Who.TryAdd(index, who);
 

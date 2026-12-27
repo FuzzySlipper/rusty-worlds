@@ -22,7 +22,9 @@ public interface ITownSource
     TownPlan? Plan(string town);
 
     /// <summary>
-    /// Where one building stands that the game has said something about, as it is now. It is asked only for those, once the plan is in. Null when it stands nowhere.
+    /// Where one building stands that the game has said something about, as it is now. It is asked only for those: once the plan is in, and before that as soon as somebody
+    /// has to wait for it, so that whoever asked first isn't measured against what you say later. Null when it stands nowhere, or as long as you can't tell without the plan. Then you are asked again when
+    /// that is in.
     /// </summary>
     Site? SiteOf(string town, int building) => Plan(town)?.SiteOf(building);
 

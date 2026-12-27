@@ -9,6 +9,9 @@ internal sealed class Seats(Seating seating)
     private readonly Dictionary<int, List<Slots>> buildings = [];
     private readonly Dictionary<GoodFor, List<Slots>> byUse = [];
 
+    /// <summary>How the town is laid out, as far as what has happened up to now goes.</summary>
+    internal Laying? Laying { get; private set; }
+
     /// <summary>The places of those whose day it is.</summary>
     internal Dictionary<ActorId, Seat> Usual { get; } = [];
 
@@ -29,10 +32,19 @@ internal sealed class Seats(Seating seating)
     /// <summary>The same buildings with nobody in them.</summary>
     internal Seats Empty()
     {
-        Seats empty = new(seating);
+        Seats empty = new(seating) { Laying = Laying };
         foreach ((int building, List<Slots> its) in buildings) empty.buildings.Add(building, its.ConvertAll(static one => one.Empty()));
         foreach ((GoodFor what, List<Slots> those) in byUse) empty.byUse.Add(what, those.ConvertAll(one => empty.At(one.Building.Number, what)!));
         return empty;
+    }
+
+    /// <summary>The town is laid out otherwise from now on.</summary>
+    internal void LayOut(Laying laying)
+    {
+        if (Laying == laying) return;
+        Laying = laying;
+        foreach ((int number, List<Slots> its) in buildings)
+            foreach (Slots place in its) place.Elsewhere = laying.Elsewhere.GetValueOrDefault(number);
     }
 
     internal void Add(Slots place)
@@ -94,7 +106,7 @@ internal sealed class Seats(Seating seating)
         {
             Looked++;
             // What lies in the open is nowhere in particular, so it comes after every house.
-            float far = choice.Near is not Vector3 near ? 0 : seating.MiddleOf(one) is Vector3 middle ? Vector3.DistanceSquared(near, middle) : float.MaxValue;
+            float far = choice.Near is not Vector3 near ? 0 : seating.MiddleOf(one, Laying!) is Vector3 middle ? Vector3.DistanceSquared(near, middle) : float.MaxValue;
             if (best is not null && far >= least || !HasRoom(one, before) || !seating.May(who, one.Building, choice.For, at)) continue;
             (best, least) = (one, far);
             // Nobody comes before the first.
