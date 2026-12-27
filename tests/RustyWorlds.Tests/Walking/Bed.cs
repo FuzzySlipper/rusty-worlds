@@ -53,6 +53,17 @@ internal sealed class Bed : IDisposable
         return bed;
     }
 
+    /// <summary>Waits for what the Engine does on a thread of its own, such as finding the open air that a sound goes through.</summary>
+    internal static void Wait(Func<bool> done)
+    {
+        System.Diagnostics.Stopwatch waits = System.Diagnostics.Stopwatch.StartNew();
+        while (!done())
+        {
+            Assert.True(waits.Elapsed < TimeSpan.FromSeconds(30), "It never came to that.");
+            Thread.Sleep(2);
+        }
+    }
+
     private Solid[] laid = [];
 
     /// <summary>Lays the same ground again where it lies once the origin has moved, and tells the session's bodies.</summary>
@@ -210,6 +221,13 @@ internal sealed class TestDoors(params Door[] doors) : IDoors
 
     public ulong Revision { get; private set; } = 1;
     public IReadOnlyList<Door> All => doors;
+
+    /// <summary>Opens or shuts all of them.</summary>
+    internal void Shut(bool shut)
+    {
+        for (int i = 0; i < doors.Length; i++) doors[i] = doors[i] with { Shut = shut };
+        Revision++;
+    }
 
     internal void Set(ulong key, bool shut)
     {

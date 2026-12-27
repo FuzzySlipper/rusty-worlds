@@ -255,6 +255,8 @@ Measured like this, between plain walls: a hundred people who look out for one t
 
 Light adds little. With eight lamps, a hundred people who look out for one take about 0.006 ms, and a hundred who all look out for each other about 0.3 ms. It was the same when Worlds added up the lamps itself (#12860).
 
+A noise that a hundred people hear through a wall takes about 0.13 ms, and then about 0.12 ms in each of 39 steps, for the ways round the corner. One of those steps in a hundred takes more than 0.36 ms. That is by one wall with a doorway in it. In the street, with its houses and an upper floor, four at a time take about 0.5 ms for a noise in the open, and 0.9 ms for the shutter, where the way leads through the house. One such step in a hundred takes more than 0.6 and 1.6 ms, not counting single ones of 3 to 9 ms while other work kept the machine busy. At night only three can hear it, so there it is one step.
+
 What somebody knows takes about a hundred bytes for each thing. A hundred people with thirty things each would be about 300 KB. That is an estimate.
 
 ## Being seen must never feel arbitrary
@@ -330,18 +332,18 @@ What two bells mean, whom somebody trusts and what they want stays with Chaos.
 
 | | |
 | --- | --- |
-| **Engine** | Whether a line is free, how a sound arrives round corners, how much light falls on a spot, how much gets through smoke. See the gap below |
+| **Engine** | Whether a line is free, how a sound arrives round corners, how much light falls on a spot, how much gets through smoke |
 | **Worlds** | The sum and what is enough, the influences it brings, the record and how it fades, near and far, what may be asked when, asking and following |
 | **Each game** | How plain each thing is, its own influences and numbers, what matters to whom, how long things are remembered, the signs, and everything anybody does about it |
 
 **Light is what is drawn.** A game gives the lights that burn, as it draws them, and the Engine says how much of them falls on everybody who might be seen. Walls and shut doors stop the lights that throw shadows. So whoever stands in a shadow the player can see is hard to see. What bounces off a wall isn't counted. As much light as on a usual day in the open is 1, and moonlight comes to about a tenth. A game with a brighter or darker day says its own rule (`INoticingRules.Lit`).
 
-**One gap in the Engine: the way of a sound round corners.** The Engine finds one by itself now, and knows shut doors if it is told of them. It isn't used here yet, for two reasons (rusty-engine #12885):
+**The way of a sound round corners is the Engine's too.** It knows the open air of a scene and which doors are shut, and says how many metres a sound has to go. People hear it as if it were made that far off in the open, or through the wall if that is louder. A game that knows better gives its own way (`INoticingRules.Round`). Four things to know:
 
-- **It takes too long.** When somebody stands behind something near the sound, one question took 8 to 14 ms on open ground, and the noise of the shutter at night 29 ms. A picture has 16.7 ms for everything, so a footstep could make the game stutter.
-- **It can be far too long a way.** At some doorways it came out twice as long as it is, and once 16 metres for a way of about 5.
-
-Until that is better, a game says how far round it is, for instance by the paths people walk by. They close with a door, and Dagger already uses them for this.
+- **They hear it a third of a second later, and it counts from when it was made.** Whoever hears a sound straight, or loudly enough through a wall, hears it at once. The others are asked about from twenty steps after the sound, four in each step, the nearest first, and only for one sound at a time. The half second of warning is mostly longer than the wait. Whoever would have to wait more than fifty steps hears it only through the wall, at once. Who still waits is in the save.
+- **The night doesn't depend on the machine.** The Engine works out the air beside the game, and again round a door that has moved. That takes it about 0.15 seconds in the street, so it is done before anybody is asked about. If it isn't, the game stands still in that step until it is, for two seconds at most (`Barriers.StoodStill` says how long in all). So the same night comes out the same at any speed, in pieces or in one go. After two seconds it goes by what the Engine has, and only then can it differ. `Barriers.GaveUp` counts that, and it should stay at none. In the street the shutter was opened and shut sixteen times at normal pace, and the game never stood still. Before a scene begins, `Barriers.Readies` has the Engine begin with the air.
+- **Long ways are not exact.** Up to 16 m a way comes out at most 1.6 m too long, and nearly always less than half a metre. A longer one is typically 1.5 m too long, and one in ten 5 m or more. So don't let much hang on a metre.
+- **Nothing is heard round corners farther than 55 m.** That is as far as the Engine is sure to have the air. From about 27 m on, a way round counts only where it is louder than the sound through the wall.
 
 It already answers whether a line is free, and how much is seen through smoke, in rooms and in the open. It can also say how hard it rained at a place at any hour, but only from the fronts the game still gives it. So a game keeps a front for as long as there are traces it may have rained on.
 
@@ -399,7 +401,7 @@ The [street](things.md#what-crossroads-has-to-show) that is there already, after
 
 It is the scene `night`. Its guard, dog and shopkeeper are uneasy for 1.2 seconds before they know, and not half a second. With half a second, "Who's there?" and "Stop!" were almost one.
 
-A made-up thief who sets out at every third second of the guard's round shows how hard it is. Running straight there, they were never unnoticed, and mostly caught. Creeping straight there they got the loaf unnoticed once in 14 times, and creeping round behind the wall 7 times in 14, in the rain 8. Before the light came from the lamps as they are drawn (#12860), it was the same but for creeping straight there, which worked twice.
+A made-up thief who sets out at every third second of the guard's round shows how hard it is. Running straight there, they were never unnoticed, and mostly caught. Creeping straight there they got the loaf unnoticed 3 times in 14, and creeping round behind the wall 7 times in 14, in the rain 8. It was the same before the light came from the lamps as they are drawn (#12860) and before sounds went round corners by the Engine (#12888), but for creeping straight there, which worked once or twice.
 
 The moon and the lamps throw shadows, and those are the same shadows that hide you.
 

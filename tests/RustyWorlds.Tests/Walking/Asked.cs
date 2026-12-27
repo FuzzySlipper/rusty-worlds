@@ -12,6 +12,7 @@ public class Asked : DispatchProxy
     internal List<NavigationStepRequest> Steps { get; } = [];
     internal List<SpatialRaycastRequest> Rays { get; } = [];
     internal List<NavigationGridsRequest> Grids { get; } = [];
+    internal List<SoundSolidsRequest> Solids { get; } = [];
     internal int Sweeps { get; private set; }
 
     internal static Asked Of(ISpatialService real)
@@ -35,6 +36,7 @@ public class Asked : DispatchProxy
         if (arguments is [NavigationStepRequest step]) Steps.Add(step);
         if (arguments is [SpatialRaycastRequest ray]) Rays.Add(ray);
         if (arguments is [NavigationGridsRequest grids]) Grids.Add(grids);
+        if (arguments is [SoundSolidsRequest solids]) Solids.Add(solids);
         if (method!.Name == nameof(ISpatialService.CastCapsule)) Sweeps++;
         return method.Invoke(real, arguments);
     }

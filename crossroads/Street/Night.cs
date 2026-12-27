@@ -181,16 +181,6 @@ internal sealed class Night : INoticingRules, IKnowingRules
         return new(Prowler, knows ? "you are out after the bell" : "somebody is out after the bell") { By = knows ? Player : null, At = at, Where = where, Sure = knows ? Sure.Certain : Sure.Fairly };
     }
 
-    /// <summary>What happens above the shop and in the street goes by the window up there, which is open.</summary>
-    public float Round(Vector3 from, Vector3 to, float within) =>
-        StreetMap.IsLoft(from) != StreetMap.IsLoft(to) && !Indoors(StreetMap.IsLoft(from) ? to : from) ? Vector3.Distance(from, StreetMap.Window) + Vector3.Distance(StreetMap.Window, to) : float.PositiveInfinity;
-
-    private static bool Indoors(Vector3 at)
-    {
-        foreach (Room room in StreetMap.Rooms) if (room.Has(at)) return true;
-        return false;
-    }
-
     // What they remember. A noise is gone after a night and a day, and so is whoever was out.
 
     public double Lasts(string holder, Learned learned) => 33 * time.SecondsAnHour;
