@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
 
@@ -53,6 +54,8 @@ public sealed record ThingsState(ulong PutDown, IReadOnlyList<ThingState> Change
 /// <param name="warn">Told once of each thing that is left out, and why.</param>
 public sealed class Things(EntityStore store, IRosterRules places, Action<string> warn) : IUsables
 {
+    private static readonly Part timedAs = new("things");
+
     /// <summary>The side of a square of ground, in metres. A look for what is near goes through a few of them.</summary>
     private const float Side = 8;
 
@@ -231,6 +234,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     /// </summary>
     public void Step(float seconds)
     {
+        using Timing timing = timedAs.Time();
         // Where one has come there are others.
         askAll = Ask(askAll ? lying.Count : AtAStep);
         falling?.Step(seconds);

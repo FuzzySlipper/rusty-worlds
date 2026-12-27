@@ -14,6 +14,9 @@ public static class EveryGamesPages
     /// <summary>How many things with a name are listed at once. All the others are found by typing.</summary>
     private const int Near = 40;
 
+    /// <summary>How many slow moments are listed.</summary>
+    private const int Most = 20;
+
     /// <summary>What there is to begin: a list to click.</summary>
     /// <param name="all">Every scene or start, with what it is.</param>
     /// <param name="now">Which one is playing.</param>
@@ -117,6 +120,21 @@ public static class EveryGamesPages
         if (says?.Invoke() is { Length: > 0 } so) page.Says(so);
         page.Choice("Have it be", here.WeatherNow, here.Weathers.Select(kind => (kind, PageLines.Command("jump.weather", kind))));
         page.Says("It is there at once. What would have come by itself in that time doesn't come any more, until you begin again.");
+    });
+
+    /// <summary>What made the game slow, and which part of it (<see cref="SlowDebugModule"/>). The last one adds what the game has of its own.</summary>
+    public static DeveloperPage Slow(Timings timings, Action<PageLines>? also = null) => new("slow", "Slow moments", page =>
+    {
+        page.Switch("Time the parts of every update", timings.IsOn, "slow.on", "slow.off", $"It keeps the slowest moments of the last {Timings.Minutes} minutes. Drawing goes on beside the update, and is in the tab Drawing.");
+        page.Says(SlowDebugModule.Says(timings));
+        page.Button("Forget them all", "slow.forget", "Begins anew, to look at what comes next by itself.", timings.Updates == 0 ? "There is nothing yet." : null);
+        also?.Invoke(page);
+        IReadOnlyList<SlowMoment> slowest = timings.Slowest();
+        if (slowest.Count > 0) page.Under("The slowest moments");
+        foreach (SlowMoment one in slowest.Take(Most)) page.Row(SlowDebugModule.Title(one), SlowDebugModule.About(one), false, [("Open", PageLines.Command("slow.show", one.Number))]);
+        IReadOnlyList<UsualPart> parts = timings.Parts();
+        if (parts.Count > 0) page.Under("What each part takes");
+        foreach (UsualPart part in parts) page.Row(SlowDebugModule.Path(part.Path), SlowDebugModule.About(part), false);
     });
 
     private static string Speed(double speed) => speed switch

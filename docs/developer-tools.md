@@ -2,7 +2,7 @@
 
 Patch asked for this on 2026-12-26: the most useful developer tools of both games, in Worlds, so that every game has them. Crossroads tries them first, and neither game changes yet.
 
-There are four and a menu for them, and a game can take each by itself.
+There is a menu for them, and a game can take each by itself.
 
 | | What it is for |
 | --- | --- |
@@ -11,6 +11,7 @@ There are four and a menu for them, and a game can take each by itself.
 | [Jumping about](#jumping-about) | Going to a person or a place, and putting somebody somewhere |
 | [Inspecting anyone](#inspecting-anyone) | One answer to who this is, what they are doing and why |
 | [Time speeds](#time-speeds) | The world at up to sixty times its pace, and one step at a time |
+| [Slow moments](#slow-moments) | What made the game slow, and which part of it |
 
 All of them are developer commands. You click them in the menu, type them there or in [the line in the window](playing-in-words.md#the-line-in-the-window), or a tool sends them. A script in which one was used says so, and whoever plays blind doesn't get them.
 
@@ -23,6 +24,8 @@ All of them are developer commands. You click them in the menu, type them there 
 | `jump.data` | Where the player is, and everything here with a name, the nearest first |
 | `jump.fits 4 0 -12 true` | Whether a body fits there, why not, and how high the floor is |
 | `time.data` | The speed asked for and the one reached, whether the world goes, and what holds it |
+| `slow.data` | The slowest moments of the last ten minutes, and what each part of an update takes |
+| `slow.moment 7` | One of those moments with every part of it |
 
 Every command that does something also says whether it was done.
 
@@ -45,6 +48,7 @@ Every command that does something also says whether it was done.
 | People | Inspect somebody, follow them, go to them or bring them |
 | Jump | Go to a person, a thing, a spot or an hour, or have the view fly without you |
 | Weather | Choose which weather it is, in scenes that have any |
+| Slow moments | Have every update timed, see the slowest moments, and open one |
 
 Some scenes have a page of their own, for what there is to try out in them:
 
@@ -276,3 +280,76 @@ It makes one `Pace`, gives it each `PlayTime` it makes, and registers `PaceDebug
 **Wandering:** `SimulationTimeControl.cs` and `TimeDebugModule.cs`, about 350 lines without the weather, which is under [jumping about](#jumping-about). Its faster time isn't the same as this. It takes steps of up to a quarter of a second, so that what happens can differ from ordinary play. With ordinary steps its towns may not reach sixty times on a slow machine, and that has to be measured there first.
 
 **Dagger:** nothing, for it has no such command.
+
+## Slow moments
+
+| You type | What it does |
+| --- | --- |
+| `slow.on` | Times the parts of every update from now on. It begins anew |
+| `slow.list` | The slowest moments of the last ten minutes, the longest first, and which part took the time in each |
+| `slow.show 413` | Everything about one of them |
+| `slow.parts` | What each part takes as a rule, and the longest it ever took |
+| `slow.forget` | Begins anew, to look at what comes next by itself |
+| `slow.off` | Times nothing any more. What was found stays to be read |
+
+On the page in the menu it is a box to tick, and "Open" beside each moment. To try it in Crossroads, click "Keep the world for 300 ms" there. This is what it finds:
+
+```
+413: 301 ms, 0 s ago, raid, after 0:45 of play, simulation step 2722
+                                 took  calls  as a rule  new memory
+update                         301 ms      1    0.49 ms       14 KB
+  the scene                    300 ms      1    0.07 ms      1.1 KB
+    something slow on purpose  300 ms      1   ran once        none
+and 14 more that took next to nothing
+```
+
+**Parts are inside parts.** The name you are given is the innermost part that alone took at least half the update. If several share the time, it names the part they are all in, and you open the moment to see them.
+
+**"As a rule" tells two kinds of slow apart.** A part that takes 12 ms in every update is slow each time. One that takes 0.1 ms and once 300 holds the world up once in a while, and `slow.parts` says so. The figure is right to about an eighth.
+
+**Six moments of each minute are kept, for ten minutes.** So the bad first minute after arriving somewhere doesn't take the place of what comes later.
+
+**It also tells what isn't the game's code:**
+
+- *Outside the update.* Nothing of the game ran, and the next update came late all the same. Then the Engine was at work, or the machine at something else. A pause doesn't count.
+- *Clearing up memory.* .NET stops everything for it now and then. The part it fell into needn't be the one that made the memory, so look at the new memory of all of them.
+- *Drawing* goes on beside the update and doesn't stop the world. What it costs is in the tab Drawing.
+- *Calls to the Engine* count as part of whatever made them. They will have names of their own once the Engine tells of them (rusty-engine #12914).
+
+**On a busy machine a few milliseconds mean nothing.** They come to whichever part is running when the machine turns to something else. Look for a part that comes again.
+
+**For a tool:** the `simulationStep` of a moment is the one the Engine gives its own figures. `updateAttribution` in its [diagnostics](https://github.com/FuzzySlipper/rusty-engine/blob/main/docs/runtime-profiling.md) has the slowest update with what the Engine did after it, and `window.shown` in `engine.renderer` has the last frames, each with the step it showed.
+
+### Naming a part
+
+A part has a name, and is timed while it is in use. Whatever runs meanwhile is inside it. Nothing has to be handed about or registered:
+
+```csharp
+private static readonly Part errands = new("errands");
+
+using (errands.Time()) PlanErrands();
+```
+
+Inside `PlanErrands` other parts can have names in the same way. That is worth it wherever something is done for many people at once, or only now and then. What is done a thousand times in a step gets one name around all of it.
+
+These parts of Worlds have names: the clock and time passing at once, coming and going, catching up, deciding (with sensing, choosing and acting), fighting, noticing, effects, journeys, weather, things, using things, gathering, containers, doors, places, pointing, maps, what the player sees, overlays and loading. Walking gets its names once the work on it is done.
+
+**Nothing in the game can go by it.** What `Time()` returns can only be ended. A game comes out the same with it on or off.
+
+**What it costs.** Off, a part costs about 4 ns more than the bare call, a twentieth of taking the time twice by hand. On, it costs about one and a half times as much as that. Neither makes new memory, except when a moment is kept. All of it was compared in one run, on a busy machine. In a raid in the village no difference could be measured.
+
+### What a game does for it
+
+It makes one `Timings`, and registers `SlowDebugModule`. `EveryGamesPages.Slow` is its page. At the start of its update it says:
+
+```csharp
+using Timings.Update timed = timings.Begin(update.Facts);
+```
+
+In Crossroads that is five lines, and one for each part of its own.
+
+### What each game would delete
+
+**Wandering:** `MapUpdateProfile.cs`, `UpdateTimes.cs` and `UpdateTimesDebugModule.cs`, about 270 lines. Its marks become parts, about forty of them. A mark ends a piece of time, and a part goes round it, so each has to be looked at. `craft.updates` also tells how many updates went over a frame, the frames in a second, and the memory of the whole program, which this doesn't. A game that wants those keeps them. `EngineClock.cs` and its sixty calls can go once the Engine tells of its calls.
+
+**Dagger:** nothing yet, for it only times a few things by themselves. Those that a developer looks at can become parts, such as what hangs and what lies about loose.

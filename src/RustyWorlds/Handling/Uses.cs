@@ -4,6 +4,7 @@ using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Containers;
+using RustyWorlds.Developing;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
 
@@ -156,6 +157,8 @@ public enum InHand
 /// <param name="about">Where usable things and people are found: the game's <see cref="Things"/> and its <see cref="People"/>.</param>
 public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRules rules, params IUsables[] about)
 {
+    private static readonly Part timedAs = new("using things");
+
     /// <summary>How high someone's eyes are, as a share of their height. Their hand is taken to start there, so what they see over they reach over.</summary>
     private const float EyesAt = .92f;
 
@@ -403,6 +406,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     /// <summary>One step of every use that takes time, and of all that still keeps anyone. Whoever is hit, walks off or strikes out while they are at it has done nothing.</summary>
     public void Step(float seconds)
     {
+        using Timing timing = timedAs.Time();
         for (int i = owed.Count - 1; i >= 0; i--)
         {
             (ActorId who, float left) = owed[i];

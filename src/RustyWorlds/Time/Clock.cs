@@ -1,3 +1,5 @@
+using RustyWorlds.Developing;
+
 namespace RustyWorlds.Time;
 
 /// <summary>What the clock asks the game.</summary>
@@ -25,6 +27,8 @@ public interface ITimeRules
 /// </summary>
 public sealed class Clock
 {
+    private static readonly Part timedAs = new("the clock"), atOnce = new("time passing at once");
+
     /// <summary>More than this at one moment means that something is due again as soon as it has happened.</summary>
     private const int MostAtOnce = 100_000;
 
@@ -124,6 +128,7 @@ public sealed class Clock
     /// </summary>
     public bool Step(double seconds)
     {
+        using Timing timing = timedAs.Time();
         ArgumentOutOfRangeException.ThrowIfNegative(seconds);
         RefuseInside();
         if (rules.HeldBy is not null) return false;
@@ -182,6 +187,7 @@ public sealed class Clock
     /// <param name="piece">How much is to pass, whatever it is divided among. Left out, all of it.</param>
     public Passing Pass(double piece = double.PositiveInfinity)
     {
+        using Timing timing = atOnce.Time();
         if (!(piece >= 0)) throw new ArgumentOutOfRangeException(nameof(piece));
         RefuseInside();
         if (passages.Count == 0) return Passing.Over;

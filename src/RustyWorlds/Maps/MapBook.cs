@@ -1,5 +1,6 @@
 using System.Numerics;
 using RustyWorlds.Between;
+using RustyWorlds.Developing;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
 
@@ -34,6 +35,8 @@ public sealed record MapBookState(IReadOnlyList<MapMark> Marks, int Last, IReadO
 /// <param name="was">What a save has, or null.</param>
 public sealed class MapBook(IMapRules rules, MapBookState? was = null)
 {
+    private static readonly Part timedAs = new("maps");
+
     /// <summary>What a mark's words are told of when they are too long, and how many letters they can have.</summary>
     public const int MostLetters = 120;
 
@@ -106,6 +109,7 @@ public sealed class MapBook(IMapRules rules, MapBookState? was = null)
     /// <param name="feet">Where they stand, in the scene.</param>
     public void Look(Barriers barriers, in Gaze from, Vector3 feet)
     {
+        using Timing timing = timedAs.Time();
         MapPlace here = rules.Here;
         if (here.Map is string map) Seen(map)?.Look(barriers, from, feet, feet - here.Feet);
     }

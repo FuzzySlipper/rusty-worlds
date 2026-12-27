@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 using RustyWorlds.Playing;
 
 namespace RustyWorlds.Handling;
@@ -24,6 +25,8 @@ public sealed class ComesByItself(string verb)
 /// <param name="refused">Told of a find, by <see cref="Thing.Id"/>, that couldn't come, and why. Once each time they get near.</param>
 public sealed class Gathers(Uses uses, ActorId who, Action<string, Refusal> refused)
 {
+    private static readonly Part timedAs = new("gathering");
+
     /// <summary>How much further than their reach they have to go before it counts as having gone away, in metres.</summary>
     private const float Away = 1;
 
@@ -36,6 +39,7 @@ public sealed class Gathers(Uses uses, ActorId who, Action<string, Refusal> refu
     /// <summary>One step. Called after everybody has moved.</summary>
     public void Step()
     {
+        using Timing timing = timedAs.Time();
         if (!uses.IsUp(who)) return;
         foreach ((string thing, bool seen) in tried)
             if (uses.TryGet(thing, out Usable usable) ? !uses.IsNear(who, usable, Away) : seen) gone.Add(thing);

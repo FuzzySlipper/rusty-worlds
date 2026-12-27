@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Walking;
 
@@ -98,6 +99,8 @@ public sealed record SightState(IReadOnlyList<Sighting> Known, long Read, long N
 /// <param name="ground">The ground they walk on, whose <see cref="Barriers"/> says what a look and a sound get past.</param>
 public sealed class Sight(ISightRules rules, WalkGround ground)
 {
+    private static readonly Part timedAs = new("what the player sees");
+
     /// <summary>What anyone is called in what the player is told, when they don't see who it is.</summary>
     public const string Someone = "someone";
 
@@ -150,6 +153,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     /// <param name="at">The time, however the caller counts it, that what is seen now is marked with.</param>
     public void Look(in Gaze from, double at)
     {
+        using Timing timing = timedAs.Time();
         (From, when) = (from, at);
         about.Clear();
         stood.Clear();

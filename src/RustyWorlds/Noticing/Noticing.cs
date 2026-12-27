@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Rusty.Engine;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Developing;
 using RustyWorlds.Playing;
 
 namespace RustyWorlds.Noticing;
@@ -158,6 +159,8 @@ public sealed record Noticer(string Who, long Looked, IReadOnlyList<Aware> Of, I
 /// <param name="knowledge">Where it goes what they know.</param>
 public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge knowledge)
 {
+    private static readonly Part timedAs = new("noticing");
+
     /// <summary>How often in a second somebody looks at what makes them uneasy, or would within a second.</summary>
     public const int Often = 8;
 
@@ -235,6 +238,7 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
     /// <param name="at">The time by the game's clock, in seconds.</param>
     public void Step(double at)
     {
+        using Timing timing = timedAs.Time();
         changes.Clear();
         Gather();
         Lines = 0;
@@ -280,6 +284,7 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
     /// <param name="at">Until when, by the game's clock.</param>
     public void Passes(double at)
     {
+        using Timing timing = timedAs.Time();
         foreach ((string who, Mind mind) in minds) Unseeing(mind, who, at);
     }
 

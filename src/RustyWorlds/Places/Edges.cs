@@ -1,4 +1,5 @@
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Places;
 
@@ -49,6 +50,8 @@ public sealed class AsTheyEnter(string name, Action<Edge> tells) : AtAnEdge(name
 /// <param name="told">What is told, in this order. A place that lies around both ends of the walk is neither left nor entered.</param>
 public sealed class Edges(Atlas atlas, Roster roster, params IReadOnlyList<AtAnEdge> told)
 {
+    private static readonly Part timedAs = new("places");
+
     private readonly AtAnEdge[] told = [.. told];
 
     // Letting go of squares waits until there are twice as many as were left the last time, so that nobody who paces up and down
@@ -59,6 +62,7 @@ public sealed class Edges(Atlas atlas, Roster roster, params IReadOnlyList<AtAnE
     /// <summary>Looks where everyone awake is by now.</summary>
     public void Step()
     {
+        using Timing timing = timedAs.Time();
         foreach (ActorId who in roster.Awake) Look(who);
         if (atlas.SquareCount <= enough) return;
         atlas.Tidy(roster);

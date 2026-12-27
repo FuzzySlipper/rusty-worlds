@@ -27,6 +27,8 @@ namespace Crossroads.Scenes;
 /// </summary>
 internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 {
+    private static readonly Part loading = new("loading ground"), saving = new("saving"), walking = new("the player"), everyone = new("the scene"), dawdling = new("something slow on purpose");
+
     private readonly IEngineContext engine;
     private readonly PlayerTuning tuning;
     private readonly FpsInput input;
@@ -101,6 +103,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     /// <summary>Whether a developer has changed this game in a way that play couldn't. It doesn't save itself then.</summary>
     internal Meddling Meddling { get; } = new();
+
+    /// <summary>For how many milliseconds something is to keep the next step of the world, so that a developer can see how that is found (<see cref="Timings"/>).</summary>
+    internal double Dawdles { get; set; }
 
     /// <summary>How fast a developer has the world go.</summary>
     internal Pace Pace => field ??= new(Meddling);
@@ -786,8 +791,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     private void Load()
     {
-        Scene.SeenFrom(View.IsUp ? View.Eyes : null);
-        Scene.Meanwhile();
+        using (loading.Time())
+        {
+            Scene.SeenFrom(View.IsUp ? View.Eyes : null);
+            Scene.Meanwhile();
+        }
+        using Timing timing = saving.Time();
         if (Saves.Look() is string failed) outcome ??= failed;
     }
 
@@ -805,10 +814,14 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Scene.Look(Player.Forward);
         Vector3 was = Player.Feet;
         BodySize size = Player.Size;
-        Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was));
+        using (walking.Time()) Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was));
         if (Player.Size != size) Scene.Reshape(Player.Size);
         float went = Vector3.Distance(was, Player.Feet);
-        Scene.Step(seconds, Player.Feet);
+        using (everyone.Time())
+        {
+            Scene.Step(seconds, Player.Feet);
+            if (Dawdles > 0) Dawdle();
+        }
         Scene.Maps?.Look(Scene.Ground.Barriers, Player.Gaze, Player.Feet);
         Played += seconds;
         Saves.Autosave.Passed(seconds);
@@ -825,6 +838,13 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         listens &= Play.ByHand;
         Typist?.Stepped(seconds);
         return true;
+    }
+
+    private void Dawdle()
+    {
+        using Timing timing = dawdling.Time();
+        Thread.Sleep(TimeSpan.FromMilliseconds(Dawdles));
+        Dawdles = 0;
     }
 
     /// <summary>Holds the stick the way the walk goes, however the player faces, and turns the view that way as somebody would who walks.</summary>
