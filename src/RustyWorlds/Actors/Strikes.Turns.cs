@@ -188,9 +188,9 @@ public sealed partial class Strikes
             foreach (ActorId who in gone) on.Drops(who);
         }
         // Everybody awake who has one is known before anything strikes them, so that a blow at nobody in particular begins their pause at its own moment too.
-        int before = pressed.Count;
         foreach (ActorId who in roster.Awake) On(who);
-        if (pressed.Count > before) comes = NeedsPieces();
+        // Whoever was first known about may have come after an attack that is under way, so this goes by how things stand now.
+        if (pressed.Count > 0) comes = NeedsPieces();
     }
 
     /// <summary>Whoever strikes or aims at somebody under pressure who is gone has lost it, as with a <see cref="Lunge"/>. So nobody goes on with a turn that isn't theirs any more when that one is back.</summary>

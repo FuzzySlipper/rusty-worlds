@@ -241,6 +241,27 @@ public sealed class RosterPressureTests
         }
     }
 
+    /// <summary>Nor does it matter who else is after them already, and whether that was said before the blow began or after.</summary>
+    [Theory]
+    [InlineData("before")]
+    [InlineData("after")]
+    [InlineData("asks after")]
+    public void The_pause_begins_as_the_blow_lands_whoever_else_is_after_them(string when)
+    {
+        foreach (float step in (float[])[1, .5f, Seconds])
+        {
+            Fight fight = new(Loose);
+            ActorId one = fight.Put(new(0, 0, -1)), other = fight.Put(new(0, 0, -15));
+            if (when == "before") fight.Strikes.IsAfter(other, fight.You);
+            Assert.True(fight.Strikes.Begin(one, "cut", aim: Vector3.UnitZ));
+            if (when == "after") fight.Strikes.IsAfter(other, fight.You);
+            if (when == "asks after") fight.Strikes.HasTurn(other, fight.Game.Attacks["cut"], fight.You);
+            fight.Goes(1, step);
+            Assert.Equal(97, fight.Left);
+            Assert.Equal(.1f, fight.Pressure.Left, .03f);
+        }
+    }
+
     /// <summary>The first shot of each goes past, and the next may hit. Then there is the pause, in which others miss.</summary>
     [Fact]
     public void The_first_shot_goes_past_and_then_there_is_the_pause()
