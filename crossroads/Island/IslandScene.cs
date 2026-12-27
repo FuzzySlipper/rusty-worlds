@@ -338,7 +338,7 @@ internal sealed class IslandScene : IScene
             page.Says(Loads ? "You are still on your way to an island." : "There is no village here. It stands beyond the shelter at the end of the trail, on islands with room for one.");
             return;
         }
-        page.Says($"It is {TownLife.Says(life.Hour)}. The well is {Off(laid.Middle):0} m from you.");
+        page.Says($"It is {TownLife.Says(life.Hour)}. Its middle is {Off(laid.Middle):0} m from you.");
         page.Button("Go there", "town.go", "You are set down on the road before its gate.");
         page.Choice("Village", village, IslandVillage.Kinds.Select(kind => (kind, PageLines.Command("town.village", kind))));
         LaidHouse nearest = laid.Houses.MinBy(house => Off(house.Foot))!;
@@ -347,7 +347,7 @@ internal sealed class IslandScene : IScene
                 page.Switch($"{house.Name} has burnt down", life.IsBurnt(house.Number), $"town.burn {house.Number} true", $"town.burn {house.Number} false", house == nearest ? "The house nearest to you. Whoever lives there looks for a bed at night." : "");
         if (laid.WaysIn.Count > 0) page.Switch("The gates are shut", life.IsShut, "town.gates true", "town.gates false");
         if (laid.Walls.Count > 0) page.Switch("The wall is open", life.IsOpened, "town.gap true", "town.gap false", "A gap three metres wide where the wall is nearest to you.");
-        page.Picture("The village from above", new TownDrawing().Of(town, [.. life.Marks(), new TownMark("you", feet)]));
+        page.Picture("The village from above", new TownDrawing { ColorOf = building => HouseKind.Paint(building.Kind) }.Of(town, [.. life.Marks(), .. Off(laid.Middle) < laid.Radius + 15 ? [new TownMark("you", feet)] : Array.Empty<TownMark>()]));
     }
 
     /// <summary>Sets the player down on the road before the village, looking at it. False where there is none.</summary>
@@ -370,8 +370,7 @@ internal sealed class IslandScene : IScene
         if (life.Laid is LaidTown town)
         {
             things.Add(new Thing("village", ThingKind.Place, town.Middle, new(.5f, .5f)) { Place = Called, OnMap = true });
-            if (Off(town.Middle) < town.Radius)
-                foreach (LaidHouse house in town.Houses) things.Add(new Thing(house.Name, ThingKind.Place, town.Plan.SiteOf(house.Number)!.Doors[0].Step.Feet, new(.5f, .5f)) { Place = Called });
+            foreach (LaidHouse house in town.Houses) things.Add(new Thing(house.Name, ThingKind.Place, town.Plan.SiteOf(house.Number)!.Doors[0].Step.Feet, new(.5f, .5f)) { Place = Called });
             life.About(things, Called);
         }
         // One of them stands for all, or else there would be no end of them.
@@ -415,7 +414,7 @@ internal sealed class IslandScene : IScene
         Here(facts);
         string about = string.Join(", ", facts.Where(fact => fact.Words.Length > 0).Select(fact => fact.Words));
         string near = string.Join(", ", nearest.Where(one => one.At is not null).Select(one => $"{one.Name} {Far(Off(one.At!.Value))} {Bearing.WindOf(Facing.Yaw(one.At.Value - feet))}"));
-        return $"{char.ToUpperInvariant(about[0])}{about[1..]}. {near}.";
+        return $"{char.ToUpperInvariant(about[0])}{about[1..]}. {near}.{(life.Heard is string heard ? $"\n{heard}" : "")}";
     }
 
     private static string Far(float metres) => metres < 1000 ? FormattableString.Invariant($"{metres:0} m") : FormattableString.Invariant($"{metres / 1000:0.0} km");

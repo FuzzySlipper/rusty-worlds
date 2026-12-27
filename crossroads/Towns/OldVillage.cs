@@ -37,7 +37,7 @@ internal static class OldVillage
 
     private static readonly (string Name, float Wide, Vector2[] Line)[] streets =
     [
-        ("Gate Street", 4, [new(2, 41), new(1, 26), new(0, 9)]), ("Back Street", 3.5f, [new(4, -4), new(9, -10), new(16, -20), new(25, -31)]), ("Crooked Lane", 2.5f, [new(-5, 1), new(-18, 2.5f), new(-34, -5)]),
+        ("Gate Street", 4, [new(2, 41), new(1, 26), new(0, 6)]), ("Back Street", 3.5f, [new(4, -4), new(9, -10), new(16, -20), new(25, -31)]), ("Crooked Lane", 2.5f, [new(-5, 1), new(-18, 2.5f), new(-34, -5)]),
         ("Bean Lane", 2.5f, [new(5, 2), new(20, 6), new(35, 7)]), ("the green", 13, [new(-4, 0), new(4, 0)]),
     ];
 

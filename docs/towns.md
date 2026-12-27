@@ -200,6 +200,21 @@ towns.Step();
 - **There is no way through the streets here yet.** Near you the Engine's grid finds one. A wagon far away would need it, and what it needs to know is here: where streets meet, and how wide each stretch is.
 - **`LetGo` a town that nobody is near to.** What has changed there stays, and so does who relies on it.
 
+**The drawing from above** is made of what a town says, so it works for any town of any game. It is one piece of SVG text, for a file or a page.
+
+```csharp
+string one = new TownDrawing { ColorOf = building => paint[building.Kind] }.Of(town, [new TownMark("you", feet)]);
+string many = new TownDrawing().Sheet(towns, across: 4);
+foreach (TownFault fault in TownFaults.Of(town)) log(fault.Says);
+```
+
+- It shows the buildings by their kind, with their doors, the streets, walls and ways in, and each spot with the way one faces there. Many towns stand side by side to the same scale.
+- It needs no ground, and nobody has to be near. But it asks for the plan and for the spots of every house, which a game otherwise gives only up close. So it is nothing for every step.
+- Under the town stands what is wrong with it (`TownFaults`), and a ring is drawn where that is: a door onto a wall, a spot or a door nobody gets to, a house in the middle of a street, fewer beds than the town says from afar. It looks from above and only knows houses and walls, so it sees no barrel before a door and no cliff in a lane.
+- Without `ColorOf` each kind gets the next colour of a list. So a kind that comes to be, such as a ruin, can change the colours of the others. A game that draws a town again and again says which colour is which.
+- Walls are only for the drawing (`TownPlan.Walls`). What is solid is the game's to build.
+- [A page of the developer menu](developer-tools.md#adding-a-page) shows it with `page.Picture`.
+
 **What it costs,** on a machine with four times as much to do as it has processors, for 4,000 people in 1,200 buildings: to begin a part of the day takes 2 to 4 thousandths of a second, and then five steps of less than one each. A house lost in the middle of a part takes a tenth of a thousandth, and thirty at once one or two thousandths. It is more when hardly anything is free, because then whoever has lost a bed looks through every house: some five thousandths for thirty houses, and about forty for three hundred. A save takes 4 or 5. The nearest free bed takes less than a millionth of a second. Looking at a spot takes up to 30 millionths, with some forty rays when it has to be turned.
 
 ## Fixes that must not be lost
@@ -221,6 +236,16 @@ Most of these were a fault once, in Wandering unless it says otherwise.
 **Two villages on the island,** on the ground that #12964 makes. One is laid by the rules, on a slope, with a wall and two gates. The other comes from a finished list with odd angles and no blocks, as if from an old game. The same twelve people's day runs in both, with the same code. That is the test of the first piece: if the people need to know which village they are in, it has failed.
 
 On a page of the developer menu: another village, burn this house, open the wall here, shut the gates, the drawing from above.
+
+**The village from a finished list is there** (#12972). In the scene `island` the trail goes on from the shelter to a palisade with ten houses. Twelve people work, rest, meet and sleep in it, and turn to you only while you talk to them. The page of the menu is called "The village", and its first button takes you there. The other choice on it is a lonely farm with three houses, no wall and beds for four, where the same twelve make do. Some islands have no room for a village, and island 4 has no trail.
+
+| In Crossroads | Has |
+| --- | --- |
+| `Towns/TownDay.cs` | Where the twelve would be at each hour. It asks only what the town says, and knows no village and no kind of house |
+| `Towns/TownLife.cs` | How they get there, and talk |
+| `Towns/OldVillage.cs`, `Towns/Farm.cs` | The two lists |
+| `Towns/LaidTown.cs` | How a list becomes what a town says (`ITownSource`) |
+| `Island/IslandVillage.cs` | The level ground and the road to it |
 
 **Tested without playing:**
 

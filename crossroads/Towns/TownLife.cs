@@ -382,7 +382,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal string Answer(ActorId who)
     {
         if (Reasons.Now(who, Clock.Now) is not Being being) return "They have nothing to do.";
-        string where = being.Seat is Seat seat && Town!.BuildingOf(seat.Building) is Building house ? house.Number == Building.OpenAir ? "out of doors" : $"in {house.Name}" : "nowhere in particular";
+        string where = being.Seat is Seat seat && Town!.BuildingOf(seat.Building) is Building house ? house.Number == Building.OpenAir ? "out of doors" : $"at {house.Name}" : "nowhere in particular";
         string until = being.Stay.Until.At is double at ? $" until {Says(at)}" : "";
         string home = day.HomeOf(who) is int number && Town!.BuildingOf(number)?.RoomFor(Good.Bed) > 0 ? "" : " They have no home any more.";
         return $"{NameOf(who)} {being.Stay.Does}, {where}{until}.{home}";
@@ -449,11 +449,16 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
     public object? Read(ActorId who, Actor actor, ActorOrigin origin) => null;
 
+    /// <summary>What somebody has just answered the player, for as long as they talk.</summary>
+    internal string? Heard => heard is var (one, words) && one.TalksUntil > Clock.Played ? words : null;
+    private (Villager Who, string Words)? heard;
+
     private string? Talks(ActorId who)
     {
         Villager one = Array.Find(people, one => one.Who == who)!;
         one.TalksUntil = Clock.Played + TalksFor;
-        happenings.Add(new Happening(0, Clock.Now, "talk") { Who = one.Name, Why = Answer(who) });
+        heard = (one, Answer(who));
+        happenings.Add(new Happening(0, Clock.Now, "talk") { Who = one.Name, Why = heard.Value.Words });
         return null;
     }
 

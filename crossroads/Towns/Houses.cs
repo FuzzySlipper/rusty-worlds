@@ -51,6 +51,12 @@ internal sealed record HouseKind(string Name, float Wide, float Deep, Color Wall
             [Sleeps("bed", Good.Bed, -2.2f, -1.7f, 1), new("beside the door", Good.Work, 1.7f, 3.8f, 0, Cover.None), new("stool", Good.HomeSeat, 1.2f, 1.2f, -90)]),
     ];
 
+    /// <summary>What a kind of house is painted with in a drawing. It is always the same, whatever other kinds the town has.</summary>
+    internal static string Paint(string kind) => kind switch
+    {
+        "inn" => "#a08cc4", "smithy" => "#d9c063", "bakery" => "#dd9d55", "shop" => "#74bfa8", "cottage" => "#b5c873", "barn" => "#7fa8cf", "guardhouse" => "#c98299", _ => "#7d746b",
+    };
+
     internal static HouseKind Of(string name) => Array.Find(all, one => one.Name == name) ?? throw new KeyNotFoundException($"There is no kind of house '{name}'.");
 
     /// <summary>For how many it is good for what, which is as many as there are places. So it is known without anybody having built one.</summary>

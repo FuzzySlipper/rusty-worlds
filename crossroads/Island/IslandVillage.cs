@@ -119,7 +119,9 @@ internal sealed class IslandVillage
         }
     }
 
-    /// <summary>How much of a point is trodden: streets and the green, and nothing of the grass between the houses.</summary>
+    /// <summary>
+    /// How much of a point is trodden: streets and the green, and nothing of the grass between the houses. They are the old village's, whatever stands there now, because the ground is painted with the island.
+    /// </summary>
     internal double Trodden(double x, double z)
     {
         Vector2 at = new((float)x, (float)z);

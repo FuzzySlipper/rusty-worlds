@@ -164,13 +164,19 @@ public sealed class TownDrawing
                 into.Append($"<circle cx=\"{N(at.X)}\" cy=\"{N(at.Y)}\" r=\"{N(MathF.Max(.22f, dot * 1.5f))}\" fill=\"#fff\" stroke=\"{Ink}\" stroke-width=\"{N(dot)}\"/>");
                 Stroke(into, at, at + Way(spot.Yaw) * MathF.Max(.6f, dot * 4), Ink, dot);
             }
-            if (plan.SiteOf(building.Number) is Site site) Text(into, site.Middle.X, site.Middle.Z + dot * 4, dot * 12, "#111", building.Name, "text-anchor=\"middle\"");
+            // Under the house, where it hides nothing of what is in it.
+            if (plan.SiteOf(building.Number) is Site site) Text(into, site.Middle.X, site.Outline.Max(corner => corner.Y) + dot * 13, dot * 12, "#111", building.Name, $"text-anchor=\"middle\" {Halo(dot)}");
         }
+        List<Vector2> written = [];
         foreach (TownMark mark in marks)
         {
             Vector2 at = Flat(mark.At);
             into.Append($"<circle cx=\"{N(at.X)}\" cy=\"{N(at.Y)}\" r=\"{N(dot * 4)}\" fill=\"{Safe(mark.Color)}\"/>");
-            Text(into, at.X + dot * 6, at.Y + dot * 3, dot * 10, mark.Color, mark.Name);
+            // Those who stand together have their names one under the other.
+            Vector2 name = at + new Vector2(6, 3) * dot;
+            while (written.Exists(one => MathF.Abs(one.X - name.X) < dot * 40 && MathF.Abs(one.Y - name.Y) < dot * 9.9f)) name.Y += dot * 10;
+            written.Add(name);
+            Text(into, name.X, name.Y, dot * 10, mark.Color, mark.Name, Halo(dot));
         }
         foreach (TownFault fault in faults)
             into.Append($"<circle cx=\"{N(fault.At.X)}\" cy=\"{N(fault.At.Z)}\" r=\"{N(MathF.Max(1, dot * 9))}\" fill=\"none\" stroke=\"{Fault}\" stroke-width=\"{N(dot * 3)}\"><title>{Safe(fault.Says)}</title></circle>");
@@ -195,6 +201,7 @@ public sealed class TownDrawing
     private static void Text(StringBuilder into, float x, float y, float size, string color, string text, string more = "") =>
         into.Append($"<text x=\"{N(x)}\" y=\"{N(y)}\" font-size=\"{N(size)}\" fill=\"{Safe(color)}\" {more}>{Safe(text)}</text>");
 
+    private static string Halo(float dot) => $"stroke=\"#f3efe4\" stroke-width=\"{N(dot * 2.5f)}\" stroke-linejoin=\"round\" paint-order=\"stroke\"";
     private static string Points(IEnumerable<Vector2> points) => string.Join(' ', points.Select(at => $"{N(at.X)},{N(at.Y)}"));
     private static Vector2 Way(float yaw) => new(MathF.Sin(yaw), -MathF.Cos(yaw));
     private static Vector2 Flat(Vector3 point) => new(point.X, point.Z);

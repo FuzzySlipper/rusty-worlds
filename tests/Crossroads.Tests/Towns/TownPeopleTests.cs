@@ -124,11 +124,13 @@ public sealed class TownPeopleTests
         Assert.Null(game.Life.Uses.Begin(game.Life.Player, game.Life.NameOf(who), "talk"));
         game.Step(.5);
         Assert.InRange(Vector3.Dot(Facing.Forward(game.Of(who).Yaw), Vector3.Normalize(game.Player - feet)), .999f, 1.001f);
-        Assert.Equal($"{game.Life.NameOf(who)} is at work, in the guardhouse until 12:00.", game.Life.Happened.Last[^1].Why);
+        Assert.Equal($"{game.Life.NameOf(who)} is at work, at the guardhouse until 12:00.", game.Life.Happened.Last[^1].Why);
+        Assert.Equal(game.Life.Happened.Last[^1].Why, game.Life.Heard);
         // They go away, and whoever they spoke to turns back to what they were at.
         game.Player = feet + new Vector3(20, 0, 0);
         game.Step(4);
         Assert.Equal((feet, yaw), (game.Of(who).Feet, game.Of(who).Yaw));
+        Assert.Null(game.Life.Heard);
     });
 
     [Fact]
