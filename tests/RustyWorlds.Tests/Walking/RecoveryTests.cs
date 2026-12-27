@@ -8,8 +8,57 @@ namespace RustyWorlds.Tests.Walking;
 /// <summary>Walkers standing where they shouldn't, or sent where they can't: each has an answer other than standing still for good.</summary>
 public sealed class RecoveryTests
 {
-    private const float Seconds = 1f / 30;
-    private static readonly Vector3 Min = new(-8, -2, -8), Max = new(8, 4, 8);
+    /// <summary>
+    /// Among walls that stand anyhow, a way leads from one cell to the next across the corner of a third that nobody can stand in.
+    /// Whoever cuts across that one goes on, and isn't sent back to the ground they came from.
+    /// </summary>
+    [Theory]
+    [InlineData(.5, false)]
+    [InlineData(.8, false)]
+    [InlineData(1, true)]
+    public void Nobody_with_a_footing_turns_back_at_a_corner_between_cells(double cell, bool pushed)
+    {
+        for (int seed = 0; seed < 4; seed++)
+        {
+            Random random = new(seed);
+            float Between(float least, float most) => least + random.NextSingle() * (most - least);
+            Solid[] walls = [.. Enumerable.Range(0, 28).Select(i =>
+            {
+                Vector3 at = new(Between(-9, 9), 0, Between(-9, 9)), reach = i % 2 == 0 ? new(Between(1, 3), 3, .2f) : new(.2f, 3, Between(1, 3));
+                return new Solid(at, at + reach);
+            })];
+            Bed.Run(walls, bed =>
+            {
+                WalkGrid grid = bed.Grid(1, new(-10, -1, -10), new(10, 3, 10), cell, Bed.Person, corners: true);
+                WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+                for (int walk = 0; walk < 15; walk++)
+                {
+                    (Vector3 from, Vector3 to) = (Spot(), Spot());
+                    if (!grid.Joined(from, to, 8192)) continue;
+                    Wayfinder ways = new(ground, new WalkRules { Footing = new Footing(ground, [grid], new(6, 1), 0, 0) });
+                    Figure figure = new(1, from, Bed.Person);
+                    ulong step = 0;
+                    for (; step < 2400 && Figures.Planar(figure.Feet - to) > .2f; step++)
+                    {
+                        WalkStep next = ways.Step(figure.Walker, new WalkRequest(to, Bed.Speed / 60, 1f / 60, [1], 8192, step + 1));
+                        Assert.True(next.Kind == WalkKind.Walk, $"Among the walls {seed}, on the walk {walk} from {from} to {to}, the step at {figure.Feet} was {next.Kind}.");
+                        if (pushed) figure.Push(bed, next, 1f / 60);
+                        else figure.Place(next);
+                    }
+                    Assert.True(step < 2400, $"Among the walls {seed}, the walk {walk} from {from} to {to} ended at {figure.Feet}.");
+                }
+
+                Vector3 Spot()
+                {
+                    while (true)
+                    {
+                        Vector3 at = new(Between(-9.5f, 9.5f), 0, Between(-9.5f, 9.5f));
+                        if (ground.Admits(1, at) && ground.Fits(Bed.Person, at)) return at;
+                    }
+                }
+            });
+        }
+    }
 
     [Fact]
     public void A_walker_off_the_grid_is_set_on_the_nearest_ground_once_and_walks_there_the_next_time() =>
