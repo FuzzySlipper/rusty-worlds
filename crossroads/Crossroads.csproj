@@ -70,8 +70,18 @@
     <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(TypeScriptRoot)" />
   </Target>
 
-  <!-- The pinned Engine's declarations, beside the source so an editor finds them too. -->
+  <!-- The pinned Engine's declarations, beside the source so an editor finds them too. They are written only when they say something else. By their
+       times they would be written at every build on a shared drive, and `rusty dev`, which watches them, would build and load the page again and again. -->
   <Target Name="CopyEngineUiTypes" BeforeTargets="BuildRustyEngineProductUi">
-    <Copy SourceFiles="$(RustyEngineProductUiTypes)" DestinationFolder="$(RustyEngineProductUiSourceRoot)/engine-types" SkipUnchangedFiles="true" />
+    <PropertyGroup>
+      <EngineUiTypesHere>$(RustyEngineProductUiSourceRoot)/engine-types/$([System.IO.Path]::GetFileName('$(RustyEngineProductUiTypes)'))</EngineUiTypesHere>
+    </PropertyGroup>
+    <GetFileHash Files="$(RustyEngineProductUiTypes)">
+      <Output TaskParameter="Hash" PropertyName="EngineUiTypesHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(EngineUiTypesHere)" Condition="Exists('$(EngineUiTypesHere)')">
+      <Output TaskParameter="Hash" PropertyName="EngineUiTypesHashHere" />
+    </GetFileHash>
+    <Copy SourceFiles="$(RustyEngineProductUiTypes)" DestinationFiles="$(EngineUiTypesHere)" Condition="'$(EngineUiTypesHash)' != '$(EngineUiTypesHashHere)'" />
   </Target>
 </Project>
