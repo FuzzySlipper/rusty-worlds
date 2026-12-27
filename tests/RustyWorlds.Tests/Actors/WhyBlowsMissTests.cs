@@ -182,6 +182,17 @@ public sealed class WhyBlowsMissTests
         }
     }
 
+    [Fact]
+    public void An_arrow_over_ground_that_is_no_longer_there_says_so()
+    {
+        bool gone = false;
+        Hamlet game = new() { Kinds = { ["wolf"] = (20, new Body(Hamlet.Person)) }, Half = spot => gone && spot.Feet.Z < -5 ? Ground.Elsewhere : Ground.Ready };
+        ActorId wolf = Put(game, "wolf", 0), guard = Put(game, "guard", 30);
+        LoggedStrike one = Strike(game, wolf, "shoot", at: guard, meanwhile: () => gone = true);
+        Assert.Equal((WhyMissed.NoGround, "guard", "the ground there is no longer loaded"), (one.Why, one.Whom, one.Says));
+        Assert.InRange(one.To.Z, -8, -5);
+    }
+
     /// <summary>A long swing says how near it came at its best moment, and not at its last.</summary>
     [Fact]
     public void Of_a_swing_that_lasts_the_nearest_moment_counts()

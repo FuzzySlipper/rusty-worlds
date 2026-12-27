@@ -147,6 +147,26 @@ public sealed class WhyBlowsMissTests
         Assert.True(second.Landed);
     }
 
+    /// <summary>He doesn't shoot through a friend. After he has waited long enough he lowers the bow, and that is told too.</summary>
+    [Fact]
+    public void A_bow_that_is_lowered_because_a_friend_is_in_the_way_says_so()
+    {
+        RingValues values = new();
+        values.Choose(RingValues.Archer);
+        (_, _) = (values.Joined(RingValues.InFront), values.JoinedBy(RingValues.Sword));
+        RingFight fight = new(values, null);
+        fight.Log.Switch(true);
+        fight.Begin(new(0, 0, -8), default);
+        for (int i = 0; i < 60 * 60 && fight.Log.Last.All(one => one.By != "fighter"); i++)
+        {
+            // The other steps between them once he aims. Before that he wouldn't begin.
+            fight.Foes[1].Stand(fight.Foes[0].Feet / 2 + (fight.Foes[0].UnderWay is null ? Vector3.UnitX * 3 : default), MathF.PI);
+            fight.Step(Step, default, Vector3.UnitY * 1.6f, Toward);
+        }
+        LoggedStrike one = fight.Log.Last.First(one => one.By == "fighter");
+        Assert.Equal((false, RingLog.Lowered, "lowered, because somebody stood in the way"), (one.Landed, one.Why, one.Says));
+    }
+
     [Fact]
     public void A_shot_that_you_leave_goes_past_you_by_the_gap_it_had()
     {
