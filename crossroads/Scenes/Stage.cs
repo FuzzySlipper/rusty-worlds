@@ -1165,9 +1165,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>What the player can do in every scene.</summary>
     private IEnumerable<PlayerAction> Everywhere() =>
     [
-        new("go", "Walks you to someone or something you have seen, or toward a wind for as far as you see. It finds the way round what stands in between.", Go)
+        new("go", "Walks you to someone or something you have seen, or toward a wind for so many metres or until there is no going on. It finds the way round what stands in between.", Go)
         {
-            Plain = true, On = ActsOn.WhatIsKnown, NeedsOne = true, Choices = () => Bearing.Winds, Much = new("metres", .5, 100), Takes = "walking", Refuses = CantGo,
+            Plain = true, On = ActsOn.WhatIsKnown, NeedsOne = true, Choices = () => Bearing.Winds, Much = new("metres", .5, FarthestWalk), Takes = "walking", Refuses = CantGo,
         },
         new("hold", "Walks that way for so long, as with the key held down.", asked => holding = (Ways[asked.To!], asked.Much!.Value))
         {
@@ -1276,6 +1276,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>How long anything asked for goes on at most when nobody has said how long.</summary>
     private const double Longest = 30;
 
+    /// <summary>How far one walk toward a wind goes at most, in metres.</summary>
+    private const double FarthestWalk = 100;
+
     /// <summary>Why they can't move now. What they asked for while the world is held would come once it goes on, whatever they did in the meantime.</summary>
     private Refusal? CantMove => Scene.Held is string why ? new(RefusalKind.AgainstTheRules, why)
         : Scene.Loads ? new(RefusalKind.NotReady, Scene.Grid is null ? "The ground here is still loading." : "You are on your way.")
@@ -1285,17 +1288,16 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private void Go(Asked asked)
     {
         holding = null;
-        if (Toward(asked) is { } way) Going.Begin(way.Floor, Player.Feet);
+        if (Bearing.Winds.Contains(asked.To)) Going.Begin(Bearing.Toward(asked.To!), Metres(asked), Player.Eyes, Player.Feet);
         else Going.Begin(asked.To!, Player.Feet);
     }
 
     private Refusal? CantGo(Asked asked) => CantMove
         ?? (!Bearing.Winds.Contains(asked.To) ? asked.Much is null ? null : new(RefusalKind.NoSuchCommand, "So many metres go with a wind, and you go to a thing all the way.") { Meant = [$"go {asked.To}", $"go north {asked.Much:0.##}"] }
-            : Toward(asked) is null ? new(RefusalKind.AgainstTheRules, $"Something stands right before you to the {asked.To}.") : null);
+            : Going.Along(Player.Eyes, Player.Feet, Bearing.Toward(asked.To!), Metres(asked)) is null ? new(RefusalKind.AgainstTheRules, $"Something stands right before you to the {asked.To}.") : null);
 
-    /// <summary>How far one can go toward a wind, or null when it isn't a wind that was asked for or there is no going that way.</summary>
-    private (float Far, Vector3 Floor)? Toward(Asked asked) =>
-        Bearing.Winds.Contains(asked.To) ? Going.Along(Player.Eyes, Player.Feet, Bearing.Toward(asked.To!), (float)(asked.Much ?? 100)) : null;
+    /// <summary>How far a walk toward a wind goes at most.</summary>
+    private static float Metres(Asked asked) => (float)(asked.Much ?? FarthestWalk);
 
     private void Wait(Asked asked)
     {
