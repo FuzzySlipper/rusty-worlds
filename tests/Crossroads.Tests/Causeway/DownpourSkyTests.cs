@@ -138,6 +138,64 @@ public sealed class DownpourSkyTests
         }
     });
 
+    /// <summary>Lightning lights the land at once, and its thunder is heard as much later as it is far off. Lying down one hears none of it.</summary>
+    [Fact]
+    public void Thunder_comes_after_the_flash_by_how_far_off_it_was() => InTheWindow("downpour", (product, window, told) =>
+    {
+        window.Update(3);
+        Assert.Equal((0, 0), (told.Sounds, Flash()));
+        (bool done, string says) = product.Console.Do("lightning 1700");
+        Assert.True(done);
+        Assert.Contains("1.7 km to the west. The thunder comes 5 seconds later.", says);
+        window.Update(2);
+        Assert.InRange(Flash(), .2f, 1);
+        window.Update(60);
+        Assert.Equal(0, Flash());
+        window.Update(4 * 60 - 10);
+        Assert.Equal(0, told.Sounds);
+        window.Update(20);
+        Assert.Equal(1, told.Sounds);
+        Assert.True(product.Console.Do("lightning 1700").Done);
+        window.Update(60);
+        RainOf(product).Rest(600);
+        window.Update(5 * 60);
+        Assert.Equal(1, told.Sounds);
+
+        float Flash() => ((WagonScene)product.Stage.Scene).Flash;
+    });
+
+    /// <summary>Whoever is told how long the thunder takes also hears it, from as far off as they can ask for.</summary>
+    [Fact]
+    public void The_farthest_lightning_to_be_had_is_still_heard() => InTheWindow("downpour", (product, window, told) =>
+    {
+        window.Update(3);
+        Assert.False(product.Console.Do($"lightning {DownpourThunder.TrialsTo + 50}").Done);
+        (bool done, string says) = product.Console.Do($"lightning {DownpourThunder.TrialsTo}");
+        Assert.True(done);
+        Assert.Contains("The thunder comes 35 seconds later.", says);
+        window.Update(34 * 60);
+        // The storm has some of its own.
+        int before = told.Loud.Count;
+        window.Update(3 * 60);
+        Assert.Contains(told.Loud.Skip(before), loud => loud > .15f && Math.Abs(loud - DownpourThunder.Loud(DownpourThunder.TrialsTo)) < .001f);
+    });
+
+    [Fact]
+    public void Whoever_stands_by_sees_the_old_tree_struck_and_hears_it_at_once() => InTheWindow("downpour-near", (product, window, told) =>
+    {
+        WagonGame game = RainOf(product);
+        game.PassTo(game.Rain!.BeforeTheTree.At!.Value / 3600);
+        int sounds = told.Sounds;
+        for (int i = 0; !game.Rain.TreeIsSplit; i++)
+        {
+            Assert.True(i < 12 * 60);
+            window.Update(1);
+        }
+        window.Update(20);
+        Assert.True(told.Sounds > sounds);
+        Assert.Contains("splits it", product.Stage.Scene.Notice((_, text) => text));
+    });
+
     /// <summary>What happened before is as if one had been there from the beginning.</summary>
     [Fact]
     public void Shortly_before_the_rain_the_morning_is_as_it_would_be_by_then()
@@ -206,10 +264,15 @@ public sealed class DownpourSkyTests
         private Told notes = null!;
         private ICameraViewService? view;
         private IWeatherService? weather;
+        private IAudioService? audio;
 
         internal IEngineContext Engine { get; private set; } = null!;
         internal uint Drops { get; private set; }
         internal double Hour { get; private set; }
+
+        /// <summary>How many sounds there have been, and how loud each was.</summary>
+        internal int Sounds => Loud.Count;
+        internal List<float> Loud { get; } = [];
 
         internal static Told Of(IEngineContext engine)
         {
@@ -217,7 +280,8 @@ public sealed class DownpourSkyTests
             told.Engine = context;
             For(engine.CameraView, told, out ICameraViewService view);
             For(engine.Weather, told, out IWeatherService weather);
-            (told.view, told.weather) = (view, weather);
+            For(engine.Audio, told, out IAudioService audio);
+            (told.view, told.weather, told.audio) = (view, weather, audio);
             return told;
         }
 
@@ -233,6 +297,8 @@ public sealed class DownpourSkyTests
         {
             if (view is not null && method!.ReturnType == typeof(ICameraViewService)) return view;
             if (weather is not null && method!.ReturnType == typeof(IWeatherService)) return weather;
+            if (audio is not null && method!.ReturnType == typeof(IAudioService)) return audio;
+            if (arguments is [AudioEmitRequest sound]) notes.Loud.Add(sound.Descriptor.Volume);
             if (arguments is [PrecipitationRequest rain]) notes.Drops = rain.Drops;
             if (arguments is [WeatherClock clock]) notes.Hour = clock.Hours;
             return method!.Invoke(real, arguments);

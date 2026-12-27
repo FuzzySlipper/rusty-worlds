@@ -184,6 +184,45 @@ public sealed class DownpourTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(DownpourMap.Right, play.Game.Rain!.Scouted!.Way);
     }, storm: Storm.Comes, cuts: 1);
 
+    /// <summary>What strikes near the depot, when and where, and the tree that is split, are the same with somebody there, with nobody near, over saves and in one go.</summary>
+    [Fact]
+    public void Lightning_strikes_the_same_whoever_is_there_and_splits_the_old_tree_once()
+    {
+        string[]? morning = null;
+        foreach (string how in new[] { "far away", "at the depot", "at once" })
+            morning = WagonPlay.OnTheCauseway(play =>
+            {
+                Assert.False(play.Game.Rain!.TreeIsSplit);
+                if (how == "at once") Assert.Null(play.Game.PassTo(10).Not);
+                else
+                {
+                    play.PlayTo(At(9, 36, 30));
+                    if (how == "at the depot") play.Go(AtTheDepot);
+                    play.PlayTo(At(9, 39));
+                    play.Go(WagonPlay.Far);
+                    play.PlayTo(At(10, 0));
+                }
+                Assert.True(play.Game.Rain!.TreeIsSplit);
+                Assert.Equal("The tree is split already.", play.Game.Rain.BeforeTheTree.WhyNot);
+            }, storm: Storm.Comes, @as: morning, cuts: how == "far away" ? 2 : 1);
+        string[] struck = [.. morning!.Where(line => line.Contains(" lightning ") || line.Contains(" splits "))];
+        foreach (string line in struck) output.WriteLine(line);
+        Assert.Equal(10, struck.Length);
+        Assert.StartsWith("09:37:21.9", Assert.Single(struck, line => line.Contains(" splits ")));
+    }
+
+    [Fact]
+    public void The_moment_before_the_tree_is_struck_can_be_had_and_the_storm_can_be_pushed_away_from_it() => WagonPlay.OnTheCauseway(play =>
+    {
+        play.PlayTo(At(9, 20));
+        Assert.Equal(At(9, 37, 11.9), play.Game.Rain!.BeforeTheTree.At!.Value, .1);
+        play.Game.Rain.Push();
+        Assert.Equal((null, "No lightning strikes it any more."), play.Game.Rain.BeforeTheTree);
+        play.PlayTo(At(9, 56));
+        Assert.False(play.Game.Rain.TreeIsSplit);
+        Assert.DoesNotContain(play.Trace(), line => line.Contains(" splits "));
+    }, storm: Storm.Comes, cuts: 0);
+
     /// <summary>From the ridge the store is lost in the rain, and the fork can just be made out. On a clear day nothing is.</summary>
     [Fact]
     public void Rain_hides_the_store_from_the_ridge() => WagonPlay.OnTheCauseway(play =>
