@@ -269,7 +269,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         Standing own = StandingOf(who);
         if (aim is null && at is ActorId target && roster.PresenceOf(target) != Presence.Away) aim = StandingOf(target).Middle - StartOf(attack!, own);
         doing.Begin(attack!, TimesOf(attack!, at), at, aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : Walking.Facing.Forward(own.Yaw), step);
-        if (attack!.Lunge is not null) doing.Lunging.Place = own.Place;
+        if (attack!.Lunge is not null) (doing.Lunging.Place, comes) = (own.Place, true);
         Note(own, doing);
         rules.Began(who, actor, attack!);
         Tell(who, new News(NewsKind.Began, at));
@@ -282,12 +282,18 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         using Timing timing = timedAs.Time();
         step++;
         Log?.Step(seconds);
+        if (comes) PassesInPieces(seconds);
+        else Passes(seconds);
+        if (underWay.Count > 0) KeepLost();
+    }
+
+    private void Passes(float seconds)
+    {
         // Shots first, so that one loosed in this step starts where the shooter stands.
         for (int i = 0; i < shots.Count; i++)
             if (Fly(shots[i], seconds) is Shot on) shots[i] = on;
             else shots[i] = default;
         shots.RemoveAll(static shot => shot.Attack is null);
-        coming.Clear();
         foreach (ActorId who in roster.Awake)
         {
             if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) continue;
@@ -296,13 +302,11 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
             if (doing.Seen + 1 < step)
             {
                 if (doing is { Attack: Attack slept, Nearly: Nearly lost }) KeepLost(who, slept, lost);
-                doing.Slept();
+                doing.Drops();
             }
-            if (doing.Attack?.Lunge is null) Goes(who, doing, seconds);
-            else coming.Add((who, actor, doing));
+            if (doing.Attack is { Lunge: Lunge lunge } attack) Comes(who, actor, doing, attack, lunge, seconds);
+            else Goes(who, doing, seconds);
         }
-        if (coming.Count > 0) Come(seconds);
-        if (underWay.Count > 0) KeepLost();
     }
 
     private void Goes(ActorId who, Doing doing, float seconds)

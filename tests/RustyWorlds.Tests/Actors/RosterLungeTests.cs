@@ -87,6 +87,32 @@ public sealed class RosterLungeTests
         Assert.Equal((had, other - 3), (duel.Game.LifeOf(first), duel.Game.LifeOf(second)));
     }
 
+    /// <summary>The same against an ordinary swing, and against an arrow in the air: whatever comes first has the other lose the blow, in one long step as in many short ones.</summary>
+    [Theory]
+    [InlineData(1.1f, true)]
+    [InlineData(.5f, false)]
+    public void A_lunge_and_a_swing_or_a_shot_go_through_a_long_step_in_the_order_of_their_moments(float falls, bool lungeFirst)
+    {
+        foreach (bool shoots in (bool[])[false, true])
+        foreach (bool guardLunges in (bool[])[true, false])
+        foreach (float step in (float[])[Seconds, 3])
+        {
+            Duel duel = new(Above);
+            duel.Game.Steps = new();
+            duel.Game.StrikesAt = _ => StruckAt.SeenFromInside;
+            duel.Game.Attacks["quick"] = new Attack("knife", Above with { Times = Above.Times with { Holds = .3f } });
+            // An arrow is in the air for a tenth of a second, so it leaves that much sooner.
+            duel.Game.Attacks["slow"] = shoots ? new Attack("bow", 30, falls - .1f, .1f) { Speed = 24 } : new Attack("club", 3, falls, .6f);
+            duel.Game.Roster.Walk(duel.You, new(0, 0, -2.4f), MathF.PI);
+            (ActorId lunges, ActorId swings) = guardLunges ? (duel.He, duel.You) : (duel.You, duel.He);
+            Assert.True(duel.Game.Strikes.Begin(swings, "slow", at: lunges));
+            Assert.True(duel.Game.Strikes.Begin(lunges, "quick", at: swings));
+            double had = duel.Game.LifeOf(lunges), other = duel.Game.LifeOf(swings);
+            for (float gone = 0; gone < 3 - .001f; gone += step) duel.Game.Strikes.Step(step);
+            Assert.Equal(lungeFirst ? (had, other - 3) : (had - 3, other), (duel.Game.LifeOf(lunges), duel.Game.LifeOf(swings)));
+        }
+    }
+
     [Theory]
     [InlineData(0, true)]
     [InlineData(2.5f, false)]
@@ -244,6 +270,8 @@ public sealed class RosterLungeTests
             duel.Game.Strikes.Step(Seconds);
             Assert.Contains(says, Assert.Single(duel.Game.Log.Last).Says);
             if (how == "he leaves") continue;
+            // At once, and not only after a while.
+            if (how.StartsWith("you")) Assert.Equal((0, false, default, 0, DoingIs.Free), (doing.Rise, doing.IsPushed, doing.Goes(), doing.Lunging.Spin, doing.Is));
             Vector3 stood = duel.Feet;
             // Whoever wakes again goes on with nothing.
             if (how == "he sleeps")
@@ -299,6 +327,35 @@ public sealed class RosterLungeTests
         duel.Strikes();
         Assert.Equal(17, duel.Game.LifeOf(duel.You));
         Assert.True(waits ? at > duel.HitsAt - .0105f : at < duel.HitsAt - .02f, $"{at} of {duel.HitsAt}");
+    }
+
+    /// <summary>As long as it waits for a guard it hasn't struck. So whoever it is meant for can still get out of it, by sleeping, leaving or falling to another.</summary>
+    [Theory]
+    [InlineData("sleep", "has fallen asleep")]
+    [InlineData("leave", "has left")]
+    [InlineData("fall", "is down")]
+    public void One_that_waits_for_a_guard_is_lost_with_them(string how, string says)
+    {
+        Duel duel = new(Above);
+        bool asked = false;
+        duel.Game.Guarding = _ =>
+        {
+            asked = true;
+            return .001f;
+        };
+        duel.Begins();
+        while (!asked) duel.Game.Strikes.Step(1f / 240);
+        Assert.Equal(20, duel.Game.LifeOf(duel.You));
+        if (how == "sleep") duel.Game.Roster.Sleep(duel.You);
+        else if (how == "leave") duel.Game.Roster.Leave(duel.You);
+        else duel.Game.Harm.Hurt(duel.You, Blow.Everything("cold"));
+        duel.Game.Roster.Step(duel.Game.Roster.Now);
+        List<string> hurt = [];
+        duel.Game.OnHurt = _ => hurt.Add("again");
+        for (int i = 0; i < 60; i++) duel.Game.Strikes.Step(1f / 240);
+        Assert.Empty(hurt);
+        Assert.Contains(says, Assert.Single(duel.Game.Log.Last).Says);
+        Assert.Equal(DoingIs.Free, duel.Doing.Is);
     }
 
     /// <summary>The scene's own origin moves with the player in a large world, also in the middle of a blow.</summary>

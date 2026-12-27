@@ -494,8 +494,8 @@ public sealed class Doing
 
     internal void Stop() => Enter(Phase.None, keepsArms: true);
 
-    /// <summary>They have slept, and whatever they were at is long over.</summary>
-    internal void Slept()
+    /// <summary>Whatever they were at is lost, because they have slept or because the one it was meant for is gone. Not even a push or a leap is left of it.</summary>
+    internal void Drops()
     {
         (pushLeft, goes) = (0, default);
         lunging?.Stops();

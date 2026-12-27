@@ -10,11 +10,14 @@ public sealed partial class Strikes
     /// <summary>The shortest piece of a step, in seconds, so that each gets on.</summary>
     private const float Least = 1e-6f;
 
+    /// <summary>The longest piece while a shot is in the air, for nobody knows beforehand when that meets somebody.</summary>
+    private const float InFlight = 1f / 60;
+
     /// <summary>By how much a guard may be later than the hit point and still count as up, in seconds.</summary>
     private const float JustUp = 1e-4f;
 
-    /// <summary>Those at such an attack when the step began.</summary>
-    private readonly List<(ActorId Who, Actor Actor, Doing Doing)> coming = [];
+    /// <summary>Whether anybody is at such an attack.</summary>
+    private bool comes;
 
     private StruckAt HowStruck(ActorId who) => roster.TryGet(who, out Actor? actor) ? rules.HowStruck(who, actor) : default;
 
@@ -31,25 +34,24 @@ public sealed partial class Strikes
     private string? WhyLost(ActorId whom, string place) => Here(whom, place) is not Standing met ? "because whoever it was meant for has left"
         : met.Fate != Fate.Alive ? "because whoever it was meant for is down" : roster.PresenceOf(whom) == Presence.Asleep ? "because whoever it was meant for has fallen asleep" : null;
 
-    /// <summary>All of them go through the step together and in small pieces, so that whoever strikes first in a long one also strikes first here.</summary>
-    private void Come(float seconds)
+    /// <summary>
+    /// As long as anybody is at a lunge, everybody goes through the step together and in small pieces, and so do the shots. So whoever strikes first in many short
+    /// steps also strikes first in a long one, with whatever it is.
+    /// </summary>
+    private void PassesInPieces(float seconds)
     {
         float left = seconds;
         do
         {
-            float piece = left;
-            foreach ((_, _, Doing doing) in coming) piece = MathF.Min(piece, MathF.Max(Least, Lunging.Until(doing)));
-            for (int i = 0; i < coming.Count; i++)
-            {
-                (ActorId who, Actor actor, Doing doing) = coming[i];
-                // Another's blow may have taken them out of here.
-                if (!roster.TryGet(who, out Actor? now) || now != actor) continue;
-                if (doing.Attack is { Lunge: Lunge lunge } attack) Comes(who, actor, doing, attack, lunge, piece);
-                else Goes(who, doing, piece);
-            }
+            float piece = shots.Count > 0 ? MathF.Min(left, InFlight) : left;
+            foreach (ActorId who in roster.Awake)
+                if (roster.TryGet(who, out Actor? actor) && actor.TryGet(out Doing? doing)) piece = MathF.Min(piece, MathF.Max(Least, Lunging.Until(doing)));
+            Passes(piece);
             left -= piece;
         }
         while (left > 0);
+        comes = false;
+        foreach (ActorId who in roster.Awake) comes |= roster.TryGet(who, out Actor? actor) && actor.TryGet(out Doing? doing) && doing.Attack?.Lunge is not null;
     }
 
     private void Comes(ActorId who, Actor actor, Doing doing, Attack attack, Lunge lunge, float seconds)
@@ -63,12 +65,12 @@ public sealed partial class Strikes
             LungeTarget? target = null;
             if (doing.At is ActorId at)
             {
-                // Whoever has fallen to this same blow has it end as it began.
-                if (!doing.Struck.Contains(at) && WhyLost(at, own.Place) is string why)
+                // Whoever has fallen to this same blow has it end as it began. One that has met them and waits for their guard hasn't struck yet.
+                if ((!doing.Struck.Contains(at) || lunging.Waiting.Contains(at)) && WhyLost(at, own.Place) is string why)
                 {
                     Keep(who, attack, doing.Nearly, WhyMissed.BrokenOff, why);
                     doing.Nearly = null;
-                    doing.Stop();
+                    doing.Drops();
                     Tell(who, new News(NewsKind.BrokeOff, at));
                     return;
                 }
@@ -112,7 +114,7 @@ public sealed partial class Strikes
         for (int i = 0; i < lunging.Waiting.Count;)
         {
             ActorId met = lunging.Waiting[i];
-            bool isHere = roster.TryGet(met, out Actor? struck) && StandingOf(met).Fate is not (Fate.Dead or Fate.Removed);
+            bool isHere = roster.TryGet(met, out Actor? struck) && roster.PresenceOf(met) != Presence.Asleep && Here(met, own.Place) is { Fate: not (Fate.Dead or Fate.Removed) };
             if (isHere && !last && rules.GuardsIn(met, struck!, who) is float soonest && soonest <= left + JustUp)
             {
                 i++;
