@@ -283,7 +283,7 @@ internal sealed class WagonScene : IScene
             Vector3 feet = Game.Roster.StandingOf(Game.Player).Feet;
             if (goes) thunder!.Draw((box, turn) => world.Draw(id++, box, turn));
             thunder!.Light(goes);
-            sky!.Show(rain.Skies, rain.Changed, Game.Clock.Now, (goes ? Game.Play.Speed : 0) * (hurries ? Hurries : 1), feet, thunder.Bright);
+            sky!.Show(rain.Skies, rain.Changed, Game.Clock.Now, (goes ? Game.Play.Speed : 0) * (hurries ? Hurries : 1), feet, thunder.InClouds, thunder.Bright);
         }
 
         void DrawWagon(Vector3 at, float yaw)

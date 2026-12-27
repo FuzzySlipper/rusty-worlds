@@ -167,6 +167,75 @@ public sealed class DownpourSkyTests
         float Flash() => ((WagonScene)product.Stage.Scene).Flash;
     });
 
+    /// <summary>Lightning lights the cloud over the place where it strikes, twice at the most, and the other clouds and the air stay as they are.</summary>
+    [Fact]
+    public void A_flash_lights_its_own_cloud_and_no_other() => InTheWindow("downpour", (product, window, told) =>
+    {
+        window.Update(3);
+        Assert.Empty(told.InClouds);
+        System.Numerics.Vector3 feet = RainOf(product).Roster.StandingOf(RainOf(product).Player).Feet;
+        System.Numerics.Vector3 calm = told.Clouds[^1];
+        int airs = told.Airs.Count;
+        Assert.True(product.Console.Do("lightning 9000").Done);
+        List<float> bright = [];
+        for (int i = 0; i < 60; i++)
+        {
+            window.Update(1);
+            if (told.InClouds.Count == 0)
+            {
+                bright.Add(0);
+                continue;
+            }
+            CloudLightRequest one = Assert.Single(told.InClouds.Values);
+            Assert.Equal(9000, (one.Center - new System.Numerics.Vector2(feet.X, feet.Z)).Length(), 1f);
+            Assert.InRange(one.Reach, 3000, 6000);
+            bright.Add(one.Color.Z);
+        }
+        // As bright as one close by, for the picture shows by itself how far off it is.
+        Assert.True(bright.Max() > 4, $"{bright.Max()}");
+        Assert.InRange(Enumerable.Range(1, bright.Count - 1).Count(i => bright[i] > bright[i - 1]), 1, 2);
+        Assert.Equal(0, bright[^1]);
+        Assert.All(told.Clouds, one => Assert.InRange((one - calm).Length(), 0, .05f));
+        Assert.All(told.Airs[airs..], one => Assert.InRange(one.Colour.X - told.Airs[airs - 1].Colour.X, -.02f, .02f));
+    });
+
+    /// <summary>
+    /// In the rain the air takes the light of a strike close by, and afterwards it is as it was. And the sun stays where it is in the sky, though for a moment the
+    /// lightning is the brightest light there is.
+    /// </summary>
+    [Fact]
+    public void The_rain_lights_up_with_a_strike_close_by_and_the_sun_stays_where_it_is() => InTheWindow("downpour", (product, window, told) =>
+    {
+        window.Update(3);
+        RainOf(product).Rest(At(9, 41) - RainOf(product).Clock.Now);
+        window.Update(3);
+        float dark = told.Airs[^1].Colour.X;
+        int before = told.Airs.Count;
+        Assert.True(product.Console.Do("lightning 600").Done);
+        window.Update(2);
+        Assert.True(told.Airs[^1].Colour.X > dark + .2f, $"{dark} {told.Airs[^1].Colour.X}");
+        window.Update(60);
+        Assert.InRange(told.Airs[^1].Colour.X - dark, -.02f, .02f);
+        System.Numerics.Vector3 sun = Assert.Single(told.Airs[before..].Select(one => one.Sun).Distinct());
+        Assert.NotEqual(default, sun);
+    });
+
+    /// <summary>Nothing of a flash stays behind in the clouds while the world waits, or in the scene after this one.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void No_cloud_stays_lit_when_the_world_waits_or_the_player_goes(bool goes) => InTheWindow("downpour", (product, window, told) =>
+    {
+        window.Update(3);
+        Assert.True(product.Console.Do("lightning 9000").Done);
+        window.Update(2);
+        Assert.Single(told.InClouds);
+        if (goes) window.Start("wagon");
+        else Assert.True(product.Console.Do("pause").Done);
+        window.Update(3);
+        Assert.Empty(told.InClouds);
+    });
+
     /// <summary>Whoever is told how long the thunder takes also hears it, from as far off as they can ask for.</summary>
     [Fact]
     public void The_farthest_lightning_to_be_had_is_still_heard() => InTheWindow("downpour", (product, window, told) =>
@@ -280,6 +349,13 @@ public sealed class DownpourSkyTests
         internal int Sounds => Loud.Count;
         internal List<float> Loud { get; } = [];
 
+        /// <summary>Which places in the clouds are lit from within now, by their numbers, and every colour that all the clouds have had.</summary>
+        internal Dictionary<uint, CloudLightRequest> InClouds { get; } = [];
+        internal List<System.Numerics.Vector3> Clouds { get; } = [];
+
+        /// <summary>Every colour that the air has had, and where the sky's sun was with it.</summary>
+        internal List<(System.Numerics.Vector3 Colour, System.Numerics.Vector3 Sun)> Airs { get; } = [];
+
         internal static Told Of(IEngineContext engine)
         {
             Told told = For<IEngineContext>(engine, null, out IEngineContext context);
@@ -306,6 +382,10 @@ public sealed class DownpourSkyTests
             if (audio is not null && method!.ReturnType == typeof(IAudioService)) return audio;
             if (method!.Name == nameof(IWeatherService.DrawAtOnce)) notes.AtOnce++;
             if (arguments is [AudioEmitRequest sound]) notes.Loud.Add(sound.Descriptor.Volume);
+            if (arguments is [CloudLightRequest inCloud]) notes.InClouds[inCloud.Id] = inCloud;
+            if (arguments is [CloudLightRemoval gone]) notes.InClouds.Remove(gone.Id);
+            if (arguments is [CloudsRequest clouds]) notes.Clouds.Add(clouds.Color);
+            if (arguments is [AtmosphereRequest air] && air != default) notes.Airs.Add((new(air.HazeColor.R, air.HazeColor.G, air.HazeColor.B), air.SkySunDirection));
             if (arguments is [PrecipitationRequest rain]) notes.Drops = rain.Drops;
             if (arguments is [WeatherClock clock]) notes.Hour = clock.Hours;
             return method.Invoke(real, arguments);

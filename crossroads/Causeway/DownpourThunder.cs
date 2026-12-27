@@ -29,6 +29,9 @@ internal sealed class DownpourThunder : IDisposable
     private const double Longest = 15;
     private const int AtOnce = 8;
 
+    /// <summary>The Engine lights so many places in the clouds at once.</summary>
+    private const int InCloudsAtOnce = 8;
+
     private static readonly string[] Sounds = ["thunder-near.ogg", "thunder-between.ogg", "thunder-far.ogg"];
     private static readonly LightningFlash Flash = new() { Brightest = 1 };
     private static readonly Color White = new(.93f, .96f, 1, 1);
@@ -68,8 +71,12 @@ internal sealed class DownpourThunder : IDisposable
         return engine.Audio.OpenClipFromContent(new(sound));
     }
 
-    /// <summary>How bright it is just now, from 0 to 1.</summary>
+    /// <summary>How bright it is just now where the player stands, from 0 to 1.</summary>
     internal float Bright { get; private set; }
+
+    /// <summary>Over which places a cloud is lit from within just now, and how bright it is there, from 0 to 1. How far off that is, the picture shows by itself.</summary>
+    internal IReadOnlyList<(Vector2 At, float Bright)> InClouds => inClouds;
+    private readonly List<(Vector2 At, float Bright)> inClouds = [];
 
     /// <summary>Goes on by a step of play. The clock may have gone faster.</summary>
     internal void Step(Downpour rain, double now, float seconds, Vector3 ears)
@@ -122,9 +129,13 @@ internal sealed class DownpourThunder : IDisposable
     internal void Light(bool goes)
     {
         (float strong, Vector3 from) = (0, Vector3.UnitY);
+        inClouds.Clear();
         if (goes)
             foreach ((Strike strike, Vector3 meets, double metres, double ago) in seen)
+            {
                 if (Flash.Of(ago, metres, strike.Draw) is var one && one > strong) (strong, from) = (one, meets - ears);
+                if (inClouds.Count < InCloudsAtOnce) inClouds.Add((new((float)strike.X, (float)strike.Z), Flash.Of(ago, 0, strike.Draw)));
+            }
         Bright = strong;
         if (strong == lit) return;
         lit = strong;
