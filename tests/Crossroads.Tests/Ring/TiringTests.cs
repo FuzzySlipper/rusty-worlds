@@ -2,6 +2,7 @@ using System.Numerics;
 using Crossroads.Ring;
 using Crossroads.Tests.Scenes;
 using Asked = RustyWorlds.Playing.Asked;
+using GuardIs = RustyWorlds.Actors.GuardIs;
 
 namespace Crossroads.Tests.Ring;
 
@@ -100,8 +101,8 @@ public sealed class TiringTests
             float up = 0;
             while (fight.Stops.Count == 0)
             {
-                if (he.Does is Doing.Raising or Doing.Guarding) up += Step;
-                if (he.Does == Doing.Guarding && (!late || up > 2.2f)) fight.Strike(hard: true);
+                if (he.GuardIs is GuardIs.Rising or GuardIs.Up) up += Step;
+                if (he.GuardIs == GuardIs.Up && (!late || up > 2.2f)) fight.Strike(hard: true);
                 fight.Step(Step, default, Vector3.UnitY * 1.65f, Vector3.Normalize(he.Feet + Vector3.UnitY * 1.2f - Vector3.UnitY * 1.65f));
                 Assert.True(up < 30);
             }

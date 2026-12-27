@@ -110,7 +110,7 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
         if (actor.TryGet(out OutOfSight? hidden)) of.Add(About.Where, $"out of sight: {hidden.Why}");
         if (Sent(ledger.WhereaboutsOf(who)) is string sent) of.Add(About.Where, sent);
         if (fate != Fate.Alive || !actor.TryGet(out Doing? doing)) return;
-        if (doing.Attack is not Attack attack) of.Add(About.Does, doing.Now.ToString().ToLowerInvariant());
+        if (doing.Attack is not Attack attack) of.Add(About.Does, doing.Is == DoingIs.Free ? doing.Now.ToString().ToLowerInvariant() : PeopleOverlay.Named(doing.Is));
         else
         {
             of.Add(About.Does, $"{attack.Name}, {doing.Into:0.0} of {attack.Whole:0.0} s, {(doing.Into < attack.WindUp ? "still coming" : "it has fallen")}");

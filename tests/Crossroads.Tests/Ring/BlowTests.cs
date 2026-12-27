@@ -6,6 +6,7 @@ using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using RustyWorlds.Walking;
 using Asked = RustyWorlds.Playing.Asked;
+using DoingIs = RustyWorlds.Actors.DoingIs;
 
 namespace Crossroads.Tests.Ring;
 
@@ -88,7 +89,7 @@ public sealed class BlowTests
             Seen seen = Next(fight, (_, _) => Vector3.Zero, Blow.FromRight, at: _ =>
             {
                 Fighter he = fight.Foes[0];
-                if (he.Does != Doing.Strike) return null;
+                if (he.Is != DoingIs.Strike) return null;
                 float along = Math.Clamp(he.Into / values.Foe.Strike, 0, .999f) * 3;
                 Vector2 there = Vector2.Lerp(went[(int)along], went[(int)along + 1], along % 1);
                 return he.Feet + Swing.Turned(new(there.X * side, 0, there.Y), he.Yaw);
@@ -282,8 +283,8 @@ public sealed class BlowTests
         Slide(values, "waitsLonger", 0);
         Slide(values, "threatens", 1.8f);
         Fighter he = fight.Foes[0];
-        List<Doing> did = [];
-        Doing was = he.Does;
+        List<DoingIs> did = [];
+        DoingIs was = he.Is;
         float free = 0;
         int hits = 0, begun = 0;
         for (float passed = 0; passed < 40; passed += Step)
@@ -291,20 +292,20 @@ public sealed class BlowTests
             fight.Strike(hard);
             Vector3 eyes = at + Vector3.UnitY * 1.65f;
             fight.Step(Step, at, eyes, Vector3.Normalize(he.Feet + Vector3.UnitY * 1.2f - eyes));
-            did.Add(he.Does);
-            bool hit = fight.Happened.Any(one => one.What == "hit"), begins = he.Does == Doing.Warning && was != Doing.Warning;
+            did.Add(he.Is);
+            bool hit = fight.Happened.Any(one => one.What == "hit"), begins = he.Is == DoingIs.Warning && was != DoingIs.Warning;
             // The step in which he hits may also be the one in which his strike ends, or yours breaks it off just after.
-            if (hit) Assert.Contains(Doing.Strike, (Doing[])[was, he.Does]);
+            if (hit) Assert.Contains(DoingIs.Strike, (DoingIs[])[was, he.Is]);
             if (hit) hits++;
-            if (begins) Assert.Equal(Doing.Ready, was);
+            if (begins) Assert.Equal(DoingIs.Free, was);
             if (begins && begun++ > 0) Assert.True(free > .5f - 2 * Step, $"He began after {free} s.");
-            Assert.Equal(he.Does is Doing.Warning or Doing.Hold or Doing.Strike, he.UnderWay is not null);
+            Assert.Equal(he.Is is DoingIs.Warning or DoingIs.Committed or DoingIs.Strike, he.UnderWay is not null);
             // A flinch in between only puts it off.
-            free = he.UnderWay is not null ? 0 : he.Does == Doing.Ready ? free + Step : free;
-            was = he.Does;
+            free = he.UnderWay is not null ? 0 : he.Is == DoingIs.Free ? free + Step : free;
+            was = he.Is;
         }
-        Assert.Equal(hard, did.Contains(Doing.Staggered));
-        Assert.Equal(!hard, did.Contains(Doing.Flinching));
+        Assert.Equal(hard, did.Contains(DoingIs.Stagger));
+        Assert.Equal(!hard, did.Contains(DoingIs.Flinch));
         Assert.True(begun > 3);
         // One who goes on with his blow gets to hit you.
         if (!hard && !flinchStops) Assert.True(hits > 1);

@@ -35,6 +35,11 @@
     "core": "Force against weight, and what follows from it: a push, a stagger or a fall.",
     "reason": "Setting a blow's force against the target's weight is one sum, and Wandering's hunters run from knee-high to nearly five metres tall. Moving the body stays with each game.",
     "startFrom": "dagger",
+    "design": "docs/fighting-in-code.md",
+    "tasks": [
+      12979
+    ],
+    "notes": "It came from Crossroads' ring: the push by weight, a stagger from a heavy blow, a flinch from a light one, and the state that holds them. Falls and landing in a fire stay with each game, and so does moving the body. Being thrown down alive, as by Dagger's kick, isn't built for somebody in a roster.",
     "needs": [
       "how-blows-connect"
     ]

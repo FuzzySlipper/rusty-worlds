@@ -502,7 +502,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     private string? Ended(in Underway at)
     {
         if (!roster.TryGet(at.Who, out Actor? by) || ledger.FateOf(at.Who) != Fate.Alive) return "Whoever was at it is down.";
-        if (by.TryGet(out Doing? doing) && (doing.Hurts != at.Hurts || doing.Attack is not null)) return doing.Hurts != at.Hurts ? "A blow broke it off." : "It was left for an attack.";
+        if (by.TryGet(out Doing? doing) && (doing.Hurts != at.Hurts || doing.IsBusy)) return doing.Hurts != at.Hurts || doing.Attack is null ? "A blow broke it off." : "It was left for an attack.";
         if (!TryGet(at.Named.Thing, out Usable thing) || thing.Actor.Entity != at.Named.Made) return Gone.Why;
         return Reaches(at.Who, thing) == InHand.Yes ? null : "It was too far away.";
     }
@@ -512,7 +512,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         (asking, use) = (default, default);
         if (!TryGet(id, out Usable thing) || named is Named was && thing.Actor.Entity != was.Made) return Gone;
         if (!roster.TryGet(who, out Actor? by) || !IsUp(who)) return new(RefusalKind.AgainstTheRules, "You can't while you are down.");
-        if (TryGetUnderway(who, out _) || Owed(who) > 0 || by.TryGet(out Doing? doing) && doing.Attack is not null || rules.IsBusy(who)) return new(RefusalKind.NotReady, "You are still at something else.");
+        if (TryGetUnderway(who, out _) || Owed(who) > 0 || by.TryGet(out Doing? doing) && doing.IsBusy || rules.IsBusy(who)) return new(RefusalKind.NotReady, "You are still at something else.");
         asking = new Asking(who, by, thing) { From = roster.StandingOf(who).Feet, What = what };
         switch (Reaches(who, thing))
         {

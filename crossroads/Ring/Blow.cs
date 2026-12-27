@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Actors;
 
 namespace Crossroads.Ring;
 
@@ -16,6 +17,20 @@ internal static class Words
         Blow.Bite => ("bite", "Bite"),
         Blow.Shot => ("shot", "Shot"),
         _ => ("thrust", "Thrust"),
+    };
+
+    /// <summary>What somebody is at, in the word that stands over their head.</summary>
+    internal static string Of(Doing doing) => doing.Is switch
+    {
+        DoingIs.Free => "free",
+        DoingIs.Warning => "warning",
+        DoingIs.Committed => "committed",
+        DoingIs.Strike => "strike",
+        DoingIs.Recovery => doing.IsOpen ? "open" : "recovery",
+        DoingIs.Guard => doing.Guard!.Does switch { GuardIs.Rising => "guard-rises", GuardIs.Falling => "guard-falls", _ => "guard" },
+        DoingIs.Flinch => "flinch",
+        DoingIs.Stagger => "stagger",
+        _ => "down",
     };
 }
 
