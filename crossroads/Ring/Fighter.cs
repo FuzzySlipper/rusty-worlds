@@ -145,13 +145,13 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
                 Draws(seconds);
                 // He may have given up a shot.
                 if (now is null) break;
-                Notes(0, 0);
+                Notes(0);
                 doing.Next();
                 break;
             case DoingIs.Strike:
                 Draws(seconds);
                 float into = doing.IntoStrike, reaches = now!.Curve.Reaches(into);
-                Notes(reaches, into);
+                Notes(reaches);
                 if (now.Came == Came.UnderWay && !Kind.Shoots) Meets(into);
                 if (!step.Hits) break;
                 if (Kind.Shoots)
@@ -441,15 +441,14 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     }
 
     /// <param name="reaches">How far it counts now.</param>
-    /// <param name="into">How far into the strike he is.</param>
-    private void Notes(float reaches, float into)
+    private void Notes(float reaches)
     {
         // One every hundredth of a second, or in a strike a few thousandths, is as fine as anybody can look at.
         double at = BlowInto;
         if (now!.Moments is [.., var last] && at - last.At < (Is == DoingIs.Strike ? .004 : .02) && doing.Until > 1e-6f) return;
         WeaponArm arm = ArmNow();
         (Vector3 hand, Vector3 tip) = Weapon(arm);
-        Smear smear = reaches > 0 && Sweeps ? lunging.Lunge!.SmearAt(into) : new(new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z));
+        Smear smear = reaches > 0 && Sweeps ? lunging.Lunge!.SmearAt(arm, reaches) : new(new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z));
         now.Moments.Add(new(at, Flat(Feet), Yaw, reaches, Flat(hand), Flat(tip), Flat(fight.You), Facing.Yaw(fight.Looks), Flat(InTheRing(new(smear.Far.X, 0, smear.Far.Y))), Flat(InTheRing(new(smear.Front.X, 0, smear.Front.Y))), fight.Yours.Height, fight.Yours.Counts, fight.Yours.Tired) { Around = fight.Around(this), Knows = fight.Pressure.Knows(this), Pause = fight.Pressure.Left });
     }
 
