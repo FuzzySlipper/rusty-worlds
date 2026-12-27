@@ -112,6 +112,43 @@ public sealed class TownPeopleTests
         bool IsOpen() => game.Life.Grid!.Joined(new(2.1f, 0, 44.1f), new(.1f, 0, 20.1f), 1 << 18);
     });
 
+    /// <summary>The village of another island has the same name. What was done to the first one stays there, and only there.</summary>
+    [Fact]
+    public void Another_village_of_the_same_name_is_as_it_was_laid_out() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        game.Life.PassTo(23);
+        game.Life.Burn(5, true);
+        game.Life.Shut(true);
+        Assert.True(game.Life.Open(new(-40, 0, -10)));
+        game.Step(1);
+
+        // They move away and back again, and it is the same village.
+        Move(Farm.Lay(default));
+        Move(OldVillage.Lay(default));
+        Assert.Equal((true, true, true), (game.Life.IsBurnt(5), game.Life.IsShut, game.Life.IsOpened));
+
+        LaidTown other = OldVillage.Lay(new(6, 0, 3), 1.3f);
+        Move(other);
+        Assert.Equal((false, false, false), (game.Life.IsBurnt(5), game.Life.IsShut, game.Life.IsOpened));
+        Assert.Equal(other.WaysIn, game.Town.Plan!.WaysIn);
+        Assert.Equal(12, game.Life.People.Count(who => game.Town.Of(who)!.Value.For == Good.Bed));
+        Everybody(game, 9, 23);
+        Assert.Equal([], TownFaults.Of(game.Town).Select(fault => fault.Says));
+
+        // An opening that is made here is in the wall that stands here.
+        Assert.True(game.Life.Open(new(-40, 0, -10)));
+        Vector3 gap = game.Town.Plan!.WaysIn.Single(way => way.Name == LaidTown.Gap).At.Feet;
+        Assert.Contains(other.Walls.SelectMany(wall => wall.Line.Zip(wall.Line.Skip(1))), part =>
+            Vector3.Distance(part.First, gap) + Vector3.Distance(gap, part.Second) < Vector3.Distance(part.First, part.Second) + .01f);
+
+        void Move(LaidTown town)
+        {
+            game.Life.MoveInto(town);
+            game.Life.BeNear(true, deferred: false);
+            game.Step(1);
+        }
+    });
+
     [Fact]
     public void They_look_at_the_player_only_while_they_are_talked_to() => TownPlay.Play(OldVillage.Lay(default), game =>
     {

@@ -166,7 +166,15 @@ internal sealed class LaidTowns : ITownSource
     private readonly HashSet<(string Town, int Building)> ruins = [];
 
     internal LaidTown this[string name] => towns[name];
-    internal void Add(LaidTown town) => towns[town.Name] = town;
+
+    /// <summary>A town that people move into.</summary>
+    /// <returns>Whether one of that name stood somewhere else until now, or was turned another way. Whatever was done to that one wasn't done to this.</returns>
+    internal bool Add(LaidTown town)
+    {
+        bool elsewhere = towns.TryGetValue(town.Name, out LaidTown? was) && (was.Middle != town.Middle || !was.Houses.SequenceEqual(town.Houses));
+        towns[town.Name] = town;
+        return elsewhere;
+    }
 
     /// <summary>A house has burnt down or been built again. Say it to the town after this (<see cref="Town.Say"/>).</summary>
     /// <returns>What to say.</returns>

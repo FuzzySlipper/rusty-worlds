@@ -64,8 +64,9 @@ public sealed class TownDrawing
         (Town Town, Vector2 Least, Vector2 Size, IReadOnlyList<TownFault> Faults, TownMark[] Marks)[] all = [.. towns.Select(town =>
         {
             TownMark[] its = [.. marks(town)];
-            (Vector2 least, Vector2 most) = Reach(town, its);
-            return (town, least, most - least, TownFaults.Of(town), its);
+            IReadOnlyList<TownFault> faults = TownFaults.Of(town);
+            (Vector2 least, Vector2 most) = Reach(town, its, faults);
+            return (town, least, most - least, faults, its);
         })];
         float scale = all.Length == 0 ? 1 : Wide / MathF.Max(1, all.Max(one => MathF.Max(one.Size.X, one.Size.Y)));
         StringBuilder into = new();
@@ -114,13 +115,15 @@ public sealed class TownDrawing
         return faults.Count <= most ? faults.Select(one => one.Says) : [.. faults.Take(most - 1).Select(one => one.Says), $"and {faults.Count - most + 1} more"];
     }
 
-    private static (Vector2 Least, Vector2 Most) Reach(Town town, TownMark[] marks)
+    /// <summary>How far everything that is drawn reaches.</summary>
+    private static (Vector2 Least, Vector2 Most) Reach(Town town, TownMark[] marks, IReadOnlyList<TownFault> faults)
     {
         TownPlan plan = town.Plan ?? TownPlan.Empty;
         Vector2[] all =
         [
             .. plan.Sites.SelectMany(site => site.Outline), .. plan.Walls.SelectMany(wall => wall.Line).Select(Flat), .. plan.Streets.SelectMany(street => street.Line).Select(Flat),
-            .. plan.WaysIn.Select(way => Flat(way.At.Feet)), .. marks.Select(mark => Flat(mark.At)), .. town.StandsAt(Building.OpenAir).Select(spot => Flat(spot.Feet)),
+            .. plan.WaysIn.Select(way => Flat(way.At.Feet)), .. marks.Select(mark => Flat(mark.At)), .. plan.Sites.SelectMany(site => site.Doors).Select(door => Flat(door.Step.Feet)),
+            .. town.Buildings.SelectMany(building => town.StandsAt(building.Number)).Select(spot => Flat(spot.Feet)), .. faults.Select(fault => Flat(fault.At)),
         ];
         return all.Length == 0 ? (default, new(1)) : (all.Aggregate(Vector2.Min) - new Vector2(Around), all.Aggregate(Vector2.Max) + new Vector2(Around));
     }

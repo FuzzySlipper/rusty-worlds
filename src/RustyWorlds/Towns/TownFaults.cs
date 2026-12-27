@@ -77,7 +77,7 @@ public static class TownFaults
             foreach (SeenSpot spot in named)
             {
                 Vector3 feet = Feet(spot);
-                if (spot is { Checked: true, At: null }) Add(TownFaultKind.SpotInWall, feet, $"there is no room at '{spot.Named.Name}'");
+                if (spot is { Checked: true, At: null }) Add(TownFaultKind.SpotInWall, IsHere(spot) ? feet : site?.Middle ?? default, $"there is no room at '{spot.Named.Name}'");
                 else if (!IsHere(spot) || plan.IsOnTop(feet)) continue;
                 else if (site is not null && FromAbove.Within(Flat(feet), site.Outline))
                 {

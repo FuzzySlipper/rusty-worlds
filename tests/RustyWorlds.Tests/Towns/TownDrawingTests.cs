@@ -130,6 +130,35 @@ public sealed class TownDrawingTests
         Assert.Equal(new TownDrawing().Of(town), new TownDrawing().Of(town));
     }
 
+    /// <summary>A bench behind the house belongs to it and stands out in the open. One in a room of its own coordinates doesn't stand in the town at all.</summary>
+    [Fact]
+    public void Everything_that_is_drawn_lies_within_the_picture()
+    {
+        spots[1].Add(new("bench", Bench, At(60, -40)));
+        spots[2].Add(new("cellar", Counter, new Spot("cellar", new(900, 0, 900))));
+        sites[1] = sites[1] with { Doors = [new("far door", At(24, 75))] };
+        shire.Bad.Add("cellar");
+        Town town = Make();
+        // Once somebody has asked for the spots, they are looked at.
+        _ = TownFaults.Of(town);
+        for (int i = 0; i < 9; i++) shire.LastMade!.Step();
+        Assert.Contains(TownFaults.Of(town), fault => fault.Says.Contains("'cellar'", StringComparison.Ordinal));
+        XElement picture = XElement.Parse(new TownDrawing().Of(town));
+        XNamespace svg = picture.Name.Namespace;
+        XElement drawn = picture.Element(svg + "svg")!;
+        double[] box = [.. drawn.Attribute("viewBox")!.Value.Split(' ').Select(Number)];
+        XElement[] rings = [.. drawn.Elements(svg + "circle")];
+        Assert.All(rings, ring =>
+        {
+            Assert.InRange(Number(ring.Attribute("cx")!.Value), box[0], box[0] + box[2]);
+            Assert.InRange(Number(ring.Attribute("cy")!.Value), box[1], box[1] + box[3]);
+        });
+        // The bench and the door made it larger, and the cellar didn't.
+        Assert.True(box[0] + box[2] is > 60 and < 100 && box[1] < -40 && box[1] + box[3] is > 75 and < 120, string.Join(' ', box));
+
+        static double Number(string text) => double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     [Fact]
     public void Many_towns_stand_side_by_side_to_one_scale()
     {

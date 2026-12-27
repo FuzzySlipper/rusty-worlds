@@ -147,7 +147,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         if (place is not null) atlas.Remove(place);
         (Laid, built, place, next) = (town, null, null, null);
         if (town is null) return;
-        laid.Add(town);
+        if (laid.Add(town)) AsLaidOut(town);
         Vector3 reach = new(town.Radius + 1, 40, town.Radius + 1);
         place = atlas.Joined(town.Name, country, new Bounds(town.Middle - reach, town.Middle + reach));
         TownPlan plan = Town!.Plan!;
@@ -157,6 +157,16 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         entrance = plan.WaysIn.Count == 0 ? town.Middle : plan.WaysIn[0].At.Feet + Facing.Forward(plan.WaysIn[0].At.Yaw) * 2;
         day.MoveIn(People, town.Buildings);
         BeginPart();
+    }
+
+    /// <summary>Nothing has burnt down, been shut or been opened in a town, and nobody has looked at its spots.</summary>
+    private void AsLaidOut(LaidTown town)
+    {
+        foreach (LaidHouse house in town.Houses)
+            if (laid.IsRuin(town.Name, house.Number)) Town!.Say(laid.Burn(town.Name, house.Number, false));
+        foreach (WayIn way in town.WaysIn) Town!.Say(new WayInChange(way.Name));
+        Town!.Say(new WayInChange(LaidTown.Gap));
+        Town.Say(new MadeAnew());
     }
 
     private void BeginPart()
