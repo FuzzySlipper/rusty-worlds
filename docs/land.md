@@ -302,6 +302,10 @@ Eight threads at once hardly slow each other down. Slopes are measured over `Slo
 
 **A game that changes the land first,** say for a deeper sea, gives its own `ILand`: the land without rivers, the river at a point, and how that cuts in. `LandMap` and `LandPieces` are the two that are there.
 
+**Crossroads' island stands on it.** A trail leads from where you begin over a bridge to a shelter. The developer menu takes the trail away and brings it back, so you can see the same ground with it and without.
+- [`IslandLand`](../crossroads/Island/IslandLand.cs) has the ground, with a deeper sea as an `ILand` of its own. What is drawn, what is solid, where plants grow and how somebody walks all come from it.
+- [`IslandTrail`](../crossroads/Island/IslandTrail.cs) looks for a site behind a river, lays the trail and builds the bridge. A trail it doesn't like, with too long a bridge or too deep a cutting, it takes back and tries the next site.
+
 ## Giving it to the Engine's sea
 
 The Engine can draw a sea with waves that break on the shore (`engine.Ocean`, explained in its `docs/ocean.md`). It has to know the land for that. A game gives it two numbers for each place of a grid, once, after the land is made:

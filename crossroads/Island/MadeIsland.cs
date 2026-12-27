@@ -8,12 +8,12 @@ namespace Crossroads.Island;
 internal sealed record MadeIsland(IslandLand Land, IslandCoast Coast, byte[] Rivers, TimeSpan Took)
 {
     /// <summary>Where a scene gets its islands: each is made anew, on a thread of its own. Many scenes in one program can keep them instead, as the tests do.</summary>
-    internal static Func<ulong, Task<MadeIsland>> From { get; set; } = seed => Task.Run(() => Make(seed));
+    internal static Func<ulong, bool, Task<MadeIsland>> From { get; set; } = (seed, trail) => Task.Run(() => Make(seed, trail));
 
-    internal static MadeIsland Make(ulong seed)
+    internal static MadeIsland Make(ulong seed, bool trail = true)
     {
         Stopwatch watch = Stopwatch.StartNew();
-        IslandLand land = IslandLand.Make(seed);
+        IslandLand land = IslandLand.Make(seed, trail);
         return new(land, new IslandCoast(land), IslandRivers.Picture(land.Map), watch.Elapsed);
     }
 }

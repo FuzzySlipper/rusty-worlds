@@ -78,6 +78,12 @@ internal sealed class IslandRoutes : IFarWay, IDisposable
     /// <summary>The cheapest way between two spots, or null when none leads there over dry land and through shallow water.</summary>
     internal Vector2[]? Find(Vector2 from, Vector2 to)
     {
+        Vector2[]? across = Across(from, to);
+        return land.Ways.AlongTrail(from, to) is var (points, cost) && float.IsFinite(cost) && (across is null || cost < land.Ways.Cost(across)) ? points : across;
+    }
+
+    private Vector2[]? Across(Vector2 from, Vector2 to)
+    {
         (int first, int last) = (land.Ways.Near(from), land.Ways.Near(to));
         if (first < 0 || last < 0) return null;
         NavigationWeightedPathResult found = engine.Spatial.RequestWeightedNavigationPath(new(session, Cell(first), Cell(last), cells, Grid));
@@ -94,7 +100,7 @@ internal sealed class IslandRoutes : IFarWay, IDisposable
         return land.Ways.Straightened(points);
     }
 
-    private Vector3 On(Vector2 at) => land.On(at.X, at.Y);
+    private Vector3 On(Vector2 at) => new(at.X, (float)land.Walks(at.X, at.Y).Height, at.Y);
 
     /// <summary>Where on a way a point is: how far off it, on which stretch, and how far along that.</summary>
     private static (float Off, int Leg, float Along) Beside(Vector2[] points, Vector2 at)

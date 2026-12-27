@@ -87,16 +87,42 @@ internal sealed class IslandWays
         return all;
     }
 
+    /// <summary>
+    /// The way along the trail, or null where it leads no nearer to anything: straight to where it is nearest, along it, and straight on from where
+    /// the goal is nearest. A trodden trail is easier to walk on than the country beside it.
+    /// </summary>
+    /// <returns>With what it costs, which is infinite where nobody gets to it straight.</returns>
+    internal (Vector2[] Points, float Cost)? AlongTrail(Vector2 from, Vector2 to)
+    {
+        const float trodden = .7f;
+        if (land.Trail?.Points is not Vector2[] trail) return null;
+        (int on, int off) = (Nearest(from), Nearest(to));
+        if (on == off) return null;
+        Vector2[] walked = on < off ? trail[on..(off + 1)] : [.. trail[off..(on + 1)].Reverse()];
+        return ([from, .. walked, to], Cost([from, walked[0]]) + trodden * Cost(walked) + Cost([walked[^1], to]));
+
+        int Nearest(Vector2 spot) => Enumerable.Range(0, trail.Length).MinBy(i => Vector2.DistanceSquared(trail[i], spot));
+    }
+
+    /// <summary>What it costs to walk from each of some points to the next.</summary>
+    internal float Cost(ReadOnlySpan<Vector2> points)
+    {
+        float cost = 0;
+        for (int i = 1; i < points.Length; i++) cost += Cost((points[i - 1].X, points[i - 1].Y), (points[i].X, points[i].Y));
+        return cost;
+    }
+
     /// <summary>What a straight walk costs: its length, and more uphill, downhill and through water. Infinity where nobody can go straight.</summary>
     private float Cost(in (double X, double Z) from, in (double X, double Z) to)
     {
         double x = to.X - from.X, z = to.Z - from.Z, length = Math.Sqrt(x * x + z * z), cost = 0;
         int steps = Math.Max(1, (int)Math.Ceiling(length / Looks));
-        double before = land.Height(from.X, from.Z), stride = length / steps;
+        double before = land.Walks(from.X, from.Z).Height, stride = length / steps;
         for (int n = 1; n <= steps; n++)
         {
             (double atX, double atZ) = (from.X + x * n / steps, from.Z + z * n / steps);
-            double height = land.Height(atX, atZ), deep = land.Level(atX, atZ) - height, slope = Math.Abs(height - before) / Math.Max(stride, .01);
+            (double height, double level) = land.Walks(atX, atZ);
+            double deep = level - height, slope = Math.Abs(height - before) / Math.Max(stride, .01);
             if (deep > Deepest || slope > Steepest) return float.PositiveInfinity;
             cost += stride * (1 + 2 * slope + (deep > 0 ? 3 : 0));
             before = height;
