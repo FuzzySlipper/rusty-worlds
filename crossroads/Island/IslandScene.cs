@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
+using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Towns;
 using Rusty.Engine;
@@ -66,6 +67,7 @@ internal sealed class IslandScene : IScene
     private IslandDog? dog;
     private Action<Vector3, float>? setDown;
     private Vector3 feet;
+    private BodySize body = new(new PlayerTuning().Radius, new PlayerTuning().Height);
     private Vector3? seenFrom;
     private float yaw;
     // Which way they will face who are on their way to another spot of the island.
@@ -165,8 +167,25 @@ internal sealed class IslandScene : IScene
         Loads = !carries || (arriving || brought is not null) && !life.IsReady() || arriving && isDrawn && !ground.IsDrawn;
         if (Loads) return;
         if (arriving) Arrive(ground.Land);
-        else if (brought is float way) StandAt(feet with { Y = Ground.FloorUnder(feet, 2, 2) ?? feet.Y }, way);
+        else if (brought is float way) StandAt(WithRoom(feet with { Y = Ground.FloorUnder(feet, 2, 2) ?? feet.Y }), way);
+        MakeRoom();
     }
+
+    /// <summary>
+    /// Nobody is left in something solid that has come up in the village, whatever had it come up. It is seen to before each step, and before the player moves in it.
+    /// </summary>
+    private void MakeRoom()
+    {
+        if (!life.MakeRoom()) return;
+        Vector3 middle = life.Laid?.Middle ?? feet;
+        if (OutOfWalls.For(Ground, body, feet, middle) is Vector3 free) StandAt(free, yaw);
+        else if (OutOfWalls.For(Ground, IslandDog.Body, dog!.Feet, feet) is Vector3 beside) dog.StandAt(beside);
+    }
+
+    /// <summary>There, or beside it where that is in a wall. The land knows nothing of what has been built on it, so whoever is sent somewhere can come to stand in one.</summary>
+    private Vector3 WithRoom(Vector3 at) => OutOfWalls.For(Ground, body, at, at) ?? at;
+
+    public void Reshape(BodySize player) => body = player;
 
     public void SeenFrom(Vector3? eyes) => seenFrom = eyes;
     public float? GroundUnder(Vector3 eyes) => (float?)ground?.Land.Walks(eyes.X, eyes.Z).Height;
@@ -205,6 +224,7 @@ internal sealed class IslandScene : IScene
     private void Arrive(IslandLand land)
     {
         arriving = swims = false;
+        feet = WithRoom(feet);
         // Whatever they looked at while they waited, this is the view from here.
         yaw = stays?.Yaw ?? land.StartYaw;
         stays = null;
