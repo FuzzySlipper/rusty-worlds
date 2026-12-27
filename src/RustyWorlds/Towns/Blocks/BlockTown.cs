@@ -113,6 +113,13 @@ public sealed class BlockTown
     /// <summary>The middle of a cell, at the height at which its block lies. With <see cref="Yaw"/> and the length of a block's side that is the square that the land has to lay level.</summary>
     public Vector3 MiddleOf(Cell cell) => At(cell, new(wish.Blocks.Side / 2));
 
+    /// <summary>Where something stands that the game draws with a block, such as a well, and which way it looks. It is given as the block was drawn: east, up and south from its north-west corner.</summary>
+    public (Vector3 At, float Yaw) Stands(Cell cell, Vector3 drawn, float yaw = 0)
+    {
+        Turning turning = blocks[cell].Turning;
+        return (At(cell, turning.Of(Local.Flat(drawn), wish.Blocks.Side), drawn.Y), turning.Of(yaw) + wish.Yaw);
+    }
+
     /// <summary>Which way the town's north looks, in radians.</summary>
     public float Yaw => wish.Yaw;
 

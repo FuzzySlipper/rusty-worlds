@@ -131,7 +131,10 @@ internal sealed class BoxWorld : IDisposable
     internal WalkGrid WaysOf(ulong id, ShutDoors? doors) => WaysOf(id, .25f, doors is null ? [] : [doors]);
 
     /// <summary>The same with cells of another size, in metres, and with whatever else closes the way. Large cells are for open ground.</summary>
-    internal WalkGrid WaysOf(ulong id, float cell, params IGridCells[] parts)
+    internal WalkGrid WaysOf(ulong id, float cell, params IGridCells[] parts) => WaysOf(id, cell, engine.Spatial.DefaultCollisionNavigationConfig().SupportsPerColumn, parts);
+
+    /// <summary>The same where up to so many boxes lie above each other. It counts from the top, and knows no floor that lies further down.</summary>
+    internal WalkGrid WaysOf(ulong id, float cell, uint above, IGridCells[] parts)
     {
         PlayerTuning body = new();
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
@@ -142,6 +145,7 @@ internal sealed class BoxWorld : IDisposable
             GridId = id,
             CellSize = cell,
             MaximumCells = MostCells,
+            SupportsPerColumn = above,
             SnapAbove = snap,
             SnapBelow = snap,
             Character = standard with { Shape = standard.Shape with { StandingHeight = body.Height, Radius = body.Radius } },

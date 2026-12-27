@@ -39,6 +39,21 @@ public sealed class BlockTownTests
     }
 
     [Fact]
+    public void What_a_game_draws_with_a_block_turns_with_its_spots()
+    {
+        // The well is the spot of the square, so whatever stands there has to come out in the same place, whichever way that lies.
+        foreach (Turning turning in Turning.All)
+        {
+            TownWish wish = new($"well {turning}", Set, [new(new(0, 0), 3)]) { Fixed = new Dictionary<Cell, TurnedBlock> { [new(0, 0)] = Set["square", turning] }, Middle = new(40, 10, -7), Yaw = .7f };
+            BlockTown town = Made(wish);
+            TownSpot well = Assert.Single(town.Spots(Building.OpenAir));
+            (Vector3 at, float yaw) = town.Stands(new(0, 0), new(5, 0, 5), 2);
+            Assert.Equal((Round(well.At.Feet), Round(Facing.Forward(well.At.Yaw))), (Round(at), Round(Facing.Forward(yaw))));
+            Assert.Equal(at.Y + 1.5f, town.Stands(new(0, 0), new(5, 1.5f, 5)).At.Y);
+        }
+    }
+
+    [Fact]
     public void A_block_that_can_t_be_laid_says_what_is_wrong()
     {
         Block lane = All[0];

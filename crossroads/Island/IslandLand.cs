@@ -61,6 +61,7 @@ internal sealed class IslandLand
         (ground, dry) = Laid();
         Trail = IslandTrail.Lay(wild, ground);
         if (Trail is not null) Village = IslandVillage.Lay(wild, ground, Trail);
+        if (Trail is not null) Walls = IslandWalls.Lay(wild, ground, Trail, Village);
         foreach (LevelPlace place in ground.Places) dry.Add(place);
         (Ways, Places, Plants) = (wild.Ways, wild.Places, new IslandPlants(this));
         (Start, StartYaw) = (On(wild.Start.X, wild.Start.Z), wild.StartYaw);
@@ -109,6 +110,9 @@ internal sealed class IslandLand
     /// <summary>The ground for a village beyond the shelter, or null where there is no trail or no room for one.</summary>
     internal IslandVillage? Village { get; }
 
+    /// <summary>The ground for a walled village beside the trail, or null where there is no slope for one.</summary>
+    internal IslandWalls? Walls { get; }
+
     /// <summary>Where one begins: dry, level, and with a view. The way one looks is in radians.</summary>
     internal Vector3 Start { get; }
     internal float StartYaw { get; }
@@ -135,8 +139,8 @@ internal sealed class IslandLand
     /// <summary>How high the ground is there, and how high the water stands, which may be less.</summary>
     internal (double Height, double Level) Stands(double x, double z) => Flat(x, z) is var at ? (at.Height, LevelOf(at.Land)) : default;
 
-    /// <summary>How high one walks there, which is on the bridge where there is one, and how high the water stands.</summary>
-    internal (double Height, double Level) Walks(double x, double z) => Stands(x, z) is var (height, level) ? (Trail?.Deck(x, z) ?? height, level) : default;
+    /// <summary>How high one walks there, which is on the bridge or on the floor of the walled village where they are, and how high the water stands.</summary>
+    internal (double Height, double Level) Walks(double x, double z) => Stands(x, z) is var (height, level) ? (Trail?.Deck(x, z) ?? Walls?.Ground.FloorAt(x, z) ?? height, level) : default;
 
     /// <summary>How high the water stands there: a river's or a lake's, where the point is in one's bed, and otherwise the sea's.</summary>
     internal double Level(double x, double z) => LevelOf(Map.At(x, z));
@@ -247,7 +251,7 @@ internal sealed class IslandLand
         // A trail is trodden earth, and so is the ground about the shelter. Its edges are as ragged as the shade. In the village only the streets are.
         // Under a bridge it ends where the bank falls away.
         double road = at.Crossing is null ? at.RoadShare : at.RoadShare * LandNoise.Ease(-.5, -.1, height - Math.Min(at.Crossing.From.Height, at.Crossing.To.Height));
-        double trodden = Math.Max(road, IslandVillage.Is(at) ? Village?.Trodden(x, z) ?? 0 : at.PlaceShare);
+        double trodden = Math.Max(road, IslandVillage.Is(at) ? Village?.Trodden(x, z) ?? 0 : IslandWalls.Is(at) ? 0 : at.PlaceShare);
         color = Mix(color, Trodden, .85 * LandNoise.Ease(.55, 1, trodden + .25 * LandNoise.Gradient(Seed ^ ShadeSalt, x / 2.3, z / 2.3)));
         // Whatever is or was just under water is dark.
         double wet = 1 - LandNoise.Ease(level + .05, level + .35, height);

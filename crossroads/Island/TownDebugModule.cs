@@ -6,11 +6,15 @@ namespace Crossroads.Island;
 /// <summary>What can be done to the village of an island, to see what its people do then.</summary>
 internal sealed class TownDebugModule(Func<Stage> stage) : IDebugCommandModule
 {
-    [DebugCommand("town.go", Description = "Set yourself down on the road before the village.")]
-    public DebugCommandResult Go() => InTown(island => island.GoToVillage() ? null : "You are still on your way to an island.", "You stand before the village.");
+    [DebugCommand("town.go", Description = "Set yourself down on the road before the old village, or before the walled one.")]
+    public DebugCommandResult Go(bool walled) => InTown(island => island.GoToVillage(walled) ? null : "There is no such village on this island.", "You stand before the village.");
 
-    [DebugCommand("town.village", Description = "Another village on the same ground, by its name, with the same twelve people in it.")]
+    [DebugCommand("town.village", Description = "Another village on the ground beyond the shelter, by its name, with the same twelve people in it.")]
     public DebugCommandResult Village(string name) => InTown(island => !IslandVillage.Kinds.Contains(name) ? $"There is no '{name}'. There are: {string.Join(", ", IslandVillage.Kinds)}." : island.HaveVillage(name) ? null : "There is no ground for one here.", $"village={name}");
+
+    [DebugCommand("town.walled", Description = "Another walled village on the same ground, by its number, made up anew by the same rules.")]
+    public DebugCommandResult Walled(int number) => InTown(island => number is < 1 or > IslandScene.MostWalled ? $"The numbers go from 1 to {IslandScene.MostWalled}."
+        : island.HaveWalled(number) ? null : "There is no ground for one here, or no village with that number.", $"walled={number}");
 
     [DebugCommand("town.burn", Description = "Have a house of the village burn down, by its number, or stand again.")]
     public DebugCommandResult Burn(int house, bool burnt) => InTown(island =>
@@ -31,7 +35,11 @@ internal sealed class TownDebugModule(Func<Stage> stage) : IDebugCommandModule
     [DebugCommand("town.gap", Description = "Open the wall of the village where it is nearest to the player, or mend it.")]
     public DebugCommandResult Gap(bool open) => InTown(island => island.Life.Open(open ? island.PlayerFeet : null) ? null : "It has no wall.", $"open={open}");
 
-    private DebugCommandResult InTown(Func<IslandScene, string?> does, string done) =>
-        (stage().Scene is IslandScene { Life.Laid: not null } island ? does(island) : "There is no village here. It is on the islands, beyond the shelter.") is string why
-            ? DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, why) : DebugCommandResult.Success(done);
+    private DebugCommandResult InTown(Func<IslandScene, string?> does, string done)
+    {
+        if ((stage().Scene is IslandScene { Life.Laid: not null } island ? does(island) : "There is no village here. They are on the islands, beside the trail and beyond the shelter.") is string why)
+            return DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, why);
+        ((IslandScene)stage().Scene).MakeRoom(stage().Player.Upright);
+        return DebugCommandResult.Success(done);
+    }
 }

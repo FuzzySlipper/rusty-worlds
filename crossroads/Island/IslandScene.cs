@@ -20,7 +20,7 @@ namespace Crossroads.Island;
 /// <summary>
 /// An island made from a number, to walk all over. Its land is made while the world waits, which takes a second or two, and the ground
 /// loads about the player as they go. One wades through a river and swims in a lake or the sea. A dog comes along, and another
-/// number is another island. A trail leads over a bridge to a shelter, unless the developer menu has taken it away, and a road goes on from there to a village where twelve people live.
+/// number is another island. A trail leads over a bridge to a shelter, unless the developer menu has taken it away, and a road goes on from there to a village. A walled village stands on a slope beside the trail. The same twelve people live in whichever of the two the player is near.
 /// </summary>
 internal sealed class IslandScene : IScene
 {
@@ -52,8 +52,9 @@ internal sealed class IslandScene : IScene
     // The bridge, the shelter, and what the village stands on.
     private IDisposable? built;
     private readonly TownLife life;
-    // Which village stands there.
+    // Which village stands beyond the shelter, and which one within the walls.
     private string village = IslandVillage.Kinds[0];
+    private int walled = 1;
     // Where they go on who stay while the island is made anew, and which way they look then.
     private (Vector3 Feet, float Yaw)? stays;
     // Whether anything draws the island. In a game in words nothing does, and nobody waits there for ground that only is to be seen.
@@ -148,7 +149,7 @@ internal sealed class IslandScene : IScene
             making = null;
             Leave();
             if (land.Trail is IslandTrail trail) built = world.Add([.. trail.Built(), .. land.Village?.Floor() ?? []]);
-            life.MoveInto(land.Village?.Stands(village));
+            Settle(land);
             ground = new IslandGround(engine, Session, land, coast, rivers);
             routes = new IslandRoutes(engine, land);
             trunks = new IslandTrunks(engine, Session, land.Plants);
@@ -179,7 +180,7 @@ internal sealed class IslandScene : IScene
         double x = eyes.X, z = eyes.Z;
         (double height, double level) = land.Walks(x, z);
         return new(eyes with { Y = (float)height }, level - height > IslandLand.Wades ? LandingStop.TooDeep
-            : land.Trail?.Deck(x, z) is null && Math.Atan(land.At(x, z).Slope) > steepest ? LandingStop.TooSteep
+            : land.Trail?.Deck(x, z) is null && land.Walls?.Ground.FloorAt(x, z) is null && Math.Atan(land.At(x, z).Slope) > steepest ? LandingStop.TooSteep
             : land.Plants.InTheWay(eyes, body.Radius) ? LandingStop.NoRoom : LandingStop.None);
     }
 
@@ -188,6 +189,25 @@ internal sealed class IslandScene : IScene
     {
         (this.feet, brought, Loads) = (feet, yaw, true);
         return true;
+    }
+
+    /// <summary>
+    /// Whoever stands where something has just been built is set down on the nearest spot with room for them. The Engine refuses to move a body that is in a wall.
+    /// </summary>
+    /// <param name="body">How large the player is, standing upright.</param>
+    internal void MakeRoom(BodySize body)
+    {
+        const float near = .5f, far = 30, about = 1.5f, off = .02f;
+        if (Loads || FitsAt(feet) is not null) return;
+        for (float ring = near; ring <= far; ring += near)
+            for (int way = 0; way < 16; way++)
+                if (FitsAt(feet + Facing.Forward(way * MathF.PI / 8) * ring) is Vector3 free)
+                {
+                    Brings(free, yaw);
+                    return;
+                }
+
+        Vector3? FitsAt(Vector3 at) => Ground.FloorUnder(at, about, about) is float floor && at with { Y = floor } is var spot && Ground.Fits(body, spot + Vector3.UnitY * off) ? spot : null;
     }
 
     /// <summary>The player and the dog stand somewhere else on this island now.</summary>
@@ -222,7 +242,7 @@ internal sealed class IslandScene : IScene
     private void Leave()
     {
         grid?.Clear();
-        life.MoveInto(null);
+        life.Stand();
         woods?.Dispose();
         trunks?.Dispose();
         ground?.Dispose();
@@ -248,7 +268,20 @@ internal sealed class IslandScene : IScene
 
     private void BeNearVillage()
     {
-        if (life.Laid is LaidTown town) life.BeNear(Off(town.Middle) < (life.Grid is null ? VillageFrom : VillageTo), deferred: !play.Waits);
+        // Whoever is near neither village can't see who lives where, and there it is the nearer one.
+        const float nearer = 20;
+        if (life.Laid is null) return;
+        LaidTown nearest = life.Standing.MinBy(town => Off(town.Middle))!;
+        if (nearest != life.Laid && Off(nearest.Middle) + nearer < Off(life.Laid.Middle)) life.LiveIn(nearest.Name);
+        life.BeNear(Off(life.Laid.Middle) < (life.Grid is null ? VillageFrom : VillageTo), deferred: !play.Waits);
+    }
+
+    /// <summary>The villages stand as they were chosen, and the people live in the nearer one.</summary>
+    private void Settle(IslandLand land)
+    {
+        LaidTown[] towns = [.. ((LaidTown?[])[land.Village?.Stands(village), land.Walls?.Stands(walled) ?? land.Walls?.Stands(walled = 1)]).OfType<LaidTown>()];
+        life.Stand(towns);
+        if (towns.Length > 0) life.LiveIn(towns.MinBy(town => Off(town.Middle))!.Name);
     }
 
     public void Look(Vector3 forward) => yaw = Facing.Yaw(forward, yaw);
@@ -322,12 +355,21 @@ internal sealed class IslandScene : IScene
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) =>
         [new GridOverlay(() => life.IsHere ? life.Grid : Grid, Ground.Barriers), new PeopleOverlay(life.Roster, life.NameOf), new ThingsOverlay(life.Uses, () => life.Player)];
 
-    /// <summary>Another village on the same ground, with the same people in it. False where there is no ground for one.</summary>
+    /// <summary>Another village on the ground beyond the shelter. False where there is no ground for one.</summary>
     internal bool HaveVillage(string kind)
     {
-        if (Land?.Village is not IslandVillage ground) return false;
+        if (Land?.Village is null) return false;
         village = kind;
-        life.MoveInto(ground.Stands(kind));
+        Settle(Land);
+        return true;
+    }
+
+    /// <summary>The walled village with this number stands beside the trail. False where there is no ground for one, or none can be made up.</summary>
+    internal bool HaveWalled(int number)
+    {
+        if (Land?.Walls?.Stands(number) is null) return false;
+        walled = number;
+        Settle(Land);
         return true;
     }
 
@@ -335,12 +377,20 @@ internal sealed class IslandScene : IScene
     {
         if (life.Laid is not LaidTown laid || life.Town is not { } town)
         {
-            page.Says(Loads ? "You are still on your way to an island." : "There is no village here. It stands beyond the shelter at the end of the trail, on islands with room for one.");
+            page.Says(Loads ? "You are still on your way to an island." : "There is no village here. One stands beyond the shelter at the end of the trail and one beside the trail, on islands with room for them.");
             return;
         }
-        page.Says($"It is {TownLife.Says(life.Hour)}. Its middle is {Off(laid.Middle):0} m from you.");
-        page.Button("Go there", "town.go", "You are set down on the road before its gate.");
-        page.Choice("Village", village, IslandVillage.Kinds.Select(kind => (kind, PageLines.Command("town.village", kind))));
+        page.Says($"It is {TownLife.Says(life.Hour)}. The twelve people live in {laid.Name}, for it is the nearer one: {Off(laid.Middle):0} m from you. What stands below is about it.");
+        if (Land?.Village is not null)
+        {
+            page.Button("Go to the old village", "town.go false", "It was laid out by hand. You are set down on the road before its gate.");
+            page.Choice("Beyond the shelter stands", village, IslandVillage.Kinds.Select(kind => (kind, PageLines.Command("town.village", kind))));
+        }
+        if (Land?.Walls is not null)
+        {
+            page.Button("Go to the walled village", "town.go true", "It is made up by rules, from blocks. You are set down on the road before its gate.");
+            page.Button("Another walled village", $"town.walled {walled % MostWalled + 1}", $"The one with the next number, on the same ground. This is number {walled}, and each is always the same.");
+        }
         LaidHouse nearest = laid.Houses.MinBy(house => Off(house.Foot))!;
         foreach (LaidHouse house in laid.Houses)
             if (house == nearest || life.IsBurnt(house.Number))
@@ -350,12 +400,16 @@ internal sealed class IslandScene : IScene
         page.Picture("The village from above", new TownDrawing { ColorOf = building => HouseKind.Paint(building.Kind) }.Of(town, [.. life.Marks(), .. Off(laid.Middle) < laid.Radius + 15 ? [new TownMark("you", feet)] : Array.Empty<TownMark>()]));
     }
 
-    /// <summary>Sets the player down on the road before the village, looking at it. False where there is none.</summary>
-    internal bool GoToVillage()
+    /// <summary>The largest number of a walled village.</summary>
+    internal const int MostWalled = 9999;
+
+    /// <summary>Sets the player down on the road before a village, looking at it. False where there is none.</summary>
+    /// <param name="walls">Whether it is the walled one.</param>
+    internal bool GoToVillage(bool walls = false)
     {
-        if (Land?.Village is not IslandVillage ground || life.Laid is not LaidTown town) return false;
-        Vector3 off = Facing.Forward(ground.FromRoad) * (town.Radius + 8);
-        return Brings(Land.On(town.Middle.X + off.X, town.Middle.Z + off.Z), Facing.Yaw(-off));
+        if (Land is not IslandLand land || (walls ? land.Walls?.FromRoad : land.Village?.FromRoad) is not float yaw) return false;
+        Vector3 middle = walls ? land.Walls!.Ground.Middle : land.Village!.Middle, off = Facing.Forward(yaw) * ((walls ? WalledGround.Front : OldVillage.Radius) + 8);
+        return Brings(land.On(middle.X + off.X, middle.Z + off.Z), Facing.Yaw(-off));
     }
     public string? CameOf(string action) => action == "island" ? $"You are on island {Seed} now." : null;
 
@@ -369,7 +423,7 @@ internal sealed class IslandScene : IScene
         if (Land.Trail is IslandTrail trail) things.Add(new Thing("shelter", ThingKind.Place, trail.Door, new(.5f, .5f)) { Place = Called, OnMap = true });
         if (life.Laid is LaidTown town)
         {
-            things.Add(new Thing("village", ThingKind.Place, town.Middle, new(.5f, .5f)) { Place = Called, OnMap = true });
+            foreach (LaidTown one in life.Standing) things.Add(new Thing(one.IsStone ? "walled village" : "village", ThingKind.Place, one.WaysIn.Count > 0 ? one.WaysIn[0].At.Feet : one.Middle, new(.5f, .5f)) { Place = Called, OnMap = true });
             foreach (LaidHouse house in town.Houses) things.Add(new Thing(house.Name, ThingKind.Place, town.Plan.SiteOf(house.Number)!.Doors[0].Step.Feet, new(.5f, .5f)) { Place = Called });
             life.About(things, Called);
         }

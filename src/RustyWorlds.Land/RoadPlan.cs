@@ -79,7 +79,8 @@ internal static class RoadPlan
         double[] above = [.. wanted], below = [.. wanted], height = new double[count];
         Spread(above, rise, most: false);
         Spread(below, rise, most: true);
-        for (int i = 0; i < count; i++) height[i] = Math.Clamp((above[i] + below[i]) / 2, lowest[i], highest[i]);
+        // Between two places so far apart in height that there is only one line the two bounds are the same, but for the last digits of a number.
+        for (int i = 0; i < count; i++) height[i] = Math.Clamp((above[i] + below[i]) / 2, Math.Min(lowest[i], highest[i]), highest[i]);
 
         double steepest = 0, filled = 0, cut = 0;
         for (int i = 0; i < count; i++)

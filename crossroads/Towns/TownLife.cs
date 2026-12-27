@@ -17,7 +17,7 @@ using AllTowns = RustyWorlds.Towns.Towns;
 namespace Crossroads.Towns;
 
 /// <summary>
-/// Twelve people who live in whichever town they are given, and the town as they see it. Where each of them would be says <see cref="TownDay"/>, which place that is says the town, and here they walk there.
+/// Twelve people who live in whichever town they are given, and the town as they see it. Other towns may stand beside it with nobody in them. Where each of them would be says <see cref="TownDay"/>, which place that is says the town, and here they walk there.
 /// They look at the player only while they are being talked to.
 /// </summary>
 internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITownRules, IUseRules, ITimeRules, IDisposable
@@ -39,7 +39,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private const float Last = .45f, Cell = .25f;
 
     /// <summary>A way through the whole town, in cells looked at.</summary>
-    private const uint MostVisited = 1 << 17;
+    private const uint MostVisited = 1 << 18;
 
     private static readonly BodySize Person = new(.3f, 1.75f), Lying = new(.9f, .3f);
     private static readonly string[] names = ["Ada", "Bram", "Cora", "Dell", "Edda", "Finn", "Greta", "Holm", "Ines", "Joss", "Kaya", "Lorn"];
@@ -76,7 +76,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private readonly List<Walker> about = [];
     private readonly ClearSpots spots;
     private readonly Happenings happenings = new(kept: 20);
-    private RustyWorlds.Places.Place? place;
+    private readonly Dictionary<string, (LaidTown Town, BuiltTown Boxes, RustyWorlds.Places.Place Place)> standing = [];
+    // The boxes of the town they live in.
     private BuiltTown? built;
     private WalkGrid? grid;
     private ulong[] grids = [];
@@ -138,35 +139,66 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal static string Says(double at) => $"{(int)(at % 24):00}:{(int)(at % 1 * 60):00}";
     internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, Says, () => Player, Reasons, towns);
 
-    /// <summary>They move into a town, or out of the one they lived in. It is built at once, and they come when the player is near.</summary>
-    internal void MoveInto(LaidTown? town)
+    /// <summary>These towns stand here, and no others. Each is built at once, and those that stood here already are left as they are. They live in none of them until they are told to (<see cref="LiveIn"/>).</summary>
+    internal void Stand(params IReadOnlyList<LaidTown> towns)
     {
-        GoAway();
-        built?.Dispose();
-        if (Laid is LaidTown was) towns.LetGo(was.Name);
-        if (place is not null) atlas.Remove(place);
-        (Laid, built, place, next) = (town, null, null, null);
-        if (town is null) return;
-        if (laid.Add(town)) AsLaidOut(town);
-        Vector3 reach = new(town.Radius + 1, 40, town.Radius + 1);
-        place = atlas.Joined(town.Name, country, new Bounds(town.Middle - reach, town.Middle + reach));
+        MoveOut();
+        foreach ((string name, (LaidTown town, BuiltTown boxes, RustyWorlds.Places.Place where)) in standing.ToArray())
+        {
+            if (towns.Contains(town)) continue;
+            boxes.Dispose();
+            atlas.Remove(where);
+            standing.Remove(name);
+        }
+        foreach (LaidTown town in towns)
+        {
+            if (standing.ContainsKey(town.Name)) continue;
+            if (laid.Add(town)) AsLaidOut(town);
+            Vector3 reach = new(town.Radius + 1, 40, town.Radius + 1);
+            BuiltTown boxes = new(world, town);
+            boxes.Build(this.towns[town.Name].Plan!, number => laid.IsRuin(town.Name, number));
+            standing.Add(town.Name, (town, boxes, atlas.Joined(town.Name, country, new Bounds(town.Middle - reach, town.Middle + reach))));
+        }
+    }
+
+    /// <summary>The towns that stand here.</summary>
+    internal IEnumerable<LaidTown> Standing => standing.Values.Select(one => one.Town);
+
+    /// <summary>They move into one of the towns that stand here, out of the one they lived in. They come when the player is near.</summary>
+    internal void LiveIn(string name)
+    {
+        MoveOut();
+        (Laid, built, _) = standing[name];
         TownPlan plan = Town!.Plan!;
-        built = new BuiltTown(world, town);
-        built.Build(plan, number => laid.IsRuin(town.Name, number));
         // Just inside of the first way in. Whatever can't be reached from there isn't part of the town's life.
-        entrance = plan.WaysIn.Count == 0 ? town.Middle : plan.WaysIn[0].At.Feet + Facing.Forward(plan.WaysIn[0].At.Yaw) * 2;
-        day.MoveIn(People, town.Buildings);
+        entrance = plan.WaysIn.Count == 0 ? Laid.Middle : plan.WaysIn[0].At.Feet + Facing.Forward(plan.WaysIn[0].At.Yaw) * 2;
+        day.MoveIn(People, Laid.Buildings);
         BeginPart();
     }
 
-    /// <summary>Nothing has burnt down, been shut or been opened in a town, and nobody has looked at its spots.</summary>
-    private void AsLaidOut(LaidTown town)
+    /// <summary>This town stands here and no other, and they live in it.</summary>
+    internal void MoveInto(LaidTown town)
     {
-        foreach (LaidHouse house in town.Houses)
-            if (laid.IsRuin(town.Name, house.Number)) Town!.Say(laid.Burn(town.Name, house.Number, false));
-        foreach (WayIn way in town.WaysIn) Town!.Say(new WayInChange(way.Name));
-        Town!.Say(new WayInChange(LaidTown.Gap));
-        Town.Say(new MadeAnew());
+        Stand(town);
+        LiveIn(town.Name);
+    }
+
+    private void MoveOut()
+    {
+        GoAway();
+        if (Laid is LaidTown was) towns.LetGo(was.Name);
+        (Laid, built, next) = (null, null, null);
+    }
+
+    /// <summary>Nothing has burnt down, been shut or been opened in a town, and nobody has looked at its spots.</summary>
+    private void AsLaidOut(LaidTown of)
+    {
+        Town town = towns[of.Name];
+        foreach (LaidHouse house in of.Houses)
+            if (laid.IsRuin(of.Name, house.Number)) town.Say(laid.Burn(of.Name, house.Number, false));
+        foreach (WayIn way in of.WaysIn) town.Say(new WayInChange(way.Name));
+        town.Say(new WayInChange(LaidTown.Gap));
+        town.Say(new MadeAnew());
     }
 
     private void BeginPart()
@@ -185,7 +217,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         if (!near) GoAway();
         else if (Laid is LaidTown town && grid is null)
         {
-            grid = world.WaysOf(2, Cell, built!);
+            // A roof alone is five boxes, and under it lie a floor or two and the ground.
+            grid = world.WaysOf(2, Cell, above: 10, [built!]);
             grids = [grid.Id];
             ways = new Wayfinder(ground, new WalkRules { KeepApart = new BodiesApart(about, new()), Footing = new Footing(ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
             Derive(town, deferred);
@@ -482,6 +515,6 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     public void Dispose()
     {
         grid?.Clear();
-        built?.Dispose();
+        foreach ((_, BuiltTown boxes, _) in standing.Values) boxes.Dispose();
     }
 }

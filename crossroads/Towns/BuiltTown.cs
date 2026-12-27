@@ -20,7 +20,7 @@ internal sealed class BuiltTown(BoxWorld world, LaidTown town) : IGridCells, IDi
     {
         Put("outside", town.Outside);
         foreach (LaidHouse house in town.Houses) House(house.Number, isRuin(house.Number));
-        foreach (WayIn way in town.WaysIn) Put($"frame of {way.Name}", LaidTown.Frame(way));
+        foreach (WayIn way in town.WaysIn) Put($"frame of {way.Name}", town.Frame(way));
         Walls(now);
         Gates(now);
     }
@@ -30,7 +30,7 @@ internal sealed class BuiltTown(BoxWorld world, LaidTown town) : IGridCells, IDi
     /// <summary>The walls, with a hole for every way in that there is now.</summary>
     internal void Walls(TownPlan now)
     {
-        foreach (TownWall wall in now.Walls) Put($"wall {wall.Name}", LaidTown.Boxes(wall, now.WaysIn));
+        foreach (TownWall wall in town.Walls) Put($"wall {wall.Name}", town.Boxes(wall, now.WaysIn));
     }
 
     internal void Gates(TownPlan now)
