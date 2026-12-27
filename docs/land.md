@@ -216,6 +216,92 @@ A game may have a value of its own for each point of the grid, such as dampness 
 
 A picture of the whole map needs only the grid's points. `map.AtNode(i)` gives the land at one of them as it is, and costs much less than `At`.
 
+## Ground to walk on
+
+The large map has a point for every 30 to 50 m. `WalkedGround` makes from it the ground that one stands on: small bumps, places that lie level, and roads that are cut and filled into the slope and cross rivers. It answers for any point, and for a whole patch of points at once.
+
+This is a road from a town to a mill, from the map to the ground that is drawn:
+
+```csharp
+// 1. The ground, with bumps of two sizes. The second keeps off bare rock.
+WalkedGround ground = new(map, seed, new()
+{
+    Layers = [new(28, 1.1), new(9, 0.3) { Weight = at => at.Ground.Uneven * (1 - at.Ground.Rock) }],
+});
+
+// 2. Two level places, each as high as the ground there is on average.
+LevelPlace town = LevelPlace.Round("town", townX, townZ, radius: 28, height: 0, skirt: 16);
+LevelPlace mill = LevelPlace.Rectangle("mill", millX, millZ, length: 24, width: 14, turn: 0.6, height: 0, skirt: 8);
+town = town with { Height = ground.NaturalHeight(town) };
+mill = mill with { Height = ground.NaturalHeight(mill) };
+ground.Add(town);
+ground.Add(mill);
+
+// 3. A road between them, along a line that the game has.
+(double X, double Z)[] line = LevelPlace.Join(town, paths.Along(route.Nodes), mill);
+LevelRoad road = ground.Plan("mill road", line, new() { Steepest = 0.09, HalfWidth = 2.5 });
+ground.Add(road);
+
+// 4. What the game builds where the road meets water.
+foreach (RoadCrossing crossing in road.Crossings)
+    if (!crossing.Ford) BuildBridge(crossing.From, crossing.To);
+
+// 5. A chunk of ground, 34 points a side and 12.5 cm apart.
+WalkedSpot[] spots = new WalkedSpot[34 * 34];
+ground.Fill(new GroundPatch(west, north, 0.125, 34, 34), spots);
+```
+
+**One set of rules.** `At(x, z)` and `Fill` go through the same sums. A point has the same numbers to the last digit whoever asks and however far apart the patch's points are, so what is drawn, what is solid and what a walker is told never differ, and patches side by side meet without a seam. Several threads may ask at once.
+
+**What it says about a point** (`WalkedSpot`):
+
+| | |
+| --- | --- |
+| `Height` | The ground, under water too. Under a bridge it is the river's bed |
+| `Water`, `WaterSurface` | Whether a river, a lake or the sea covers it, and how high that stands |
+| `Slope`, `SlopeX`, `SlopeZ` | Rise over run, and how much of it is to the east and to the south |
+| `Place`, `PlaceShare` | The level place it belongs to. 1 is on the place itself, and less is on its skirt |
+| `Road`, `RoadShare` | The same for a road. A road is named in a place and on a crossing too, where it doesn't shape the ground |
+| `Crossing` | The crossing that the road has there |
+| `Land` | What the map has there: warmth, damp, rock, the river and its current |
+
+`At` works out ten heights, nine of them for the slope, and takes 2 to 5 µs. `HeightAt` gives the height alone, in about 0.2 µs. `Natural` and `NaturalHeight` give the ground without places and roads. A place's height has to be worked out from those, or it would go by itself.
+
+**Bumps** are layers of noise, each with a length and a height. Without a `Weight` there is as much of a layer as the map calls the ground uneven. They fade towards the sea and beside rivers. A layer can have another `Shape` than noise, and one with `ReadsSlope` is told how steep the map's land is there and which way it rises.
+
+**Level places** are round, or rectangles turned any way. On the place the ground is exactly as high as it says. Beyond it the skirt leads back to the land.
+- Where the skirts of two places meet, the ground leads from one to the other.
+- Where two places lie on each other, the one added later holds.
+- Places can touch, such as a town's blocks on a slope. Each is level at its own height right up to the edge between them, whichever was added first. The skirts are only around all of them. The edge itself belongs to the higher one.
+
+**A road's height** comes from `Plan`, which changes nothing yet. The road follows the land as it is on average over `Evens` metres. Where that is too steep, it is cut as much as it is filled, and no other line of that steepness stays closer to it. At a level place, and at a road that is there already, it has their height. `Steepest`, `MostFilled` and `MostCut` say how it turned out. Add the places first and then the roads, the main ones before the others.
+
+`road.Line` is the line you gave with heights, and with more points between. The same points make the `Road` that journeys go along:
+
+```csharp
+new Road("mill road", "island", road.Line.Select(p => new Vector3((float)p.X, (float)p.Height, (float)p.Z)));
+```
+
+**A crossing** is there wherever the line meets a river, a lake or the sea. The road stops on one bank and goes on from the other, and the water keeps its bed. `From` and `To` are the two banks, each with its height and how far along the road it is. They tell a bridge builder where the deck goes, and a wagon where to stop if the bridge is down. The game builds the bridge itself. Water no deeper than `FordTo` is a ford, and there the line goes down to the bed.
+
+**What gives way:**
+- A deck is as far above the water as `RoadRules.Clearance` says, or as high as the road can climb by then. `RoadCrossing.Clearance` says what it came to. If that is too little for boats, choose another way or a steeper road.
+- A road is steeper than its rules only where two places leave it no other way, or where a deck would otherwise lie in the water. It is then evenly so on that stretch.
+- Skirts and roads leave ground under water alone. Only a level place fills a river, if you put it in one.
+
+**Changing it while the game runs.** `Add` and `Remove` return the rectangle of land that isn't as it was, to be drawn again. A question that is being answered meanwhile gets the ground from before or from after, and never half of each. A road stays as it was planned when a place on it is taken away.
+
+**What a patch costs.** It needs no new memory. These are for the chunk above, 34 by 34 points 12.5 cm apart, in microseconds, the quickest of many on one thread of a busy machine:
+
+| | Open country | At a river, a road or a town |
+| --- | --- | --- |
+| On a `LandMap` | 150 to 200 | 240 to 510 |
+| On `LandPieces` | 240 | 400 to 470 |
+
+Eight threads at once hardly slow each other down. Slopes are measured over `SlopeOver` metres, on a grid of their own. A fine patch has few of those points. One whose points are further apart than that takes up to ten times as long for its slopes. For distant ground ask for the heights alone.
+
+**A game that changes the land first,** say for a deeper sea, gives its own `ILand`: the land without rivers, the river at a point, and how that cuts in. `LandMap` and `LandPieces` are the two that are there.
+
 ## Giving it to the Engine's sea
 
 The Engine can draw a sea with waves that break on the shore (`engine.Ocean`, explained in its `docs/ocean.md`). It has to know the land for that. A game gives it two numbers for each place of a grid, once, after the land is made:

@@ -33,9 +33,10 @@
     "plan": "planned",
     "reason": "Patch chose it on 2026-12-24, to follow the land. Both games already choose routes over the land and smooth them, and Dagger is missing exactly the half that Wandering has: turning a route into worn ground under your feet. That half needs only a list of points and how busy the path is, so it does not depend on how the land was made. Which places are joined, and what the surface looks like, stay with each game.",
     "startFrom": "wandering",
-    "core": "Routes over easy ground between any list of places, how many of them share a stretch, what each meets at the water, and the smoothed path with its width.",
+    "core": "Routes over easy ground between any list of places, how many of them share a stretch, what each meets at the water, and the smoothed path with its width. Also the road as ground under foot: its heights, how it is cut and filled into the slope, and both banks where it crosses water.",
     "tasks": [
-      12670
+      12670,
+      12964
     ],
     "release": "0.1.20-dev",
     "design": "docs/land.md"

@@ -28,7 +28,7 @@ public readonly record struct NearRiver(int Reach, double Distance, double Surfa
 public sealed class Rivers
 {
     // Squares of this many metres that say which stretches of river come near them.
-    private const double Square = 32;
+    private const double SquareSide = 32;
     /// <summary>
     /// A river dwindles between a node where it runs and one where it is dry. It fills its bed down to the first <see cref="RiverPoint.Wet"/>,
     /// and from the second on nothing is left.
@@ -120,10 +120,27 @@ public sealed class Rivers
     /// <summary>The river whose channel, banks or quiet ground a point is in, if any: where several meet, the one it is deepest inside.</summary>
     public NearRiver? Nearest(double x, double z)
     {
-        if (!squares.TryGetValue((SquareOf(x), SquareOf(z)), out (int Start, int Count) found)) return null;
+        Square square = default;
+        return Nearest(x, z, ref square);
+    }
+
+    /// <summary>The square that was asked about last, and where its stretches are.</summary>
+    internal struct Square
+    {
+        internal bool Known;
+        internal int X, Z, Start, Count;
+    }
+
+    /// <summary>The same, by somebody who asks about many points close together.</summary>
+    internal NearRiver? Nearest(double x, double z, ref Square last)
+    {
+        (int sx, int sz) = (SquareOf(x), SquareOf(z));
+        if (!last.Known || last.X != sx || last.Z != sz)
+            last = squares.TryGetValue((sx, sz), out (int Start, int Count) found) ? new() { Known = true, X = sx, Z = sz, Start = found.Start, Count = found.Count } : new() { Known = true, X = sx, Z = sz };
+        if (last.Count == 0) return null;
         NearRiver? best = null;
         double least = double.MaxValue;
-        foreach ((int r, int p) in near.AsSpan(found.Start, found.Count))
+        foreach ((int r, int p) in near.AsSpan(last.Start, last.Count))
         {
             RiverPoint a = reaches[r][p], b = reaches[r][p + 1];
             (double t, double distance, double length) = Off(a, b, x, z);
@@ -142,7 +159,7 @@ public sealed class Rivers
 
     /// <summary>
     /// How far the nearest middle line is from a point, up to <paramref name="radius"/> metres, and its surface there. Unlike
-    /// <see cref="Nearest"/> it finds a brook as far off as a great river.
+    /// <see cref="Nearest(double, double)"/> it finds a brook as far off as a great river.
     /// </summary>
     public (double Distance, double Surface)? Closest(double x, double z, double radius)
     {
@@ -172,7 +189,7 @@ public sealed class Rivers
 
     private static double Full(double wet) => wet >= StillFull ? 1 : wet <= RunsOut ? 0 : LandNoise.Smooth((wet - RunsOut) / (StillFull - RunsOut));
 
-    private static int SquareOf(double v) => (int)Math.Floor(v / Square);
+    private static int SquareOf(double v) => (int)Math.Floor(v / SquareSide);
 }
 
 /// <summary>Turns a path from node to node into a river's winding line.</summary>

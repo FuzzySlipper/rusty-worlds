@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
+
 namespace RustyWorlds.Land;
 
 /// <summary>What <see cref="LandMap"/> makes of the ground between the nodes.</summary>
@@ -37,7 +40,7 @@ public readonly record struct Ground(double Elevation, double Temperature, doubl
 /// Land that can be asked about any point: smooth between the nodes, with rivers cut into it to the metre. It is made from the
 /// saved fields and never changes.
 /// </summary>
-public sealed class LandMap
+public sealed class LandMap : ILand
 {
     // Water in the middle of a channel shaped like a parabola runs this much faster than all of it on average.
     private const double MiddleCurrent = 1.5;
@@ -113,6 +116,13 @@ public sealed class LandMap
             : Water.LevelsOut > 0 ? Levelled(river, WithoutRivers(river.MiddleX, river.MiddleZ)) : river;
     }
 
+    private NearRiver? RiverAt(double x, double z, ref Rivers.Square square, ref Cell middle)
+    {
+        double radius = Fields.Grid.Radius;
+        return Rivers.Nearest(Math.Clamp(x, -radius, radius), Math.Clamp(z, -radius, radius), ref square) is not NearRiver river ? null
+            : Water.LevelsOut > 0 ? Levelled(river, WithoutRivers(river.MiddleX, river.MiddleZ, ref middle)) : river;
+    }
+
     /// <summary>
     /// A river with its water brought down to that of the lake or the sea it runs into. That goes by the land at its middle line. By the
     /// land at each point its water would lean where a steep shore runs slantwise.
@@ -126,6 +136,14 @@ public sealed class LandMap
 
     /// <summary>The land at a point as it would be if no river had cut into it.</summary>
     public Ground WithoutRivers(double x, double z) => Smooth(x, z) with { LakeSurface = LakeAt(x, z)?.Level ?? double.NegativeInfinity };
+
+    private Ground WithoutRivers(double x, double z, ref Cell cell)
+    {
+        Ground land = Smooth(x, z, ref cell);
+        // All of a cell lies in the same lake's basin.
+        if (!cell.KnowsLake) (cell.Lake, cell.KnowsLake) = (LakeAt(x, z), true);
+        return land with { LakeSurface = cell.Lake?.Level ?? double.NegativeInfinity };
+    }
 
     /// <summary>One node's land as it is, where <see cref="At"/> smooths it with its neighbours'. Rivers aren't in it. It is for a picture of the whole map.</summary>
     public Ground AtNode(int node) => new(Fields.Elevation[node], Fields.Temperature[node], Fields.Moisture[node], rock[node], uneven[node],
@@ -164,22 +182,98 @@ public sealed class LandMap
         return new(height, temperature, moisture, bare, rough);
     }
 
+    /// <summary>
+    /// The same to the last digit, by somebody who asks about many points close together and keeps the cell they are in. For a single point
+    /// it takes longer.
+    /// </summary>
+    internal Ground Smooth(double x, double z, ref Cell cell)
+    {
+        (int ix, int iz, double tx, double tz) = CellOf(x, z);
+        if (!cell.Holds(ix, iz)) Gather(ix, iz, ref cell);
+        Span<double> wx = stackalloc double[4], wz = stackalloc double[4];
+        Spline(tx, wx);
+        Spline(tz, wz);
+        // Four of the five sums side by side, each in the order in which it always was: another order gives other last digits.
+        Vector256<double> four = Vector256<double>.Zero;
+        double rough = 0;
+        for (int b = 0, k = 0; b < 4; b++)
+            for (int a = 0; a < 4; a++, k++)
+            {
+                double w = wx[a] * wz[b];
+                four += Vector256.Create(w) * cell.Four[k];
+                rough += w * cell.Uneven[k];
+            }
+        return new(four[0], four[1], four[2], four[3], rough);
+    }
+
+    private void Gather(int ix, int iz, ref Cell cell)
+    {
+        (LandGrid grid, LandFields fields) = (Fields.Grid, Fields);
+        for (int b = 0, k = 0; b < 4; b++)
+            for (int a = 0; a < 4; a++, k++)
+            {
+                int i = Math.Clamp(iz - 1 + b, 0, grid.Segments) * grid.Side + Math.Clamp(ix - 1 + a, 0, grid.Segments);
+                cell.Four[k] = Vector256.Create((double)fields.Elevation[i], fields.Temperature[i], fields.Moisture[i], rock[i]);
+                cell.Uneven[k] = uneven[i];
+            }
+        cell.Hold(ix, iz);
+    }
+
+    /// <summary>What the sixteen nodes about one cell of the grid have, and the lake there.</summary>
+    internal struct Cell
+    {
+        private int x, z;
+        private bool held;
+        internal Fours Four;
+        internal Ones Uneven;
+        internal bool KnowsLake;
+        internal Lake? Lake;
+
+        internal readonly bool Holds(int ix, int iz) => held && ix == x && iz == z;
+        internal void Hold(int ix, int iz) => (x, z, held, KnowsLake) = (ix, iz, true, false);
+
+        [InlineArray(16)] internal struct Fours { private Vector256<double> first; }
+        [InlineArray(16)] internal struct Ones { private double first; }
+    }
+
+    /// <summary>
+    /// Asks the map about many points close together. What it finds for one often holds for the next, and it answers the same as the map
+    /// does by itself. It is for one thread.
+    /// </summary>
+    internal struct Near
+    {
+        private Cell here, middle;
+        private Rivers.Square square;
+
+        internal Ground WithoutRivers(LandMap map, double x, double z) => map.WithoutRivers(x, z, ref here);
+
+        internal NearRiver? RiverAt(LandMap map, double x, double z) => map.RiverAt(x, z, ref square, ref middle);
+    }
+
     /// <summary>The sixteen nodes about a point and how much each counts there, by a cubic B-spline.</summary>
     private void Weigh(double x, double z, Span<int> nodes, Span<double> weights)
     {
-        if (!double.IsFinite(x) || !double.IsFinite(z)) throw new ArgumentOutOfRangeException(nameof(x), $"{x}, {z} is no place.");
         LandGrid grid = Fields.Grid;
-        double gx = (Math.Clamp(x, -grid.Radius, grid.Radius) + grid.Radius) / grid.Spacing, gz = (Math.Clamp(z, -grid.Radius, grid.Radius) + grid.Radius) / grid.Spacing;
-        int ix = Math.Min((int)gx, grid.Segments - 1), iz = Math.Min((int)gz, grid.Segments - 1);
+        (int ix, int iz, double tx, double tz) = CellOf(x, z);
         Span<double> wx = stackalloc double[4], wz = stackalloc double[4];
-        Spline(gx - ix, wx);
-        Spline(gz - iz, wz);
+        Spline(tx, wx);
+        Spline(tz, wz);
         for (int b = 0; b < 4; b++)
             for (int a = 0; a < 4; a++)
             {
                 nodes[b * 4 + a] = Math.Clamp(iz - 1 + b, 0, grid.Segments) * grid.Side + Math.Clamp(ix - 1 + a, 0, grid.Segments);
                 weights[b * 4 + a] = wx[a] * wz[b];
             }
+    }
+
+    /// <summary>The cell of the grid that a point is in, and how far across it the point is.</summary>
+    private (int X, int Z, double AcrossX, double AcrossZ) CellOf(double x, double z)
+    {
+        if (!double.IsFinite(x) || !double.IsFinite(z)) throw new ArgumentOutOfRangeException(nameof(x), $"{x}, {z} is no place.");
+        LandGrid grid = Fields.Grid;
+        double gx = (Math.Clamp(x, -grid.Radius, grid.Radius) + grid.Radius) / grid.Spacing, gz = (Math.Clamp(z, -grid.Radius, grid.Radius) + grid.Radius) / grid.Spacing;
+        int ix = Math.Min((int)gx, grid.Segments - 1), iz = Math.Min((int)gz, grid.Segments - 1);
+        return (ix, iz, gx - ix, gz - iz);
     }
 
     private static void Spline(double t, Span<double> w)
