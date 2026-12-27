@@ -110,7 +110,7 @@ On 2026-12-27, all five as suggested.
 
 | | |
 | --- | --- |
-| **Worlds** | What a town says, asking for it, and telling those concerned when it changes. Checking spots. Blocks with their sides and plots, turning them, the search, the three sorts of rule, the strip for a wall, swapping. The drawing from above |
+| **Worlds** | What a town says, asking for it, and telling those concerned when it changes. Checking spots, and sharing them out: the full inn is here, and the reasons somebody has to go there are with [people](people.md). Blocks with their sides and plots, turning them, the search, the three sorts of rule, the strip for a wall, swapping. The drawing from above |
 | **Each game** | The blocks and buildings themselves, every look and material, what kinds of town and building there are, every rule and number, what a building is worth when damaged. Who lives there |
 | **Dagger alone** | Its old plans, its names of shops, who may go in and when, what becomes of a shop, its insides |
 | **Wandering alone** | Wealth and upkeep, quays, mills, the Reckoning House, regional customs, its open shop rooms |
@@ -142,6 +142,56 @@ Rooms inside houses aren't made up here. A game says which spots are in a house,
 - Redgate and Northbank say what is in them, from the list they are built from today.
 - When it wants a third town, it draws blocks, starting with eight or ten. How long a block's side is, each game says: 32 metres in Wandering, and probably 16 in Chaos, which suits its cubes.
 - A house that falls and a hole in a wall are said to the town, with how wide the hole is. Somebody on foot needs about 0.75 metres, and the wagon 1.25.
+
+## What a town says, in code
+
+This is the first piece, in `RustyWorlds.Towns`. A town has the name of its place, and so has the inside of a house.
+
+**A game answers three questions** (`ITownSource`). Each is asked only when somebody needs the answer, and the answers are kept.
+
+| | Says | Asked |
+| --- | --- | --- |
+| `Buildings` | Number, name, kind, and for how many it is good for what: six guests can sleep here | For any town, a thousand at once |
+| `Plan` | Outlines, heights, doors with their doorsteps, streets, ways in | When somebody has to know where |
+| `Spots` | Each spot by itself, the best first | Up close. "Not yet" is an answer |
+
+All the words are the game's. `GoodFor("sleep", "guest")` is two of them, and Worlds only looks whether two are the same. Number 0 is the open air of the town, so a bench at the well and a camp without buildings need nothing special. A square is a street that is as wide as it is long.
+
+```csharp
+Towns towns = new(source, rules, new SpotCheck(roster, room, ground));
+Town town = towns["village"];
+
+// When a part of the day begins, for the whole town at once.
+town.Share(clock.Now, everyone.Select(one => new Seeker(one.Who, [new(bed, one.Home), new(guestBed)], one.Turn, Seeker.DrawOf(one.Who, day))));
+Seat? seat = town.Of(mara);     // In which house. It is known from afar.
+Spot? spot = town.SpotOf(mara); // Where exactly, once there is ground.
+
+// Somebody whose house is gone, or who is on the run.
+town.Ask(mara, [new(guestBed, Near: feet)], clock.Now);
+town.GiveUp(mara);
+
+// The one place where a change is said. Leave everything out, and it is as it was made.
+town.Say(new BuildingChange(3) { Rooms = [new(window, 2)] });
+town.Say(new WayInChange("west gate") { Open = false });
+town.Say(new WayInChange("gap") { At = there, Width = 1.1f });
+town.Say(new StreetChange("lane", .8f));
+
+// In every step.
+towns.Step();
+```
+
+**What to know when using it**
+
+- **Places are shared out from the start each time,** by what is known at that moment and by nothing else. So a loaded game that says `Share` again for the same part of the day comes to the same. A house that burns in the middle of the evening has it done again, and whoever has another place afterwards is told (`ITownRules.Moved`). Now and then that is somebody who had nothing to do with the house, because the family came before them.
+- **Whoever comes in addition** keeps their place through every part of the day, until they give it up. Nobody moves up into a place that was given up before the next part of the day.
+- **Less room up close** is found when a spot is looked at. It holds until the game says that something has changed in that building, or has the spots looked at again (`LookAgain`), as when water has fallen.
+- **A spot is good for one thing.** Two that lie on one point are one place, and only the first counts. For a bed it is where one gets out of it.
+- **A spot is moved by a metre at most,** to its own side of every wall, and never nearer to another spot than halfway. The Engine can't tell the inside of a thick wall from a room. So a game says what else it wants of a spot (`ClearSpots.Accepts`), such as that one can walk there from the street.
+- **Which way one looks** is found by looking along sixteen ways at two heights, over a counter or a fence. If the ground that is looked at knows its doors, a shut one is a wall to it. A game whose doors open and shut gives ground that knows none.
+- **Whoever relies on a street or a gate,** such as a wagon, says so (`Rely`) and is told when it changes. That isn't saved, because whoever has the journey says it again.
+- **There is no way through the streets here yet.** Near you the Engine's grid finds one. A wagon far away would need it.
+
+**What it costs,** on a busy machine, for 4,000 people in 1,200 buildings: sharing out a part of the day takes 11 thousandths of a second, a house that is lost in the middle of it 6, and the nearest free bed less than a hundredth of one. The first happens some eight times a day. Looking at one spot takes some forty rays when it has to be turned, so a few spots are done in each step.
 
 ## Fixes that must not be lost
 
