@@ -55,9 +55,13 @@ internal sealed class Seating(Town town, Towns all)
     internal bool IsPlanned => town.IsPlanned;
 
     /// <summary>Where a building is. The plan has to be in.</summary>
-    internal Vector3? MiddleOf(Slots place)
+    /// <param name="place">Its places.</param>
+    /// <param name="laying">How the town is laid out for whoever asks.</param>
+    internal Vector3? MiddleOf(Slots place, Laying laying)
     {
-        if (place.Located.Layout != town.Layout) place.Located = (town.Layout, town.MiddleOf(place.Building.Number, place.IsElsewhere));
+        // Of a town that was made anew before anybody saw its plan there is only the new one.
+        object by = place.Elsewhere ?? (object)(laying.Plan ?? town.Laying.Plan)!;
+        if (place.Located.By != by) place.Located = (by, (by is Standing elsewhere ? town.Find(elsewhere) : ((TownPlan)by).SiteOf(place.Building.Number))?.Middle);
         return place.Located.Middle;
     }
 
@@ -144,7 +148,7 @@ internal sealed class Seating(Town town, Towns all)
         {
             // Nobody will name those of the last part any more. Whoever came in addition goes on without them.
             List<Asker> rest = [.. now.Guests.Values.Where(guest => guest.Seat is null).Select(guest => new Asker(guest.Before ? 0 : 2, now.Guests.IndexOf(guest.Who), guest.Who)).Order()];
-            queue.Insert(0, new Changing(this, []) { Rest = rest, IsDone = true });
+            queue.Insert(0, new Changing(this, [], town.Laying) { Rest = rest, IsDone = true });
             return Push(next, all.AskedAtOnce);
         }
         // They were there before all that has been said since.
@@ -175,7 +179,7 @@ internal sealed class Seating(Town town, Towns all)
         foreach (Changed one in buildings)
             foreach (Slots place in now.Of(one.Number))
                 foreach (ActorId who in place.Who.Values.Order()) Note(who);
-        Push(new Changing(this, buildings));
+        Push(new Changing(this, buildings, town.Laying));
     }
 
     /// <summary>
@@ -299,6 +303,7 @@ internal sealed class Seating(Town town, Towns all)
         // The game may throw here, and then nothing has happened.
         Changed[] buildings = [.. town.AllAsTheyAre()];
         (laid, Owes) = (true, false);
+        now.LayOut(town.Laying);
         foreach (Changed one in buildings)
             foreach (Room room in one.Rooms) now.Add(new Slots(one, room));
         List<Asker> lost = [];
@@ -314,7 +319,7 @@ internal sealed class Seating(Town town, Towns all)
             now.Guests[one.Who] = guest with { Seat = null };
         }
         if (unnamed || lost.Count == 0) return;
-        queue.Add(new Changing(this, []) { Rest = lost, IsDone = true });
+        queue.Add(new Changing(this, [], town.Laying) { Rest = lost, IsDone = true });
         int whole = int.MaxValue;
         if (runs) Run(ref whole);
     }
@@ -336,7 +341,11 @@ internal sealed class Seating(Town town, Towns all)
         busy = true;
         try
         {
-            if (queue.Count > 0 && unnamed || NeedsPlan && !IsPlanned) return false;
+            if (queue.Count > 0 && unnamed || NeedsPlan && !IsPlanned)
+            {
+                town.FindAll();
+                return false;
+            }
             NeedsPlan = false;
             while (queue.Count > 0)
             {
@@ -345,6 +354,7 @@ internal sealed class Seating(Town town, Towns all)
                 if (!(isFirst ? queue[0].Do(ref whole) : queue[0].Do(ref left)))
                 {
                     NeedsPlan = isFirst || left > 0;
+                    town.FindAll();
                     return false;
                 }
                 queue.RemoveAt(0);
@@ -579,7 +589,7 @@ internal sealed class Seating(Town town, Towns all)
     }
 
     /// <summary>Buildings aren't as they were, or something else was found in them.</summary>
-    private sealed class Changing(Seating on, IReadOnlyList<Changed> buildings) : Happening
+    private sealed class Changing(Seating on, IReadOnlyList<Changed> buildings, Laying laying) : Happening
     {
         /// <summary>Those who have lost their place, as far as that is known.</summary>
         internal List<Asker> Rest { get; init; } = [];
@@ -601,6 +611,7 @@ internal sealed class Seating(Town town, Towns all)
         internal override bool Do(ref int left)
         {
             on.touched = true;
+            on.now.LayOut(laying);
             for (; next < buildings.Count; next++) Change(buildings[next]);
             if (!IsDone)
             {
@@ -684,8 +695,8 @@ internal sealed class Seating(Town town, Towns all)
 /// <param name="Building">What it is now, or null when it is gone.</param>
 /// <param name="Rooms">What it is good for, and for how many. There are none when it is gone.</param>
 /// <param name="IsAnew">Whether the game has said something of it, and not only looked. Then it is asked again who may be there.</param>
-/// <param name="IsElsewhere">Whether it may stand elsewhere than in the plan (<see cref="ITownSource.SiteOf"/>).</param>
-internal sealed record Changed(int Number, Building? Building, IReadOnlyList<Room> Rooms, bool IsAnew, bool IsElsewhere)
+/// <param name="Elsewhere">Where it is if that may be elsewhere than in the plan (<see cref="ITownSource.SiteOf"/>).</param>
+internal sealed record Changed(int Number, Building? Building, IReadOnlyList<Room> Rooms, bool IsAnew, Standing? Elsewhere)
 {
     internal bool IsThere(in Seat seat)
     {

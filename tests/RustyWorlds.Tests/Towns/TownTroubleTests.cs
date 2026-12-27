@@ -98,6 +98,45 @@ public sealed class TownTroubleTests
         foreach (int house in new[] { Inn, Aunt }) one.Say(new BuildingChange(house) { Kind = "elsewhere" });
     }, 1);
 
+    /// <summary>The inn is said to be another one twice, and stands elsewhere the second time. Whoever asked in between knew it at its first place.</summary>
+    [Fact]
+    public void Whoever_asked_between_two_changes_is_measured_against_the_first() => Same((own, one) =>
+    {
+        one.Say(new BuildingChange(Inn) { Kind = "white inn" });
+        one.Ask(Person(1), nearest, 0);
+        own.Sites[Inn] = House(Inn, new(300, 0, 0));
+        one.Say(new BuildingChange(Inn) { Kind = "far inn" });
+        Assert.True(!own.Planned || At(one, 1) == "1sleep0");
+        one.Ask(Person(2), nearest, 0);
+    }, 1, 2);
+
+    /// <summary>The same when the game threw while they were asking, and made the whole town anew before it was their turn again.</summary>
+    [Fact]
+    public void Whoever_asked_before_the_town_was_made_anew_is_measured_against_the_old_one()
+    {
+        string[] came = [.. new[] { false, true }.Select(throws =>
+        {
+            Shire own = new();
+            AllTowns all = own.Make();
+            Town one = all[Village];
+            one.Say(new BuildingChange(Aunt) { Kind = "aunt" });
+            Assert.NotNull(one.Plan);
+            if (throws) own.May = (_, _, _) => throw new TimeoutException();
+            Exception? thrown = Record.Exception(() => one.Ask(Person(1), [new(GuestBed, Near: new(81, 0, 0))], 0));
+            Assert.Equal(throws, thrown is TimeoutException);
+            Record.Exception(() => one.Ask(Person(2), [new(Bed, Near: new(59, 0, 0))], 0));
+            // The houses have changed places, and nobody has to move for it.
+            own.Plans[Village] = new TownPlan([.. own.Lists[Village].Where(house => house.Number != 0).Select(house => House(house.Number, new(100 - house.Number * 20, 0, 0)))], [], []);
+            own.Sites[Aunt] = House(Aunt, new(20, 0, 0));
+            Record.Exception(() => one.Say(new MadeAnew([])));
+            own.May = (_, _, _) => true;
+            all.Step();
+            one.Ask(Person(3), [new(GuestBed, Near: new(81, 0, 0))], 0);
+            return At(one, 1, 2, 3);
+        })];
+        Assert.Equal(["4sleep0 3sleep0 1sleep0", "4sleep0 3sleep0 1sleep0"], came);
+    }
+
     /// <summary>A game that says the same in every step until it counts doesn't have it done over and over.</summary>
     [Fact]
     public void To_say_the_same_again_while_it_waits_changes_nothing()
@@ -172,6 +211,24 @@ public sealed class TownTroubleTests
         shire.Lists[Village] = right;
         Assert.True(others[Village].Share(0, all));
         Assert.Equal("1sleep0 1sit0", At(others[Village], 1, 2));
+    }
+
+    /// <summary>To see whether there is such a gate the town asks for its plan. If that goes wrong, the gate is shut all the same.</summary>
+    [Theory]
+    [InlineData("west gate")]
+    [InlineData("lane")]
+    public void What_was_said_of_a_gate_or_a_street_counts_though_the_game_throws(string what)
+    {
+        town.Rely(Person(9), what);
+        shire.Trouble = () => throw new TimeoutException();
+        Assert.Throws<TimeoutException>(() => town.Say(what == "lane" ? new StreetChange("a cart", what, new Narrow(0, 5, 1)) : new WayInChange(what) { Open = false }));
+        Assert.Empty(shire.Told);
+        shire.Trouble = null;
+        towns.Step();
+        Assert.Equal([what == "lane" ? "StreetChange" : "WayInChange", "1009 relied on it"], shire.Told);
+        Assert.True(what == "lane" ? town.Plan!.Streets[0].Narrows.Count == 1 : !town.Plan!.WaysIn[0].Open);
+        // Once it can be seen, what isn't there is refused.
+        Assert.Throws<KeyNotFoundException>(() => town.Say(new WayInChange("no gate") { Open = false }));
     }
 
     [Fact]
@@ -434,9 +491,47 @@ public sealed class TownTroubleTests
         Assert.Equal(its, all[Village].LookUpClose(first)![^1].At!.Value.Feet);
     }
 
+    /// <summary>
+    /// A spot was moved off its point, because something stands there, before anybody knew of one that was named right where it is now: in another house, or a new one in the open. The first stays, and
+    /// the second goes beside it, also when all are looked at again. Two chairs that were named close together stay where they are.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Nobody_is_put_where_somebody_was_moved_to(bool inTheOpen)
+    {
+        AllTowns all = new(shire, shire, new Mover { Blocked = new(5, 0, 5) });
+        Town one = all[Village];
+        int first = inTheOpen ? Building.OpenAir : Inn, second = inTheOpen ? Building.OpenAir : Forge;
+        TownSpot At(string name, GoodFor what, Vector3 feet) => new(name, what, new Spot(Village, feet));
+        TownSpot porch = At("porch", first == Inn ? Chair : Well, new(5, 0, 5));
+        shire.SpotsOf[(Village, Building.OpenAir)] = [];
+        shire.SpotsOf[(Village, first)] = [porch];
+        one.LookUpClose(first);
+        all.Step(100);
+        Vector3 moved = one.LookUpClose(first)![0].At!.Value.Feet;
+        Assert.NotEqual(porch.At.Feet, moved);
+        TownSpot[] later = [At("later", Bench, moved), At("chair 1", Bench, new(30, 0, 30)), At("chair 2", Bench, new(30.3f, 0, 30))];
+        shire.SpotsOf[(Village, second)] = inTheOpen ? [porch, .. later] : later;
+        if (inTheOpen) one.Say(new BuildingChange(second) { Rooms = [new(Well, 1), new(Bench, 3)] });
+        one.LookUpClose(second);
+        all.Step(100);
+        for (int again = 0; again < 2; again++)
+        {
+            SeenSpot[] seen = [.. new[] { first, second }.Distinct().SelectMany(house => one.LookUpClose(house)!)];
+            Assert.Equal(moved, seen[0].At!.Value.Feet);
+            Assert.InRange(Vector3.Distance(moved, seen[1].At!.Value.Feet), .6f, 2);
+            Assert.Equal(later[1..].Select(spot => spot.At), seen[2..].Select(spot => spot.At!.Value));
+            one.LookAgain(_ => true);
+            all.Step(100);
+        }
+    }
+
     /// <summary>Open ground, on which one may be moved a little to eight sides.</summary>
     private sealed class Mover : ISpotCheck
     {
+        internal Vector3? Blocked { get; init; }
+
         public bool IsReady(in Spot at) => true;
 
         public Spot? Check(TownSpot spot, Func<Spot, bool> mayMoveTo)
@@ -444,7 +539,7 @@ public sealed class TownTroubleTests
             for (int i = 0; i < 9; i++)
             {
                 Spot to = spot.At with { Feet = spot.At.Feet + (i == 0 ? Vector3.Zero : new Vector3(MathF.Sin(i * MathF.PI / 4), 0, MathF.Cos(i * MathF.PI / 4)) * .9f) };
-                if (mayMoveTo(to)) return to;
+                if (to.Feet != Blocked && mayMoveTo(to)) return to;
             }
             return null;
         }

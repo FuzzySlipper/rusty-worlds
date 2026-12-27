@@ -68,6 +68,12 @@ public sealed class AnyTownTests
                 break;
             case 4 when shire.Lists[Village].Any(one => one.Number == house):
                 BuildingChange change = new(house) { Rooms = dice.Next(3) == 0 ? null : [new(Bed, dice.Next(5)), new(GuestBed, dice.Next(5))], Gone = dice.Next(4) == 0 };
+                if (dice.Next(3) == 0)
+                {
+                    float x = dice.Next(100);
+                    shire.Sites[house] = slow.Sites[house] = Shire.House(house, new(x, 0, 0));
+                    change = change with { Kind = "elsewhere" };
+                }
                 SayRightAfterLoading(change);
                 Both(all => all[Village].Say(change));
                 break;
