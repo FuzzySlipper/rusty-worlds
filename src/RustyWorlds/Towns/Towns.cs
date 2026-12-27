@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using RustyWorlds.Actors;
 using RustyWorlds.Developing;
 using RustyWorlds.Walking;
@@ -22,8 +23,9 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
 
     private readonly Dictionary<string, Town> towns = [];
     private readonly Queue<(Town Town, UpClose Seen, int Spot)> waiting = [];
-    private readonly HashSet<Town> looked = [], planless = [];
+    private readonly HashSet<Town> looked = [], goOn = [];
     private bool steps;
+    private ExceptionDispatchInfo? wrong;
 
     /// <summary>How much room somebody on foot needs, for a spot that says nothing else.</summary>
     public BodySize OnFoot { get; init; } = onFoot;
@@ -59,7 +61,7 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
     public void Step(int most = 2)
     {
         // Whoever is told something in a step may not take the next one.
-        if (steps || waiting.Count == 0 && planless.Count == 0) return;
+        if (steps || waiting.Count == 0 && goOn.Count == 0) return;
         using Timing timing = timedAs.Time();
         steps = true;
         try
@@ -72,17 +74,26 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
             looked.Clear();
             steps = false;
         }
+        // One town that can't go on doesn't hold up the others.
+        ExceptionDispatchInfo? first = wrong;
+        wrong = null;
+        first?.Throw();
     }
 
     private void GoOn()
     {
-        foreach (Town town in planless) looked.Add(town);
+        foreach (Town town in goOn) looked.Add(town);
         int left = AskedAtOnce;
         foreach (Town town in looked)
-        {
-            town.GoOn(ref left);
-            if (!town.Waits) planless.Remove(town);
-        }
+            try
+            {
+                town.GoOn(ref left);
+                if (!town.Waits) goOn.Remove(town);
+            }
+            catch (Exception thrown)
+            {
+                wrong ??= ExceptionDispatchInfo.Capture(thrown);
+            }
         looked.Clear();
     }
 
@@ -92,15 +103,29 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
         {
             (Town town, UpClose seen, int spot) = waiting.Dequeue();
             if (seen.Gone || !seen.Waits[spot]) continue;
-            if (!town.CheckWaiting(seen, spot))
+            bool isThere = true;
+            try
             {
-                waiting.Enqueue((town, seen, spot));
-                continue;
+                isThere = town.CheckWaiting(seen, spot);
             }
+            catch (Exception thrown)
+            {
+                wrong ??= ExceptionDispatchInfo.Capture(thrown);
+            }
+            if (seen.Waits[spot]) waiting.Enqueue((town, seen, spot));
+            if (!isThere) continue;
             most--;
             looked.Add(town);
         }
-        foreach (Town town in looked) town.Settle();
+        foreach (Town town in looked)
+            try
+            {
+                town.Settle();
+            }
+            catch (Exception thrown)
+            {
+                wrong ??= ExceptionDispatchInfo.Capture(thrown);
+            }
     }
 
     /// <summary>
@@ -135,6 +160,6 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
     internal BodySize SizeOf(TownSpot spot) => spot.Size ?? OnFoot;
     internal bool IsReady(in Spot at) => ground?.IsReady(at) ?? true;
     internal Spot? Check(TownSpot spot, Func<Spot, bool> mayMoveTo) => ground is null ? spot.At : ground.Check(spot.Size is null ? spot with { Size = OnFoot } : spot, mayMoveTo);
-    internal void GoesOn(Town town) => planless.Add(town);
+    internal void GoesOn(Town town) => goOn.Add(town);
     internal void Waits(Town town, UpClose seen, int spot) => waiting.Enqueue((town, seen, spot));
 }

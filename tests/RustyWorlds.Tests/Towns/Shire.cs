@@ -26,6 +26,9 @@ internal sealed class Shire : ITownSource, ITownRules, ISpotCheck
     internal bool Loaded { get; set; } = true;
     internal Func<ActorId, Building, double, bool> May { get; set; } = (_, _, _) => true;
     internal List<string> Told { get; } = [];
+
+    /// <summary>What goes wrong when the game is asked who may go where, or where something stands, if anything.</summary>
+    internal Action? Trouble { get; set; }
     internal int ListsAsked { get; private set; }
     internal int PlansAsked { get; private set; }
     internal int SpotsAsked { get; private set; }
@@ -78,11 +81,16 @@ internal sealed class Shire : ITownSource, ITownRules, ISpotCheck
     /// <summary>Where buildings stand that the game has said something about, for those that don't stand where they did.</summary>
     internal Dictionary<int, Site> Sites { get; } = [];
 
-    Site? ITownSource.SiteOf(string town, int building) => Sites.TryGetValue(building, out Site? site) ? site : building == Building.OpenAir ? null : House(building, new(building * 20, 0, 0));
+    Site? ITownSource.SiteOf(string town, int building)
+    {
+        Trouble?.Invoke();
+        return Sites.TryGetValue(building, out Site? site) ? site : building == Building.OpenAir ? null : House(building, new(building * 20, 0, 0));
+    }
 
     TownPlan? ITownSource.Plan(string town)
     {
         PlansAsked++;
+        Trouble?.Invoke();
         if (!Planned) return null;
         return Plans.TryGetValue(town, out TownPlan? plan) ? plan : new TownPlan([.. Lists.GetValueOrDefault(town, []).Where(one => one.Number != 0).Select(one => House(one.Number, new(one.Number * 20, 0, 0)))],
             [new Street("lane", [new(0, 0, 10), new(100, 0, 10)], 4)], [new WayIn("west gate", new Spot(town, new(0, 0, 10), MathF.PI / 2), 3, 4)]);
@@ -100,7 +108,11 @@ internal sealed class Shire : ITownSource, ITownRules, ISpotCheck
     internal static IEnumerable<TownSpot> Named(string town, GoodFor what, int many, int building) =>
         Enumerable.Range(0, many).Select(i => new TownSpot($"{building} {what} {i}", what, new Spot(town, new(building * 20 + i, 0, what.What.Length * 20 + what.Whom.Length))));
 
-    bool ITownRules.MayUse(ActorId who, Town town, Building building, GoodFor what, double at) => May(who, building, at);
+    bool ITownRules.MayUse(ActorId who, Town town, Building building, GoodFor what, double at)
+    {
+        Trouble?.Invoke();
+        return May(who, building, at);
+    }
 
     void ITownRules.Changed(Town town, TownChange change)
     {

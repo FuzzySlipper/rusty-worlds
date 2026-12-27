@@ -7,7 +7,8 @@ using static RustyWorlds.Tests.Towns.Shire;
 namespace RustyWorlds.Tests.Towns;
 
 /// <summary>
-/// Whatever happens to a town, in whatever order: no two have one place, nobody moves whom it doesn't touch, and whoever does is told. It is the same after loading, and when the plan comes late.
+/// Whatever happens to a town, in whatever order: no two have one place, nobody moves whom it doesn't touch, and whoever does is told. It is the same after loading, and when the plan comes late
+/// and the game throws now and then.
 /// </summary>
 public sealed class AnyTownTests
 {
@@ -18,6 +19,7 @@ public sealed class AnyTownTests
     private readonly Random dice;
     private Seeker[] people = [];
     private double since;
+    private bool isThrowing;
     private string log = "";
 
     public AnyTownTests() : this(0) { }
@@ -27,6 +29,11 @@ public sealed class AnyTownTests
         dice = new Random(seed);
         log = $"game {seed}:";
         (towns, late) = (shire.Make(), slow.Make(askedAtOnce: dice.Next(2) == 0 ? 3 : 1000));
+        Random luck = new(seed);
+        slow.Trouble = () =>
+        {
+            if (isThrowing && luck.Next(6) == 0) throw new TimeoutException();
+        };
         shire.OnMoved = who => told[who] = towns[Village].Of(who);
     }
 
@@ -61,6 +68,7 @@ public sealed class AnyTownTests
                 break;
             case 4 when shire.Lists[Village].Any(one => one.Number == house):
                 BuildingChange change = new(house) { Rooms = dice.Next(3) == 0 ? null : [new(Bed, dice.Next(5)), new(GuestBed, dice.Next(5))], Gone = dice.Next(4) == 0 };
+                SayRightAfterLoading(change);
                 Both(all => all[Village].Say(change));
                 break;
             case 5:
@@ -71,18 +79,18 @@ public sealed class AnyTownTests
                 break;
             case 6 or 7:
                 CatchUp();
-                Both(all => all[Village].SpotOf(Person(who)));
+                Both(all => all[Village].SpotOf(Person(who)), mayThrow: false);
                 break;
             case 8:
                 CatchUp();
                 shire.Bad.Clear();
                 slow.Bad.Clear();
                 int part = dice.Next(2);
-                Both(all => all[Village].LookAgain(at => (int)at.Feet.X % 2 == part));
+                Both(all => all[Village].LookAgain(at => (int)at.Feet.X % 2 == part), mayThrow: false);
                 break;
             case 9:
                 CatchUp();
-                Both(all => all.Step(3));
+                Both(all => all.Step(3), mayThrow: false);
                 break;
             case 10:
                 // They are named again in the same part of the day, and some are others.
@@ -97,7 +105,7 @@ public sealed class AnyTownTests
                 {
                     all.LetGo(Village);
                     all[Village].Share(since, people);
-                });
+                }, mayThrow: false);
                 break;
             case 13: Both(all => all[Village].Free(house, Bed)); break;
         }
@@ -131,6 +139,22 @@ public sealed class AnyTownTests
         if (late[Village].Waits) Assert.Contains(late.Read().Single().Guests, guest => guest.Who == Person(who));
     }
 
+    /// <summary>It makes no difference whether it is said before or after those whose day it is are named again.</summary>
+    private void SayRightAfterLoading(BuildingChange change)
+    {
+        Action<ActorId>? tells = shire.OnMoved;
+        shire.OnMoved = null;
+        // A town of which nothing was saved doesn't know that this part of the day had begun.
+        bool isKnown = towns.Read().Any(state => state.Since is not null);
+        AllTowns before = shire.Loads(towns), after = shire.Loads(towns);
+        before[Village].Say(change);
+        foreach (AllTowns all in (AllTowns[])[before, after]) all[Village].Share(since, people);
+        after[Village].Say(change);
+        shire.OnMoved = tells;
+        IsValid(before, Where(before));
+        if (isKnown) Same(Where(after), Where(before), "said right after loading");
+    }
+
     private void MakeAnew(int house)
     {
         CatchUp();
@@ -144,10 +168,21 @@ public sealed class AnyTownTests
 
     private Seeker Somebody(int i) => new(Person(i), [new(dice.Next(2) == 0 ? Bed : GuestBed, dice.Next(1, 5)), new(GuestBed, Near: new(dice.Next(90), 0, 0)), new(Bed), new(Chair)], dice.Next(2), (ulong)dice.Next(50));
 
-    private void Both(Action<AllTowns> does)
+    /// <param name="does">What happens.</param>
+    /// <param name="mayThrow">Whether the town goes on with it by itself if the game throws. Whoever wants to look at a spot or to let go of a town has to do that again.</param>
+    private void Both(Action<AllTowns> does, bool mayThrow = true)
     {
         does(towns);
-        does(late);
+        isThrowing = mayThrow && dice.Next(2) == 0;
+        try
+        {
+            does(late);
+        }
+        catch (TimeoutException) when (isThrowing)
+        {
+            // It goes on with it later.
+        }
+        isThrowing = false;
     }
 
     /// <summary>Its plan is in, and it is as far as the other one.</summary>

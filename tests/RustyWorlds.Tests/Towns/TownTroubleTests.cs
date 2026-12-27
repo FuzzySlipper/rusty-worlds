@@ -146,10 +146,21 @@ public sealed class TownTroubleTests
         Assert.Equal("1sleep0 1sit0", At(town, 1, 2));
 
         town.LookUpClose(Inn);
+        // Whoever moves and whoever relied on something hears of it in the next step.
+        shire.Told.Clear();
+        town.Rely(Person(9), "lane", "west gate");
         shire.SpotsOf[(Village, Inn)] = new Throws<TownSpot>();
         Assert.Throws<TimeoutException>(() => town.Say(new BuildingChange(Inn) { Rooms = [new(Chair, 3)] }));
         shire.SpotsOf.Clear();
+        Assert.Empty(shire.Told);
         Assert.Equal("1sit1 1sit0", At(town, 1, 2));
+        towns.Step();
+        Assert.Equal(["BuildingChange", "1001 1 to 1"], shire.Told);
+        shire.May = (_, _, _) => throw new TimeoutException();
+        Assert.Throws<TimeoutException>(() => town.Say(new MadeAnew()));
+        shire.May = (_, _, _) => true;
+        towns.Step();
+        Assert.Equal(["MadeAnew", "1009 relied on it"], shire.Told[2..]);
         Assert.NotNull(town.SpotOf(Person(1)));
 
         IReadOnlyList<Building> right = shire.Lists[Village];
@@ -161,6 +172,51 @@ public sealed class TownTroubleTests
         shire.Lists[Village] = right;
         Assert.True(others[Village].Share(0, all));
         Assert.Equal("1sleep0 1sit0", At(others[Village], 1, 2));
+    }
+
+    [Fact]
+    public void When_the_first_who_is_told_throws_the_others_are_told_in_the_next_step()
+    {
+        town.Share(0, Enumerable.Range(1, 3).Select(i => new Seeker(Person(i), [new(Bed, Home), new(Chair, Inn)], i)));
+        shire.OnMoved = _ =>
+        {
+            shire.OnMoved = null;
+            throw new TimeoutException();
+        };
+        Assert.Throws<TimeoutException>(() => town.Say(new BuildingChange(Home) { Gone = true }));
+        towns.Step();
+        Assert.Equal(["BuildingChange", "1001 3 to 1", "1002 3 to 1", "1003 3 to 1"], shire.Told);
+    }
+
+    /// <summary>One town throws in every step, first for somebody in it and then for its spots. The others go on, and so does it once it can.</summary>
+    [Fact]
+    public void One_town_that_throws_holds_up_no_other()
+    {
+        Town other = towns["other"];
+        shire.Planned = false;
+        town.Ask(Person(1), nearest, 0);
+        other.Ask(Person(2), nearest, 0);
+        shire.Planned = true;
+        shire.May = (who, _, _) => who == Person(1) ? throw new TimeoutException() : true;
+        for (int i = 0; i < 2; i++) Assert.Throws<TimeoutException>(() => towns.Step());
+        Assert.Equal("nowhere", At(town, 1));
+        Assert.Equal("1sleep0", At(other, 2));
+        shire.May = (_, _, _) => true;
+        towns.Step();
+        Assert.Equal("1sleep0", At(town, 1));
+
+        shire.Lists["third"] = [new(Building.OpenAir, "green", "", [new(Well, 1)]), new(1, "Inn", "", [new(GuestBed, 1)])];
+        shire.SpotsOf[("third", 0)] = new Throws<TownSpot>();
+        shire.Bad.Add($"{Inn} {GuestBed} 0");
+        towns["third"].LookUpClose(1);
+        town.LookUpClose(Inn);
+        Assert.Throws<TimeoutException>(() => towns.Step(100));
+        Assert.Equal("1sleep1", At(town, 1));
+        shire.SpotsOf.Clear();
+        // What stands in the open is asked for with the first house, and then waits its turn.
+        for (int i = 0; i < 2; i++) towns.Step(100);
+        Assert.Equal(0, towns.Waiting);
+        Assert.True(towns["third"].LookUpClose(1)![0].Checked);
     }
 
     [Fact]
@@ -214,6 +270,76 @@ public sealed class TownTroubleTests
         loaded[Village].Say(new BuildingChange(Inn) { Gone = true });
         Assert.Equal("4sleep0", At(loaded[Village], 1));
         Assert.Equal(["BuildingChange", "1001 1 to 4"], shire.Told);
+    }
+
+    /// <summary>The bed they would rather have is free by now. Whoever only has to take another in the same house stays there all the same.</summary>
+    [Theory]
+    [InlineData("a bad bed")]
+    [InlineData("fewer beds")]
+    [InlineData("nobody is let in")]
+    public void A_guest_who_was_just_loaded_moves_as_if_they_hadnt_been(string how)
+    {
+        town.Ask(Person(9), [new(GuestBed, Aunt)], 0);
+        for (int i = 1; i < 6; i++) town.Ask(Person(i), [new(GuestBed, Aunt), new(GuestBed, Inn)], 0);
+        foreach (int gone in new[] { 1, 2, 3, 4, 9 }) town.GiveUp(Person(gone));
+        AllTowns loaded = shire.Loads(towns);
+        Assert.Equal("1sleep4", At(loaded[Village], 5));
+        if (how == "a bad bed") shire.Bad.Add($"{Inn} {GuestBed} 4");
+        shire.May = (_, building, _) => building.Kind != "ruin";
+        foreach (Town one in (Town[])[town, loaded[Village]])
+        {
+            if (how == "a bad bed") one.SpotOf(Person(5));
+            else one.Say(how == "fewer beds" ? new BuildingChange(Inn) { Rooms = [new(GuestBed, 3)] } : new BuildingChange(Inn) { Kind = "ruin" });
+            Assert.Equal(how == "nobody is let in" ? "4sleep0" : "1sleep0", At(one, 5));
+        }
+    }
+
+    /// <summary>Two who wait are loaded, and there is nothing for the first. A part of the day begins, and the next one before the plan is in.</summary>
+    [Fact]
+    public void Nobody_who_waits_is_lost_when_they_are_loaded_and_the_day_goes_on()
+    {
+        shire.Planned = false;
+        town.Share(1, []);
+        town.Ask(Person(1), nearest, 1);
+        town.Ask(Person(2), [new(Chair, Inn)], 1);
+        town.Ask(Person(3), nearest, 1);
+        town.GiveUp(Person(1));
+        towns.LetGo(Village);
+        town.Share(6, Enumerable.Range(10, 10).Select(i => new Seeker(Person(i), [new(Chair, Inn)])));
+        town.Share(12, []);
+        shire.Planned = true;
+        towns.Step();
+        Assert.Equal("1sit0 1sleep0", At(town, 2, 3));
+        Assert.Equal(9, town.Free(Inn, Chair));
+        town.Say(new BuildingChange(Inn) { Kind = "inn again" });
+        Assert.Equal("1sit0 1sleep0", At(town, 2, 3));
+
+        // The same where nobody has a day, and the first gets nothing. They are told.
+        shire.Planned = false;
+        AllTowns others = shire.Make();
+        others[Village].Ask(Person(2), nearest, 0);
+        others[Village].Ask(Person(4), [new(Well, Inn)], 0);
+        others[Village].Ask(Person(3), nearest, 0);
+        AllTowns loaded = shire.Loads(others);
+        loaded.Step();
+        shire.Told.Clear();
+        shire.Planned = true;
+        loaded.Step();
+        Assert.Equal(["1002 nowhere to 1", "1003 nowhere to 1", "1004 nowhere to nowhere"], shire.Told.Order());
+    }
+
+    [Fact]
+    public void A_part_of_the_day_isnt_lost_when_the_game_throws_for_somebody_who_was_loaded()
+    {
+        shire.Planned = false;
+        town.Ask(Person(1), nearest, 0);
+        AllTowns loaded = shire.Loads(towns);
+        shire.Planned = true;
+        shire.May = (_, _, _) => throw new TimeoutException();
+        Assert.Throws<TimeoutException>(() => loaded[Village].Share(6, [new Seeker(Person(2), [new(Bed, Home)])]));
+        shire.May = (_, _, _) => true;
+        loaded.Step();
+        Assert.Equal("1sleep0 3sleep0", At(loaded[Village], 1, 2));
     }
 
     [Fact]
@@ -302,6 +428,10 @@ public sealed class TownTroubleTests
         all.Step(100);
         Assert.Equal(its, all[Village].LookUpClose(first)![^1].At!.Value.Feet);
         Assert.Equal(2, new[] { first, second }.SelectMany(house => all[Village].LookUpClose(house)!).Select(spot => spot.At!.Value.Feet).Distinct().Count());
+        // Also when all of them are looked at once more.
+        all[Village].LookAgain(_ => true);
+        all.Step(100);
+        Assert.Equal(its, all[Village].LookUpClose(first)![^1].At!.Value.Feet);
     }
 
     /// <summary>Open ground, on which one may be moved a little to eight sides.</summary>

@@ -37,10 +37,7 @@ internal sealed class Seating(Town town, Towns all)
     private readonly HashSet<ActorId> hears = [];
     private bool tellShared;
 
-    // Those who came in addition and for whom nothing was free. They stay in their order until everybody has been asked.
-    private readonly List<ActorId> inVain = [];
-
-    // Whether this was loaded, or let go of, in the middle of a part of the day, and nobody has named those whose day it is.
+    // Whether this was loaded, or let go of, in the middle of a part of the day, and nobody has named those whose day it is. Everything waits until somebody has.
     private bool unnamed;
 
     // Whether something is just being worked out, and the game must not begin anything else from within its own answer.
@@ -128,25 +125,37 @@ internal sealed class Seating(Town town, Towns all)
 
     internal bool Share(double at, Seeker[] everyone)
     {
-        Ready();
+        Ready(runs: false);
         bool begins = at != since;
         since = at;
-        if (queue.Count > 0 && queue[^1] is Sharing last)
+        Sharing? last = queue.FindLast(one => one is Sharing) as Sharing;
+        if (last is not null && !begins && last.IsFor(everyone))
         {
-            // It is said again and again until it counts, or the next part of the day has begun and nobody will see how this one was.
-            if (!begins && last.IsFor(everyone))
-            {
-                int left = all.AskedAtOnce;
-                return Run(ref left, last);
-            }
-            if (begins && last.Begins) queue.RemoveAt(queue.Count - 1);
+            // It is said again and again until it counts.
+            int left = all.AskedAtOnce;
+            return Run(ref left, last);
         }
-        return Push(new Sharing(this, everyone, at, begins), all.AskedAtOnce);
+        // The next part of the day has begun, and nobody will see how this one was.
+        if (last is { Begins: true } && begins && queue[^1] == last) queue.RemoveAt(queue.Count - 1);
+        Sharing next = new(this, everyone, at, begins);
+        if (!unnamed) return Push(next, all.AskedAtOnce);
+        unnamed = false;
+        if (begins)
+        {
+            // Nobody will name those of the last part any more. Whoever came in addition goes on without them.
+            List<Asker> rest = [.. now.Guests.Values.Where(guest => guest.Seat is null).Select(guest => new Asker(guest.Before ? 0 : 2, now.Guests.IndexOf(guest.Who), guest.Who)).Order()];
+            queue.Insert(0, new Changing(this, []) { Rest = rest, IsDone = true });
+            return Push(next, all.AskedAtOnce);
+        }
+        // They were there before all that has been said since.
+        queue.Insert(0, next);
+        int most = all.AskedAtOnce;
+        return Run(ref most, next);
     }
 
     internal void Ask(ActorId who, IReadOnlyList<Choice> choices, double at)
     {
-        Ready();
+        Ready(runs: false);
         Push(new Asking(this, new GuestEntry(who, null, at, choices, false)));
     }
 
@@ -154,7 +163,7 @@ internal sealed class Seating(Town town, Towns all)
     {
         Guard();
         if (GuestOf(who) is null) return;
-        Ready();
+        Ready(runs: false);
         Push(new Leaving(this, who));
     }
 
@@ -162,16 +171,20 @@ internal sealed class Seating(Town town, Towns all)
     internal void Change(IReadOnlyList<Changed> buildings)
     {
         Guard();
-        if (!laid)
-        {
-            // Whoever was loaded with a place there has lost it.
-            if (now.Guests.Count > 0) Ready();
-            return;
-        }
+        if (!laid) return;
         foreach (Changed one in buildings)
             foreach (Slots place in now.Of(one.Number))
                 foreach (ActorId who in place.Who.Values.Order()) Note(who);
         Push(new Changing(this, buildings));
+    }
+
+    /// <summary>
+    /// Something is about to become otherwise. A town that was loaded is laid out first, as it was, so that whoever has a place in it loses it like anybody else.
+    /// </summary>
+    /// <param name="runs">Whether whoever has none any more asks at once. Otherwise that has to happen right after this.</param>
+    internal void LayOutLoaded(bool runs)
+    {
+        if (!laid && (unnamed || now.Guests.Count > 0)) Ready(runs);
     }
 
     /// <summary>Goes on where it had to wait.</summary>
@@ -179,7 +192,7 @@ internal sealed class Seating(Town town, Towns all)
     {
         if (queue.Count == 0 && !Owes) return;
         Guard();
-        if (!laid) Ready();
+        Ready(runs: false);
         if (queue.Count > 0 && left > 0) Run(ref left);
     }
 
@@ -233,7 +246,6 @@ internal sealed class Seating(Town town, Towns all)
         now = new Seats(this);
         foreach (GuestEntry guest in guests) now.Guests.Add(guest.Who, guest);
         queue.Clear();
-        inVain.Clear();
         // Whoever is still to be told of the place they asked for hears of it. The others are for the game to ask, once it has named them again.
         foreach (ActorId who in untold)
             if (turns.ContainsKey(who) && !now.Guests.ContainsKey(who)) toldOf.Remove(who);
@@ -279,7 +291,8 @@ internal sealed class Seating(Town town, Towns all)
     }
 
     /// <summary>Has the buildings there, if nobody has asked yet.</summary>
-    private void Ready()
+    /// <param name="runs">Whether whoever was loaded and has no place asks for one now. Whoever has something else to add to that does so first, so that it isn't lost if the game throws.</param>
+    private void Ready(bool runs = true)
     {
         Guard();
         if (laid) return;
@@ -297,10 +310,13 @@ internal sealed class Seating(Town town, Towns all)
         {
             GuestEntry guest = now.Guests[one.Who];
             if (guest.Seat is null) hears.Add(one.Who);
-            if (toldOf.TryAdd(one.Who, guest.Seat)) untold.Enqueue(one.Who);
+            Note(one.Who, guest.Seat);
             now.Guests[one.Who] = guest with { Seat = null };
         }
-        if (!unnamed && lost.Count > 0) Push(new Changing(this, []) { Rest = lost, IsDone = true });
+        if (unnamed || lost.Count == 0) return;
+        queue.Add(new Changing(this, []) { Rest = lost, IsDone = true });
+        int whole = int.MaxValue;
+        if (runs) Run(ref whole);
     }
 
     private bool Push(Happening one, int left = int.MaxValue)
@@ -320,7 +336,7 @@ internal sealed class Seating(Town town, Towns all)
         busy = true;
         try
         {
-            if (NeedsPlan && !IsPlanned) return false;
+            if (queue.Count > 0 && unnamed || NeedsPlan && !IsPlanned) return false;
             NeedsPlan = false;
             while (queue.Count > 0)
             {
@@ -350,7 +366,17 @@ internal sealed class Seating(Town town, Towns all)
     /// <summary>Remembers where somebody is before that changes, so that they can be told.</summary>
     private void Note(ActorId who)
     {
-        if (toldOf.TryAdd(who, Of(who))) untold.Enqueue(who);
+        if (!toldOf.ContainsKey(who)) Note(who, Of(who));
+    }
+
+    private void IsToTell() => all.GoesOn(town);
+
+    private void Note(ActorId who, Seat? was)
+    {
+        if (!toldOf.TryAdd(who, was)) return;
+        untold.Enqueue(who);
+        // If the game throws before they are told, they are in the next step.
+        IsToTell();
     }
 
     /// <summary>Puts those who came in addition where they have their place, and says who has none there any more.</summary>
@@ -383,7 +409,13 @@ internal sealed class Seating(Town town, Towns all)
     /// Has those ask again who have lost their place: first those who came in addition before this part of the day began, then those whose day it is, and then those who came since. They get what is
     /// free. Only one of the last has to make room for the others, and asks again too.
     /// </summary>
-    private bool AskAgain(Seats into, List<Asker> rest, Seeker[] everyone, double at, bool tells)
+    /// <param name="into">The places.</param>
+    /// <param name="rest">Who is still to be asked.</param>
+    /// <param name="inVain">Those who came in addition and for whom nothing was free. They stay in their order until everybody has been asked.</param>
+    /// <param name="everyone">Those whose day it is.</param>
+    /// <param name="at">When this part of the day began.</param>
+    /// <param name="tells">Whether they are to be told.</param>
+    private bool AskAgain(Seats into, List<Asker> rest, List<ActorId> inVain, Seeker[] everyone, double at, bool tells)
     {
         while (rest.Count > 0)
         {
@@ -417,8 +449,11 @@ internal sealed class Seating(Town town, Towns all)
             if (guest is null) into.Usual[one.Who] = seat;
             else into.Guests[one.Who] = guest with { Seat = seat };
         }
-        foreach (ActorId who in inVain) into.Guests.Remove(who);
-        inVain.Clear();
+        foreach (ActorId who in inVain)
+        {
+            if (tells) Note(who);
+            into.Guests.Remove(who);
+        }
         return true;
     }
 
@@ -449,6 +484,7 @@ internal sealed class Seating(Town town, Towns all)
     private sealed class Sharing(Seating on, Seeker[] everyone, double at, bool begins) : Happening
     {
         private readonly List<Asker> rest = [];
+        private readonly List<ActorId> inVain = [];
         private readonly Dictionary<ActorId, int> turns = [];
         private Seats? next;
         private int asked;
@@ -474,7 +510,7 @@ internal sealed class Seating(Town town, Towns all)
                 if (!begins) PutBack(next);
                 rest.Sort();
             }
-            if (!on.AskAgain(next, rest, everyone, at, tells: false)) return false;
+            if (!on.AskAgain(next, rest, inVain, everyone, at, tells: false)) return false;
 
             foreach (ActorId who in on.now.Guests.Keys) on.Note(who);
             // Where the day has somebody when a part of it begins is for the game to ask.
@@ -486,7 +522,7 @@ internal sealed class Seating(Town town, Towns all)
             // Whoever is named again in the middle of it may be with others than the first time.
             on.touched = !begins && (on.touched || on.seekers is not null || on.placed.Count > 0);
             (on.now, on.seekers, on.turns, on.began, on.placed, on.tellShared) = (next, everyone, turns, at, [], true);
-            on.unnamed = false;
+            on.IsToTell();
             return true;
         }
 
@@ -551,6 +587,7 @@ internal sealed class Seating(Town town, Towns all)
         /// <summary>Whether that is known of all the buildings.</summary>
         internal bool IsDone { get; set; }
 
+        private readonly List<ActorId> inVain = [];
         private int next;
         private bool more;
 
@@ -576,8 +613,7 @@ internal sealed class Seating(Town town, Towns all)
                 }
                 Rest.Sort();
             }
-            // Those whose day it is come first, and nobody has named them yet.
-            return on.unnamed || on.AskAgain(on.now, Rest, on.seekers ?? [], on.seekers is null ? double.NegativeInfinity : on.began, tells: true);
+            return on.AskAgain(on.now, Rest, inVain, on.seekers ?? [], on.seekers is null ? double.NegativeInfinity : on.began, tells: true);
         }
 
         /// <summary>

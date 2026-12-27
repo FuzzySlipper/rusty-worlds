@@ -43,6 +43,9 @@ public sealed class Town
     private readonly SortedSet<int> differ = [];
 
     private readonly Seating seating;
+
+    // What the game is still to be told of what it has said, and who of those who relied on something.
+    private readonly Queue<(TownChange Change, ActorId? Who)> untold = [];
     private readonly List<(ActorId Who, string What)> relying = [];
 
     internal Town(Towns all, string name, TownState? saved)
@@ -101,6 +104,7 @@ public sealed class Town
             case BuildingChange of:
                 if (!Made.Any(building => building.Number == of.Number)) throw new KeyNotFoundException($"'{this}' has no building {of.Number}.");
                 if (of.Rooms is not null) Sensible(of.Number, of.Rooms);
+                seating.LayOutLoaded(runs: false);
                 BuildingChange? was = buildingChanges.GetValueOrDefault(of.Number);
                 if (of.SaysNothing) buildingChanges.Remove(of.Number);
                 else buildingChanges[of.Number] = of with { Rooms = of.Rooms is null ? null : [.. of.Rooms] };
@@ -134,6 +138,7 @@ public sealed class Town
                 break;
             case MadeAnew of:
                 // The game may throw here, and then nothing has changed.
+                seating.LayOutLoaded(runs: false);
                 IReadOnlyList<Building> next = AskForBuildings();
                 SortedDictionary<int, Building>? before = said;
                 (made, now, said, madePlan, plan) = (next, null, null, null, null);
@@ -148,11 +153,12 @@ public sealed class Town
                 break;
         }
         doorsteps.Clear();
+        untold.Enqueue((change, null));
+        foreach (ActorId who in relying.Where(one => one.What == named || one.What == alsoNamed || change is MadeAnew).Select(one => one.Who).Distinct()) untold.Enqueue((change, who));
+        // If the game throws from here on, it is told in the next step.
+        all.GoesOn(this);
         AskAnew(anew);
-        all.Rules.Changed(this, change);
-        foreach ((ActorId who, string what) in relying.ToArray())
-            if (what == named || what == alsoNamed || change is MadeAnew) all.Rules.ReliedOn(who, this, change);
-        seating.Tell();
+        Tell();
     }
 
     /// <summary>
@@ -192,7 +198,7 @@ public sealed class Town
         foreach (Seeker one in sorted)
             if (!named.Add(one.Who)) throw new ArgumentException($"{one.Who} can't have two places in '{this}'.", nameof(everyone));
         bool counts = seating.Share(since, sorted);
-        seating.Tell();
+        Tell();
         return counts;
     }
 
@@ -210,7 +216,7 @@ public sealed class Town
         ArgumentNullException.ThrowIfNull(choices);
         if (!double.IsFinite(at)) throw new ArgumentOutOfRangeException(nameof(at));
         seating.Ask(who, [.. choices], at);
-        seating.Tell();
+        Tell();
         return seating.OfGuest(who);
     }
 
@@ -218,7 +224,7 @@ public sealed class Town
     public void GiveUp(ActorId who)
     {
         seating.GiveUp(who);
-        seating.Tell();
+        Tell();
     }
 
     /// <summary>Somebody's place now, or null when they have none here. It only looks it up, so it doesn't matter who asks or when.</summary>
@@ -228,7 +234,7 @@ public sealed class Town
     public int? Free(int building, GoodFor what)
     {
         int? free = seating.Free(building, what);
-        seating.Tell();
+        Tell();
         return free;
     }
 
@@ -243,7 +249,7 @@ public sealed class Town
     public Building? NearestFree(ActorId who, GoodFor what, Vector3 from, double at)
     {
         Building? nearest = seating.NearestFree(who, new Choice(what, Near: from), at);
-        seating.Tell();
+        Tell();
         return nearest;
     }
 
@@ -363,15 +369,16 @@ public sealed class Town
     internal void Settle()
     {
         if (differ.Count > 0) TakeIn();
-        seating.Tell();
+        Tell();
     }
 
     /// <summary>Goes on with sharing out, if that isn't finished. Without the plan it may have to wait.</summary>
     /// <param name="left">How many may still be asked in this step.</param>
     internal void GoOn(ref int left)
     {
+        if (differ.Count > 0) TakeIn();
         seating.GoOn(ref left);
-        seating.Tell();
+        Tell();
     }
 
     /// <summary>Whether its plan is in. The source is asked for it if it wasn't.</summary>
@@ -401,6 +408,13 @@ public sealed class Town
             ? new Room(room.For, found.Many(room.Many), found.Within(room.Many), [.. found.Bad]) : new Room(room.For, room.Many, room.Many, []))], anew, buildingChanges.GetValueOrDefault(number)?.IsMoreThanName == true);
     }
 
+    /// <summary>A building has turned out to have more or less room. If the game throws before that is dealt with, it is in the next step.</summary>
+    private bool IsOtherwise(int building)
+    {
+        all.GoesOn(this);
+        return differ.Add(building);
+    }
+
     /// <summary>Has whoever is in a building that isn't as it was move, if they must.</summary>
     private void TakeIn(HashSet<int>? anew = null)
     {
@@ -409,6 +423,15 @@ public sealed class Town
         Changed[] buildings = [.. differ.Select(number => AsItIs(number, anew?.Contains(number) == true))];
         differ.Clear();
         seating.Change(buildings);
+    }
+
+    /// <summary>Tells the game what has changed, and then everybody who has another place. Each is told once, also if the game throws or says something more in between.</summary>
+    private void Tell()
+    {
+        while (untold.TryDequeue(out (TownChange Change, ActorId? Who) one))
+            if (one.Who is not ActorId who) all.Rules.Changed(this, one.Change);
+            else if (relying.Exists(its => its.Who == who)) all.Rules.ReliedOn(who, this, one.Change);
+        seating.Tell();
     }
 
     private static bool IsLength(float metres) => metres >= 0 && float.IsFinite(metres);
@@ -549,6 +572,7 @@ public sealed class Town
     {
         if (close.TryGetValue(building, out UpClose? seen)) return seen;
         seating.Guard();
+        seating.LayOutLoaded(runs: true);
         Open(building);
         Settle();
         return close.GetValueOrDefault(building);
@@ -573,7 +597,7 @@ public sealed class Town
             found.Bad.RemoveWhere(index => index >= many);
             found.Again.RemoveWhere(index => index >= many);
             found.Spots = many;
-            if ((found.Many(room.Many), found.Within(room.Many)) != before) (now, _) = (null, differ.Add(building));
+            if ((found.Many(room.Many), found.Within(room.Many)) != before) (now, _) = (null, IsOtherwise(building));
         }
         for (int i = 0; i < spots.Length; i++)
             if (known?.TryGetValue(spots[i], out Queue<Spot?>? alike) == true && alike.TryDequeue(out Spot? at)) Found(seen, i, at);
@@ -594,14 +618,15 @@ public sealed class Town
         Found(seen, spot, all.Check(named, to => KeepsToItself(seen, spot, to, about)));
     }
 
-    /// <summary>Which of two that were named on one point has it.</summary>
-    private static bool IsBefore(UpClose one, int spot, UpClose other, int others) => one.Building != other.Building ? one.Building < other.Building : spot < others;
+    /// <summary>Which of two that were named on one point has it: the one that had it when they were looked at the last time, and otherwise the first on the list.</summary>
+    private static bool IsBefore(UpClose one, int spot, UpClose other, int others) => one.HasPoint[spot] != other.HasPoint[others] ? one.HasPoint[spot] : one.Building != other.Building ? one.Building < other.Building : spot < others;
     private bool SameHeight(TownSpot one, TownSpot other) => MathF.Abs(one.At.Feet.Y - other.At.Feet.Y) < all.SizeOf(other).Height;
 
     private void Found(UpClose seen, int spot, Spot? found)
     {
         TownSpot named = seen.Spots[spot];
         (seen.Waits[spot], seen.At[spot]) = (false, found ?? named.At);
+        seen.HasPoint[spot] = found is Spot at && Flat(at.Feet, named.At.Feet) == 0;
         // One that the building isn't said to be good for is nobody's.
         if (!less.TryGetValue((seen.Building, named.For), out Less? those)) return;
         int index = seen.Order[named.For].IndexOf(spot);
@@ -609,7 +634,7 @@ public sealed class Town
         if (found is not null ? !those.Bad.Remove(index) : those.Bad.Contains(index)) return;
         if (found is null) those.HasSpare = those.Bad.Add(index);
         now = null;
-        differ.Add(seen.Building);
+        IsOtherwise(seen.Building);
     }
 
     /// <summary>The spots that one that is moved could come near to, in whichever building.</summary>
@@ -665,7 +690,7 @@ internal sealed class UpClose
 {
     internal UpClose(int building, IReadOnlyList<TownSpot> spots)
     {
-        (Building, Spots, Waits, At) = (building, spots, new bool[spots.Count], [.. spots.Select(spot => spot.At)]);
+        (Building, Spots, Waits, HasPoint, At) = (building, spots, new bool[spots.Count], new bool[spots.Count], [.. spots.Select(spot => spot.At)]);
         Array.Fill(Waits, true);
         for (int i = 0; i < spots.Count; i++)
         {
@@ -685,6 +710,9 @@ internal sealed class UpClose
 
     /// <summary>Where one stands.</summary>
     internal Spot[] At { get; }
+
+    /// <summary>Whether that is the very point that was named.</summary>
+    internal bool[] HasPoint { get; }
 
     /// <summary>Whether it isn't the town's any more.</summary>
     internal bool Gone { get; set; }
