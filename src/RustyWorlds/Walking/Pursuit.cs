@@ -154,6 +154,12 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
 {
     private static readonly Part timedAs = new("going after somebody");
 
+    /// <summary>From how far off one goes straight to its end of an opening, and from how far off it looks at its target there, in metres.</summary>
+    private const float Straightly = .8f, Looks = .6f;
+
+    /// <summary>For those in a crowd, who can get past one another in a doorway.</summary>
+    private readonly OpeningEnds? ends = ways.Rules.Crowd is null ? null : new(ways);
+
     /// <summary>The least share of its stride a waiter must come nearer its place to count as on its way rather than queued.</summary>
     private const float QueuedShare = .25f;
 
@@ -177,6 +183,7 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
         {
             memory = default;
             turns?.Release(walker.Id);
+            ends?.Leaves(walker.Id);
             return new(PursuitState.Idle, new(WalkKind.Stay, walker.Feet, walker.Yaw, NavigationPathOutcome.Reached, null), false, null);
         }
 
@@ -205,6 +212,7 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
         MeleeTurn? turn = null;
         Vector3? place = null;
         bool waiting = false, facing = state is PursuitState.Retreat or PursuitState.Strafe;
+        bool crowded = ends is not null && gait.Height is null;
         if (turns is not null && order is { TakesTurn: true, Reach: float reach } && noticed
             && state is PursuitState.Chase or PursuitState.Strike or PursuitState.Strafe or PursuitState.Retreat)
         {
@@ -212,7 +220,7 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
             // The slot stands where the strike is within reach as the game measures it, not from feet to feet.
             float measuredShort = Bodies.Planar(target.Feet - walker.Feet) - target.Distance;
             MeleeTurn mine = turns.Claim(new(new(walker.Id, walker.Feet, walker.Body.Radius), new(target.Id, target.Feet, target.Radius),
-                reach, target.InSight && target.Distance <= reach, gait.Step, gait.Seconds, measuredShort));
+                reach, target.InSight && target.Distance <= reach, gait.Step, gait.Seconds, measuredShort) { At = crowded ? ends!.Has(walker, target) : null });
             turn = mine;
             if (mine.Kind == MeleeTurnKind.Slot) (place, facing) = (mine.Point, facing || target.InSight && target.Distance <= reach);
             else if (mine.Kind == MeleeTurnKind.Wait)
@@ -223,6 +231,20 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
             }
         }
         if (turn is null) turns?.Release(walker.Id);
+        Vector3? end = null;
+        if (crowded)
+        {
+            MeleeTurnKind? kind = turn?.Kind;
+            if (kind is MeleeTurnKind.Wait)
+            {
+                ends!.Refused(walker.Id, gait.Step);
+                // Found one, it claims its turn there in the next step.
+                if (state is PursuitState.Chase or PursuitState.Wait) ends.For(walker, quarry!.Value, order.Reach!.Value, null, gait);
+            }
+            else if (kind is not null && state == PursuitState.Chase) place = (end = ends!.For(walker, quarry!.Value, order.Reach!.Value, place ?? quarry.Value.Feet, gait)) ?? place;
+            else if (kind is not null && state == PursuitState.Strike) end = ends!.Aside(walker, quarry!.Value, order.Reach!.Value, gait);
+            else ends!.Leaves(walker.Id);
+        }
 
         WalkStep step;
         if (state is PursuitState.Chase or PursuitState.Search or PursuitState.Retreat or PursuitState.Strafe or PursuitState.Flee)
@@ -243,8 +265,11 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
                 PursuitState.Strafe => OnFloor(Around(walker.Feet, quarry!.Value.Feet, gait.Stride * order.Side), level),
                 _ => null,
             };
-            step = ways.Step(walker, gait.To(OnFloor(goal, level)) with
+            float left = end is null ? float.MaxValue : Bodies.Planar(goal - walker.Feet);
+            step = left <= Straightly && ways.LastBit(walker, goal, gait) is WalkStep last ? last : ways.Step(walker, gait.To(OnFloor(goal, level)) with
             {
+                // One whose place lies behind its target has to go round them.
+                Whom = state == PursuitState.Chase && Bodies.Planar(goal - quarry!.Value.Feet) < Bodies.Planar(walker.Feet - quarry.Value.Feet) ? quarry.Value.Id : null,
                 Straight = straight, ClosesIn = state == PursuitState.Chase && place is null,
                 // Nobody stands where it runs to, backs off to or circles to: where that can't be walked to, the game picks another.
                 ToSpot = state is PursuitState.Flee or PursuitState.Retreat or PursuitState.Strafe,
@@ -262,7 +287,7 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
                 // The place of one that waits, or of one near enough to strike, may lie behind it. Turning round to walk
                 // there it could lose sight of its target, and forget it or go to and fro on the spot looking for it.
                 // One that hasn't a clear line to it yet has some way round to go, and looks where it walks.
-                if (facing) step = Facing(step, walker, quarry!.Value.Feet);
+                if (facing || left < Looks) step = Facing(step, walker, quarry!.Value.Feet);
             }
             else
             {
@@ -276,8 +301,11 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
         {
             memory = memory with { Failures = 0 };
             // One that has just stopped may have been on its way past a shut door. A striker steps clear only where it can still strike.
-            step = ways.Clear(walker, gait.To(walker.Feet), state == PursuitState.Strike ? Striking(walker, quarry!.Value, order.Reach!.Value, gait.Stride) : null) is Vector3 clear
-                ? ways.Step(walker, gait.To(clear)) : ways.Hover(walker, gait.To(walker.Feet));
+            WalkStep? stands = ways.Clear(walker, gait.To(walker.Feet), state == PursuitState.Strike ? Striking(walker, quarry!.Value, order.Reach!.Value, gait.Stride) : null) is Vector3 clear
+                ? ways.Step(walker, gait.To(clear)) : null;
+            // It strikes once it has left room for the next.
+            if (stands is null && end is Vector3 aside && ways.LastBit(walker, aside, gait) is WalkStep makesRoom) (stands, strike) = (makesRoom, false);
+            step = stands ?? ways.Hover(walker, gait.To(walker.Feet));
             if (noticed && state is PursuitState.Wait or PursuitState.Strike) step = Facing(step, walker, quarry!.Value.Feet);
         }
         memory = memory with { State = state };
@@ -295,8 +323,12 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
     public void Forget(ulong walker)
     {
         turns?.Release(walker);
+        ends?.Forget(walker);
         ways.Forget(walker);
     }
+
+    /// <summary>The world's origin has moved, and everyone with it. Its <see cref="Wayfinder"/> and what each walker remembers are moved by the game.</summary>
+    public void MoveOrigin(Vector3 by) => ends?.MoveOrigin(by);
 
     /// <summary>Where a walker looks for a target it doesn't notice, further on each time it finds nothing, until it has looked far enough.</summary>
     private static PursuitMemory Looked(in Walker walker, PursuitMemory memory, ulong target, float near, PursuitSearch search, bool walks, out Vector3? place)

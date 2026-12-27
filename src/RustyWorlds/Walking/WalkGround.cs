@@ -78,6 +78,9 @@ public sealed class WalkGround(Barriers barriers)
 
     public bool Routes(ulong grid, Vector3 from, Vector3 to, uint visited) => Ask(grid, from, to, 1f, visited).Outcome == NavigationPathOutcome.Reached;
 
+    /// <summary>Whether something stops a blow on the line between two points.</summary>
+    internal bool Wards(Vector3 from, Vector3 to) => barriers.Stops(Reaching.Blow, from, to);
+
     /// <summary>Whether the scene or a shut door stands between two floors, for a body of this height.</summary>
     public bool Walled(BodySize body, Vector3 first, Vector3 second)
     {

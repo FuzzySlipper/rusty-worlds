@@ -11,7 +11,11 @@ namespace RustyWorlds.Walking;
 /// <param name="Yaw">Which way it faces, in radians: 0 is -Z and a quarter turn is +X (<see cref="Facing"/>).</param>
 /// <param name="Body">The room its body takes.</param>
 /// <param name="Down">Whether it is dead or otherwise out of the way: it takes no steps and no one walks round it.</param>
-public readonly record struct Walker(ulong Id, Vector3 Feet, float Yaw, BodySize Body, bool Down = false);
+public readonly record struct Walker(ulong Id, Vector3 Feet, float Yaw, BodySize Body, bool Down = false)
+{
+    /// <summary>Whether two bodies' heights meet, so they can stand in each other's way; a flyer passes over a head.</summary>
+    internal bool MeetsHeight(in Walker other) => Feet.Y < other.Feet.Y + other.Body.Height && other.Feet.Y < Feet.Y + Body.Height;
+}
 
 /// <summary>How far a body reaches about its feet across the floor, and how tall it stands, in metres.</summary>
 public readonly record struct BodySize(float Radius, float Height)

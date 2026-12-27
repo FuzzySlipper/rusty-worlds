@@ -244,7 +244,7 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
         {
             Vector3 apart = (step - other.Feet) with { Y = 0f };
             float keep = MathF.Min(press.ByWall ? Contact(press.Own, other) : Room(press.Own, other), Bodies.Planar(from - other.Feet)), distance = apart.Length();
-            if (Meets(press.Own, other) && distance < keep && distance > .0001f) step += apart / distance * (keep - distance);
+            if (press.Own.MeetsHeight(other) && distance < keep && distance > .0001f) step += apart / distance * (keep - distance);
         }
         Vector3 taken = (step - from) with { Y = 0f };
         float length = taken.Length();
@@ -284,7 +284,7 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     {
         float into = 0f;
         foreach (ref readonly Walker other in others)
-            if (Meets(own, other)) into = MathF.Max(into, Contact(own, other) - Bodies.Planar(floor - other.Feet));
+            if (own.MeetsHeight(other)) into = MathF.Max(into, Contact(own, other) - Bodies.Planar(floor - other.Feet));
         return into;
     }
 
@@ -292,7 +292,7 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     private bool HeldByOneTrying(in Press press)
     {
         foreach (ref readonly Walker other in press.Nearer)
-            if (Bodies.Planar(other.Feet - press.Way.Floor) <= Room(press.Own, other) + tuning.Near && Meets(press.Own, other)
+            if (Bodies.Planar(other.Feet - press.Way.Floor) <= Room(press.Own, other) + tuning.Near && press.Own.MeetsHeight(other)
                 && spots.TryGetValue(other.Id, out Spot theirs) && !theirs.Settled && press.Way.Step - theirs.Asked <= AskedWithin) return true;
         return false;
     }
@@ -311,7 +311,7 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
         Vector3 push = Vector3.Zero;
         foreach (ref readonly Walker other in others)
         {
-            if (!Meets(own, other)) continue;
+            if (!own.MeetsHeight(other)) continue;
             Vector3 apart = (point - other.Feet) with { Y = 0f };
             float room = Room(own, other) + beyond, distance = apart.Length();
             if (distance >= room) continue;
@@ -325,10 +325,6 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
 
     /// <summary>How near two bodies' feet are when the bodies touch.</summary>
     private static float Contact(in Walker own, in Walker other) => own.Body.Radius + other.Body.Radius;
-
-    /// <summary>Whether two bodies' heights meet, so they can stand in each other's way; a flyer passes over a head.</summary>
-    private static bool Meets(in Walker own, in Walker other) =>
-        own.Feet.Y < other.Feet.Y + other.Body.Height && other.Feet.Y < own.Feet.Y + own.Body.Height;
 
     /// <summary>Which way a walker standing on the very point of another moves off it: the same way each time.</summary>
     private static Vector3 Apart(in Walker other)

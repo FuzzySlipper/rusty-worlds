@@ -39,6 +39,9 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     /// <summary>How near its goal one is there, and how far the goal moves before the crowd hears of it, in metres and as a share of the way to it.</summary>
     private const float Within = .05f, Moved = .1f, MovedShare = .05f;
 
+    /// <summary>How far one going by itself may brush past another's body, in metres.</summary>
+    private const float Brushes = .03f;
+
     /// <summary>One moved this far in a step by its game was put somewhere else, and isn't on its way, in metres.</summary>
     private const float SetDown = 1f;
 
@@ -51,7 +54,7 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     private ulong[] gone = new ulong[16];
     private ulong steps, grid;
 
-    private enum Asked { Nothing, Rest, Way }
+    private enum Asked { Nothing, Rest, Way, Itself }
 
     private sealed class One
     {
@@ -65,6 +68,7 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         internal Vector3 Stood, Told;
         internal Asked Asked;
         internal Vector3 Wants;
+        internal ulong Whom;
         internal float Speed;
         internal ulong Grid, Seen;
     }
@@ -73,10 +77,14 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     public CrowdState? StateOf(ulong walker) => ones.TryGetValue(walker, out One? one) && one.Body.Id != 0 ? one.State : null;
 
     /// <summary>Where the crowd has a walker go on its way.</summary>
-    internal ApartStep Going(in Walker walker, in WalkWay way, WalkGround ground)
+    /// <param name="walker">Who goes.</param>
+    /// <param name="way">Where to.</param>
+    /// <param name="whom">Who it goes for, or 0.</param>
+    /// <param name="ground">What it walks on.</param>
+    internal ApartStep Going(in Walker walker, in WalkWay way, ulong whom, WalkGround ground)
     {
         One one = Of(walker);
-        (one.Asked, one.Wants, one.Speed, one.Grid) = (Asked.Way, way.Goal, way.Most / way.Seconds, way.Grid);
+        (one.Asked, one.Wants, one.Whom, one.Speed, one.Grid) = (Asked.Way, way.Goal, whom, way.Most / way.Seconds, way.Grid);
         grid = way.Grid;
         return Told(walker, one, way.Seconds, ground.Walled(walker.Body, way.Floor, way.Goal) ? way.Waypoint : way.Goal);
     }
@@ -87,6 +95,29 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         One one = Of(walker);
         one.Asked = Asked.Rest;
         return Told(walker, one, seconds, faces);
+    }
+
+    /// <summary>One goes to a place by itself. The others go round it, and nobody shoves it.</summary>
+    internal void Walks(in Walker walker, Vector3 to)
+    {
+        One one = Of(walker);
+        (one.Asked, one.Told) = (Asked.Itself, to);
+    }
+
+    /// <summary>Whether nobody stands in a walker's way straight to a place.</summary>
+    internal bool Frees(in Walker walker, Vector3 place)
+    {
+        Vector3 way = (place - walker.Feet) with { Y = 0f };
+        float whole = way.LengthSquared();
+        for (int i = 0; i < about.Count; i++)
+        {
+            Walker other = about[i];
+            Vector3 off = (other.Feet - walker.Feet) with { Y = 0f };
+            if (other.Id == walker.Id || other.Down || Vector3.Dot(off, way) <= 0f || !walker.MeetsHeight(other)) continue;
+            float along = Math.Clamp(Vector3.Dot(off, way) / whole, 0f, 1f);
+            if ((off - way * along).Length() < walker.Body.Radius + other.Body.Radius - Brushes) return false;
+        }
+        return true;
     }
 
     private One Of(in Walker walker)
@@ -125,7 +156,7 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
             Vector3 went = walker.Feet - one.Stood;
             bool follows = one.Asked != Asked.Nothing && Vector3.DistanceSquared(walker.Feet, one.Told) <= There * There;
             // Put back, thrown or only slower than it was told, it is still on its way; one that hasn't moved at all isn't.
-            CrowdMover mover = one.Asked == Asked.Nothing ? CrowdMover.Product
+            CrowdMover mover = one.Asked is Asked.Nothing or Asked.Itself ? CrowdMover.Product
                 : follows || Vector3.DistanceSquared(walker.Feet, one.Stood) > There * There ? CrowdMover.Crowd : CrowdMover.Steered;
             CrowdBody body = new CrowdBody(walker.Id, walker.Feet, walker.Yaw) with
             {
@@ -136,8 +167,10 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
             if (isNew || Differs(body, one.Body)) Add(ref bodies, ref changed, one.Body = body);
             if (!isNew && (mover != CrowdMover.Crowd || Vector3.DistanceSquared(walker.Feet, one.At) > There * There))
                 Add(ref places, ref put, new CrowdPlace(walker.Id, walker.Feet, went.Length() > SetDown ? Vector3.Zero : AtMost(went / seconds, MathF.Max(one.Speed, Bodies.Planar(one.Velocity)), mover), walker.Yaw));
-            CrowdGoal goal = one.Asked == Asked.Way ? CrowdGoal.Go(walker.Id, one.Wants, Within) : CrowdGoal.Stand(walker.Id);
-            if (isNew || goal.Aim != one.Goal.Aim || goal.Aim == CrowdAim.Go
+            // The Engine has to know whom one goes for.
+            ulong whom = one.Whom != 0 && ones.TryGetValue(one.Whom, out One? target) && target.Body.Id != 0 ? one.Whom : 0;
+            CrowdGoal goal = one.Asked == Asked.Way ? CrowdGoal.Go(walker.Id, one.Wants, Within, whom, atFullSpeed: whom != 0) : CrowdGoal.Stand(walker.Id);
+            if (isNew || goal.Aim != one.Goal.Aim || goal.Whom != one.Goal.Whom || goal.Aim == CrowdAim.Go
                 && Vector3.Distance(goal.Point, one.Goal.Point) > MathF.Min(Moved, MovedShare * Vector3.Distance(walker.Feet, goal.Point))) Add(ref goals, ref sent, one.Goal = goal);
             (one.Stood, one.Asked) = (walker.Feet, Asked.Nothing);
         }

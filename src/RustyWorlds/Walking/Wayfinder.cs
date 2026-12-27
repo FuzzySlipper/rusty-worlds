@@ -55,6 +55,12 @@ public readonly record struct WalkRequest(Vector3 Goal, float Stride, float Seco
     /// </summary>
     public bool ToSpot { get; init; }
 
+    /// <summary>
+    /// Who it goes for, to strike them up close; none, nobody. In a crowd (<see cref="WalkRules.Crowd"/>) it neither goes round them nor slows down
+    /// before them. They have to be among everyone in it.
+    /// </summary>
+    public ulong? Whom { get; init; }
+
     /// <summary>Whether its goal is someone it closes in on until something else stops it, and no place to stop at itself.</summary>
     internal bool ClosesIn { get; init; }
 
@@ -285,6 +291,20 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         if (walker.Down || rules.Crowd is not WalkCrowd crowd) return new(WalkKind.Stay, walker.Feet, Facing.Yaw(faces - walker.Feet, walker.Yaw), NavigationPathOutcome.Reached, null);
         ApartStep rests = crowd.Resting(walker, seconds, faces);
         return new(rests.Held ? WalkKind.Stay : WalkKind.Walk, rests.Floor, rests.Yaw, NavigationPathOutcome.Reached, null);
+    }
+
+    /// <summary>
+    /// The last bit to a place, straight there past those in a crowd who queue for the same opening; none, somebody or a wall is in
+    /// the way.
+    /// </summary>
+    internal WalkStep? LastBit(in Walker walker, Vector3 place, in Gait gait)
+    {
+        if (rules.Crowd is not WalkCrowd crowd || gait.Height is not null || ground.Walled(walker.Body, walker.Feet, place) || !crowd.Frees(walker, place)) return null;
+        Vector3 next = Bodies.Within(walker.Feet, place with { Y = walker.Feet.Y }, gait.Stride);
+        next.Y = ground.FloorUnder(next, FloorAbove, FloorAbove) ?? next.Y;
+        if (rules.MayStep is not null && !rules.MayStep(walker, next)) return null;
+        crowd.Walks(walker, next);
+        return new(WalkKind.Walk, next, Facing.Yaw(place - walker.Feet, walker.Yaw), NavigationPathOutcome.Reached, null);
     }
 
     private WalkStep Chosen(in Walker walker, in WalkRequest request)
@@ -576,7 +596,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         Vector3 next = waypoint;
         if (rules.Crowd is WalkCrowd crowd && request.Height is null)
         {
-            ApartStep going = crowd.Going(walker, new(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), ground);
+            ApartStep going = crowd.Going(walker, new(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground);
             return Placed(going.Held ? WalkKind.Stay : WalkKind.Walk, walker, request, going.Floor, going.Yaw, route, grid) with { Waypoint = next };
         }
         bool aside = direct != waypoint;
