@@ -422,6 +422,7 @@ internal sealed class IslandScene : IScene
     public JsonObject? Observe()
     {
         JsonObject seen = new() { ["island"] = Seed, ["loads"] = Loads };
+        if (life.Laid is LaidTown town) seen["village"] = new JsonObject { ["name"] = town.Name, ["hour"] = TownLife.Says(life.Hour), ["peopleHere"] = life.IsHere, ["heard"] = life.Heard };
         if (Land is not IslandLand land) return seen;
         seen["country"] = OnBridge(land) ? "on a bridge" : land.Country(feet.X, feet.Z);
         seen["trail"] = land.Trail is IslandTrail trail ? $"{trail.Road.Length:0} m to {trail.Door}" : null;

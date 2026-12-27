@@ -396,8 +396,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             if (Roster.PresenceOf(one.Who) != Presence.Away) things.Add(new Thing(one.Name, ThingKind.Someone, Roster.StandingOf(one.Who).Feet, Person) { Place = place });
     }
 
-    /// <summary>The hour and where everybody is, to the last digit.</summary>
-    internal string Everything() => $"{Clock.Now:R} {Laid?.Name} {string.Join(' ', people.Select(one => Roster.PresenceOf(one.Who) == Presence.Away ? "away" : $"{Roster.StandingOf(one.Who).Feet} {Roster.StandingOf(one.Who).Yaw:R}"))}";
+    /// <summary>The hour, where everybody is and until when they talk, to the last digit.</summary>
+    internal string Everything() => $"{Clock.Now:R} {Laid?.Name} {string.Join(' ', people.Select(one => Roster.PresenceOf(one.Who) == Presence.Away ? "away" : $"{Roster.StandingOf(one.Who).Feet} {Roster.StandingOf(one.Who).Yaw:R} {one.TalksUntil:R}"))}";
 
     /// <summary>Everybody with where they are, for the drawing from above.</summary>
     internal IEnumerable<TownMark> Marks()

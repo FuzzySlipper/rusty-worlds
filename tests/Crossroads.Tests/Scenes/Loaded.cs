@@ -22,10 +22,18 @@ internal static class Loaded
             .ToDictionary(file => Path.GetRelativePath(content, file).Replace('\\', '/'), file => (ReadOnlyMemory<byte>)File.ReadAllBytes(file));
     });
 
-    internal static void Play(string scene, Action<Stage> play)
+    /// <param name="scene">Where it begins.</param>
+    /// <param name="play">What is played there.</param>
+    /// <param name="goes">Sets the player down where the play is to begin, if that is somewhere else in the scene. What is there loads first.</param>
+    internal static void Play(string scene, Action<Stage> play, Action<Stage>? goes = null)
     {
         using EngineTestHost host = Host();
         Stage stage = Begin(host, scene);
+        if (goes is not null)
+        {
+            host.Call(_ => goes(stage));
+            Wait(host, () => stage);
+        }
         host.Call(_ =>
         {
             using (stage) play(stage);
