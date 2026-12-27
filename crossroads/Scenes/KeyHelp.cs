@@ -14,10 +14,16 @@ internal static class KeyHelp
     /// <param name="hotbar">Whether the scene has a hotbar. In one without, its keys do nothing.</param>
     /// <param name="place">Where the player is (<see cref="Keys"/>). Two things can have the same key, each in a place of its own.</param>
     /// <param name="flies">Whether the view flies about without them, which has some keys of its own.</param>
-    internal static string Of(FpsInput input, bool sticksSwapped, bool hotbar, string place, bool flies)
+    /// <param name="stays">Whether it stays by somebody meanwhile.</param>
+    internal static string Of(FpsInput input, bool sticksSwapped, bool hotbar, string place, bool flies, bool stays = false)
     {
         PlayerControls controls = input.Controls;
         bool pad = controls.OnController;
+        if (stays)
+            return Say(
+                [pad ? $"The {(sticksSwapped ? "left" : "right")} stick turns round them" : "The mouse turns round them", Does(Keys.FlyFaster, "goes nearer"), Does(Keys.FlySlower, "further off")],
+                [Does(Keys.SetDown, "has you stand under the view"), Does(Keys.Fly, "lets go of them and brings the view back to you")],
+                [Does(Keys.World, "has the world wait for you or run"), Does(Keys.Pause, "pauses")]);
         if (flies)
             return Say(
                 [pad ? $"The {(sticksSwapped ? "right" : "left")} stick flies where you look and the other one looks" : Ways("flies where you look"), Does(input.Jump!, "goes straight up"), Does(input.Crouch!, "straight down")],

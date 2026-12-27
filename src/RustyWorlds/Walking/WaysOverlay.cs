@@ -5,7 +5,7 @@ using RustyWorlds.Developing;
 namespace RustyWorlds.Walking;
 
 /// <summary>
-/// The way everyone near by is on: the whole route to where they are going, and what came of their last step. Whoever has no way there has a
+/// The way everyone near by is on: the whole route to where they are going, its next corner, and what came of their last step. Whoever has no way there has a
 /// grey line straight to it. It is known from the next step the world takes after this is switched on.
 /// </summary>
 /// <param name="ways">Whoever finds the ways, and the grids they are found on. A game that loads its ground in pieces has several.</param>
@@ -84,6 +84,8 @@ public sealed class WaysOverlay(Func<IEnumerable<(Wayfinder Ways, WalkGrid Grid)
         foreach (Vector3 point in Points(walked, finder, grids))
         {
             kept.Line(last, point + lift, Ink.Asked);
+            // The next corner, which is what they walk toward now.
+            if (left == 0 && Vector3.DistanceSquared(point, goal) > .01f) kept.Mark(point + lift, .15f, Ink.Coming);
             last = point + lift;
             left++;
         }

@@ -28,6 +28,8 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
     public string NameOf(ActorId who) => name(who);
     public ActorId Player => player();
     internal Roster Roster => roster;
+    internal Ledger Ledger => ledger;
+    internal string TimeOf(double at) => time(at);
 
     /// <summary>Everybody the ledger knows: those here with the nearest first, and then the others by name.</summary>
     public IReadOnlyList<ActorId> Everybody =>

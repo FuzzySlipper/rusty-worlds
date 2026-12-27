@@ -79,7 +79,8 @@ a scene's name.
 
 Tab lets the view fly about without you, for looking a place over: the wheel
 sets how fast, E has you stand under it, and Tab brings it back. From a tool,
-`fly.over` looks at a spot from a height.
+`fly.over` looks at a spot from a height. It can also
+[stay behind somebody](docs/developer-tools.md#following-somebody).
 
 The [fresh-machine](.github/workflows/fresh-machine.yml) workflow runs these
 commands on a machine with only this list whenever Crossroads' pins or this page

@@ -2,7 +2,7 @@
 
 Patch asked for this on 2026-12-26: the most useful developer tools of both games, in Worlds, so that every game has them. Crossroads tries them first, and neither game changes yet.
 
-There are four and a menu for them, and a game can take each by itself.
+There are several and a menu for them, and a game can take each by itself.
 
 | | What it is for |
 | --- | --- |
@@ -10,6 +10,7 @@ There are four and a menu for them, and a game can take each by itself.
 | [Overlays](#overlays) | Drawing what is normally hidden over the game |
 | [Jumping about](#jumping-about) | Going to a person or a place, and putting somebody somewhere |
 | [Inspecting anyone](#inspecting-anyone) | One answer to who this is, what they are doing and why |
+| [Following somebody](#following-somebody) | The view stays behind somebody, and tells each time they decide otherwise |
 | [Time speeds](#time-speeds) | The world at up to sixty times its pace, and one step at a time |
 
 All of them are developer commands. You click them in the menu, type them there or in [the line in the window](playing-in-words.md#the-line-in-the-window), or a tool sends them. A script in which one was used says so, and whoever plays blind doesn't get them.
@@ -20,6 +21,7 @@ All of them are developer commands. You click them in the menu, type them there 
 | --- | --- |
 | `overlays.data` | Every overlay here, what it shows, and whether it is on |
 | `people.data guard` | One of them, or everybody with `all`: name, number, place, where they stand, and each line of `people.inspect` with what it answers |
+| `follow.data` | Whom the view follows, how it is with them, for how long they have stood still, and each thing that was told with what it was before and how many times |
 | `jump.data` | Where the player is, and everything here with a name, the nearest first |
 | `jump.fits 4 0 -12 true` | Whether a body fits there, why not, and how high the floor is |
 | `time.data` | The speed asked for and the one reached, whether the world goes, and what holds it |
@@ -43,6 +45,7 @@ Every command that does something also says whether it was done.
 | Time | Choose a speed, stop, go one step, and have the world wait for you or run |
 | Overlays | Tick what is to be drawn |
 | People | Inspect somebody, follow them, go to them or bring them |
+| Follow | Have the view stay behind anybody here, and read what they decide |
 | Jump | Go to a person, a thing, a spot or an hour, or have the view fly without you |
 | Weather | Choose which weather it is, in scenes that have any |
 
@@ -110,7 +113,7 @@ What is on stays on when another scene begins, if that scene has it too. While t
 | `things` | Everything you could use near by. Green is within your reach, with what you could do with it. Red is near enough, but something is in the way. Grey is too far off |
 | `doors` | Every door, open or shut, and whether walkers have a way through it. Red words are a door where the two don't agree: shut with a way through, or open without one |
 | `grid` | Where walkers can stand about you. A red cross is closed to them, for example by water. A red line is where the grid would lead somebody through a wall |
-| `ways` | The way everyone is on, where to, and how the search for it went |
+| `ways` | The way everyone is on, where to, their next corner in orange, and how the search for it went |
 | `noticing` | Which way everybody looks, how much they have taken in of what, and where they think it is. Orange is uneasy, red knows, grey has their eyes shut. Only where a scene uses [noticing](noticing.md), so far `night`, whose page in the menu has it too |
 
 You don't see yourself in `people` and `bodies` unless the view flies, because it would only be in your way. The village has one of its own, `days`: where everybody would be at this hour, by their day.
@@ -249,6 +252,54 @@ A game makes one `Inspector` for its people and registers `InspectDebugModule`. 
 **Dagger:** `actor.inspect` and `actor.trace`, with the parts of `DaggerfallActorInspection.cs` that write who somebody is, their numbers, effects and target. Its lines about attacks, spells, guard duty and social standing stay, as lines of its own. Its answer is JSON today and this one is text, so whatever reads that has to change. The commands that change somebody, such as `actor.passive`, `actor.kill` and `ai.freeze`, stay as they are.
 
 **Wandering:** the lines of `craft.people.inspect` and `craft.people.live` that say where somebody is and what they do. `craft.creatures.why` stays: it says why a creature finds no way, which is another question.
+
+## Following somebody
+
+The view stays behind somebody you choose until you let go, and each time they decide otherwise you are told. You yourself stay where you are, as with the flying view.
+
+**In the menu,** open the page Follow and click on whoever it is, or click Follow beside their name on the page People. Close the menu or click into the game, and the mouse turns the view round them while the wheel takes it nearer or further off. The page has buttons and a slider for the same. "Let go" brings the view back to you, and so does the key that brings back the flying view.
+
+| You type | What it does |
+| --- | --- |
+| `follow.behind guard` | Stays behind them. Besides a name it takes a number, `nearest`, or `ahead` for whoever you look at with your own eyes |
+| `follow.let-go` | Brings the view back to you |
+| `follow.far 8` | Looks from eight metres off. It takes 1.5 to 40, and is kept for the next one you follow |
+| `follow.turn 90` | Turns the view round them by so many degrees. `180` looks at them from the other side |
+| `follow.read` | Says who it is, how it is with them, and the last twelve things that were told |
+
+This is what stood on the screen while the shopkeeper of the scene `street` went home, with what they do now, why, and what it was before:
+
+```
+You follow keeper.
+9:21  go to -2.1 -4.7, because on their way to read board at -2.1 -4.7
+9:33  read board, because they are at it: read board at -2.1 -4.7 (before: go to -2.1 -4.7)
+9:33  stay, because they rest for 1.0 s more after what they did last (before: read board)
+9:36  go to -4.9 0.7, because on their way to stand at -7 -1.5 (before: stay)
+```
+
+**Somebody who swings between two things has one line,** with how many times they have changed over: `to and fro 14 times: now go after guard, …, and before get away, …`. A place that moves along with whoever is there also stays one line, with how many times it has moved.
+
+**It says when they stand still though they want to get somewhere,** from two seconds on, and for how long. Once they go on, a line keeps how long it was. Whoever strikes, uses something or has arrived doesn't count.
+
+**It says what becomes of them.** They can go indoors, to another place or to one that isn't loaded, be knocked down or die. The view then stays where it last had them, and goes on with them when they come back.
+
+While you follow somebody, the overlay `ways` is on, so you see the way they are on. An orange cross is their next corner. If you had it on already, it stays on afterwards. The one you follow is always in the middle of the picture.
+
+A wall behind the view has it come nearer, so that you still see them indoors. Something low, such as a wall of half their height, can still hide their legs.
+
+In the wagon scenes and the parish the view follows anybody too, but what they decide can't be told there: nobody there is asked for it in a way that Worlds could listen to. The screen says so.
+
+`people.follow` is still there. It keeps what somebody decides without moving the view. Only one at a time can be listened to, whichever of the two it is, and the screen says so when that is somebody else.
+
+### What a game does for it
+
+It needs the flying view (`FlyingView`), and says for that how far one sees from one point to another (`IFlownOver.Clear`), or the view goes through walls. It makes one `Following`, calls `Look` in every update before it places its camera, and registers `FollowDebugModule`. A game with a `Roster` gives it `FollowedPeople`, and one whose people are something else writes an `IFollowed` of its own. In Crossroads that is about ten lines, and eighty more for the fighters in the ring, who are in no roster. It calls `LetGo` when another scene begins.
+
+### What each game would delete
+
+**Wandering:** `debug.observe.follow` with its part of `ObserverCamera.cs`, once it has the flying view of Worlds. That one looks down on somebody in a town and tells nothing of what they decide. It keeps its view over a whole town and its simple drawing. `craft.creature.watch` stays as long as its creatures have minds of their own: it writes down more than decisions, such as each change of their movement.
+
+**Dagger:** nothing yet. It has no view that follows anybody. `actor.trace` says of each decision which conditions it passed and which it didn't, and that is more than this tells. Its reasons could be told here as well, by an `IFollowed` of its own.
 
 ## Time speeds
 
