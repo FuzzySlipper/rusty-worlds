@@ -19,22 +19,26 @@ public enum Over
     Ended,
 }
 
+/// <summary>Something that somebody had set out to do, and that is over.</summary>
+/// <param name="Entry">What it was.</param>
+/// <param name="Why">Why it is over.</param>
+public readonly record struct SetOutOver(SetOutEntry Entry, Over Why);
+
 /// <summary>
 /// What people have set out to do: go for the guard, wait for you about a quest. It is one line on the list of reasons (<see cref="AsReason"/>), and the only one that has something of its own to save.
 /// </summary>
 /// <example><code>
 /// // They have somewhere else to be then, so they settle.
-/// SetOut setOut = new((entry, _) => reasons.Settle(clock.Now, entry.Who));
+/// SetOut setOut = new(over => reasons.Settle(clock.Now, over.Select(one => one.Entry.Who)));
 /// // On the clock's list:
 /// new Due("what they set out to do", () => setOut.NextAt, setOut.SettleAt),
 /// </code></example>
-/// <param name="over">Told of each that is over, once, in the order of the people's numbers. It says <see cref="Reasons.Settle"/> for them, or the place they had for it stays taken.</param>
-public sealed class SetOut(Action<SetOutEntry, Over> over)
+/// <param name="over">Told once of all that is over at one moment, in the order of the people's numbers. It says <see cref="Reasons.Settle"/> for all of them in one go, or the places they had for it
+/// stay taken.</param>
+public sealed class SetOut(Action<IReadOnlyList<SetOutOver>> over)
 {
     // What was begun last comes last.
     private readonly Dictionary<ActorId, List<SetOutEntry>> all = [];
-    // What is over, and nobody has been told yet.
-    private readonly Queue<(SetOutEntry Entry, Over Why)> ended = [];
     private double? next;
     private bool known = true;
 
@@ -119,11 +123,11 @@ public sealed class SetOut(Action<SetOutEntry, Over> over)
             List<SetOutEntry> theirs = all[entry.Who];
             theirs.Remove(entry);
             if (theirs.Count == 0) all.Remove(entry.Who);
-            ended.Enqueue((entry, why));
         }
-        if (these.Length > 0) known = false;
-        // Whoever is told may begin or end something else. If the game throws, the others are told the next time.
-        while (ended.TryDequeue(out (SetOutEntry Entry, Over Why) one)) over(one.Entry, one.Why);
+        if (these.Length == 0) return 0;
+        known = false;
+        // Whoever is told may begin or end something else.
+        over([.. these.Select(entry => new SetOutOver(entry, why))]);
         return these.Length;
     }
 }

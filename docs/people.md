@@ -76,7 +76,7 @@ There is a list of reasons to be somewhere. The first that applies wins:
 The list and its answer are `RustyWorlds.Days`. Fear, answering a shot, talk and feelings aren't in it yet.
 
 ```csharp
-SetOut setOut = new((entry, why) => reasons.Settle(clock.Now, entry.Who));
+SetOut setOut = new(over => reasons.Settle(clock.Now, over.Select(one => one.Entry.Who)));
 Reasons reasons = new(towns,
     Reason.WhatBecame(ledger),    // Dead, or down.
     Reason.WithSomebody(ledger),  // In company, or on the way.
@@ -100,10 +100,10 @@ Being? being = reasons.Now(mara, clock.Now);
 
 | What happened | What it says |
 | --- | --- |
-| A part of the day begins, or the weather turns | `Begin`, for each town that is played |
+| A part of the day begins, or the weather turns | `Begin`, for each town that is played, always in the same order |
 | A game is loaded | `Resume` with the same people, before anything else |
 | Somebody sets out, is back, dies or lives again | `Settle`, with all of whom it is true at that moment |
-| An errand is over | `Settle`, in what `SetOut` is given above |
+| Errands are over | `Settle`, in what `SetOut` is given above. It gets all that end at one moment together, so that the turn decides who comes first |
 | A house burns or stands again, or an inn has more beds | `Town.Say`, then `SettleAll` |
 
 - **Settling is what hands out and gives back.** First everybody gives up what they don't need any more, then whoever needs a place asks, by their turn and their number. If something has become free, those who had asked in vain ask as well. Whoever has what they need keeps it, so it does no harm to say it once too often. If it is forgotten, a bed stays taken.

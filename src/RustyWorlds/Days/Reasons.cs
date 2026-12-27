@@ -51,8 +51,9 @@ public sealed class Reasons : IExplains
     public Stay? Usual(ActorId who, double at) => First(who, at, usual: true)?.Stay;
 
     /// <summary>
-    /// A part of the day begins in a town, or the weather turns. Its places are shared out for everybody's usual day, and then whoever has been called away and wants a place for that asks for one,
-    /// also if there was none for them before.
+    /// A part of the day begins in a town, or the weather turns. First everybody gives up what they had asked for and don't need any more, in whichever town. Then its places are shared out for
+    /// everybody's usual day, and after that whoever has been called away and wants a place for that asks for one, also if there was none for them before. If a part begins in several towns at one
+    /// moment, say them always in the same order.
     /// </summary>
     /// <param name="town">The town.</param>
     /// <param name="people">Everybody whose day may bring them there. Whoever has been called away is counted, and the dead are left out.</param>
@@ -61,8 +62,11 @@ public sealed class Reasons : IExplains
     /// <returns>Whether it counts already (<see cref="Town.Share"/>).</returns>
     public bool Begin(string town, IEnumerable<ActorId> people, double since, long day)
     {
-        Resume(town, people, since, day);
-        Settle(since, begun[town].People);
+        ArgumentNullException.ThrowIfNull(people);
+        HashSet<ActorId> all = [.. people];
+        foreach (ActorId who in Everybody.Union(all).Order()) GivesUp(who, AwayTo(who, since));
+        Resume(town, all, since, day);
+        SettleAll(since);
         return !towns[town].Waits;
     }
 
@@ -93,22 +97,17 @@ public sealed class Reasons : IExplains
         foreach (ActorId one in these)
         {
             InTown? wish = AwayTo(one, at);
-            Town? guestIn = towns.GuestIn(one);
-            if (guestIn is not null && (guestIn.Name != wish?.Town || !guestIn.GuestOf(one)!.Choices.SequenceEqual(wish.Choices)))
-            {
-                guestIn.GiveUp(one);
-                (guestIn, free) = (null, true);
-            }
-            if (wish is not null && guestIn is null) asks.Add((wish, one));
+            free |= GivesUp(one, wish);
+            if (wish is not null && towns.GuestIn(one) is null) asks.Add((wish, one));
         }
         if (free)
-            foreach (ActorId one in begun.Values.SelectMany(town => town.People).Distinct())
+            foreach (ActorId one in Everybody.Distinct())
                 if (!these.Contains(one) && AwayTo(one, at) is InTown wish && towns.GuestIn(one) is null) asks.Add((wish, one));
         foreach ((InTown wish, ActorId one) in asks.OrderBy(ask => ask.Wish.Turn).ThenBy(ask => ask.Who)) towns[wish.Town].Ask(one, wish.Choices, at);
     }
 
     /// <summary>The same for everybody in all the towns. Say it when a town has changed: a house burns or stands again, or an inn has more beds (<see cref="Town.Say"/>).</summary>
-    public void SettleAll(double at) => Settle(at, begun.Values.SelectMany(town => town.People));
+    public void SettleAll(double at) => Settle(at, Everybody);
 
     /// <summary>Which reason has them where they are, and which others would, each with when it ends.</summary>
     public void Explain(Inspected of)
@@ -123,6 +122,17 @@ public sealed class Reasons : IExplains
             of.Add(About.Why, first ? $"{line.Name}, {until}" : $"otherwise {line.Name}: {stay.Does}, {until}");
             first = false;
         }
+    }
+
+    /// <summary>All whom the game has named, some of them more than once.</summary>
+    private IEnumerable<ActorId> Everybody => begun.Values.SelectMany(town => town.People);
+
+    /// <summary>Whether somebody gives up what they had asked for, because they want something else now or nothing.</summary>
+    private bool GivesUp(ActorId who, InTown? wish)
+    {
+        if (towns.GuestIn(who) is not Town town || town.Name == wish?.Town && town.GuestOf(who)!.Choices.SequenceEqual(wish.Choices)) return false;
+        town.GiveUp(who);
+        return true;
     }
 
     /// <summary>Where they want a place for whatever calls them away, or null when nothing does.</summary>

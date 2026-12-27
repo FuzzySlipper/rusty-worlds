@@ -132,11 +132,10 @@ public sealed class ReasonsTests
                 Hamlet.Names[Hamlet.Ledger.Know(ActorOrigin.Named(name))] = name;
             }
             Towns = this.shire.Make(towns);
-            SetOut = new SetOut((entry, why) =>
+            SetOut = new SetOut(over =>
             {
-                Told.Add($"{Clock!.Now} {Hamlet.Names[entry.Who]}: {entry.What}{(why == Over.Ended ? ", ended" : "")}");
-                OnOver?.Invoke(entry);
-                Reasons!.Settle(Clock.Now, entry.Who);
+                Told.AddRange(over.Select(one => $"{Clock!.Now} {Hamlet.Names[one.Entry.Who]}: {one.Entry.What}{(one.Why == Over.Ended ? ", ended" : "")}"));
+                Reasons!.Settle(Clock!.Now, over.Select(one => one.Entry.Who));
             });
             if (setOut is not null) SetOut.Restore(setOut);
             Reasons = new Reasons(Towns, Reason.WhatBecame(Hamlet.Ledger), Reason.WithSomebody(Hamlet.Ledger), SetOut.AsReason(),
@@ -151,7 +150,6 @@ public sealed class ReasonsTests
         internal Reasons Reasons { get; }
         internal Clock Clock { get; }
         internal List<string> Told { get; }
-        internal Action<SetOutEntry>? OnOver { get; set; }
 
         internal void Begin(double since)
         {

@@ -22,7 +22,7 @@ public sealed class PlacesForReasonsTests
     public PlacesForReasonsTests()
     {
         towns = shire.Make();
-        setOut = new SetOut((entry, _) => reasons!.Settle(now, entry.Who));
+        setOut = new SetOut(over => reasons!.Settle(now, over.Select(one => one.Entry.Who)));
         reasons = new Reasons(towns, Lines(towns, setOut));
     }
 
@@ -155,22 +155,56 @@ public sealed class PlacesForReasonsTests
     }
 
     [Fact]
-    public void Everybody_is_told_that_it_is_over_whatever_the_first_does_about_it()
+    public void All_that_ends_at_one_moment_is_told_at_once_whatever_is_done_about_it()
     {
         List<string> told = [];
         SetOut errands = null!;
-        errands = new SetOut((entry, why) =>
+        errands = new SetOut(over =>
         {
-            told.Add($"{entry.Who.Value} {entry.Stay.Does} {why}");
-            if (entry.Who == A) errands.Begin(B, "the smith's quest", new Stay("goes on", Ends.On(50)), 20);
-            if (told.Count == 1) throw new TimeoutException();
+            told.Add(string.Join(", ", over.Select(one => $"{one.Entry.Who.Value} {one.Entry.Stay.Does} {one.Why}")));
+            if (told.Count == 1) errands.Begin(B, "the smith's quest", new Stay("goes on", Ends.On(50)), 20);
         });
-        foreach (ActorId who in (ActorId[])[A, B]) errands.Begin(who, "the smith's quest", new Stay("waits", Ends.On(20)), 1);
-        Assert.Throws<TimeoutException>(() => errands.SettleAt(20));
+        foreach (ActorId who in (ActorId[])[B, A]) errands.Begin(who, "the smith's quest", new Stay("waits", Ends.On(20)), 1);
         errands.SettleAt(20);
-        Assert.Equal(["1001 waits InTime", "1002 waits InTime"], told);
-        Assert.Equal(1, errands.EndAll(B));
+        Assert.Equal(["1001 waits InTime, 1002 waits InTime"], told);
+        Assert.Equal((0, 1), (errands.EndAll(A), errands.EndAll(B)));
         Assert.Equal("1002 goes on Ended", told[^1]);
+    }
+
+    /// <summary>Both want the one bed at the aunt's, and both are kept from it by an errand that needs no place. When these are over, by the clock or by the game, the one whose turn it is gets it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void When_two_errands_end_together_the_turn_decides(bool byTheClock)
+    {
+        Begin(18, A, B);
+        SetsOut(A, Hides(40, turn: 5));
+        SetsOut(B, Hides(40));
+        foreach (ActorId who in (ActorId[])[A, B]) setOut.Begin(who, "the guard", new Stay("goes for the guard", Ends.On(20)), now);
+        reasons.Settle(now, A, B);
+        Assert.Equal(1, FreeAtTheAunts);
+        now = 20;
+        if (byTheClock) setOut.SettleAt(now);
+        else Assert.Equal(2, setOut.EndFor("the guard"));
+        Assert.Equal((null, Aunt), (SeatOf(A), SeatOf(B)?.Building));
+    }
+
+    /// <summary>One stands behind the counter for a reason of their own until noon, and from then on it is the other's work. They are of one town, or the first is counted in another.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Whoever_is_done_with_a_place_has_left_it_before_the_next_part_of_the_day_is_shared_out(bool isOneTown)
+    {
+        reasons = new Reasons(towns, new Reason("helps out", (who, at) => who == A ? new Stay("serves", Ends.On(12)) { InTown = new InTown(Village, [new(Counter, Inn)]) } : null),
+            new Reason("day", (who, at) => who == B ? new Stay("serves", Ends.On(99)) { InTown = new InTown(Village, [at < 12 ? new(Chair, Inn) : new(Counter, Inn)]) } : null) { IsUsual = true });
+        now = 8;
+        if (!isOneTown) reasons.Begin("other", [A], now, 1);
+        reasons.Begin(Village, isOneTown ? [A, B] : [B], now, 1);
+        Assert.Equal((Counter, Chair), (SeatOf(A)!.Value.For, SeatOf(B)!.Value.For));
+        now = 12;
+        reasons.Begin(Village, isOneTown ? [A, B] : [B], now, 1);
+        Assert.Equal(Counter, SeatOf(B)?.For);
+        Assert.Null(towns.GuestIn(A));
     }
 
     /// <summary>
@@ -198,11 +232,17 @@ public sealed class PlacesForReasonsTests
             {
                 case 0 or 1:
                     double next = now % 24 < 6 ? Math.Floor(now / 24) * 24 + 6 : now % 24 < 22 ? Math.Floor(now / 24) * 24 + 22 : Math.Floor(now / 24) * 24 + 30;
-                    setOut.SettleAt(now = next);
+                    now = next;
+                    // Errands that end at this very moment may be told before it or after.
+                    bool before = dice.Next(2) == 0;
+                    if (before) setOut.SettleAt(now);
                     reasons.Begin(Village, people, since = now, (long)(now / 24));
+                    if (!before) setOut.SettleAt(now);
+                    foreach (ActorId one in people)
+                        if (reasons.Now(one, now) is { Reason: "day", Seat: null, Stay.InTown: InTown wish }) Assert.True(IsFull(wish), $"{one.Value - 1000} has nowhere to be. {log}");
                     break;
                 case 2 or 3:
-                    setOut.Begin(who, $"errand {dice.Next(3)}", new Stay("hides", Ends.On(now + dice.Next(1, 30))) { InTown = dice.Next(4) == 0 ? null : new InTown(Village, [dice.Next(2) == 0 ? new(GuestBed, Aunt) : new(Chair), new(Bed, Forge)], dice.Next(2)) }, now);
+                    setOut.Begin(who, $"errand {dice.Next(3)}", new Stay("hides", Ends.On(now + dice.Next(1, 30))) { InTown = dice.Next(4) == 0 ? null : new InTown(Village, [dice.Next(4) switch { 0 => new(GuestBed, Aunt), 1 => new(Chair), 2 => new(Counter), _ => new(Bed, Home) }, new(Bed, Forge)], dice.Next(2)) }, now);
                     reasons.Settle(now, who);
                     break;
                 case 4: setOut.EndFor($"errand {dice.Next(3)}"); break;
@@ -227,16 +267,18 @@ public sealed class PlacesForReasonsTests
             {
                 bool isAway = all[i]!.Reason != "day" && all[i]!.Stay.InTown is not null;
                 if (isAway && all[i]!.Seat is null)
-                    Assert.True(all[i]!.Stay.InTown!.Choices.All(choice => towns[Village].Buildings.All(building => choice.In is int only && only != building.Number || towns[Village].Free(building.Number, choice.For) == 0)), $"{i + 1} has none. {log}");
+                    Assert.True(IsFull(all[i]!.Stay.InTown!), $"{i + 1} has none. {log}");
                 Assert.True(isAway || towns.GuestIn(people[i]) is null, $"{i + 1} keeps one. {log}");
             }
             JsonSerializerOptions fields = new() { IncludeFields = true };
             AllTowns loaded = shire.Loads(towns);
-            SetOut errands = new((_, _) => { });
+            SetOut errands = new(_ => { });
             errands.Restore(JsonSerializer.Deserialize<SetOutEntry[]>(JsonSerializer.Serialize(setOut.Read(), fields), fields)!);
             Reasons after = new(loaded, Lines(loaded, errands));
             after.Resume(Village, people, since, (long)(since / 24));
             for (int i = 0; i < people.Length; i++) Assert.True(all[i]!.Seat == after.Now(people[i], now)!.Seat, $"{i + 1} is elsewhere after loading: {all[i]!.Seat} {after.Now(people[i], now)!.Seat}. {log}");
         }
     }
+
+    private bool IsFull(InTown wish) => wish.Choices.All(choice => towns[Village].Buildings.All(building => choice.In is int only && only != building.Number || towns[Village].Free(building.Number, choice.For) == 0));
 }
