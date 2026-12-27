@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using RustyWorlds.Maps;
 
 namespace RustyWorlds.Playing;
@@ -12,8 +13,10 @@ public static class AnswerWords
     /// <summary>So many things in view are told of one by one. Of those further off only how many there are, unless the player looks about.</summary>
     private const int Most = 10;
 
+    // Without a resolver of its own it throws on a page in the browser, where .NET takes none by itself.
     internal static readonly JsonSerializerOptions Plain = new(JsonSerializerDefaults.Web)
     {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },

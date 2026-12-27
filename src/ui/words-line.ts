@@ -7,16 +7,47 @@ export interface Command {
 
 /** What the Engine's live-debug transport can do, as far as the line needs it. */
 export interface CommandLink {
-  catalog(signal?: AbortSignal): Promise<{
-    available: boolean;
-    commands: { name: string; description: string; parameters: { name: string; type: string }[] }[];
-  }>;
+  catalog(signal?: AbortSignal): Promise<Catalog>;
   execute(command: string, signal?: AbortSignal): Promise<CommandResult>;
+}
+
+export interface Catalog {
+  available: boolean;
+  commands: { name: string; description: string; parameters: { name: string; type: string }[] }[];
+  /** Why there are more commands than these, when nobody could say which. */
+  whyNotAll?: string;
 }
 
 export interface CommandResult {
   readonly succeeded: boolean;
   readonly message: string;
+}
+
+/** What a page made by `rusty build --web --live-debug` has in place of the host's routes. An Engine that can list the commands has `catalog` as well. */
+interface PageDebug {
+  execute(command: string): Promise<CommandResult>;
+  catalog?(): Promise<Catalog>;
+}
+
+/**
+ * How commands are given on this page: by the page itself where no host is behind it, as in the browser build, and otherwise by the link to the host.
+ * @param host `createLiveDebugHttpTransport()` of `@rusty-engine/live-debug`.
+ */
+export function linkHere(host: CommandLink): CommandLink {
+  const page = (globalThis as { rustyDebug?: PageDebug }).rustyDebug;
+  if (page === undefined) return host;
+  return {
+    execute: (command) => page.execute(command),
+    async catalog() {
+      if (page.catalog !== undefined) return page.catalog();
+      // It can't list them. So the game is asked for the two that the menu and the line to type in need. Neither changes anything.
+      const commands: Catalog['commands'] = [];
+      for (const [name, question] of [['menu.data', 'menu.data ""'], ['words.type', 'words.since 0']] as const) {
+        if ((await page.execute(question)).succeeded) commands.push({ name, description: '', parameters: [{ name: 'line', type: 'string' }] });
+      }
+      return { available: commands.length > 0, commands, whyNotAll: 'A page in the browser can\'t list its commands yet. The console takes all of them.' };
+    },
+  };
 }
 
 /** One line that is offered, as the Engine's console shows it. */
@@ -73,7 +104,7 @@ export class WordsLine {
   readonly #waiting = new Map<number, (answer: CommandResult) => void>();
   readonly #own = new Set<number>();
   #turn: Promise<unknown> = Promise.resolve();
-  #commands: Awaited<ReturnType<CommandLink['catalog']>>['commands'] = [];
+  #commands: Catalog['commands'] = [];
   #last = 0;
 
   /** @param show Told how the console stands after each look, and what is new in it. What was typed with `type` and its answer aren't in that. */
@@ -85,7 +116,7 @@ export class WordsLine {
   /** Whether the game takes anything from a page at all. A released game usually doesn't. */
   async available(): Promise<boolean> {
     const catalog = await this.#link.catalog();
-    this.#commands = catalog.commands;
+    this.#commands = offeredFrom(catalog);
     return catalog.available && catalog.commands.some((command) => command.name === 'words.type');
   }
 
@@ -185,6 +216,11 @@ export class WordsLine {
     this.#turn = asked.catch(() => undefined);
     return asked;
   }
+}
+
+/** What can be offered to whoever types. The two that a page has found by asking say nothing of what else there is. */
+export function offeredFrom({ commands, whyNotAll }: Catalog): Catalog['commands'] {
+  return whyNotAll === undefined ? commands : [];
 }
 
 /** A command as it is offered to whoever typed this much of a line. */

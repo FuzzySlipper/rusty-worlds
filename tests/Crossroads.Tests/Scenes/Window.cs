@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Village;
 using Rusty.Engine;
@@ -76,13 +77,11 @@ internal sealed class Window(IEngineContext engine, CrossroadsProduct product, u
         return Math.Round((clock.Played - before) * 60, 3);
     }
 
-    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
-
     /// <summary>Everything there is to a scene, to the last digit.</summary>
     internal static string All(Stage stage)
     {
         string all = $"{stage.Player.Feet} {stage.Player.Grounded} {stage.Scene.Observe()?.ToJsonString()}";
         if (stage.Scene is not VillageScene { Village: var village }) return all;
-        return $"{all} {village.Hours.Clock.Played:R} {string.Join(' ', village.Roster.Here.Select(village.Roster.StandingOf))} {JsonSerializer.Serialize(village.Save(), Plain)}";
+        return $"{all} {village.Hours.Clock.Played:R} {string.Join(' ', village.Roster.Here.Select(village.Roster.StandingOf))} {JsonSerializer.Serialize(village.Save(), AsJson.Whole)}";
     }
 }

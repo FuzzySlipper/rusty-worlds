@@ -220,6 +220,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// </summary>
     internal LoadingScreen? Loading { get; init; }
 
+    /// <summary>Whether it runs on a page in the browser (<c>rusty build --web</c>), where not every scene can.</summary>
+    internal bool OnAPage { get; init; } = OperatingSystem.IsBrowser();
+
+    /// <summary>Why this scene can't be begun here, or null.</summary>
+    internal string? WhyNot(string name) => OnAPage ? SceneList.WhyNotOnAPage(name) : null;
+
     /// <summary>For trying it out: the step at which the next way into a scene fails, and whether every step takes long enough to read what it says.</summary>
     internal string? FailsAt { get; set; }
     internal bool LoadsSlowly { get; set; }
@@ -1245,6 +1251,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         })
         {
             Plain = true, On = ActsOn.AChoice, NeedsOne = true, Choices = () => SceneList.All.Select(scene => scene.Name), WhileHeld = true,
+            Refuses = asked => asked.To is string to && WhyNot(to) is string why ? new(RefusalKind.AgainstTheRules, why) : null,
         },
         new("restart", "Begins this scene again.", _ => Reset(shows: true)) { Plain = true, WhileHeld = true },
         new("reload", "Saves the game and goes on from the save, as if you had left and come back. It says what was under way and is lost.", _ => Reload(shows: true))

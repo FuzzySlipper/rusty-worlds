@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using Crossroads.Player;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Village;
 using Rusty.Engine;
@@ -18,8 +19,6 @@ internal sealed class VillagePlay : IDisposable
 
     /// <summary>In the village's street, and far enough over the moor that nobody of the village is about.</summary>
     internal static readonly Vector3 Street = VillageMap.PlayerStart, FarMoor = new(-13, 0, -30);
-    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
-
     private readonly IEngineContext engine;
     private readonly BoxWorld world;
     private readonly bool homely;
@@ -122,8 +121,8 @@ internal sealed class VillagePlay : IDisposable
     /// <summary>Goes on from a save, which may have been put together from parts, by way of its text.</summary>
     internal string Load(VillageSave save)
     {
-        string text = JsonSerializer.Serialize(save, Plain);
-        Village = Start(JsonSerializer.Deserialize<VillageSave>(text, Plain), 0);
+        string text = JsonSerializer.Serialize(save, AsJson.Whole);
+        Village = Start(JsonSerializer.Deserialize<VillageSave>(text, AsJson.Whole), 0);
         return text;
     }
 

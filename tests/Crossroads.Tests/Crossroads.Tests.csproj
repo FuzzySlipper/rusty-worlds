@@ -4,6 +4,8 @@
   <PropertyGroup>
     <!-- Code compiled once and for good, as in Worlds' own tests: a test counts bytes, and code that .NET hasn't optimised yet allocates more. -->
     <TieredCompilation>false</TieredCompilation>
+    <!-- As on a page that is built for the browser: JSON that brings no resolver of its own throws. -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.0" />

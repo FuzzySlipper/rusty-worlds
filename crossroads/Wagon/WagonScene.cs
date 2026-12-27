@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Causeway;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
@@ -34,7 +35,6 @@ internal sealed class WagonScene : IScene
     /// <summary>How many times as fast time can go on the morning of the downpour, so that nobody has to wait for the storm for twenty minutes.</summary>
     internal const int Hurries = 16;
 
-    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
     private static readonly (string Carter, Color Load)[] CartLoads = [(Downpour.Baker.Name, new(.72f, .45f, .20f, 1)), (Downpour.Mason.Name, new(.55f, .55f, .53f, 1))];
     private static readonly Dictionary<string, Color> Coats = new()
     {
@@ -328,16 +328,16 @@ internal sealed class WagonScene : IScene
                 ["metres"] = Math.Round(way.At(Game.Clock.Now), 3), ["inPlay"] = way.InPlay, ["held"] = way.Held is { } held ? $"{held.Kind} {held.By}" : null, ["next"] = way.Next,
                 ["people"] = new JsonArray([.. way.People.Select(who => (JsonNode)Game.NameOf(who))]),
             },
-            ["fight"] = Game.Fight is null ? null : JsonSerializer.SerializeToNode(Game.Fight.Now),
-            ["note"] = Game.Note is null ? null : JsonSerializer.SerializeToNode(Game.Note.Now, Plain),
+            ["fight"] = Game.Fight is null ? null : AsJson.Seen(Game.Fight.Now),
+            ["note"] = Game.Note is null ? null : JsonSerializer.SerializeToNode(Game.Note.Now, AsJson.Whole),
             ["timesAsFast"] = Game.Rain is null ? null : hurries ? Hurries : 1,
-            ["rain"] = Game.Rain is null ? null : JsonSerializer.SerializeToNode(Game.Rain.Now, Plain),
+            ["rain"] = Game.Rain is null ? null : JsonSerializer.SerializeToNode(Game.Rain.Now, AsJson.Whole),
             ["onTheWagon"] = Game.OnTheWagon,
             ["inTheStore"] = Game.InTheStore,
             ["gate"] = Game.GateShut ? "shut" : "open",
             // What lies in each place of the pack.
             ["pack"] = Game.InPlaces,
-            ["things"] = JsonSerializer.SerializeToNode(Game.Things.Read()),
+            ["things"] = AsJson.Seen(Game.Things.Read()),
             ["people"] = new JsonArray([.. Game.Now().Select(one => (JsonNode)one)]),
             ["happened"] = Game.Happened,
             ["outcome"] = Game.Happenings is [.., Happening last] ? Say(last) : "",
@@ -345,23 +345,23 @@ internal sealed class WagonScene : IScene
         };
     }
 
-    public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), Plain)}";
+    public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), AsJson.Whole)}";
 
     /// <summary>The road from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<Making, IScene> Kept()
     {
         string text = Written();
-        return making => new WagonScene(making, JsonSerializer.Deserialize<WagonSave>(text, Plain), pace, guards, causeway: causeway);
+        return making => new WagonScene(making, JsonSerializer.Deserialize<WagonSave>(text, AsJson.Whole), pace, guards, causeway: causeway);
     }
 
-    public string Written() => JsonSerializer.Serialize(Save(), Plain);
+    public string Written() => JsonSerializer.Serialize(Save(), AsJson.Whole);
 
     /// <summary>The gunner's blow comes by the clock and not by an attack, so nothing else tells of it.</summary>
     public void SavesItself(Autosave autosave, Action<string> before) => autosave.NotWhile("a blow", () => Game.Fight?.Now.BlowFalls is not null);
 
     internal static Func<Making, IScene> From(string text, CausewayStart? causeway = null)
     {
-        WagonSave saved = JsonSerializer.Deserialize<WagonSave>(text, Plain)!;
+        WagonSave saved = JsonSerializer.Deserialize<WagonSave>(text, AsJson.Whole)!;
         return making => new WagonScene(making, saved, causeway: causeway);
     }
 

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Street;
 using Crossroads.Tests.Scenes;
@@ -405,7 +406,7 @@ public sealed class QuickTests
     private static ProductInputEvent Page(string page, object data) => new()
     {
         Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes($"worlds.{page}"),
-        PayloadContract = Encoding.UTF8.GetBytes($"worlds.{page}.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(data),
+        PayloadContract = Encoding.UTF8.GetBytes($"worlds.{page}.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(data, AsJson.Plain),
     };
 
     private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play)

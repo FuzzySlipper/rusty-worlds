@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Cubes;
 using Crossroads.Player;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
@@ -23,7 +24,6 @@ namespace Crossroads.Street;
 /// <summary>The street to walk about in. E does everything that can be done here.</summary>
 internal sealed class StreetScene : IScene
 {
-    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
     private static readonly Color Skin = new(.80f, .62f, .48f, 1), Fur = new(.70f, .36f, .14f, 1), Keeper = new(.60f, .28f, .50f, 1), Neighbour = new(.50f, .52f, .34f, 1), Traveller = new(.30f, .34f, .46f, 1), Hound = new(.24f, .19f, .15f, 1), Coat = new(.20f, .26f, .42f, 1), Flame = new(1, .86f, .55f, 1);
 
     private readonly BoxWorld world;
@@ -334,7 +334,7 @@ internal sealed class StreetScene : IScene
         {
             ["hour"] = Math.Round(Street.Hours.Hour, 2),
             ["gate"] = Street.Gate.Shut ? "down" : "up",
-            ["things"] = JsonSerializer.SerializeToNode(Street.Things.Read()),
+            ["things"] = AsJson.Seen(Street.Things.Read()),
             ["people"] = new JsonArray([.. Street.Now().Select(one => (JsonNode)one)]),
             // With the place in which each lies.
             ["pack"] = Street.Roster.TryGet(Street.Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack ? Street.Goods.Write(pack.Container) : null,
@@ -342,25 +342,25 @@ internal sealed class StreetScene : IScene
             ["outcome"] = Street.Outcome,
             ["warned"] = new JsonArray([.. Street.Warned.Select(one => (JsonNode)one)]),
         };
-        if (Night is not null) all["night"] = JsonSerializer.SerializeToNode(Night.Save(Night.Now), Plain);
+        if (Night is not null) all["night"] = JsonSerializer.SerializeToNode(Night.Save(Night.Now), AsJson.Whole);
         return all;
     }
 
-    public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), Plain)}";
+    public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), AsJson.Whole)}";
 
     /// <summary>The street from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<Making, IScene> Kept()
     {
         string text = Written();
         bool night = Night is not null;
-        return making => new StreetScene(making, JsonSerializer.Deserialize<StreetSave>(text, Plain), night);
+        return making => new StreetScene(making, JsonSerializer.Deserialize<StreetSave>(text, AsJson.Whole), night);
     }
 
-    public string Written() => JsonSerializer.Serialize(Save(), Plain);
+    public string Written() => JsonSerializer.Serialize(Save(), AsJson.Whole);
 
     internal static Func<Making, IScene> From(string text, bool night = false)
     {
-        StreetSave saved = JsonSerializer.Deserialize<StreetSave>(text, Plain)!;
+        StreetSave saved = JsonSerializer.Deserialize<StreetSave>(text, AsJson.Whole)!;
         return making => new StreetScene(making, saved, night);
     }
 

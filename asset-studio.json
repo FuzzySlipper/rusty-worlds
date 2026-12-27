@@ -78,7 +78,13 @@
       "preset": "rusty-web",
       "pinToTopBar": true,
       "slots": ["tab"],
-      "config": {"workDir": "crossroads"}
+      "config": {
+        "workDir": "crossroads",
+        "quickCommands": [
+          "scene.start room", "scene.start containers", "scene.start walking", "scene.start village", "scene.start raid", "scene.start street", "scene.start night",
+          "scene.start parish", "scene.start wagon", "scene.start causeway", "scene.start note", "scene.start ring", "scene.reset"
+        ]
+      }
     }
   ]
 }

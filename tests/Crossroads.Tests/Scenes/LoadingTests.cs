@@ -398,7 +398,7 @@ public sealed class LoadingTests
     private static ProductInputEvent Page(object click, string intent = "worlds.commands") => new()
     {
         Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes(intent),
-        PayloadContract = Encoding.UTF8.GetBytes($"{intent}.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(click),
+        PayloadContract = Encoding.UTF8.GetBytes($"{intent}.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(click, AsJson.Plain),
     };
 
     private static int UntilGone(Stage stage, Window window)

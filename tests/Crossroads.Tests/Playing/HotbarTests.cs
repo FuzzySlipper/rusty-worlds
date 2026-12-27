@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Street;
 using Crossroads.Tests.Scenes;
@@ -93,7 +94,7 @@ public sealed class HotbarTests
         while (stage.Scene.Loads) stage.Scene.Meanwhile();
         Assert.Equal(first, Of(stage));
 
-        static string Of(Stage stage) => JsonSerializer.Serialize(new { Saved = stage.Hotbar!.Save(), Own = stage.Quick!.Own!.Save(), Shown = stage.OnHotbar().Select(place => $"{place}") });
+        static string Of(Stage stage) => JsonSerializer.Serialize(new { Saved = stage.Hotbar!.Save(), Own = stage.Quick!.Own!.Save(), Shown = stage.OnHotbar().Select(place => $"{place}") }, AsJson.Plain);
     });
 
     /// <summary>A place reads as one would say it, and is asked for as it is typed.</summary>

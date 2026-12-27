@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using Crossroads.Player;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Village;
 using Crossroads.Walking;
@@ -142,7 +143,7 @@ public sealed class ScriptTests
 
                 Crossroads.Village.Village Village() => ((VillageScene)stage.Scene).Village;
                 // The player's body is kept a hair's breadth over the floor, and comes back onto the floor itself.
-                string Saved() => JsonSerializer.Serialize(Village().Save(), new JsonSerializerOptions { IncludeFields = true }).Replace("\"Y\":0.01999998", "\"Y\":0");
+                string Saved() => JsonSerializer.Serialize(Village().Save(), AsJson.Whole).Replace("\"Y\":0.01999998", "\"Y\":0");
             });
             return end;
         }
