@@ -49,7 +49,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal CrossroadsProduct(IEngineContext engine, Func<ResourcePreparationReadout>? drawn = null)
     {
         this.engine = engine;
-        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine), drawn, new DrawnAs(Way.Meshes)) { Loading = new() };
+        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine), drawn, new DrawnAs(Way.Meshes) { Shadows = true }) { Loading = new() };
         console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
         stage.Warns = (says, stands) =>
         {

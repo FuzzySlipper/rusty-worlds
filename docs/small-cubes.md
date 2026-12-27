@@ -16,7 +16,7 @@ Start the street, open the [developer menu](developer-tools.md#the-menu) with th
 | Small cubes, as shared meshes | Every model is one mesh, drawn as often as it stands there. This is how it starts |
 | Small cubes, as a voxel scene | Walls, houses and whatever else never moves lie together in one scene of voxels. Doors, people and small things are meshes |
 | Small cubes, as cube objects | Every part of every model is an object of the Engine's own kind for cubes. It is only drawn, so it is in nobody's way |
-| The sun throws shadows | On or off, for the boxes too |
+| The sun throws shadows | On or off, for the boxes too. They are on at the start |
 
 The choice stays when you start the street again, load a game or go to another scene. It is in no save.
 
