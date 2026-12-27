@@ -290,7 +290,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     {
         if (walker.Down || rules.Crowd is not WalkCrowd crowd) return new(WalkKind.Stay, walker.Feet, Facing.Yaw(faces - walker.Feet, walker.Yaw), NavigationPathOutcome.Reached, null);
         ApartStep rests = crowd.Resting(walker, seconds, faces);
-        return new(rests.Held ? WalkKind.Stay : WalkKind.Walk, rests.Floor, rests.Yaw, NavigationPathOutcome.Reached, null);
+        bool stays = rests.Held || rules.MayStep is not null && !rules.MayStep(walker, rests.Floor);
+        return new(stays ? WalkKind.Stay : WalkKind.Walk, stays ? walker.Feet : rests.Floor, rests.Yaw, NavigationPathOutcome.Reached, null);
     }
 
     /// <summary>
@@ -641,6 +642,13 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
 
     private WalkStep OffEveryGrid(in Walker walker, in WalkRequest request, Vector3 floor, NavigationPathOutcome why)
     {
+        // In a press one is shoved close to a wall, where no cell has its feet. The crowd still knows where it is, and to put it back on a cell
+        // would hold it against that wall.
+        if (request.Height is null && rules.Crowd?.Carries(walker, request.Grids) is ulong carried)
+        {
+            ApartStep goes = rules.Crowd.Going(walker, new(carried, floor, request.Goal, request.Goal, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground);
+            return new(goes.Held ? WalkKind.Stay : WalkKind.Walk, goes.Floor, goes.Yaw, NavigationPathOutcome.Reached, carried);
+        }
         if (rules.Footing is null) return Straight(walker, request, why);
         for (int i = 0; i < request.Grids.Count; i++)
         {

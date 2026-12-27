@@ -221,7 +221,12 @@ public sealed class MeleeCircle : IMeleeTurns
         {
             float unreached = claim.InReach ? 0f : held.Unreached + claim.Seconds;
             ring.Holders.Remove(attacker.Id);
-            if (unreached > tuning.PatienceSeconds && ring.Waiters.Count > (waited ? 1 : 0)) yielded = true;
+            if (unreached > tuning.PatienceSeconds && ring.Waiters.Count > (waited ? 1 : 0))
+            {
+                yielded = true;
+                // Its slot was in the way of others perhaps, so everyone who waits may try again.
+                foreach ((ulong id, Waiter waiter) in ring.Waiters) ring.Waiters[id] = waiter with { Shut = false };
+            }
             else
             {
                 (Arc Arc, Vector3 Point)? kept = claim.At is null && !held.Squeezed && Reaches(target, held.Arc.Angle, radius, attacker.Radius)
@@ -235,7 +240,9 @@ public sealed class MeleeCircle : IMeleeTurns
         }
         yielded = yielded && AnotherWaits(ring, attacker.Id, step);
         bool shut = behind;
-        if (!holds && !behind && !yielded && ring.Holders.Count < tuning.Slots && Nearest(ring, attacker.Id, distance, step))
+        if (!holds && !behind && !yielded && ring.Holders.Count < tuning.Slots
+            // One that has an end of an opening is the nearest to that, whoever is nearer the target.
+            && (claim.At is not null || Nearest(ring, attacker.Id, distance, step)))
         {
             if (Slot(ring, claim, bearing, radius, halfWidth, ref ground) is var (arc, point))
             {

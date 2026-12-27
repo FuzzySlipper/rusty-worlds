@@ -41,6 +41,16 @@ public sealed class OpeningEndsTests
     });
 
     [Fact]
+    public void One_that_has_lost_sight_of_its_target_comes_as_fast_as_before() => Bed.Run([], bed =>
+    {
+        Fight fight = new(bed, new(0, 0, 0), new Vector3(0, 0, -6));
+        for (int step = 0; step < 30; step++) fight.Step();
+        fight.Noticed = false;
+        for (int step = 0; step < 90; step++) fight.Step();
+        Assert.True(Figures.Planar(fight.Figures.All[1].Feet) < 1.7f, fight.Figures.Where());
+    });
+
+    [Fact]
     public void In_the_open_nobody_steps_aside() => Bed.Run([], bed =>
     {
         Fight fight = new(bed, new(0, 0, 0), [new Vector3(0, 0, -4)]);
@@ -102,6 +112,7 @@ public sealed class OpeningEndsTests
         }
 
         internal Figures Figures { get; }
+        internal bool Noticed { get; set; } = true;
 
         /// <summary>One step of everyone, and how many of them could strike in it.</summary>
         internal int Step()
@@ -116,8 +127,8 @@ public sealed class OpeningEndsTests
                 float off = Figures.Planar(player.Feet - figure.Feet) - Rat.Radius;
                 Vector3 high = Vector3.UnitY * (Rat.Height * .9f);
                 bool sees = !barriers.Stops(Reaching.Blow, figure.Feet + high, player.Feet + high);
-                Quarry quarry = new(Player, player.Feet, Rat.Radius, Noticed: true, InSight: sees, Distance: off);
-                PursuitStep next = pursuit.Step(figure.Walker, ref memories[i], quarry, new(PursuitMove.Chase, Reach - Rat.Radius) { TakesTurn = true }, new(Speed * Seconds, Seconds, grids, 8192, step));
+                Quarry quarry = new(Player, player.Feet, Rat.Radius, Noticed: Noticed, InSight: sees, Distance: off);
+                PursuitStep next = pursuit.Step(figure.Walker, ref memories[i], quarry, new(PursuitMove.Chase, Reach - Rat.Radius) { TakesTurn = true, Search = new(3f, 1f) }, new(Speed * Seconds, Seconds, grids, 8192, step));
                 if (next.StrikeDue) strike++;
                 figure.Place(next.Walk);
             }

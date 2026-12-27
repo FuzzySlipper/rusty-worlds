@@ -63,12 +63,6 @@ internal sealed class OpeningEnds(Wayfinder ways)
     internal Vector3? Has(in Walker walker, in Quarry target) =>
         ones.TryGetValue(walker.Id, out One? one) && Vector3.Distance(one.Target, target.Feet) <= Moved ? one.End : null;
 
-    /// <summary>One that may not strike from its end has it no longer, and looks again in a while.</summary>
-    internal void Refused(ulong walker, ulong step)
-    {
-        if (ones.TryGetValue(walker, out One? one) && one.End is not null) (one.End, one.Next) = (null, step + Again);
-    }
-
     /// <summary>The end that one goes to that can't strike yet; none, it goes where it would without an opening.</summary>
     /// <param name="walker">Who goes.</param>
     /// <param name="target">Who it is after.</param>

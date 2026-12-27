@@ -6,7 +6,11 @@ namespace RustyWorlds.Walking;
 
 /// <param name="Room">How far walkers like to keep from each other's bodies where there is space, in metres. In a press they touch.</param>
 /// <param name="Acceleration">How fast they gain and lose speed, in metres a second each second: 2 for somebody strolling, 20 and more for a creature in a fight.</param>
-/// <param name="Narrows">The part of its radius one takes that turns sideways in a press: .6 for a person, 1 for a beast with no shoulders to turn.</param>
+/// <param name="Narrows">
+/// The part of its radius one takes that turns sideways in a press, and so how much they shove past one another: .6 for a person. With 1 a beast
+/// keeps its whole width, and a pack waits in turn before a doorway. At .9 it squeezes by a tenth, which is hardly seen, and shoves past about as
+/// often as with <see cref="BodiesApart"/>. The less, the further they reach into each other's bodies.
+/// </param>
 public sealed record WalkCrowdTuning(float Room = .1f, float Acceleration = 30f, float Narrows = 1f);
 
 /// <summary>
@@ -36,7 +40,10 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     /// <summary>How near where it was told to go a walker counts as having gone there, in metres: games keep places more or less exactly.</summary>
     private const float There = .002f;
 
-    /// <summary>How near its goal one is there, and how far the goal moves before the crowd hears of it, in metres and as a share of the way to it.</summary>
+    /// <summary>
+    /// How near its goal one is there, and how far the goal moves before the crowd hears of it, in metres and as a share of the way to it. A new goal
+    /// has the crowd think afresh, and one in a press loses what it had gained, so a goal that moves a little all the time isn't sent all the time.
+    /// </summary>
     private const float Within = .05f, Moved = .1f, MovedShare = .05f;
 
     /// <summary>How far one going by itself may brush past another's body, in metres.</summary>
@@ -92,9 +99,21 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     /// <summary>Where the crowd has one go that stays about where it is: it makes way for who cannot get by, and comes back.</summary>
     internal ApartStep Resting(in Walker walker, float seconds, Vector3 faces)
     {
+        // Before anybody has walked no grid is known to stand on.
+        if (grid == 0 && !ones.ContainsKey(walker.Id)) return new(walker.Feet, Facing.Yaw(faces - walker.Feet, walker.Yaw), Held: true);
         One one = Of(walker);
         one.Asked = Asked.Rest;
         return Told(walker, one, seconds, faces);
+    }
+
+    /// <summary>The grid that the crowd has a walker on and on its way, though the grid itself may have no cell under it; none, it hasn't.</summary>
+    internal ulong? Carries(in Walker walker, IReadOnlyList<ulong> grids)
+    {
+        if (!ones.TryGetValue(walker.Id, out One? one) || one.Body.Id == 0 || one.State is not (CrowdState.Walks or CrowdState.Stands or CrowdState.Waits)
+            || Vector3.DistanceSquared(walker.Feet, one.At) > There * There) return null;
+        for (int i = 0; i < grids.Count; i++)
+            if (grids[i] == one.Grid) return one.Grid;
+        return null;
     }
 
     /// <summary>One goes to a place by itself. The others go round it, and nobody shoves it.</summary>
@@ -171,7 +190,7 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
             ulong whom = one.Whom != 0 && ones.TryGetValue(one.Whom, out One? target) && target.Body.Id != 0 ? one.Whom : 0;
             CrowdGoal goal = one.Asked == Asked.Way ? CrowdGoal.Go(walker.Id, one.Wants, Within, whom, atFullSpeed: whom != 0) : CrowdGoal.Stand(walker.Id);
             if (isNew || goal.Aim != one.Goal.Aim || goal.Whom != one.Goal.Whom || goal.Aim == CrowdAim.Go
-                && Vector3.Distance(goal.Point, one.Goal.Point) > MathF.Min(Moved, MovedShare * Vector3.Distance(walker.Feet, goal.Point))) Add(ref goals, ref sent, one.Goal = goal);
+                && Vector3.Distance(goal.Point, one.Goal.Point) > MathF.Max(Moved, MovedShare * Vector3.Distance(walker.Feet, goal.Point))) Add(ref goals, ref sent, one.Goal = goal);
             (one.Stood, one.Asked) = (walker.Feet, Asked.Nothing);
         }
         foreach ((ulong id, One one) in ones)
