@@ -58,7 +58,18 @@ public sealed class ClearSpots(Atlas atlas, Roster roster, WalkGround ground)
     /// <param name="near">Where they are to stand if they can.</param>
     /// <param name="body">The room they take.</param>
     /// <param name="taken">Who else is about to arrive, and where.</param>
-    public Spot? Near(ActorId who, in Spot near, BodySize body, IReadOnlyList<Arrival>? taken = null)
+    public Spot? Near(ActorId who, in Spot near, BodySize body, IReadOnlyList<Arrival>? taken = null) => Nearest(who, near, body, Within, at => IsFree(who, at, body, taken));
+
+    /// <summary>
+    /// The nearest spot where a body could stand if nobody else did, for a place that is somebody's though they aren't there now. Whoever happens to be about makes no difference.
+    /// </summary>
+    /// <param name="near">Where it is meant to be.</param>
+    /// <param name="body">The room it takes.</param>
+    /// <param name="within">How far to either side of it one may look, in metres.</param>
+    /// <param name="takes">What else is wanted of it.</param>
+    public Spot? ForAnyone(in Spot near, BodySize body, float within, Func<Spot, bool> takes) => Nearest(default, near, body, within, takes);
+
+    private Spot? Nearest(ActorId who, in Spot near, BodySize body, float within, Func<Spot, bool> takes)
     {
         Place meant = WholeOf(atlas.At(near));
         // From a spot where one could stand if nobody else did, whatever is behind a wall is another place. The same goes for one that
@@ -67,17 +78,17 @@ public sealed class ClearSpots(Atlas atlas, Roster roster, WalkGround ground)
         BodySize looks = body;
         if (Stands(who, near, body, meant) is Spot good)
         {
-            if (IsFree(who, good, body, taken)) return good;
+            if (takes(good)) return good;
             middle = roster.InScene(good.Place, good.Feet);
         }
         else if (Stands(who, near, looks = body with { Height = 2 * (body.WalksIn ?? body.Radius) }, meant) is Spot low) middle = roster.InScene(low.Place, low.Feet);
-        for (int ring = 1; ring * Apart <= Within; ring++)
+        for (int ring = 1; ring * Apart <= within; ring++)
             for (int turn = 0, turns = ring * FirstRing; turn < turns; turn++)
             {
                 (float sin, float cos) = MathF.SinCos(turn * MathF.Tau / turns);
                 if (Stands(who, near with { Feet = near.Feet + new Vector3(sin, 0, -cos) * (ring * Apart) }, body, meant) is not Spot at) continue;
                 if (middle is Vector3 from && ground.Walled(looks, from, roster.InScene(at.Place, at.Feet))) continue;
-                if (IsFree(who, at, body, taken)) return at;
+                if (takes(at)) return at;
             }
         return null;
     }
