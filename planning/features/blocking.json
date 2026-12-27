@@ -34,6 +34,7 @@
   "compare": "In Wandering most attackers are animals that bite once and draw off, so a guard would be worth raising at the moment of the bite. It would have to work with a roll to hit rather than a chance to turn a blow.",
   "worlds": {
     "plan": "planned",
+    "release": "0.1.72-dev",
     "reason": "Patch asked on 2026-12-26 for Dagger to get the guard he had tried in Crossroads' ring. When a guard goes up, what it costs, which side it covers and when it breaks are Worlds'. The numbers, the stamina, what is held and what a raised guard does to a particular blow stay each game's.",
     "design": "docs/fighting-in-code.md",
     "startFrom": "neither",
