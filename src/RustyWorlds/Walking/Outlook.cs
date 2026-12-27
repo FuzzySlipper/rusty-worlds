@@ -37,15 +37,36 @@ public sealed class Outlook(Barriers barriers)
         if (IsOpen(body, feet, meant)) return meant;
         Span<float> sees = stackalloc float[Ways];
         for (int way = 0; way < Ways; way++) sees[way] = See(body, feet, meant + way * Apart);
-        (int best, float least, float mean, int turned) = (0, float.NegativeInfinity, 0, 0);
+        // The narrowest of the three looks that belong to a way, and all three together. One that is open comes before all that aren't.
+        Span<float> least = stackalloc float[Ways], mean = stackalloc float[Ways];
+        bool open = false;
         for (int way = 0; way < Ways; way++)
         {
             (float ahead, float right, float left) = (sees[way], sees[(way + 1) % Ways], sees[(way + Ways - 1) % Ways]);
-            (float its, float all, int turn) = (MathF.Min(ahead, MathF.Min(right, left)), ahead / 2 + (right + left) / 4, Math.Min(way, Ways - way));
-            bool same = MathF.Abs(its - least) <= AsGood, level = same && MathF.Abs(all - mean) <= AsGood;
-            if (its > least + AsGood || same && all > mean + AsGood || level && turn < turned) (best, least, mean, turned) = (way, its, all, turn);
+            bool its = ahead >= Ahead && right >= Aside && left >= Aside;
+            if (open && !its) least[way] = float.NegativeInfinity;
+            else
+            {
+                if (its && !open) least[..way].Fill(float.NegativeInfinity);
+                (open, least[way], mean[way]) = (its, MathF.Min(ahead, MathF.Min(right, left)), ahead / 2 + (right + left) / 4);
+            }
         }
+        KeepBest(least, least);
+        KeepBest(mean, least);
+        int best = -1;
+        for (int way = 0; way < Ways; way++)
+            if (least[way] >= 0 && (best < 0 || Math.Min(way, Ways - way) < Math.Min(best, Ways - best))) best = way;
         return MathF.IEEERemainder(meant + best * Apart, MathF.Tau);
+
+        // Leaves only those ways that are as good as the best.
+        static void KeepBest(ReadOnlySpan<float> by, Span<float> ways)
+        {
+            float most = float.NegativeInfinity;
+            for (int way = 0; way < Ways; way++)
+                if (ways[way] >= 0) most = MathF.Max(most, by[way]);
+            for (int way = 0; way < Ways; way++)
+                if (by[way] < most - AsGood) ways[way] = float.NegativeInfinity;
+        }
     }
 
     private float See(BodySize body, Vector3 feet, float yaw)

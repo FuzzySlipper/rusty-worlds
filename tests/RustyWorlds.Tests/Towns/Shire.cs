@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using RustyWorlds.Actors;
 using RustyWorlds.Towns;
 using AllTowns = RustyWorlds.Towns.Towns;
@@ -29,6 +30,7 @@ internal sealed class Shire : ITownSource, ITownRules, ISpotCheck
     internal int PlansAsked { get; private set; }
     internal int SpotsAsked { get; private set; }
     internal List<string> Checked { get; } = [];
+    internal int Shared { get; private set; }
 
     /// <summary>What the game does when it is told of a change, if anything.</summary>
     internal Action<Town>? OnChanged { get; set; }
@@ -42,11 +44,18 @@ internal sealed class Shire : ITownSource, ITownRules, ISpotCheck
         new(Aunt, "Mill house", "house", [new(Bed, 2), new(GuestBed, 1)]),
     ];
 
-    internal AllTowns Make(IEnumerable<TownState>? saved = null)
+    internal AllTowns Make(IEnumerable<TownState>? saved = null, int askedAtOnce = 1000)
     {
-        AllTowns towns = new(this, this, this);
+        AllTowns towns = new(this, this, this) { AskedAtOnce = askedAtOnce };
         if (saved is not null) towns.Restore(saved);
         return towns;
+    }
+
+    /// <summary>The same game loaded: what was saved goes through text, as in a real save.</summary>
+    internal AllTowns Loads(AllTowns towns, int askedAtOnce = 1000)
+    {
+        JsonSerializerOptions fields = new() { IncludeFields = true, NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };
+        return Make(JsonSerializer.Deserialize<TownState[]>(JsonSerializer.Serialize(towns.Read(), fields), fields), askedAtOnce);
     }
 
     internal static ActorId Person(int number) => new((ulong)(1000 + number));
@@ -60,9 +69,18 @@ internal sealed class Shire : ITownSource, ITownRules, ISpotCheck
         return Lists.TryGetValue(town, out IReadOnlyList<Building>? list) ? list : [new(1, "Inn", "inn", [new(GuestBed, 6)]), new(2, "A", "house", [new(Bed, 4)]), new(3, "B", "house", [new(Bed, 5)])];
     }
 
-    TownPlan ITownSource.Plan(string town)
+    /// <summary>Whether the plans are there. Until then it is not yet.</summary>
+    internal bool Planned { get; set; } = true;
+
+    /// <summary>Where buildings stand that the game has said something about, for those that don't stand where they did.</summary>
+    internal Dictionary<int, Site> Sites { get; } = [];
+
+    Site? ITownSource.SiteOf(string town, int building) => Sites.TryGetValue(building, out Site? site) ? site : building == Building.OpenAir ? null : House(building, new(building * 20, 0, 0));
+
+    TownPlan? ITownSource.Plan(string town)
     {
         PlansAsked++;
+        if (!Planned) return null;
         return Plans.TryGetValue(town, out TownPlan? plan) ? plan : new TownPlan([.. Lists.GetValueOrDefault(town, []).Where(one => one.Number != 0).Select(one => House(one.Number, new(one.Number * 20, 0, 0)))],
             [new Street("lane", [new(0, 0, 10), new(100, 0, 10)], 4)], [new WayIn("west gate", new Spot(town, new(0, 0, 10), MathF.PI / 2), 3, 4)]);
     }
@@ -77,7 +95,7 @@ internal sealed class Shire : ITownSource, ITownRules, ISpotCheck
     }
 
     internal static IEnumerable<TownSpot> Named(string town, GoodFor what, int many, int building) =>
-        Enumerable.Range(0, many).Select(i => new TownSpot($"{building} {what} {i}", what, new Spot(town, new(building * 20 + i, 0, what.GetHashCode() % 1000))));
+        Enumerable.Range(0, many).Select(i => new TownSpot($"{building} {what} {i}", what, new Spot(town, new(building * 20 + i, 0, what.What.Length * 20 + what.Whom.Length))));
 
     bool ITownRules.MayUse(ActorId who, Town town, Building building, GoodFor what, double at) => May(who, building, at);
 
@@ -88,7 +106,8 @@ internal sealed class Shire : ITownSource, ITownRules, ISpotCheck
     }
 
     void ITownRules.ReliedOn(ActorId who, Town town, TownChange change) => Told.Add($"{who.Value} relied on it");
-    void ITownRules.Moved(ActorId who, Town town, Seat was, Seat? now) => Told.Add($"{who.Value} {was.Building} to {now?.Building.ToString() ?? "nowhere"}");
+    void ITownRules.Moved(ActorId who, Town town, Seat? was, Seat? now) => Told.Add($"{who.Value} {was?.Building.ToString() ?? "nowhere"} to {now?.Building.ToString() ?? "nowhere"}");
+    void ITownRules.Shared(Town town) => Shared++;
 
     bool ISpotCheck.IsReady(in Spot at) => Loaded;
 

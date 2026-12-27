@@ -114,6 +114,61 @@ public sealed class SpotCheckTests
         }
     });
 
+    /// <summary>A closet half a metre wide. The spot is on open floor in it, and nobody comes out of it through the wall.</summary>
+    [Fact]
+    public void Where_it_is_too_narrow_nobody_is_moved_through_a_wall() => On([new(new(-.5f, 0, -2), new(-.25f, 3, 2)), new(new(.25f, 0, -2), new(.5f, 3, 2)), new(new(-.5f, 0, -2.2f), new(.5f, 3, -2)), new(new(-.5f, 0, 2), new(.5f, 3, 2.2f))], place =>
+        Assert.Null(place.Check(Spot(Vector3.Zero, North))));
+
+    [Fact]
+    public void Chairs_that_stand_close_to_each_other_stay_where_they_are() => On([], place =>
+    {
+        for (int turn = 0; turn < 60; turn++)
+        {
+            Vector3 one = new(1.37f + turn * .11f, 0, 2.71f), other = one + new Vector3(MathF.Sin(turn * .1f), 0, MathF.Cos(turn * .1f)) * (.4f + turn % 19 * .01f);
+            Shire shire = new();
+            shire.SpotsOf[(Village, Inn)] = [Spot(one, North) with { For = GuestBed, Name = "one" }, Spot(other, North) with { For = GuestBed, Name = "other" }];
+            Town town = new AllTowns(shire, shire, place.Checks)[Village];
+            town.LookUpClose(Inn);
+            foreach ((Vector3 named, int i) in new[] { (one, 0), (other, 1) })
+            {
+                town.Share(i, [new Seeker(Person(0), [new(GuestBed, Inn)]), new Seeker(Person(1), [new(GuestBed, Inn)], 1)]);
+                Assert.InRange(Vector3.Distance(named, town.SpotOf(Person(i))!.Value.Feet), 0, .002f);
+            }
+        }
+    });
+
+    /// <summary>One is on the inn's porch and one on the green, and both have a foot in the wall of the same recess.</summary>
+    [Fact]
+    public void Spots_of_two_buildings_dont_come_together_either() => On([new(new(-5, 0, -.4f), new(5, 3, 0)), new(new(-5, 0, .9f), new(-.05f, 3, 3)), new(new(1.05f, 0, .9f), new(5, 3, 3)), new(new(-5, 0, 0), new(-.2f, 3, .9f)), new(new(1.2f, 0, 0), new(5, 3, .9f))], place =>
+    {
+        foreach (int first in new[] { 0, 1 })
+        {
+            Shire shire = new();
+            shire.SpotsOf[(Village, Inn)] = [Spot(new(0, 0, .5f), South) with { For = GuestBed }];
+            shire.SpotsOf[(Village, Building.OpenAir)] = [Spot(new(1, 0, .5f), South) with { For = Well }];
+            Town town = new AllTowns(shire, shire, place.Checks)[Village];
+            town.Share(0, [new Seeker(Person(0), [new(GuestBed, Inn)]), new Seeker(Person(1), [new(Well)])]);
+            Spot? one = town.SpotOf(Person(first)), other = town.SpotOf(Person(1 - first));
+            if (one is Spot its && other is Spot theirs) Assert.InRange(Vector3.Distance(its.Feet, theirs.Feet), .6f - .002f, 9);
+        }
+    });
+
+    /// <summary>In a narrow room several ways are nearly as good as each other, and only some of them are open.</summary>
+    [Fact]
+    public void An_open_way_is_taken_before_one_that_is_nearly_open() => On([new(new(-3, 0, -1.2799f), new(-1.4875f, 3, 1.2799f)), new(new(1.4875f, 0, -1.2799f), new(3, 3, 1.2799f)), new(new(-3, 0, -3), new(3, 3, -1.2799f)), new(new(-3, 0, 1.2799f), new(3, 3, 3))], place =>
+    {
+        int open = 0;
+        for (int i = 0; i < 400; i++)
+        {
+            Vector3 at = new(-1.1f + i % 20 * .11f, 0, -.9f + i / 20 * .09f);
+            float meant = i * .37f;
+            if (!Enumerable.Range(0, 16).Any(way => place.Outlook.IsOpen(Hamlet.Person, at, meant + way * MathF.Tau / 16))) continue;
+            open++;
+            Assert.True(place.Outlook.IsOpen(Hamlet.Person, at, place.Outlook.From(Hamlet.Person, at, meant)), $"{at}, meant {meant}");
+        }
+        Assert.InRange(open, 50, 400);
+    });
+
     /// <summary>A doorstep beside which barrels stand: whoever comes out stands clear of them, on the porch, and with their back to the house.</summary>
     [Fact]
     public void A_doorstep_is_clear_of_barrels() => On([new(new(-3, 0, -6), new(3, 3, 0)), new(new(-1, 0, 0), new(1, .3f, 1.6f)), new(new(.2f, .3f, .1f), new(.9f, 1.3f, .8f))], place =>

@@ -18,7 +18,7 @@ public readonly record struct Choice(GoodFor For, int? In = null, Vector3? Near 
 /// <summary>Somebody whose day brings them somewhere in this part of it.</summary>
 /// <param name="Who">Who it is.</param>
 /// <param name="Choices">Where they would be, the best first. A home of their own at the end sees to it that nobody is left over.</param>
-/// <param name="Turn">Whoever has the lower one is asked first: those who live in a house before its guests, the shopkeeper before the help.</param>
+/// <param name="Turn">Whoever has the lower one is asked first: the shopkeeper before the help. Those who live in a house needn't come first, since their beds aren't counted among those for guests.</param>
 /// <param name="Draw">Decides among those with the same turn, the lowest first. <see cref="DrawOf"/> gives everyone another each day.</param>
 public readonly record struct Seeker(ActorId Who, IReadOnlyList<Choice> Choices, int Turn = 0, ulong Draw = 0)
 {
@@ -37,55 +37,3 @@ public readonly record struct Seeker(ActorId Who, IReadOnlyList<Choice> Choices,
 /// <param name="Checked">Whether anybody has looked since the ground there was loaded or changed.</param>
 /// <param name="At">Where one stands, or null where nobody can. Before it is checked this is what the game said.</param>
 public readonly record struct SeenSpot(TownSpot Named, bool Checked, Spot? At);
-
-/// <summary>The places for one thing in one building, and which are taken.</summary>
-internal sealed class Slots
-{
-    private readonly HashSet<int> taken = [];
-    private readonly IReadOnlyCollection<int> bad;
-    private readonly int last;
-    // Nothing below this is free. Those who come first take the first ones, so it hardly ever goes back.
-    private int from;
-
-    internal Slots(Building building, int said, Less? less)
-    {
-        (Building, bad) = (building, less?.Bad ?? []);
-        Many = less?.Many(said) ?? said;
-        // Whoever named more spots than they said has some to spare for those that nobody can stand at.
-        for (int index = 0, good = 0; good < Many; index++)
-            if (!bad.Contains(index)) (good, last) = (good + 1, index);
-    }
-
-    internal Building Building { get; }
-    internal int Many { get; }
-    internal int Free => Many - taken.Count;
-
-    internal bool Take(int index)
-    {
-        if (Many == 0 || index < 0 || index > last || bad.Contains(index)) return false;
-        return taken.Add(index);
-    }
-
-    internal int TakeFirst()
-    {
-        while (!Take(from)) from++;
-        return from++;
-    }
-
-    internal void Leave(int index)
-    {
-        if (taken.Remove(index)) from = Math.Min(from, index);
-    }
-}
-
-/// <summary>What was found up close of one building's spots for one thing.</summary>
-internal sealed class Less
-{
-    /// <summary>How many there are, or null when nobody has looked.</summary>
-    internal int? Spots { get; set; }
-
-    /// <summary>Which of them nobody can stand at.</summary>
-    internal SortedSet<int> Bad { get; init; } = [];
-
-    internal int Many(int said) => Spots is int spots ? Math.Min(said, spots - Bad.Count) : said;
-}

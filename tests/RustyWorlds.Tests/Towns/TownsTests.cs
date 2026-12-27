@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Numerics;
-using System.Text.Json;
 using RustyWorlds.Actors;
 using RustyWorlds.Towns;
 using AllTowns = RustyWorlds.Towns.Towns;
@@ -34,17 +33,18 @@ public sealed class TownsTests(ITestOutputHelper output)
     public void Where_things_stand_is_asked_without_the_spots()
     {
         Town town = shire.Make()[Village];
-        Assert.Equal(new Vector3(20, 0, 0), town.Plan.SiteOf(Inn)!.Middle);
-        Assert.Equal("front", town.Plan.SiteOf(Inn)!.Doors.Single().Name);
-        Assert.Null(town.Plan.SiteOf(Building.OpenAir));
+        Assert.Equal(new Vector3(20, 0, 0), town.Plan!.SiteOf(Inn)!.Middle);
+        Assert.Equal("front", town.Plan!.SiteOf(Inn)!.Doors.Single().Name);
+        Assert.Null(town.Plan!.SiteOf(Building.OpenAir));
         Assert.Equal((1, 0), (shire.PlansAsked, shire.SpotsAsked));
         // A farm has no streets, and a camp no buildings.
         shire.Lists["camp"] = [new(Building.OpenAir, "The fire", "camp", [new(GuestBed, 3)])];
         shire.Plans["camp"] = TownPlan.Empty;
         Town camp = shire.Make()["camp"];
-        Assert.Empty(camp.Share(0, [new Seeker(Person(1), [new(GuestBed, Near: Vector3.One)])]));
+        Assert.True(camp.Share(0, [new Seeker(Person(1), [new(GuestBed, Near: Vector3.One)])]));
+        Assert.Empty(camp.Without);
         Assert.NotNull(camp.SpotOf(Person(1)));
-        Assert.Empty(camp.WaysIn(.75f));
+        Assert.Empty(camp.WaysIn(.75f)!);
     }
 
     [Fact]
@@ -52,7 +52,8 @@ public sealed class TownsTests(ITestOutputHelper output)
     {
         Town town = shire.Make()[Village];
         Seeker[] family = [.. Enumerable.Range(1, 4).Select(i => Sleeper(i, Home))];
-        Assert.Empty(town.Share(0, family));
+        Assert.True(town.Share(0, family));
+        Assert.Empty(town.Without);
         Assert.All(family, one => Assert.Equal(Home, town.Of(one.Who)!.Value.Building));
         Assert.Equal(4, family.Select(one => town.Of(one.Who)!.Value.Index).Distinct().Count());
 
@@ -74,7 +75,7 @@ public sealed class TownsTests(ITestOutputHelper output)
         Dictionary<ActorId, Seat?> home = all.ToDictionary(one => one.Who, one => first[Village].Of(one.Who));
         first[Village].Say(new BuildingChange(Home) { Gone = true });
         Assert.Null(first[Village].BuildingOf(Home));
-        Assert.Null(first[Village].Plan.SiteOf(Home));
+        Assert.Null(first[Village].Plan!.SiteOf(Home));
         first[Village].Share(1, all);
         Dictionary<ActorId, Seat?> away = all.ToDictionary(one => one.Who, one => first[Village].Of(one.Who));
 
@@ -97,7 +98,8 @@ public sealed class TownsTests(ITestOutputHelper output)
         Seeker[] guests = [.. Enumerable.Range(1, 6).Select(i => new Seeker(Person(i), [new(GuestBed, Inn), new(GuestBed, Aunt)], 0, (ulong)i))];
         AllTowns towns = shire.Make();
         Town town = towns[Village];
-        Assert.Empty(town.Share(0, guests));
+        Assert.True(town.Share(0, guests));
+        Assert.Empty(town.Without);
         Assert.All(guests, one => Assert.Equal(Inn, town.Of(one.Who)!.Value.Building));
         Assert.Equal(6, town.BuildingOf(Inn)!.RoomFor(GuestBed));
 
@@ -110,7 +112,8 @@ public sealed class TownsTests(ITestOutputHelper output)
         Town loaded = Loaded(towns)[Village];
         int asked = shire.SpotsAsked;
         Assert.Equal(5, loaded.BuildingOf(Inn)!.RoomFor(GuestBed));
-        Assert.Empty(loaded.Share(0, guests));
+        Assert.True(loaded.Share(0, guests));
+        Assert.Empty(loaded.Without);
         Assert.All(guests, one => Assert.Equal(town.Of(one.Who), loaded.Of(one.Who)));
         Assert.Equal(asked, shire.SpotsAsked);
         // Until the game says that something has changed there.
@@ -131,7 +134,9 @@ public sealed class TownsTests(ITestOutputHelper output)
         Assert.DoesNotContain(null, spots);
         spots = [.. guests.Select(one => town.SpotOf(one.Who))];
         Assert.Equal(6, spots.Distinct().Count());
-        Assert.Equal([0, 1, 3, 4, 5], guests.Take(5).Select(one => town.Of(one.Who)!.Value.Index));
+        // The last to come goes on, whoever had the bad one gets theirs, and nobody else gets up.
+        Assert.Equal([0, 1, 5, 3, 4], guests.Take(5).Select(one => town.Of(one.Who)!.Value.Index));
+        Assert.Equal(["1003 1 to 1", "1006 1 to 4"], shire.Told);
         Assert.Equal(Aunt, town.Of(Person(6))!.Value.Building);
 
         Town loaded = Loaded(towns)[Village];
@@ -146,9 +151,10 @@ public sealed class TownsTests(ITestOutputHelper output)
         shire.Bad.Add($"{Inn} {GuestBed} 0");
         Town town = shire.Make()[Village];
         Seeker[] guests = [.. Enumerable.Range(1, 8).Select(i => new Seeker(Person(i), [new(GuestBed, Inn)], 0, (ulong)i))];
-        Assert.Equal([Person(7), Person(8)], town.Share(0, guests));
+        Assert.True(town.Share(0, guests));
+        Assert.Equal([Person(7), Person(8)], town.Without);
         foreach (Seeker one in guests) town.SpotOf(one.Who);
-        Assert.Equal([1, 2, 3, 4, 5, 6], guests.Take(6).Select(one => town.Of(one.Who)!.Value.Index));
+        Assert.Equal([6, 1, 2, 3, 4, 5], guests.Take(6).Select(one => town.Of(one.Who)!.Value.Index));
         Assert.Equal(6, town.BuildingOf(Inn)!.RoomFor(GuestBed));
     }
 
@@ -159,7 +165,8 @@ public sealed class TownsTests(ITestOutputHelper output)
         Seeker[] Evening(long day) => [.. Enumerable.Range(1, 14).Select(i => new Seeker(Person(i), [new(Chair, Inn), new(Bed)], 0, Seeker.DrawOf(Person(i), day)))];
         ActorId[] AtTheInn(long day)
         {
-            Assert.Empty(town.Share(day, Evening(day)));
+            Assert.True(town.Share(day, Evening(day)));
+            Assert.Empty(town.Without);
             return [.. Evening(day).Select(one => one.Who).Where(who => town.Of(who)!.Value.For == Chair)];
         }
         ActorId[] monday = AtTheInn(1), tuesday = AtTheInn(2);
@@ -178,7 +185,8 @@ public sealed class TownsTests(ITestOutputHelper output)
         // The counter first, then a helper's place, and then anything nearby.
         Choice[] work = [new(Counter, Inn), new(Help, Inn), new(Help, Near: new(20, 0, 0)), new(Well)];
         Seeker[] staff = [.. Enumerable.Range(1, 6).Select(i => new Seeker(Person(i), work, i))];
-        Assert.Empty(town.Share(0, staff.Reverse()));
+        Assert.True(town.Share(0, staff.Reverse()));
+        Assert.Empty(town.Without);
         Assert.Equal([new(Inn, Counter, 0), new(Inn, Help, 0), new(Inn, Help, 1), new(Forge, Help, 0), new(Building.OpenAir, Well, 0), new Seat(Building.OpenAir, Well, 1)], staff.Select(one => town.Of(one.Who)!.Value));
     }
 
@@ -188,9 +196,11 @@ public sealed class TownsTests(ITestOutputHelper output)
         shire.May = (who, building, at) => building.Number != Inn || at < 22 && who != Person(2);
         Town town = shire.Make()[Village];
         Seeker[] two = [new(Person(1), [new(GuestBed)]), new(Person(2), [new(GuestBed)])];
-        Assert.Empty(town.Share(20, two));
+        Assert.True(town.Share(20, two));
+        Assert.Empty(town.Without);
         Assert.Equal([Inn, Aunt], two.Select(one => town.Of(one.Who)!.Value.Building));
-        Assert.Equal([Person(2)], town.Share(23, two));
+        Assert.True(town.Share(23, two));
+        Assert.Equal([Person(2)], town.Without);
         Assert.Null(town.NearestFree(Person(3), GuestBed, Vector3.Zero, 23));
         Assert.Equal(Inn, town.NearestFree(Person(3), GuestBed, Vector3.Zero, 20)!.Number);
     }
@@ -251,28 +261,42 @@ public sealed class TownsTests(ITestOutputHelper output)
         ActorId carter = Person(1), stroller = Person(2);
         town.Rely(carter, "west gate", "lane");
         town.Rely(stroller, "lane");
-        Assert.Equal(["west gate"], town.WaysIn(wagon, 2.5f).Select(way => way.Name));
-        Assert.Empty(town.WaysIn(wagon, 4.5f));
+        Assert.Equal(["west gate"], town.WaysIn(wagon, 2.5f)!.Select(way => way.Name));
+        Assert.Empty(town.WaysIn(wagon, 4.5f)!);
 
         town.Say(new WayInChange("west gate") { Open = false });
-        Assert.Empty(town.WaysIn(person));
+        Assert.Empty(town.WaysIn(person)!);
         town.Say(new WayInChange("gap") { At = new Spot(Village, new(50, 0, -20), MathF.PI), Width = 1 });
-        Assert.Equal(["gap"], town.WaysIn(person).Select(way => way.Name));
-        Assert.Empty(town.WaysIn(wagon));
-        town.Say(new StreetChange("lane", .8f));
-        Assert.Equal(.8f, town.Plan.Streets.Single().Width);
+        Assert.Equal(["gap"], town.WaysIn(person)!.Select(way => way.Name));
+        Assert.Empty(town.WaysIn(wagon)!);
+        // Rubble lies in one place, and before it one still gets through.
+        town.Say(new StreetChange("rubble", "lane", new Narrow(40, 46, .8f)));
+        Assert.Equal((.8f, 4, 4), (town.Plan!.Streets.Single().WidthBetween(), town.Plan!.Streets.Single().WidthBetween(0, 39), town.Plan!.Streets.Single().WidthBetween(100, 47)));
         Assert.Equal(["WayInChange", "1001 relied on it", "WayInChange", "StreetChange", "1001 relied on it", "1002 relied on it"], shire.Told);
 
         Town loaded = Loaded(towns)[Village];
-        Assert.Equal(["gap"], loaded.WaysIn(person).Select(way => way.Name));
-        Assert.Equal(.8f, loaded.Plan.Streets.Single().Width);
+        Assert.Equal(["gap"], loaded.WaysIn(person)!.Select(way => way.Name));
+        Assert.Equal(.8f, loaded.Plan!.Streets.Single().WidthBetween(90, 45));
+        loaded.Say(new StreetChange("cart", "lane", new Narrow(10, 12, 2)));
+        loaded.Say(new StreetChange("rubble", "lane", null));
+        Assert.Equal(2, loaded.Plan!.Streets.Single().WidthBetween());
+        loaded.Say(new StreetChange("cart", "lane", null));
+        // A gap stays where it is when it gets wider.
+        loaded.Say(new WayInChange("gap") { Width = 2 });
+        Assert.Equal((2, 50f), loaded.WaysIn(wagon)!.Select(way => (way.Width, way.At.Feet.X)).Single());
         loaded.Say(new WayInChange("gap"));
         loaded.Say(new WayInChange("west gate"));
-        loaded.Say(new StreetChange("lane", null));
-        Assert.Equal(["west gate"], loaded.WaysIn(wagon).Select(way => way.Name));
-        Assert.Equal(4, loaded.Plan.Streets.Single().Width);
+        Assert.Equal(["west gate"], loaded.WaysIn(wagon)!.Select(way => way.Name));
+        Assert.Equal(4, loaded.Plan!.Streets.Single().WidthBetween());
+        Assert.Throws<ArgumentException>(() => loaded.Say(new StreetChange("rubble", "lane", new Narrow(4, 2, 1))));
         Assert.Throws<KeyNotFoundException>(() => loaded.Say(new WayInChange("east gate") { Open = false }));
         Assert.Throws<KeyNotFoundException>(() => loaded.Say(new BuildingChange(77) { Gone = true }));
+        // Whether or not anybody has asked where things stand.
+        AllTowns others = shire.Make();
+        Assert.Throws<KeyNotFoundException>(() => others[Village].Say(new StreetChange("rubble", "no such street", new Narrow(0, 1, 0))));
+        Assert.Throws<ArgumentException>(() => others[Village].Say(new BuildingChange(Home) { Rooms = [new(Bed, -1)] }));
+        Assert.Throws<ArgumentException>(() => others[Village].Say(new BuildingChange(Home) { Rooms = [new(Bed, 1), new(Bed, 1)] }));
+        Assert.Empty(others.Read());
     }
 
     [Fact]
@@ -303,11 +327,14 @@ public sealed class TownsTests(ITestOutputHelper output)
         shire.Loaded = true;
         towns.Step(4);
         Assert.Equal(4, shire.Checked.Count);
-        // Whoever needs theirs at once doesn't wait for their turn.
+        // Whoever needs theirs at once doesn't wait for their turn. All the beds beside it are looked at too, before anybody lies down.
         Assert.NotNull(town.SpotOf(Person(1)));
-        for (int i = 0; i < 10; i++) towns.Step(4);
-        Assert.Equal((21, 0), (shire.Checked.Distinct().Count(), towns.Waiting));
-        Assert.Equal(21, shire.Checked.Count);
+        Assert.All(town.LookUpClose(Inn)!.Where(spot => spot.Named.For == GuestBed), spot => Assert.True(spot.Checked));
+        Assert.Contains(town.LookUpClose(Inn)!, spot => !spot.Checked);
+        towns.Step(int.MaxValue);
+        // With the two that lie in the open, since they may be right beside one that is moved.
+        Assert.Equal((23, 0), (shire.Checked.Distinct().Count(), towns.Waiting));
+        Assert.Equal(23, shire.Checked.Count);
         Assert.All(town.LookUpClose(Inn)!, spot => Assert.True(spot.Checked));
         Assert.Equal(0, Memory.Least(5, () => towns.Step()));
     }
@@ -335,8 +362,35 @@ public sealed class TownsTests(ITestOutputHelper output)
         Assert.Equal(5, town.BuildingOf(Inn)!.RoomFor(GuestBed));
         town.LookAgain(at => at == low);
         towns.Step(100);
-        Assert.Equal(6, town.BuildingOf(Inn)!.RoomFor(GuestBed));
+        // Once more, and this time it is saved before anybody has looked.
+        AllTowns again = Loaded(towns);
+        town.LookUpClose(Inn);
+        towns.Step(100);
+        again[Village].LookUpClose(Inn);
+        again.Step(100);
+        Assert.Equal((6, 6), (town.BuildingOf(Inn)!.RoomFor(GuestBed), again[Village].BuildingOf(Inn)!.RoomFor(GuestBed)));
         Assert.Empty(towns.Read());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_is_to_be_looked_at_again_waits_until_somebody_is_near(bool saved)
+    {
+        AllTowns towns = shire.Make();
+        shire.Bad.Add($"{Inn} {GuestBed} 0");
+        Spot low = towns[Village].LookUpClose(Inn)!.First(spot => spot.Named.For == GuestBed).Named.At;
+        towns.Step(100);
+        shire.Bad.Clear();
+        if (!saved) towns.LetGo(Village);
+        shire.SpotsOf[(Village, Inn)] = null;
+        towns[Village].LookAgain(at => at == low);
+        if (saved) towns = Loaded(towns);
+        shire.SpotsOf.Clear();
+        Assert.Equal(5, towns[Village].BuildingOf(Inn)!.RoomFor(GuestBed));
+        towns[Village].LookUpClose(Inn);
+        towns.Step(100);
+        Assert.Equal(6, towns[Village].BuildingOf(Inn)!.RoomFor(GuestBed));
     }
 
     [Fact]
@@ -352,6 +406,8 @@ public sealed class TownsTests(ITestOutputHelper output)
         };
         town.Say(new BuildingChange(Home) { Gone = true });
         Assert.All(all, one => Assert.Equal(Inn, town.Of(one.Who)!.Value.Building));
+        // Each hears it once, and only where they are in the end.
+        Assert.Equal(["1001 3 to 1", "1002 3 to 1", "1003 3 to 1", "1004 3 to 1"], shire.Told.Where(line => line.Contains(" to ")).Order());
     }
 
     [Fact]
@@ -367,6 +423,14 @@ public sealed class TownsTests(ITestOutputHelper output)
         Assert.Null(towns[Village].BuildingOf(Home));
         towns[Village].Share(0, all);
         Assert.Equal(before, all.Select(one => towns[Village].Of(one.Who)));
+        // Somebody may have kept hold of it, and rely on its street.
+        Town kept = towns["far away"];
+        shire.Lists["far away"] = shire.Lists[Village];
+        kept.Rely(Person(1), "lane");
+        towns.LetGo("far away");
+        Assert.Same(kept, towns["far away"]);
+        kept.Say(new StreetChange("rubble", "lane", new Narrow(0, 1, 0)));
+        Assert.Equal("1001 relied on it", shire.Told[^1]);
     }
 
     /// <summary>
@@ -379,18 +443,43 @@ public sealed class TownsTests(ITestOutputHelper output)
         const int houses = 1200, inns = 40, people = 4000;
         shire.Lists["city"] = [.. Enumerable.Range(1, houses).Select(i => new Building(i, $"{i}", "house", i <= inns ? [new(Bed, 4), new(GuestBed, 6), new(Chair, 20)] : [new(Bed, 4), new(Bench, 2)]))];
         shire.Plans["city"] = new TownPlan([.. Enumerable.Range(1, houses).Select(i => House(i, new(i % 40 * 16, 0, i / 40 * 16)))], [], []);
-        Town town = shire.Make()["city"];
+        AllTowns towns = shire.Make();
+        Town town = towns["city"];
         Seeker[] Part(int day) => [.. Enumerable.Range(0, people).Select(i => new Seeker(Person(i), i % 4 == day % 4
-            ? [new(Chair, Near: town.Plan.SiteOf(1 + i % houses)!.Middle), new(Bed, 1 + i / 4)] : [new(Bed, 1 + i / 4), new(Bed)], 0, Seeker.DrawOf(Person(i), day)))];
+            ? [new(Chair, Near: town.Plan!.SiteOf(1 + i % houses)!.Middle), new(Bed, 1 + i / 4)] : [new(Bed, 1 + i / 4), new(Bed)], 0, Seeker.DrawOf(Person(i), day)))];
         Seeker[][] parts = [.. Enumerable.Range(0, 6).Select(Part)];
-        Assert.Empty(town.Share(0, parts[0]));
+        Assert.False(town.Share(0, parts[0]));
+        Assert.InRange(Finish().Steps, 1, 5);
+        Assert.Empty(town.Without);
         double share = Least(part => town.Share(part, parts[part]));
+        Finish();
         double bed = Least(_ => town.NearestFree(Person(9999), GuestBed, new(300, 0, 200), 0));
+        Finish();
         double lost = Least(part => town.Say(new BuildingChange(500 + part) { Gone = true }));
-        output.WriteLine($"{people} people in {houses} buildings: sharing out {share:F2} ms, the nearest free bed {bed:F4} ms, a house lost {lost:F2} ms");
+        for (int inn = 1; inn <= inns; inn++) shire.Bad.Add($"{inn} {Chair} 3");
+        for (int inn = 1; inn <= inns; inn++) town.LookUpClose(inn);
+        Finish();
+        double less = Least(part => town.Say(new BuildingChange(400 + part) { Gone = true }));
+        (int steps, double longest) = Finish();
+        output.WriteLine($"{people} people in {houses} buildings: sharing out {share:F2} ms, the nearest free bed {bed:F4} ms, a house lost {lost:F2} ms, and with chairs missing in every inn {less:F2} ms, which goes on for {steps} steps of {longest:F2} ms at most");
         Assert.InRange(share, 0, 100);
         Assert.InRange(bed, 0, 5);
         Assert.InRange(lost, 0, 100);
+        Assert.InRange(less, 0, 100);
+        Assert.InRange(steps, 2, 40);
+
+        // How many steps it takes until all of it counts, and how long the longest is.
+        (int Steps, double Longest) Finish()
+        {
+            (int steps, double longest) = (0, 0);
+            for (; town.Waits; steps++)
+            {
+                long from = Stopwatch.GetTimestamp();
+                towns.Step(0);
+                longest = Math.Max(longest, Stopwatch.GetElapsedTime(from).TotalMilliseconds);
+            }
+            return (steps, longest);
+        }
 
         static double Least(Action<int> once)
         {
@@ -405,10 +494,5 @@ public sealed class TownsTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>The same game loaded: what was saved goes through text, as in a real save.</summary>
-    private AllTowns Loaded(AllTowns towns)
-    {
-        JsonSerializerOptions fields = new() { IncludeFields = true, NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };
-        return shire.Make(JsonSerializer.Deserialize<TownState[]>(JsonSerializer.Serialize(towns.Read(), fields), fields));
-    }
+    private AllTowns Loaded(AllTowns towns) => shire.Loads(towns);
 }

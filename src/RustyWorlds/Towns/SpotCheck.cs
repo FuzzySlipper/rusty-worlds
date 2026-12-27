@@ -18,6 +18,9 @@ namespace RustyWorlds.Towns;
 /// <param name="outlook">Finds something open to look at. None, that is done by what stands in the way on this ground.</param>
 public sealed class SpotCheck(Roster roster, ClearSpots room, WalkGround ground, Outlook? outlook = null) : ISpotCheck
 {
+    /// <summary>What still finds room wherever it isn't solid, in metres.</summary>
+    private const float Thin = .02f;
+
     private readonly Outlook outlook = outlook ?? new Outlook(ground.Barriers);
 
     /// <summary>How far a spot may be moved, in metres. Whoever is moved further is no longer where the game meant them to be.</summary>
@@ -31,8 +34,8 @@ public sealed class SpotCheck(Roster roster, ClearSpots room, WalkGround ground,
         BodySize body = spot.Size ?? throw new ArgumentException($"How much room does '{spot.Name}' need?", nameof(spot));
         Vector3 named = roster.InScene(spot.At.Place, spot.At.Feet);
         // One that reaches into a wall comes out on the side it was named on. One that was named inside something solid has no such side.
-        if ((room.ForAnyone(spot.At, body, Within, to => mayMoveTo(to) && !ground.Walled(body, named, roster.InScene(to.Place, to.Feet)))
-            ?? room.ForAnyone(spot.At, body, Within, mayMoveTo)) is not Spot at) return null;
+        bool inside = ground.InWall(new BodySize(Thin, body.Height), named) > 0;
+        if (room.ForAnyone(spot.At, body, Within, to => mayMoveTo(to) && (inside || !ground.Walled(body, named, roster.InScene(to.Place, to.Feet)))) is not Spot at) return null;
         float meant = at.Yaw, yaw = outlook.From(body, roster.InScene(at.Place, at.Feet), meant);
         return yaw == meant ? at : new Spot(at.Place, at.Feet, yaw);
     }

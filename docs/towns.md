@@ -152,10 +152,10 @@ This is the first piece, in `RustyWorlds.Towns`. A town has the name of its plac
 | | Says | Asked |
 | --- | --- | --- |
 | `Buildings` | Number, name, kind, and for how many it is good for what: six guests can sleep here | For any town, a thousand at once |
-| `Plan` | Outlines, heights, doors with their doorsteps, streets, ways in | When somebody has to know where |
+| `Plan` | Outlines, heights, doors with their doorsteps, streets and where they meet, ways in | When somebody has to know where. "Not yet" is an answer |
 | `Spots` | Each spot by itself, the best first | Up close. "Not yet" is an answer |
 
-All the words are the game's. `GoodFor("sleep", "guest")` is two of them, and Worlds only looks whether two are the same. Number 0 is the open air of the town, so a bench at the well and a camp without buildings need nothing special. A square is a street that is as wide as it is long.
+All the words are the game's. `GoodFor("sleep", "guest")` is two of them, and Worlds only looks whether two are the same. Number 0 is the open air of the town, so a bench at the well and a camp without buildings need nothing special. A square is a street that is as wide as it is long. Where streets meet each other and the ways in is found from their lines, if the game doesn't say it.
 
 ```csharp
 Towns towns = new(source, rules, new SpotCheck(roster, room, ground));
@@ -174,24 +174,31 @@ town.GiveUp(mara);
 town.Say(new BuildingChange(3) { Rooms = [new(window, 2)] });
 town.Say(new WayInChange("west gate") { Open = false });
 town.Say(new WayInChange("gap") { At = there, Width = 1.1f });
-town.Say(new StreetChange("lane", .8f));
+town.Say(new StreetChange("rubble", "lane", new Narrow(40, 46, .8f))); // From 40 to 46 m along the lane.
 
-// In every step.
+// In every step. It looks at a few spots, and goes on with what isn't finished.
 towns.Step();
 ```
 
 **What to know when using it**
 
-- **Places are shared out from the start each time,** by what is known at that moment and by nothing else. So a loaded game that says `Share` again for the same part of the day comes to the same. A house that burns in the middle of the evening has it done again, and whoever has another place afterwards is told (`ITownRules.Moved`). Now and then that is somebody who had nothing to do with the house, because the family came before them.
-- **Whoever comes in addition** keeps their place through every part of the day, until they give it up. Nobody moves up into a place that was given up before the next part of the day.
+- **Name everybody whose day would bring them there,** also whoever has been called away. Their chair stays theirs, and empty. Guests' beds are counted apart from those of the people who live there, so a household never loses one to a guest.
+- **Places are shared out from the start each time,** by what is known at that moment and by nothing else. So a loaded game that says `Share` again for the same part of the day comes to the same. It is done again when a house burns or a chair turns out to stand in a wall, and whoever has another place afterwards is told (`ITownRules.Moved`).
+- **Few move then.** If one of six spots is bad, the last to come goes to the next on their list, whoever had the bad one gets the spot that is free now, and nobody else in the house gets up. Now and then somebody has to go who had nothing to do with a house that burnt, because its family came before them.
+- **A house is looked at before anybody sits down in it.** When the first one asks for their spot, all the spots for the same thing there are looked at.
+- **Whoever comes in addition** (`Ask`) keeps their place through every part of the day, until they give it up. In the part in which they came they take nobody's place: if somebody of the usual day needs it after all, they go down their list. From the next part on they come before the others. Nobody moves up into a place that was given up before the next part.
+- **Not yet.** If somebody wants the nearest and the plan isn't in, nothing is guessed. `Share` answers false, `Waits` is true, and everybody has what they had. When the plan comes, all of it counts from that moment, and the game is told (`ITownRules.Shared`). It comes out as if the plan had been there. So ask for `Plan` ahead of time, when somebody sets out for the town. The same happens in a town of more than a thousand people (`Towns.AskedAtOnce`), which takes a few steps.
+- **`MayUse` goes by the hour and by what is saved.** After a change it is also asked about houses as they were made, to find out who would have been where.
 - **Less room up close** is found when a spot is looked at. It holds until the game says that something has changed in that building, or has the spots looked at again (`LookAgain`), as when water has fallen.
+- **A change to a building** has its outline, its doors and its spots asked for anew, and nobody else's. So it can bring spots too, such as on both sides of a gap when it is said of the open air. If only the spots differ, say its `Rooms` again. What lies in the open and is still there isn't looked at twice.
 - **A spot is good for one thing.** Two that lie on one point are one place, and only the first counts. For a bed it is where one gets out of it.
-- **A spot is moved by a metre at most,** to its own side of every wall, and never nearer to another spot than halfway. The Engine can't tell the inside of a thick wall from a room. So a game says what else it wants of a spot (`ClearSpots.Accepts`), such as that one can walk there from the street.
+- **A spot is moved by a metre at most,** to its own side of every wall, and never nearer to another spot than halfway. A good spot is never moved, however close the next one is. The Engine can't tell the inside of a thick wall from a room. So a game says what else it wants of a spot (`ClearSpots.Accepts`), such as that one can walk there from the street.
 - **Which way one looks** is found by looking along sixteen ways at two heights, over a counter or a fence. If the ground that is looked at knows its doors, a shut one is a wall to it. A game whose doors open and shut gives ground that knows none.
 - **Whoever relies on a street or a gate,** such as a wagon, says so (`Rely`) and is told when it changes. That isn't saved, because whoever has the journey says it again.
-- **There is no way through the streets here yet.** Near you the Engine's grid finds one. A wagon far away would need it.
+- **There is no way through the streets here yet.** Near you the Engine's grid finds one. A wagon far away would need it, and what it needs to know is here: where streets meet, and how wide each stretch is.
+- **`LetGo` a town that nobody is near to.** What has changed there stays, and so does who relies on it.
 
-**What it costs,** on a busy machine, for 4,000 people in 1,200 buildings: sharing out a part of the day takes 11 thousandths of a second, a house that is lost in the middle of it 6, and the nearest free bed less than a hundredth of one. The first happens some eight times a day. Looking at one spot takes some forty rays when it has to be turned, so a few spots are done in each step.
+**What it costs,** on a machine with four times as much to do as it has processors, for 4,000 people in 1,200 buildings: all of it takes some 6 thousandths of a second. It is done in about ten steps of 1 to 3 thousandths. A house lost in the middle of a part costs the same again. The nearest free bed takes less than a millionth of a second. Looking at a spot takes up to 30 millionths, with some forty rays when it has to be turned.
 
 ## Fixes that must not be lost
 

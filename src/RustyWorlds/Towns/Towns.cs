@@ -22,10 +22,16 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
 
     private readonly Dictionary<string, Town> towns = [];
     private readonly Queue<(Town Town, UpClose Seen, int Spot)> waiting = [];
-    private readonly HashSet<Town> looked = [];
+    private readonly HashSet<Town> looked = [], planless = [];
 
     /// <summary>How much room somebody on foot needs, for a spot that says nothing else.</summary>
     public BodySize OnFoot { get; init; } = onFoot;
+
+    /// <summary>
+    /// How many people are asked for their wishes in one go when a town is shared out. A larger town takes a few steps, and then all of it counts at once (<see cref="Town.Waits"/>).
+    /// Where houses have burnt or beds are missing, everybody is asked two or three times.
+    /// </summary>
+    public int AskedAtOnce { get; init => field = value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value)); } = 1000;
 
     internal ITownSource Source => source;
     internal ITownRules Rules => rules;
@@ -46,14 +52,22 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
 
     /// <summary>
     /// Looks at a few of the spots that somebody has come near to, so that a whole town never holds the game up. A spot that somebody needs at once is
-    /// looked at when they do (<see cref="Town.SpotOf"/>).
+    /// looked at when they do (<see cref="Town.SpotOf"/>). It also goes on with sharing out the towns where that isn't finished (<see cref="Town.Waits"/>).
     /// </summary>
     /// <param name="most">At how many.</param>
     public void Step(int most = 2)
     {
-        if (waiting.Count == 0) return;
+        if (waiting.Count == 0 && planless.Count == 0) return;
         using Timing timing = timedAs.Time();
-        for (int asked = Math.Min(waiting.Count, most * AskedForEach); asked > 0 && most > 0; asked--)
+        foreach (Town town in planless) looked.Add(town);
+        int left = AskedAtOnce;
+        foreach (Town town in looked)
+        {
+            town.GoOn(ref left);
+            if (!town.Waits) planless.Remove(town);
+        }
+        looked.Clear();
+        for (long asked = Math.Min(waiting.Count, (long)most * AskedForEach); asked > 0 && most > 0; asked--)
         {
             (Town town, UpClose seen, int spot) = waiting.Dequeue();
             if (seen.Gone || !seen.Waits[spot]) continue;
@@ -70,15 +84,12 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
     }
 
     /// <summary>
-    /// Lets go of what can be asked for again of a town that nobody is near to. What has changed there, and who came in addition, stays. Its
+    /// Lets go of what can be asked for again of a town that nobody is near to. What has changed there, who came in addition and who relies on its streets stays. Its
     /// places have to be shared out again before anybody asks for theirs.
     /// </summary>
     public void LetGo(string name)
     {
-        if (!towns.TryGetValue(name, out Town? town)) return;
-        town.Forget();
-        if (town.Read() is null) towns.Remove(name);
-        else town.Forget();
+        if (towns.TryGetValue(name, out Town? town)) town.Forget();
     }
 
     /// <summary>What a save needs: for each town only what differs. One where nothing has happened isn't in it.</summary>
@@ -104,5 +115,6 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
     internal BodySize SizeOf(TownSpot spot) => spot.Size ?? OnFoot;
     internal bool IsReady(in Spot at) => ground?.IsReady(at) ?? true;
     internal Spot? Check(TownSpot spot, Func<Spot, bool> mayMoveTo) => ground is null ? spot.At : ground.Check(spot.Size is null ? spot with { Size = OnFoot } : spot, mayMoveTo);
+    internal void WaitForPlan(Town town) => planless.Add(town);
     internal void Waits(Town town, UpClose seen, int spot) => waiting.Enqueue((town, seen, spot));
 }

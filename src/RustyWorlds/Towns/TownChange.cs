@@ -12,7 +12,9 @@ public abstract record TownChange
 }
 
 /// <summary>
-/// How a building differs. Its number stays. A house that no longer keeps the rain off isn't gone: it is good for less, such as for two who shoot from its windows.
+/// How a building differs. Its number stays. A house that no longer keeps the rain off isn't gone: it is good for something else, such as for two who shoot from its windows.
+/// <para>Its outline, its doors and its spots are asked for anew, and nobody else's (<see cref="ITownSource.SiteOf"/>, <see cref="ITownSource.Spots"/>). So it can also bring spots that weren't
+/// there: on both sides of a gap in the wall, when it is said of the open air.</para>
 /// </summary>
 /// <param name="Number">The building, or <see cref="Building.OpenAir"/>.</param>
 public sealed record BuildingChange(int Number) : TownChange
@@ -29,15 +31,19 @@ public sealed record BuildingChange(int Number) : TownChange
     /// <summary>Nothing stands there any more. If something is built there again, it has the same number.</summary>
     public bool Gone { get; init; }
 
-    internal bool SaysNothing => Name is null && Kind is null && Rooms is null && !Gone;
+    internal bool IsMoreThanName => Kind is not null || Rooms is not null || Gone;
+    internal bool SaysNothing => Name is null && !IsMoreThanName;
 }
 
-/// <summary>How a street differs.</summary>
-/// <param name="Name">The street.</param>
-/// <param name="Width">How wide the way along it is now, 0 for none, or null for as it was made.</param>
-public sealed record StreetChange(string Name, float? Width) : TownChange;
+/// <summary>Something that lies in a street, such as rubble, or is gone again.</summary>
+/// <param name="Name">The game's word for what lies there. Several things may lie in one street.</param>
+/// <param name="Street">The street it lies in.</param>
+/// <param name="Leaves">The stretch it takes up, and how much room it leaves. Null when it has been cleared away.</param>
+public sealed record StreetChange(string Name, string Street, Narrow? Leaves) : TownChange;
 
-/// <summary>How a way in differs, or one that wasn't there before, such as a gap in the wall.</summary>
+/// <summary>How a way in differs, or one that wasn't there before, such as a gap in the wall.
+/// <para>A gap stays where it is when only its width is said, or whether it is open. When nothing is said of it, it is gone.</para>
+/// </summary>
 /// <param name="Name">The way in.</param>
 public sealed record WayInChange(string Name) : TownChange
 {
@@ -66,15 +72,21 @@ public sealed record MadeAnew(IReadOnlyList<int>? Buildings = null) : TownChange
 /// <param name="Building">Which building, or the open air.</param>
 /// <param name="For">What it is good for.</param>
 /// <param name="Spots">How many spots there turned out to be for it, or null when nobody has looked.</param>
-/// <param name="Bad">Which of them nobody can stand at, counted from 0 in their order.</param>
-public sealed record FoundLess(int Building, GoodFor For, int? Spots, IReadOnlyList<int> Bad);
+/// <param name="Bad">Which of them nobody can stand at, counted from 0 in their order, the one that was found first at the beginning.</param>
+/// <param name="Again">Which of those are to be looked at again (<see cref="Town.LookAgain"/>).</param>
+public sealed record FoundLess(int Building, GoodFor For, int? Spots, IReadOnlyList<int> Bad, IReadOnlyList<int> Again);
 
-/// <summary>Somebody who came in addition to those whose day it is, as a save has it, with what else was on their list.</summary>
-public sealed record GuestEntry(ActorId Who, Seat Seat, double Since, IReadOnlyList<Choice> Choices);
+/// <summary>Somebody who came in addition to those whose day it is, as a save has it.</summary>
+/// <param name="Who">Who it is.</param>
+/// <param name="Seat">Their place, or null while it isn't known yet, because the plan of the town isn't in.</param>
+/// <param name="At">When they asked for one.</param>
+/// <param name="Choices">Their list.</param>
+/// <param name="Before">Whether they had it already when this part of the day began. Then the others were shared out around them.</param>
+public sealed record GuestEntry(ActorId Who, Seat? Seat, double At, IReadOnlyList<Choice> Choices, bool Before);
 
 /// <summary>All that differs about one town from how it was made, as plain values that a game can save its own way.</summary>
 /// <param name="Name">The town.</param>
-/// <param name="Since">When the places were last shared out, or null if they never were.</param>
+/// <param name="Since">Which part of the day <see cref="Guests"/> and <see cref="GivenUp"/> are from, by when it began.</param>
 public sealed record TownState(string Name, double? Since)
 {
     public IReadOnlyList<BuildingChange> Buildings { get; init; } = [];
@@ -83,6 +95,6 @@ public sealed record TownState(string Name, double? Since)
     public IReadOnlyList<FoundLess> Less { get; init; } = [];
     public IReadOnlyList<GuestEntry> Guests { get; init; } = [];
 
-    /// <summary>Places that were given up since they were last shared out. They are free for whoever asks, and nobody else moves up.</summary>
+    /// <summary>Places that somebody had when this part of the day began and has given up since. They are free for whoever asks, and nobody else moves up.</summary>
     public IReadOnlyList<Seat> GivenUp { get; init; } = [];
 }
