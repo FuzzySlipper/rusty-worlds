@@ -300,8 +300,45 @@ public sealed class FightingPageTests
         Actor ActorOf(ActorId who) => game.Roster.TryGet(who, out Actor? actor) ? actor : throw new InvalidOperationException();
     }
 
+    /// <summary>Whose turn it is for whoever is in a roster: the game says who has a pressure, and Strikes does the rest.</summary>
+    [Fact]
+    public void Whose_turn_it_is_in_a_roster()
+    {
+        Hamlet game = new() { Between = static (_, _) => Attitude.Hostile };
+        ActorId archer = game.Roster.Make(ActorOrigin.Made("guard"), new Spot(Hamlet.Gate, new(0, 0, -15))), player = game.Roster.Make(ActorOrigin.Made("captain"), new Spot(Hamlet.Gate, default));
+        game.Roster.Step(game.Roster.Now);
+        InARoster rules = new(game.Roster, player);
+        Assert.True(game.Roster.TryGet(player, out Actor? actor));
+        game.Presses = who => rules.PressureOn(who, actor);
+        game.Attacks["shoot"] = new Attack("bow", 40, 1, .3f) { Speed = 20 };
+        double had = game.LifeOf(player);
+        Strikes strikes = game.Strikes;
+        // page
+        strikes.IsAfter(archer, player);                                    // sooner than their first blow, if the game wants it
+        strikes.Begin(archer, "shoot", at: player);                         // asks for the turn at whoever is named
+        // end
+        for (int i = 0; i < 240; i++) strikes.Step(1f / 60);
+        Assert.Equal((had, Spared.First), (game.LifeOf(player), Assert.Single(game.Ended).Shot.Spared));
+        // page
+        PressureState? kept = strikes.KeepsPressure(player);                // for a save, and Restores puts it back
+        // end
+        Assert.True(kept!.Threats[0].State.HasShot);
+        // page
+        strikes.FightIsOver(player);                                        // nobody is after them any more: only the game knows when
+        // end
+        Assert.Null(strikes.ThreatTo(player, archer));
+        strikes.Restores(player, kept);
+        Assert.True(strikes.ThreatTo(player, archer)!.HasShot);
+    }
+
     private sealed class InARoster(Roster roster, ActorId player)
     {
+        private readonly PressureValues tactical = new() { Pause = 2, AtOnce = 2, Knows = 5, UnknownLast = true, FirstMisses = true };
+
+        // page
+        public PressureValues? PressureOn(ActorId who, Actor actor) => who == player ? tactical : null;      // asked often, so it is one that is kept
+        // end
+
         private static readonly GuardValues Values = new();
         internal int Walked { get; private set; }
 

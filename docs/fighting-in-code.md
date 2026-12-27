@@ -302,8 +302,30 @@ if (shot.Why != Spared.No) aim = WideShot.PastTheEar(met.At, way, WideShot.Side(
 - **`WideShot` says where a shot goes that isn't meant to hit:** into the ground ahead of them where they see it, or past their ear. Then it flies like any other.
 - **A save keeps** `Pressure.Left` and the `State` of each threat: since when they are known about, and whether their first shot is used up.
 - **Time is what the game gives `Step`,** so in a world that waits standing still uses up no pause.
-- **`Strikes` doesn't use it yet.** For whoever is in a roster that comes next.
 - **Not built:** a volley of which more than one ball may hit, a longer pause for whoever shoots from far away or badly, and shots from the far hill.
+
+**With a roster** `Strikes` does all of that. The game says who has a pressure, and names whom its enemies go for. For everybody else nothing changes.
+
+```csharp
+public PressureValues? PressureOn(ActorId who, Actor actor) => who == player ? tactical : null;      // asked often, so it is one that is kept
+
+strikes.IsAfter(archer, player);                                    // sooner than their first blow, if the game wants it
+strikes.Begin(archer, "shoot", at: player);                         // asks for the turn at whoever is named
+strikes.FightIsOver(player);                                        // nobody is after them any more: only the game knows when
+PressureState? kept = strikes.KeepsPressure(player);                // for a save, and Restores puts it back
+```
+
+- **`Begin` refuses a blow that has no turn,** and tells the mind so (`WhyMissed.NotTheirTurn`). A mind may simply ask again. The [log of blows](developer-tools.md) says it once. Whoever wants to know beforehand asks `HasTurn`.
+- **A shot is always let begin.** `Attack.Settles` says how long before it leaves he commits himself: 0.4 seconds, if the game says nothing. Then it is settled whether it may hit, and nothing follows them any more.
+- **A blow at nobody is never asked for a turn.** `at` is what names somebody.
+- **Whoever is refused waits as long as he goes on asking,** at least once a second. That is over when he falls, sleeps, leaves or goes for somebody else. Those who aren't known about let others go first for `PressureValues.Patience` at most, 2 seconds if the game says nothing.
+- **Nobody holds a turn.** What is under way is read from what everybody is doing at that moment. So a blow that ends in whatever way has given its turn back. Any attack at them is broken off when they leave, sleep or fall, as a lunge is (`NewsKind.BrokeOff`).
+- **The pause begins with what another's blow or shot really took,** after the guard and the armour. Fire, poison, a fall and one's own harm don't begin it.
+- **Whether they know about him** is asked at each step: is he in the picture, with nothing in between? They face where the roster has them face, so a game turns its player there. In a world that waits, `LooksAbout` asks it when they turn while it stands still.
+- **If they can't see him,** his arm stays back longer and he is known about from then on. `Doing.Longer` says by how much, for the game to take off his wait.
+- **A shot that isn't meant to hit goes where nobody else stands either,** friend or stranger. If neither side of them is free, it goes into the ground ahead of them, or before whoever is in the way. Whoever walks into it later is hit.
+- **It belongs to a pair.** Of two who have a pressure, one may know about an enemy whom the other doesn't, and his first shot at each of them misses.
+- **An enemy who is dead or removed is dropped.** Otherwise a fight is over only when the game says so.
 
 ### How a shot ended
 

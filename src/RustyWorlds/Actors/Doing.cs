@@ -261,6 +261,26 @@ public sealed class Doing
     internal Vector3 Aim { get; set; }
     internal bool Loosed { get; set; }
 
+    /// <summary>What was settled about a shot at somebody under pressure, or null as long as they still aim. Whoever shoots at anybody else has nothing to settle.</summary>
+    internal Spared? Settled { get; set; } = Spared.No;
+
+    /// <summary>For how long they have aimed beyond the time they need, in seconds, and whether the game says where.</summary>
+    internal float AimedOn { get; private set; }
+    internal bool IsAimed { get; set; }
+
+    /// <summary>They don't commit themselves yet, and are asked again after so many seconds.</summary>
+    internal void AimsOn(float seconds)
+    {
+        into -= seconds;
+        AimedOn += seconds;
+    }
+
+    /// <summary>They have settled where their shot goes.</summary>
+    internal void Settles() => Commits();
+
+    /// <summary>How much longer than usual the arm stays back in the blow or shot that is under way, in seconds, because whoever it is meant for can't see it. A game takes it off the time until the next one, so that no fewer fall.</summary>
+    public float Longer { get; internal set; }
+
     /// <summary>How long after the beginning of their attack they are free again. That is later than the attack says if their weapon was turned aside.</summary>
     internal float Whole => Making is not Attack attack ? 0 : attack.Lunge is null ? MathF.Max(attack.Whole, attack.WindUp + attack.Lasts + opens) : times.HitsAt + MathF.Max(times.Recovery, opens);
     internal bool IsOver { get; set; }
@@ -455,6 +475,7 @@ public sealed class Doing
         Begin(times, attack);
         if (attack.Lunge is Lunge lunge) Lunging.Begins(lunge);
         (At, Aim, Seen, Loosed, IsOver, Nearly) = (at, aim, step, false, false, null);
+        (Settled, AimedOn, IsAimed, Longer) = (Spared.No, 0, false, 0);
         Struck.Clear();
         Broken.Clear();
     }

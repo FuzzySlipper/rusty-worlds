@@ -35,6 +35,9 @@ public static class WhyMissed
     /// <summary>Whoever struck went down or fell asleep before it fell.</summary>
     public const string BrokenOff = "broken off";
 
+    /// <summary>It hasn't begun, because others go first (<see cref="Pressure"/>). It is said once, however often they ask.</summary>
+    public const string NotTheirTurn = "not their turn";
+
     /// <summary>It came to where the ground isn't ready, or no longer. It is no miss: nobody knows what it would have met there.</summary>
     public const string NoGround = "no ground";
 

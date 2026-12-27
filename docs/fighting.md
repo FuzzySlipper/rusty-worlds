@@ -439,7 +439,7 @@ The slowed instant of a heavy blow is a line on [time](time.md)'s list.
 
 ## Whose turn it is
 
-**How much comes at you at once, from where, and how you notice it.** Its numbers are guesses. Most of it can be tried in [the ring](#several-at-once-in-the-ring), and a game can take [who may hurt you next](fighting-in-code.md#whose-turn-it-is) from Worlds. The rest is a proposal: a place in front of you, volleys, a longer pause for shots from far away, and what comes from the far hill.
+**How much comes at you at once, from where, and how you notice it.** Its numbers are guesses. Most of it can be tried in [the ring](#several-at-once-in-the-ring), and a game can take [who may hurt you next](fighting-in-code.md#whose-turn-it-is) from Worlds, with a roster or without one. The rest is a proposal: a place in front of you, volleys, a longer pause for shots from far away, and what comes from the far hill.
 
 What you would notice:
 
