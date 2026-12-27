@@ -410,7 +410,7 @@ public sealed class QuickTests
 
     private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play)
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
         {
             using CrossroadsProduct product = new(engine);
