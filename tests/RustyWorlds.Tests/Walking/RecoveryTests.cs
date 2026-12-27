@@ -60,6 +60,45 @@ public sealed class RecoveryTests
         }
     }
 
+    /// <summary>
+    /// A body that collides rides up over the edge of a step while its middle is still in the cell below, and may rest lower than the grid
+    /// has anybody stand by such an edge. That is on its way all the same, and no reason to look for ground.
+    /// </summary>
+    [Theory]
+    [InlineData(.5, .15f)]
+    [InlineData(.5, .25f)]
+    [InlineData(.5, .35f)]
+    [InlineData(.8, .35f)]
+    [InlineData(1, .35f)]
+    public void One_pushed_as_a_body_goes_up_and_down_low_steps_with_a_footing(double cell, float high)
+    {
+        List<string> stuck = [];
+        for (float off = 0; off < .5f; off += .2f)
+        {
+            Vector3 middle = new(off, 0, off / 2);
+            Solid[] tiers = [.. Enumerable.Range(0, 3).Select(tier => new Solid(middle - new Vector3(4 - 1.5f * tier, 0, 4 - 1.5f * tier), middle + new Vector3(4 - 1.5f * tier, high * (tier + 1), 4 - 1.5f * tier)))];
+            Bed.Run(tiers, bed =>
+            {
+                WalkGrid grid = bed.Grid(1, new(-9, -1, -9), new(9, 4, 9), cell);
+                WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+                for (int side = 0; side < 12; side++)
+                {
+                    Vector3 from = Vector3.Transform(new(0, 0, 7), Quaternion.CreateFromAxisAngle(Vector3.UnitY, side * MathF.Tau / 12)), top = middle with { Y = high * 3 };
+                    foreach ((Vector3 start, Vector3 goal) in new[] { (from, top), (top, from) })
+                    {
+                        Wayfinder ways = new(ground, new WalkRules { Footing = new Footing(ground, [grid], new(6, 1), 0, 0) });
+                        Figure figure = new(1, start, Bed.Person);
+                        ulong step = 0;
+                        for (; step < 600 && Figures.Planar(figure.Feet - goal) > .3f; step++)
+                            figure.Push(bed, ways.Step(figure.Walker, new WalkRequest(goal, Bed.Speed / 60, 1f / 60, [1], 8192, step + 1)), 1f / 60);
+                        if (step == 600) stuck.Add($"off {off:0.0}, side {side}, to {(goal == top ? "the top" : "the floor")}: at {figure.Feet}");
+                    }
+                }
+            });
+        }
+        Assert.True(stuck.Count == 0, $"{stuck.Count} of 72: {string.Join("; ", stuck.Take(6))}");
+    }
+
     /// <summary>One knocked off a walkway is no longer on their way, though it is right over them: they look for ground.</summary>
     [Fact]
     public void One_that_falls_off_its_way_looks_for_ground_again() => Bed.Run([new(new(-6, 2.8f, -.6f), new(6, 3, .6f)), new(new(-6, 0, -.6f), new(-5.8f, 2.8f, .6f))], bed =>

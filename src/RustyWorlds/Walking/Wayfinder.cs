@@ -398,6 +398,9 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         // Its goal may be off the grid as well, and is stood in for next.
         if (off && before.Outcome == NavigationPathOutcome.GoalNotWalkable) return before;
         if (before.Outcome != NavigationPathOutcome.Reached || Bodies.FromLine(floor, before.Own, before.Next) > Bodies.Planar(before.Next - before.Own) / 2f) return way;
+        // A body may stand off the grid at the very place its way led to, where that lies on the edge of a step: the way goes on from there.
+        if (off && Bodies.Planar(floor - before.Next) <= request.Stride && Bodies.Planar(before.Next - to) > Rounded
+            && Search(request, grid, before.Next, to) is { Outcome: NavigationPathOutcome.Reached } on) before = on;
         // A door may have shut across it since, or a wall come up that the grid doesn't know yet.
         if (ground.Walled(walker.Body, floor, before.Next)) return way;
         if (off) return before;
