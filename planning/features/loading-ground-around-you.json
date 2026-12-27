@@ -33,6 +33,6 @@
   "compare": "The two kinds of ground are different: Dagger has a surface of heights and nothing beneath, and Wandering has solid cells that can be dug. So the size of a piece, the distances and the cost of each have little in common.",
   "worlds": {
     "plan": "engine",
-    "reason": "The Engine already loads and lets go of ground, runs the background work, and moves the centre point. What each game adds is a thin layer saying which pieces it wants and in what order, and that depends on how its ground is made. If both games end up writing the same rules for order and time limits, those should be asked for in the Engine, where every game gets them."
+    "reason": "The Engine already loads and lets go of ground, runs the background work, and moves the centre point. What each game adds is a thin layer saying which pieces it wants and in what order, and that depends on how its ground is made. Wandering and Chaos have both written the same loader for ground made of cubes, each round one spot only, so the Engine has been asked for a shared one that can hold several areas at once (rusty-engine #12962)."
   }
 }
