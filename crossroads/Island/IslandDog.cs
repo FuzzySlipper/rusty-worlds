@@ -27,6 +27,13 @@ internal sealed class IslandDog(WalkGround ground, WalkGrid grid)
         (Feet, Yaw) = (Beside(feet - Facing.Forward(yaw + .9f) * Heels, feet), yaw);
     }
 
+    /// <summary>It stands there from now on, for something has come up where it stood.</summary>
+    internal void StandAt(Vector3 feet)
+    {
+        ways.ForgetPlaces();
+        Feet = feet;
+    }
+
     internal void Step(float seconds, Vector3 master, float yaw, bool swims, ulong step)
     {
         float off = Vector2.Distance(new(master.X, master.Z), new(Feet.X, Feet.Z));

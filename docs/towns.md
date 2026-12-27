@@ -296,6 +296,8 @@ Most of these were a fault once, in Wandering unless it says otherwise.
 
 On a page of the developer menu: another village, burn this house, open the wall here, shut the gates, the drawing from above.
 
+Somebody can stand just where a gate shuts, a wall is mended or a house is built again. The town can't move them, and the Engine takes no step with a body that is in a wall. So a game has to get people out of whatever it builds. Crossroads does it in one place, before the player moves, whatever it was that came up (`TownLife.MakeRoom`).
+
 **The village from a finished list is there** (#12972). In the scene `island` the trail goes on from the shelter to a palisade with ten houses. Twelve people work, rest, meet and sleep in it, and turn to you only while you talk to them. The page of the menu is called "The village", and its first button takes you there. The other choice on it is a lonely farm with three houses, no wall and beds for four, where the same twelve make do. Some islands have no room for a village, and island 4 has no trail.
 
 **The village by the rules is there too** (#12974), on a slope beside the trail. It has 18 blocks of 16 m on ground that rises by three metres to ten, with stairs in its streets, a wall with towers and two gates. "Another walled village" makes the next number on the same ground. Whatever number it is, one gate stands where the road comes: that is a rule of Crossroads' own. The twelve live in whichever village you are nearer to, and `TownDay` wasn't changed for it. The switches for fire, gates and wall go for the village you are near.

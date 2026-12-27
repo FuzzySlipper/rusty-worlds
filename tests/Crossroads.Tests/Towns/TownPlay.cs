@@ -45,7 +45,11 @@ internal sealed class TownPlay : IDisposable
 
     internal void Step(double seconds = Seconds)
     {
-        for (double t = 0; t < seconds - 1e-6; t += Seconds) Life.Step(Seconds, Player, 0);
+        for (double t = 0; t < seconds - 1e-6; t += Seconds)
+        {
+            Life.MakeRoom();
+            Life.Step(Seconds, Player, 0);
+        }
     }
 
     internal Standing Of(ActorId who) => Life.Roster.StandingOf(who);

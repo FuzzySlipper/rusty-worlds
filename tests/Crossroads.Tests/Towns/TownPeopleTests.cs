@@ -112,6 +112,46 @@ public sealed class TownPeopleTests
         bool IsOpen() => game.Life.Grid!.Joined(new(2.1f, 0, 44.1f), new(.1f, 0, 20.1f), 1 << 18);
     });
 
+    /// <summary>A house stands again, a gate shuts and a wall is mended round somebody who is on their way.</summary>
+    [Fact]
+    public void Whoever_stands_where_something_comes_up_gets_out_of_it_and_goes_on() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        foreach (Vector3 at in InHouse(game.Life.Laid!.House(5)))
+        {
+            game.Life.Burn(5, true);
+            Within(at, () => game.Life.Burn(5, false));
+        }
+        Within(game.Life.Laid.WaysIn[0].At.Feet, () => game.Life.Shut(true));
+        game.Life.Shut(false);
+        Assert.True(game.Life.Open(new(-40, 0, -10)));
+        Within(game.Town.Plan!.WaysIn.Single(way => way.Name == LaidTown.Gap).At.Feet, () => game.Life.Open(null));
+
+        void Within(Vector3 at, Action comesUp)
+        {
+            game.Step(1);
+            ActorId who = game.Life.People[0];
+            game.Life.Roster.Walk(who, at, 0);
+            Assert.True(HasRoom());
+            comesUp();
+            Assert.False(HasRoom());
+            game.Step();
+            Assert.True(HasRoom());
+            Assert.InRange(Vector3.Distance(at, game.Of(who).Feet), 0, 2);
+            game.Step(80);
+            Assert.Equal([], game.NotThere());
+
+            bool HasRoom() => game.Ground.Fits(new(.3f, 1.75f), game.Of(who).Feet + new Vector3(0, .02f, 0));
+        }
+    });
+
+    /// <summary>Where a house that stands again would be round somebody: on what is left of its back wall, and where a piece of its furniture was.</summary>
+    internal static Vector3[] InHouse(LaidHouse house)
+    {
+        HouseKind kind = HouseKind.Of(house.Kind);
+        Part piece = kind.Parts.First(part => part.Middle.Y - part.Size.Y / 2 < HouseKind.Floor + .05f && part.Size.Y > .3f);
+        return [house.At(new(0, HouseKind.RuinHigh, HouseKind.Thick / 2 - kind.Deep / 2)), house.At(piece.Middle with { Y = HouseKind.Floor })];
+    }
+
     /// <summary>The village of another island has the same name. What was done to the first one stays there, and only there.</summary>
     [Fact]
     public void Another_village_of_the_same_name_is_as_it_was_laid_out() => TownPlay.Play(OldVillage.Lay(default), game =>

@@ -35,6 +35,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private const float Hears = 3.5f;
     private const double TalksFor = 9;
 
+    /// <summary>Whoever is held on their way for so long squeezes past those who stand at their places, and for how long they do, in seconds. A guard at the wall of a house would hold them until noon.</summary>
+    private const double Patience = 2, Squeezes = 3;
+
     /// <summary>This near to their place they step onto it, in metres, and one cell of the grid.</summary>
     private const float Last = .45f, Cell = .25f;
 
@@ -61,6 +64,10 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         internal (Vector3 At, float Yaw)? Bed { get; set; }
         internal double TalksUntil { get; set; }
         internal WalkRoute? Route { get; set; }
+
+        /// <summary>How long they have been held on their way, and until when they squeeze past others.</summary>
+        internal double Held { get; set; }
+        internal double SqueezesUntil { get; set; }
     }
 
     private readonly BoxWorld world;
@@ -88,6 +95,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private ulong step;
     // Whether the people are to be asked anew where they would be, and whether the ground carries them.
     private bool asks, isHere;
+    // Whether something solid has come up since everybody was last seen to have room.
+    private bool cameUp;
 
     /// <param name="world">Where the town is built.</param>
     /// <param name="ground">What they walk on.</param>
@@ -155,7 +164,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             if (standing.ContainsKey(town.Name)) continue;
             if (laid.Add(town)) AsLaidOut(town);
             Vector3 reach = new(town.Radius + 1, 40, town.Radius + 1);
-            BuiltTown boxes = new(world, town);
+            BuiltTown boxes = new(world, town, () => cameUp = true);
             boxes.Build(this.towns[town.Name].Plan!, number => laid.IsRuin(town.Name, number));
             standing.Add(town.Name, (town, boxes, atlas.Joined(town.Name, country, new Bounds(town.Middle - reach, town.Middle + reach))));
         }
@@ -220,7 +229,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             // A roof alone is five boxes, and under it lie a floor or two and the ground.
             grid = world.WaysOf(2, Cell, above: 10, [built!]);
             grids = [grid.Id];
-            ways = new Wayfinder(ground, new WalkRules { KeepApart = new BodiesApart(about, new()), Footing = new Footing(ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
+            ways = new Wayfinder(ground, new WalkRules { KeepApart = new BodiesApart(about, new(), KeepsClear), Footing = new Footing(ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
             Derive(town, deferred);
         }
     }
@@ -275,6 +284,25 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Town!.LookAgain(static _ => true);
         foreach (Villager one in people) one.Route = null;
         asks = true;
+    }
+
+    /// <summary>
+    /// Whoever stands where something solid of the town has come up gets out of it: a house that stands again, a gate that shuts, a wall that is mended or a whole town.
+    /// Ask before the player moves, for the Engine moves nobody who is in a wall. As long as nothing comes up this costs nothing.
+    /// </summary>
+    /// <returns>Whether something has come up. The player's own body is moved by whoever asks (<see cref="OutOfWalls"/>).</returns>
+    internal bool MakeRoom()
+    {
+        if (!cameUp) return false;
+        cameUp = false;
+        if (!isHere) return true;
+        foreach (Villager one in people)
+        {
+            if (Roster.PresenceOf(one.Who) == Presence.Away || OutOfWalls.For(ground, Person, Roster.StandingOf(one.Who).Feet, Laid!.Middle) is not Vector3 free) continue;
+            Roster.Walk(one.Who, free, Roster.StandingOf(one.Who).Yaw);
+            (one.Route, one.IsThere, one.Bed) = (null, false, null);
+        }
+        return true;
     }
 
     /// <summary>They are to be seen from here on, each where they would be by now.</summary>
@@ -338,7 +366,19 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             }
             WalkStep next = ways!.Step(walker, new WalkRequest(goal.Feet, Walks * seconds, seconds, grids, MostVisited, step) { Route = one.Route ??= new WalkRoute(grid!, Cell), ToSpot = true });
             if (next.Kind != WalkKind.Straight) Roster.Walk(one.Who, next.Feet, next.Yaw);
+            one.Held = next.Kind == WalkKind.Stay ? one.Held + seconds : 0;
+            if (one.Held > Patience) one.SqueezesUntil = Clock.Played + Squeezes;
         }
+    }
+
+    /// <summary>Whether somebody keeps clear of another on their way.</summary>
+    private bool KeepsClear(Walker walker, Walker of) => !(Of(of) is { IsThere: true } && Of(walker) is { } one && one.SqueezesUntil > Clock.Played);
+
+    private Villager? Of(in Walker walker)
+    {
+        foreach (Villager one in people)
+            if (one.Who.Value == walker.Id) return one;
+        return null;
     }
 
     private void Arrive(Villager one)

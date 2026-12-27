@@ -35,11 +35,7 @@ internal sealed class TownDebugModule(Func<Stage> stage) : IDebugCommandModule
     [DebugCommand("town.gap", Description = "Open the wall of the village where it is nearest to the player, or mend it.")]
     public DebugCommandResult Gap(bool open) => InTown(island => island.Life.Open(open ? island.PlayerFeet : null) ? null : "It has no wall.", $"open={open}");
 
-    private DebugCommandResult InTown(Func<IslandScene, string?> does, string done)
-    {
-        if ((stage().Scene is IslandScene { Life.Laid: not null } island ? does(island) : "There is no village here. They are on the islands, beside the trail and beyond the shelter.") is string why)
-            return DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, why);
-        ((IslandScene)stage().Scene).MakeRoom(stage().Player.Upright);
-        return DebugCommandResult.Success(done);
-    }
+    private DebugCommandResult InTown(Func<IslandScene, string?> does, string done) =>
+        (stage().Scene is IslandScene { Life.Laid: not null } island ? does(island) : "There is no village here. They are on the islands, beside the trail and beyond the shelter.") is string why
+            ? DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, why) : DebugCommandResult.Success(done);
 }

@@ -7,7 +7,8 @@ namespace Crossroads.Towns;
 /// <summary>A town's boxes in a scene. A house that burns, a gate that shuts and a gap in the wall change only their own.</summary>
 /// <param name="world">The scene's boxes.</param>
 /// <param name="town">How it is laid out.</param>
-internal sealed class BuiltTown(BoxWorld world, LaidTown town) : IGridCells, IDisposable
+/// <param name="cameUp">Told whenever something solid has come up, whatever it was. Somebody may stand there.</param>
+internal sealed class BuiltTown(BoxWorld world, LaidTown town, Action cameUp) : IGridCells, IDisposable
 {
     private readonly Dictionary<string, IDisposable> built = [];
     // Gates that are shut. They close the way on the grid at once, and need not wait until it has been derived again.
@@ -50,7 +51,9 @@ internal sealed class BuiltTown(BoxWorld world, LaidTown town) : IGridCells, IDi
     {
         if (built.Remove(what, out IDisposable? was)) was.Dispose();
         Box[] all = [.. boxes];
-        if (all.Length > 0) built.Add(what, world.Add(all));
+        if (all.Length == 0) return;
+        built.Add(what, world.Add(all));
+        cameUp();
     }
 
     public void Dispose()
