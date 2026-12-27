@@ -19,16 +19,16 @@ Patch asked for this page on 2026-12-27 and hasn't agreed to it yet. [What he is
 
 - **People can't be shared before towns are.** [People](people.md) asks where somebody is, and the answer is a bed, a counter or a chair. Each game finds those in its own way, so each needs its own rules on top.
 - **Both games guess.** Dagger lets six visitors into a tavern, four into a temple and three into a house, whatever stands in it. If there turns out to be no room for one of them, they are nowhere. Wandering puts the second and third worker of a building a fixed step to the side of the first, and tells what sort of work it is by the spelling of its name.
-- **Two games make up towns now.** When only Wandering did, sharing that wasn't worth it, and the Features page says so. Chaos has two towns of boxes laid by hand, and wants more.
+- **Two games make up towns now.** When only Wandering did, sharing that wasn't worth it, and the Features page says so. Chaos has two towns laid by hand, and wants more.
 
 ## 1. What a town says about itself
 
 | It says | For example | Who asks |
 | --- | --- | --- |
 | **Buildings:** a number that stays, a name to show, what it is for, where it stands and how high it is, where its doors are | The inn, two floors, a door on the square and one on the yard | People, shops, quests, the map, "Where is the smith?", a town seen from far away |
-| **Spots:** a place for one person, what it is good for, for whom it is, which way they face, whether it is in a house or outside | A bed for a guest. The keeper's side of the counter. The bench at the well | A person's day, guards, whoever needs shelter |
-| **Streets and squares** | The lane from the gate to the granary | Strollers, wagons, anyone who tells you the way |
-| **Ways in,** and whether they are open | The west gate, shut at night. A gap in the wall | Travellers, wagons, guards, attackers |
+| **Spots:** a place for one person, what it is good for, for whom it is, which way they face, whether it is in a house or outside | A bed for a guest. The keeper's side of the counter. The bench at the well. A window on the upper floor that looks down the street | A person's day, guards, whoever needs shelter |
+| **Streets and squares,** and how wide they are | The lane from the gate to the granary. A yard where a wagon can unload | Strollers, wagons, anyone who tells you the way |
+| **Ways in,** whether they are open, and for what size | The west gate, shut at night. A gap in the wall that lets a person through and no wagon | Travellers, wagons, guards, attackers |
 
 ### Rules
 
@@ -36,7 +36,7 @@ Patch asked for this page on 2026-12-27 and hasn't agreed to it yet. [What he is
 2. **The words are the game's.** Worlds doesn't know what a tavern or a mill is. It knows that this building is good for sleeping, and for how many.
 3. **You get only as much as you ask for.** A question about every inn in the country mustn't load a single one. Which buildings there are is quick to say for any town. Where their doors are may take longer, and the exact spots are there only up close.
 4. **How many is known from afar, and it says for whom.** Six guests can sleep at the inn, besides those who live there. Up close it may turn out that there is room for five only. Then the last to come goes to the next place on their list, as if the inn had been full, and it stays five from then on. Nobody ends up nowhere.
-5. **One spot, one person.** If a counter has room for two, there are two spots.
+5. **One spot, one person,** on any floor, on a roof or on the wall. If a counter has room for two, there are two spots. A place for a wagon says how much room it needs.
 6. **Whether somebody may use it is asked too.** This person, at this hour: the game says yes or no. So nobody is sent to a stranger's bed, or into a shop that has closed.
 7. **A spot can be stood on, and looks at something open.** The game names places that would do. Once the ground is there, Worlds checks them against floor and walls and moves them a little if need be. Nobody is sent into a wall, and nobody faces a corner.
 8. **The number of a house lasts,** also when it is rebuilt, grows a floor or gets a new name over the door. So the people in it keep their home. Only what has changed is saved.
@@ -48,7 +48,7 @@ Patch asked for this page on 2026-12-27 and hasn't agreed to it yet. [What he is
 
 A house burns, a gate shuts, a shell opens the wall. The game knows that first, and says it to the town in one place. Whoever asks next gets the new answer. Whoever was counting on the old one is told: the family whose beds are gone, the wagon whose street is blocked. What they do then follows from the list of reasons in [people](people.md#where-are-they-and-what-are-they-doing), and from the game.
 
-**When is a damaged house still a house?** That is the game's to say. Chaos knows from its cubes, Dagger never has to.
+**When is a damaged house still a house?** That is the game's to say, and it isn't one yes or no. A shelled house may no longer keep the rain off, and still have a wall to shoot from. So the house stays, and what it is good for shrinks: no beds, two spots at the windows. Chaos works that out from its cubes, only where something has just been hit. Dagger never has to.
 
 ## 2. Making up a town
 
@@ -66,12 +66,12 @@ This is Wandering's way, without what belongs to Wandering.
 What Wandering's has that must come along:
 
 - **Hills.** Each block stands level at its own height, with a wall or steps where it meets a lower one. The level ground itself comes from the [land](land.md), as it does for a road.
-- **Change by swapping.** An empty plot becomes a workshop when the one block is swapped for another with the same plots. A burnt street is a swap too. Whoever lived on a plot still does.
+- **Change by swapping.** An empty plot becomes a workshop when the one block is swapped for another with the same plots. A rebuilt street is a swap too. Whoever lived on a plot still does. What a shell does is no swap: that is a hole of its own in the building that stands there, and a swap clears it away.
 
 What would be new:
 
 - **Fixed by hand, in part or whole.** You lay the blocks you care about, and the rules fill in the rest. Wandering lays its capital wholly by hand, and can't do half.
-- **Walls and gates.** The wall runs on a strip of its own around the blocks, with a gate wherever a street leads out. So any block can stand in a walled town, and none has to be drawn twice. Houses outside the walls are possible, along the road.
+- **Walls and gates.** The wall runs on a strip of its own around the blocks, wide enough to walk along the top, with a gate wherever a street leads out. So any block can stand in a walled town, and none has to be drawn twice. Houses outside the walls are possible, along the road.
 - **It says why it can't.** Today the search just ends without a town. It should say which rule couldn't be kept and where it came closest. The game says beforehand which rules it would drop first. Wandering does that by hand for its mill.
 
 **What it can't do:** crooked old towns whose streets follow no grid. Blocks are square, and from above you will see that. Turning them, gardens, hills and a wall hide some of it. If that isn't enough for Chaos, a second way of making towns can come later, and nobody who asks about a town would notice. That is the use of having two pieces.
@@ -137,8 +137,8 @@ Rooms inside houses aren't made up here. A game says which spots are in a house,
 **Chaos**
 
 - Redgate and Northbank say what is in them, from the list they are built from today.
-- When it wants a third town, it draws blocks, starting with eight or ten.
-- A house that falls and a hole in a wall are said to the town.
+- When it wants a third town, it draws blocks, starting with eight or ten. How long a block's side is, each game says: 32 metres in Wandering, and probably 16 in Chaos, which suits its cubes.
+- A house that falls and a hole in a wall are said to the town, with how wide the hole is. Somebody on foot needs about 0.75 metres, and the wagon 1.25.
 
 ## What Crossroads has to show
 
