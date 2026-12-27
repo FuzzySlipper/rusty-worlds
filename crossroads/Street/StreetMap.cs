@@ -121,11 +121,11 @@ internal static class StreetMap
 
     /// <summary>
     /// What stands in place of these boxes while the street is drawn in small cubes (<c>models/street.json</c>). A town wall goes metre by metre, with
-    /// its face to the street where the box has it. The chest and the barrel aren't here, because they open.
+    /// its face to the street where the box has it, and two of them run on past the corners. The chest and the barrel aren't here, because they open.
     /// </summary>
     internal static readonly Fixture[] InCubes =
     [
-        .. Metres(West, East, North, back: true), .. Metres(West, East, South, back: false), .. Metres(West, -1, WallZ), .. Metres(1, 3, WallZ), .. Metres(4, East, WallZ),
+        .. Metres(West - 1, East + 1, North, back: true), .. Metres(West - 1, East + 1, South, back: false), .. Metres(West, -1, WallZ), .. Metres(1, 3, WallZ), .. Metres(4, East, WallZ),
         .. Enumerable.Range(0, (int)(South - North)).SelectMany(at => (Fixture[])[new(Section(at), new(West - Thick / 2, 0, North + at + .5f), 1), new(Section(at + 1), new(East + Thick / 2, 0, North + at + .5f), 1)]),
         new("gate_lintel", new(0, Lintel, WallZ)), new("postern_lintel", new(3.5f, Lintel, WallZ)),
         new("shop", new(-8.25f, 0, -1.5f)), new("counter", new(-5.9f, 0, -1.7f)), new("house", new(8.25f, 0, -1.5f)), new("inn", new(-8.25f, 0, 6.75f)),
