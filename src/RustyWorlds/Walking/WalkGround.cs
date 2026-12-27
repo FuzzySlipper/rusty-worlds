@@ -200,12 +200,16 @@ public sealed class WalkGround(Barriers barriers)
     /// <summary>Whether a shut door is, or may be within a step, in the way of a body standing at a point.</summary>
     internal bool ByDoor(BodySize body, Vector3 floor, float stride) => InDoor(body with { Radius = body.Radius + 2f * stride }, floor) > 0f;
 
-    /// <summary>Whether a step from outside a shut door ends in its leaf or beyond it.</summary>
+    /// <summary>
+    /// Whether a step from outside a shut door ends in its leaf or beyond it. One that ends on the very face of it counts too: from
+    /// there the walker would be in the leaf, and nothing would hold it back any more.
+    /// </summary>
     internal bool DoorBetween(BodySize body, Vector3 floor, Vector3 to)
     {
         if (doors is null) return false;
         foreach (ref readonly SpatialEntityCollider leaf in doors.Colliders.Span)
-            if (Off(leaf, body.Height, floor) is not null && Meets(leaf, floor, to - floor) && !Inside(leaf.Entity, body.Height, floor)) return true;
+            if (Off(leaf, body.Height, floor) is not null && (Meets(leaf, floor, to - floor) || Off(leaf, body.Height, to) is Vector3 end && end.LengthSquared() <= InLeaf * InLeaf)
+                && !Inside(leaf.Entity, body.Height, floor)) return true;
         return false;
     }
 

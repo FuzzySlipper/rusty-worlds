@@ -61,6 +61,48 @@ public sealed class ShutDoorTests
     });
 
     /// <summary>
+    /// The grid knows nothing of the door here, so only the leaf itself stops anybody, however long their stride. One of exactly the
+    /// body's radius ends on the face of the leaf from where the body is held off it. One the door has shut on comes out of it.
+    /// </summary>
+    [Theory]
+    [InlineData(.25f, .25f)]
+    [InlineData(.3f, .3f)]
+    [InlineData(.4f, .4f)]
+    [InlineData(.3f, .1f)]
+    [InlineData(.3f, .15f)]
+    [InlineData(.3f, .299f)]
+    [InlineData(.3f, .301f)]
+    [InlineData(.3f, .9f)]
+    public void No_stride_goes_through_a_shut_door(float radius, float stride) => Bed.Run(Wall, bed =>
+    {
+        bed.Grid(1, Min, Max, .5);
+        BodySize body = new(radius, 1.8f);
+        // Whether a stride just reaches the leaf hangs on how its numbers are rounded, so the leaf hangs in many places.
+        for (float hangs = -.15f; hangs <= .15f; hangs += .0137f)
+        {
+            Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, new ShutDoors(new TestDoors(Leaf(hangs))))), new WalkRules());
+            foreach (float side in new[] { -1f, 1f })
+                for (float from = .8f; from < 1.6f; from += .1f)
+                {
+                    Figure figure = new(1, new(.1f, 0, side * from), body);
+                    for (ulong step = 1; step <= 40; step++)
+                    {
+                        figure.Place(ways.Step(figure.Walker, new WalkRequest(new(.1f, 0, side * -3), stride, Seconds, [1], 8192, step)));
+                        float off = (figure.Feet.Z - hangs) * side - HalfThick;
+                        Assert.True(off >= radius - .001f, $"With the leaf at {hangs}, from {from:0.0} m on side {side}, step {step} ended {off:0.000} m from it.");
+                    }
+                }
+            // In the leaf itself, on either side of its middle and on its very faces.
+            foreach (float at in new[] { -HalfThick, -.02f, .02f, HalfThick })
+            {
+                Figure caught = new(1, new(0, 0, hangs + at), body);
+                for (ulong step = 1; step <= 60; step++) caught.Place(ways.Step(caught.Walker, new WalkRequest(new(0, 0, MathF.Sign(at) * 3), stride, Seconds, [1], 8192, step)));
+                Assert.True(caught.Feet.Z * MathF.Sign(at) > 1, $"One the door at {hangs} shut on at {at} got no further out than {caught.Feet.Z:0.00}.");
+            }
+        }
+    });
+
+    /// <summary>
     /// A gate shuts on whoever is on their way through its house: a wall now, whose cells the first grid closes at once. The second
     /// still has the way through, until it is derived again. They walk out on their own side, and don't stand at the gate.
     /// </summary>
