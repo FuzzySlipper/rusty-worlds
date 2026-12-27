@@ -139,7 +139,7 @@ public sealed class TownDrawing
             foreach (Narrow narrow in street.Narrows) Line(into, street.Line, narrow.From, narrow.To, "#8d6f4a", MathF.Max(dot * 2, (street.Width - narrow.Width) / 2));
         }
         foreach (TownWall wall in plan.Walls)
-            into.Append($"<polyline points=\"{Points(wall.Line.Select(Flat))}\" fill=\"none\" stroke=\"{Ink}\" stroke-width=\"{N(MathF.Max(wall.Thick, dot * 2))}\" stroke-linejoin=\"round\"><title>{Safe(wall.Name)}</title></polyline>");
+            into.Append($"<polyline points=\"{Points(wall.Line.Select(Flat))}\" fill=\"none\" stroke=\"{Ink}\" stroke-width=\"{N(MathF.Max(wall.Thick, dot * 2))}\" stroke-linejoin=\"round\"{(wall.Line[0] == wall.Line[^1] ? " stroke-linecap=\"round\"" : "")}><title>{Safe(wall.Name)}</title></polyline>");
         foreach (Building building in town.Buildings)
         {
             if (plan.SiteOf(building.Number) is not Site site) continue;

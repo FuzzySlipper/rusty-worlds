@@ -217,6 +217,64 @@ foreach (TownFault fault in TownFaults.Of(town)) log(fault.Says);
 
 **What it costs,** on a machine with four times as much to do as it has processors, for 4,000 people in 1,200 buildings: to begin a part of the day takes 2 to 4 thousandths of a second, and then five steps of less than one each. A house lost in the middle of a part takes a tenth of a thousandth, and thirty at once one or two thousandths. It is more when hardly anything is free, because then whoever has lost a bed looks through every house: some five thousandths for thirty houses, and about forty for three hundred. A save takes 4 or 5. The nearest free bed takes less than a millionth of a second. Looking at a spot takes up to 30 millionths, with some forty rays when it has to be turned.
 
+## Making up a town, in code
+
+This is the second piece, in `RustyWorlds.Towns.Blocks`. A game brings blocks, houses and rules, and gets a `BlockTown`. That one answers the three questions of the first piece, so nobody who asks about a town notices how it came about.
+
+```csharp
+// The blocks, once for all towns. North of a block is its first side, and points go east and south from its north-west corner.
+Block lane = new("lane", North: "street", East: "open", South: "street", West: "open")
+{
+    Streets = [new("street", [new(8, 0), new(8, 16)], Width: 4)],
+    Plots = [new("west", At: new(3, 8), Yaw: MathF.PI / 2, Size: new(9, 5)) { Words = ["home"] }],
+};
+BlockSet blocks = new(side: 16, streets: ["street"], [lane, corner, square, green]);
+
+// What this town should be.
+TownWish wish = new("Redgate", blocks, cells) // Which cells get a block, and how high each lies.
+{
+    Arrivals = [BlockSide.South, BlockSide.East],
+    Rules = [new HowMany("inn", 1, 1), new Where("the market where one arrives", "market", (town, cell, _) => town.Behind(cell) == 0),
+        new OnlyIf("a market only in larger towns", "market", town => town.Cells.Count >= 3), new WaysOut(2, 2)],
+    Rather = [new(new HowMany("mill", 1, 1), new HowMany("mill", 0, 0))], // If need be, no mill.
+    Fixed = new Dictionary<Cell, TurnedBlock> { [new(1, 1)] = blocks["square"] },
+    Houses = at => housesFor[at.Plot.Words[0]],
+    Wall = new("wall", Strip: 6, Thick: 2, Height: 4, GateWidth: 3),
+    Middle = there, Yaw = turned,
+};
+if (!TownMaker.TryMake(wish, out BlockTown? town, out WhyNoTown? why)) log(why.Says);
+```
+
+**What comes out,** besides the answers of the first piece:
+
+| | For |
+| --- | --- |
+| `Houses` | Building them: which house, where its foot is, which way its front looks |
+| `MiddleOf`, `Yaw` and the length of a side | The land, which has to lay each of these squares level |
+| `GroundAt` | What the ground is laid with at a point, in the letter that the block has there |
+| `Steps` | Where a street climbs to a higher block. The game builds steps or a ramp |
+| `Plan.Walls` | The town wall, and a ledge wherever one block lies higher than the next |
+| `GivenUp` | What of `Rather` couldn't be kept |
+
+`BlockTowns` is an `ITownSource` that makes each town when somebody first asks about it.
+
+**What to know when using it**
+
+- **The words are the game's.** What a side is, what a block or a plot is for, what a rule counts. The game only says which kinds of side are streets, and if two different ones may meet.
+- **A block is looked at when the set is made.** A street that doesn't end in the middle of its side, two plots on each other, a plot that leaves the block: that throws, with the name of the block.
+- **The ground and the town talk both ways.** The land says how high each cell lies. A rule can ask it anything else, such as how deep the water is. Afterwards the town says what has to be level. A street climbs from one block to the next by `Climbs` at most, and the steps lie in the lower block. Where it would be steeper, no street goes.
+- **Whatever one can visit is reached.** Every street is reached from where one arrives. A block without a street, such as a green, lies level beside others until one has a street. If it has neither a spot nor a plot, it can lie anywhere.
+- **The wall** stands in the middle of its strip and follows the blocks round every corner, also round a yard within that no block fills. Each street that leads out has a gate. What there is to do at a gate, such as to keep watch on top, is said once for all gates (`WallPlan.Spots`). Cells that are `Outside` lie past the strip, along the road.
+- **A house isn't mirrored with its block.** So a house whose door would open onto another plot isn't built there. If none is left that could be, it throws and names the plot.
+- **By hand** any number of blocks can be laid. Rules on where something may lie don't count for these. How many there are of something does, and streets have to meet.
+- **`MayLie` is the quick kind of rule.** It is asked once for each block and cell, before the search. Write a rule of your own that way if it can be.
+- **Everything follows from the town's name** and from what the game says. With another block in the set, or other heights, it can be another town. A save only keeps the swaps (`BlockTown.Swaps`). A game that adds blocks later and wants its old towns to stay lays them by hand from then on, or gives each town the set it was made with.
+- **Swapping** is `BlockTowns.Swap`, and what comes back is said to the town: `town.Say(towns.Swap("Redgate", new BlockSwap(cell, "lane with a workshop")))`. Houses keep their numbers. Only where a plot is for something else now is there another house, and only its people have to look for a new place. `Refuses` says why a block can't be swapped in.
+- **When there is no town,** `WhyNoTown` says whether everything was tried or the tries ran out, how far it got, what kept the blocks out of the next cell, and which rules would each be enough to leave out. The last is only found out when it is asked, because it is searched for again.
+- **A game that has made up towns before** brings its own order and dice (`TownDraws`), and turns `LooksAhead` off. Then the same blocks and rules come to the same towns.
+
+**What it costs,** in a debug build on a busy machine: a town of 1 to 30 blocks takes 9 thousandths of a second on average, half of them about 2 or less, and the slowest of a thousand took 0.2 s. One of a hundred blocks took 11 thousandths. Rules that are hard to keep make it longer, and `Tries` is where it ends. It may run on any thread.
+
 ## Fixes that must not be lost
 
 Most of these were a fault once, in Wandering unless it says otherwise.
