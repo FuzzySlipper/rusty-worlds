@@ -180,6 +180,38 @@ public sealed class BarrierTests
         });
     }
 
+    /// <summary>
+    /// A door may be of several boxes, all with its key, and the Engine knows each box by a number of its own. No two may have the same one, or it would leave
+    /// one of them out, and a sound would come through a shut door.
+    /// </summary>
+    [Fact]
+    public void Every_box_of_every_door_is_told_to_the_engine_by_a_number_of_its_own() => Bed.Run(Yard, bed =>
+    {
+        TestDoors gates = new([.. from key in Enumerable.Range(1, 40)
+                                  from box in Enumerable.Range(0, 1 + key % 4)
+                                  select new Door((ulong)key, new(key * .5f, box * .5f, 5), new(key * .5f + .4f, box * .5f + .4f, 5.1f), Shut: true)]);
+        Asked asked = Asked.Of(bed.Engine.Spatial);
+        Barriers barriers = new(asked.Service, bed.Session, new ShutDoors(gates));
+        Dictionary<ulong, SpatialBox> known = [];
+        Tell();
+        for (ulong key = 1; key <= 40; key++)
+        {
+            gates.Set(key, shut: false);
+            Tell();
+            gates.Set(key, shut: true);
+            Tell();
+        }
+
+        // What the Engine has afterwards is what is shut, and nothing else.
+        void Tell()
+        {
+            barriers.TellDoors();
+            foreach (ulong gone in asked.Solids[^1].Removed.Span) Assert.True(known.Remove(gone));
+            foreach (SpatialBox box in asked.Solids[^1].Solids.Span) known[box.Id] = box;
+            Assert.Equal(gates.All.Where(door => door.Shut).Select(door => (door.Min, door.Max)).ToHashSet(), known.Values.Select(box => (box.Min, box.Max)).ToHashSet());
+        }
+    });
+
     /// <summary>The Engine takes the doors along by itself when the origin moves, and saying again where they are now changes nothing.</summary>
     [Fact]
     public void Only_a_door_that_has_moved_is_told_to_the_engine() => Bed.Run(Yard, bed =>

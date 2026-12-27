@@ -190,8 +190,6 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         {
             // The Engine works out the street's air while the scene begins, and has it when somebody first makes a noise.
             Ground.Barriers.Readies(StreetMap.Counter + Vector3.UnitY);
-            // The Engine works out the street's air while the scene begins, and has it when somebody first makes a noise.
-            Ground.Barriers.Readies(StreetMap.Counter + Vector3.UnitY);
             Put("straw", StreetMap.Straw, thing => thing.Give(new OneUse(new(new("sleep", "Sleeps on it until just before the shop opens."), "Sleep until morning"), _ => tonight.Sleep())));
             foreach ((string id, Box box) in ((string, Box)[])[("wall", StreetMap.Wall), ("wall-end", StreetMap.WallEnd), ("crates", StreetMap.Crates)]) Put(id, box, static _ => { });
         }

@@ -180,7 +180,7 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
     {
         metres = metres[..to.Length];
         metres.Fill(float.PositiveInfinity);
-        if (audio is null) return;
+        if (audio is null || !(within > 0)) return;
         TellDoors();
         if (InALeaf(from) is not Vector3 beside)
         {

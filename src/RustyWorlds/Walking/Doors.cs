@@ -92,13 +92,21 @@ public sealed class ShutDoors(IDoors doors) : IGridCells
         {
             if (leavesAt == doors.Revision) return leaves;
             List<SpatialBox> now = [];
-            Dictionary<ulong, uint> boxes = [];
+            // A door of several boxes has one key, and each of its boxes needs a number that is its own, and stays so while others open and shut. The first
+            // has the door's. The others are numbered on from one that is worked out from the key, past every number that is taken.
+            HashSet<ulong> taken = [.. doors.All.Select(door => door.Key)], begun = [];
+            Dictionary<ulong, ulong> last = [];
             foreach (Door door in doors.All)
             {
-                // A door of several boxes has one key, and each of its boxes needs a number that stays its own. The first has the door's.
-                uint which = boxes[door.Key] = boxes.GetValueOrDefault(door.Key) + 1;
+                ulong id = door.Key;
+                if (!begun.Add(id))
+                {
+                    if (!last.TryGetValue(door.Key, out id)) id = unchecked(door.Key * 0x9E3779B97F4A7C15);
+                    while (!taken.Add(id)) id = unchecked(id + 1);
+                    last[door.Key] = id;
+                }
                 // The Engine turns the other way.
-                if (door.Shut) now.Add(new SpatialBox(which == 1 ? door.Key : unchecked((door.Key + which) * 0x9E3779B97F4A7C15), door.Min, door.Max, -door.Turn));
+                if (door.Shut) now.Add(new SpatialBox(id, door.Min, door.Max, -door.Turn));
             }
             (leaves, leavesAt) = ([.. now], doors.Revision);
             return leaves;

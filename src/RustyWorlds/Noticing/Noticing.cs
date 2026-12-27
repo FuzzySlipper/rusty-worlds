@@ -144,12 +144,28 @@ public sealed record Dawns(string Of, Account Account, How How, double At)
     public string? From { get; init; }
 }
 
-/// <summary>A sound that may have come to somebody round a corner, which hasn't been asked yet.</summary>
+/// <summary>
+/// A sound that may have come to somebody round a corner, which hasn't been asked yet. Everything else about it is as it was when it sounded: rain that begins
+/// a moment later drowns nothing of it.
+/// </summary>
 /// <param name="Turn">In how many steps it is asked.</param>
 /// <param name="Sound">What sounded.</param>
 /// <param name="At">When.</param>
 /// <param name="Watcher">Who may have heard it, as they were then.</param>
-public readonly record struct Unheard(long Turn, Sound Sound, double At, Watcher Watcher);
+public readonly record struct Unheard(long Turn, Sound Sound, double At, Watcher Watcher)
+{
+    /// <summary>How far off they could hear it with nothing in between, in metres.</summary>
+    public float Carries { get; init; }
+
+    /// <summary>How much of it was left for them behind what stood in between, from 0 to 1.</summary>
+    public float Left { get; init; }
+
+    /// <summary>What made it easier or harder for them to hear.</summary>
+    public IReadOnlyList<Influence> Influences { get; init; } = [];
+
+    /// <summary>How they took things in.</summary>
+    public Taking By { get; init; }
+}
 
 /// <summary>What a save has of one who notices things.</summary>
 public sealed record Noticer(string Who, long Looked, IReadOnlyList<Aware> Of, IReadOnlyList<Dawns> Dawns)
@@ -461,36 +477,39 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
         int before = unheard.Count;
         foreach (ref readonly Watcher watcher in CollectionsMarshal.AsSpan(watchers))
         {
-            if (watcher.Id == sound.By || !Reaches(watcher, sound, out float metres, out float carries, out float straight)) continue;
-            float way = straight;
+            if (watcher.Id == sound.By || !Reaches(watcher, sound, out float metres, out float carries, out float left)) continue;
+            float straight = Through(metres, left), way = straight;
             // What is loud enough for anybody through the wall isn't louder round the corner.
             if (straight > metres && straight > carries / 2)
             {
                 if (rules.Round(Source(sound), watcher.From.Eyes, MathF.Min(straight, carries)) is float round) way = MathF.Min(way, round);
                 else if (barriers.KnowsWays)
                 {
-                    unheard.Add(new(0, sound, at, watcher));
+                    unheard.Add(new(0, sound, at, watcher) { Carries = carries, Left = left, Influences = [.. influences.Each], By = rules.By(watcher.Id) });
                     continue;
                 }
             }
-            Hears(watcher, sound, at, metres, carries, straight, way);
+            Hears(watcher, sound, at, metres, carries, straight, way, null);
         }
         if (unheard.Count > before) TakeTurns(before);
     }
 
-    /// <summary>Whether somebody is near enough to hear a sound, and how far off it sounds to them the straight way: farther than it is, if something stands in between.</summary>
-    private bool Reaches(in Watcher watcher, in Sound sound, out float metres, out float carries, out float straight)
+    /// <summary>Whether somebody is near enough to hear a sound, and how much of it is left behind what stands in between.</summary>
+    private bool Reaches(in Watcher watcher, in Sound sound, out float metres, out float carries, out float left)
     {
-        metres = straight = Vector3.Distance(watcher.From.Eyes, sound.Where);
+        metres = Vector3.Distance(watcher.From.Eyes, sound.Where);
+        left = 1;
         influences.Clear();
         rules.Hears(watcher, sound, metres, influences);
         carries = sound.Carries * influences.All;
         if (metres >= carries) return false;
-        float left = barriers.Heard(Source(sound), watcher.From.Eyes);
+        left = barriers.Heard(Source(sound), watcher.From.Eyes);
         Lines += 2;
-        if (left < 1) straight = left > 0 ? metres / left : float.PositiveInfinity;
         return true;
     }
+
+    /// <summary>How far off a sound seems the straight way when so much of it is left: farther than it is, if something stands in between.</summary>
+    private static float Through(float metres, float left) => left >= 1 ? metres : left > 0 ? metres / left : float.PositiveInfinity;
 
     // What sounds at somebody's feet sounds a little above the floor.
     private static Vector3 Source(in Sound sound) => sound.Where + Vector3.UnitY * .3f;
@@ -499,13 +518,13 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
     /// A sound comes to somebody the louder way, straight or round a corner. All of it within half the distance it carries is enough, and at the end of
     /// that nothing is left.
     /// </summary>
-    private void Hears(in Watcher watcher, in Sound sound, double at, float metres, float carries, float straight, float way)
+    private void Hears(in Watcher watcher, in Sound sound, double at, float metres, float carries, float straight, float way, Taking? took)
     {
         if (straight > metres) influences.Add(way < straight ? "round the corner" : "through a wall", metres / way);
         float piece = Math.Clamp(2 * (1 - way / carries), 0, 1) * OneIsEnough;
         if (piece <= 0) return;
         Mind mind = Its(watcher.Id);
-        Taking by = rules.By(watcher.Id);
+        Taking by = took ?? rules.By(watcher.Id);
         if (!mind.Of.TryGetValue(sound.By, out Aware? aware)) aware = Begins(mind, sound.By, at, by);
         Awareness was = aware.How;
         bool enough = aware.Take(at, piece);
@@ -519,6 +538,15 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
         if (enough) mind.Dawns.Add(new(sound.By, sound.Says, sound.Tells ? How.Told : How.Heard, Math.Max(at, aware.Since + by.Warns)) { From = sound.Tells ? sound.By : null });
     }
 
+    /// <summary>It comes to one who waited for it, by this way or straight, whichever is shorter.</summary>
+    private void Hears(in Unheard one, float way)
+    {
+        influences.Clear();
+        foreach (Influence influence in one.Influences) influences.Add(influence.Name, influence.Factor);
+        float metres = Vector3.Distance(one.Watcher.From.Eyes, one.Sound.Where), straight = Through(metres, one.Left);
+        Hears(one.Watcher, one.Sound, one.At, metres, one.Carries, straight, MathF.Min(straight, way), one.By);
+    }
+
     /// <summary>Those who may hear a new sound round a corner get their turns after everybody who waits already, the nearest first.</summary>
     private void TakeTurns(int from)
     {
@@ -528,11 +556,7 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
         Span<Unheard> all = CollectionsMarshal.AsSpan(unheard);
         int waits = Math.Min(all.Length, from + (int)Math.Max(0, steps + LongestWait - turn + 1) * MostAround);
         for (int i = from; i < waits; i++) all[i] = all[i] with { Turn = turn + (i - from) / MostAround };
-        for (int i = waits; i < unheard.Count; i++)
-        {
-            Unheard one = unheard[i];
-            if (Reaches(one.Watcher, one.Sound, out float metres, out float carries, out float straight)) Hears(one.Watcher, one.Sound, one.At, metres, carries, straight, straight);
-        }
+        for (int i = waits; i < unheard.Count; i++) Hears(unheard[i], float.PositiveInfinity);
         unheard.RemoveRange(waits, unheard.Count - waits);
         for (int i = from; i < unheard.Count; i++) Its(unheard[i].Watcher.Id);
     }
@@ -552,14 +576,10 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
         {
             Unheard one = unheard[i];
             ears[i] = one.Watcher.From.Eyes;
-            if (Reaches(one.Watcher, one.Sound, out _, out float carries, out float straight)) within = MathF.Max(within, MathF.Min(carries, straight));
+            within = MathF.Max(within, MathF.Min(one.Carries, Through(Vector3.Distance(ears[i], one.Sound.Where), one.Left)));
         }
         barriers.Around(Source(unheard[0].Sound), ears.AsMemory(0, asked), within, around);
-        for (int i = 0; i < asked; i++)
-        {
-            Unheard one = unheard[i];
-            if (Reaches(one.Watcher, one.Sound, out float metres, out float carries, out float straight)) Hears(one.Watcher, one.Sound, one.At, metres, carries, straight, MathF.Min(straight, around[i]));
-        }
+        for (int i = 0; i < asked; i++) Hears(unheard[i], around[i]);
         unheard.RemoveRange(0, asked);
     }
 

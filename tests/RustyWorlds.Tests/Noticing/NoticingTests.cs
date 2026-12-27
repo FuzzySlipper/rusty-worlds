@@ -28,7 +28,7 @@ internal sealed class Watch : INoticingRules
     }
 
     private readonly Barriers barriers;
-    internal Taking By { get; }
+    internal Taking By { get; set; }
     internal List<Watcher> Watching { get; } = [new(Guard, new(new(0, 1.65f, 0), -Vector3.UnitZ))];
     internal List<Subject> There { get; } = [];
     internal Knowledge Knows { get; private set; }
@@ -652,8 +652,8 @@ public sealed class NoticingTests
         for (int i = 0; i < many; i++) watch.Watching.Add(new($"p{i}", new(new(-4 + i % 20 * .25f, 1.65f, -2.5f + i / 20 * .5f), Vector3.UnitZ)));
     }
 
-    private static string Heard(Watch watch) => string.Join('\n', from one in watch.Watching
-                                                                   let aware = watch.Notices.Of(one.Id, Crash.By)
+    private static string Heard(Watch watch, string? maker = null) => string.Join('\n', from one in watch.Watching
+                                                                   let aware = watch.Notices.Of(one.Id, maker ?? Crash.By)
                                                                    select aware is null ? $"{one.Id} -" : $"{one.Id} {aware.Sum:0.0000} {aware.How} {aware.Since:0.000}");
 
     /// <summary>
@@ -728,6 +728,7 @@ public sealed class NoticingTests
         Assert.Equal(whole, parts);
         Assert.Contains("Uneasy", whole[^1]);
         Assert.NotEqual(whole[0], whole[^1]);
+        Assert.Contains("Uneasy", Heard(watch, "again"));
 
         string[] Go(bool saves)
         {
@@ -740,9 +741,43 @@ public sealed class NoticingTests
             {
                 if (saves && i == steps) watch.SaveAndLoad();
                 watch.Notices.Step(1);
-                each.Add(Heard(watch) + Heard(watch).Length);
+                each.Add(Heard(watch) + '\n' + Heard(watch, "again"));
             }
             return [.. each];
+        }
+    }, Doorway);
+
+    /// <summary>
+    /// What a sound comes to is settled when it is made. Rain that begins while they wait for the way round the corner drowns only what sounds after it, and so
+    /// it is with everything else the game says of them.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rain_that_begins_after_a_sound_takes_nothing_from_it(bool saves) => Watch.Run(watch =>
+    {
+        Crowd(watch, 100);
+        watch.Step(1);
+        string dry = Go(before: 1, after: 1), wet = Go(before: .45f, after: .45f);
+        Assert.Contains("Uneasy", dry);
+        Assert.NotEqual(dry, wet);
+        Assert.Equal(dry, Go(before: 1, after: .45f));
+        Assert.Equal(wet, Go(before: .45f, after: 1));
+
+        string Go(float before, float after)
+        {
+            foreach (Watcher one in watch.Watching) watch.Notices.Forget(one.Id);
+            (watch.Rain, watch.By) = (before, new Taking { Chance = 0, Warns = 100 });
+            watch.Notices.Sounds(Crash, 1);
+            (watch.Rain, watch.By) = (after, new Taking { Chance = .5f, Warns = 0 });
+            for (int i = 0; i < 80; i++)
+            {
+                if (saves && i == 24) watch.SaveAndLoad();
+                watch.Notices.Step(1);
+            }
+            return string.Join('\n', from one in watch.Watching
+                                     let aware = watch.Notices.Of(one.Id, Crash.By)
+                                     select $"{one.Id} {aware?.Sum:0.0000} {aware?.Enough:0.0000} {aware?.How} {(aware?.Why is { } why ? string.Join(", ", why.Each) : "")}");
         }
     }, Doorway);
 
