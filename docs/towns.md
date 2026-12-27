@@ -1,6 +1,6 @@
 # Towns
 
-Patch asked for this page on 2026-12-27 and hasn't agreed to it yet. [What he is asked](#what-patch-is-asked) comes after everything he needs for it, and what follows that is for whoever builds it. There is no code. Numbers are first guesses unless the page says where they come from.
+Patch asked for this page on 2026-12-27 and hasn't agreed to it yet. The leads of Dagger and Wandering and the session that builds Chaos have read it for holes, and what they found is in it. [What he is asked](#what-patch-is-asked) comes after everything he needs for it, and what follows that is for whoever builds it. There is no code. Numbers are first guesses unless the page says where they come from.
 
 **The idea:** there are two questions about a town, and they have little to do with each other. *What is there?* has an answer in every game, whether the town was drawn in 1996 or a minute ago. *How did it come about?* only concerns games that make up new towns. So this is two pieces, and a game can take one without the other.
 
@@ -54,25 +54,25 @@ A house burns, a gate shuts, a shell opens the wall. The game knows that first, 
 
 This is Wandering's way, without what belongs to Wandering.
 
-1. **Blocks are drawn by hand.** A block is a square piece of town: a stretch of street, a yard, three house plots. Each of its sides says what it is, such as street, open ground or water. It can be turned and mirrored.
+1. **Blocks are drawn by hand.** A block is a square piece of town: a stretch of street, a yard, three house plots. Each of its sides says what it is, such as street, open ground or water. What kinds of side there are is the game's: Wandering has one for the rim of a canyon. It can be turned and mirrored.
 2. **Blocks are laid side by side until everything fits.** A street has to meet a street. Every street has to be reachable from where you arrive.
 3. **The game's rules say what a town needs.** Worlds knows three sorts of rule, and a game can write others of its own:
    - **How many:** exactly one inn, at most one market.
    - **Where:** the market where you arrive, warehouses by the water, gardens at the back.
    - **Only if:** a mill only where the water is deep enough for its wheel. A market only in towns of three blocks or more.
-4. **Each plot gets a building** from those that fit it. The game says which suit this town: how rich, how old, whose. Two that look the same don't stand side by side.
+4. **Each plot gets a building** from those that fit it. The game says which suit this town: how rich, how old, whose. Two that look the same don't stand near each other, also across the edge of a block. What a building needs inside is chosen after that, by the game.
 5. **The town's own name decides every choice,** so it is the same town each time.
 
 What Wandering's has that must come along:
 
-- **Hills.** Each block stands level at its own height, with a wall or steps where it meets a lower one. The level ground itself comes from the [land](land.md), as it does for a road.
+- **Hills.** Each block stands level at its own height, with a wall or steps where it meets a lower one. The level ground itself comes from the [land](land.md), as it does for a road. It goes both ways: the land says how steep it is and how deep the water, the town is laid, and then the town tells the land where to pave and where to dig the pit for a mill wheel.
 - **Change by swapping.** An empty plot becomes a workshop when the one block is swapped for another with the same plots. A rebuilt street is a swap too. Whoever lived on a plot still does. What a shell does is no swap: that is a hole of its own in the building that stands there, and a swap clears it away.
 
 What would be new:
 
-- **Fixed by hand, in part or whole.** You lay the blocks you care about, and the rules fill in the rest. Wandering lays its capital wholly by hand, and can't do half.
+- **Fixed by hand, in part or whole.** You lay the blocks you care about, and the rules fill in the rest. Wandering lays its ports wholly by hand, the capital as drawn and the others also mirrored, and can't do half.
 - **Walls and gates.** The wall runs on a strip of its own around the blocks, wide enough to walk along the top, with a gate wherever a street leads out. So any block can stand in a walled town, and none has to be drawn twice. Houses outside the walls are possible, along the road.
-- **It says why it can't.** Today the search just ends without a town. It should say which rule couldn't be kept and where it came closest. The game says beforehand which rules it would drop first. Wandering does that by hand for its mill.
+- **It says why it can't.** Today the search just ends without a town. It should say which rule couldn't be kept and where it came closest. The game says beforehand which rules it would drop first. Wandering does that for its mill and its forecasting office.
 
 **What it can't do:** crooked old towns whose streets follow no grid. Blocks are square, and from above you will see that. Turning them, gardens, hills and a wall hide some of it. If that isn't enough for Chaos, a second way of making towns can come later, and nobody who asks about a town would notice. That is the use of having two pieces.
 
@@ -87,7 +87,7 @@ Redgate in Chaos, an afternoon in the war.
 | Time | What happens | Who does it |
 | --- | --- | --- |
 | 14:10 | A shell takes four metres of the north wall and the house behind it | Chaos, with its cubes |
-| 14:10 | The town has one house fewer, four beds fewer, and a way in that has no gate | Chaos says so, the town has it |
+| 14:10 | The house still stands there and no longer keeps the rain off. The town has four beds fewer, and a way in that has no gate | Chaos says so, the town has it |
 | 14:11 | The people of the house are out at work. They have no home to go to now, and nothing happens yet | |
 | 14:15 | The captain has been told of the gap, and puts two people there | Chaos decides that. The town has spots on both sides of the gap |
 | 14:40 | The grain wagon finds rubble in its street, and takes the lane by the well | The way through the town, as on any [journey](journeys.md) |
@@ -102,7 +102,7 @@ In Dagger no house ever falls. What changes there are its city gates, which shut
 2. **Which piece first?** *Suggested: what a town says.* It is the smaller one, all three games use it, and people's days wait for it. Making up towns comes right after. Chaos doesn't wait for either: its two towns stay laid by hand, and can say about themselves what this page asks for.
 3. **Are square blocks good enough for Chaos to begin with?** *Suggested: yes,* and you judge by a picture of a walled town from Crossroads before Chaos builds on it. The other way, streets that wind as they like with houses along them, looks more like an old town. It is a good deal more work, and harder to keep free of doors that open onto nothing.
 4. **Do walls and gates come with it from the start?** *Suggested: yes.* Chaos needs them, and it is easier than adding them later.
-5. **Does Wandering keep its towns to the last house when it switches?** *Suggested: yes.* Then nothing you know there moves, and it is the best proof that nothing was lost on the way.
+5. **Does Wandering keep its towns to the last house if it ever switches?** *Suggested: yes.* Then nothing you know there moves, and it is the best proof that nothing was lost on the way. It doesn't come by itself: the game has to be able to say in which order the blocks are tried and by which dice. If a few towns still come out differently, their plans are kept as they are today, which Wandering can do already.
 
 ## Who owns what
 
@@ -132,13 +132,28 @@ Rooms inside houses aren't made up here. A game says which spots are in a house,
 
 - Its spots become what the town says. The kind of work is then said, and no longer read from a name.
 - Making up towns can move later, or never. It gains walls and half-fixed towns from it, and one search less to look after. If it moves, the same towns have to come out.
-- The pages for its towns in the CMS stay.
+- Its pages for towns in the CMS stay: the one where blocks are drawn, and the one that shows how well its towns fit the ground. Neither shows spots, or doors that lead nowhere, so the drawing from above adds to them.
+- Its mountain holds aren't laid by blocks, and stay as they are.
 
 **Chaos**
 
 - Redgate and Northbank say what is in them, from the list they are built from today.
 - When it wants a third town, it draws blocks, starting with eight or ten. How long a block's side is, each game says: 32 metres in Wandering, and probably 16 in Chaos, which suits its cubes.
 - A house that falls and a hole in a wall are said to the town, with how wide the hole is. Somebody on foot needs about 0.75 metres, and the wagon 1.25.
+
+## Fixes that must not be lost
+
+Most of these were a fault once, in Wandering unless it says otherwise.
+
+- **A doorstep** is a little way out of the door, at the height of its floor, and clear of barrels and posts. Somebody who sheltered at the inn comes out of the inn, and not of their own house.
+- **A spot under a roof** keeps its person there in light rain.
+- **A full inn** is shared out by each guest's own number for that day, and whoever doesn't get in goes home.
+- **Two workers who want the same spot** are sorted out by a fixed order: the counter first, then the workplace, then a helper's place, then anything free nearby.
+- **When water rises or falls,** only what has to do with water is looked at again. The whole town at once stopped the game for up to half a second.
+- **Looking for an open direction to face** is spread over several steps. When you talk to somebody they turn at once, and when you stop they turn back slowly.
+- **Raised porches and terraces** are floors too.
+- **A swapped block** has to agree with the old one in its sides, its ground and its plots.
+- **In Dagger** some doors in Charing opened onto nothing. The people in its streets keep their numbers from the old plans.
 
 ## What Crossroads has to show
 
@@ -148,7 +163,7 @@ On a page of the developer menu: another village, burn this house, open the wall
 
 **Tested without playing:**
 
-- Wandering's blocks and rules, copied as test data, give the same towns, block for block.
+- Wandering's blocks and rules, copied as test data together with its order and its dice, give the same towns, block for block.
 - A thousand made-up towns have no door onto nothing, no street cut off, and no spot in a wall. Each that can't be made says why.
 - Where there is less room up close than was said from afar, everybody still has somewhere to be, and it comes out the same after loading.
 - A question about a thousand towns loads none of them.
