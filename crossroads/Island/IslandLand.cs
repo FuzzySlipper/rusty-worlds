@@ -115,17 +115,20 @@ internal sealed class IslandLand
     /// <summary>Everything about the ground there, with its slope and whether it is the trail's.</summary>
     internal WalkedSpot At(double x, double z) => ground.At(x, z);
 
+    /// <summary>The same without the slope, for whoever asks about very many points.</summary>
+    internal WalkedSpot Flat(double x, double z) => ground.At(x, z, slope: false);
+
     /// <summary>The point of the ground there.</summary>
     internal Vector3 On(double x, double z) => new((float)x, (float)Height(x, z), (float)z);
 
     /// <summary>How deep the water is there, or how far the ground stands above it, as a negative number.</summary>
-    internal double Depth(double x, double z) => Level(x, z) - Height(x, z);
+    internal double Depth(double x, double z) => Stands(x, z) is var (height, level) ? level - height : 0;
 
     /// <summary>How high the ground is there, and how high the water stands, which may be less.</summary>
-    internal (double Height, double Level) Stands(double x, double z) => (Height(x, z), Level(x, z));
+    internal (double Height, double Level) Stands(double x, double z) => Flat(x, z) is var at ? (at.Height, LevelOf(at.Land)) : default;
 
     /// <summary>How high one walks there, which is on the bridge where there is one, and how high the water stands.</summary>
-    internal (double Height, double Level) Walks(double x, double z) => (Trail?.Deck(x, z) ?? Height(x, z), Level(x, z));
+    internal (double Height, double Level) Walks(double x, double z) => Stands(x, z) is var (height, level) ? (Trail?.Deck(x, z) ?? height, level) : default;
 
     /// <summary>How high the water stands there: a river's or a lake's, where the point is in one's bed, and otherwise the sea's.</summary>
     internal double Level(double x, double z) => LevelOf(Map.At(x, z));
@@ -155,7 +158,7 @@ internal sealed class IslandLand
     /// <summary>How high the ground would be, had no river cut its bed into it and heaped up its banks.</summary>
     internal double WithoutRivers(double x, double z) => dry.HeightAt(x, z);
 
-    private static double LevelOf(in Ground land) => Math.Max(Sea, Math.Max(land.RiverSurface, land.LakeSurface));
+    internal static double LevelOf(in Ground land) => Math.Max(Sea, Math.Max(land.RiverSurface, land.LakeSurface));
 
     /// <summary>What the Engine asks of a tile of ground: for the ground that is drawn, and for the ground one stands on, of which the heights are enough.</summary>
     internal Tiles Drawn(IslandCoast coast) => new(this, coast);
@@ -192,7 +195,7 @@ internal sealed class IslandLand
                 return;
             }
             WalkedSpot[] spots = new WalkedSpot[patch.Count];
-            ground.Fill(patch, spots);
+            ground.Fill(patch, spots, slopes: false);
             for (int j = -1; j <= cells + 1; j++)
                 for (int i = -1; i <= cells + 1; i++)
                 {

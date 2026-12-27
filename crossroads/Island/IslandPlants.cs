@@ -100,7 +100,7 @@ internal sealed class IslandPlants(IslandLand land)
         Ground ground = land.Map.At(x, z);
         long column = (long)Math.Floor(x), row = (long)Math.Floor(z);
         double close = At(ground.Temperature, ground.Moisture, GrassSalt, column, row).Grass * Earth(ground);
-        return (Biomes.Of(ground.Temperature, ground.Moisture, 0, new()), close > 0 && Holds(x, z, grass: true) ? close : 0);
+        return (Biomes.Of(ground.Temperature, ground.Moisture, 0, new()), close > 0 && Holds(x, z, grass: true, out _) ? close : 0);
     }
 
     /// <summary>How high a wood stands at a spot, in metres, or 0 where there is none that hides what lies behind it.</summary>
@@ -126,11 +126,11 @@ internal sealed class IslandPlants(IslandLand land)
                 double drawn = LandNoise.Unit(seed + 3, column, row);
                 // Most squares are empty, and that is known before anything is asked that takes longer.
                 if (drawn >= (shrubs ? growth.Shrubs : Math.Max(growth.Trees, growth.Alone))) continue;
-                if (drawn >= (shrubs ? growth.Shrubs : Woods(growth, atX, atZ) * Open(atX, atZ)) * Earth(ground) || !Holds(atX, atZ, grass: false)) continue;
+                if (drawn >= (shrubs ? growth.Shrubs : Woods(growth, atX, atZ) * Open(atX, atZ)) * Earth(ground) || !Holds(atX, atZ, grass: false, out double height)) continue;
                 double kind = LandNoise.Unit(seed + 4, column, row);
                 plants.Add(new(
                     shrubs ? PlantKind.Shrub : kind < growth.Pines ? PlantKind.Pine : (kind - growth.Pines) / (1 - growth.Pines) < growth.Birches ? PlantKind.Birch : PlantKind.Oak,
-                    land.On(atX, atZ),
+                    new((float)atX, (float)height, (float)atZ),
                     (float)(LandNoise.Unit(seed + 5, column, row) * Math.Tau),
                     growth.Tall * (float)(.72 + .5 * LandNoise.Unit(seed + 6, column, row)),
                     Number(column, row) * 2 + (shrubs ? 1u : 0)));
@@ -168,9 +168,13 @@ internal sealed class IslandPlants(IslandLand land)
     }
 
     /// <summary>Whether a spot is dry, off the beach, off the trail and flat enough for something to grow. A tree or a shrub keeps off the trail's banks too.</summary>
-    private bool Holds(double x, double z, bool grass)
+    private bool Holds(double x, double z, bool grass, out double height)
     {
-        WalkedSpot at = land.At(x, z);
-        return land.Level(x, z) - at.Height <= -Dry && at.Height >= IslandLand.SandTo + OffTheSand && at.Slope <= Steepest && Math.Max(at.RoadShare, at.PlaceShare) <= (grass ? Trodden : 0);
+        WalkedSpot at = land.Flat(x, z);
+        height = at.Height;
+        if (IslandLand.LevelOf(at.Land) - height > -Dry || height < IslandLand.SandTo + OffTheSand || Math.Max(at.RoadShare, at.PlaceShare) > (grass ? Trodden : 0)) return false;
+        // A quarter of a million plants stand on an island. How the ground falls where each has its foot is all they need, and that is four more heights rather than nine.
+        double east = land.Height(x + .5, z) - land.Height(x - .5, z), south = land.Height(x, z + .5) - land.Height(x, z - .5);
+        return east * east + south * south <= Steepest * Steepest;
     }
 }

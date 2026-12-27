@@ -110,10 +110,18 @@ public sealed class WalkedGround
     /// <summary>The ground at a point.</summary>
     public WalkedSpot At(double x, double z) => WithSlope(works, x, z);
 
+    /// <summary>The ground at a point, and its slope only if that is asked for. Without, it costs a tenth, and both parts of the slope are <see cref="double.NaN"/>.</summary>
+    public WalkedSpot At(double x, double z, bool slope)
+    {
+        if (slope) return At(x, z);
+        Reader reader = default;
+        return Look(works, ref reader, x, z) with { SlopeX = double.NaN, SlopeZ = double.NaN };
+    }
+
     /// <summary>The ground at a point as it would be without any place or road. A place's height is worked out from this, since it mustn't go by its own.</summary>
     public WalkedSpot Natural(double x, double z) => WithSlope(Works.None, x, z);
 
-    /// <summary>Only how high the ground is, which costs a tenth of <see cref="At"/>.</summary>
+    /// <summary>Only how high the ground is, which costs a tenth of <see cref="At(double, double)"/>.</summary>
     public double HeightAt(double x, double z)
     {
         Reader reader = default;
@@ -146,15 +154,20 @@ public sealed class WalkedGround
         return count > 0 ? sum / count : NaturalHeight(place.X, place.Z);
     }
 
-    /// <summary>Every point of a patch, row by row. Each is the same as from <see cref="At"/>.</summary>
-    public void Fill(in GroundPatch patch, Span<WalkedSpot> spots)
+    /// <summary>Every point of a patch, row by row. Each is the same as from <see cref="At(double, double)"/>.</summary>
+    public void Fill(in GroundPatch patch, Span<WalkedSpot> spots) => Fill(patch, spots, slopes: true);
+
+    /// <summary>Every point of a patch, and the slopes only if they are asked for. In a patch whose points are metres apart they take most of the time. Without, both parts of each are <see cref="double.NaN"/>.</summary>
+    public void Fill(in GroundPatch patch, Span<WalkedSpot> spots, bool slopes)
     {
         Room(patch, spots.Length);
         Works now = works;
         Reader reader = Reader.ForPatch(readsSlope);
         for (int j = 0, at = 0; j < patch.Rows; j++)
             for (int i = 0; i < patch.Columns; i++, at++) spots[at] = Look(now, ref reader, patch.X(i), patch.Z(j));
-        Slopes(now, ref reader, patch, spots);
+        if (slopes) Slopes(now, ref reader, patch, spots);
+        else
+            foreach (ref WalkedSpot spot in spots[..patch.Count]) (spot.SlopeX, spot.SlopeZ) = (double.NaN, double.NaN);
         reader.Return();
     }
 
