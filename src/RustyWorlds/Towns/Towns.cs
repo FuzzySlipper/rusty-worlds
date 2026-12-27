@@ -137,6 +137,14 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
         if (towns.TryGetValue(name, out Town? town)) town.Forget();
     }
 
+    /// <summary>The town in which somebody has asked for a place in addition (<see cref="Town.Ask"/>), or null when there is none.</summary>
+    public Town? GuestIn(ActorId who)
+    {
+        foreach (Town town in towns.Values)
+            if (town.GuestOf(who) is not null) return town;
+        return null;
+    }
+
     /// <summary>What a save needs: for each town only what differs. One where nothing has happened isn't in it.</summary>
     public IReadOnlyList<TownState> Read() => [.. towns.Values.OrderBy(town => town.Name, StringComparer.Ordinal).Select(town => town.Read()).OfType<TownState>()];
 

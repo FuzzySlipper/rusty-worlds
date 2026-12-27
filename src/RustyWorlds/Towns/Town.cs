@@ -236,6 +236,14 @@ public sealed class Town
     /// <summary>Somebody's place now, or null when they have none here. It only looks it up, so it doesn't matter who asks or when.</summary>
     public Seat? Of(ActorId who) => seating.Of(who);
 
+    /// <summary>
+    /// The place somebody's usual day has for them, also while they are somewhere else. Null when they have none here.
+    /// </summary>
+    public Seat? UsualOf(ActorId who) => seating.OfUsual(who);
+
+    /// <summary>What somebody has asked for in addition here (<see cref="Ask"/>), or null when that is nothing. They have no place yet as long as the town waits.</summary>
+    public GuestEntry? GuestOf(ActorId who) => seating.GuestOf(who) is not GuestEntry guest ? null : seating.OfGuest(who) is var seat && seat == guest.Seat ? guest : guest with { Seat = seat };
+
     /// <summary>How many places for this are free in a building now. Null while that isn't known (<see cref="Waits"/>).</summary>
     public int? Free(int building, GoodFor what)
     {

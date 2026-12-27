@@ -71,6 +71,48 @@ There is a list of reasons to be somewhere. The first that applies wins:
 
 **While they stand,** they keep the way their place faces, never into a wall or a corner. They glance about a little, and turn to you only when you talk to them. That is Patch's rule for both games.
 
+### The list, in code
+
+The list and its answer are `RustyWorlds.Days`. Fear, answering a shot, talk and feelings aren't in it yet.
+
+```csharp
+SetOut setOut = new(over => reasons.Settle(clock.Now, over.Select(one => one.Entry.Who)));
+Reasons reasons = new(towns,
+    Reason.WhatBecame(ledger),    // Dead, or down.
+    Reason.WithSomebody(ledger),  // In company, or on the way.
+    setOut.AsReason(),            // Going for the guard.
+    new Reason("no home any more", ShelterOf),
+    new Reason("their day", DayOf) { IsUsual = true });
+
+// When a part of the day begins.
+reasons.Begin("village", people, clock.Now, day);
+// Who, what, where and until when. It only looks up.
+Being? being = reasons.Now(mara, clock.Now);
+```
+
+- **A line is a question about a person and a moment.** It answers with a `Stay`: what they do, where, and until when. Without an `Until` it is refused.
+- **`Where` or `InTown`.** `Where` is a spot, or somebody's company. `InTown` is a list of wishes, and which place they get is shared out by the [town](towns.md#what-a-town-says-in-code). If none is free, `Being.Seat` is null. Give the list a last wish that always works, such as a spot in the open.
+- **A line with `IsUsual` is part of their usual day.** Its places are shared out for the whole town at once. It goes by who they are, the hour and the weather, and by nothing that has happened since, because a loaded game asks it again.
+- **Every other line calls somebody away.** Their usual place stays theirs and empty, and what they want there they ask for in addition. Only the dead and the gone leave their place to somebody else (`Stay.KeepsPlace`).
+- **What somebody falls back on is said once.** With a line for those without a home, the usual day names their own bed and nothing else. If it names a guest's bed as well, whoever loses their house takes up two.
+
+**When the game says something**
+
+| What happened | What it says |
+| --- | --- |
+| A part of the day begins, or the weather turns | `Begin`, for each town that is played, always in the same order |
+| A game is loaded | `Resume` with the same people, before anything else |
+| Somebody sets out, is back, dies or lives again | `Settle`, with all of whom it is true at that moment |
+| Errands are over | `Settle`, in what `SetOut` is given above. It gets all that end at one moment together, so that the turn decides who comes first |
+| A house burns or stands again, or an inn has more beds | `Town.Say`, then `SettleAll` |
+
+- **Settling is what hands out and gives back.** First everybody gives up what they don't need any more, then whoever needs a place asks, by their turn and their number. If something has become free, those who had asked in vain ask as well. Whoever has what they need keeps it, so it does no harm to say it once too often. If it is forgotten, a bed stays taken.
+- **What was asked for in addition is given up for the next errand.** Whoever sleeps at the inn because their house is gone, and goes for the guard, may find the bed taken when they are back.
+- **A place is known for the present only.** Whoever goes to bed half an hour before the others has no bed yet, and `Being.Seat` is null. Give them a part of the day of their own, or let them walk home first.
+- **The list looks after everything somebody asks for in addition.** So a game that has one doesn't call `Town.Ask` for the same people itself.
+- **What they have set out to do is saved** (`SetOut.Read`). What was begun last comes first, and the one before it goes on when it is over. Put it on the clock's list with `new Due("what they set out to do", () => setOut.NextAt, setOut.SettleAt)`. When a quest is over, `setOut.EndFor("the smith's quest")` ends it for everybody and says how many that were. `setOut.EndAll(who)` is for whoever has died.
+- **Asking about anybody** shows which reason has them, and which would come next.
+
 ## What they do about something
 
 A shot in the street, a theft, a fire, a friend on the ground. Somebody who learns of it, by whatever way, gives an **answer**.
