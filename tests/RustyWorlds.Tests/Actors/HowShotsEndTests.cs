@@ -120,6 +120,55 @@ public sealed class HowShotsEndTests
         Assert.Equal(0, game.Strikes.Shots.Length);
     }
 
+    /// <summary>
+    /// Ground with gaps in it, as where a shot clips the corner of a stretch that isn't loaded. One that is crossed between two spots at which it is asked
+    /// stops no shot, and one that lies over such a spot stops every shot at the same place.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Flights))]
+    public void A_gap_in_the_ground_comes_to_the_same_at_any_speed(float speed, int steps)
+    {
+        ((float From, float To)[] Gaps, EndedOn On, float After)[] cases =
+        [
+            ([(20.25f, 20.75f)], EndedOn.Somebody, 21.65f),
+            ([(5.1f, 5.9f), (20.02f, 20.98f)], EndedOn.Somebody, 21.65f),
+            ([(20.25f, 21.1f)], EndedOn.NoGround, 20.25f),
+            // Two gaps, of which the second lies over such a spot.
+            ([(20.4f, 20.55f), (20.9f, 21.2f)], EndedOn.NoGround, 20.4f),
+        ];
+        foreach (((float From, float To)[] gaps, EndedOn on, float after) in cases)
+            foreach (bool stands in (bool[])[true, false])
+            {
+                bool gone = false;
+                Hamlet game = new() { Half = spot => gone && gaps.Any(gap => -spot.Feet.Z > gap.From && -spot.Feet.Z < gap.To) ? Ground.Elsewhere : Ground.Ready };
+                ActorId guard = Put(game, "guard", 0);
+                ActorId? met = stands ? Put(game, "captain", 22) : null;
+                OneWish mind = new("nothing");
+                if (game.Roster.TryGet(guard, out var actor)) actor.Add<IMind>(mind);
+                gone = true;
+                ShotEnd end = Shot(game, guard, speed, 1f / steps);
+                (EndedOn whatOn, float where) = stands || on == EndedOn.NoGround ? (on, after) : (EndedOn.Reach, 40);
+                string which = $"{gaps[0]} {stands}: {end}";
+                Assert.True(whatOn == end.On && MathF.Abs(where - end.Shot.Gone) < .01f, which);
+                if (met is ActorId one) Assert.Equal(on == EndedOn.Somebody ? 17 : 20, game.LifeOf(one));
+                Assert.Equal(whatOn switch { EndedOn.Somebody => NewsKind.Landed, EndedOn.NoGround => NewsKind.Lost, _ => NewsKind.Missed }, mind.Heard[^1].Kind);
+            }
+    }
+
+    /// <summary>What goes from behind a shot doesn't stop it.</summary>
+    [Fact]
+    public void One_that_has_left_ground_that_goes_flies_on()
+    {
+        float behind = 0;
+        Hamlet game = new() { Half = spot => -spot.Feet.Z > 1 && -spot.Feet.Z < behind ? Ground.Elsewhere : Ground.Ready };
+        ActorId guard = Put(game, "guard", 0);
+        Assert.True(game.Strikes.Begin(guard, Shoots, -Vector3.UnitZ));
+        for (int i = 0; i < 40; i++) game.Strikes.Step(1f / 60);
+        behind = -game.Strikes.Shots[0].At.Z - .01f;
+        for (int i = 0; i < 200; i++) game.Strikes.Step(1f / 60);
+        Assert.Equal(EndedOn.Reach, Assert.Single(game.Ended).On);
+    }
+
     private Hamlet Field() => new() { Half = spot => spot.Feet.Z < -edge ? Ground.Elsewhere : Ground.Ready };
 
     private static ActorId Put(Hamlet game, string kind, float ahead, float aside = 0)

@@ -465,13 +465,20 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
 
     /// <summary>
     /// How much further a shot flies over ground that is ready. It asks at the same spots of its flight however far one step takes it, or a fast shot
-    /// would meet somebody beyond the edge whom a slower one never comes to.
+    /// would meet somebody beyond the edge whom a slower one never comes to. So a gap between two of those spots stops neither, wherever a step ends.
     /// </summary>
     private float OverGround(in Shot shot, float far)
     {
-        if (far <= 0 || !ReadyAt(shot, 0)) return 0;
-        float left = shot.Attack.Reach - shot.Gone, asked = 0;
-        for (float next = (MathF.Floor(shot.Gone / Asks) + 1) * Asks - shot.Gone; asked < far; next += Asks)
+        if (far <= 0) return 0;
+        // The spot of those that it passed last, which was ready then.
+        float passed = MathF.Floor(shot.Gone / Asks) * Asks - shot.Gone, left = shot.Attack.Reach - shot.Gone, asked = passed;
+        if (!ReadyAt(shot, passed))
+        {
+            // The ground has gone since. If that is only what lies behind it, it flies on.
+            if (!ReadyAt(shot, 0)) return 0;
+            asked = 0;
+        }
+        for (float next = passed + Asks; asked < far; next += Asks)
         {
             float on = MathF.Min(next, left);
             if (ReadyAt(shot, on))
@@ -486,7 +493,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
                 if (ReadyAt(shot, half)) asked = half;
                 else on = half;
             }
-            return MathF.Min(far, asked);
+            return Math.Clamp(asked, 0, far);
         }
         return far;
     }
