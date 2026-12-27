@@ -58,26 +58,37 @@ public sealed class ClearSpots(Atlas atlas, Roster roster, WalkGround ground)
     /// <param name="near">Where they are to stand if they can.</param>
     /// <param name="body">The room they take.</param>
     /// <param name="taken">Who else is about to arrive, and where.</param>
-    public Spot? Near(ActorId who, in Spot near, BodySize body, IReadOnlyList<Arrival>? taken = null)
+    public Spot? Near(ActorId who, in Spot near, BodySize body, IReadOnlyList<Arrival>? taken = null) => Nearest(who, near, body, Within, Down, at => IsFree(who, at, body, taken));
+
+    /// <summary>
+    /// The nearest spot where a body could stand if nobody else did, for a place that is somebody's though they aren't there now. Whoever happens to be about makes no difference.
+    /// </summary>
+    /// <param name="near">Where it is meant to be.</param>
+    /// <param name="body">The room it takes.</param>
+    /// <param name="within">How far from it one may look to either side and down, in metres.</param>
+    /// <param name="takes">What else is wanted of it.</param>
+    public Spot? ForAnyone(in Spot near, BodySize body, float within, Func<Spot, bool> takes) => Nearest(default, near, body, within, MathF.Min(within, Down), takes);
+
+    private Spot? Nearest(ActorId who, in Spot near, BodySize body, float within, float down, Func<Spot, bool> takes)
     {
         Place meant = WholeOf(atlas.At(near));
         // From a spot where one could stand if nobody else did, whatever is behind a wall is another place. The same goes for one that
         // is only too low for them, as it is seen from the floor there. From inside something solid every way is through a wall.
         Vector3? middle = null;
         BodySize looks = body;
-        if (Stands(who, near, body, meant) is Spot good)
+        if (Stands(who, near, body, meant, down) is Spot good)
         {
-            if (IsFree(who, good, body, taken)) return good;
+            if (takes(good)) return good;
             middle = roster.InScene(good.Place, good.Feet);
         }
-        else if (Stands(who, near, looks = body with { Height = 2 * (body.WalksIn ?? body.Radius) }, meant) is Spot low) middle = roster.InScene(low.Place, low.Feet);
-        for (int ring = 1; ring * Apart <= Within; ring++)
+        else if (Stands(who, near, looks = body with { Height = 2 * (body.WalksIn ?? body.Radius) }, meant, down) is Spot low) middle = roster.InScene(low.Place, low.Feet);
+        for (int ring = 1; ring * Apart <= within; ring++)
             for (int turn = 0, turns = ring * FirstRing; turn < turns; turn++)
             {
                 (float sin, float cos) = MathF.SinCos(turn * MathF.Tau / turns);
-                if (Stands(who, near with { Feet = near.Feet + new Vector3(sin, 0, -cos) * (ring * Apart) }, body, meant) is not Spot at) continue;
+                if (Stands(who, near with { Feet = near.Feet + new Vector3(sin, 0, -cos) * (ring * Apart) }, body, meant, down) is not Spot at) continue;
                 if (middle is Vector3 from && ground.Walled(looks, from, roster.InScene(at.Place, at.Feet))) continue;
-                if (IsFree(who, at, body, taken)) return at;
+                if (takes(at)) return at;
             }
         return null;
     }
@@ -95,7 +106,7 @@ public sealed class ClearSpots(Atlas atlas, Roster roster, WalkGround ground)
     }
 
     /// <summary>The spot with its feet on the floor there, if a body could stand on that in the place that is meant.</summary>
-    private Spot? Stands(ActorId who, in Spot spot, BodySize body, Place meant)
+    private Spot? Stands(ActorId who, in Spot spot, BodySize body, Place meant, float down)
     {
         Vector3 offset = roster.InScene(spot.Place, Vector3.Zero), feet = spot.Feet;
         if (OpenGround is not null)
@@ -103,7 +114,7 @@ public sealed class ClearSpots(Atlas atlas, Roster roster, WalkGround ground)
             Spot inner = atlas.Innermost(spot);
             if (OpenGround(inner) is float land && inner.Feet.Y < land) feet.Y += land - inner.Feet.Y;
         }
-        if (ground.FloorUnder(feet + offset, StepUp, Down, out float level) is not float floor || level < MathF.Cos(Steepest)) return null;
+        if (ground.FloorUnder(feet + offset, StepUp, down, out float level) is not float floor || level < MathF.Cos(Steepest)) return null;
         floor -= offset.Y;
         if (feet.Y < floor - Rounded(offset) || feet.Y > floor + OverFloor) feet.Y = floor;
         Spot at = spot with { Feet = feet };
