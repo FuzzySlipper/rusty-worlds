@@ -5,6 +5,7 @@ using Crossroads.Tests.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using Asked = RustyWorlds.Playing.Asked;
+using GuardValues = RustyWorlds.Actors.GuardValues;
 
 namespace Crossroads.Tests.Ring;
 

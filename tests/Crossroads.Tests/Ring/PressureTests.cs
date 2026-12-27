@@ -4,6 +4,7 @@ using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using Asked = RustyWorlds.Playing.Asked;
 using Xunit;
+using GuardedBlow = RustyWorlds.Actors.GuardedBlow;
 
 namespace Crossroads.Tests.Ring;
 
@@ -388,7 +389,7 @@ public sealed class PressureTests
     [InlineData(RingValues.Gunner, true)]
     public void What_a_guard_does_to_a_shot_is_the_games_to_say(string who, bool shield)
     {
-        GuardRules rules = shield ? new() { Meets = static (ref GuardedBlow blow) => { if (blow.With == Held.Bow) blow.Stops = 1; } } : GuardRules.Usual;
+        GuardRules rules = shield ? new() { Meets = static (ref GuardedBlow blow, ref Exchange of) => { if (of.With == Held.Bow) blow.Stops = 1; } } : GuardRules.Usual;
         RingFight fight = Begins(who, values => values.Press(RingValues.Pressures["tactical"]), rules: rules);
         fight.Yours.Asks(true);
         Seen shot = Shots(fight, 1, Toward)[0];

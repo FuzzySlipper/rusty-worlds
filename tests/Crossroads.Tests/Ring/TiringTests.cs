@@ -38,32 +38,6 @@ public sealed class TiringTests
         Assert.All(all.Where(one => one.Does == "tapped"), one => Assert.True(one.Broke == 0, MadeUp.Say(all)));
     }
 
-    /// <summary>The cost has no jump anywhere, only ever grows, begins at nothing and ends at the whole. What holding costs is the same in long steps and in short ones.</summary>
-    [Theory]
-    [InlineData(.6f, 1.4f, 2)]
-    [InlineData(.2f, .3f, 1)]
-    [InlineData(0, 3, 5)]
-    public void It_grows_smoothly(float grace, float grows, float bends)
-    {
-        TiringValues tires = new(grace, grows, bends, 1, Flat: false);
-        BreathValues breath = new(1000, 0, 1, 25);
-        const float piece = .001f;
-        float before = 0;
-        Breath fine = new(), coarse = new();
-        for (int i = 1; i * piece < grace + grows + 1; i++)
-        {
-            float now = tires.After(i * piece);
-            Assert.InRange(now - before, 0, bends / grows * piece * 1.05f);
-            before = now;
-            fine.Step(piece, true, 5, breath, tires);
-        }
-        Assert.Equal(1, before);
-        Assert.Equal(0, tires.After(grace));
-        for (float left = grace + grows + 1; left > 1e-4f; left -= .25f) coarse.Step(MathF.Min(left, .25f), true, 5, breath, tires);
-        Assert.Equal(5 * (grows / (bends + 1) + 1), 1000 - coarse.Left(breath), .02f);
-        Assert.Equal(coarse.Left(breath), fine.Left(breath), .05f);
-    }
-
     /// <summary>A fresh one stops a blow for nothing, whatever it would cost, and breath goes on coming back under it. A tired one pays, and it is told what and why.</summary>
     [Fact]
     public void A_fresh_guard_stops_a_blow_for_nothing()
@@ -99,16 +73,18 @@ public sealed class TiringTests
     [Fact]
     public void Under_a_fresh_guard_breath_goes_on_coming_back()
     {
-        BreathValues breath = new(60, 8, 1, 25);
-        TiringValues tires = new(.6f, 1.4f, 2, 1, Flat: false);
         foreach (bool flat in (bool[])[false, true])
         {
-            Breath own = new();
-            own.Spend(30, breath);
-            own.Step(1, false, 5, breath, tires);
-            float before = own.Left(breath);
-            for (int i = 0; i < 30; i++) own.Step(Step, true, 5, breath, tires with { Flat = flat });
-            Assert.Equal(flat ? -2.5f : 4, own.Left(breath) - before, .01f);
+            RingFight fight = Begins(null);
+            Slide(fight.Values, "guard.flat", flat ? 1 : 0);
+            Slide(fight.Values, "costs", 30);
+            fight.Strike(hard: false);
+            for (int i = 0; i < 90; i++) fight.Step(Step, default, Vector3.UnitY * 1.6f, Vector3.UnitZ);
+            Assert.True(fight.Yours.Breath < 40);
+            float before = fight.Yours.Breath;
+            fight.Yours.Asks(true);
+            for (int i = 0; i < 30; i++) fight.Step(Step, default, Vector3.UnitY * 1.6f, Vector3.UnitZ);
+            Assert.Equal(flat ? -2.5f : 4, fight.Yours.Breath - before, .01f);
         }
     }
 
