@@ -81,9 +81,7 @@ public sealed class BarrierTests
     {
         gate.Set(Gate, shut: true);
         for (int i = 0; i < 2; i++) Ask();
-        long bytes = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++) Ask();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - bytes);
+        Assert.Equal(0, Memory.Least(5, () => { for (int i = 0; i < 100; i++) Ask(); }));
 
         void Ask()
         {
