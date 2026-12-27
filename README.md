@@ -99,6 +99,10 @@ build needs the .NET workload `wasm-tools`, and takes minutes and many cores.
 Asset Studio's tab Crossroads builds it and shows it, with a button for each
 scene.
 
+`scene.start` and `scene.reset`, which those buttons send, show the loading
+screen there until the scene is drawn. Everywhere else they have the scene at
+once, for whatever tool asks.
+
 The developer menu and the line to type in work there. The island and the
 downpours don't start yet and say so, because the Engine needs a worker for them
 that a page doesn't have. The menu's tab Commands stays empty, and says why.

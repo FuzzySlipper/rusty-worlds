@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Crossroads.Player;
 using Crossroads.Scenes;
+using Rusty.Engine;
+using Rusty.Engine.Debugging;
 using Rusty.Engine.Testing;
 using RustyWorlds.Playing;
 
@@ -33,6 +35,33 @@ public sealed class OnAPageTests
             Assert.Equal(refusal.Why, tool.Start(scene).Message);
             Assert.Equal("room", stage.Name);
             Assert.Null(stage.WhyNot("village"));
+        });
+    }
+
+    /// <summary>
+    /// The Studio's buttons send these commands, and whoever presses one there should see the loading screen until there is something to see. Everywhere else
+    /// it is a tool that asks, and has the scene at once.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_commands_show_the_loading_screen_there_and_nowhere_else(bool page)
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using Stage stage = new(engine, new PlayerTuning(), "room") { OnAPage = page, Loading = new() };
+            SceneDebugModule tool = new(() => stage, () => DebugCommandResult.Success(stage.Name));
+            Assert.Equal(page ? "room" : "street", tool.Start("street").Message);
+            Assert.Equal(page, stage.Loading!.IsOpen);
+            while (stage.Loads([], 1d / 60)) { }
+            Assert.Equal("street", stage.Name);
+            IScene first = stage.Scene;
+            tool.Reset();
+            Assert.Equal(page, stage.Loading.IsOpen);
+            while (stage.Loads([], 1d / 60)) { }
+            Assert.Equal("street", stage.Name);
+            Assert.NotSame(first, stage.Scene);
         });
     }
 
