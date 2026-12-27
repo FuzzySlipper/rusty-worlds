@@ -9,6 +9,31 @@ namespace RustyWorlds.Tests.Walking;
 public sealed class RecoveryTests
 {
     /// <summary>
+    /// Someone right against a wall is gone up to, and a mere spot there has no way. Each answer holds for its own kind of goal, though the
+    /// walker keeps its route, or waits before it asks again.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_spot_off_the_grid_has_no_way_after_someone_there_was_gone_up_to(bool keeps) => Bed.Run([new(new(-7, 0, -8), new(-4.8f, 3, 8))], bed =>
+    {
+        WalkGrid grid = bed.Grid(1, new(-14, -2, -14), new(14, 4, 14));
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+        Wayfinder ways = new(ground, new WalkRules { Footing = new Footing(ground, [grid], new(6, 1), 0, 0), Backoff = new(8, 64) });
+        Figure figure = new(1, new(0, 0, 0), Bed.Person);
+        WalkRequest someone = To(new(-4.7f, 0, 0), 1) with { Route = keeps ? new WalkRoute(grid, drift: .5f) : null };
+        for (ulong step = 1; step <= 200; step++)
+        {
+            WalkStep next = ways.Step(figure.Walker, someone with { Step = step });
+            Assert.True(next.Joined);
+            figure.Place(next);
+        }
+        Assert.InRange(figure.Feet.X, -4.7f, -4);
+        Assert.Equal(NavigationPathOutcome.GoalNotWalkable, ways.Step(figure.Walker, someone with { Step = 201, ToSpot = true }).Route);
+        Assert.True(ways.Step(figure.Walker, someone with { Step = 202 }).Joined);
+    });
+
+    /// <summary>
     /// Among walls that stand anyhow, a way leads from one cell to the next across the corner of a third that nobody can stand in.
     /// Whoever cuts across that one goes on, and isn't sent back to the ground they came from.
     /// </summary>

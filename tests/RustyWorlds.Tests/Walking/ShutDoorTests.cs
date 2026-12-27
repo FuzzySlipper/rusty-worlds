@@ -244,6 +244,28 @@ public sealed class ShutDoorTests
             }
     });
 
+    /// <summary>Someone in a cell that the door closes is gone up to. A mere spot there is given up, so that one who flees tries another.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_refuge_right_beside_a_shut_door_is_told_to_have_no_way(bool keeps) => Bed.Run(Wall, bed =>
+    {
+        Door leaf = Leaf(.1f);
+        ShutDoors shut = new(new TestDoors(leaf));
+        WalkGrid grid = bed.Grid(1, Min, Max, .5, shut);
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules());
+        Walker walker = new Figure(1, new(.3f, 0, 4), Bed.Person).Walker;
+        Vector3 refuge = new(.1f, 0, leaf.Max.Z + .1f);
+        WalkRequest someone = To(refuge, 1) with { Route = keeps ? new WalkRoute(grid, drift: .5f) : null };
+        Assert.True(ways.Step(walker, someone).Joined);
+        Assert.Equal(NavigationPathOutcome.GoalBlocked, ways.Step(walker, someone with { ToSpot = true, Step = 2 }).Route);
+        PursuitMemory memory = default;
+        PursuitOrder flees = new(PursuitMove.Flee, null) { Refuge = refuge, BlockedAfter = 2 };
+        Pursuit pursuit = new(ways);
+        for (ulong step = 3; step <= 4; step++)
+            Assert.Equal(step == 3 ? PursuitState.Flee : PursuitState.Blocked, pursuit.Step(walker, ref memory, null, flees, new Gait(Stride, Seconds, [1], 4096, step) { Route = someone.Route }).State);
+    });
+
     [Theory]
     [InlineData(PursuitMove.Chase, false, false)]
     [InlineData(PursuitMove.Chase, true, false)]
