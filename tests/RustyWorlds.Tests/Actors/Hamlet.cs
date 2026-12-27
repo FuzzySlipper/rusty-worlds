@@ -226,8 +226,11 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     public Blow? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
     {
         why = Misses(met);
-        return why is null ? new Blow(3, attack.Name, who) : null;
+        return why is null ? new Blow(HarmOf(attack), attack.Name, who) : null;
     }
+
+    /// <summary>How much an attack hurts, for a test that has it from somewhere.</summary>
+    internal Func<Attack, double> HarmOf { get; set; } = static _ => 3;
 
     /// <summary>Why someone is missed after all, or null when they aren't.</summary>
     internal Func<ActorId, string?> Misses { get; set; } = _ => null;
