@@ -192,7 +192,7 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         // The crowd has gone on already with one it moves. One that didn't follow, or was moved by its game since, goes as it would like to from where it is.
         one.Told = one.Body.Mover == CrowdMover.Crowd && one.Body.Id != 0 && Vector3.DistanceSquared(walker.Feet, one.Stood) <= There * There
             ? one.At : walker.Feet + (one.Velocity with { Y = 0f }) * seconds;
-        float most = MathF.Max(MathF.Max(one.Speed, Bodies.Planar(one.Velocity)), Shoved) * seconds + There, far = Bodies.Planar(one.Told - walker.Feet);
+        float most = MathF.Max(one.Speed, Shoved) * seconds + There, far = Bodies.Planar(one.Told - walker.Feet);
         if (far > most) one.Told = Vector3.Lerp(walker.Feet, one.Told, most / far);
         // It faces where it heads and not where it is shoved, so it doesn't turn about in a press.
         return new(one.Told, Facing.Yaw(faces - walker.Feet, walker.Yaw), Held: Vector3.DistanceSquared(one.Told, walker.Feet) <= .0001f * .0001f);

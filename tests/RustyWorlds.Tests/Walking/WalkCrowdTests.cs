@@ -131,6 +131,21 @@ public sealed class WalkCrowdTests
     });
 
     [Fact]
+    public void Two_put_into_each_other_walk_apart_and_do_not_jump() => Bed.Run([], bed =>
+    {
+        Pack pack = new(bed, new Vector3(-.1f, 0, 0), new Vector3(.1f, 0, 0));
+        float most = 0f;
+        for (int step = 0; step < 60; step++)
+        {
+            Vector3[] stood = [.. pack.Figures.All.Select(figure => figure.Feet)];
+            pack.Step(figure => pack.Goes(figure, figure.Feet + new Vector3(0, 0, -5)));
+            foreach ((Figure figure, Vector3 at) in pack.Figures.All.Zip(stood)) most = MathF.Max(most, Figures.Planar(figure.Feet - at));
+        }
+        Assert.True(most < Speed * Seconds + .005f, $"One went {most:0.000} m in a step.");
+        Assert.True(pack.Figures.Closest() > -.01f, pack.Figures.Where());
+    });
+
+    [Fact]
     public void One_that_is_down_is_in_nobodys_way() => Bed.Run(Doorway, bed =>
     {
         Pack pack = new(bed, new Vector3(0, 0, 0), new Vector3(0, 0, 4));
