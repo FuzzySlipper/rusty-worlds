@@ -296,10 +296,10 @@ On the page in the menu it is a box to tick, and "Open" beside each moment. To t
 
 ```
 413: 301 ms, 0 s ago, raid, after 0:45 of play, simulation step 2722
-                                 took  calls  as a rule  new memory
-update                         301 ms      1    0.49 ms       14 KB
-  the scene                    300 ms      1    0.07 ms      1.1 KB
-    something slow on purpose  300 ms      1   ran once        none
+  took  calls  as a rule  new memory
+301 ms      1    0.49 ms       14 KB  update
+300 ms      1    0.07 ms      1.1 KB    the scene
+300 ms      1   ran once        none      something slow on purpose
 and 14 more that took next to nothing
 ```
 

@@ -318,12 +318,12 @@ public sealed class TimingsTests
         long number = timings.Slowest()[0].Number;
         string[] list = slow.List().Message.Split('\n');
         Assert.Matches(@"^An update takes (0\.9\d|1\.\d) ms as a rule, by 10 of them\.$", list[0]);
-        Assert.StartsWith($"{number}: 302 ms, 3 s ago. people > errands: 300 ms in 3 calls, and it ran only then", list[1]);
-        Assert.EndsWith(". in the town", list[1]);
+        Assert.StartsWith($"{number}: 302 ms, 3 s ago, in the town. people > errands: 300 ms in 3 calls, and it ran only then", list[1]);
 
         string[] whole = slow.Show(number).Message.Split('\n');
         Assert.StartsWith($"{number}: 302 ms, 3 s ago, in the town, simulation step 9", whole[0]);
-        Assert.Equal(["update", "people", "errands"], whole[2..5].Select(line => line.Trim().Split(' ')[0]));
+        Assert.Equal(["update", "people", "errands"], whole[2..5].Select(line => line.Split(' ')[^1]));
+        Assert.All(whole, line => Assert.InRange(line.Length, 1, 70));
         Assert.Contains("and 1 more that took next to nothing", whole);
         Assert.False(slow.Show(999).Succeeded);
         Assert.False(slow.Moment(999).Succeeded);

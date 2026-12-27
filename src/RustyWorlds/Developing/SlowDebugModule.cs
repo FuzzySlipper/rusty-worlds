@@ -101,7 +101,7 @@ public sealed class SlowDebugModule(Timings timings) : IDebugCommandModule
             : one.Most is not { } most ? "No part alone took half of it"
             : $"{Path(most.Path)}: {In(most.Milliseconds)}{(most.Calls == 1 ? "" : $" in {most.Calls} calls")}, {(most.Updates == 1 ? "and it ran only then" : $"as a rule {In(most.Usual)}")}";
         string clearing = one.Whole.Clearing * 4 >= one.Milliseconds ? $". Clearing up memory took {In(one.Whole.Clearing)} of it" : "";
-        return $"{Ago(one.Ago)}. {took}{clearing}{(one.Where.Length > 0 ? $". {one.Where}" : "")}";
+        return $"{When(one)}. {took}{clearing}";
     }
 
     internal static string About(UsualPart part) =>
@@ -112,14 +112,15 @@ public sealed class SlowDebugModule(Timings timings) : IDebugCommandModule
     private static string Whole(SlowMoment one)
     {
         StringBuilder text = new();
-        text.Append($"{Title(one)}, {Ago(one.Ago)}").Append(one.Where.Length > 0 ? $", {one.Where}" : "").Append($", simulation step {one.Step}\n");
+        text.Append($"{Title(one)}, {When(one)}, simulation step {one.Step}\n");
         if (one.Outside > 0) text.Append($"outside the update {In(one.Outside)}: nothing of the game ran, so the Engine or the machine was busy\n");
-        List<(string Name, string Took, string Calls, string Usual, string Memory)> lines = [Line(one.Whole, Timings.WholeUpdate)];
+        // The names come last, where a long one is in nobody's way: in the menu there is room for some seventy letters.
+        List<(string Took, string Calls, string Usual, string Memory, string Name)> lines = [Line(one.Whole, Timings.WholeUpdate)];
         lines.AddRange(one.Parts.Where(part => part.Milliseconds >= one.Whole.Milliseconds * Told).Select(part => Line(part, new string(' ', part.Path.Count * 2) + part.Path[^1])));
-        lines.Insert(0, ("", "took", "calls", "as a rule", "new memory"));
-        (int name, int took, int calls, int usual, int memory) = (lines.Max(line => line.Name.Length), lines.Max(line => line.Took.Length), lines.Max(line => line.Calls.Length), lines.Max(line => line.Usual.Length), lines.Max(line => line.Memory.Length));
+        lines.Insert(0, ("took", "calls", "as a rule", "new memory", ""));
+        (int took, int calls, int usual, int memory) = (lines.Max(line => line.Took.Length), lines.Max(line => line.Calls.Length), lines.Max(line => line.Usual.Length), lines.Max(line => line.Memory.Length));
         foreach (var line in lines)
-            text.Append($"{line.Name.PadRight(name)}  {line.Took.PadLeft(took)}  {line.Calls.PadLeft(calls)}  {line.Usual.PadLeft(usual)}  {line.Memory.PadLeft(memory)}\n");
+            text.Append($"{line.Took.PadLeft(took)}  {line.Calls.PadLeft(calls)}  {line.Usual.PadLeft(usual)}  {line.Memory.PadLeft(memory)}  {line.Name}".TrimEnd()).Append('\n');
         int left = one.Parts.Count + 1 - (lines.Count - 1);
         if (left > 0) text.Append($"and {left} more that took next to nothing\n");
         if (one.Whole.Clearing > 0)
@@ -129,10 +130,12 @@ public sealed class SlowDebugModule(Timings timings) : IDebugCommandModule
         }
         return text.ToString().TrimEnd('\n');
 
-        static (string, string, string, string, string) Line(TimedPart part, string name) => (name, In(part.Milliseconds), $"{part.Calls}", part.Updates == 1 ? "ran once" : In(part.Usual), Size(part.Bytes));
+        static (string, string, string, string, string) Line(TimedPart part, string name) => (In(part.Milliseconds), $"{part.Calls}", part.Updates == 1 ? "ran once" : In(part.Usual), Size(part.Bytes), name);
     }
 
-    private static string In(double milliseconds) => milliseconds < .001 ? "under 0.001 ms" : $"{milliseconds.ToString(milliseconds switch { >= 10 => "0", >= 1 => "0.0", >= .01 => "0.00", _ => "0.000" }, CultureInfo.InvariantCulture)} ms";
+    private static string In(double milliseconds) => milliseconds < .0005 ? "0 ms" : $"{milliseconds.ToString(milliseconds switch { >= 10 => "0", >= 1 => "0.0", >= .01 => "0.00", _ => "0.000" }, CultureInfo.InvariantCulture)} ms";
+
+    private static string When(SlowMoment one) => one.Where.Length > 0 ? $"{Ago(one.Ago)}, {one.Where}" : Ago(one.Ago);
 
     private static string Ago(double seconds) => seconds < 90 ? $"{(int)seconds} s ago" : $"{(int)Math.Round(seconds / 60)} min ago";
 
