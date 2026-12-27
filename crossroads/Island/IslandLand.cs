@@ -118,6 +118,10 @@ internal sealed class IslandLand
     /// <summary>The same without the slope, for whoever asks about very many points.</summary>
     internal WalkedSpot Flat(double x, double z) => ground.At(x, z, slope: false);
 
+    /// <summary>The same for many points in rows, with their slopes, or only how high the ground is.</summary>
+    internal void Fill(in GroundPatch patch, Span<WalkedSpot> spots) => ground.Fill(patch, spots);
+    internal void Fill(in GroundPatch patch, Span<double> heights) => ground.Fill(patch, heights);
+
     /// <summary>The point of the ground there.</summary>
     internal Vector3 On(double x, double z) => new((float)x, (float)Height(x, z), (float)z);
 
