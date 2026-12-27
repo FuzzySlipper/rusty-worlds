@@ -51,7 +51,6 @@ internal sealed class YourSide(RingFight fight, uint dice)
     private readonly Guard guard = new();
     private Swing.Arm raisedFrom = Form.Man.AtRest, was = Form.Man.AtRest;
 
-
     private RingValues Values => fight.Values;
     private GuardAndSwing ByHand => Values.ByHand;
 

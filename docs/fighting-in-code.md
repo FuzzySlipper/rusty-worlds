@@ -28,7 +28,7 @@ How that could look, for one thing in each game. The names aren't settled.
 
 ```csharp
 // Dagger: a dodge is a chance, and both it and a guard only halve a strike with a blunt weapon.
-guards.Meets = (ref GuardedBlow blow) => { if (blow.With.Is(Blunt)) blow.Stops *= .5f; };
+guards.Meets = (ref GuardedBlow blow, ref Exchange of) => { if (of.With.Is(Blunt)) blow.Stops *= .5f; };
 steps.Aside  = (ref Hit hit) => { if (dice.Under(DodgeChance(hit.Struck))) hit.TurnAside(hit.With.Is(Blunt) ? .5f : 1f); };
 steps.Armour = (ref Hit hit) => hit.Harm -= ArmourOn(hit.Struck, dice.BodyPart());
 ```
@@ -53,11 +53,11 @@ guards.Raises = (ref RaisedGuard guard) =>
 {
     if (guard.Holds.IsNothing) (guard.AtFirst, guard.AtFirstFor, guard.Pose) = (OpenHands, .25f, Fists);
 };
-guards.Meets = (ref GuardedBlow blow) =>
+guards.Meets = (ref GuardedBlow blow, ref Exchange of) =>
 {
-    if (!blow.Holds.IsNothing || !blow.With.IsWeapon || blow.Stops <= 0) return;   // as Worlds does it
-    if (blow.Up <= .25f && blow.Fresh) blow.OpensFor = 1.2f;                       // the weapon is turned aside
-    else (blow.Stops, blow.Costs, blow.Why) = (0, 0, "hands up too long to turn a sword");
+    if (!of.Holds.IsNothing || !of.With.IsWeapon || blow.Stops <= 0) return;   // as Worlds does it
+    if (blow.Up <= .25f && blow.Fresh) of.OpensFor = 1.2f;                         // the weapon is turned aside
+    else (blow.Stops, blow.Costs, of.Why) = (0, 0, "hands up too long to turn a sword");
 };
 ```
 
@@ -96,6 +96,44 @@ So there are two questions. Each comes with Worlds' answer already in it, and th
 
 **The rest has been tried** in [the ring](fighting.md#the-ring), where the example above is Crossroads' own code. The stagger as an answer is the only thing missing there.
 
+**Both questions are the game's own code,** and Worlds never asks them. Its guard doesn't know weapons, so who strikes and with what is in a type of the game's, `Exchange` in the ring.
+
+### How a game takes the guard
+
+`Actors/Guard.cs` in Worlds is the guard of one person or creature. The ring runs on it, for you and for whoever fights you, and `crossroads/Ring/YourSide.cs` and `Fighter.cs` show both. The guard has no stamina, no weapons, no dice and no clock. The game gives each person one, and calls it:
+
+```csharp
+// The key.
+if (pressed) guard.Press();
+if (released) guard.Release();
+
+// Once in each update, however long that is.
+GuardNow now = new() { Values = ValuesOf(who), Breath = who.Stamina, Hands = HandsOf(who), Forbidden = who.Holds.Is(Bow) };
+GuardStep step = guard.Step(seconds, now);
+who.Stamina -= step.Spends;                                         // while it is 0, stamina may come back
+if (step.Rose) who.EndsSwing();                                     // what gave way for it
+
+// A blow reaches them. Now is made anew if their stamina has changed.
+GuardedBlow blow = guard.Meets(now, Guard.Off(who.At, who.Looks, striker.At), costs: 20);
+if (weapon.Is(Blunt)) blow.Stops *= .5f;                            // the game's rule, or none
+GuardMet met = guard.Takes(now, ref blow);
+who.Stamina -= blow.Spends;
+harm *= 1 - blow.Stops;
+
+// Their own swing begins.
+guard.Swings();
+```
+
+- **`Hands` is where the game's own swing comes in.** `Taken`: the guard waits, and one that is up comes down. `GiveWay`: a new press breaks the swing off, and one from before waits. `Free`: nothing is in the way, and that is also the rest of a blow that a guard may cut short.
+- **`Step(0, now)` makes what was just asked for happen now,** for a game that decides within an update.
+- **A long update comes to the same as many short ones,** to within the length of the step at which you look. A game that wants the very moments cuts its time at `Until`.
+- **`Height` is what is drawn, and `Counts` goes by it.** So what is seen and what is true can't part.
+- **A world that waits** goes on while `WantsTime` is true. A press isn't lost, however late the next step comes.
+- **`KeptDown` says why it stays down,** and `GuardStep.Kept` also why a tap came to nothing.
+- **A window for a well-timed guard** is the game's: `Counted` is for how long it has counted, and `WasDown` how long it was down before. Without the second, quick tapping opens the window again and again.
+- **A shot asks like a blow.** Whether a sword stops an arrow is the game's rule, so in the ring it sets `Stops` to 0 first.
+- **In a save** goes `guard.State`, which is all of it. A game that doesn't save the keys calls `Drops()` after loading: the guard comes down, and stays as tired or broken as it was.
+
 ### One state, and the animation after it
 
 [What somebody is doing](fighting.md#what-somebody-is-doing), for whoever builds it:
@@ -105,7 +143,7 @@ So there are two questions. Each comes with Worlds' answer already in it, and th
 - **The times are in the game's files,** written by the tool: `length`, `back`, `strike`, `hit`, `end`, and `way`, the direction at the hit point. A value that the game has set itself says so, and the tool leaves it alone.
 - **The test needs no pictures and no window.** It reads the motions' files and the values, and fails where they are more than 0.03 seconds apart. That is a first guess, two pictures at sixty a second.
 
-`Actors/Doing.cs` in Worlds is most of the way there: a new attack takes the place of the old one, and it holds how far along it is. It has no flinch, stagger, guard or fall yet, and calls the attack `Striking` from beginning to end.
+`Actors/Doing.cs` in Worlds is most of the way there: a new attack takes the place of the old one, and it holds how far along it is. It has no flinch, stagger or fall yet, the [guard](#how-a-game-takes-the-guard) is beside it, and calls the attack `Striking` from beginning to end.
 
 **Where the times could come from:** Dagger's `authoring/tools/people/strike_marks.py` finds two marks in a clip, when the arm is back and when the blow meets, and writes them into the pack of assets. The player's held weapons have four marks each. That is the beginning of the tool. It lacks where the strike begins and which way it goes, does only an enemy's melee blows, and nobody corrects what it finds.
 
@@ -160,7 +198,7 @@ Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it
 | | `Quests/DaggerfallQuestFoes.cs` | Deaths a quest wants | Keep, as a deliberate death with a reason |
 | | `Session/DaggerfallSession.Update.cs` | A court sentence sets health to 1 directly | Keep, on the exception list or on the road |
 | | `Actors/DaggerfallActorRoster.cs` | Health is set to 0 when somebody who is recorded as dead is put back, in two places | Keep, on the exception list. Nobody is hurt there |
-| **Guard** | `DaggerfallContactGuard.cs` | Yours only, from every side, and a blow that it stops costs nothing | Move, for anyone |
+| **Guard** | `DaggerfallContactGuard.cs` | Yours only, from every side, and a blow that it stops costs nothing | Delete. [Worlds' guard](#how-a-game-takes-the-guard) takes its place, for anyone |
 | **Pushes** | `DaggerfallStrikes.cs`, `Kit/Actors/ActorReactions.cs` | Only from you, straight away from you, and never at you | Move, for anyone, the way of the blade |
 | | `Kit/Presentation/EnemySplatCrowd.cs` | How the dead fall, away from whoever killed them | Keep the drawing. The way comes from the blow |
 | **Throws the dice** | `DaggerfallCombatRules.cs`, `DaggerfallContactMitigation.cs`, `DaggerfallActorActivities.cs` | By the count of steps, which a save loses | Each blow brings its own dice, by who strikes and which of their blows it is. Both are saved |
@@ -245,7 +283,7 @@ Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/Combat/` and Wandering
 | Times of a blow | `DaggerfallPlayerAttackClock.cs`, `DaggerfallAttackTuning.cs`; `src/WorldRpg.Kit/Combat/AttackExecution.cs` | `Combat/CombatModule.cs`, `Creatures/HunterRules.cs` | `Actors/Strikes.cs`, `Actors/Doing.cs` |
 | What it meets | `src/WorldRpg.Kit/Combat/ActorContact.cs` | `Combat/StrikeRules.cs`, `Combat/PlayerStrike.cs` | `Actors/Strikes.cs`: an arc across the floor, which becomes a path |
 | Hit to wound | `DaggerfallContactDelivery.cs` | `Rpg/CombatRules.cs` | `Actors/Harm.cs`: the harm only |
-| Guard | `DaggerfallContactGuard.cs` | None | None |
+| Guard | `DaggerfallContactGuard.cs` | None | `Actors/Guard.cs`; what is around it in `crossroads/Ring/` |
 | Force | `DaggerfallStrikes.cs`; `src/WorldRpg.Kit/Actors/ActorReactions.cs` | `Creatures/CreatureModule.Combat.cs` | None |
 | Feel | `DaggerfallStrikeFeel.cs` | `Combat/FirstPersonHeldView.cs` | None. Engine: `Rusty.Engine.FirstPerson` |
 | The dead | `src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallCorpseLootModule.cs` | `Creatures/` | None |
