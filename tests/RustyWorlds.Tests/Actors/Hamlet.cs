@@ -238,6 +238,17 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal List<ShotEnd> Ended { get; } = [];
     void IStrikeRules.Ended(in ShotEnd end) => Ended.Add(end);
 
+    /// <summary>The road from a hit to a wound, for a test that wants it.</summary>
+    public HitSteps<BlowAt>? Steps { get; set; }
+    internal Func<ActorId, ReelValues> Reels { get; set; } = _ => new();
+    internal HitRule<BlowAt>? AsksGuard { get; set; }
+    public ReelValues ReelsOf(ActorId who, Actor actor) => Reels(who);
+    void IStrikeRules.Guards(ref Impact<BlowAt> hit, Actor actor, Doing struck) => AsksGuard?.Invoke(ref hit);
+
+    /// <summary>Harm that may not touch them just now.</summary>
+    internal Func<ActorId, bool> Immune { get; set; } = _ => false;
+    public bool MayHurt(ActorId who, Actor actor, in Blow blow) => !Immune(who);
+
     public void Breakables(string place, Vector3 at, float reach, List<Breakable> into) => into.AddRange(Seals);
 }
 

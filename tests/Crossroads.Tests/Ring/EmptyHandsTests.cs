@@ -1,6 +1,8 @@
 using System.Numerics;
 using Crossroads.Ring;
 using Xunit;
+using DoingIs = RustyWorlds.Actors.DoingIs;
+using GuardIs = RustyWorlds.Actors.GuardIs;
 using GuardedBlow = RustyWorlds.Actors.GuardedBlow;
 
 namespace Crossroads.Tests.Ring;
@@ -34,7 +36,7 @@ public sealed class EmptyHandsTests
         for (float passed = 0; passed < EmptyHands.OpenFor - .05f; passed += Step)
         {
             Goes(fight);
-            Assert.True(he.Does is Doing.Strike or Doing.Recovery, $"{he.Does} after {passed}");
+            Assert.True(he.Is is DoingIs.Strike or DoingIs.Recovery, $"{he.Is} after {passed}");
         }
     }
 
@@ -136,8 +138,8 @@ public sealed class EmptyHandsTests
                 Slide(values, "warning", .2f);
             }, far: 1.4f);
             Fighter he = fight.Foes[0];
-            for (int i = 0; i < 60 * 60 && he.Does != Doing.Raising; i++) Goes(fight);
-            Assert.Equal(Doing.Raising, he.Does);
+            for (int i = 0; i < 60 * 60 && he.GuardIs != GuardIs.Rising; i++) Goes(fight);
+            Assert.Equal(GuardIs.Rising, he.GuardIs);
             for (float passed = 0; passed < after; passed += Step) Goes(fight);
             // From near enough for an empty hand.
             Vector3 near = he.Feet + Vector3.Normalize(-he.Feet) * 1.2f;

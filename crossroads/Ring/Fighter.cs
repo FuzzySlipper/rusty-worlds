@@ -7,12 +7,9 @@ using RustyWorlds.Walking;
 namespace Crossroads.Ring;
 
 /// <summary>
-/// What an enemy is at. It is the one truth about him and changes at once: his blow lasts only as long as it does, and what is drawn follows
-/// it and never decides.
+/// One enemy in the ring: where he stands, his blow, and how he turns, comes in and is thrown. What he is at is Worlds' <see cref="Doing"/>, and what a hit
+/// does to him comes from Worlds' road (<see cref="RingFight.Steps"/>).
 /// </summary>
-internal enum Doing { Ready, Warning, Hold, Strike, Recovery, Raising, Guarding, Lowering, Flinching, Staggered, Fallen }
-
-/// <summary>One enemy in the ring: where he stands, his blow, and how he turns, comes in and is thrown.</summary>
 /// <param name="fight">The fight he is in, which knows where you are and whose turn it is.</param>
 /// <param name="number">1 for the first one.</param>
 /// <param name="behind">Whether he goes for your back.</param>
@@ -23,16 +20,16 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private const float Near = .12f, Faces = .6f;
 
     /// <summary>How long he staggers, flinches and lies, in seconds, and how long a push takes. A jolt is only drawn, over whatever he is at.</summary>
-    internal const float Staggers = .9f, Flinches = .3f, Lies = 3, Pushed = .15f, Jolts = .15f;
+    internal const float Staggered = .9f, Flinches = .3f, Lies = 3, Pushed = .15f, Jolts = .15f;
 
-    /// <summary>He doesn't flinch again so soon after the last time, in seconds, or quick cuts would hold him for ever.</summary>
-    private const float FlinchesAgain = 1;
+    /// <summary>He doesn't flinch again so soon after the last time, in seconds, or quick cuts would hold him for ever. One who weighs several men doesn't stagger from a single blow.</summary>
+    private const float FlinchesAgain = 1, StandsFrom = 3;
 
     /// <summary>How near he lets another of them come, in metres from one middle to the other.</summary>
     private const float Room = 1.5f;
 
-    private Vector3 pushing, from;
-    private float spin, pushLeft, wait = 1 + .6f * number, comes;
+    private Vector3 from;
+    private float spin, wait = 1 + .6f * number, comes;
     private Seen? now;
 
     // The weapon has met you, and your guard has until the hit point to be up.
@@ -41,17 +38,15 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     // His guard: when he raises it in this wait, how long he keeps it up, how soon he answers a blow of yours with it, and his breath.
     private float raisesAt = -1, keepsUp, answersIn = -1;
     private readonly Breath breath = new();
-    private readonly Guard guard = new();
+    private readonly Doing doing = new() { Guard = new() };
+    private Guard OwnGuard => doing.Guard!;
     private RaisedGuard raised;
     private int revision = -1;
-
-    // How long he is open after his weapon was turned aside, in seconds, or 0.
-    private float opens;
 
     // How much longer he drew back for somebody who didn't see him, and which way his shot goes.
     private float longer;
     private Vector3 shoots;
-    private float flinch, sinceFlinch = 100, blending;
+    private float blending;
     private Swing.Arm was;
 
     /// <summary>His values: those of the blow while it lasts, and else as the sliders have them.</summary>
@@ -64,10 +59,19 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     /// <summary>How high a leap has him now, in metres.</summary>
     internal float Rise { get; private set; }
     internal float Yaw { get; private set; }
-    internal Doing Does { get; private set; }
+
+    /// <summary>What he is at. It is the one truth about him: what is drawn follows it and never decides.</summary>
+    internal DoingIs Is => doing.Is;
+
+    /// <summary>Whether his arm is back and waits there, before he strikes.</summary>
+    internal bool Holds => doing.IsHeld;
+    internal bool DrawsBack => doing.IsUnderWay && Is != DoingIs.Strike;
+
+    /// <summary>What his guard is at.</summary>
+    internal GuardIs GuardIs => OwnGuard.Does;
 
     /// <summary>How long he has been at it, in seconds.</summary>
-    internal float Into { get; private set; }
+    internal float Into => doing.Lasted;
     internal Seen? UnderWay => now;
 
     /// <summary>His blow now, or the one before while he is at none.</summary>
@@ -80,7 +84,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     /// <summary>Which way he was last struck, and how long ago, which is what the flinch and the fall are drawn by.</summary>
     internal Vector3 Thrown { get; private set; }
     internal float SinceStruck { get; private set; } = 100;
-    internal bool Stands => Does != Doing.Fallen;
+    internal bool Stands => Is != DoingIs.Down;
 
     /// <summary>How long ago you last saw or heard him or were struck by him, in seconds. You begin knowing nothing.</summary>
     internal float SinceKnown { get; set; } = 1000;
@@ -95,123 +99,90 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal float? HurtsIn => now is null ? null : !Kind.Shoots ? HitsIn : now.Shot is { Spared: null } aimed ? HitsIn + Vector3.Distance(aimed.Aim, Muzzle) / Values.Flies : null;
 
     /// <summary>What he is at in a word, and how much of it is over, from 0 to 1.</summary>
-    internal (string Is, float Over) State => Does switch
-    {
-        Doing.Ready => ("free", 0),
-        Doing.Warning or Doing.Hold when now is { Committed: double at } => ("committed", Share((float)(BlowInto - at), Values.Warning + Values.Holds - (float)at)),
-        Doing.Warning or Doing.Hold => ("warning", Share((float)BlowInto, Values.CommitsAt)),
-        Doing.Flinching => ("flinch", Share(Into, Ends)),
-        Doing.Staggered => ("stagger", Share(Into, Ends)),
-        Doing.Fallen => ("down", Share(Into, Ends)),
-        Doing.Raising => ("guard-rises", GuardUp),
-        Doing.Guarding => ("guard", Share(Into, Ends)),
-        Doing.Lowering => ("guard-falls", 1 - GuardUp),
-        _ => (Does == Doing.Strike ? "strike" : opens > 0 ? "open" : "recovery", Share(Into, Ends)),
-    };
-
-    private static float Share(float into, float whole) => whole > 0 ? Math.Clamp(into / whole, 0, 1) : 1;
+    internal (string Is, float Over) State => (Words.Of(doing), Is == DoingIs.Guard && GuardIs == GuardIs.Up ? Math.Clamp(Into / MathF.Max(.001f, keepsUp), 0, 1) : doing.Over);
     internal Vector3 Ahead => Facing.Forward(Yaw);
 
     /// <summary>How long his blow has been going, from the start of the warning, and how long until its hit point.</summary>
-    internal double BlowInto => Does switch { Doing.Warning => Into, Doing.Hold => Values.Warning + Into, Doing.Strike => Values.Warning + Values.Holds + Into, _ => 0 };
+    internal double BlowInto => doing.IsUnderWay ? doing.Into : 0;
     internal float? HitsIn => now is null ? null : now.Foe.HitsAt - (float)BlowInto;
 
     internal void Stand(Vector3 feet, float yaw) => (Feet, Yaw) = (feet, yaw);
 
     /// <summary>When what he is at ends, or he commits himself, if that is sooner. He does both at exactly their moment, so that you always have all of your time.</summary>
-    internal float Until => MathF.Min(MathF.Min(Ends - Into, Does == Doing.Guarding ? guard.Until(How()) : float.PositiveInfinity), now is { Committed: null } && Values.CommitsAt - (float)BlowInto is > 1e-6f and float left ? left : float.PositiveInfinity);
-
-    private float Ends => Does switch
+    internal float Until => MathF.Min(doing.Until, Is != DoingIs.Guard ? float.PositiveInfinity : GuardIs switch
     {
-        Doing.Warning => Values.Warning,
-        Doing.Hold => Values.Holds,
-        Doing.Strike => Values.Strike,
-        Doing.Recovery => MathF.Max(opens, Values.Recovery),
-        Doing.Raising => As.Values.Rises,
-        Doing.Lowering => As.Values.Falls,
-        Doing.Guarding => keepsUp,
-        Doing.Flinching => flinch,
-        Doing.Staggered => Staggers,
-        Doing.Fallen => Lies,
-        _ => float.PositiveInfinity,
-    };
+        GuardIs.Rising => As.Values.Rises - Into,
+        GuardIs.Falling => As.Values.Falls - Into,
+        _ => MathF.Min(keepsUp - Into, OwnGuard.Until(How())),
+    });
 
     internal void Step(float seconds)
     {
-        if (Does != Doing.Ready) WantsTurn = false;
+        if (Is != DoingIs.Free) WantsTurn = false;
         SinceStruck += seconds;
-        sinceFlinch += seconds;
         blending = MathF.Max(0, blending - seconds);
-        if (pushLeft > 0)
-        {
-            float part = MathF.Min(seconds, pushLeft);
-            Move(pushing * (part / Pushed));
-            pushLeft -= part;
-        }
-        Into += seconds;
         // His guard may be down or broken by the end of this.
-        Doing at = Does;
-        if (Kind.Guards && !guard.IsUp) breath.Rests(seconds, HisBreath);
+        DoingIs at = Is;
+        // The fight cuts its time at his moments, so there is never any left over.
+        DoingStep step = doing.Step(seconds);
+        Move(doing.Goes());
+        if (Kind.Guards && !OwnGuard.IsUp) breath.Rests(seconds, HisBreath);
         Guards(seconds);
         // Whoever has leapt comes down again when the blow is over, or was broken off.
         if (now is null) Rise = MathF.Max(0, Rise - 3 * seconds);
-        bool over = Into >= Ends - 1e-6f;
         switch (at)
         {
-            case Doing.Ready:
+            case DoingIs.Free:
                 Prowl(seconds);
                 break;
-            case Doing.Warning or Doing.Hold:
+            case DoingIs.Warning or DoingIs.Committed:
                 Draws(seconds);
                 // He may have given up a shot.
                 if (now is null) break;
                 Notes(0);
-                if (over) Now(Does == Doing.Warning ? Values.Holds > 0 ? Doing.Hold : Doing.Strike : Doing.Strike);
+                doing.Next();
                 break;
-            case Doing.Strike:
+            case DoingIs.Strike:
                 Draws(seconds);
-                float into = over ? 1 : Math.Clamp(Into / Values.Strike, 0, 1), reaches = Swing.Reaches(now!.Curve, Values.GrowsFrom, into);
+                float into = step.Hits ? 1 : Math.Clamp(Into / Values.Strike, 0, 1), reaches = Swing.Reaches(now!.Curve, Values.GrowsFrom, into);
                 Notes(reaches);
                 if (now.Came == Came.UnderWay && !Kind.Shoots) Meets(into, reaches);
-                if (!over) break;
+                if (!step.Hits) break;
                 if (Kind.Shoots)
                 {
                     fight.Looses(this, now, Muzzle, shoots);
                     HasShot = true;
                 }
                 else if (now.Came == Came.UnderWay) Misses();
-                if (opens > 0) (was, blending) = (ArmDrawn(), fight.Values.Blends);
+                if (doing.IsOpen) (was, blending) = (ArmDrawn(), fight.Values.Blends);
                 now = null;
-                Now(Doing.Recovery);
+                doing.Next();
                 break;
-            case Doing.Recovery when over:
-                opens = 0;
+            case DoingIs.Recovery when step.Ends:
                 Waits();
-                Now(Doing.Ready);
+                doing.Next();
                 break;
-            case Doing.Raising or Doing.Guarding or Doing.Lowering:
+            case DoingIs.Guard:
                 Turn(Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning.Between, seconds, float.PositiveInfinity);
-                if (Does != Doing.Guarding || Into < keepsUp - 1e-6f) break;
-                guard.Release();
+                if (Is != DoingIs.Guard || GuardIs != GuardIs.Up || Into < keepsUp - 1e-6f) break;
+                OwnGuard.Release();
                 Guards(0);
                 break;
-            case Doing.Flinching or Doing.Staggered when over:
-                Now(Doing.Ready);
+            case DoingIs.Flinch or DoingIs.Stagger:
+                doing.Next();
                 break;
-            case Doing.Fallen when over:
+            case DoingIs.Down when step.Ends:
                 (Bore, wait) = (0, 1);
-                Now(Doing.Ready);
+                doing.Next();
                 break;
         }
     }
 
-    private void Now(Doing does)
+    /// <summary>He lets go of his guard, if he has it up, because he is at something else from now on.</summary>
+    private void Staggers()
     {
-        (Does, Into) = (does, 0);
-        if (does is Doing.Raising or Doing.Guarding) return;
-        guard.Release();
-        // Whatever else he is at takes his arms, and his guard is gone at once.
-        if (does != Doing.Lowering) guard.Swings();
+        OwnGuard.Release();
+        doing.Takes(HitDoes.Stagger, default, Reels);
     }
 
     /// <summary>How long he will wait for his next blow, now that one is over. It only counts down while he is free.</summary>
@@ -227,38 +198,37 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     /// <summary>You have begun a blow. While he is free he may answer it with his guard, and one that is up stays up for it.</summary>
     internal void SeesYourBlow()
     {
-        FoeGuard guard = Values.Guard;
+        FoeGuard his = Values.Guard;
         if (!Kind.Guards || fight.Unseen(this)) return;
         float takes = fight.Yours.Warning;
-        if (Does is Doing.Raising or Doing.Guarding) keepsUp = MathF.Max(keepsUp, (Does == Doing.Guarding ? Into : 0) + takes + .1f);
-        else if (Does == Doing.Ready && Vector3.Distance(Feet, fight.You) < fight.Values.Yours.Reach + .5f && Dice() < guard.Against) answersIn = MathF.Max(0, MathF.Min(.1f, takes - guard.Rises));
+        if (OwnGuard.IsUp) keepsUp = MathF.Max(keepsUp, (GuardIs == GuardIs.Up ? Into : 0) + takes + .1f);
+        else if (Is == DoingIs.Free && Vector3.Distance(Feet, fight.You) < fight.Values.Yours.Reach + .5f && Dice() < his.Against) answersIn = MathF.Max(0, MathF.Min(.1f, takes - his.Rises));
     }
 
     /// <summary>What his guard does to a blow of yours that meets him. It holds from as far up as yours does, and only in front of him.</summary>
-    internal Guarded Guards(bool hard, out GuardedBlow blow, out Exchange of)
+    internal Guarded Guards(ref Exchange of, out GuardedBlow blow)
     {
         FoeGuard his = Values.Guard;
-        of = new() { By = 0, With = fight.Yours.Holding, Blow = fight.Yours.Blow, Hard = hard, At = Number, Holds = Kind.Holds };
         GuardNow now = How();
-        blow = guard.Meets(now, Guard.Off(Feet, Ahead, fight.You), hard ? his.CostsHard : his.Costs);
+        blow = OwnGuard.Meets(now, Guard.Off(Feet, Ahead, fight.You), of.Hard ? his.CostsHard : his.Costs);
         if (blow.Usual == GuardMet.Down) return Guarded.Down;
         Swing.Arm drawn = ArmDrawn();
-        Guarded guarded = fight.Rules.Settles(guard, now, ref blow, ref of, breath, HisBreath);
-        if (guarded is Guarded.Stopped or Guarded.Broke) fight.Stops.Add(new(0, Number, of.Blow, hard, blow.Tired, blow.Up, blow.Costs, blow.Breaks, of.OpensFor));
+        Guarded guarded = fight.Rules.Settles(OwnGuard, now, ref blow, ref of, breath, HisBreath);
+        if (guarded is Guarded.Stopped or Guarded.Broke) fight.Stops.Add(new(0, Number, of.Blow, of.Hard, blow.Tired, blow.Up, blow.Costs, blow.Breaks, of.OpensFor));
         // He is driven back a little, and it is seen that the blow went no further.
         if (blow.Stops > 0) (Thrown, SinceStruck) = (-Ahead, 0);
         if (!blow.Breaks) return guarded;
         (was, blending) = (drawn, fight.Values.Blends);
-        Now(Doing.Staggered);
+        Staggers();
         return guarded;
     }
 
     /// <summary>How far up his guard is, from 0 to 1, and whether it stops a blow now.</summary>
-    internal float GuardUp => guard.Height;
-    internal bool GuardCounts => guard.Counts(As.Values);
+    internal float GuardUp => OwnGuard.Height;
+    internal bool GuardCounts => OwnGuard.Counts(As.Values);
 
     /// <summary>Whether his hands are up as they only are for the first moments of a guard.</summary>
-    internal bool AtFirst => GuardUp > 0 && guard.Up < As.AtFirstFor;
+    internal bool AtFirst => GuardUp > 0 && OwnGuard.Up < As.AtFirstFor;
 
     /// <summary>His guard as the game has it, asked by the same question as yours, whenever he raises it and when a slider has moved.</summary>
     private ref readonly RaisedGuard As
@@ -290,23 +260,23 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private void Guards(float seconds)
     {
         if (!Kind.Guards) return;
-        bool was = guard.IsUp;
+        bool was = OwnGuard.IsUp;
         Swing.Arm drawn = ArmDrawn();
-        GuardStep step = guard.Step(seconds, How());
+        GuardStep step = doing.Guards(seconds, How());
         if (step.Spends > 0 || was && As.Values.FromStart >= 1) breath.Spend(step.Spends, HisBreath);
         else if (was) breath.Rests(seconds, HisBreath);
         if (step.Broke) (this.was, blending) = (drawn, fight.Values.Blends);
-        Doing does = guard.Does switch { GuardIs.Rising => Doing.Raising, GuardIs.Up => Doing.Guarding, GuardIs.Falling => Doing.Lowering, _ => Doing.Ready };
-        if (does != Does && (does != Doing.Ready || Does is Doing.Raising or Doing.Guarding or Doing.Lowering)) Now(does);
+        // One that has broken isn't held any more either.
+        if (!OwnGuard.IsUp) OwnGuard.Release();
     }
 
     private void RaisesGuard(float lasts)
     {
         (raisesAt, answersIn, keepsUp) = (-1, -1, lasts);
         Raised();
-        guard.Press();
+        OwnGuard.Press();
         Guards(0);
-        if (!guard.IsUp) guard.Release();
+        if (!OwnGuard.IsUp) OwnGuard.Release();
     }
 
     /// <summary>Between two blows he turns to you, keeps his distance and his place, and strikes once he has waited long enough, faces you and has the turn.</summary>
@@ -357,8 +327,8 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
             his = his with { Curves = new Dictionary<Blow, Curve> { [blow] = plain with { Climax = MathF.Max(plain.Drawn, plain.Climax * (.85f + .3f * Dice())), ToSide = plain.ToSide * (.7f + .6f * Dice()), Leads = plain.Leads * (.7f + .6f * Dice()) } } };
         }
         now = Last = fight.Begins(blow, his, this);
-        (met, raisesAt, answersIn, opens) = (null, -1, -1, 0);
-        Now(Doing.Warning);
+        (met, raisesAt, answersIn) = (null, -1, -1);
+        doing.Begin(new BlowTimes(his.Warning, his.Strike, his.Recovery) { Holds = his.Holds, Commits = his.CommitsAt });
         fight.Tell(unseen ? "draws back behind" : "draws back", this);
     }
 
@@ -380,7 +350,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     {
         double at = BlowInto;
         // The one of the comparisons that follows you to the last moment.
-        if (Values.Counts == Counts.AimedAtYou && now!.Committed is not null && Does != Doing.Strike) Turn(Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning.InWarning, seconds, float.PositiveInfinity);
+        if (Values.Counts == Counts.AimedAtYou && now!.Committed is not null && Is != DoingIs.Strike) Turn(Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning.InWarning, seconds, float.PositiveInfinity);
         if (now!.Committed is null)
         {
             Vector3 aim = fight.You + fight.Going * (Values.AimsAhead * MathF.Max(0, Values.HitsAt - (float)at));
@@ -401,7 +371,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         Rise = Kind.Leaps * far;
         float goes = comes * far - Vector3.Dot(Feet - from, Ahead);
         // Somebody who pushes him away takes that off his way in, and he doesn't make up for it.
-        if (goes > 0 && pushLeft <= 0) Move(Ahead * MathF.Min(goes, 9 * seconds));
+        if (goes > 0 && !doing.IsPushed) Move(Ahead * MathF.Min(goes, 9 * seconds));
     }
 
     /// <summary>
@@ -426,11 +396,11 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
                 Over(Came.Lowered, 0, 0);
                 Waits();
                 now = null;
-                Now(Doing.Ready);
+                doing.Stops();
                 return false;
             }
             // He goes on aiming and turns with you, and asks again after a piece of a step.
-            Into -= 1f / 120;
+            doing.Waits(1f / 120);
             return false;
         }
         Vector3 going = fight.You + fight.Going * (Values.AimsAhead * comes), aim = going + Vector3.UnitY * 1.15f;
@@ -479,7 +449,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     {
         // One every hundredth of a second, or in a strike a few thousandths, is as fine as anybody can look at.
         double at = BlowInto;
-        if (now!.Moments is [.., var last] && at - last.At < (Does == Doing.Strike ? .004 : .02) && Into < Ends - 1e-6f) return;
+        if (now!.Moments is [.., var last] && at - last.At < (Is == DoingIs.Strike ? .004 : .02) && doing.Until > 1e-6f) return;
         Swing.Arm arm = ArmNow();
         (Vector3 hand, Vector3 tip) = Weapon(arm);
         Smear smear = reaches > 0 && Sweeps ? Smears(arm, reaches) : new(new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z));
@@ -558,7 +528,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         GuardedBlow blow = default;
         if (guarded != Guarded.Down) guarded = fight.Yours.Meets(guarded, off, now.Foe.Costs[now.Blow], ref of, out blow);
         (now.Guard, now.GuardOff, now.HeldBack, now.Took, now.Why) = (guarded, off, fight.Yours.WasHeldBack, blow.Stops, of.Why);
-        opens = of.OpensFor;
+        doing.Opens(of.OpensFor);
         bool holds = guarded is Guarded.Stopped or Guarded.Broke;
         if (holds) now.Stopped = new(Number, 0, of.Blow, of.Hard, blow.Tired, blow.Up, blow.Costs, blow.Breaks, of.OpensFor);
         Over(guarded == Guarded.Stopped ? Came.Stopped : guarded == Guarded.Broke ? Came.Broke : blade ? Came.Blade : Came.Smear, ahead, aside);
@@ -606,48 +576,51 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     {
         Form form = Kind.Form;
         // Turned aside, his arm is thrown out to the side and comes back late.
-        if (now is null && Does == Doing.Recovery && opens > 0) return Swing.Between(Swing.ThrownOut, form.AtRest, Swing.Eased((Into / Ends - .5f) / .5f));
+        if (now is null && doing.IsOpen) return Swing.Between(Swing.ThrownOut, form.AtRest, Swing.Eased((doing.Over - .5f) / .5f));
         if (now is null)
-            return Does == Doing.Recovery && Last is { Came: not Came.BrokenOff } done && done.Foe.Kind == Kind ? form.Runs(done.Blow, Into / MathF.Max(.01f, done.Foe.Recovery)) : GuardUp > 0 ? Swing.Between(form.AtRest, As.Posed(guard.Up), GuardUp) : form.AtRest;
-        return Does switch
-        {
-            Doing.Warning => Swing.Between(form.AtRest, form.Back(now.Blow), Swing.Eased(Into / Values.Warning)),
-            Doing.Hold => form.Back(now.Blow),
-            _ => form.Struck(now.Blow, Into / Values.Strike),
-        };
+            return Is == DoingIs.Recovery && Last is { Came: not Came.BrokenOff } done && done.Foe.Kind == Kind ? form.Runs(done.Blow, Into / MathF.Max(.01f, done.Foe.Recovery)) : GuardUp > 0 ? Swing.Between(form.AtRest, As.Posed(OwnGuard.Up), GuardUp) : form.AtRest;
+        return Is == DoingIs.Strike ? form.Struck(now.Blow, Into / Values.Strike) : Holds ? form.Back(now.Blow) : Swing.Between(form.AtRest, form.Back(now.Blow), Swing.Eased(Into / Values.Warning));
     }
 
     private (Vector3 Hand, Vector3 Tip) Weapon(in Swing.Arm arm) => (InTheRing(arm.Hand), InTheRing(arm.Hand + arm.Blade * Kind.Form.LengthOf(now!.Blow, now.Curve.Drawn)));
 
-    /// <summary>Your blow has met him. Returns what it does to him, in words.</summary>
-    /// <param name="thrown">Which way it goes, in the ring's own directions.</param>
-    /// <param name="hard">Whether it was a hard one.</param>
-    internal string Struck(Vector3 thrown, bool hard)
+    /// <summary>What a hit does to him, by his weight and by the switch for light ones.</summary>
+    private ReelValues Reels => new()
     {
-        int force = hard ? 2 : 1;
-        Bore += force;
-        (Thrown, SinceStruck) = (thrown, 0);
-        pushing = (thrown with { Y = 0 }) * (fight.Values.Yours.Push * force / MathF.Max(.4f, Kind.Weight));
-        pushLeft = Pushed;
-        // One who weighs several men doesn't stagger from a single blow.
-        bool falls = Bore >= Kind.Bears, staggers = !falls && hard && Kind.Weight < 3;
+        Weight = Kind.Weight, StandsFrom = StandsFrom, FlinchStops = Values.FlinchStops, FlinchesAgain = FlinchesAgain, Flinches = Flinches, Staggers = Staggered, Lies = Lies, Pushed = Pushed,
+    };
+
+    /// <summary>He has borne another hit, and falls from as many as his kind bears. This stands where a game with health takes some of it.</summary>
+    internal void Bears(ref Impact<Exchange> hit)
+    {
+        Bore += hit.Heavy ? 2 : 1;
+        hit.Fells = Bore >= Kind.Bears;
+    }
+
+    /// <summary>A hit has met him, and it goes down the road. Returns what it does to him, in words.</summary>
+    internal string Struck(ref Impact<Exchange> hit)
+    {
+        ReelValues reels = Reels;
+        fight.Steps.Meets(ref hit, doing, reels);
+        (Thrown, SinceStruck) = (hit.Way, 0);
         // A light one either has him flinch, and then his blow is gone, or he stays at what he is at and only a jolt is seen.
-        bool flinches = !falls && !staggers && sinceFlinch >= FlinchesAgain && Does != Doing.Staggered && (now is null || Values.FlinchStops);
-        if (!falls && !staggers && !flinches) return now is null ? "hardly feels it" : "goes on with his blow";
+        if (hit.Does is HitDoes.Nothing or HitDoes.Jolt)
+        {
+            doing.Takes(hit, reels);
+            return now is null ? "hardly feels it" : "goes on with his blow";
+        }
         bool broken = now is { Came: Came.UnderWay };
         (was, blending) = (ArmDrawn(), fight.Values.Blends);
-        // Whoever flinches while he recovers isn't free any sooner for it.
-        flinch = MathF.Max(Flinches, now is null && Does is Doing.Recovery or Doing.Flinching ? Ends - Into : 0);
         if (broken)
         {
             Where(out float ahead, out float aside);
             Over(Came.BrokenOff, ahead, aside);
         }
-        if (now is not null || Does == Doing.Recovery) Waits();
-        (now, opens) = (null, 0);
-        if (flinches) sinceFlinch = 0;
-        Now(falls ? Doing.Fallen : staggers ? Doing.Staggered : Doing.Flinching);
-        return $"{(falls ? "falls" : staggers ? "staggers" : "flinches")}{(broken ? " and loses his blow" : "")}";
+        if (now is not null || Is == DoingIs.Recovery) Waits();
+        now = null;
+        OwnGuard.Release();
+        doing.Takes(hit, reels);
+        return $"{hit.Does switch { HitDoes.Fall => "falls", HitDoes.Stagger => "staggers", _ => "flinches" }}{(broken ? " and loses his blow" : "")}";
     }
 
     /// <summary>Moves him, but not through a wall and not into you or another of them.</summary>
@@ -678,5 +651,5 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         return (dice >> 8) / (float)(1 << 24);
     }
 
-    internal string Everything => $"{MathF.Min(SinceKnown, 1000):R} {HasShot} {WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {spin:R} {Does} {Into:R} {wait:R} {Bore} {pushLeft:R} {flinch:R} {MathF.Min(sinceFlinch, FlinchesAgain):R} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {guard.State} {dice}";
+    internal string Everything => $"{MathF.Min(SinceKnown, 1000):R} {HasShot} {WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice}";
 }

@@ -161,7 +161,7 @@ internal sealed class RingScene : IScene
         // A blow may hit a moment before the hit point. The world is held when the weapon has come all the way.
         // And if you had asked for your guard, once it is there, to say how late it was.
         bool comes = Fight.Last is { Came: Came.Blade or Came.Smear, Asked: not null, GuardIsUp: false } hit && Fight.Yours.WantsGuard && Fight.Clock - hit.Started - hit.Over < 1;
-        if (looks && !comes && Fight.Foes.All(foe => foe.Does != Ring.Doing.Strike)) (looks, Looking) = (false, true);
+        if (looks && !comes && Fight.Foes.All(foe => foe.Is != DoingIs.Strike)) (looks, Looking) = (false, true);
         if (events.Count > 8) events.RemoveRange(0, events.Count - 8);
         // The sliders are kept once a second, and not with every little move of one.
         if ((int)played != (int)(played - seconds)) Keep();
@@ -327,7 +327,11 @@ internal sealed class RingScene : IScene
     public void Describe(string id, List<Fact> facts)
     {
         if (Called(id) is not { } foe) return;
-        string does = foe.Does switch { Ring.Doing.Warning => "draws back", Ring.Doing.Hold => "has his arm back", Ring.Doing.Strike => "strikes", Ring.Doing.Recovery => foe.State.Is == "open" ? "stands open, with his weapon turned aside" : "recovers", Ring.Doing.Flinching => "flinches", Ring.Doing.Staggered => "staggers", Ring.Doing.Fallen => "lies on the floor", Ring.Doing.Raising or Ring.Doing.Guarding or Ring.Doing.Lowering => "guards", _ => "threatens you" };
+        string does = foe.Is switch
+        {
+            DoingIs.Warning or DoingIs.Committed => foe.Holds ? "has his arm back" : "draws back", DoingIs.Strike => "strikes", DoingIs.Recovery => foe.State.Is == "open" ? "stands open, with his weapon turned aside" : "recovers",
+            DoingIs.Flinch => "flinches", DoingIs.Stagger => "staggers", DoingIs.Down => "lies on the floor", DoingIs.Guard => "guards", _ => "threatens you",
+        };
         facts.Add(new("does", does, does));
     }
 
@@ -354,8 +358,8 @@ internal sealed class RingScene : IScene
     public JsonObject Observe() => new()
     {
         ["enemy"] = Values.Who, ["second"] = Values.Second, ["other"] = Values.Other, ["third"] = Values.Third, ["thirdIs"] = Values.ThirdIs, ["pressure"] = Values.PressureLike, ["pause"] = Math.Round(Fight.Pressure.Left, 2), ["hands"] = Values.Hands, ["counts"] = Values.Way, ["exercise"] = Doing?.Says, ["camera"] = Values.Camera, ["turns"] = Values.TurnsLike,
-        ["foes"] = new JsonArray([.. Fight.Foes.Select(foe => (JsonNode)new JsonObject { ["does"] = $"{foe.Does}", ["feet"] = new JsonArray(foe.Feet.X, foe.Feet.Y, foe.Feet.Z), ["yaw"] = foe.Yaw, ["known"] = Fight.Pressure.Knows(foe) })]),
-        ["struck"] = Fight.Struck, ["missed"] = Fight.Missed, ["stopped"] = Fight.Stopped, ["youDo"] = $"{Fight.Yours.Does}", ["guards"] = Fight.Yours.Counts, ["heldBack"] = Fight.Yours.HeldBack, ["breath"] = Math.Round(Fight.Yours.Breath, 1), ["guardTired"] = Fight.Yours.Tired is float tired ? Math.Round(tired, 2) : null, ["youStruck"] = Fight.YouStruck, ["yours"] = Fight.YourCame,
+        ["foes"] = new JsonArray([.. Fight.Foes.Select(foe => (JsonNode)new JsonObject { ["does"] = $"{foe.Is}", ["feet"] = new JsonArray(foe.Feet.X, foe.Feet.Y, foe.Feet.Z), ["yaw"] = foe.Yaw, ["known"] = Fight.Pressure.Knows(foe) })]),
+        ["struck"] = Fight.Struck, ["missed"] = Fight.Missed, ["stopped"] = Fight.Stopped, ["youDo"] = $"{Fight.Yours.Is}", ["guards"] = Fight.Yours.Counts, ["heldBack"] = Fight.Yours.HeldBack, ["breath"] = Math.Round(Fight.Yours.Breath, 1), ["guardTired"] = Fight.Yours.Tired is float tired ? Math.Round(tired, 2) : null, ["youStruck"] = Fight.YouStruck, ["yours"] = Fight.YourCame,
         ["last"] = Fight.Last?.Says, ["looking"] = Looking, ["wrong"] = Wrong,
     };
 

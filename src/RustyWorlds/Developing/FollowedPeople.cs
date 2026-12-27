@@ -57,7 +57,7 @@ public sealed class FollowedPeople(Inspector inspector, Minds? minds) : IFollowe
     /// <summary>Whether they want to be somewhere where they aren't. Whoever is at something, such as a blow, stands still for that.</summary>
     private bool Goes(ActorId who, in Standing one, Actor actor)
     {
-        if (minds?.Followed != who || minds.Wants is not { Do: null, Way: not Way.Stay, Pace: > 0 } wish || actor.TryGet(out Doing? doing) && doing.Attack is not null) return false;
+        if (minds?.Followed != who || minds.Wants is not { Do: null, Way: not Way.Stay, Pace: > 0 } wish || actor.TryGet(out Doing? doing) && doing.IsBusy) return false;
         return wish.Way switch
         {
             Way.To => Across(roster.InPlace(one.Place, one.Feet), wish.Toward) > There,
