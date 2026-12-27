@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Rusty.Engine;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
@@ -22,8 +23,8 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     /// <summary>The room you take.</summary>
     internal static readonly BodySize Body = new(.3f, 1.8f);
 
-    /// <summary>The longest piece of a step that is worked out at once, in seconds. In a strike it is shorter, for the weapon is fast.</summary>
-    private const float Piece = 1f / 120, InStrike = 1f / 480;
+    /// <summary>The longest piece of a step that is worked out at once, in seconds. In a strike it is shorter, as Worlds has it.</summary>
+    private const float Piece = 1f / 120;
 
     /// <summary>So many shots that have come to rest are shown at most.</summary>
     private const int Lying = 12;
@@ -60,8 +61,19 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     private Impact<Exchange> HitOf(in Exchange of, Vector3 way, bool heavy) => new() { Of = of, Way = way, Heavy = heavy, Harm = heavy ? 2 : 1, Push = values.Yours.Push * (heavy ? 2 : 1) };
 
     /// <summary>Who may hurt you next, and whom you know about.</summary>
-    internal Pressure Pressure => pressure ??= new Pressure(this);
+    internal Pressure Pressure
+    {
+        get
+        {
+            pressure ??= new(values.Pressure);
+            // A slider may have moved since.
+            pressure.Values = values.Pressure;
+            return pressure;
+        }
+    }
+
     private Pressure? pressure;
+    private readonly List<Coming> coming = [];
 
     /// <summary>Everything that flies, and what lately came to rest.</summary>
     internal IReadOnlyList<Shot> Shots => shots;
@@ -111,6 +123,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     internal void Begin(Vector3 his, Vector3 yours)
     {
         You = yours;
+        foreach (Fighter foe in foes) Pressure.Drops(foe.Threat);
         foes.Clear();
         foes.Add(new Fighter(this, 1, behind: false, dice));
         foes[0].Stand(his, Facing.Yaw(yours - his));
@@ -126,7 +139,11 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
             string place = values.PlaceOf(number);
             if (place == joined[number - 2]) continue;
             joined[number - 2] = place;
-            foes.RemoveAll(foe => foe.Number == number);
+            if (foes.Find(foe => foe.Number == number) is { } gone)
+            {
+                Pressure.Drops(gone.Threat);
+                foes.Remove(gone);
+            }
             if (place == RingValues.Alone) continue;
             FoeValues his = values.FoeOf(number);
             bool behind = place == RingValues.Behind;
@@ -174,7 +191,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         while (left > 1e-6f)
         {
             float most = Piece;
-            foreach (Fighter foe in foes) most = MathF.Min(most, MathF.Min(foe.Until, foe.Is == DoingIs.Strike ? InStrike : Piece));
+            foreach (Fighter foe in foes) most = MathF.Min(most, MathF.Min(foe.Until, foe.Asks));
             most = MathF.Min(most, Yours.Until);
             float piece = Math.Clamp(most, 1e-6f, left);
             left -= piece;
@@ -188,7 +205,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
             foreach (Shot shot in shots) shot.Step(piece);
         }
         You = feet;
-        Pressure.Looks(way);
+        LooksAt(way);
         shots.RemoveAll(shot => shot.Rested > Shot.Stays);
         if (shots.Count > Lying) shots.RemoveAt(0);
     }
@@ -219,17 +236,39 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     }
 
     /// <summary>Whether he stands where you don't see him.</summary>
-    internal bool Unseen(Fighter foe) => Pressure.Unseen(foe, Looks);
+    internal bool Unseen(Fighter foe) => Unseen(foe, Looks);
+    internal bool Unseen(Fighter foe, Vector3 way) => Pressure.Unseen(You, way, foe.Feet);
+
+    /// <summary>Whether you know about him.</summary>
+    internal bool Knows(Fighter foe) => Pressure.Knows(foe.Threat);
+
+    /// <summary>Whoever is in the picture, with nothing in between, you know about. Up and down don't count. It takes no time, so it goes for a world that waits as well.</summary>
+    internal void LooksAt(Vector3 way)
+    {
+        way = way with { Y = 0 };
+        // Straight up or down one still faces as before.
+        way = way.LengthSquared() < 1e-6f ? Looks : Vector3.Normalize(way);
+        foreach (Fighter foe in foes) if (!Unseen(foe, way) && Free(YourMiddle, foe.Middle)) foe.Threat.Noticed();
+    }
+
+    /// <summary>Everything that would hit you as things stand: the shots in the air first, and then whatever each of them is at.</summary>
+    internal ReadOnlySpan<Coming> Coming()
+    {
+        coming.Clear();
+        foreach (Shot shot in shots) if (shot.HurtsIn is float comes) coming.Add(new(shot.By.Threat, comes, IsShot: true));
+        foreach (Fighter foe in foes) if (foe.HurtsIn is float his) coming.Add(new(foe.Threat, his, foe.Kind.Shoots));
+        return CollectionsMarshal.AsSpan(coming);
+    }
 
     /// <summary>Which other of them stands in the way of his shot, or null.</summary>
     internal Fighter? InLine(Fighter foe)
     {
-        foreach (Fighter other in foes) if (other != foe && other.Stands && Between(foe.Middle, YourMiddle, other.Feet, other.Kind.Body, out _) < other.Kind.Body.Radius + .2f) return other;
+        foreach (Fighter other in foes) if (other != foe && other.Stands && Lines.Near(foe.Middle, YourMiddle, other.Feet, other.Kind.Body, out _) < other.Kind.Body.Radius + .2f) return other;
         return null;
     }
 
     /// <summary>All of them but one, for the look from above.</summary>
-    internal Other[] Around(Fighter but) => foes.Count == 1 ? [] : [.. foes.Where(foe => foe != but).Select(foe => new Other(new(foe.Feet.X, foe.Feet.Z), Pressure.Knows(foe), foe.UnderWay is not null))];
+    internal Other[] Around(Fighter but) => foes.Count == 1 ? [] : [.. foes.Where(foe => foe != but).Select(foe => new Other(new(foe.Feet.X, foe.Feet.Z), Knows(foe), foe.UnderWay is not null))];
 
     // Shots.
 
@@ -239,7 +278,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         shots.Add(new(this, foe, seen, from, way, seen.Foe.Flies));
         Tell(foe.Kind.Holds == Held.Gun ? "fires" : "looses", foe);
         // You hear it, and know from where.
-        foe.SinceKnown = 0;
+        foe.Threat.Shoots();
     }
 
     /// <summary>A shot has come to its end: in you, in another of them, or in something solid.</summary>
@@ -305,20 +344,20 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     internal void Tell(string what, Fighter foe)
     {
         // One whom you hear you know about from then on.
-        if (what == "draws back behind") foe.SinceKnown = 0;
+        if (what == "draws back behind") foe.Threat.Noticed();
         Happened.Add(new(what, foe.Number));
     }
 
     internal void Hit(Fighter foe, Blow blow)
     {
         Last = foe.Last;
-        Hurts(foe, Swing.Turned(Swing.WayOf(blow), foe.Yaw));
+        Hurts(foe, Striker.Turned(Swing.WayOf(blow), foe.Yaw));
     }
 
     private void Hurts(Fighter foe, Vector3 thrown)
     {
         Struck++;
-        foe.SinceKnown = 0;
+        foe.Threat.Noticed();
         Pressure.Hurt(Last!.Foe.Takes);
         Vector3 right = new(-Looks.Z, 0, Looks.X);
         YouThrown = new(Vector3.Dot(thrown, right), thrown.Y, Vector3.Dot(thrown, Looks));
@@ -394,7 +433,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         {
             string whom = foes.Count == 1 ? "him" : foe.Number switch { 1 => "the first", 2 => "the second", _ => "the third" };
             Exchange of = new() { By = 0, With = Yours.Holding, Blow = Yours.Blow, Hard = Yours.Hard, At = foe.Number, Holds = foe.Kind.Holds };
-            Vector3 thrown = Swing.Turned(goes, Facing.Yaw(way));
+            Vector3 thrown = Striker.Turned(goes, Facing.Yaw(way));
             Impact<Exchange> hit = HitOf(of, thrown, Yours.Hard);
             // Whether it may hurt him at all comes first, and then his guard.
             if (!Steps.May(ref hit)) continue;
@@ -445,7 +484,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         foreach (Fighter foe in foes)
         {
             if (!foe.Stands) continue;
-            float beside = Between(eyes, end, foe.Feet + Vector3.UnitY * foe.Rise, foe.Kind.Body, out Vector3 on) - foe.Kind.Body.Radius;
+            float beside = Lines.Near(eyes, end, foe.Feet + Vector3.UnitY * foe.Rise, foe.Kind.Body, out Vector3 on) - foe.Kind.Body.Radius;
             int by = beside <= 0 ? 0 : blow.Thick > 0 && beside <= blow.Thick / 2 ? 1 : blow.Width > 0 && beside <= blow.Width / 2 ? 2 : 3;
             // Under the crosshair the nearer one is in front of the other. Beside it, it is the one nearer to the middle.
             SpatialHit wall = default;
@@ -458,20 +497,6 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         return [.. found.Select(one => (one.Foe, one.By switch { 0 => "under the crosshair", 1 => "just beside the crosshair", _ => "with the width of the blow" }))];
     }
 
-    /// <summary>Whether a weapon between two points touches somebody who stands there.</summary>
-    internal static bool Touches(Vector3 hand, Vector3 tip, Vector3 feet, BodySize body) => Between(hand, tip, feet, body, out _) <= body.Radius;
-
-    /// <summary>How near a line comes to the middle line of somebody who stands there, and where on the line that is.</summary>
-    internal static float Between(Vector3 from, Vector3 to, Vector3 feet, BodySize body, out Vector3 on)
-    {
-        Vector3 low = feet + Vector3.UnitY * body.Radius, up = Vector3.UnitY * (body.Height - 2 * body.Radius), along = to - from, off = from - low;
-        float a = along.LengthSquared(), e = up.LengthSquared(), f = Vector3.Dot(up, off), c = Vector3.Dot(along, off), b = Vector3.Dot(along, up), under = a * e - b * b;
-        float s = under > 1e-6f ? Math.Clamp((b * f - c * e) / under, 0, 1) : 0, t = Math.Clamp((b * s + f) / e, 0, 1);
-        s = a > 1e-8f ? Math.Clamp((b * t - c) / a, 0, 1) : 0;
-        on = from + along * s;
-        return Vector3.Distance(on, low + up * t);
-    }
-
     /// <summary>Everything there is to the fight, to the last digit.</summary>
-    internal string Everything => $"{string.Join(' ', foes.Select(foe => foe.Everything))} {string.Join(' ', shots.Select(shot => shot.Everything))} {Pressure.Everything} {blows} {Yours.Everything} {Struck} {Missed} {Stopped} {YouStruck} {YouWereStopped}";
+    internal string Everything => $"{string.Join(' ', foes.Select(foe => foe.Everything))} {string.Join(' ', shots.Select(shot => shot.Everything))} {Pressure.Left:R} {blows} {Yours.Everything} {Struck} {Missed} {Stopped} {YouStruck} {YouWereStopped}";
 }

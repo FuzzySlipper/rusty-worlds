@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Rusty.Engine;
+using RustyWorlds.Actors;
 
 namespace Crossroads.Ring;
 
@@ -64,7 +65,7 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
     /// <summary>How far to either side your guard covered you, in degrees, and whether it was only a chance.</summary>
     internal float Covers => (float)(double)values[RingValues.You]!["guard.covers"]!;
     internal bool Diced => (bool)values[RingValues.You]!["dagger.dice"]!;
-    internal Curve Curve { get; } = foe.Curves[blow];
+    internal BlowCurve Curve { get; } = foe.Curves[blow];
 
     /// <summary>Which of them struck it.</summary>
     internal int By => by;

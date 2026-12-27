@@ -37,6 +37,11 @@
     "said": "everything in Wandering about melee is just old test code it should all go in favor of dagger",
     "reason": "Dagger's way is the base: a blade has to cross a body. Wandering's cone and its roll to hit were test code, and they go. Reach, weapons and speeds stay with each game.",
     "startFrom": "dagger",
+    "design": "docs/fighting-in-code.md",
+    "tasks": [
+      12979
+    ],
+    "notes": "An enemy's blow at whoever sees it from inside came from Crossroads' ring: its path, how far it counts, how high, how he turns, commits himself and comes in. It is there with a roster and without one. Everybody else's blow is still an arc across the floor.",
     "needs": [
       "attack-moves"
     ]

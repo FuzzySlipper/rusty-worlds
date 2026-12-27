@@ -7,29 +7,14 @@ using RustyWorlds.Walking;
 
 namespace Crossroads.Ring;
 
-/// <summary>
-/// How one kind of blow counts for whoever is struck at in first person, in metres from the middle of the one who strikes. A blow that goes
-/// straight at you counts in a narrow lane ahead of him. A swing from the side counts where its blade is, and a little ahead of it.
-/// </summary>
-/// <param name="Drawn">How far the weapon is drawn at the hit point.</param>
-/// <param name="Climax">How far the blow counts at the hit point.</param>
-/// <param name="ToSide">How far it counts to either side of the way he struck, for a blow that goes straight at you.</param>
-/// <param name="Leads">How far the smear runs ahead of the blade, in degrees, for a swing from the side.</param>
-/// <param name="OutAt">How far into the strike it counts as far as it ever does, from 0 to 1, which is the hit point.</param>
-internal readonly record struct Curve(float Drawn, float Climax, float ToSide, float Leads, float OutAt);
-
-/// <summary>How somebody turns while he fights. What no value can change is that he turns no more once he has committed himself.</summary>
-/// <param name="InWarning">How fast he turns in the warning, in degrees a second.</param>
-/// <param name="Until">Until when, as a share of the warning. Over 1 it is a little after his arm is all the way back.</param>
-/// <param name="Between">How fast he turns between two blows.</param>
-/// <param name="Smooth">How long he needs until he turns that fast, and until he stops again, in seconds.</param>
-internal readonly record struct Turning(float InWarning, float Until, float Between, float Smooth)
+/// <summary>Two ways in which somebody can turn while he fights. What the values are is Worlds', and how high they are is the ring's.</summary>
+internal static class Turning
 {
     /// <summary>For a game in which you mostly explore: it looks right, and you can walk round him.</summary>
-    internal static readonly Turning Calm = new(60, .6f, 150, .25f);
+    internal static readonly TurnValues Calm = new(60, .6f, 150, .25f);
 
     /// <summary>For a game in which fights are meant to be hard: he keeps up with you, and looks a bit goofy.</summary>
-    internal static readonly Turning Sharp = new(300, 1, 540, .05f);
+    internal static readonly TurnValues Sharp = new(300, 1, 540, .05f);
 }
 
 /// <summary>
@@ -75,7 +60,7 @@ internal sealed record FoeValues
     internal Kind Kind => Kind.All[Name];
     internal Blow[] Blows => Kind.Blows;
     internal Counts Counts { get; init; }
-    internal required IReadOnlyDictionary<Blow, Curve> Curves { get; init; }
+    internal required IReadOnlyDictionary<Blow, BlowCurve> Curves { get; init; }
 
     /// <summary>From how far he threatens, how near his blow brings him, and how far he comes at most, in metres.</summary>
     internal float Threatens { get; init; }
@@ -100,7 +85,7 @@ internal sealed record FoeValues
 
     /// <summary>How far ahead of you he aims, if you go on as you go: 0 is where you are and 1 where you would be at the hit point.</summary>
     internal float AimsAhead { get; init; }
-    internal Turning Turning { get; init; }
+    internal TurnValues Turning { get; init; }
 
     /// <summary>Whether a light hit in his blow has him flinch, which ends the blow. Else he goes on with it. A stagger always ends it.</summary>
     internal bool FlinchStops { get; init; }
@@ -115,12 +100,19 @@ internal sealed record FoeValues
     /// <summary>How fast his arrow or his ball goes, in metres a second, for one who shoots.</summary>
     internal float Flies { get; init; }
 
-    /// <summary>When he commits himself, counted from the start of the warning.</summary>
-    internal float CommitsAt => Turning.Until * Warning;
+    /// <summary>
+    /// The times of his blow. His arm stays back for longer than he would like where you would have too little time. What is aimed at you counts at the hit point
+    /// alone, and everything else from when it begins to grow.
+    /// </summary>
+    internal BlowTimes Times => Turning.Times(new(Warning, Strike, Recovery) { Holds = Hold }, Leaves, Counts == Counts.AimedAtYou ? 1 : GrowsFrom);
 
-    /// <summary>How long his arm stays back: longer than he would like where you would have too little time.</summary>
-    internal float Holds => MathF.Max(Hold, CommitsAt + Leaves - Warning - Strike * (Counts == Counts.AimedAtYou ? 1 : GrowsFrom));
-    internal float HitsAt => Warning + Holds + Strike;
+    /// <summary>When he commits himself, counted from the start of the warning.</summary>
+    internal float CommitsAt => Times.CommitsAt;
+    internal float Holds => Times.Holds;
+    internal float HitsAt => Times.HitsAt;
+
+    /// <summary>His blow as Worlds has it.</summary>
+    internal Lunge LungeOf(Blow blow) => new(Times, Kind.Form.PathOf(blow), Curves[blow], Turning) { ComesTo = ComesTo, ComesAtMost = ComesAtMost, AimsAhead = AimsAhead, Leaps = Kind.Leaps };
 }
 
 /// <summary>An enemy's guard. Whether he raises it is a chance. Once you see it up it holds, for as long as he has breath.</summary>
@@ -200,7 +192,7 @@ internal sealed class RingValues
         foreach (Blow blow in Kind.All[who].Blows)
         {
             (string name, string says) = Words.Of(blow);
-            Curve first = who == Giant ? new(3.3f, 4.1f, .6f, 16, .6f) : who == Fists ? blow == Blow.Thrust ? new(.9f, 1.6f, .25f, 0, 1) : new(.85f, 1.4f, 0, 16, .6f) : blow switch { Blow.Bite => new(.4f, 1.4f, .3f, 0, 1), Blow.Above => new(1.4f, 2.2f, .35f, 0, 1), Blow.Thrust => new(1.5f, 2.4f, .25f, 0, 1), _ => new(1.4f, 2, 0, 16, .6f) };
+            (float Drawn, float Climax, float ToSide, float Leads, float OutAt) first = who == Giant ? new(3.3f, 4.1f, .6f, 16, .6f) : who == Fists ? blow == Blow.Thrust ? new(.9f, 1.6f, .25f, 0, 1) : new(.85f, 1.4f, 0, 16, .6f) : blow switch { Blow.Bite => new(.4f, 1.4f, .3f, 0, 1), Blow.Above => new(1.4f, 2.2f, .35f, 0, 1), Blow.Thrust => new(1.5f, 2.4f, .25f, 0, 1), _ => new(1.4f, 2, 0, 16, .6f) };
             yield return new(who, $"{name}.drawn", Curve, $"{says}: drawn, m", first.Drawn, .2f, 4, .05f);
             yield return new(who, $"{name}.climax", Curve, $"{says}: counts at the climax, m", first.Climax, .2f, 5, .05f);
             if (Swing.SideOf(blow) != 0) yield return new(who, $"{name}.outAt", Curve, $"{says}: is all the way out at, share of the strike", first.OutAt, .2f, 1, .05f);
@@ -381,12 +373,22 @@ internal sealed class RingValues
     /// <summary>Where the second or the third stands, or that there is none.</summary>
     internal string PlaceOf(int number) => number == 2 ? Second : Third;
 
-    internal PressureValues Pressure => pressureNow ??= new(this[Ring, "pause"], (int)MathF.Round(this[Ring, "atOnce"]), this[Ring, "knows"], Is("unknownLast", Ring), Is("firstMisses", Ring), this[Ring, "near"]);
+    internal PressureValues Pressure => pressureNow ??= new()
+    {
+        Pause = this[Ring, "pause"], AtOnce = (int)MathF.Round(this[Ring, "atOnce"]), Knows = this[Ring, "knows"], UnknownLast = Is("unknownLast", Ring), FirstMisses = Is("firstMisses", Ring),
+        Near = this[Ring, "near"], Apart = this[Ring, "apart"], FromBehind = this[Ring, "fromBehind"],
+    };
     internal bool Marks => Is("marks", Ring);
 
     /// <summary>The two sets of those that there are, by name, from loose to tight.</summary>
-    internal static readonly IReadOnlyDictionary<string, PressureValues> Pressures = new Dictionary<string, PressureValues> { ["adventurous"] = new(2, 2, 5, true, true, 5), ["tactical"] = new(.5f, 4, 2, false, false, 5) };
-    internal string PressureLike => Pressures.FirstOrDefault(one => one.Value == Pressure).Key ?? "own";
+    internal static readonly IReadOnlyDictionary<string, PressureValues> Pressures = new Dictionary<string, PressureValues>
+    {
+        ["adventurous"] = new() { Pause = 2, AtOnce = 2, Knows = 5, UnknownLast = true, FirstMisses = true },
+        ["tactical"] = new() { Pause = .5f, AtOnce = 4, Knows = 2 },
+    };
+
+    /// <summary>Which of the two it is. How far apart two hits are and how long a warning from behind takes belong to neither.</summary>
+    internal string PressureLike => Pressures.FirstOrDefault(one => one.Value with { Apart = Pressure.Apart, FromBehind = Pressure.FromBehind } == Pressure).Key ?? "own";
 
     internal void Press(PressureValues like)
     {
@@ -418,8 +420,6 @@ internal sealed class RingValues
         Changed();
     }
 
-    internal float Apart => this[Ring, "apart"];
-    internal float FromBehind => this[Ring, "fromBehind"];
     internal bool Varies => Is("varies", Ring);
     internal bool Holds => Is("holds", Ring);
     internal bool WaitsForSliders => Is("waits", Ring);
@@ -517,12 +517,12 @@ internal sealed class RingValues
     }
 
     /// <summary>The two sets of turning that there are, by name.</summary>
-    internal static readonly IReadOnlyDictionary<string, Turning> Turnings = new Dictionary<string, Turning> { ["calm"] = Turning.Calm, ["sharp"] = Turning.Sharp };
+    internal static readonly IReadOnlyDictionary<string, TurnValues> Turnings = new Dictionary<string, TurnValues> { ["calm"] = Turning.Calm, ["sharp"] = Turning.Sharp };
 
     /// <summary>Which of them the enemy has now, or "own" once a slider has changed it.</summary>
     internal string TurnsLike => Turnings.FirstOrDefault(one => one.Value == Foe.Turning).Key ?? "own";
 
-    internal void Turn(Turning like)
+    internal void Turn(TurnValues like)
     {
         foreach ((string name, float value) in ((string, float)[])[("turnsInWarning", like.InWarning), ("turnsUntil", like.Until), ("turnsBetween", like.Between), ("turnsSmoothly", like.Smooth)])
             now[$"{Who}.{name}"] = value;
@@ -562,7 +562,7 @@ internal sealed class RingValues
     // What the curve of a blow says there isn't in a shot, but how long the weapon is drawn.
     private FoeValues Shooter(string who) => new()
     {
-        Name = who, Curves = new Dictionary<Blow, Curve> { [Blow.Shot] = new(who == Gunner ? 1.35f : 1, 0, 0, 0, 1) }, Costs = new Dictionary<Blow, float> { [Blow.Shot] = 0 },
+        Name = who, Curves = new Dictionary<Blow, BlowCurve> { [Blow.Shot] = new(who == Gunner ? 1.35f : 1, 0) { GrowsFrom = 1 } }, Costs = new Dictionary<Blow, float> { [Blow.Shot] = 0 },
         Threatens = this[who, "threatens"], Warning = this[who, "warning"], Hold = this[who, "hold"], Strike = this[who, "strike"], Recovery = this[who, "recovery"], GrowsFrom = 1, Leaves = this[who, "leaves"],
         Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"], AimsAhead = this[who, "aimsAhead"], FlinchStops = true, Flies = this[who, "flies"], Takes = this[who, "takes"] / 100,
         Turning = new(this[who, "turnsInWarning"], this[who, "turnsUntil"], this[who, "turnsBetween"], this[who, "turnsSmoothly"]),
@@ -571,9 +571,11 @@ internal sealed class RingValues
     private FoeValues Plain(string who) => new()
     {
         Name = who,
-        Curves = Kind.All[who].Blows.ToDictionary(blow => blow, blow => new Curve(this[who, $"{Words.Of(blow).Name}.drawn"], this[who, $"{Words.Of(blow).Name}.climax"],
-            Swing.SideOf(blow) == 0 ? this[who, $"{Words.Of(blow).Name}.toSide"] : 0, Swing.SideOf(blow) == 0 ? 0 : this[who, $"{Words.Of(blow).Name}.leads"],
-            Swing.SideOf(blow) == 0 ? 1 : this[who, $"{Words.Of(blow).Name}.outAt"])),
+        Curves = Kind.All[who].Blows.ToDictionary(blow => blow, blow => new BlowCurve(this[who, $"{Words.Of(blow).Name}.drawn"], this[who, $"{Words.Of(blow).Name}.climax"])
+        {
+            From = Swing.From(blow), GrowsFrom = this[who, "growsFrom"], ToSide = Swing.SideOf(blow) == 0 ? this[who, $"{Words.Of(blow).Name}.toSide"] : 0,
+            Leads = Swing.SideOf(blow) == 0 ? 0 : this[who, $"{Words.Of(blow).Name}.leads"], OutAt = Swing.SideOf(blow) == 0 ? 1 : this[who, $"{Words.Of(blow).Name}.outAt"],
+        }),
         Costs = Kind.All[who].Blows.ToDictionary(blow => blow, blow => this[who, $"{Words.Of(blow).Name}.costsGuard"]),
         Guard = !Kind.All[who].Guards ? default : new(this[who, "guard.often"], this[who, "guard.against"], this[who, "guard.lasts"], this[who, "guard.rises"], this[who, "guard.covers"], this[who, "guard.breath"], this[who, "guard.costs"], this[who, "guard.costsHard"], this[who, "guard.holds"], this[who, "guard.grace"], this[who, "guard.grows"]),
         Threatens = this[who, "threatens"], ComesTo = this[who, "comesTo"], ComesAtMost = this[who, "comesAtMost"],

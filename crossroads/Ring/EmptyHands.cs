@@ -12,7 +12,7 @@ internal static class EmptyHands
     internal const float Turns = .25f, OpenFor = 1.2f;
 
     /// <summary>Hands that reach for a weapon, and fists that cover.</summary>
-    internal static readonly Swing.Arm Reaching = Swing.Posed(new(.15f, 1.42f, .56f), 0, 78), Covering = Swing.Posed(new(.12f, 1.46f, .34f), -10, 60);
+    internal static readonly WeaponArm Reaching = WeaponArm.Posed(new(.15f, 1.42f, .56f), 0, 78), Covering = WeaponArm.Posed(new(.12f, 1.46f, .34f), -10, 60);
 
     internal static readonly GuardRules Rules = new()
     {

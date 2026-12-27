@@ -245,6 +245,26 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     public ReelValues ReelsOf(ActorId who, Actor actor) => Reels(who);
     void IStrikeRules.Guards(ref Impact<BlowAt> hit, Actor actor, Doing struck) => AsksGuard?.Invoke(ref hit);
 
+    // For attacks with a lunge. A body goes where its blow has it, unless a test holds it back.
+    internal Func<ActorId, StruckAt> StrikesAt { get; set; } = _ => StruckAt.SeenFromOutside;
+    internal Func<ActorId, Vector3, Vector3>? Holds { get; set; }
+    internal Func<ActorId, float?> Guarding { get; set; } = _ => null;
+    internal Func<ActorId, Vector3> Walks { get; set; } = _ => default;
+    internal Action<ActorId, Actor, LungeStep>? Moves { get; set; }
+    StruckAt IStrikeRules.HowStruck(ActorId who, Actor actor) => StrikesAt(who);
+    public Vector3 GoingOf(ActorId who, Actor actor) => Walks(who);
+    public float? GuardsIn(ActorId who, Actor actor, ActorId by) => Guarding(who);
+    public void Comes(ActorId who, Actor actor, in LungeStep step, float seconds)
+    {
+        if (Moves is not null)
+        {
+            Moves(who, actor, step);
+            return;
+        }
+        Vector3 feet = Roster.StandingOf(who).Feet + step.By + actor.Get<Doing>().Goes();
+        Roster.Walk(who, Holds?.Invoke(who, feet) ?? feet, step.Yaw);
+    }
+
     /// <summary>Harm that may not touch them just now.</summary>
     internal Func<ActorId, bool> Immune { get; set; } = _ => false;
     public bool MayHurt(ActorId who, Actor actor, in Blow blow) => !Immune(who);

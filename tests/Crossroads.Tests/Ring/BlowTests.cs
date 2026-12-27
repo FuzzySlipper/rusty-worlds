@@ -4,14 +4,21 @@ using Crossroads.Player;
 using Crossroads.Ring;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
+using RustyWorlds.Between;
 using RustyWorlds.Walking;
 using Asked = RustyWorlds.Playing.Asked;
+using BlowCurve = RustyWorlds.Actors.BlowCurve;
 using DoingIs = RustyWorlds.Actors.DoingIs;
+using Lunge = RustyWorlds.Actors.Lunge;
+using Smear = RustyWorlds.Actors.Smear;
+using Striker = RustyWorlds.Actors.Striker;
+using TurnValues = RustyWorlds.Actors.TurnValues;
+using WeaponArm = RustyWorlds.Actors.WeaponArm;
 
 namespace Crossroads.Tests.Ring;
 
 /// <summary>How a blow counts in the ring, as docs/fighting.md has it. You are moved here by hand, and he stands where he has threatened you from.</summary>
-public sealed class BlowTests
+public sealed partial class BlowTests
 {
     private const float Step = 1f / 60;
 
@@ -28,7 +35,7 @@ public sealed class BlowTests
 
             Vector3 Tip(float into)
             {
-                Swing.Arm arm = form.Struck(blow, into);
+                WeaponArm arm = form.Struck(blow, into);
                 return arm.Hand + arm.Blade * length;
             }
         }
@@ -37,8 +44,8 @@ public sealed class BlowTests
     [Fact]
     public void The_curve_begins_at_the_drawn_blade_and_ends_at_the_climax()
     {
-        Curve curve = new(1.4f, 2.2f, .35f, 0, 1);
-        Assert.Equal([0, 0, 1.4f, 1.8f, 2.2f], ((float[])[0, .49f, .5f, .75f, 1]).Select(into => Swing.Reaches(curve, .5f, into)), (one, other) => MathF.Abs(one - other) < .001f);
+        BlowCurve curve = new(1.4f, 2.2f) { GrowsFrom = .5f };
+        Assert.Equal([0, 0, 1.4f, 1.8f, 2.2f], ((float[])[0, .49f, .5f, .75f, 1]).Select(into => curve.Reaches(into)), (one, other) => MathF.Abs(one - other) < .001f);
     }
 
     [Theory]
@@ -51,6 +58,18 @@ public sealed class BlowTests
         for (int i = 0; i < 6; i++) Assert.Contains(Next(fight, (_, _) => Vector3.Zero).Came, (Came[])[Came.Smear, Came.Blade]);
         Assert.Equal((6, 0), (fight.Struck, fight.Missed));
     });
+
+    /// <summary>A shot has no curve. Until it leaves, the view from above draws no reach for it, and then as far as the weapon is drawn.</summary>
+    [Theory]
+    [InlineData(RingValues.Archer, 1)]
+    [InlineData(RingValues.Gunner, 1.35f)]
+    public void A_shot_reaches_nowhere_until_it_leaves(string who, float drawn)
+    {
+        RingValues values = new();
+        values.Choose(who);
+        BlowCurve curve = values.Foe.Curves[Blow.Shot];
+        Assert.Equal((0, 0, drawn), (curve.Reaches(.5f), curve.Reaches(.99f), curve.Reaches(1)));
+    }
 
     /// <summary>What gets you out of which blow at Dagger's pace, if you go so long before the hit point, and that the smear still has you when you go late.</summary>
     [Theory]
@@ -92,7 +111,7 @@ public sealed class BlowTests
                 if (he.Is != DoingIs.Strike) return null;
                 float along = Math.Clamp(he.Into / values.Foe.Strike, 0, .999f) * 3;
                 Vector2 there = Vector2.Lerp(went[(int)along], went[(int)along + 1], along % 1);
-                return he.Feet + Swing.Turned(new(there.X * side, 0, there.Y), he.Yaw);
+                return he.Feet + Striker.Turned(new(there.X * side, 0, there.Y), he.Yaw);
             });
             Assert.True(seen.Came == (side == 1 ? Came.Smear : Came.Missed), seen.Says);
             Assert.Contains(side == 1 ? "You stepped into the swing" : "You went with the swing", seen.Says);
@@ -114,7 +133,7 @@ public sealed class BlowTests
             {
                 Fighter he = fight.Foes[0];
                 // Across the way he strikes and a little outward, at Dagger's pace, as one goes who doesn't look quite at him.
-                if (he.BlowInto < now.Foe.HitsAt - before) beside = Swing.Turned(Vector3.Normalize(new(side, 0, .2f)), he.Yaw);
+                if (he.BlowInto < now.Foe.HitsAt - before) beside = Striker.Turned(Vector3.Normalize(new(side, 0, .2f)), he.Yaw);
                 return he.BlowInto < now.Foe.HitsAt - before ? Vector3.Zero : beside * 3.5f;
             }, Blow.FromRight);
             bool hit = side == 1 || before < .2f;
@@ -130,7 +149,8 @@ public sealed class BlowTests
         {
             int from = Swing.SideOf(blow);
             RingValues values = new();
-            Curve curve = values.Foe.Curves[Blow.FromRight];
+            Lunge lunge = values.Foe.LungeOf(Blow.FromRight);
+            lunge = lunge with { Path = Form.Man.PathOf(blow), Curve = lunge.Curve with { From = Swing.From(blow) } };
             float? ahead = First(0, 1.8f), into = First(1.2f, 1.5f), with = First(-.9f, 1.7f);
             Assert.True(into < ahead, $"{blow}: {into} {ahead}");
             Assert.Null(with);
@@ -142,9 +162,8 @@ public sealed class BlowTests
             {
                 for (float into = 0; into <= 1; into += .002f)
                 {
-                    float reaches = Swing.Reaches(curve, values.Foe.GrowsFrom, into);
-                    if (reaches <= 0) continue;
-                    Smear smear = Swing.SmearOf(blow, Form.Man.Struck(blow, into), Form.Man.LengthOf(blow, curve.Drawn), reaches, curve.Leads);
+                    if (lunge.Curve.Reaches(into) <= 0) continue;
+                    Smear smear = lunge.SmearAt(into);
                     if (smear.From(new(toward * from, far), out _) <= RingFight.Body.Radius) return into;
                 }
                 return null;
@@ -181,7 +200,7 @@ public sealed class BlowTests
     {
         Assert.True(Off(Turning.Calm) > .3f && Off(Turning.Sharp) < .1f, $"{Off(Turning.Calm)} {Off(Turning.Sharp)}");
 
-        static float Off(Turning turning)
+        static float Off(TurnValues turning)
         {
             float off = 0;
             Fight(RingValues.Sword, (fight, values) =>
@@ -438,7 +457,7 @@ public sealed class BlowTests
     {
         foreach (string who in RingValues.Enemies)
         foreach (string camera in (string[])["dagger", "wandering"])
-        foreach ((string name, Turning turning) in RingValues.Turnings)
+        foreach ((string name, TurnValues turning) in RingValues.Turnings)
         {
             RingValues values = new();
             values.Choose(who);
@@ -493,7 +512,7 @@ public sealed class BlowTests
         }
         Assert.Contains(hits, hit => hit.Who == 1);
         Assert.Contains(hits, hit => hit.Who == 2);
-        for (int i = 1; i < hits.Count; i++) Assert.InRange(hits[i].At - hits[i - 1].At, values.Apart - 2 * Step, 60);
+        for (int i = 1; i < hits.Count; i++) Assert.InRange(hits[i].At - hits[i - 1].At, values.Pressure.Apart - 2 * Step, 60);
     });
 
     /// <summary>What is saved under a name, and what a game takes over, is every value, and it comes back as it was.</summary>
@@ -523,11 +542,13 @@ public sealed class BlowTests
         // Without a wait between blows that differs, and with the arm steady, a test knows what comes.
         RingFight fight = new(scene.Values, scene.Ground.Barriers);
         at = start ?? new(0, 0, 0);
+        between = scene.Ground.Barriers;
         fight.Begin(at - new Vector3(0, 0, start is null ? scene.Values.Foe.Threatens : 1.8f), at);
         play(fight, scene.Values);
     });
 
     [ThreadStatic] private static Vector3 at;
+    [ThreadStatic] private static Barriers? between;
 
     /// <summary>Lets time pass until his next blow is over, the next of its kind if one is asked for, and says what came of it.</summary>
     /// <param name="goes">How fast you go, given his blow and the way from him to you.</param>
