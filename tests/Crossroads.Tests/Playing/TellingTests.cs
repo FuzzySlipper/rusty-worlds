@@ -101,9 +101,9 @@ public sealed class TellingTests
         ActorId wolf = play.Village.Of("wolf-1"), guard = play.Village.Guard, player = play.Village.Player;
         for (int i = 0; i < 100; i++)
         {
-            play.Village.BlowOf(player, Crossroads.Village.Village.Bow, guard);
-            play.Village.BlowOf(wolf, Crossroads.Village.Village.Teeth, player);
-            play.Village.BlowOf(wolf, Crossroads.Village.Village.Teeth, guard);
+            play.Village.BlowOf(player, Crossroads.Village.Village.Bow, guard, out _);
+            play.Village.BlowOf(wolf, Crossroads.Village.Village.Teeth, player, out _);
+            play.Village.BlowOf(wolf, Crossroads.Village.Village.Teeth, guard, out _);
         }
         foreach (ActorId who in (ActorId[])[guard, player]) play.Village.Bodies.Change(who, Needs.Stamina, -1);
         Tell(play);

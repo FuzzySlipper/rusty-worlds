@@ -4,7 +4,9 @@ using Crossroads.Player;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
+using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Developing;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
 using RustyWorlds.Time;
@@ -22,11 +24,11 @@ internal sealed class RingScene : IScene
     private const float HalfSize = 10, WallHeight = 3, Thickness = .5f;
     internal const string Looks = "the look at what counted", Foe = "fighter";
 
-    private static string NameOf(int foe) => foe <= 1 ? Foe : $"{Foe}-{foe}";
+    internal static string NameOf(int foe) => foe <= 1 ? Foe : $"{Foe}-{foe}";
     private Fighter? Called(string id) => Fight.Foes.FirstOrDefault(one => NameOf(one.Number) == id);
 
     private static readonly Color Floor = new(.42f, .38f, .32f, 1), Wall = new(.55f, .56f, .52f, 1), Post = new(.30f, .42f, .46f, 1);
-    private static readonly Box Pillar = new(new(-3.5f, 1.25f, 1), new(.5f, 2.5f, .5f), Post);
+    internal static readonly Box Pillar = new(new(-3.5f, 1.25f, 1), new(.5f, 2.5f, .5f), Post);
     private static readonly Box[] Boxes =
     [
         new(new(0, -Thickness / 2, 0), new(2 * (HalfSize + Thickness), Thickness, 2 * (HalfSize + Thickness)), Floor),
@@ -36,6 +38,9 @@ internal sealed class RingScene : IScene
         new(new(0, WallHeight / 2, HalfSize + Thickness / 2), new(2 * (HalfSize + Thickness), WallHeight, Thickness), Wall),
         Pillar,
     ];
+
+    /// <summary>What stands at a point, for whoever asks why a blow missed.</summary>
+    internal static string Solid(Vector3 at) => at.Y < .05f ? "the floor" : Vector3.Clamp(at, Pillar.Centre - Pillar.Size, Pillar.Centre + Pillar.Size) == at ? "the post" : "a wall";
 
     private readonly BoxWorld world;
     private readonly RingStore store;
@@ -94,6 +99,8 @@ internal sealed class RingScene : IScene
     public Vector3 PlayerFeet => new(0, 0, 3);
     public float PlayerYawDegrees => 0;
     public string Place => Scenes.Keys.Ring;
+    public StrikeLog Blows => Fight.Log;
+    public IEnumerable<IOverlay> Overlays(IEngineContext engine) => [new GridOverlay(() => Grid, Ground.Barriers), new BlowsOverlay(Fight.Log)];
 
     /// <summary>The exercise that is being done, or was done last.</summary>
     internal Exercise? Doing { get; set; }

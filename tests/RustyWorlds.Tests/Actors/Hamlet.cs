@@ -36,7 +36,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
         Minds = new Minds(Ledger, Roster, this);
         Sides = new Sides(Ledger, Roster, (side, other) => Between(side, other));
         Barriers = Boxes.Between(Walls);
-        Strikes = new Strikes(Ledger, Roster, Harm, Barriers, this);
+        Strikes = new Strikes(Ledger, Roster, Harm, Barriers, this) { Log = Log = new(who => Names.GetValueOrDefault(who) ?? $"{who}") };
     }
 
     internal EntityStore Store { get; } = new();
@@ -46,6 +46,8 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal Minds Minds { get; }
     internal Sides Sides { get; }
     internal Strikes Strikes { get; }
+    internal StrikeLog Log { get; }
+    internal Dictionary<ActorId, string> Names { get; } = [];
     internal Barriers Barriers { get; }
 
     /// <summary>What one side thinks of another. The wild is against everyone.</summary>
@@ -221,7 +223,14 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     }
 
     public void Began(ActorId who, Actor actor, Attack attack) => Told.Add($"{who} began: {attack.Name}");
-    public Blow? BlowOf(ActorId who, Attack attack, ActorId met) => new Blow(3, attack.Name, who);
+    public Blow? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
+    {
+        why = Misses(met);
+        return why is null ? new Blow(3, attack.Name, who) : null;
+    }
+
+    /// <summary>Why someone is missed after all, or null when they aren't.</summary>
+    internal Func<ActorId, string?> Misses { get; set; } = _ => null;
     public bool Spares(ActorId who, ActorId met) => Sides.Of(who, met) == Attitude.Friendly;
     public void Struck(ActorId who, Attack attack, Breakable met) => Told.Add($"{who} struck thing {met.Key}: {attack.Name}");
 

@@ -175,8 +175,9 @@ internal sealed class Crowd : IActorMaker<Crowd.Nothing, Crowd.Nothing>, IRoster
         return deed == "shoot" ? Bow : Cut;
     }
 
-    public Blow? BlowOf(ActorId who, Attack attack, ActorId met)
+    public Blow? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
     {
+        why = null;
         if (attack == Bow) Arrows++;
         else Blows++;
         return new Blow(1, attack.Name, who);

@@ -142,7 +142,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Hours = new Hours(this, Roster.Now, saved?.People.Hours, saved?.Ground);
         Sides = new Sides(Ledger, Roster, Between);
         Minds = new Minds(Ledger, Roster, this);
-        Strikes = new Strikes(Ledger, Roster, Harm, ground.Barriers, this);
+        Strikes = new Strikes(Ledger, Roster, Harm, ground.Barriers, this) { Log = new(NameOf) { NameOfSolid = met => VillageMap.SolidAt(met.Point) } };
         Posts = new Posts(Ledger, this);
         Posts.Found(StallPost, ActorOrigin.Seeded(VillageMap.Village, "keeper"));
         Posts.Restore(saved?.People.Posts ?? []);
@@ -241,7 +241,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     /// <summary>What a developer can have drawn over the village.</summary>
     internal IEnumerable<IOverlay> Overlays(IEngineContext engine) =>
     [
-        new PeopleOverlay(Roster, NameOf), new BodiesOverlay(Roster, Strikes), new ThingsOverlay(Uses, () => Player),
+        new PeopleOverlay(Roster, NameOf), new BodiesOverlay(Roster, Strikes), new BlowsOverlay(Strikes.Log!, Roster), new ThingsOverlay(Uses, () => Player),
         new GridOverlay(() => grid, ground.Barriers), new WaysOverlay(() => [(ways, grid)], engine.Spatial, who => NameOf(new ActorId(who))),
         new Overlay("days", "Where everyone of the village would be at this hour, by their day, and how far they are from it.", DrawDays),
     ];
@@ -1090,8 +1090,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         };
     }
 
-    public Blow? BlowOf(ActorId who, Attack attack, ActorId met)
+    public Blow? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
     {
+        why = null;
         if (attack.Speed > 0) shotSomeone.Add(who);
         if (who == Player) Met = met;
         string by = NameOf(who);
@@ -1099,6 +1100,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         // Of someone who has gone and left an arrow in the air there is nothing to count on for.
         if (Roster.PresenceOf(who) != Presence.Away) blows[by] = number + 1;
         if (ruleset.Hurts(attack.Name, KindOf(Ledger.OriginOf(met)), by, number) is double amount) return new Blow(amount, attack.Name, who);
+        why = "by chance";
         Tell("miss", met, NameOf(who), attack.Speed > 0 ? "arrow" : attack.Name);
         return null;
     }

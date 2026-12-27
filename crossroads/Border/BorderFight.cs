@@ -500,6 +500,11 @@ internal sealed class BorderFight : IActorMaker<Wounds, string>, IRosterRules, I
         return Attacks.GetValueOrDefault(deed);
     }
 
-    public Blow? BlowOf(ActorId who, Attack attack, ActorId met) => null;
+    public Blow? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
+    {
+        why = null;
+        return null;
+    }
+
     public bool Spares(ActorId who, ActorId met) => met != Player && cast[NameOf(who)].Side == cast[NameOf(met)].Side;
 }

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rusty.Engine;
 using RustyWorlds.Between;
 using RustyWorlds.Walking;
 
@@ -360,7 +361,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
             Turn(Facing.Yaw((aim - Feet) with { Y = 0 }, Yaw), Values.Turning.InWarning, seconds, Kind.Shoots ? float.PositiveInfinity : Values.CommitsAt - (float)at);
             if (at < Values.CommitsAt - 1e-6) return;
             if (Kind.Shoots && !Aims()) return;
-            now.Committed = at;
+            (now.Committed, now.YouThen) = (at, fight.You);
             Where(out _, out float aside);
             now.Began = aside;
             spin = 0;
@@ -488,7 +489,12 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
             now.Nears(gap, beyond);
         }
         else (blade, smear) = (RingFight.Touches(hand, tip, fight.You, RingFight.Body), ahead > 0 && ahead <= reaches && MathF.Abs(aside) <= now.Curve.ToSide);
-        if (!blade && !smear || !fight.Free(Middle, fight.YourMiddle)) return;
+        if (!blade && !smear) return;
+        if (!fight.Free(Middle, fight.YourMiddle, out SpatialHit wall))
+        {
+            now.Wall = wall;
+            return;
+        }
         met = (blade || Values.Counts != Counts.AimedAtYou && !Sweeps && ahead <= now.Curve.Drawn, ahead, aside, BlowInto);
         Settles(into >= 1);
     }
@@ -531,6 +537,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         now.Tired = fight.Yours.Tired;
         now.Values[RingValues.You] = fight.Values.WriteOf(RingValues.You);
         now.Values["hands"] = fight.Values.Hands;
+        if (fight.Log.IsOn) fight.Log.Add(RingLog.Of(this, now, fight.You));
     }
 
     /// <summary>How far ahead of him and to his right you are.</summary>

@@ -19,6 +19,7 @@ internal sealed class Shot(RingFight fight, Fighter by, Seen seen, Vector3 from,
     internal Fighter By => by;
     internal Seen Seen => seen;
     internal bool IsBall => by.Kind.Holds == Held.Gun;
+    internal Vector3 From { get; } = from;
     internal Vector3 At { get; private set; } = from;
     internal Vector3 Way => way;
     internal bool Flies { get; private set; } = true;

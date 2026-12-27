@@ -1,3 +1,5 @@
+using System.Numerics;
+using Crossroads.Scenes;
 using Crossroads.Village;
 using RustyWorlds.Actors;
 
@@ -6,11 +8,55 @@ namespace Crossroads.Tests.Village;
 /// <summary>How many blows someone has struck, which their dice go by, is kept while there is something else to keep of them.</summary>
 public sealed class BlowsTests
 {
+    /// <summary>What the dice say is told as chance, and a building by its name (docs/developer-tools.md, "Why a blow missed").</summary>
+    [Fact]
+    public void A_blow_that_misses_says_whether_it_was_chance_or_a_building() => VillagePlay.Run(homely: false, play =>
+    {
+        play.Step();
+        Crossroads.Village.Village village = play.Village;
+        StrikeLog log = village.Strikes.Log!;
+        log.Switch(true);
+        ActorId guard = village.Guard, player = village.Player;
+        // The dice go by how many blows there were, so blows that meet nobody bring it to where they say no.
+        MortalRules dice = new(seed: 7);
+        int misses = Enumerable.Range(1, 200).First(number => dice.Hurts("sword", "guard", "player", number) is null);
+        Assert.Equal(("guard", true), (Strikes() is var lands ? lands.Whom : "", lands.Landed));
+        while (village.Save().People.Blows["player"] < misses) village.BlowOf(player, Crossroads.Village.Village.Sword, guard, out _);
+        LoggedStrike missed = Strikes();
+        Assert.Equal(("guard", false, "by chance"), (missed.Whom, missed.Landed, missed.Says));
+
+        // Into a wall right before the player, with nobody in between whom it could have passed.
+        Box wall = VillageMap.Boxes.Where(one => one.Size.Y > 1.9f && one.Size.X < 12 && one.Size.Z < 12).MinBy(one => Vector3.Distance(one.Centre, VillagePlay.Street));
+        play.Go((wall.Centre + Vector3.UnitZ * (wall.Size.Z / 2 + .6f)) with { Y = 0 });
+        LoggedStrike shot = Next("shoot", -Vector3.UnitZ, null);
+        Assert.NotNull(VillageMap.SolidAt(shot.StoppedAt!.Value));
+        Assert.Equal((VillageMap.SolidAt(shot.StoppedAt.Value), $"stopped by {shot.Between}"), (shot.Between, shot.Says));
+
+        // Asks again and again, because one who is out of breath is refused.
+        LoggedStrike Next(string deed, Vector3? aim, ActorId? at)
+        {
+            long before = log.Last.LastOrDefault()?.Number ?? 0;
+            for (int i = 0; i < 1200; i++)
+            {
+                village.Strikes.Begin(player, deed, aim, at);
+                play.Step();
+                if (log.Last.FirstOrDefault(one => one.Number > before && one.By == "player") is { } one) return one;
+            }
+            throw new InvalidOperationException("The player never struck.");
+        }
+
+        LoggedStrike Strikes()
+        {
+            play.Go(village.Roster.StandingOf(guard).Feet + Vector3.UnitZ);
+            return Next("strike", null, guard);
+        }
+    });
+
     [Fact]
     public void The_count_of_someones_blows_keeps_nobody_in_the_save() => VillagePlay.Run(homely: false, play =>
     {
         ActorId guard = play.Village.Guard, folk = play.Village.Of("folk-1"), wolf = play.Village.Of("wolf-1");
-        for (int i = 0; i < 3; i++) foreach (ActorId one in (ActorId[])[guard, folk]) play.Village.BlowOf(one, Crossroads.Village.Village.Sword, wolf);
+        for (int i = 0; i < 3; i++) foreach (ActorId one in (ActorId[])[guard, folk]) play.Village.BlowOf(one, Crossroads.Village.Village.Sword, wolf, out _);
         play.Village.Harm.Hurt(guard, new Blow(1, "a fall"));
         Assert.Equal(new Dictionary<string, int> { ["folk-1"] = 3, ["guard"] = 3 }, play.Village.Save().People.Blows);
 

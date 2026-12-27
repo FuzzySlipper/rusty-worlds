@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
+using Rusty.Engine;
 
 namespace Crossroads.Ring;
 
@@ -63,6 +64,12 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
 
     /// <summary>When he committed himself, or null before that.</summary>
     internal double? Committed { get; set; }
+
+    /// <summary>Where you stood then.</summary>
+    internal Vector3 YouThen { get; set; }
+
+    /// <summary>What solid thing it would have met you through, if it did at any moment.</summary>
+    internal SpatialHit? Wall { get; set; }
     internal Came Came { get; set; }
 
     /// <summary>When it met you, or was over, and how far ahead of him and to his right you were then.</summary>

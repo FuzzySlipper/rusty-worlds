@@ -201,9 +201,10 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public string PlaceAt(Vector3 feet) => PlayersPlace;
     public BodySize? BodyOf(ActorId who) => BodyOf(ledger.OriginOf(who));
     public Inspector? Inspector => field ??= new(Roster, ledger, who => ledger.OriginOf(who).Name, at => $"{at:0} s", () => Player, folk);
+    public StrikeLog? Blows => bow.Strikes.Log;
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) =>
     [
-        new PeopleOverlay(Roster, who => ledger.OriginOf(who).Name), new BodiesOverlay(Roster, bow.Strikes), new ThingsOverlay(doors.Uses, () => Player),
+        new PeopleOverlay(Roster, who => ledger.OriginOf(who).Name), new BodiesOverlay(Roster, bow.Strikes), new BlowsOverlay(bow.Strikes.Log!, Roster), new ThingsOverlay(doors.Uses, () => Player),
         new DoorsOverlay(closed, () => Grid), new GridOverlay(() => Grid, Ground.Barriers), new WaysOverlay(() => ground.Ways, engine.Spatial, who => ledger.OriginOf(new ActorId(who)).Name),
     ];
     public Vector3 PlayerFeet => Loads ? default : Roster.StandingOf(Player).Feet;

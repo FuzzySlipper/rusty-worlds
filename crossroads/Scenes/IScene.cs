@@ -220,6 +220,9 @@ internal interface IScene : ISightRules, IDisposable
 
     Minds? Minds => null;
 
+    /// <summary>Where the last blows and shots are kept with why they missed, for a developer who switches that on. Null where nobody strikes.</summary>
+    StrikeLog? Blows => null;
+
     /// <summary>What a tool reads of the scene, or null when there is nothing to say.</summary>
     JsonObject? Observe();
 

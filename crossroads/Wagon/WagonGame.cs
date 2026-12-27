@@ -186,7 +186,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         Roster = new Roster(Store, Ledger, this, saved?.Clock.Now ?? plan.Begins);
         Contents = new Contents(Things, Ledger, Roster, goods.Containers, goods);
         Harm = new Harm(Ledger, Roster, this);
-        Strikes = new Strikes(Ledger, Roster, Harm, Walkable.Barriers, this);
+        Strikes = new Strikes(Ledger, Roster, Harm, Walkable.Barriers, this) { Log = new(NameOf) };
         People people = new(Roster, Lying, NameOf);
         Uses = new Uses(Ledger, Roster, Walkable.Barriers, this, Things, people) { Play = play };
         Doorways = new Doorways(closed, Things, people, Walkable.Barriers, WagonMap.Place);
@@ -372,7 +372,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     /// <summary>What a developer can have drawn over the road.</summary>
     internal IEnumerable<IOverlay> Overlays(IEngineContext engine) =>
     [
-        new PeopleOverlay(Roster, NameOf), new BodiesOverlay(Roster, Strikes), new ThingsOverlay(Uses, () => Player),
+        new PeopleOverlay(Roster, NameOf), new BodiesOverlay(Roster, Strikes), new BlowsOverlay(Strikes.Log!, Roster), new ThingsOverlay(Uses, () => Player),
         new DoorsOverlay(closed, () => grid), new GridOverlay(() => grid, Walkable.Barriers), new WaysOverlay(() => [(ways, grid)], engine.Spatial, who => NameOf(new ActorId(who))),
     ];
 
@@ -994,8 +994,9 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     public void Began(ActorId who, Actor actor, Attack attack) => met = null;
 
     /// <summary>Two strokes kill. An arrow stays in, and kills later.</summary>
-    public Blow? BlowOf(ActorId who, Attack attack, ActorId met)
+    public Blow? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
     {
+        why = null;
         this.met = met;
         if (attack != Bow) return new Blow(1, attack.Name, who);
         Wounds(met, Roster.Now + Bleeds * Pace);
