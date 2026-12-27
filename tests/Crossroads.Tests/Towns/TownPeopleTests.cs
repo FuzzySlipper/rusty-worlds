@@ -1,0 +1,142 @@
+using System.Numerics;
+using Crossroads.Towns;
+using RustyWorlds.Actors;
+using RustyWorlds.Towns;
+using RustyWorlds.Walking;
+
+namespace Crossroads.Tests.Towns;
+
+/// <summary>Twelve people live their day in whichever town they are given, and find a place when something in it isn't as it was.</summary>
+public sealed class TownPeopleTests
+{
+    private static readonly double[] hours = [9, 12.2, 14, 18, 23, 7];
+
+    [Fact]
+    public void Nothing_is_wrong_with_the_old_village_and_everybody_has_a_place_of_their_own_at_every_hour() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        Everybody(game, hours);
+        foreach (Building building in game.Town.Buildings) Assert.All(game.Town.LookUpClose(building.Number)!, spot => Assert.NotNull(spot.At));
+        Assert.Equal([], TownFaults.Of(game.Town).Select(fault => fault.Says));
+    });
+
+    /// <summary>The same people with the same code, in a town that is laid out quite differently and has beds for four of them.</summary>
+    [Fact]
+    public void They_live_in_a_lonely_farm_as_well() => TownPlay.Play(Farm.Lay(new(8, 0, -5), 1.1f), game =>
+    {
+        Everybody(game, hours);
+        Assert.Equal([], TownFaults.Of(game.Town).Select(fault => fault.Says));
+        game.Life.PassTo(23);
+        Assert.Equal(4, game.Life.People.Count(who => game.Town.Of(who)!.Value.For == Good.Bed));
+        // They move on, and nothing of the farm is left.
+        game.Life.MoveInto(OldVillage.Lay(default));
+        game.Life.BeNear(true, deferred: false);
+        game.Step(1);
+        Everybody(game, 23);
+        Assert.Equal(12, game.Life.People.Count(who => game.Town.Of(who)!.Value.For == Good.Bed));
+    });
+
+    private static void Everybody(TownPlay game, params double[] hours)
+    {
+        foreach (double hour in hours)
+        {
+            game.Life.PassTo(hour);
+            game.Step(1);
+            Assert.Equal([], game.NotThere());
+            Assert.Equal(12, game.Life.People.Select(who => game.Town.Of(who)).Distinct().Count());
+        }
+    }
+
+    [Fact]
+    public void At_noon_they_walk_to_where_they_rest_and_after_that_back_to_work() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        foreach (double hour in (double[])[12, 13])
+        {
+            game.Life.PassTo(hour - .01);
+            game.Step(1);
+            Spot[] before = [.. game.Life.People.Select(who => game.Town.SpotOf(who)!.Value)];
+            // Nobody jumps: they go on foot, a step at a time.
+            Dictionary<ActorId, Vector3> stood = game.Life.People.ToDictionary(who => who, who => game.Of(who).Feet);
+            for (int i = 0; i < 80 / TownPlay.Seconds; i++)
+            {
+                game.Step();
+                foreach (ActorId who in game.Life.People)
+                {
+                    Vector3 feet = game.Of(who).Feet;
+                    Assert.InRange(Vector3.Distance(feet, stood[who]), 0, .25f);
+                    stood[who] = feet;
+                }
+            }
+            Assert.Equal([], game.NotThere());
+            Assert.NotEqual(before, game.Life.People.Select(who => game.Town.SpotOf(who)!.Value));
+        }
+    });
+
+    [Fact]
+    public void Whose_house_burns_at_night_goes_to_a_bed_at_the_inn_and_sleeps_at_home_again_once_it_stands() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        game.Life.PassTo(23);
+        game.Step(1);
+        ActorId[] family = [.. game.Life.People.Where(who => game.Town.Of(who)!.Value.Building == 5)];
+        Assert.Equal(2, family.Length);
+        game.Life.Burn(5, true);
+        Assert.All(family, who => Assert.Equal((1, Good.GuestBed), game.Town.Of(who) is Seat seat ? (seat.Building, seat.For) : default));
+        game.Step(75);
+        Assert.Equal([], game.NotThere());
+        Assert.All(family, who => Assert.Contains("no home any more", game.Life.Answer(who)));
+        // By day they work and rest like the others.
+        Everybody(game, 9, 12.2, 18);
+        game.Life.Burn(5, false);
+        Everybody(game, 23);
+        Assert.All(family, who => Assert.Equal((5, Good.Bed), game.Town.Of(who) is Seat seat ? (seat.Building, seat.For) : default));
+    });
+
+    [Fact]
+    public void Shut_gates_keep_everybody_out_until_there_is_a_gap_in_the_wall() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        Assert.True(IsOpen());
+        game.Life.Shut(true);
+        game.Step();
+        Assert.False(IsOpen());
+        Assert.Equal([], TownFaults.Of(game.Town).Select(fault => fault.Says));
+        Everybody(game, 12.2);
+        game.Life.Open(true);
+        game.Step();
+        Assert.True(IsOpen());
+        game.Life.Open(false);
+        game.Step();
+        Assert.False(IsOpen());
+        game.Life.Shut(false);
+        game.Step();
+        Assert.True(IsOpen());
+
+        bool IsOpen() => game.Life.Grid!.Joined(new(2.1f, 0, 44.1f), new(.1f, 0, 20.1f), 1 << 18);
+    });
+
+    [Fact]
+    public void They_look_at_the_player_only_while_they_are_talked_to() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        ActorId who = game.Life.People[7];
+        game.Step(1);
+        (Vector3 feet, float yaw) = (game.Of(who).Feet, game.Of(who).Yaw);
+        game.Player = feet + Facing.Forward(yaw + MathF.PI / 2) * 1.2f;
+        game.Step(5);
+        Assert.Equal(yaw, game.Of(who).Yaw);
+        Assert.Null(game.Life.Uses.Begin(game.Life.Player, game.Life.NameOf(who), "talk"));
+        game.Step(.5);
+        Assert.InRange(Vector3.Dot(Facing.Forward(game.Of(who).Yaw), Vector3.Normalize(game.Player - feet)), .999f, 1.001f);
+        Assert.Equal($"{game.Life.NameOf(who)} is at work, in the guardhouse until 12:00.", game.Life.Happened.Last[^1].Why);
+        // They go away, and whoever they spoke to turns back to what they were at.
+        game.Player = feet + new Vector3(20, 0, 0);
+        game.Step(4);
+        Assert.Equal((feet, yaw), (game.Of(who).Feet, game.Of(who).Yaw));
+    });
+
+    [Fact]
+    public void A_step_in_which_nothing_changes_makes_nothing_new() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        game.Step(3);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 200; i++) game.Step();
+        Assert.InRange((GC.GetAllocatedBytesForCurrentThread() - before) / 200, 0, 64);
+    });
+}

@@ -31,6 +31,9 @@ internal sealed class BoxWorld : IDisposable
 {
     private const ulong CubeAsset = 1, FirstDrawnId = 1_000_000;
 
+    /// <summary>The most columns a grid may have: a village in cells of a quarter of a metre.</summary>
+    private const uint MostCells = 1 << 18;
+
     private readonly IEngineContext engine;
     // Everything the scene made, let go in the opposite order.
     private readonly Stack<IDisposable> owned = [];
@@ -135,6 +138,7 @@ internal sealed class BoxWorld : IDisposable
         {
             GridId = id,
             CellSize = cell,
+            MaximumCells = MostCells,
             SnapAbove = snap,
             SnapBelow = snap,
             Character = standard with { Shape = standard.Shape with { StandingHeight = body.Height, Radius = body.Radius } },
