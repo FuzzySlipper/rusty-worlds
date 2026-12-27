@@ -124,12 +124,12 @@ public sealed class OneSoldierTests
             game.Attacks["yours"] = new Attack("sabre", Reach: 2, WindUp: .3f, Recovery: .16f) { Push = .2f, Way = -Vector3.UnitX };
             game.HarmOf = attack => attack.Name == cut.Id ? cut.Damage : 1;                          // BlowOf
             You = Puts("captain", default);
-            PressureValues tactical = new() { Pause = 2, AtOnce = 2, Knows = 5, UnknownLast = true, FirstMisses = true };
+            PressureValues adventurous = new() { Pause = 2, AtOnce = 2, Knows = 5, UnknownLast = true, FirstMisses = true };
 
             game.Steps = new HitSteps<BlowAt>();                                                     // Steps: push, flinch and stagger as Worlds has them
             game.Reels = who => new ReelValues { Flinches = .3f, Staggers = .9f };                  // ReelsOf
             game.StrikesAt = who => who == You ? StruckAt.SeenFromInside : StruckAt.SeenFromOutside;  // HowStruck
-            game.Presses = who => who == You ? tactical : null;                                      // PressureOn
+            game.Presses = who => who == You ? adventurous : null;                                     // PressureOn
             game.Guarding = GuardsIn;                                                                // GuardsIn
             game.AsksGuard = Guards;                                                                 // Guards
         }

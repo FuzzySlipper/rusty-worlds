@@ -307,7 +307,7 @@ if (shot.Why != Spared.No) aim = WideShot.PastTheEar(met.At, way, WideShot.Side(
 **With a roster** `Strikes` does all of that. The game says who has a pressure, and names whom its enemies go for. For everybody else nothing changes.
 
 ```csharp
-public PressureValues? PressureOn(ActorId who, Actor actor) => who == player ? tactical : null;      // asked often, so it is one that is kept
+public PressureValues? PressureOn(ActorId who, Actor actor) => who == player ? adventurous : null;   // asked often, so it is one that is kept
 
 strikes.IsAfter(archer, player);                                    // sooner than their first blow, if the game wants it
 strikes.Begin(archer, "shoot", at: player);                         // asks for the turn at whoever is named

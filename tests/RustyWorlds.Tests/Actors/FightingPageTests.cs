@@ -333,10 +333,10 @@ public sealed class FightingPageTests
 
     private sealed class InARoster(Roster roster, ActorId player)
     {
-        private readonly PressureValues tactical = new() { Pause = 2, AtOnce = 2, Knows = 5, UnknownLast = true, FirstMisses = true };
+        private readonly PressureValues adventurous = new() { Pause = 2, AtOnce = 2, Knows = 5, UnknownLast = true, FirstMisses = true };
 
         // page
-        public PressureValues? PressureOn(ActorId who, Actor actor) => who == player ? tactical : null;      // asked often, so it is one that is kept
+        public PressureValues? PressureOn(ActorId who, Actor actor) => who == player ? adventurous : null;   // asked often, so it is one that is kept
         // end
 
         private static readonly GuardValues Values = new();
