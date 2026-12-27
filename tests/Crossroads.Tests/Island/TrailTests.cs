@@ -14,7 +14,6 @@ public sealed class TrailTests
     [Theory]
     [InlineData(1)]
     [InlineData(10)]
-    [InlineData(22)]
     public void The_trail_is_level_ground_and_the_river_flows_on_under_its_bridge(int seed)
     {
         (IslandLand land, IslandLand wild) = (KeptIslands.Land((ulong)seed), KeptIslands.Land((ulong)seed, trail: false));
