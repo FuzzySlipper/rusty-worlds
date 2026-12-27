@@ -210,7 +210,7 @@ void IStrikeRules.Ended(in ShotEnd end)
 
 - **There are five ends:** somebody, something that can be struck, something solid, as far as it flies, and where the ground isn't ready.
 - **Where the ground isn't ready, nobody knows what it would have met.** So that is never called a miss, neither to the game, nor to the mind of whoever shot (`NewsKind.Lost`), nor in the [log of blows](developer-tools.md).
-- **Speed changes nothing about the end.** A ball that goes thirty metres in one step stops at the same edge as an arrow that takes a second for them.
+- **Speed changes nothing about the end.** A ball that goes thirty metres in one step stops at the same edge as an arrow that takes a second for them. It is asked at each whole metre of the flight, so a gap between two of those stops neither.
 - **A game that wants to shoot further than its ground is ready** has to make more of it ready. Worlds doesn't guess what lies beyond.
 
 ## What Dagger has today
