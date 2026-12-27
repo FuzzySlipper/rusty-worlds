@@ -13,7 +13,6 @@ internal sealed class SceneDebugModule(Func<Stage> stage, Func<DebugCommandResul
     public DebugCommandResult Start(string name)
     {
         if (!SceneList.Has(name)) return DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, $"There is no scene '{name}': see scene.list.");
-        if (stage().WhyNot(name) is string why) return DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, why);
         stage().Start(name, shows: stage().OnAPage);
         return observe();
     }

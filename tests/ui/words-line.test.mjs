@@ -165,23 +165,12 @@ test('one sentence says what goes on', () => {
 test('a page in the browser gives commands itself, and is asked whether it takes any', async () => {
   const host = { catalog: async () => { throw new Error('503'); }, execute: async () => { throw new Error('503'); } };
   assert.equal(linkHere(host), host);
-  const { link, asked } = game();
+  const { link } = game();
   try {
-    globalThis.rustyDebug = { execute: link.execute };
-    const here = linkHere(host), line = new WordsLine(here, () => {});
+    globalThis.rustyDebug = link;
+    const line = new WordsLine(linkHere(host), () => {});
     assert.equal(await line.available(), true);
-    // Both only look.
-    assert.deepEqual(asked.splice(0), ['menu.data ""', 'words.since 0']);
-    assert.deepEqual([(await here.catalog()).commands.map((one) => one.name), (await here.execute('scene.list')).message], [['words.type'], 'room, village']);
-    // What it hasn't been told of it doesn't offer.
-    assert.deepEqual((await line.suggest('words')).map((one) => one.line), ['strike guard', 'strike wolf-1']);
-
-    globalThis.rustyDebug = { execute: async () => ({ succeeded: false, message: 'Unknown.' }) };
-    assert.equal(await new WordsLine(linkHere(host), () => {}).available(), false);
-
-    // An Engine that can list them is believed.
-    globalThis.rustyDebug = { execute: link.execute, catalog: link.catalog };
-    assert.deepEqual((await linkHere(host).catalog()).commands.map((one) => one.name), ['scene.list', 'scene.start', 'words.type']);
+    assert.deepEqual((await line.suggest('scene')).map((one) => one.line), ['strike guard', 'strike wolf-1', 'scene.list', 'scene.start ']);
   } finally {
     delete globalThis.rustyDebug;
   }

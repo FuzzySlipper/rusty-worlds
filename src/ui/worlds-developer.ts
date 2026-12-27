@@ -1,4 +1,4 @@
-import { commandOffered, isDeveloper, offeredFrom, quoted, type Command, type CommandLink, type CommandResult } from './words-line.js';
+import { commandOffered, isDeveloper, quoted, type Command, type CommandLink, type CommandResult } from './words-line.js';
 import type { MountPanel } from './words-console.js';
 
 /** Something the shell shows, which it has gone again when it closes. */
@@ -411,7 +411,7 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
     const inside = make('div', 'console');
     slot.append(inside);
     let gone = false, mounted: Awaited<ReturnType<MountPanel>> | null = null, wanted = false;
-    const commands = link.catalog().then(offeredFrom);
+    const commands = link.catalog().then((catalog) => catalog.commands);
     consoleSlot = slot;
     toTheLine = () => {
       wanted = true;
@@ -458,12 +458,7 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
       count.textContent = `${found} of ${rows.length}`;
     };
     search.addEventListener('input', show);
-    void link.catalog().then(({ commands, whyNotAll }) => {
-      if (whyNotAll !== undefined) {
-        search.hidden = true;
-        count.textContent = whyNotAll;
-        return;
-      }
+    void link.catalog().then(({ commands }) => {
       rows = [...commands].sort((one, other) => one.name.localeCompare(other.name)).map(({ name, description, parameters }) => {
         const element = make('div', 'row'), does = make('div', 'does');
         if (parameters.length === 0) does.append(button('Run', () => void give(name).then(({ succeeded, message }) => {
