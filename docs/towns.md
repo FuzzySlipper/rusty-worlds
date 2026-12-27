@@ -247,6 +247,8 @@ On a page of the developer menu: another village, burn this house, open the wall
 | `Towns/LaidTown.cs` | How a list becomes what a town says (`ITownSource`) |
 | `Island/IslandVillage.cs` | The level ground and the road to it |
 
+A step of the twelve took 0.04 ms at rest and 0.09 ms while all of them walked, in a debug build on a busy machine, and nothing is allocated. The drawing took 5 ms, once a second while the page is open. Finding out where one can walk in the whole village takes about 0.4 s, and happens when you come near and when something is burnt, opened or shut. On a desktop that goes on in the background. A page in the browser has no background, and stood still for about two seconds each time.
+
 **Tested without playing:**
 
 - Wandering's blocks and rules, copied as test data together with its order and its dice, give the same towns, block for block.
