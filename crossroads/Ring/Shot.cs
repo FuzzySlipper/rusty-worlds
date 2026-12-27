@@ -19,6 +19,7 @@ internal sealed class Shot(RingFight fight, Fighter by, Seen seen, Vector3 from,
     internal Fighter By => by;
     internal Seen Seen => seen;
     internal bool IsBall => by.Kind.Holds == Held.Gun;
+    internal Vector3 From { get; } = from;
     internal Vector3 At { get; private set; } = from;
     internal Vector3 Way => way;
     internal bool Flies { get; private set; } = true;
@@ -50,6 +51,8 @@ internal sealed class Shot(RingFight fight, Fighter by, Seen seen, Vector3 from,
             if (other == by || !other.Stands || RingFight.Between(At, end, other.Feet, other.Kind.Body, out Vector3 there) > other.Kind.Body.Radius || Vector3.Distance(At, there) >= stops) continue;
             (stops, meets, hurts) = (Vector3.Distance(At, there), other, false);
         }
+        // For the log of blows: whether it would have met you where you stood when he settled where it goes.
+        if (fight.Log.IsOn && seen.YouThen is Vector3 then && RingFight.Between(At, end, then, RingFight.Body, out Vector3 was) <= RingFight.Body.Radius && Vector3.Distance(At, was) < stops) seen.WouldHaveMet = true;
         bool over = stops < far;
         At += way * MathF.Min(far, stops);
         gone += far;

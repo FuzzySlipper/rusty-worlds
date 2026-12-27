@@ -37,14 +37,18 @@ public sealed class Doing
     internal List<ActorId> Struck { get; } = [];
     internal List<ulong> Broken { get; } = [];
 
+    /// <summary>What is noted of it for the log, while that is on.</summary>
+    internal Nearly? Nearly { get; set; }
+
     internal void Begin(Attack attack, ActorId? at, System.Numerics.Vector3 aim, ulong step)
     {
         (Attack, At, Aim, Into, Step, Loosed, Over) = (attack, at, aim, 0, step, false, false);
+        Nearly = null;
         Struck.Clear();
         Broken.Clear();
         Count++;
     }
 
     internal void Go(float seconds, ulong step) => (Into, Step) = (Into + seconds, step);
-    internal void Stop() => (Attack, At) = (null, null);
+    internal void Stop() => (Attack, At, Nearly) = (null, null, null);
 }

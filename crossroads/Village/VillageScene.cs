@@ -63,6 +63,7 @@ internal sealed class VillageScene : IScene
     public WalkGrid Grid => Village.WalkedOn;
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) => Village.Overlays(engine);
     public Inspector? Inspector => Village.Inspector;
+    public StrikeLog? Blows => Village.Strikes.Log;
     public Minds? Minds => Village.Minds;
     public string PlaceAt(Vector3 feet) => VillageMap.PlaceAt(feet);
     public HourCame PassTo(double hour) => Village.Hours.PassTo(hour);

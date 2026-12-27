@@ -8,6 +8,7 @@ There are several and a menu for them, and a game can take each by itself.
 | --- | --- |
 | [The menu](#the-menu) | Pages of buttons, boxes and lists for all of these, and for whatever a scene has to try out |
 | [Overlays](#overlays) | Drawing what is normally hidden over the game |
+| [Why a blow missed](#why-a-blow-missed) | What kept each blow and shot from landing, and by how much, drawn where it happened |
 | [Jumping about](#jumping-about) | Going to a person or a place, and putting somebody somewhere |
 | [Inspecting anyone](#inspecting-anyone) | One answer to who this is, what they are doing and why |
 | [Following somebody](#following-somebody) | The view stays behind somebody, and tells each time they decide otherwise |
@@ -22,6 +23,7 @@ All of them are developer commands. You click them in the menu, type them there 
 | --- | --- |
 | `overlays.data` | Every overlay here, what it shows, and whether it is on |
 | `people.data guard` | One of them, or everybody with `all`: name, number, place, where they stand, and each line of `people.inspect` with what it answers |
+| `blows.data` | The last forty blows and shots, and for each: whose, whom it was meant for, whether it landed, why not, by how much, and where everything was |
 | `follow.data` | Whom the view follows, how it is with them, for how long they have stood still, and each thing that was told with what it was before and how many times |
 | `jump.data` | Where the player is, and everything here with a name, the nearest first |
 | `jump.fits 4 0 -12 true` | Whether a body fits there, why not, and how high the floor is |
@@ -48,6 +50,7 @@ Every command that does something also says whether it was done.
 | Time | Choose a speed, stop, go one step, and have the world wait for you or run |
 | Overlays | Tick what is to be drawn |
 | People | Inspect somebody, follow them, go to them or bring them |
+| Blows | Have it said why blows miss, and read the last ones, in scenes where somebody strikes |
 | Follow | Have the view stay behind anybody here, and read what they decide |
 | Jump | Go to a person, a thing, a spot or an hour, or have the view fly without you |
 | Weather | Choose which weather it is, in scenes that have any |
@@ -115,6 +118,7 @@ What is on stays on when another scene begins, if that scene has it too. While t
 | --- | --- |
 | `people` | Everyone here, over their heads: who they are, what they are doing and to whom, and which way they face. Grey is asleep, down or out of sight |
 | `bodies` | The room everybody takes. A blow is orange while it is coming, red while it lands and grey afterwards, as far and as wide as it reaches. A shot shows how far it has flown |
+| `blows` | The last blows and shots that missed, and [why](#why-a-blow-missed) |
 | `things` | Everything you could use near by. Green is within your reach, with what you could do with it. Red is near enough, but something is in the way. Grey is too far off |
 | `doors` | Every door, open or shut, and whether walkers have a way through it. Red words are a door where the two don't agree: shut with a way through, or open without one |
 | `grid` | Where walkers can stand about you. A red cross is closed to them, for example by water. A red line is where the grid would lead somebody through a wall |
@@ -165,6 +169,72 @@ In Crossroads all of that is about twenty lines.
 - Its panel keeps its tick boxes too.
 
 A game can only have the overlay of a part that it uses. Until Dagger's doors are Worlds' doors, for example, it draws its own.
+
+## Why a blow missed
+
+| You type | What it does |
+| --- | --- |
+| `overlays.on blows` | From now on keeps every blow and shot, and draws those that missed. `overlays.off blows` stops both |
+| `blows.list` | Names the last forty, the last one first, with those that landed |
+
+The Blows page of the menu does both, with a tick and a list. The village, the parish, the wagon and the ring have it.
+
+**What missed is drawn where it happened,** for twelve seconds of the world or until four others have missed since. The last one is red and those before it are grey. You see how far the blow reached and how wide, where they stood whom it was meant for, and a cross where something stopped it. A line shows how far they went while it was coming. Two lines of words say who struck at whom, and why it missed. It all stays while the world is held. If it was meant for you, the words stand over whoever struck.
+
+This is from a raid:
+
+```
+10  0.5 s ago  player, bow: nearest was guard, 41 cm too far to the right
+9  1.0 s ago  raider-4, sword at folk-4: hit folk-4, 22 health
+```
+
+And this from the ring:
+
+```
+7  3.9 s ago  fighter, from above at you: stepped away, 1.1 m too far to the right, 0.9 m from where they stood when it began
+1  16.0 s ago  fighter, shot at you: let off, because it was his first at you
+```
+
+| It says | When |
+| --- | --- |
+| too far | It ended before them. It says how far they were out of its reach |
+| beside | It went past them. For a swing it says by how many degrees and at what angle they stood, and for a shot by how much and on which side, or over or under them |
+| stepped away | It would have met them where they stood when it began, and they have moved since. In the ring it is from where they stood when he committed himself |
+| between | A wall, a door or somebody else was in the way, and which |
+| spared | The game lets this one not hurt that one, such as a friend |
+| out of sight, gone | They were hidden, or away or dead, by the time it fell |
+| broken off | It never fell, because whoever struck went down, fell asleep or left |
+| nobody near | It was meant for nobody, and nobody was near |
+| by the rules, or a reason of the game | It met them, and the game's own rules said no. In the village that is `by chance`, and with the blunt arrows of the parish `blunt` |
+
+The ring says `guarded` for a blow that a guard stopped, and `let off` for a shot that was meant to miss you, with the reason. A shot he gave up because another stood in the way is `lowered`, with who that was.
+
+**Every reason comes from the place that decided it.** `Strikes` notes it while it looks for whom a blow meets, and nothing is worked out a second time. A blow that lasts keeps the moment in which it came nearest to landing. A blow of yours is meant for nobody in particular, so it names whoever was nearest.
+
+A blow that was refused before it began isn't here, since nobody struck. The border decides its blows in moments of its own and isn't here yet.
+
+While it is off, nothing is kept and no memory is made. On or off, a fight comes out the same to the last figure.
+
+### What a game does for it
+
+A game whose blows go through `Strikes` gives it a log, and has the overlay, the commands and the page from that:
+
+```csharp
+Strikes = new Strikes(ledger, roster, harm, barriers, this) { Log = new(NameOf) };
+new BlowsOverlay(Strikes.Log, roster);
+new BlowsDebugModule(() => strikes.Log);
+EveryGamesPages.Blows(() => strikes.Log);
+```
+
+**It names reasons of its own** where it says what a blow does. When `IStrikeRules.BlowOf` answers null, `why` is what is shown, for example "dodged". With `NameOfSolid` it can say "the smithy" instead of "a wall".
+
+A game that decides blows itself, as the ring does, calls `StrikeLog.Step` as its time goes on, and `StrikeLog.Add` when a blow is over, with whatever it went by. It asks `IsOn` first, so that nothing is worked out while it is off. `RingLog.cs` is that for the ring.
+
+### What each game would delete
+
+**Dagger:** its overlay `swing`, which draws your last swing. This draws everybody's, with the reason. The attack gates in `actor.trace` stay, because they say why somebody didn't begin to strike, which is another question. It has the log once its blows go through `Strikes`, or adds them itself where it decides them.
+
+**Wandering:** nothing, for none of its commands or overlays say why a blow missed. It would call `StrikeLog.Add` where it decides that.
 
 ## Jumping about
 

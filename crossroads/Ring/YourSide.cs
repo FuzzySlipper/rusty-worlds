@@ -301,7 +301,7 @@ internal sealed class YourSide(RingFight fight, uint dice)
         // Whoever has no breath has to ask again, unless they go on holding it.
         if (HeldBack is NoBreath || As.Forbids is not null) asked = false;
         if (HeldBack is not null) return;
-        if (Does == YourDoing.Warning) fight.Notes("broke-off");
+        if (Does == YourDoing.Warning) fight.YourBlowBreaksOff();
         // From wherever your arms are. Coming down already, they turn round where they are.
         float height = Height;
         raisedFrom = height > 0 ? Form.AtRest : ArmDrawn();

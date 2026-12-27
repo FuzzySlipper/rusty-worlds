@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using Crossroads.Scenes;
+using Rusty.Engine;
 using Rusty.Engine.Debugging;
+using RustyWorlds.Actors;
 using RustyWorlds.Developing;
 
 namespace Crossroads.Tests.Scenes;
@@ -15,7 +17,7 @@ public sealed class MenuTests
         product.RegisterDebugCommands(commands);
         MenuDebugModule menu = commands.All.OfType<MenuDebugModule>().Single();
         HashSet<string> names = [.. commands.All.SelectMany(module => module.GetType().GetMethods()).SelectMany(method => method.GetCustomAttributes(typeof(DebugCommandAttribute), false)).Cast<DebugCommandAttribute>().Select(one => one.Name)];
-        foreach (string scene in (string[])["village", "walking", "parish", "night", "downpour"])
+        foreach (string scene in (string[])["village", "walking", "parish", "night", "downpour", "ring"])
         {
             Assert.True(product.Console.Do($"start {scene}").Done);
             for (int i = 0; i < 2000 && product.Stage.Loading!.IsOpen; i++) window.Update(1);
@@ -38,6 +40,31 @@ public sealed class MenuTests
             Assert.Equal((stood, false), (Window.All(product.Stage), product.Stage.Meddling.Happened));
         }
     }, () => new(1, 1, 0, 0));
+
+    /// <summary>What became of every blow of a raid is on a page of its own, which is there where somebody strikes.</summary>
+    [Fact]
+    public void Why_blows_missed_is_switched_on_and_read_from_its_page() => Loaded.InTheWindow("raid", (product, window) =>
+    {
+        Commands commands = new();
+        product.RegisterDebugCommands(commands);
+        MenuDebugModule menu = commands.All.OfType<MenuDebugModule>().Single();
+        window.Update(5);
+        JsonNode tick = Assert.Single(Lines())!;
+        Assert.Equal((false, "overlays.on blows"), ((bool)tick["isOn"]!, (string)tick["on"]!));
+        Assert.True(commands.All.OfType<OverlaysDebugModule>().Single().On("blows").Succeeded);
+        window.Tap(KeyboardControl.KeyT);
+        StrikeLog log = product.Stage.Scene.Blows!;
+        for (int i = 0; i < 90 && log.Last.Count < 25; i++) window.Update(60);
+        Assert.Contains(log.Last, one => one.Landed);
+        Assert.All(log.Last, one => Assert.True(one.Landed || one.Why.Length > 0, $"{one}"));
+        Assert.Equal(log.Last.Count, Lines().Count(line => (string)line!["kind"]! == "row"));
+        // The street has nobody who strikes, and so no such page.
+        Assert.True(product.Console.Do("start street").Done);
+        window.Update(5);
+        Assert.DoesNotContain("blows:", menu.List().Message);
+
+        JsonArray Lines() => JsonNode.Parse(menu.Data("blows").Message)!["lines"]!.AsArray();
+    });
 
     /// <summary>What is to be tried with the weather can all be done from its page: the time shortly before the rain, and to push the storm away.</summary>
     [Fact]

@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
+using Rusty.Engine;
 
 namespace Crossroads.Ring;
 
@@ -35,6 +36,14 @@ internal readonly record struct Moment(double At, Vector2 Foe, float Yaw, float 
 /// <param name="Strikes">Whether he has a blow or a shot under way.</param>
 internal readonly record struct Other(Vector2 At, bool Knows, bool Strikes);
 
+/// <summary>Which condition kept a blow from meeting you, and by how much.</summary>
+/// <param name="Beside">Whether you were too far to one side, and not too far off.</param>
+/// <param name="Metres">By how much, unless it goes by the angle.</param>
+/// <param name="Degrees">By how much of an angle.</param>
+/// <param name="Aside">How far to his right you were.</param>
+/// <param name="Off">How far from straight ahead of him you were, in degrees, where the angle decided.</param>
+internal readonly record struct Short(bool Beside, float? Metres, float? Degrees, float Aside, float? Off);
+
 /// <summary>One blow of an enemy from its warning to its hit point, with all that decided it. It is what the look from above shows.</summary>
 internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObject values)
 {
@@ -63,6 +72,21 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
 
     /// <summary>When he committed himself, or null before that.</summary>
     internal double? Committed { get; set; }
+
+    // What only the log of blows wants. It is null while that is off.
+
+    /// <summary>Where you stood when he committed himself, and whether it would have met you there.</summary>
+    internal Vector3? YouThen { get; set; }
+    internal bool WouldHaveMet { get; set; }
+
+    /// <summary>What the last check of a blow that didn't meet you found.</summary>
+    internal Short? Short { get; set; }
+
+    /// <summary>What solid thing it would have met you through, if it did at any moment.</summary>
+    internal SpatialHit? Wall { get; set; }
+
+    /// <summary>Who stood in the way when he lowered his weapon.</summary>
+    internal Fighter? InTheWay { get; set; }
     internal Came Came { get; set; }
 
     /// <summary>When it met you, or was over, and how far ahead of him and to his right you were then.</summary>

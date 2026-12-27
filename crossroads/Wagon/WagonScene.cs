@@ -90,6 +90,7 @@ internal sealed class WagonScene : IScene
     public WalkGrid Grid => Game.Grid;
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) => Game.Overlays(engine);
     public Inspector? Inspector => Game.Inspector;
+    public StrikeLog? Blows => Game.Strikes.Log;
     public string PlaceAt(Vector3 feet) => PlayersPlace;
     public HourCame PassTo(double hour) => Game.PassTo(hour);
     public IReadOnlyList<string> Weathers => Game.Rain is null ? [] : DownpourSkies.Names;

@@ -26,7 +26,7 @@ internal sealed class ParishBow : IStrikeRules, IHarmRules
     internal ParishBow(ActorId player, Ledger ledger, Roster roster, Barriers barriers, Atlas atlas, Grounds grounds, Action hit)
     {
         (this.player, this.ledger, this.roster, this.atlas, this.grounds, this.hit) = (player, ledger, roster, atlas, grounds, hit);
-        Strikes = new Strikes(ledger, roster, new Harm(ledger, roster, this), barriers, this);
+        Strikes = new Strikes(ledger, roster, new Harm(ledger, roster, this), barriers, this) { Log = new(who => ledger.OriginOf(who).Name) };
     }
 
     internal Strikes Strikes { get; }
@@ -53,7 +53,12 @@ internal sealed class ParishBow : IStrikeRules, IHarmRules
         return deed == "shoot" ? Bow : null;
     }
 
-    public Blow? BlowOf(ActorId who, Attack attack, ActorId met) => null;
+    public Blow? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
+    {
+        why = "blunt";
+        return null;
+    }
+
     public bool Spares(ActorId who, ActorId met) => ledger.OriginOf(met).Name == "dog";
 
     public void Breakables(string place, Vector3 at, float reach, List<Breakable> into)

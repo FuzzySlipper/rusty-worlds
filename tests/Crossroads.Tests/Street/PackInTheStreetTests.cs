@@ -217,7 +217,12 @@ public sealed partial class StreetTests
             return deed == "bite" ? Snap : null;
         }
 
-        public Blow? BlowOf(ActorId who, Attack attack, ActorId met) => new(5, "teeth", who);
+        public Blow? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
+        {
+            why = null;
+            return new(5, "teeth", who);
+        }
+
         public bool Spares(ActorId who, ActorId met) => met != street.Player;
         TrackId IHarmRules.Health => Life;
         public bool Protects(ActorId who, ActorOrigin origin) => true;

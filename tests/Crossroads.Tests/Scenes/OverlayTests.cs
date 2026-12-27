@@ -10,11 +10,12 @@ namespace Crossroads.Tests.Scenes;
 public sealed class OverlayTests
 {
     [Theory]
-    [InlineData("raid", "people, bodies, things, grid, ways, days")]
+    [InlineData("raid", "people, bodies, blows, things, grid, ways, days")]
     [InlineData("street", "people, bodies, things, doors, grid, ways")]
     [InlineData("night", "people, bodies, things, doors, grid, ways, noticing")]
-    [InlineData("parish", "people, bodies, things, doors, grid, ways")]
-    [InlineData("wagon", "people, bodies, things, doors, grid, ways")]
+    [InlineData("parish", "people, bodies, blows, things, doors, grid, ways")]
+    [InlineData("wagon", "people, bodies, blows, things, doors, grid, ways")]
+    [InlineData("ring", "grid, blows")]
     [InlineData("walking", "doors, grid, ways")]
     public void The_world_goes_on_as_if_nothing_were_drawn(string scene, string overlays)
     {

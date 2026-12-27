@@ -160,6 +160,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new PaceDebugModule(stage.Pace, () => stage.Play));
         registrar.Register(new SlowDebugModule(timings));
         registrar.Register(new InspectDebugModule(() => stage.Scene.Inspector, () => stage.Scene.Minds));
+        registrar.Register(new BlowsDebugModule(() => stage.Scene.Blows));
         DeveloperPage[] menu =
         [
             EveryGamesPages.Starts(SceneList.All.Select(scene => (scene.Name, scene.Says)), () => stage.Name, name => $"words.do \"start {name}\"", "words.do restart"),
@@ -175,8 +176,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             EveryGamesPages.JumpingAbout(() => jumps, stage.View),
             EveryGamesPages.Slow(timings, page => page.Button("Keep the world for 300 ms", "scene.dawdle 300", "Something in the next step takes that long, and is found.")),
         ];
+        DeveloperPage[] blows = [EveryGamesPages.Blows(() => stage.Scene.Blows)];
         DeveloperPage[] weather = [EveryGamesPages.Weather(() => jumps, () => stage.Scene.WeatherSays)];
-        registrar.Register(new MenuDebugModule(() => [menu[0], .. stage.Scene.Pages, .. jumps.Weathers.Count > 0 ? weather : [], .. menu[1..]]));
+        registrar.Register(new MenuDebugModule(() => [menu[0], .. stage.Scene.Pages, .. stage.Scene.Blows is null ? [] : blows, .. jumps.Weathers.Count > 0 ? weather : [], .. menu[1..]]));
         RingDebugModule ring = new(() => stage);
         registrar.Register(ring);
         registrar.Register(new TunablesDebugModule(engine.ContentSource, ring.Sliders, ring.Choose));

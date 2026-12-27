@@ -165,6 +165,21 @@ public static class EveryGamesPages
         foreach (UsualPart part in parts) page.Row(SlowDebugModule.Path(part.Path), SlowDebugModule.About(part), false);
     });
 
+    /// <summary>The last blows and shots, with why those missed that did (<see cref="BlowsDebugModule"/>).</summary>
+    /// <param name="log">Where they are kept where the player is now, or null where nobody strikes.</param>
+    public static DeveloperPage Blows(Func<StrikeLog?> log) => new("blows", "Blows", page =>
+    {
+        if (log() is not StrikeLog one)
+        {
+            page.Says("Nobody strikes here.");
+            return;
+        }
+        page.Switch("Say why blows miss", one.IsOn, $"overlays.on {BlowsOverlay.Called}", $"overlays.off {BlowsOverlay.Called}", "Draws the last few that missed where it happened, and keeps the list below.");
+        if (!one.IsOn) return;
+        page.Under(one.Last.Count == 0 ? "Nobody has struck yet" : "The last ones");
+        foreach (LoggedStrike blow in one.Last.Reverse()) page.Row($"{blow.Number}. {blow.Who}", $"{blow.Says} ({BlowsDebugModule.Ago(one, blow)})", false);
+    });
+
     private static string Speed(double speed) => speed switch
     {
         0 => "Stands still", .25 => "A quarter", 1 => "Its own pace", _ => string.Create(CultureInfo.InvariantCulture, $"{speed:0.##} ×"),

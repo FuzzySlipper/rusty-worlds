@@ -56,10 +56,15 @@ public sealed class BodiesOverlay(Roster roster, Strikes? strikes = null, float 
             on.Line(from, from + way * attack.Reach, ink);
             return;
         }
-        float yaw = Facing.Yaw(way, one.Yaw);
-        on.Circle(from, attack.Reach, ink, yaw, attack.HalfArc);
-        if (attack.HalfArc >= MathF.PI) return;
-        on.Line(from, from + Facing.Forward(yaw - attack.HalfArc) * attack.Reach, ink);
-        on.Line(from, from + Facing.Forward(yaw + attack.HalfArc) * attack.Reach, ink);
+        Swing(on, from, Facing.Yaw(way, one.Yaw), attack.Reach, attack.HalfArc, ink);
+    }
+
+    /// <summary>How far and as wide as a swing reaches.</summary>
+    internal static void Swing(Drawing on, Vector3 from, float yaw, float reach, float halfArc, Color ink)
+    {
+        on.Circle(from, reach, ink, yaw, halfArc);
+        if (halfArc >= MathF.PI) return;
+        on.Line(from, from + Facing.Forward(yaw - halfArc) * reach, ink);
+        on.Line(from, from + Facing.Forward(yaw + halfArc) * reach, ink);
     }
 }
