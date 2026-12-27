@@ -17,6 +17,9 @@ public sealed class Town
     /// <summary>How far away another spot has to be for it not to matter to one that is moved a little, in metres.</summary>
     private const float Reach = 16;
 
+    /// <summary>Of how many spots for one thing in one building all are looked at when somebody needs the first. Where there are more, each is looked at when somebody needs it.</summary>
+    private const int LookedAtOnce = 24;
+
     // What was said of it that differs from how it was made.
     private readonly SortedDictionary<int, BuildingChange> buildingChanges = [];
     private readonly SortedDictionary<string, StreetChange> streetChanges = new(StringComparer.Ordinal);
@@ -30,39 +33,26 @@ public sealed class Town
     private readonly SortedDictionary<int, UpClose> close = [];
     private readonly Dictionary<(int Building, string Door), Spot?> doorsteps = [];
 
-    // Who has which place. There are no seekers until the places are shared out, also after loading.
-    private Sharing? sharing;
-    private Seeker[]? seekers;
-    private Dictionary<ActorId, Seat> usual = [];
-    private OrderedDictionary<ActorId, GuestEntry> guests = [];
-    private readonly List<Seat> givenUp = [];
-    private double? since;
+    // Where buildings stand that the game has said something about, as far as that has been asked.
+    private readonly Dictionary<int, Site?> sites = [];
 
-    // Whether something has changed since it was worked out, and whether what was shared out hasn't begun to count.
-    private bool stale, begins;
+    // Which spots there are in each square of the town, of those that are known up close.
+    private readonly Dictionary<(string Place, int X, int Z), List<(UpClose Of, int Spot)>> squares = [];
 
-    // Who has to be told that their place has changed, and which one they had when they were told last.
-    private readonly Queue<ActorId> untold = [];
-    private readonly Dictionary<ActorId, Seat?> toldOf = [];
-    private bool tellShared;
+    // Buildings that turned out to have more or less room, and whom that moves isn't worked out yet.
+    private readonly SortedSet<int> differ = [];
 
-    // What is being worked out, and whether it can't go on without the plan.
-    private Working? working;
-    private bool needsPlan;
-
+    private readonly Seating seating;
     private readonly List<(ActorId Who, string What)> relying = [];
 
     internal Town(Towns all, string name, TownState? saved)
     {
-        (this.all, Name) = (all, name);
-        if (saved is null) return;
-        foreach (BuildingChange change in saved.Buildings) buildingChanges[change.Number] = change;
-        foreach (StreetChange change in saved.Streets) streetChanges[change.Name] = change;
-        foreach (WayInChange change in saved.WaysIn) wayChanges[change.Name] = change;
-        foreach (FoundLess found in saved.Less) less[(found.Building, found.For)] = new Less { Spots = found.Spots, Bad = [.. found.Bad], Again = [.. found.Again] };
-        foreach (GuestEntry guest in saved.Guests) guests.Add(guest.Who, guest);
-        givenUp.AddRange(saved.GivenUp);
-        since = saved.Since;
+        (this.all, Name, seating) = (all, name, new Seating(this, all));
+        foreach (BuildingChange change in saved?.Buildings ?? []) buildingChanges[change.Number] = change;
+        foreach (StreetChange change in saved?.Streets ?? []) streetChanges[change.Name] = change;
+        foreach (WayInChange change in saved?.WaysIn ?? []) wayChanges[change.Name] = change;
+        foreach (FoundLess found in saved?.Less ?? []) less[(found.Building, found.For)] = new Less { Spots = found.Spots, Bad = [.. found.Bad], Again = [.. found.Again] };
+        seating.Restore(saved);
     }
 
     /// <summary>The game's name for it, which is also the name of its place.</summary>
@@ -90,7 +80,7 @@ public sealed class Town
     /// Where everything stands, and how wide and how open it is now. Null while the game's source hasn't got it yet. Ask for it ahead of time, such as when somebody sets out for the
     /// town, if it takes long.
     /// </summary>
-    public TownPlan? Plan => plan ??= (madePlan ??= all.Source.Plan(Name)) is TownPlan from ? AsItIs(from) : null;
+    public TownPlan? Plan => plan ??= IsPlanned ? AsItIs(madePlan!) : null;
 
     /// <summary>The ways in through which something of this size gets now, in metres. Null while the plan isn't in.</summary>
     public IEnumerable<WayIn>? WaysIn(float width, float height = 0) => Plan?.WaysIn.Where(way => way.Lets(width, height));
@@ -98,11 +88,14 @@ public sealed class Town
     /// <summary>
     /// The one place where the game says that something in the town has changed: a house has burnt, a gate has shut, a wall has a hole. Whoever
     /// asks from now on gets the new answer, and those who were counting on the old one are told (<see cref="ITownRules"/>).
+    /// <para>While the plan isn't in, nobody can tell whether there is such a street or way in. If there turns out to be none, what was said of it makes no difference.</para>
     /// </summary>
     public void Say(TownChange change)
     {
         ArgumentNullException.ThrowIfNull(change);
+        seating.Guard();
         string? named = null, alsoNamed = null;
+        HashSet<int> anew = [];
         switch (change)
         {
             case BuildingChange of:
@@ -110,13 +103,19 @@ public sealed class Town
                 if (of.Rooms is not null) Sensible(of.Number, of.Rooms);
                 BuildingChange? was = buildingChanges.GetValueOrDefault(of.Number);
                 if (of.SaysNothing) buildingChanges.Remove(of.Number);
-                else buildingChanges[of.Number] = of;
-                (now, said, plan) = (null, null, null);
+                else buildingChanges[of.Number] = of with { Rooms = of.Rooms is null ? null : [.. of.Rooms] };
+                if (said is not null)
+                {
+                    said.Remove(of.Number);
+                    if (WithWhatWasSaid(made!.First(building => building.Number == of.Number)) is Building building) said.Add(of.Number, building);
+                }
+                (now, plan) = (null, null);
+                differ.Add(of.Number);
                 // Another name over the door changes nothing inside.
-                if (of.IsMoreThanName || was?.IsMoreThanName == true) AskAnew(of.Number);
+                if (of.IsMoreThanName || was?.IsMoreThanName == true) anew.Add(of.Number);
                 break;
             case StreetChange of:
-                if (of.Leaves is Narrow leaves && !(leaves.Width >= 0 && leaves.From <= leaves.To)) throw new ArgumentException($"'{of.Name}' can't leave {leaves}.", nameof(change));
+                if (of.Leaves is Narrow leaves && !(IsLength(leaves.Width) && leaves.From <= leaves.To && double.IsFinite(leaves.From) && double.IsFinite(leaves.To))) throw new ArgumentException($"'{of.Name}' can't leave {leaves}.", nameof(change));
                 (named, alsoNamed) = (of.Street, streetChanges.GetValueOrDefault(of.Name)?.Street);
                 if (Plan?.Streets.Any(street => street.Name == of.Street) == false) throw new KeyNotFoundException($"'{this}' has no street '{of.Street}'.");
                 if (of.Leaves is null) streetChanges.Remove(of.Name);
@@ -125,6 +124,7 @@ public sealed class Town
                 break;
             case WayInChange of:
                 named = of.Name;
+                if (!IsLength(of.Width ?? 0) || !IsLength(of.Height ?? 0)) throw new ArgumentException($"'{named}' can't be {of.Width} wide and {of.Height} high.", nameof(change));
                 if (wayChanges.GetValueOrDefault(named) is { At: not null } gap && !of.SaysNothing) of = of with { At = of.At ?? gap.At, Width = of.Width ?? gap.Width, Height = of.Height ?? gap.Height };
                 else if (!of.SaysNothing && of.At is null && Plan?.WaysIn.Any(way => way.Name == named) == false) throw new KeyNotFoundException($"'{this}' has no way in '{named}'.");
                 if (of.At is not null && of.Width is null) throw new ArgumentException($"'{named}' wasn't there before, so how wide is it?", nameof(change));
@@ -133,17 +133,25 @@ public sealed class Town
                 plan = null;
                 break;
             case MadeAnew of:
+                SortedDictionary<int, Building>? before = said;
                 (made, now, said, madePlan, plan) = (null, null, null, null, null);
-                foreach (int number in (int[])[.. of.Buildings ?? [.. close.Keys, .. less.Keys.Select(key => key.Building)]]) AskAnew(number);
+                Layout++;
+                sites.Clear();
+                if (of.Buildings is not null) anew.UnionWith(of.Buildings);
+                else anew.UnionWith([.. close.Keys, .. less.Keys.Select(key => key.Building), .. Said.Keys]);
+                // Whoever has a place in one that the game forgot to name must not keep it if it isn't there.
+                foreach ((int number, Building had) in before ?? [])
+                    if (!Said.TryGetValue(number, out Building? has) || !has.Rooms.SequenceEqual(had.Rooms)) anew.Add(number);
+                if (before is not null) anew.UnionWith(Said.Keys.Where(number => !before.ContainsKey(number)));
                 break;
         }
         doorsteps.Clear();
-        stale = true;
-        ShareAgain();
+        foreach (int number in anew.Order()) AskAnew(number);
+        TakeIn(anew);
         all.Rules.Changed(this, change);
         foreach ((ActorId who, string what) in relying.ToArray())
             if (what == named || what == alsoNamed || change is MadeAnew) all.Rules.ReliedOn(who, this, change);
-        Tell();
+        seating.Tell();
     }
 
     /// <summary>
@@ -158,40 +166,37 @@ public sealed class Town
 
     /// <summary>
     /// Whether it isn't known yet who has which place: somebody wants the nearest and the town's plan isn't in, or the town is so large that sharing it out takes a few steps
-    /// (<see cref="Towns.AskedAtOnce"/>). Until it is, everybody has what they had. Nobody guesses, or it would come out otherwise than when the plan had been there.
+    /// (<see cref="Towns.AskedAtOnce"/>). Until it is, everybody has what they had, if that is still there. Nobody guesses, and whatever happens in the meantime waits for its turn, so it comes
+    /// out as if the plan had been there.
     /// </summary>
-    public bool Waits { get; private set; }
+    public bool Waits => seating.Waits || seating.Owes;
 
     /// <summary>
     /// Shares out the town's places for a part of the day, to everyone at once whose day would bring them there, near or far. Say it when a
     /// part of the day begins, and after loading for the part that has begun, with the same people. It comes out the same each time.
     /// <para>Somebody who has been called away is among them too. They keep their place, and it stays empty.</para>
-    /// <para>If something changes before the next part begins, it is worked out again as if it had been so from the start, and as few move as can be. Those who came in addition count
-    /// as they stood when this part began, so whoever has come since takes nobody's place.</para>
+    /// <para>If something changes before the next part begins, only those move who have lost their place, and they get what is free. If nothing is, somebody who came in addition since this part
+    /// began makes room for them. Nobody goes back before the next part, also when their house stands again.</para>
     /// </summary>
     /// <param name="since">When this part of the day began. The game is asked by that hour who may go where.</param>
     /// <param name="everyone">Everybody, in any order.</param>
     /// <returns>Whether it counts already. If not, <see cref="ITownRules.Shared"/> says when it does.</returns>
     public bool Share(double since, IEnumerable<Seeker> everyone)
     {
-        Seeker[] sorted = [.. everyone];
+        if (!double.IsFinite(since)) throw new ArgumentOutOfRangeException(nameof(since));
+        // The lists are the game's, and it may use them for something else.
+        Seeker[] sorted = [.. everyone.Select(one => one with { Choices = [.. one.Choices ?? throw new ArgumentException($"Where would {one.Who} be?", nameof(everyone))] })];
         Array.Sort(sorted, static (one, other) => one.Turn != other.Turn ? one.Turn.CompareTo(other.Turn) : one.Draw != other.Draw ? one.Draw.CompareTo(other.Draw) : one.Who.CompareTo(other.Who));
         HashSet<ActorId> named = [];
         foreach (Seeker one in sorted)
             if (!named.Add(one.Who)) throw new ArgumentException($"{one.Who} can't have two places in '{this}'.", nameof(everyone));
-        if (since != this.since)
-        {
-            givenUp.Clear();
-            foreach (GuestEntry guest in guests.Values.ToArray()) guests[guest.Who] = guest with { Before = guest.Seat is not null };
-        }
-        (seekers, this.since, begins, working) = (sorted, since, true, null);
-        bool counts = ShareOut();
-        Tell();
+        bool counts = seating.Share(since, sorted);
+        seating.Tell();
         return counts;
     }
 
-    /// <summary>Those for whom nothing on their list was free when the places were shared out.</summary>
-    public IEnumerable<ActorId> Without => (seekers ?? []).Where(one => Of(one.Who) is null).Select(one => one.Who);
+    /// <summary>Those whose day it is and who have no place, because nothing on their list was free.</summary>
+    public IEnumerable<ActorId> Without => seating.Without;
 
     /// <summary>
     /// Finds a place for somebody who comes in addition, because their house is gone or they are on the run. They get the first on their list that is free
@@ -202,43 +207,28 @@ public sealed class Town
     public Seat? Ask(ActorId who, IReadOnlyList<Choice> choices, double at)
     {
         ArgumentNullException.ThrowIfNull(choices);
-        GiveUp(who);
-        Ready();
-        Slots? found = null;
-        if (Waits || !sharing!.Find(who, choices, at, out found))
-        {
-            guests.Add(who, new GuestEntry(who, null, at, choices, false));
-            needsPlan |= !Waits;
-            Wait();
-            return null;
-        }
-        if (found is null) return null;
-        Seat seat = found.SeatOf(found.TakeFirst());
-        guests.Add(who, new GuestEntry(who, seat, at, choices, false));
-        return seat;
+        if (!double.IsFinite(at)) throw new ArgumentOutOfRangeException(nameof(at));
+        seating.Ask(who, [.. choices], at);
+        seating.Tell();
+        return seating.OfGuest(who);
     }
 
-    /// <summary>Somebody who came in addition doesn't need their place any more. It is free from now on.</summary>
+    /// <summary>Somebody who came in addition doesn't need their place any more. It is free from now on, and nobody moves up into it before the next part of the day.</summary>
     public void GiveUp(ActorId who)
     {
-        if (!guests.Remove(who, out GuestEntry? guest)) return;
-        // Nobody who missed it when the places were shared out moves up now, nor after loading.
-        if (guest is { Seat: Seat seat, Before: true })
-        {
-            givenUp.Add(seat);
-            working = null;
-        }
-        if (guest.Seat is Seat had && !stale && !Waits) sharing?.Leave(had);
+        seating.GiveUp(who);
+        seating.Tell();
     }
 
     /// <summary>Somebody's place now, or null when they have none here. It only looks it up, so it doesn't matter who asks or when.</summary>
-    public Seat? Of(ActorId who) => guests.TryGetValue(who, out GuestEntry? guest) && guest.Seat is Seat its ? its : usual.TryGetValue(who, out Seat seat) ? seat : null;
+    public Seat? Of(ActorId who) => seating.Of(who);
 
     /// <summary>How many places for this are free in a building now. Null while that isn't known (<see cref="Waits"/>).</summary>
     public int? Free(int building, GoodFor what)
     {
-        Ready();
-        return Waits ? null : sharing!.Free(building, what);
+        int? free = seating.Free(building, what);
+        seating.Tell();
+        return free;
     }
 
     /// <summary>
@@ -251,18 +241,20 @@ public sealed class Town
     /// <param name="at">When.</param>
     public Building? NearestFree(ActorId who, GoodFor what, Vector3 from, double at)
     {
-        Ready();
-        return !Waits && sharing!.Find(who, [new Choice(what, Near: from)], at, out Slots? found) && found is not null ? WithLess(found.Building) : null;
+        Building? nearest = seating.NearestFree(who, new Choice(what, Near: from), at);
+        seating.Tell();
+        return nearest;
     }
 
     /// <summary>
     /// The very spot somebody has, with their feet on the floor and nothing solid before their eyes. If it turns out that nobody can stand there, they get another in the same
     /// house, and the last to come there goes on to the next on their list. There is one place less from then on. When the first one asks, all the spots for the same thing in that house are
-    /// looked at, so that this happens before anybody has sat down.
+    /// looked at, so that this happens before anybody has sat down. Only where there are very many, such as in the open air, each is looked at by itself.
     /// <para>Null when they have no place here, or as long as it isn't known up close.</para>
     /// </summary>
     public Spot? SpotOf(ActorId who)
     {
+        seating.Guard();
         while (Of(who) is Seat seat)
         {
             UpClose? seen = Look(seat.Building);
@@ -271,8 +263,10 @@ public sealed class Town
             if (seen is null || !seen.Order.TryGetValue(seat.For, out List<int>? order) || seat.Index >= order.Count) return null;
             int spot = order[seat.Index];
             if (seen.Waits[spot] && !all.IsReady(seen.Spots[spot].At)) return null;
-            foreach (int one in order)
-                if (seen.Waits[one] && all.IsReady(seen.Spots[one].At)) Check(seen, one);
+            if (seen.Waits[spot]) Check(seen, spot);
+            if (order.Count <= LookedAtOnce)
+                foreach (int one in order)
+                    if (seen.Waits[one] && all.IsReady(seen.Spots[one].At)) Check(seen, one);
             Settle();
             if (Of(who) != seat) continue;
             return seen.Bad(spot, less) ? null : seen.At[spot];
@@ -327,30 +321,31 @@ public sealed class Town
 
     internal TownState? Read()
     {
-        TownState state = new(Name, guests.Count + givenUp.Count > 0 ? since : null)
+        (IReadOnlyList<GuestEntry> guests, IReadOnlyList<PlacedEntry> placed) = (seating.ReadGuests(), seating.ReadPlaced());
+        TownState state = new(Name, guests.Count + placed.Count > 0 ? seating.Since : null)
         {
             Buildings = [.. buildingChanges.Values],
             Streets = [.. streetChanges.Values],
             WaysIn = [.. wayChanges.Values],
             Less = [.. less.Where(one => one.Value.Bad.Count > 0 || one.Value.Spots < SaidOf(one.Key)).OrderBy(one => one.Key.Building).ThenBy(one => one.Key.For.What, StringComparer.Ordinal).ThenBy(one => one.Key.For.Whom, StringComparer.Ordinal)
                 .Select(one => new FoundLess(one.Key.Building, one.Key.For, one.Value.Spots, [.. one.Value.Bad], [.. one.Value.Again.Order()]))],
-            Guests = [.. guests.Values],
-            GivenUp = [.. givenUp],
+            Guests = guests,
+            Placed = placed,
         };
-        return state.Buildings.Count + state.Streets.Count + state.WaysIn.Count + state.Less.Count + state.Guests.Count + state.GivenUp.Count > 0 ? state : null;
+        return state.Buildings.Count + state.Streets.Count + state.WaysIn.Count + state.Less.Count + state.Guests.Count + state.Placed.Count > 0 ? state : null;
     }
 
     /// <summary>Lets go of all that can be asked for again.</summary>
     internal void Forget()
     {
+        seating.Forget();
         foreach (UpClose seen in close.Values) seen.Gone = true;
         close.Clear();
+        squares.Clear();
         doorsteps.Clear();
-        usual.Clear();
-        untold.Clear();
-        toldOf.Clear();
-        (made, now, said, madePlan, plan, sharing, seekers, working) = (null, null, null, null, null, null, null, null);
-        (stale, begins, tellShared, Waits) = (false, false, false, false);
+        sites.Clear();
+        differ.Clear();
+        (made, now, said, madePlan, plan) = (null, null, null, null, null);
     }
 
     /// <summary>Looks at one spot whose turn it is. False when its ground isn't there.</summary>
@@ -361,21 +356,57 @@ public sealed class Town
         return true;
     }
 
-    /// <summary>Works out who has which place, if something has changed, and tells those for whom it has.</summary>
+    /// <summary>Moves those whose place turned out not to be there, and tells them.</summary>
     internal void Settle()
     {
-        ShareAgain();
-        Tell();
+        TakeIn();
+        seating.Tell();
     }
 
     /// <summary>Goes on with sharing out, if that isn't finished. Without the plan it may have to wait.</summary>
     /// <param name="left">How many may still be asked in this step.</param>
     internal void GoOn(ref int left)
     {
-        if (!Waits || left <= 0 || needsPlan && Plan is null) return;
-        ShareOut(ref left);
-        Tell();
+        seating.GoOn(ref left);
+        seating.Tell();
     }
+
+    /// <summary>Whether its plan is in. The source is asked for it if it wasn't.</summary>
+    internal bool IsPlanned => (madePlan ??= all.Source.Plan(Name)) is not null;
+
+    /// <summary>How often the town was made otherwise. Then everything may stand elsewhere.</summary>
+    internal int Layout { get; private set; } = 1;
+
+    /// <summary>
+    /// Where the middle of a building is, once the plan is in. For one that is gone it is where it stood, since something may still wait that was before that.
+    /// </summary>
+    internal Vector3? MiddleOf(int building) => (buildingChanges.GetValueOrDefault(building) is { IsMoreThanName: true, Gone: false } ? SiteAnew(building) : madePlan?.SiteOf(building))?.Middle;
+
+    /// <summary>All its buildings, with their places as they are now.</summary>
+    internal IEnumerable<Changed> AllAsTheyAre()
+    {
+        differ.Clear();
+        return Said.Keys.Select(number => AsItIs(number, true));
+    }
+
+    private Changed AsItIs(int number, bool anew)
+    {
+        if (!Said.TryGetValue(number, out Building? building)) return new Changed(number, null, [], anew);
+        return new Changed(number, WithLess(building), [.. building.Rooms.Select(room => less.TryGetValue((number, room.For), out Less? found)
+            ? new Room(room.For, found.Many(room.Many), found.Within(room.Many), [.. found.Bad]) : new Room(room.For, room.Many, room.Many, []))], anew);
+    }
+
+    /// <summary>Has whoever is in a building that isn't as it was move, if they must.</summary>
+    private void TakeIn(HashSet<int>? anew = null)
+    {
+        if (anew is not null) differ.UnionWith(anew);
+        if (differ.Count == 0) return;
+        Changed[] buildings = [.. differ.Select(number => AsItIs(number, anew?.Contains(number) == true))];
+        differ.Clear();
+        seating.Change(buildings);
+    }
+
+    private static bool IsLength(float metres) => metres >= 0 && float.IsFinite(metres);
 
     private IReadOnlyList<Building> Made
     {
@@ -411,12 +442,15 @@ public sealed class Town
             if (said is not null) return said;
             SortedDictionary<int, Building> all = [];
             foreach (Building building in Made)
-            {
-                BuildingChange? change = buildingChanges.GetValueOrDefault(building.Number);
-                if (change?.Gone != true) all.Add(building.Number, change is null ? building : building with { Name = change.Name ?? building.Name, Kind = change.Kind ?? building.Kind, Rooms = change.Rooms ?? building.Rooms });
-            }
+                if (WithWhatWasSaid(building) is Building its) all.Add(building.Number, its);
             return said = all;
         }
+    }
+
+    private Building? WithWhatWasSaid(Building building)
+    {
+        BuildingChange? change = buildingChanges.GetValueOrDefault(building.Number);
+        return change is null ? building : change.Gone ? null : building with { Name = change.Name ?? building.Name, Kind = change.Kind ?? building.Kind, Rooms = change.Rooms ?? building.Rooms };
     }
 
     private int SaidOf((int Building, GoodFor For) what) => Said.TryGetValue(what.Building, out Building? building) ? building.RoomFor(what.For) : 0;
@@ -444,8 +478,15 @@ public sealed class Town
         foreach (Site site in from.Sites)
             if (!anew.Contains(site.Number) && Said.ContainsKey(site.Number)) yield return site;
         foreach (int number in anew.Order())
-            if (Said.ContainsKey(number) && all.Source.SiteOf(Name, number) is Site site)
-                yield return site.Number == number ? site : throw new InvalidOperationException($"Building {number} of '{this}' was asked for, and {site.Number} came.");
+            if (Said.ContainsKey(number) && SiteAnew(number) is Site site) yield return site;
+    }
+
+    private Site? SiteAnew(int building)
+    {
+        if (sites.TryGetValue(building, out Site? site)) return site;
+        site = all.Source.SiteOf(Name, building);
+        if (site is not null && site.Number != building) throw new InvalidOperationException($"Building {building} of '{this}' was asked for, and {site.Number} came.");
+        return sites[building] = site;
     }
 
     private Street WithWhatLiesThere(Street street)
@@ -467,12 +508,14 @@ public sealed class Town
     /// <summary>Forgets what was found in a building, because it isn't as it was. If somebody is near to it, its spots are asked for at once.</summary>
     private void AskAnew(int building)
     {
+        sites.Remove(building);
         bool near = close.Remove(building, out UpClose? was);
         // What lies in the open is all over the town. Whatever is still there is as it was.
         Dictionary<TownSpot, (bool Bad, Spot At)> known = [];
         if (was is not null)
         {
             was.Gone = true;
+            for (int i = 0; i < was.Spots.Count; i++) squares[SquareOf(was.Spots[i].At)].Remove((was, i));
             if (building == Building.OpenAir)
                 for (int i = 0; i < was.Spots.Count; i++)
                     if (!was.Waits[i]) known.TryAdd(was.Spots[i], (was.Bad(i, less), was.At[i]));
@@ -484,6 +527,7 @@ public sealed class Town
     private UpClose? Look(int building)
     {
         if (close.TryGetValue(building, out UpClose? seen)) return seen;
+        seating.Guard();
         seen = Open(building);
         Settle();
         return seen;
@@ -494,14 +538,20 @@ public sealed class Town
         if (!Said.TryGetValue(building, out Building? house) || all.Source.Spots(Name, building) is not IReadOnlyList<TownSpot> spots) return null;
         UpClose seen = new(building, spots);
         close.Add(building, seen);
+        for (int i = 0; i < spots.Count; i++)
+        {
+            if (!squares.TryGetValue(SquareOf(spots[i].At), out List<(UpClose, int)>? there)) squares.Add(SquareOf(spots[i].At), there = []);
+            there.Add((seen, i));
+        }
         foreach (RoomFor room in house.Rooms)
         {
             int many = seen.Order.TryGetValue(room.For, out List<int>? order) ? order.Count : 0;
             if (!less.TryGetValue((building, room.For), out Less? found)) less.Add((building, room.For), found = new Less());
-            int before = found.Many(room.Many);
-            found.Bad.RemoveAll(index => index >= many);
+            (int, int) before = (found.Many(room.Many), found.Within(room.Many));
+            found.Bad.RemoveWhere(index => index >= many);
+            found.Again.RemoveWhere(index => index >= many);
             found.Spots = many;
-            stale |= found.Many(room.Many) != before;
+            if ((found.Many(room.Many), found.Within(room.Many)) != before) (now, _) = (null, differ.Add(building));
         }
         for (int i = 0; i < spots.Count; i++)
             if (known?.TryGetValue(spots[i], out (bool Bad, Spot At) its) == true) Found(seen, i, its.Bad ? null : its.At);
@@ -515,9 +565,16 @@ public sealed class Town
         TownSpot named = seen.Spots[spot];
         // What lies in the open may be right beside it, on a porch or in front of a stall.
         if (named.At.Place == Name && !close.ContainsKey(Building.OpenAir)) Open(Building.OpenAir);
-        List<(UpClose Of, int Spot, float Apart)>? about = null;
-        Found(seen, spot, all.Check(named, to => KeepsToItself(seen, spot, to, about ??= About(seen, spot))));
+        List<(UpClose Of, int Spot, float Apart)> about = About(seen, spot);
+        // Where several were named on one point, each goes where those before it have left room.
+        foreach ((UpClose of, int i, float apart) in about)
+            if (apart == 0 && of.Waits[i] && IsBefore(of, i, seen, spot) && SameHeight(of.Spots[i], named)) Check(of, i);
+        Found(seen, spot, all.Check(named, to => KeepsToItself(seen, spot, to, about)));
     }
+
+    /// <summary>Which of two that were named on one point has it.</summary>
+    private static bool IsBefore(UpClose one, int spot, UpClose other, int others) => one.Building != other.Building ? one.Building < other.Building : spot < others;
+    private bool SameHeight(TownSpot one, TownSpot other) => MathF.Abs(one.At.Feet.Y - other.At.Feet.Y) < all.SizeOf(other).Height;
 
     private void Found(UpClose seen, int spot, Spot? found)
     {
@@ -529,7 +586,8 @@ public sealed class Town
         those.Again.Remove(index);
         if (found is not null ? !those.Bad.Remove(index) : those.Bad.Contains(index)) return;
         if (found is null) those.Bad.Add(index);
-        (now, stale) = (null, true);
+        now = null;
+        differ.Add(seen.Building);
     }
 
     /// <summary>The spots that one that is moved could come near to, in whichever building.</summary>
@@ -537,11 +595,14 @@ public sealed class Town
     {
         Spot own = seen.Spots[spot].At;
         List<(UpClose, int, float)> about = [];
-        foreach (UpClose other in close.Values)
-            for (int i = 0; i < other.Spots.Count; i++)
-                if ((other != seen || i != spot) && other.Spots[i].At is Spot its && its.Place == own.Place && Flat(its.Feet, own.Feet) is float apart && apart < Reach) about.Add((other, i, apart));
+        (string place, int x, int z) = SquareOf(own);
+        for (int i = 0; i < 9; i++)
+            foreach ((UpClose other, int one) in squares.GetValueOrDefault((place, x + i % 3 - 1, z + i / 3 - 1), []))
+                if ((other != seen || one != spot) && Flat(other.Spots[one].At.Feet, own.Feet) is float apart && apart < Reach) about.Add((other, one, apart));
         return about;
     }
+
+    private static (string, int, int) SquareOf(in Spot at) => (at.Place, (int)MathF.Floor(at.Feet.X / Reach), (int)MathF.Floor(at.Feet.Z / Reach));
 
     /// <summary>
     /// Whether a point is far enough on this spot's own side of every other spot. So two that are moved never come together, whichever was looked
@@ -559,9 +620,10 @@ public sealed class Town
             if (MathF.Abs(other.Feet.Y - to.Feet.Y) >= size.Height) continue;
             if (apart == 0)
             {
-                // Of two on one point the first has it, and the other goes where there is room beside it.
-                if (of.Building != seen.Building ? of.Building > seen.Building : i > spot) continue;
-                if (moved < size.Radius + all.SizeOf(of.Spots[i]).Radius) return false;
+                // Of several on one point the first has it, and the others go where there is room beside it.
+                if (!IsBefore(of, i, seen, spot)) continue;
+                float room = size.Radius + all.SizeOf(of.Spots[i]).Radius;
+                if (moved < room || !of.Bad(i, less) && Flat(to.Feet, of.At[i].Feet) < room) return false;
             }
             else if (moved > 0)
             {
@@ -575,187 +637,6 @@ public sealed class Town
     }
 
     private static float Flat(Vector3 one, Vector3 other) => Vector2.Distance(new(one.X, one.Z), new(other.X, other.Z));
-
-    /// <summary>Has the places counted, if nobody has yet.</summary>
-    private void Ready()
-    {
-        if (sharing is null && !Waits) ShareOut();
-        else ShareAgain();
-        Tell();
-    }
-
-    private void ShareAgain()
-    {
-        if (!stale) return;
-        now = null;
-        // Nobody has asked yet who has which place, or it is to be shared out before anybody can.
-        if (sharing is null && !Waits && (since is not null || guests.Count == 0)) stale = false;
-        else
-        {
-            working = null;
-            ShareOut();
-        }
-    }
-
-    private bool ShareOut()
-    {
-        int left = all.AskedAtOnce;
-        return ShareOut(ref left);
-    }
-
-    private void Wait()
-    {
-        if (Waits) return;
-        Waits = true;
-        all.WaitForPlan(this);
-    }
-
-    /// <summary>
-    /// Works out who has which place, by what is known now, and has it count when that is finished. False when it isn't yet, because the plan isn't in or there are too many for one step.
-    /// Then those whose place isn't there any more have none until it is.
-    /// </summary>
-    /// <param name="left">How many may be asked now.</param>
-    private bool ShareOut(ref int left)
-    {
-        bool from = working is null;
-        (stale, needsPlan) = (false, false);
-        if (Work(ref left) is not var (next, visitors))
-        {
-            Wait();
-            if (!from) return false;
-            foreach ((ActorId who, Seat seat) in usual)
-                if (!IsThere(seat))
-                {
-                    Untold(who);
-                    usual.Remove(who);
-                }
-            foreach (GuestEntry guest in guests.Values.ToArray())
-                if (guest.Seat is Seat its && !IsThere(its))
-                {
-                    Untold(guest.Who);
-                    guests[guest.Who] = guest with { Seat = null };
-                }
-            return false;
-        }
-        Waits = false;
-        foreach (GuestEntry guest in guests.Values)
-            if (visitors.GetValueOrDefault(guest.Who)?.Seat != guest.Seat) Untold(guest.Who);
-        // Where the day has somebody when a part of it begins is for the game to ask.
-        if (!begins)
-        {
-            foreach ((ActorId who, Seat was) in usual)
-                if (!next.Usual.TryGetValue(who, out Seat has) || has != was) Untold(who);
-            foreach (ActorId who in next.Usual.Keys)
-                if (!usual.ContainsKey(who)) Untold(who);
-        }
-        tellShared |= begins;
-        (sharing, usual, guests, begins) = (next, next.Usual, visitors, false);
-        return true;
-
-        void Untold(ActorId who)
-        {
-            if (toldOf.TryAdd(who, Of(who))) untold.Enqueue(who);
-        }
-    }
-
-    private bool IsThere(in Seat seat) => SaidOf((seat.Building, seat.For)) is > 0 and int many
-        && (less.TryGetValue((seat.Building, seat.For), out Less? found) ? seat.Index < found.Within(many) && !found.Bad.Contains(seat.Index) : seat.Index < many);
-
-    /// <summary>
-    /// Shares everything out from the start. It changes nothing here, and goes by nothing but what a save has and who was named, so a loaded game comes to the same.
-    /// <para>First as the town was made, then with what was said of it since, and then with what was found up close. Each time those who can keep the place they had before that do,
-    /// so a house that burns, or a chair that nobody can sit on, moves few.</para>
-    /// </summary>
-    private (Sharing, OrderedDictionary<ActorId, GuestEntry>)? Work(ref int left)
-    {
-        if (working is null)
-        {
-            working = Begin();
-            // In a large town that was enough for one step.
-            if (seekers?.Length > left) left = 0;
-        }
-        for (bool finished = false; !finished;)
-        {
-            working.Now ??= working.Earlier.TryDequeue(out Func<Sharing>? earlier) ? earlier() : working.Last;
-            if (!working.Now.Fill(seekers ?? [], since ?? 0, working.Before, ref left))
-            {
-                needsPlan = left > 0;
-                return null;
-            }
-            finished = working.Now == working.Last;
-            (working.Before, working.Now) = (working.Now, null);
-        }
-        (Sharing last, HashSet<ActorId> stay) = (working.Last, working.Stay);
-        working = null;
-        foreach (Seat seat in givenUp) last.Leave(seat);
-        OrderedDictionary<ActorId, GuestEntry> visitors = [];
-        List<GuestEntry> lost = [];
-        foreach (GuestEntry guest in guests.Values)
-        {
-            visitors.Add(guest.Who, guest);
-            if (guest.Before ? !stay.Contains(guest.Who) : guest.Seat is not Seat seat || !last.Take(seat)) lost.Add(guest);
-        }
-        // Before the places of a day are shared out after loading, nobody gets another.
-        if (seekers is null && since is not null) return (last, visitors);
-        foreach (GuestEntry guest in lost)
-        {
-            if (!last.Find(guest.Who, guest.Choices, Math.Max(guest.At, since ?? guest.At), out Slots? found))
-            {
-                needsPlan = true;
-                return null;
-            }
-            if (found is null) visitors.Remove(guest.Who);
-            else visitors[guest.Who] = guest with { Seat = found.SeatOf(found.TakeFirst()), Before = false };
-        }
-        return (last, visitors);
-    }
-
-    private Working Begin()
-    {
-        Sharing last = new(this, all.Rules, Said.Values, () => Plan, less);
-        // A guest whose place isn't there any more takes nobody else's, from the start. Once they have another they are one of those who came since, and after loading nothing else is known of them.
-        HashSet<ActorId> stay = [.. guests.Values.Where(guest => guest is { Before: true, Seat: Seat seat } && last.Take(seat)).Select(guest => guest.Who)];
-        foreach (Seat seat in givenUp) last.Take(seat);
-        Queue<Func<Sharing>> earlier = [];
-        if (seekers is { Length: > 0 })
-        {
-            if (buildingChanges.Values.Any(change => change.IsMoreThanName)) earlier.Enqueue(() => With(new(this, all.Rules, Made.OrderBy(building => building.Number), () => Plan is null ? null : madePlan)));
-            if (less.Any(one => one.Value.Many(int.MaxValue) < SaidOf(one.Key) || one.Value.Bad.Count > 0)) earlier.Enqueue(() => With(new(this, all.Rules, Said.Values, () => Plan)));
-        }
-        return new Working(earlier, last, stay);
-
-        Sharing With(Sharing stage)
-        {
-            foreach (ActorId who in stay) stage.Take(guests[who].Seat!.Value);
-            foreach (Seat seat in givenUp) stage.Take(seat);
-            return stage;
-        }
-    }
-
-    /// <summary>
-    /// Tells everybody whose place isn't the one they were told of last. Whoever is told may say or ask something, and then the others hear only where they are in the end.
-    /// </summary>
-    private void Tell()
-    {
-        if (tellShared)
-        {
-            tellShared = false;
-            all.Rules.Shared(this);
-        }
-        while (untold.TryDequeue(out ActorId who))
-            if (toldOf.Remove(who, out Seat? was) && Of(who) is var has && has != was) all.Rules.Moved(who, this, was, has);
-    }
-}
-
-/// <summary>Who has which place, while that is being worked out.</summary>
-/// <param name="Earlier">How it was with more room, one after the other. They are only made when it is their turn.</param>
-/// <param name="Last">How it is now.</param>
-/// <param name="Stay">The guests who had their place when this part of the day began and keep it.</param>
-internal sealed record Working(Queue<Func<Sharing>> Earlier, Sharing Last, HashSet<ActorId> Stay)
-{
-    /// <summary>The one it is at, and the one that is finished.</summary>
-    internal Sharing? Now { get; set; }
-    internal Sharing? Before { get; set; }
 }
 
 /// <summary>A building's spots, as the game named them, and what was found there.</summary>

@@ -114,6 +114,34 @@ public sealed class SpotCheckTests
         }
     });
 
+    /// <summary>Whoever wrote the list put four on one point. The first stays there, and the others stand round it, whoever is looked at first.</summary>
+    [Fact]
+    public void Several_on_one_point_all_get_room_of_their_own() => On([], place =>
+    {
+        Spot[] One(IEnumerable<int> order)
+        {
+            Shire shire = new();
+            shire.SpotsOf[(Village, Inn)] = [.. Enumerable.Range(0, 4).Select(i => Spot(new(4, 0, 4), South) with { For = GuestBed, Name = $"{i}" })];
+            Town town = new AllTowns(shire, shire, place.Checks)[Village];
+            town.Share(0, Enumerable.Range(0, 4).Select(i => new Seeker(Person(i), [new(GuestBed, Inn)], i)));
+            foreach (int i in order) town.SpotOf(Person(i));
+            return [.. Enumerable.Range(0, 4).Select(i => town.SpotOf(Person(i))!.Value)];
+        }
+        Spot[] found = One([0, 1, 2, 3]);
+        Assert.Equal(new Vector3(4, 0, 4), found[0].Feet);
+        Assert.Equal(found, One([3, 2, 1, 0]));
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < i; j++) Assert.InRange(Vector3.Distance(found[i].Feet, found[j].Feet), .6f - .002f, 9);
+    });
+
+    /// <summary>The upper floor has been shot away. Whoever looked out of the window there doesn't do it from the street.</summary>
+    [Fact]
+    public void Nobody_falls_to_the_floor_below() => On([], place =>
+    {
+        Assert.Null(place.Check(Spot(new(0, 2.9f, 0), South)));
+        Assert.Equal(0, place.Check(Spot(new(0, .9f, 0), South))!.Value.Feet.Y, .002f);
+    });
+
     /// <summary>A closet half a metre wide. The spot is on open floor in it, and nobody comes out of it through the wall.</summary>
     [Fact]
     public void Where_it_is_too_narrow_nobody_is_moved_through_a_wall() => On([new(new(-.5f, 0, -2), new(-.25f, 3, 2)), new(new(.25f, 0, -2), new(.5f, 3, 2)), new(new(-.5f, 0, -2.2f), new(.5f, 3, -2)), new(new(-.5f, 0, 2), new(.5f, 3, 2.2f))], place =>

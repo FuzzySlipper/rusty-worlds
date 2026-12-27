@@ -35,6 +35,9 @@ internal sealed class Shire : ITownSource, ITownRules, ISpotCheck
     /// <summary>What the game does when it is told of a change, if anything.</summary>
     internal Action<Town>? OnChanged { get; set; }
 
+    /// <summary>And when it is told that somebody has another place.</summary>
+    internal Action<ActorId>? OnMoved { get; set; }
+
     internal Shire() => Lists[Village] =
     [
         new(Building.OpenAir, "The green", "green", [new(Well, 2)]),
@@ -106,7 +109,13 @@ internal sealed class Shire : ITownSource, ITownRules, ISpotCheck
     }
 
     void ITownRules.ReliedOn(ActorId who, Town town, TownChange change) => Told.Add($"{who.Value} relied on it");
-    void ITownRules.Moved(ActorId who, Town town, Seat? was, Seat? now) => Told.Add($"{who.Value} {was?.Building.ToString() ?? "nowhere"} to {now?.Building.ToString() ?? "nowhere"}");
+
+    void ITownRules.Moved(ActorId who, Town town, Seat? was, Seat? now)
+    {
+        Told.Add($"{who.Value} {was?.Building.ToString() ?? "nowhere"} to {now?.Building.ToString() ?? "nowhere"}");
+        OnMoved?.Invoke(who);
+    }
+
     void ITownRules.Shared(Town town) => Shared++;
 
     bool ISpotCheck.IsReady(in Spot at) => Loaded;

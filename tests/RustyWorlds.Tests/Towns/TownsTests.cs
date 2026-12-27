@@ -445,28 +445,35 @@ public sealed class TownsTests(ITestOutputHelper output)
         shire.Plans["city"] = new TownPlan([.. Enumerable.Range(1, houses).Select(i => House(i, new(i % 40 * 16, 0, i / 40 * 16)))], [], []);
         AllTowns towns = shire.Make();
         Town town = towns["city"];
+        double quickest = 0;
         Seeker[] Part(int day) => [.. Enumerable.Range(0, people).Select(i => new Seeker(Person(i), i % 4 == day % 4
             ? [new(Chair, Near: town.Plan!.SiteOf(1 + i % houses)!.Middle), new(Bed, 1 + i / 4)] : [new(Bed, 1 + i / 4), new(Bed)], 0, Seeker.DrawOf(Person(i), day)))];
         Seeker[][] parts = [.. Enumerable.Range(0, 6).Select(Part)];
         Assert.False(town.Share(0, parts[0]));
-        Assert.InRange(Finish().Steps, 1, 5);
+        int steps = Finish().Steps;
+        Assert.InRange(steps, 1, 6);
         Assert.Empty(town.Without);
-        double share = Least(part => town.Share(part, parts[part]));
-        Finish();
+        double share = Least(part => town.Share(part, parts[part])), longest = quickest;
         double bed = Least(_ => town.NearestFree(Person(9999), GuestBed, new(300, 0, 200), 0));
-        Finish();
         double lost = Least(part => town.Say(new BuildingChange(500 + part) { Gone = true }));
         for (int inn = 1; inn <= inns; inn++) shire.Bad.Add($"{inn} {Chair} 3");
-        for (int inn = 1; inn <= inns; inn++) town.LookUpClose(inn);
-        Finish();
-        double less = Least(part => town.Say(new BuildingChange(400 + part) { Gone = true }));
-        (int steps, double longest) = Finish();
-        output.WriteLine($"{people} people in {houses} buildings: sharing out {share:F2} ms, the nearest free bed {bed:F4} ms, a house lost {lost:F2} ms, and with chairs missing in every inn {less:F2} ms, which goes on for {steps} steps of {longest:F2} ms at most");
+        double less = Least(part =>
+        {
+            town.LookUpClose(part);
+            towns.Step(100);
+        });
+        double thirty = Least(part =>
+        {
+            for (int i = 0; i < 30; i++) town.Say(new BuildingChange(600 + part * 30 + i) { Gone = true });
+        });
+        double saved = Least(_ => towns.Read());
+        output.WriteLine($"{people} people in {houses} buildings: sharing out {share:F2} ms, then {steps} steps of {longest:F2} ms at most, the nearest free bed {bed:F4} ms, a house lost {lost:F2} ms, thirty of them {thirty:F2} ms, a chair missing in an inn {less:F2} ms, a save {saved:F2} ms");
         Assert.InRange(share, 0, 100);
         Assert.InRange(bed, 0, 5);
-        Assert.InRange(lost, 0, 100);
-        Assert.InRange(less, 0, 100);
-        Assert.InRange(steps, 2, 40);
+        Assert.InRange(lost, 0, 50);
+        Assert.InRange(thirty, 0, 500);
+        Assert.InRange(less, 0, 50);
+        Assert.InRange(saved, 0, 200);
 
         // How many steps it takes until all of it counts, and how long the longest is.
         (int Steps, double Longest) Finish()
@@ -481,14 +488,16 @@ public sealed class TownsTests(ITestOutputHelper output)
             return (steps, longest);
         }
 
-        static double Least(Action<int> once)
+        // Also how long the longest step was that went on with it, the time that was the least.
+        double Least(Action<int> once)
         {
-            double least = double.MaxValue;
+            double least = quickest = double.MaxValue;
             for (int part = 1; part <= 5; part++)
             {
                 long from = Stopwatch.GetTimestamp();
                 once(part);
                 least = Math.Min(least, Stopwatch.GetElapsedTime(from).TotalMilliseconds);
+                quickest = Math.Min(quickest, Finish().Longest);
             }
             return least;
         }

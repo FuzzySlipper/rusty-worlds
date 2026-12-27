@@ -171,30 +171,159 @@ public sealed class SharingTests
         Assert.Equal(["BuildingChange", "1001 3 to nowhere", "1001 nowhere to 1"], shire.Told);
     }
 
-    /// <summary>A town that is too large for one step: it comes out the same, counts all at once, and whoever asks in the meantime comes after.</summary>
+    /// <summary>A town that is too large for one step: it comes out the same and counts all at once, and whoever says or asks something in the meantime finds it finished.</summary>
     [Fact]
     public void A_large_town_takes_a_few_steps_and_counts_from_one_moment_on()
     {
         AllTowns quick = shire.Make(), towns = shire.Make(askedAtOnce: 2);
         Town town = towns[Village];
         quick[Village].Share(18, Guests(7));
-        quick[Village].Ask(Person(9), [new(Chair)], 18);
         Assert.False(town.Share(18, Guests(7)));
-        Assert.Null(town.Ask(Person(9), [new(Chair)], 18));
         for (int step = 0; step < 3; step++) towns.Step();
         Assert.All(Where(town, 9), seat => Assert.Null(seat));
         towns.Step();
+        Assert.False(town.Waits);
         Assert.Equal(Where(quick[Village], 9), Where(town, 9));
-        // A house is lost while it is still being worked out for another.
+        Assert.False(town.Share(19, Guests(8)));
+        quick[Village].Share(19, Guests(8));
+        Assert.Equal(quick[Village].Ask(Person(9), [new(Chair)], 19), town.Ask(Person(9), [new(Chair)], 19));
+        Assert.False(town.Waits);
         foreach (int lost in new[] { Forge, Inn })
-        {
-            quick[Village].Say(new BuildingChange(lost) { Gone = true });
-            town.Say(new BuildingChange(lost) { Gone = true });
-            towns.Step();
-        }
+            foreach (Town one in (Town[])[quick[Village], town]) one.Say(new BuildingChange(lost) { Gone = true });
         Assert.Equal(1, Where(town, 9).Count(seat => seat is not null));
-        while (town.Waits) towns.Step();
         Assert.Equal(Where(quick[Village], 9), Where(town, 9));
+    }
+
+    /// <summary>A guest who came before six has the first bed, and nobody can lie in it.</summary>
+    [Fact]
+    public void An_earlier_guest_with_a_bad_bed_moves_nobody_else()
+    {
+        Town town = shire.Make()[Village];
+        town.Ask(Person(20), [new(GuestBed, Inn)], 17);
+        town.Share(18, Guests(4));
+        Assert.Equal([0, 1, 2, 3, 4], Beds(town, 20, 1, 2, 3, 4));
+        shire.Bad.Add($"{Inn} {GuestBed} 0");
+        Assert.NotNull(town.SpotOf(Person(20)));
+        Assert.Equal([5, 1, 2, 3, 4], Beds(town, 20, 1, 2, 3, 4));
+        Assert.Equal(["1020 1 to 1"], shire.Told);
+    }
+
+    [Fact]
+    public void Whoever_has_been_rehoused_stays_there_when_the_next_house_is_lost()
+    {
+        AllTowns towns = shire.Make();
+        Town town = towns[Village];
+        Seeker[] all = [.. Enumerable.Range(1, 4).Select(i => new Seeker(Person(i), [new(Bed, i < 3 ? Forge : Home), new(Chair, Inn)], i))];
+        town.Share(0, all);
+        town.Say(new BuildingChange(Home) { Gone = true });
+        Assert.Equal([0, 1], Beds(town, 3, 4));
+        shire.Bad.Add($"{Inn} {Chair} 1");
+        town.SpotOf(Person(3));
+        town.Say(new BuildingChange(Forge) { Gone = true });
+        Assert.Equal([3, 4, 0, 2], Beds(town, 1, 2, 3, 4));
+        shire.Lists[Village] = [.. shire.Lists[Village].Where(one => one.Number != Aunt)];
+        town.Say(new MadeAnew());
+        Assert.Equal([0, 2], Beds(town, 3, 4));
+        // It stands again, and they go home when the next part of the day begins. It is the same after loading.
+        town.Say(new BuildingChange(Home));
+        AllTowns loaded = shire.Loads(towns);
+        loaded[Village].Share(0, all);
+        foreach (Town one in (Town[])[town, loaded[Village]])
+        {
+            Assert.Equal([0, 2], Beds(one, 3, 4));
+            one.Share(8, all);
+            Assert.Equal([Home, Home], new[] { 3, 4 }.Select(i => one.Of(Person(i))!.Value.Building));
+        }
+        Assert.Empty(towns.Read().Single().Placed);
+    }
+
+    [Fact]
+    public void Whoever_is_told_may_ask_for_others_who_are_still_to_be_told()
+    {
+        AllTowns towns = shire.Make();
+        Town town = towns[Village];
+        Seeker[] family = [.. Enumerable.Range(1, 4).Select(i => new Seeker(Person(i), [new(Bed, Home)], i))];
+        town.Share(0, family);
+        shire.OnMoved = _ =>
+        {
+            foreach (Seeker one in family)
+                if (town.Of(one.Who) is null) town.Ask(one.Who, [new(Chair, Inn)], 1);
+        };
+        town.Say(new BuildingChange(Home) { Gone = true });
+        Assert.Equal([0, 1, 2, 3], Beds(town, 1, 2, 3, 4));
+        // Or let go of it all.
+        shire.OnMoved = _ => towns.LetGo(Village);
+        town.Say(new BuildingChange(Inn) { Gone = true });
+        Assert.Null(town.Ask(Person(9), [new(Chair, Inn)], 1));
+    }
+
+    [Fact]
+    public void Whoever_waited_and_gets_nothing_is_told_so()
+    {
+        shire.Planned = false;
+        AllTowns towns = shire.Make();
+        Town town = towns[Village];
+        town.Share(0, Guests(7));
+        Assert.Null(town.Ask(Person(9), [new(GuestBed, Near: Vector3.Zero)], 1));
+        shire.Planned = true;
+        AllTowns loaded = shire.Loads(towns);
+        loaded[Village].Share(0, Guests(7));
+        towns.Step();
+        Assert.Equal(["1009 nowhere to nowhere", "1009 nowhere to nowhere"], shire.Told);
+        Assert.Empty(towns.Read());
+    }
+
+    [Fact]
+    public void Who_may_go_where_is_answered_without_asking_the_town_for_places()
+    {
+        Town town = shire.Make()[Village];
+        foreach (Action asks in (Action[])[() => town.Free(Inn, Chair), () => town.LookUpClose(Inn), () => town.Say(new BuildingChange(Inn) { Gone = true }), () => town.GiveUp(Person(9)), () => town.Share(1, [])])
+        {
+            shire.May = (_, _, _) =>
+            {
+                asks();
+                return true;
+            };
+            Assert.Throws<InvalidOperationException>(() => town.Share(0, Guests(1)));
+        }
+        shire.May = (_, building, _) => town.BuildingOf(building.Number) is not null && town.Plan is not null;
+        Assert.True(town.Share(0, Guests(1)));
+        Assert.Equal([0], Beds(town, 1));
+    }
+
+    [Fact]
+    public void What_makes_no_sense_is_refused_and_leaves_nothing_behind()
+    {
+        AllTowns towns = shire.Make();
+        Town town = towns[Village];
+        Spot at = new(Village, Vector3.One);
+        foreach (TownChange wrong in (TownChange[])[new WayInChange("gap") { At = at, Width = float.NaN }, new WayInChange("gap") { At = at, Width = -3 }, new WayInChange("west gate") { Height = float.NaN },
+            new WayInChange("gap") { At = at }, new StreetChange("rubble", "lane", new Narrow(double.NaN, 1, 0)), new StreetChange("rubble", "lane", new Narrow(0, 1, float.PositiveInfinity))])
+            Assert.Throws<ArgumentException>(() => town.Say(wrong));
+        Assert.Throws<ArgumentException>(() => town.Share(0, [new Seeker(Person(1), null!)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => town.Share(double.NaN, []));
+        Assert.Throws<ArgumentOutOfRangeException>(() => town.Ask(Person(1), [], double.NaN));
+        Assert.Empty(towns.Read());
+        // Whoever uses their list for something else afterwards changes nobody's wishes.
+        List<Choice> list = [new(GuestBed, Inn), new(Chair, Inn)];
+        town.Share(0, [new Seeker(Person(1), list)]);
+        town.Ask(Person(2), list, 0);
+        list.Clear();
+        town.Say(new BuildingChange(Inn) { Rooms = [new(Chair, 2)] });
+        Assert.Equal([0, 1], Beds(town, 1, 2));
+    }
+
+    /// <summary>However large a number the game says, only the spots there are cost anything.</summary>
+    [Fact]
+    public void A_field_that_is_good_for_a_million_costs_no_more_than_its_spots()
+    {
+        shire.Lists[Village] = [new(Building.OpenAir, "The field", "field", [new(Well, int.MaxValue)])];
+        Town town = shire.Make()[Village];
+        shire.SpotsOf[(Village, Building.OpenAir)] = [.. Named(Village, Well, 5, 0)];
+        shire.Bad.Add($"0 {Well} 1");
+        town.Share(0, Enumerable.Range(1, 6).Select(i => new Seeker(Person(i), [new(Well)], i)));
+        town.SpotOf(Person(1));
+        Assert.Equal([0, 4, 2, 3, null, null], Enumerable.Range(1, 6).Select(i => town.Of(Person(i))?.Index));
     }
 
     [Fact]
@@ -274,52 +403,100 @@ public sealed class SharingTests
         Assert.NotNull(loaded.SpotOf(Person(10)));
     }
 
-    /// <summary>Whatever happens in whatever order: no two have one place, and a game that is saved and loaded says the same, also when its plan comes late.</summary>
+    /// <summary>
+    /// Whatever happens in whatever order: no two have one place, nobody moves whom it doesn't touch, a game that is saved and loaded says the same, and so does one whose plan came late.
+    /// </summary>
     [Fact]
     public void Any_game_says_the_same_after_loading()
     {
-        for (int seed = 0; seed < 400; seed++)
-        {
-            Random dice = new(seed);
-            Shire own = new();
-            AllTowns towns = own.Make();
-            Town town = towns[Village];
-            Seeker[] people = [];
-            double since = 0;
-            string log = "";
-            Share();
-            for (int step = 0; step < 14; step++)
-            {
-                int who = dice.Next(1, 30), house = dice.Next(1, 5);
-                int what = dice.Next(10);
-                log += $" {what}:{who}/{house}";
-                switch (what)
-                {
-                    case 0: Share(); break;
-                    case 1 or 2: town.Ask(Person(who), [new(GuestBed, Near: new(dice.Next(90), 0, 0)), new(Bed), new(Chair)], since); break;
-                    case 3: town.GiveUp(Person(who)); break;
-                    case 4: town.Say(new BuildingChange(house) { Rooms = dice.Next(3) == 0 ? null : [new(Bed, dice.Next(5)), new(GuestBed, dice.Next(5))], Gone = dice.Next(4) == 0 }); break;
-                    case 5: own.Bad.Add($"{house} {(dice.Next(2) == 0 ? Bed : GuestBed)} {dice.Next(5)}"); break;
-                    case 6 or 7: town.SpotOf(Person(who)); break;
-                    case 8: own.Bad.Clear(); town.LookAgain(_ => dice.Next(2) == 0); break;
-                    case 9: towns.Step(3); break;
-                }
-                Seat[] taken = [.. Where(town, 30).OfType<Seat>()];
-                Assert.Equal(taken.Length, taken.Distinct().Count());
-                own.Planned = dice.Next(3) > 0;
-                AllTowns loaded = own.Loads(towns, dice.Next(2) == 0 ? 3 : 1000);
-                loaded[Village].Share(since, people);
-                own.Planned = true;
-                while (loaded[Village].Waits) loaded.Step(0);
-                Assert.True(Where(town, 30).SequenceEqual(Where(loaded[Village], 30)), $"game {seed} differs after step {step}: {log} running {string.Join(' ', Where(town, 30))} loaded {string.Join(' ', Where(loaded[Village], 30))} {System.Text.Json.JsonSerializer.Serialize(towns.Read())}");
-            }
+        for (int seed = 0; seed < 400; seed++) Play(seed, 14);
+    }
 
-            void Share()
+    private static void Play(int seed, int length)
+    {
+        Random dice = new(seed);
+        Shire own = new(), late = new();
+        AllTowns towns = own.Make(), others = late.Make(askedAtOnce: dice.Next(2) == 0 ? 3 : 1000);
+        Town town = towns[Village];
+        Seeker[] people = [];
+        double since = 0;
+        string log = "";
+        Share();
+        for (int step = 0; step < length; step++)
+        {
+            int who = dice.Next(1, 30), house = dice.Next(1, 5), what = dice.Next(10);
+            log += $" {what}:{who}/{house}";
+            Seat?[] before = Where(town, 30);
+            GuestEntry[] guests = [.. towns.Read().SelectMany(state => state.Guests)];
+            HashSet<ActorId> sinceThen = [.. guests.Where(guest => !guest.Before).Select(guest => guest.Who)];
+            late.Planned = what is not (5 or 6 or 7 or 8 or 9) && dice.Next(3) == 0;
+            switch (what)
             {
-                people = [.. Enumerable.Range(1, dice.Next(4, 22)).Select(i => new Seeker(Person(i),
-                    [new(dice.Next(2) == 0 ? Bed : GuestBed, dice.Next(1, 5)), new(GuestBed, Near: new(dice.Next(90), 0, 0)), new(Bed), new(Chair)], dice.Next(2), (ulong)dice.Next(50)))];
-                town.Share(++since, people);
+                case 0: Share(); break;
+                case 1 or 2:
+                    Choice[] list = [new(GuestBed, Near: new(dice.Next(90), 0, 0)), new(Bed), new(Chair)];
+                    Both(one => one.Ask(Person(who), list, since));
+                    break;
+                case 3: Both(one => one.GiveUp(Person(who))); break;
+                case 4:
+                    BuildingChange change = new(house) { Rooms = dice.Next(3) == 0 ? null : [new(Bed, dice.Next(5)), new(GuestBed, dice.Next(5))], Gone = dice.Next(4) == 0 };
+                    Both(one => one.Say(change));
+                    break;
+                case 5:
+                    string bad = $"{house} {(dice.Next(2) == 0 ? Bed : GuestBed)} {dice.Next(5)}";
+                    own.Bad.Add(bad);
+                    late.Bad.Add(bad);
+                    break;
+                case 6 or 7: Late(); Both(one => one.SpotOf(Person(who))); break;
+                case 8:
+                    Late();
+                    own.Bad.Clear();
+                    late.Bad.Clear();
+                    int part = dice.Next(2);
+                    Both(one => one.LookAgain(at => (int)at.Feet.X % 2 == part));
+                    break;
+                case 9: Late(); towns.Step(3); others.Step(3); break;
             }
+            Seat?[] now = Where(town, 30);
+            Seat[] taken = [.. now.OfType<Seat>()];
+            Assert.Equal(taken.Length, taken.Distinct().Count());
+            // Only those whose place is gone or whose house is too full. Guests are counted twice, since the place of their usual day stays empty.
+            if (what is not (0 or 1 or 2 or 3))
+                for (int i = 0; i < 30; i++)
+                    if (before[i] is Seat had && now[i] != had && !sinceThen.Contains(Person(i + 1)))
+                        Assert.True((town.BuildingOf(had.Building)?.RoomFor(had.For) ?? 0) <= guests.Length + taken.Count(seat => seat.Building == had.Building && seat.For == had.For) || taken.All(seat => seat != had), $"game {seed}: {i + 1} moved for nothing in step {step}: {log}");
+            own.Planned = dice.Next(3) > 0;
+            AllTowns loaded = own.Loads(towns, dice.Next(2) == 0 ? 3 : 1000);
+            loaded[Village].Share(since, people);
+            own.Planned = true;
+            while (loaded[Village].Waits) loaded.Step(0);
+            Same(now, loaded, "loaded", step);
+        }
+        Late();
+        Same(Where(town, 30), others, "late", length);
+
+        void Both(Action<Town> does)
+        {
+            does(town);
+            does(others[Village]);
+        }
+
+        // Its plan is in now, and it has caught up.
+        void Late()
+        {
+            late.Planned = true;
+            while (others[Village].Waits) others.Step(0);
+        }
+
+        void Same(Seat?[] now, AllTowns other, string which, int step) => Assert.True(now.SequenceEqual(Where(other[Village], 30)),
+            $"game {seed} differs after step {step}: {log} running {string.Join(' ', now)} {which} {string.Join(' ', Where(other[Village], 30))} {System.Text.Json.JsonSerializer.Serialize(towns.Read())}");
+
+        void Share()
+        {
+            people = [.. Enumerable.Range(1, dice.Next(4, 22)).Select(i => new Seeker(Person(i),
+                [new(dice.Next(2) == 0 ? Bed : GuestBed, dice.Next(1, 5)), new(GuestBed, Near: new(dice.Next(90), 0, 0)), new(Bed), new(Chair)], dice.Next(2), (ulong)dice.Next(50)))];
+            since++;
+            Both(one => one.Share(since, people));
         }
     }
 }

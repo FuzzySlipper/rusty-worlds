@@ -28,8 +28,8 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
     public BodySize OnFoot { get; init; } = onFoot;
 
     /// <summary>
-    /// How many people are asked for their wishes in one go when a town is shared out. A larger town takes a few steps, and then all of it counts at once (<see cref="Town.Waits"/>).
-    /// Where houses have burnt or beds are missing, everybody is asked two or three times.
+    /// How many people are asked for their wishes in one go when a town is shared out. A larger town takes a few steps, and then all of it counts at once (<see cref="Town.Waits"/>). If
+    /// somebody says or asks something there in the meantime, the rest is done at once.
     /// </summary>
     public int AskedAtOnce { get; init => field = value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value)); } = 1000;
 
@@ -115,6 +115,6 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
     internal BodySize SizeOf(TownSpot spot) => spot.Size ?? OnFoot;
     internal bool IsReady(in Spot at) => ground?.IsReady(at) ?? true;
     internal Spot? Check(TownSpot spot, Func<Spot, bool> mayMoveTo) => ground is null ? spot.At : ground.Check(spot.Size is null ? spot with { Size = OnFoot } : spot, mayMoveTo);
-    internal void WaitForPlan(Town town) => planless.Add(town);
+    internal void GoesOn(Town town) => planless.Add(town);
     internal void Waits(Town town, UpClose seen, int spot) => waiting.Enqueue((town, seen, spot));
 }

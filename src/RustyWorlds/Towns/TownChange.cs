@@ -72,7 +72,7 @@ public sealed record MadeAnew(IReadOnlyList<int>? Buildings = null) : TownChange
 /// <param name="Building">Which building, or the open air.</param>
 /// <param name="For">What it is good for.</param>
 /// <param name="Spots">How many spots there turned out to be for it, or null when nobody has looked.</param>
-/// <param name="Bad">Which of them nobody can stand at, counted from 0 in their order, the one that was found first at the beginning.</param>
+/// <param name="Bad">Which of them nobody can stand at, counted from 0 in their order.</param>
 /// <param name="Again">Which of those are to be looked at again (<see cref="Town.LookAgain"/>).</param>
 public sealed record FoundLess(int Building, GoodFor For, int? Spots, IReadOnlyList<int> Bad, IReadOnlyList<int> Again);
 
@@ -84,9 +84,15 @@ public sealed record FoundLess(int Building, GoodFor For, int? Spots, IReadOnlyL
 /// <param name="Before">Whether they had it already when this part of the day began. Then the others were shared out around them.</param>
 public sealed record GuestEntry(ActorId Who, Seat? Seat, double At, IReadOnlyList<Choice> Choices, bool Before);
 
+/// <summary>Where somebody is whose day it is, if that isn't where they would be if everything were shared out from the start now, as a save has it.</summary>
+/// <param name="Who">Who it is.</param>
+/// <param name="Seat">Their place, or null when they have none.</param>
+/// <param name="Asks">Whether they have lost theirs and are still to get another, once the plan of the town is in.</param>
+public sealed record PlacedEntry(ActorId Who, Seat? Seat, bool Asks);
+
 /// <summary>All that differs about one town from how it was made, as plain values that a game can save its own way.</summary>
 /// <param name="Name">The town.</param>
-/// <param name="Since">Which part of the day <see cref="Guests"/> and <see cref="GivenUp"/> are from, by when it began.</param>
+/// <param name="Since">Which part of the day <see cref="Guests"/> and <see cref="Placed"/> are from, by when it began.</param>
 public sealed record TownState(string Name, double? Since)
 {
     public IReadOnlyList<BuildingChange> Buildings { get; init; } = [];
@@ -95,6 +101,6 @@ public sealed record TownState(string Name, double? Since)
     public IReadOnlyList<FoundLess> Less { get; init; } = [];
     public IReadOnlyList<GuestEntry> Guests { get; init; } = [];
 
-    /// <summary>Places that somebody had when this part of the day began and has given up since. They are free for whoever asks, and nobody else moves up.</summary>
-    public IReadOnlyList<Seat> GivenUp { get; init; } = [];
+    /// <summary>Those whose day it is and who have moved since this part of it began, or haven't moved up. Mostly there are none.</summary>
+    public IReadOnlyList<PlacedEntry> Placed { get; init; } = [];
 }

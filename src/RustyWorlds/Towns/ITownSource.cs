@@ -39,6 +39,7 @@ public interface ITownRules
 {
     /// <summary>
     /// Whether this person may use a building for this at that hour: not a stranger's bed, nor a shop that has closed. It goes by what is saved, or somebody has another place after loading.
+    /// <para>It is asked while the places are being shared out. So it can't ask what is free or say anything of a town itself, and that throws.</para>
     /// </summary>
     bool MayUse(ActorId who, Town town, Building building, GoodFor what, double at) => true;
 
@@ -55,7 +56,7 @@ public interface ITownRules
 
     /// <summary>
     /// Somebody's place has changed in the middle of a part of the day, because something in the town has. They have the next one on their list instead, or none if nothing on it is
-    /// free. It is said of a guest too who had to wait for the plan and has a place now.
+    /// free. Whoever had to wait after they asked (<see cref="Town.Ask"/>) is told too, also when nothing was free. Then both are the same.
     /// </summary>
     void Moved(ActorId who, Town town, Seat? was, Seat? now) { }
 }
