@@ -48,7 +48,7 @@
        has changed, and a model that can't be packed stops the build and says why. Only a packed file that has other contents than before is put
        into content, which `rusty dev` watches. -->
   <PropertyGroup>
-    <CubeModelsInContent>$(MSBuildProjectDirectory)/content/models</CubeModelsInContent>
+    <CubeModelsInContent>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/content/models'))</CubeModelsInContent>
     <PinnedRusty>$(RustyEngineCache)/pairs/$(RustyEnginePackageVersion)/runtime-pack/bin/rusty</PinnedRusty>
     <PinnedRusty Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(PinnedRusty).exe</PinnedRusty>
   </PropertyGroup>
@@ -66,8 +66,9 @@
   <Target Name="ListPackedCubeModels" DependsOnTargets="PackCubeModels">
     <ItemGroup>
       <PackedCubeModel Include="$(IntermediateOutputPath)cube-models/*.cubeobject" />
-      <CubeModelNoMore Include="$(CubeModelsInContent)/*" />
-      <CubeModelNoMore Remove="@(PackedCubeModel->'$(CubeModelsInContent)/%(Filename)%(Extension)')" />
+      <CubeModelWanted Include="@(PackedCubeModel->'$(CubeModelsInContent)/%(Filename)%(Extension)')" />
+      <!-- Exclude and not Remove: on Windows, Remove doesn't see that these are the same files, and would take them all. -->
+      <CubeModelNoMore Include="$(CubeModelsInContent)/*" Exclude="@(CubeModelWanted)" />
     </ItemGroup>
     <Delete Files="@(CubeModelNoMore)" />
   </Target>
