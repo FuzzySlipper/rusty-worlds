@@ -107,7 +107,8 @@ internal static class RingLog
         LoggedStrike Turned(float takesIn) => one with { Why = WhyMissed.Beside, Degrees = off - takesIn, Off = off, Side = side };
     }
 
-    private static LoggedStrike Stepped(LoggedStrike one) => one.Moved > .15f ? one with { Why = WhyMissed.SteppedAway } : one;
+    /// <summary>Whoever went less far than it missed them by would have been missed where they stood, too.</summary>
+    private static LoggedStrike Stepped(LoggedStrike one) => one.Moved > .15f && one.Moved >= (one.Metres ?? 0) ? one with { Why = WhyMissed.SteppedAway } : one;
     private static float? Near(Seen seen) => float.IsFinite(seen.Gap) ? seen.Gap : null;
     private static string Side(float right) => right < 0 ? "left" : "right";
 

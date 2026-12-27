@@ -21,8 +21,14 @@ public sealed class BlowsOverlay(StrikeLog log, Roster? roster = null, float rea
     private const int Shown = 4;
     private const double Stays = 12;
 
-    /// <summary>How high above whoever it is about the words stand, and how far apart two lines of them are, in metres.</summary>
-    private const float Above = .35f, Line = .13f;
+    /// <summary>How high above whoever it is about the words stand, in metres.</summary>
+    private const float Above = .35f;
+
+    /// <summary>How far apart two lines are for each metre that they are away, because words are as large from afar as from near by.</summary>
+    private const float Line = .043f;
+
+    /// <summary>Where the words of those drawn before stand.</summary>
+    private readonly List<Vector3> stand = [];
 
     public string Name => Called;
     public string Shows => "The last blows and shots that didn't land: where they went, whom they were meant for, and why they missed.";
@@ -30,8 +36,8 @@ public sealed class BlowsOverlay(StrikeLog log, Roster? roster = null, float rea
     public void Draw(Drawing on)
     {
         log.Switch(true);
-        int drawn = 0;
-        for (int i = log.Last.Count - 1; i >= 0 && drawn < Shown; i--)
+        stand.Clear();
+        for (int i = log.Last.Count - 1; i >= 0 && stand.Count < Shown; i--)
         {
             LoggedStrike one = log.Last[i];
             // One that struck somebody else still says why it missed whom it was meant for.
@@ -40,14 +46,13 @@ public sealed class BlowsOverlay(StrikeLog log, Roster? roster = null, float rea
             if (roster is not null && !roster.SameGround(on.Place, one.Place)) continue;
             Vector3 zero = roster?.InScene(one.Place, Vector3.Zero) ?? default;
             if (!on.IsNear(zero + one.From, reach) && !on.IsNear(zero + one.To, reach)) continue;
-            Draw(on, one, zero, drawn, drawn == 0 ? Ink.Refused : Ink.Quiet);
-            drawn++;
+            Draw(on, one, zero, stand.Count == 0 ? Ink.Refused : Ink.Quiet);
         }
     }
 
     public void Off() => log.Switch(false);
 
-    private static void Draw(Drawing on, LoggedStrike one, Vector3 zero, int before, Color ink)
+    private void Draw(Drawing on, LoggedStrike one, Vector3 zero, Color ink)
     {
         Vector3 from = zero + one.From, to = zero + one.To;
         if (one.Outline is { Count: > 1 } outline)
@@ -76,8 +81,11 @@ public sealed class BlowsOverlay(StrikeLog log, Roster? roster = null, float rea
             }
         }
         // Several in one spot stand one above the other, the last at the bottom.
-        words += Vector3.UnitY * (Above + before * 2.5f * Line);
-        on.Words(words + Vector3.UnitY * Line, one.Who, ink);
+        float line = Line * MathF.Max(1, Vector3.Distance(on.At, words));
+        int before = stand.Count(other => Vector2.Distance(new(other.X, other.Z), new(words.X, words.Z)) < 1.5f);
+        stand.Add(words);
+        words += Vector3.UnitY * (Above + before * 2.5f * line);
+        on.Words(words + Vector3.UnitY * line, one.Who, ink);
         on.Words(words, one.Says, ink);
     }
 }

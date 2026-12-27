@@ -59,6 +59,22 @@ public sealed class WhyBlowsMissTests
         Assert.True(one.Outline!.Count > 4);
     }
 
+    /// <summary>He strikes too short, and a small step while he does isn't what saved you.</summary>
+    [Fact]
+    public void A_step_that_did_not_matter_is_no_reason()
+    {
+        RingFight fight = Begins(RingValues.Sword, Blow.Above);
+        // Once he has committed himself he is put further off, so that he can't reach you.
+        LoggedStrike one = Next(fight, now =>
+        {
+            if (now.Committed is null) return default;
+            fight.Foes[0].Stand(fight.You - Vector3.UnitZ * 5, MathF.PI);
+            return Away * .6f * Step;
+        });
+        Assert.True(one.Moved > .15f && one.Moved < one.Metres, $"{one}");
+        Assert.Equal(WhyMissed.TooFar, one.Why);
+    }
+
     [Fact]
     public void What_stands_between_is_named_for_his_blow_and_for_yours() => Loaded.Play("ring", stage =>
     {

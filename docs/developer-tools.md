@@ -173,19 +173,25 @@ The Blows page of the menu does both, with a tick and a list. The village, the p
 
 **What missed is drawn where it happened,** for twelve seconds of the world or until four others have missed since. The last one is red and those before it are grey. You see how far the blow reached and how wide, where they stood whom it was meant for, and a cross where something stopped it. A line shows how far they went while it was coming. Two lines of words say who struck at whom, and why it missed. It all stays while the world is held. If it was meant for you, the words stand over whoever struck.
 
-This is from a raid and from the ring:
+This is from a raid:
 
 ```
-12  0.4 s ago  raider-2, blade at folk-3: stepped away, 35 cm out of reach, 90 cm from where they stood when it began
-11  1.1 s ago  guard, sword at raider-1: hit raider-1, 12 health
-10  1.9 s ago  you, bow: nearest was raider-1, 20 cm too far to the left
+10  0.5 s ago  player, bow: nearest was guard, 41 cm too far to the right
+9  1.0 s ago  raider-4, sword at folk-4: hit folk-4, 22 health
+```
+
+And this from the ring:
+
+```
+7  3.9 s ago  fighter, from above at you: stepped away, 1.1 m too far to the right, 0.9 m from where they stood when it began
+1  16.0 s ago  fighter, shot at you: let off, because it was his first at you
 ```
 
 | It says | When |
 | --- | --- |
 | too far | It ended before them. It says how far they were out of its reach |
 | beside | It went past them. For a swing it says by how many degrees and at what angle they stood, and for a shot by how much and on which side, or over or under them |
-| stepped away | It would have met them where they stood when it began, and they have moved since |
+| stepped away | It would have met them where they stood when it began, and they have moved since. In the ring it is from where they stood when he committed himself |
 | between | A wall, a door or somebody else was in the way, and which |
 | spared | The game lets this one not hurt that one, such as a friend |
 | out of sight, gone | They were hidden, or away or dead, by the time it fell |
