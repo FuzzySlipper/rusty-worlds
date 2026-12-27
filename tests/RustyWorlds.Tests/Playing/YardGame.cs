@@ -31,7 +31,7 @@ internal sealed class YardGame : ITypedGame
         Actions = new Actions(Sight, middle => Yaw = Facing.Yaw(middle - Eyes));
         Actions.Add(new("go", "Walks there.", asked =>
         {
-            if (Bearing.Winds.Contains(asked.To)) Going.Begin(Going.Along(Eyes, Feet, Bearing.Toward(asked.To!), (float)(asked.Much ?? 100))!.Value.Floor, Feet);
+            if (Bearing.Winds.Contains(asked.To)) Assert.True(Going.Begin(Bearing.Toward(asked.To!), (float)(asked.Much ?? 100), Eyes, Feet));
             else Going.Begin(asked.To!, Feet);
         }) { Plain = true, On = ActsOn.WhatIsKnown, NeedsOne = true, Choices = () => Bearing.Winds, Much = new("metres", 1, 100) });
         Actions.Add(new("wait", "Lets time pass.", asked => Time.LetPass(asked.Much ?? 600)) { Plain = true, Much = new("seconds", 0, 600) });

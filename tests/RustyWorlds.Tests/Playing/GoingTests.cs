@@ -263,6 +263,70 @@ public sealed class GoingTests
         Assert.EndsWith(asMeant ? "That is as far as you meant to go." : "You see no way further in that direction.", answer.Came);
     });
 
+    /// <summary>The yard's floor goes on to the north, and its grid ends 8 m from the middle.</summary>
+    [Fact]
+    public void Where_the_grid_ends_nobody_says_there_is_no_way() => YardGame.Play([], new(0, 0, 0), game =>
+    {
+        Answer answer = game.Type("go north 30");
+        Assert.Equal((GoingState.There, Onward.Unknown), (game.Going.State, game.Going.Onward));
+        Assert.InRange(game.Going.Walked, 7, 8);
+        Assert.EndsWith("What lies further on in that direction isn't known from here.", answer.Came);
+    });
+
+    /// <summary>
+    /// A grid that covers 6 m about the player and moves along with them, as on wide land. They see its end from where they begin, and
+    /// it isn't the end of the way. A walk of its own length ends there, one before a wall ends at the wall, and the origin may move meanwhile.
+    /// </summary>
+    [Theory]
+    [InlineData(30, 30, Onward.Open)]
+    [InlineData(100, 34.5, Onward.NoWay)]
+    [InlineData(4, 4, Onward.Open)]
+    public void Toward_a_wind_it_goes_on_beyond_what_was_seen_at_first(float asked, double walked, Onward beyond) => Bed.Run([new(new(-20, 0, -18), new(20, 3, -17.7f))], bed =>
+    {
+        GridReach reach = new(Across: 6, Below: 1, Above: 2, Slack: 2, MoveDistance: 1);
+        Vector3 feet = new(0, 0, 17.5f), start = feet, off = default, way = Bearing.Toward("north");
+        WalkGrid grid = bed.Grid(1, default, new(1, 1, 1));
+        grid.Derive(reach, feet);
+        Going going = new(new Sight(new Yard(), new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session))), grid, Bed.Person);
+        Assert.True(going.Begin(way, asked, feet + Vector3.UnitY * 1.65f, feet));
+        Assert.InRange(going.Left, MathF.Min(asked, 5) - .1f, 6.5f);
+        const float speed = 3, seconds = 1f / 60;
+        for (int step = 0; step < 60 * 60 && going.UnderWay; step++)
+        {
+            if (step == 200)
+            {
+                off = new(40, 0, -30);
+                bed.MoveOrigin(off);
+                grid.MoveOrigin(off);
+                going.MoveOrigin(off);
+                feet += off;
+            }
+            if (grid.Left(reach, feet)) grid.Derive(reach, feet);
+            feet += going.Step(feet, speed, seconds) * speed * seconds;
+        }
+        Assert.Equal((GoingState.There, beyond), (going.State, going.Onward));
+        Assert.InRange(Vector3.Dot(feet - off - start, way), walked - .6, walked + .3);
+    });
+
+    /// <summary>Whoever goes up a hill has it before their eyes some way off, and sees further as they climb.</summary>
+    [Fact]
+    public void Toward_a_wind_it_goes_on_up_a_hill() => Bed.Run([], bed =>
+    {
+        bed.LaySlope();
+        WalkGrid grid = bed.Grid(1, new(-19, -1, -19), new(19, 6, 19));
+        Vector3 feet = new(0, .2f, 18), way = Bearing.Toward("north");
+        Going going = new(new Sight(new Yard(), new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session))), grid, Bed.Person);
+        Assert.True(going.Begin(way, 30, feet + Vector3.UnitY * 1.65f, feet));
+        Assert.InRange(going.Left, 14, 17);
+        for (int step = 0; step < 60 * 60 && going.UnderWay; step++)
+        {
+            feet += going.Step(feet, 3, 1f / 60) * 3 / 60;
+            feet.Y = (20 - feet.Z) / 10;
+        }
+        Assert.Equal((GoingState.There, Onward.Open), (going.State, going.Onward));
+        Assert.InRange(feet.Z, -12.3, -11.7);
+    });
+
     /// <summary>
     /// A long wall with its way round at the east end, and a grid that covers 6 m about the player. By the grid alone nobody knows
     /// of that way. By the far one they get to it, and the grid leads them round the box that stands on it.
