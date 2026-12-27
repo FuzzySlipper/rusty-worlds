@@ -993,6 +993,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private Set Make(string name, IScene scene, PlayerBody player, PlayTime play)
     {
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees, crouched: scene.PlayerCrouches);
+        if (scene.Inspector is { } inspector) inspector.Looks = () => player.Forward;
         play.Holds(PauseKey, () => Paused, alsoByHand: false);
         Pace.Governs(play);
         play.Holds("the way to another scene", () => Loading is { IsOpen: true });

@@ -6,10 +6,13 @@ using RustyWorlds.Walking;
 namespace Crossroads.Ring;
 
 /// <summary>The enemies in the ring, to be followed by a developer. They are in no roster and have no mind to ask, so what they are at says what they have decided.</summary>
-internal sealed class RingFollowed(RingFight fight, Func<int, string> name) : IFollowed
+internal sealed class RingFollowed(RingFight fight, Func<int, string> name, Func<Vector3> looks) : IFollowed
 {
     /// <summary>How far he may be from where he likes to stand before he wants to get there, in metres.</summary>
     private const float There = .5f;
+
+    /// <summary>How far to the side somebody ahead may be, as the cosine of the angle: fifteen degrees, as everywhere else.</summary>
+    private const float Aside = .966f;
 
     private Action<FollowedDecision>? tells;
     private ulong whom;
@@ -20,13 +23,19 @@ internal sealed class RingFollowed(RingFight fight, Func<int, string> name) : IF
 
     public ulong? Find(string said)
     {
-        IEnumerable<Fighter> near = fight.Foes.OrderBy(foe => Vector3.Distance(foe.Feet, fight.You));
         return (ulong?)(said switch
         {
-            Inspector.Nearest => near.FirstOrDefault(),
-            Inspector.Ahead => near.FirstOrDefault(foe => !fight.Unseen(foe)),
+            Inspector.Nearest => fight.Foes.MinBy(foe => Vector3.Distance(foe.Feet, fight.You)),
+            Inspector.Ahead => fight.Foes.Where(foe => Toward(foe) >= Aside).MaxBy(Toward),
             _ => fight.Foes.FirstOrDefault(foe => string.Equals(name(foe.Number), said, StringComparison.OrdinalIgnoreCase) || said == $"{foe.Number}"),
         })?.Number;
+    }
+
+    /// <summary>How nearly you look at him now, as the cosine of the angle. Looking round needs no step of the fight.</summary>
+    private float Toward(Fighter foe)
+    {
+        (Vector3 to, Vector3 way) = ((foe.Feet - fight.You) with { Y = 0 }, looks() with { Y = 0 });
+        return Vector3.Dot(to, way) / MathF.Max(to.Length() * way.Length(), 1e-6f);
     }
 
     public FollowedNow Of(ulong who) => Called(who) is not { } foe ? new(null) { State = "isn't in the ring any more" }

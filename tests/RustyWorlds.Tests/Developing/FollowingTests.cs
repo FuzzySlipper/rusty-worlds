@@ -191,6 +191,33 @@ public sealed class FollowingTests
     }
 
     [Fact]
+    public void What_they_stood_there_for_is_told_and_not_what_they_have_decided_since()
+    {
+        commands.Behind("guard");
+        Decide(new(Way.To, new(50, 0, 0)));
+        Go(60);
+        // They give it up.
+        Decide(default);
+        Go();
+        Assert.Contains("stay", following.Told[^2]);
+        Assert.Equal("0h  guard stood still for 3 s, though they wanted to go to 50.0 0.0", following.Told[^1]);
+        // They go off to another place, which takes them a moment.
+        Decide(new(Way.To, new(50, 0, 0)));
+        Go(60);
+        Decide(new(Way.To, new(-50, 0, 0)));
+        Go(2);
+        Assert.Contains("though they want to go to -50.0 0.0.", following.Says);
+        game.Roster.Walk(guard, new(-1, 0, -4), 0);
+        Go();
+        Assert.Equal("0h  guard stood still for 3 s, though they wanted to get somewhere, and longest to go to 50.0 0.0", following.Told[^1]);
+        // Nothing of it is left for the next time.
+        Go(60);
+        Decide(default);
+        Go();
+        Assert.Equal("0h  guard stood still for 3 s, though they wanted to go to -50.0 0.0", following.Told[^1]);
+    }
+
+    [Fact]
     public void What_becomes_of_them_is_told_and_the_view_stays_where_it_was()
     {
         commands.Behind("guard");

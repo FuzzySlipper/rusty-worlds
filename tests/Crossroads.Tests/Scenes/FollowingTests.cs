@@ -103,6 +103,38 @@ public sealed class FollowingTests
         Assert.Null(stage.Scene.Minds!.Followed);
     });
 
+    [Theory]
+    [InlineData("raid")]
+    [InlineData("street")]
+    [InlineData("village")]
+    [InlineData("parish")]
+    [InlineData("wagon")]
+    [InlineData("ring")]
+    public void Whoever_you_look_at_is_ahead_also_while_the_world_waits(string scene) => Loaded.InTheWindow(scene, (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(5);
+        IFollowed all = stage.Scene.Followed!;
+        double played = stage.Played;
+        // Whoever has nobody else near the line to them, and is near enough to be asked for.
+        (ulong Who, Vector3 To)[] near = [.. all.Everybody.Select(one => (one.Who, To: all.Of(one.Who).Feet - stage.Player.Feet)).Where(one => one.To is Vector3 to && to.Length() is > .5f and < 50).Select(one => (one.Who, one.To!.Value with { Y = 0 }))];
+        (ulong Who, Vector3 To)[] alone = [.. near.Where(one => near.All(other => other.Who == one.Who || Along(one.To, other.To) < .999f))];
+        Assert.NotEmpty(alone);
+        foreach ((ulong who, Vector3 to) in alone)
+        {
+            foreach (Vector3 way in (Vector3[])[-to, to])
+            {
+                stage.Player.LookAt(stage.Player.Eyes + way);
+                window.Send();
+                if (way == to) Assert.Equal(who, all.Find("ahead"));
+                else Assert.NotEqual(who, all.Find("ahead"));
+            }
+        }
+        Assert.Equal(played, stage.Played);
+
+        static float Along(Vector3 one, Vector3 other) => Vector3.Dot(Vector3.Normalize(one), Vector3.Normalize(other));
+    });
+
     [Fact]
     public void Where_there_is_nobody_it_says_so() => Loaded.InTheWindow("room", (product, _) =>
         Assert.Equal("There is nobody here to follow.", product.Stage.Following!.Follow("nearest")));

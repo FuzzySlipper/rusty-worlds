@@ -61,7 +61,7 @@ internal sealed class RingScene : IScene
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         Fight = new RingFight(Values, Ground.Barriers) { Rules = EmptyHands.Rules };
         Fight.Begin(new(0, 0, -2.5f), PlayerFeet);
-        followed = new RingFollowed(Fight, NameOf);
+        followed = new RingFollowed(Fight, NameOf, () => looking);
         eyes = PlayerFeet + Vector3.UnitY * Mine.EyeHeight;
         play.Takes("your blow", () => Fight.Yours.Strikes);
         // Holding it takes time, in a world that waits as well, and one can walk and strike out of it.

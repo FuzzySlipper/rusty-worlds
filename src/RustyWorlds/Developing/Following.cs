@@ -38,6 +38,11 @@ public sealed class Following(FlyingView view, Func<IFollowed?> here, Overlays? 
     private FollowedDecision? last;
     private Vector3 stood;
     private double stands;
+
+    // Where they wanted to while they stood, for how long they have by now, and the one of these that they stood for longest.
+    private FollowedDecision? wanted, longest;
+    private double wants, most;
+    private bool several;
     private bool silent, drew;
 
     /// <summary>One line of what is told. A decision that comes again and again stays in one.</summary>
@@ -133,6 +138,8 @@ public sealed class Following(FlyingView view, Func<IFollowed?> here, Overlays? 
         }
         FollowedNow now = from.Of(who);
         silent = now.Silent;
+        // What they decide without its being heard here isn't known.
+        if (silent) last = null;
         if (now.Feet is Vector3 feet) view.GoWith(Eyes(feet, now), now.Yaw, seconds);
         if (now.State != state) Tell(now.State ?? "is up and about again");
         state = now.State;
@@ -148,6 +155,7 @@ public sealed class Following(FlyingView view, Func<IFollowed?> here, Overlays? 
         from?.Tells(who, null);
         lines.Clear();
         (from, last, stands, state) = (null, null, 0, null);
+        (wanted, longest, wants, most, several) = (null, null, 0, 0, false);
     }
 
     /// <summary>
@@ -187,15 +195,25 @@ public sealed class Following(FlyingView view, Func<IFollowed?> here, Overlays? 
         Vector3? feet = now.Feet - view.OriginMoved;
         if (now.Goes && feet is Vector3 at && Vector3.Distance(at, stood) < Still)
         {
+            // It is told when they have decided otherwise already, and that was not what they stood there for.
+            if (last is FollowedDecision goal && !(wanted is FollowedDecision before && goal.IsLike(before, Moves)))
+            {
+                several |= wanted is not null;
+                wants = 0;
+            }
+            wanted = last;
+            wants += passed;
+            if (wants > most || longest is null) (longest, most) = (wanted, wants);
             stands += passed;
             return;
         }
-        if (stands >= Patience) Tell(string.Create(CultureInfo.InvariantCulture, $"stood still for {stands:0} s, though they wanted to {Wanted}"));
+        if (stands >= Patience) Tell(string.Create(CultureInfo.InvariantCulture, $"stood still for {stands:0} s, though they wanted to {(several ? "get somewhere, and longest to " : "")}{Wanted(longest)}"));
         (stands, stood) = (0, feet ?? stood);
+        (wanted, longest, wants, most, several) = (null, null, 0, 0, false);
     }
 
-    private string? Stands() => StandsStill is double still ? string.Create(CultureInfo.InvariantCulture, $"Stands still for {still:0} s now, though they want to {Wanted}.") : null;
-    private string Wanted => last?.Does ?? "get somewhere";
+    private string? Stands() => StandsStill is double still ? string.Create(CultureInfo.InvariantCulture, $"Stands still for {still:0} s now, though they want to {Wanted(last)}.") : null;
+    private static string Wanted(in FollowedDecision? goal) => goal?.Does ?? "get somewhere";
 
     /// <summary>All of it as data, for a tool.</summary>
     public JsonObject Data() => !IsOn ? new() { ["follows"] = false } : new()
