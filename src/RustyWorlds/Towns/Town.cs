@@ -75,6 +75,9 @@ public sealed class Town
     /// <summary>The building of this number, or null when there is none now.</summary>
     public Building? BuildingOf(int number) => Said.TryGetValue(number, out Building? building) ? WithLess(building) : null;
 
+    /// <summary>The same as the game says it from afar, whatever was found up close.</summary>
+    internal Building? SaidOf(int number) => Said.GetValueOrDefault(number);
+
     /// <summary>For how many the whole town is good for this.</summary>
     public int RoomFor(GoodFor what)
     {
@@ -544,7 +547,7 @@ public sealed class Town
     {
         WayIn[] added = [.. NewWaysIn(from)];
         TownPlan merged = new([.. SitesOf(from)], [.. from.Streets.Select(WithWhatLiesThere)],
-            [.. from.WaysIn.Select(way => wayChanges.TryGetValue(way.Name, out WayInChange? change) ? Changed(way, change) : way), .. added]);
+            [.. from.WaysIn.Select(way => wayChanges.TryGetValue(way.Name, out WayInChange? change) ? Changed(way, change) : way), .. added]) { Walls = from.Walls };
         return from.Given is not IReadOnlyList<StreetMeeting> given ? merged : merged with { Meetings = added.Length == 0 ? given : [.. given, .. from.Streets.SelectMany(street => Meet.Of(street, added))] };
     }
 

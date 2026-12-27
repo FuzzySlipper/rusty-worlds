@@ -70,6 +70,25 @@ test('a page shows what the game says, and each thing on it is a command', async
   it.dispose();
 });
 
+test('a picture is shown as an image, and is drawn again only when it is another one', async () => {
+  const { it, game, all, button } = menu();
+  const picture = (svg) => [{ kind: 'picture', text: 'The village', svg }, { kind: 'button', text: 'Again', command: 'words.do restart', whyNot: null }];
+  game.lines.scenes = picture('<svg fill="#fff"/>');
+  await it.toggle();
+  await settled();
+  const [image] = all('picture');
+  assert.deepEqual([image.alt, image.src], ['The village', 'data:image/svg+xml;charset=utf-8,%3Csvg%20fill%3D%22%23fff%22%2F%3E']);
+  image.src = 'as it was';
+  button('Again').send('click');
+  await settled();
+  assert.equal(all('picture')[0].src, 'as it was');
+  game.lines.scenes = picture('<svg/>');
+  button('Again').send('click');
+  await settled();
+  assert.deepEqual([all('picture')[0] === image, image.src], [true, 'data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E']);
+  it.dispose();
+});
+
 test('boxes, sliders and lines to type in say what they were set to', async () => {
   const time = (more = {}) => [
     { kind: 'switch', text: 'Wait', isOn: false, on: 'words.do "world waits"', off: 'words.do "world runs"' },

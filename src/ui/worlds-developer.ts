@@ -65,6 +65,7 @@ export interface DeveloperMenu {
 type Choice = { readonly label: string; readonly command: string };
 type Line = { readonly text: string; readonly hint?: string } & (
   | { readonly kind: 'says' | 'under' }
+  | { readonly kind: 'picture'; readonly svg: string }
   | { readonly kind: 'button'; readonly command: string; readonly whyNot: string | null }
   | { readonly kind: 'switch'; readonly isOn: boolean; readonly on: string; readonly off: string }
   | { readonly kind: 'choice'; readonly now: string | null; readonly choices: readonly Choice[] }
@@ -95,8 +96,9 @@ const STYLE = `
   .worlds-developer__tabs button { text-align: left; background: transparent; border-color: transparent; }
   .worlds-developer__menu button.now { border-color: #d8a657; color: #f0c987; }
   .worlds-developer__page { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 6px; padding: 8px 10px; overflow: auto; }
-  .worlds-developer__says, .worlds-developer__under, .worlds-developer__switch, .worlds-developer__choice, .worlds-developer__slider, .worlds-developer__ask, .worlds-developer__row { flex: 1 1 100%; margin: 0; }
+  .worlds-developer__says, .worlds-developer__under, .worlds-developer__switch, .worlds-developer__choice, .worlds-developer__slider, .worlds-developer__ask, .worlds-developer__row, .worlds-developer__picture { flex: 1 1 100%; margin: 0; }
   .worlds-developer__says { white-space: pre-wrap; }
+  .worlds-developer__picture { display: block; min-width: 0; width: 100%; height: auto; border-radius: 3px; }
   .worlds-developer__under { margin-top: 8px; font-size: .9em; font-weight: 600; color: #b8c5d6; }
   .worlds-developer__switch { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; cursor: pointer; }
   .worlds-developer__hint { grid-column: 2; color: #b8c5d6; font-size: .9em; }
@@ -236,6 +238,20 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
     const makers: { readonly [Kind in Line['kind']]: () => { element: HTMLElement; update(line: LineOf<Kind>): void } } = {
       says: () => words('says'),
       under: () => words('under'),
+      picture: () => {
+        // As an image nothing in it can do anything.
+        const element = make('img', 'picture');
+        let drawn = '';
+        return {
+          element,
+          update(line) {
+            element.alt = line.text;
+            if (line.svg === drawn) return;
+            drawn = line.svg;
+            element.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(line.svg)}`;
+          },
+        };
+      },
       button: () => {
         let command = '';
         const element = button('', () => void run(command));

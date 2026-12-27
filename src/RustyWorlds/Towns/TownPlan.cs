@@ -82,6 +82,13 @@ public sealed record WayIn(string Name, Spot At, float Width, float Height = flo
     public bool Lets(float width, float height = 0) => Open && Width >= width && Height >= height;
 }
 
+/// <summary>A wall that nobody climbs over: a town's own, or a palisade. Where a way in stands in it, it is open that far.</summary>
+/// <param name="Name">The game's word for it.</param>
+/// <param name="Line">The points along the middle of its foot, in the town's own coordinates. One that goes all the way round ends where it begins.</param>
+/// <param name="Thick">How thick it is, in metres.</param>
+/// <param name="Height">How high it is, in metres.</param>
+public sealed record TownWall(string Name, IReadOnlyList<Vector3> Line, float Thick, float Height);
+
 /// <summary>Where everything stands in a town. Any part of it may be empty: a farm has no streets, and a camp no buildings.</summary>
 public sealed record TownPlan(IReadOnlyList<Site> Sites, IReadOnlyList<Street> Streets, IReadOnlyList<WayIn> WaysIn)
 {
@@ -92,6 +99,9 @@ public sealed record TownPlan(IReadOnlyList<Site> Sites, IReadOnlyList<Street> S
     public IReadOnlyList<Site> Sites { get; init => (field, byNumber) = (value, null); } = Sites;
     public IReadOnlyList<Street> Streets { get; init => (field, found) = (value, null); } = Streets;
     public IReadOnlyList<WayIn> WaysIn { get; init => (field, found) = (value, null); } = WaysIn;
+
+    /// <summary>The walls about it or in it. A hole in one is a way in (<see cref="WayInChange"/>), and the wall stays on the list as it was made.</summary>
+    public IReadOnlyList<TownWall> Walls { get; init; } = [];
 
     public static TownPlan Empty { get; } = new([], [], []);
 

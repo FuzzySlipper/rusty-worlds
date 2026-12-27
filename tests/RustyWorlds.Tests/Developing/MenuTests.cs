@@ -21,6 +21,7 @@ public sealed class MenuTests
             page.Choice("Kind", "rain", [("rain", "storm.kind rain"), ("hail", "storm.kind hail")]);
             page.Button("Go", "storm.go", whyNot: "It is over.");
             page.Row("cart", "on its way", true, [("Bring", PageLines.Command("jump.bring", "the first \"cart\""))]);
+            page.Picture("The road", "<svg/>");
         });
         DeveloperPage[] here = [new("first", "First", page => page.Ask("Go to", "jump.to {value}")), storm];
         MenuDebugModule menu = new(() => here);
@@ -31,10 +32,12 @@ public sealed class MenuTests
         Assert.Equal((0, "first", "ask"), (read, (string)first["page"]!, (string)first["lines"]![0]!["kind"]!));
         pushed = true;
         JsonArray lines = Read("storm")["lines"]!.AsArray();
-        Assert.Equal(["says", "switch", "slider", "choice", "button", "row"], lines.Select(line => (string)line!["kind"]!));
+        Assert.Equal(["says", "switch", "slider", "choice", "button", "row", "picture"], lines.Select(line => (string)line!["kind"]!));
         Assert.Equal(("Read 1 times.", true, 24), ((string)lines[0]!["text"]!, (bool)lines[1]!["isOn"]!, (double)lines[2]!["value"]!));
         Assert.Equal("It is over.", (string)lines[4]!["whyNot"]!);
         Assert.Equal("jump.bring \"the first \\\"cart\\\"\"", (string)lines[5]!["choices"]![0]!["command"]!);
+
+        Assert.Equal(("The road", "<svg/>"), ((string)lines[6]!["text"]!, (string)lines[6]!["svg"]!));
 
         // With the scene its page goes, and whoever had it open sees the first.
         here = here[..1];
@@ -58,6 +61,7 @@ public sealed class MenuTests
         Assert.Throws<ArgumentException>(() => new DeveloperPage("two words", "Two", _ => { }));
         Assert.Throws<ArgumentException>(() => Write(page => page.Slider("Hour", "jump.hour 3", 0, 0, 24, 1)));
         Assert.Throws<ArgumentException>(() => Write(page => page.Ask("Go to", "jump.to")));
+        Assert.Throws<ArgumentException>(() => Write(page => page.Picture("The square", "<img>")));
         Assert.Throws<ArgumentException>(() => Write(page => page.Button("Go", " ")));
         Assert.Throws<ArgumentOutOfRangeException>(() => Write(page => page.Slider("Hour", "jump.hour {value}", 0, 24, 0, 1)));
         Assert.Equal("time.speed 0.25 true 3 \"\" guard", PageLines.Command("time.speed", .25, true, 3, "", "guard"));
