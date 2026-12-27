@@ -110,6 +110,22 @@ public sealed class StruckTests
         Assert.Equal((10, DoingIs.Down), (game.LifeOf(guard), doing.Is));
     }
 
+    /// <summary>What follows from a death may take them out of the roster, in the middle of the blow that killed them.</summary>
+    [Fact]
+    public void One_whom_the_blow_takes_out_of_here_is_no_trouble()
+    {
+        Hamlet game = Field();
+        ActorId guard = Put(game, "guard", 0), child = Put(game, "child", 1);
+        game.Attacks["cut"] = game.Attacks["cut"] with { Heavy = true, Push = 1 };
+        game.OnDeath = who => game.Roster.Remove(who, "carried off");
+        game.Reels = who => new() { Weight = game.Roster.TryGet(who, out Actor? actor) ? actor.Get<Body>().Size.Height : throw new InvalidOperationException() };
+        Strike(game, guard, "cut");
+        Strike(game, guard, "cut");
+        game.Roster.Step(game.Roster.Now);
+        Assert.Equal((Fate.Dead, Presence.Away), (game.Ledger.FateOf(child), game.Roster.PresenceOf(child)));
+        Assert.Equal("", game.Log.Last[^1].Why);
+    }
+
     [Fact]
     public void Down_is_in_the_ledger_and_comes_and_goes_with_it_also_after_loading()
     {

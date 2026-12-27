@@ -618,13 +618,14 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         if (!struck.TryGet(out Doing? doing)) struck.Add(doing = new Doing());
         if (!doing.IsDriven) doing.Drives(ledger.Line(of.Met));
         rules.Guards(ref hit, struck, doing);
+        // Asked now, because the harm may take them out of here.
+        ReelValues reels = rules.ReelsOf(of.Met, struck);
         steps.UntilHarm(ref hit);
         if (hit.Turned < 1)
         {
             HarmDone done = harm.Hurt(of.Met, blow with { Amount = hit.Harm }, may: true);
             (hit.Lost, hit.Fells) = (done.Amount, done.WentDown || done.Died);
         }
-        ReelValues reels = rules.ReelsOf(of.Met, struck);
         steps.AfterHarm(ref hit, doing, reels);
         // The ledger alone says who is down, and by now it has. A fall that the game wants without that is refused.
         bool loses = doing.Takes(hit is { Does: HitDoes.Fall, Fells: true } ? HitDoes.Nothing : hit.Does, hit.Moves, reels);
