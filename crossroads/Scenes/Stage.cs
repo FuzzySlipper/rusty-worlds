@@ -5,6 +5,7 @@ using Crossroads.Player;
 using Crossroads.Saving;
 using Rusty.Engine;
 using Rusty.Engine.Input;
+using RustyWorlds.Between;
 using RustyWorlds.Developing;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
@@ -115,6 +116,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     /// <summary>The view that flies about without the player, for looking a place over. While it does, the keys are its own, and the player stands still.</summary>
     internal FlyingView View { get; }
+
+    /// <summary>Whoever a developer follows with it. The product gives it, for it draws the way they are on too.</summary>
+    internal Following? Following { get; set; }
 
     /// <summary>Everything the player can do here, and the keys that ask for it.</summary>
     internal Actions Actions => now.Actions;
@@ -395,6 +399,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>Every scene begins with the player's own eyes. The further one sees in it, the faster the view flies at first.</summary>
     private void BeginView()
     {
+        Following?.LetGo();
         View.Return();
         View.Choose(Scene.DrawnTo / 150);
         View.Level = false;
@@ -609,14 +614,14 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         get
         {
             // The names are as of when the game last had the keys. So they are looked up again once it has them back.
-            (ulong, bool, string, string?, bool) now = (engine.PlayerOptions.Read().Revision, Controls.OnController, Name, keysOf, View.IsUp);
+            (ulong, bool, string, string?, bool, bool) now = (engine.PlayerOptions.Read().Revision, Controls.OnController, Name, keysOf, View.IsUp, View.Stays);
             if (helpFor == now) return help;
             helpFor = now;
-            return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped, Hotbar is not null, Scene.Place, View.IsUp), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name), KeyHelp.Codes(Controls, Scenes.Keys.Developer.Name));
+            return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped, Hotbar is not null, Scene.Place, View.IsUp, View.Stays), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name), KeyHelp.Codes(Controls, Scenes.Keys.Developer.Name));
         }
     }
 
-    private (ulong, bool, string, string?, bool) helpFor;
+    private (ulong, bool, string, string?, bool, bool) helpFor;
     private (string, string, string[], string[]) help;
 
     /// <summary>
@@ -1008,6 +1013,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private Set Make(string name, IScene scene, PlayerBody player, PlayTime play)
     {
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees, crouched: scene.PlayerCrouches);
+        if (scene.Inspector is { } inspector) inspector.Looks = () => player.Forward;
         play.Holds(PauseKey, () => Paused, alsoByHand: false);
         Pace.Governs(play);
         play.Holds("the way to another scene", () => Loading is { IsOpen: true });
@@ -1131,6 +1137,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     (Vector3 Eyes, LookState Look) IFlownOver.Player => (Player.Eyes, Player.Looks);
     float? IFlownOver.GroundUnder(Vector3 eyes) => Scene.GroundUnder(eyes);
+    float IFlownOver.Clear(Vector3 from, Vector3 to) => Scene.Ground.Barriers.Clear(Reaching.Look, from, to);
 
     string? IFlownOver.SetDown(Vector3 eyes, LookState look)
     {
@@ -1155,10 +1162,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         get
         {
+            string also = View.WhyNot is string why ? $"\n{why}" : comesDown is null ? "" : "\nThe ground is loading.";
+            if (View.Stays && Following is { IsOn: true } following) return $"{following.Says}{also}";
             float? ground = Scene.GroundUnder(View.Eyes), water = Scene.WaterUnder(View.Eyes);
             string high = water is float level && !(level < ground) ? View.Eyes.Y < level ? $"{level - View.Eyes.Y:0} m under water" : $"{View.Eyes.Y - level:0} m above the water"
                 : ground is float floor ? $"{View.Eyes.Y - floor:0} m above the ground" : "with no ground under you";
-            return $"You fly {(View.Level ? "level " : "")}at {View.Speed:0} m a second, {high}.{(View.WhyNot is string why ? $"\n{why}" : comesDown is null ? "" : "\nThe ground is loading.")}";
+            return $"You fly {(View.Level ? "level " : "")}at {View.Speed:0} m a second, {high}.{also}";
         }
     }
 

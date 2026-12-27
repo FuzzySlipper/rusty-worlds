@@ -25,9 +25,17 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
     /// <summary>How far off somebody ahead may be in metres, and how far to the side, as the cosine of the angle: fifteen degrees.</summary>
     private const float Far = 60, Aside = .966f;
 
+    /// <summary>
+    /// Which way the player looks at this moment. How they stand in the roster is as of the last step, and a player can look round while the world
+    /// waits. Without it that counts.
+    /// </summary>
+    public Func<Vector3>? Looks { get; set; }
+
     public string NameOf(ActorId who) => name(who);
     public ActorId Player => player();
     internal Roster Roster => roster;
+    internal Ledger Ledger => ledger;
+    internal string TimeOf(double at) => time(at);
 
     /// <summary>Everybody the ledger knows: those here with the nearest first, and then the others by name.</summary>
     public IReadOnlyList<ActorId> Everybody =>
@@ -44,7 +52,7 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
         {
             if (roster.PresenceOf(you) == Presence.Away) return null;
             Standing own = roster.StandingOf(you);
-            Vector3 way = Facing.Forward(own.Yaw);
+            Vector3 way = Facing.Forward(Looks is null ? own.Yaw : Facing.Yaw(Looks(), own.Yaw));
             ActorId[] others = [.. roster.Here.Where(who => who != you && FromPlayer(who) <= Far).OrderBy(FromPlayer)];
             if (said == Nearest) return others.Length > 0 ? others[0] : null;
             (ActorId Who, float To)[] ahead = [.. others.Select(who => (who, Toward(roster.StandingOf(who).Feet - own.Feet, way))).Where(one => one.Item2 >= Aside)];
