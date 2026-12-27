@@ -12,14 +12,12 @@ internal sealed class Laying(IReadOnlyDictionary<int, Standing> elsewhere)
 }
 
 /// <summary>Where a building is after the game has said something of it, until it says something else.</summary>
-internal sealed class Standing(int building)
+internal sealed class Standing(BuildingChange change)
 {
-    internal int Building => building;
+    /// <summary>What it has said.</summary>
+    internal BuildingChange Change => change;
 
-    /// <summary>Where it is, or null when it stands nowhere or that isn't known.</summary>
+    /// <summary>Where it is, or null when it stands nowhere.</summary>
     internal Site? Site { get; set; }
     internal bool IsKnown { get; set; }
-
-    /// <summary>Whether it was asked for as soon as somebody had to wait. If the game couldn't tell then, it is asked again when the plan is in.</summary>
-    internal bool WasAsked { get; set; }
 }

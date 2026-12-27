@@ -22,11 +22,14 @@ public interface ITownSource
     TownPlan? Plan(string town);
 
     /// <summary>
-    /// Where one building stands that the game has said something about, as it is now. It is asked only for those: once the plan is in, and before that as soon as somebody
-    /// has to wait for it, so that whoever asked first isn't measured against what you say later. Null when it stands nowhere, or as long as you can't tell without the plan. Then you are asked again when
-    /// that is in.
+    /// Where a building stands of which this was said, or null when it stands nowhere. It is asked for those only, once the plan is in, and usually it is where the plan has it.
+    /// <para>Go by the change and the plan that you are given, and not by how the building is now: by then you may have said something else of it, or made the town anew, and somebody may still wait who
+    /// asked before that. So a house that is somewhere else afterwards says so in the change, such as by its <see cref="BuildingChange.Kind"/>.</para>
     /// </summary>
-    Site? SiteOf(string town, int building) => Plan(town)?.SiteOf(building);
+    /// <param name="town">The town.</param>
+    /// <param name="change">What was said of the building.</param>
+    /// <param name="plan">The town's plan, as <see cref="Plan"/> has given it.</param>
+    Site? SiteOf(string town, BuildingChange change, TownPlan plan) => plan.SiteOf(change.Number);
 
     /// <summary>
     /// The spots in a building, or in the open air of the town, in the order in which they are taken: the counter first. Null while that

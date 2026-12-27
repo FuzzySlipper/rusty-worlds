@@ -60,8 +60,9 @@ internal sealed class Seating(Town town, Towns all)
     internal Vector3? MiddleOf(Slots place, Laying laying)
     {
         // Of a town that was made anew before anybody saw its plan there is only the new one.
-        object by = place.Elsewhere ?? (object)(laying.Plan ?? town.Laying.Plan)!;
-        if (place.Located.By != by) place.Located = (by, (by is Standing elsewhere ? town.Find(elsewhere) : ((TownPlan)by).SiteOf(place.Building.Number))?.Middle);
+        TownPlan plan = (laying.Plan ?? town.Laying.Plan)!;
+        object by = place.Elsewhere ?? (object)plan;
+        if (place.Located.By != by) place.Located = (by, (place.Elsewhere is Standing elsewhere ? town.Find(elsewhere, plan) : plan.SiteOf(place.Building.Number))?.Middle);
         return place.Located.Middle;
     }
 
@@ -341,11 +342,7 @@ internal sealed class Seating(Town town, Towns all)
         busy = true;
         try
         {
-            if (queue.Count > 0 && unnamed || NeedsPlan && !IsPlanned)
-            {
-                town.FindAll();
-                return false;
-            }
+            if (queue.Count > 0 && unnamed || NeedsPlan && !IsPlanned) return false;
             NeedsPlan = false;
             while (queue.Count > 0)
             {
@@ -354,7 +351,6 @@ internal sealed class Seating(Town town, Towns all)
                 if (!(isFirst ? queue[0].Do(ref whole) : queue[0].Do(ref left)))
                 {
                     NeedsPlan = isFirst || left > 0;
-                    town.FindAll();
                     return false;
                 }
                 queue.RemoveAt(0);

@@ -79,12 +79,12 @@ internal sealed class Shire : ITownSource, ITownRules, ISpotCheck
     internal bool Planned { get; set; } = true;
 
     /// <summary>Where buildings stand that the game has said something about, for those that don't stand where they did.</summary>
-    internal Dictionary<int, Site> Sites { get; } = [];
+    internal Dictionary<(int Building, string? Kind), Site> Sites { get; } = [];
 
-    Site? ITownSource.SiteOf(string town, int building)
+    Site? ITownSource.SiteOf(string town, BuildingChange change, TownPlan plan)
     {
         Trouble?.Invoke();
-        return Sites.TryGetValue(building, out Site? site) ? site : building == Building.OpenAir ? null : House(building, new(building * 20, 0, 0));
+        return Sites.TryGetValue((change.Number, change.Kind), out Site? site) ? site : plan.SiteOf(change.Number);
     }
 
     TownPlan? ITownSource.Plan(string town)

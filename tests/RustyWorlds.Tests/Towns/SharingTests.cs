@@ -363,7 +363,7 @@ public sealed class SharingTests
 
         // A building has its outline and its doors anew, and nobody else has.
         int plans = shire.PlansAsked;
-        shire.Sites[Inn] = House(Inn, new(20, 0, 9)) with { Doors = [] };
+        shire.Sites[(Inn, "ruin")] = House(Inn, new(20, 0, 9)) with { Doors = [] };
         town.Say(new BuildingChange(Inn) { Kind = "ruin", Rooms = [new(post, 1)] });
         Assert.Equal((9, 0), (town.Plan!.SiteOf(Inn)!.Middle.Z, town.Plan.SiteOf(Inn)!.Doors.Count));
         Assert.Equal(new Vector3(40, 0, 0), town.Plan.SiteOf(Forge)!.Middle);
