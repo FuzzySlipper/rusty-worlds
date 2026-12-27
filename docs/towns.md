@@ -1,6 +1,6 @@
 # Towns
 
-Patch asked for this page on 2026-12-27 and hasn't agreed to it yet. The leads of Dagger and Wandering and the session that builds Chaos have read it for holes, and what they found is in it. [What he is asked](#what-patch-is-asked) comes after everything he needs for it, and what follows that is for whoever builds it. There is no code. Numbers are first guesses unless the page says where they come from.
+Patch asked for this page on 2026-12-27 and agreed to it the same day ("yes build all as suggested they all look sensible"). [What he decided](#what-patch-has-decided) comes after everything he needed to read, and what follows that is for whoever builds it (#12969). Crossroads comes first, and no game changes yet. The leads of Dagger and Wandering and the session that builds Chaos have read it for holes, and what they found is in it. Numbers are first guesses unless the page says where they come from.
 
 **The idea:** there are two questions about a town, and they have little to do with each other. *What is there?* has an answer in every game, whether the town was drawn in 1996 or a minute ago. *How did it come about?* only concerns games that make up new towns. So this is two pieces, and a game can take one without the other.
 
@@ -19,7 +19,7 @@ Patch asked for this page on 2026-12-27 and hasn't agreed to it yet. The leads o
 
 - **People can't be shared before towns are.** [People](people.md) asks where somebody is, and the answer is a bed, a counter or a chair. Each game finds those in its own way, so each needs its own rules on top.
 - **Both games guess.** Dagger lets six visitors into a tavern, four into a temple and three into a house, whatever stands in it. If there turns out to be no room for one of them, they are nowhere. Wandering puts the second and third worker of a building a fixed step to the side of the first, and tells what sort of work it is by the spelling of its name.
-- **Two games make up towns now.** When only Wandering did, sharing that wasn't worth it, and the Features page says so. Chaos has two towns laid by hand, and wants more.
+- **Two games make up towns now.** When only Wandering did, sharing that wasn't worth it. Chaos has two towns laid by hand, and wants more.
 
 ## 1. What a town says about itself
 
@@ -96,13 +96,15 @@ Redgate in Chaos, an afternoon in the war.
 
 In Dagger no house ever falls. What changes there are its city gates, which shut at night.
 
-## What Patch is asked
+## What Patch has decided
 
-1. **Does Dagger take only the first piece?** It would get an adapter that reads its old plans and fills in what a town says. Its towns stay exactly as they are, and it has nothing to do with blocks and rules. It is built when Dagger takes the first shared thing that needs it, which will probably be people's days, and not before. *Suggested: yes.*
-2. **Which piece first?** *Suggested: what a town says.* It is the smaller one, all three games use it, and people's days wait for it. Making up towns comes right after. Chaos doesn't wait for either: its two towns stay laid by hand, and can say about themselves what this page asks for.
-3. **Are square blocks good enough for Chaos to begin with?** *Suggested: yes,* and you judge by a picture of a walled town from Crossroads before Chaos builds on it. The other way, streets that wind as they like with houses along them, looks more like an old town. It is a good deal more work, and harder to keep free of doors that open onto nothing.
-4. **Do walls and gates come with it from the start?** *Suggested: yes.* Chaos needs them, and it is easier than adding them later.
-5. **Does Wandering keep its towns to the last house if it ever switches?** *Suggested: yes.* Then nothing you know there moves, and it is the best proof that nothing was lost on the way. It doesn't come by itself: the game has to be able to say in which order the blocks are tried and by which dice. If a few towns still come out differently, their plans are kept as they are today, which Wandering can do already.
+On 2026-12-27, all five as suggested.
+
+1. **Dagger takes only the first piece.** It gets an adapter that reads its old plans and fills in what a town says. Its towns stay exactly as they are, and it has nothing to do with blocks and rules. The adapter is built when Dagger takes the first shared thing that needs it, which will probably be people's days, and not before.
+2. **What a town says comes first.** It is the smaller piece, all three games use it, and people's days wait for it. Making up towns comes right after. Chaos waits for neither: its two towns stay laid by hand, and can say about themselves what this page asks for.
+3. **Square blocks are good enough for Chaos to begin with.** Patch judges by a picture of a walled town from Crossroads before Chaos builds on it. The other way, streets that wind as they like with houses along them, looks more like an old town. It is a good deal more work, and harder to keep free of doors that open onto nothing.
+4. **Walls and gates come with it from the start.** Chaos needs them, and it is easier than adding them later.
+5. **Wandering keeps its towns to the last house if it ever switches.** Then nothing Patch knows there moves, and it is the best proof that nothing was lost on the way. It doesn't come by itself: the game has to be able to say in which order the blocks are tried and by which dice. If a few towns still come out differently, their plans are kept as they are today, which Wandering can do already.
 
 ## Who owns what
 

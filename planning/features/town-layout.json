@@ -31,9 +31,18 @@
       "checked": "c425a015"
     }
   },
-  "compare": "Dagger's blocks come from someone else's data and are much larger than Wandering's. Wandering would lose its fitting to slopes, and Dagger would gain nothing it could use while staying true to the classic towns.",
+  "compare": "Dagger's blocks come from someone else's data, are much larger than Wandering's, and its towns are finished. So it takes no part in making up towns. Wandering's way, with its fitting to slopes, is what moves.",
   "worlds": {
-    "plan": "stays",
-    "reason": "Both build a town out of square blocks, but that is where the likeness ends. Dagger reads finished plans from the classic game's data and has to match them. Wandering makes up new towns by its own rules on sloping ground. The blocks, the rules and the building kinds are each game's content, and little would be left to share."
+    "plan": "planned",
+    "core": "Square blocks laid side by side until streets meet and the game's rules are kept, on sloping ground, with walls and gates, and with parts laid by hand if you like. It says why when a town can't be made.",
+    "design": "docs/towns.md",
+    "reason": "Two games make up towns now that Chaos and Opportunity wants more than its two. Patch agreed on 2026-12-27. Dagger keeps the classic plans and only says what is in its towns. If Wandering ever switches, its towns stay the same to the last house. The blocks, the rules and the kinds of building are each game's own.",
+    "startFrom": "wandering",
+    "needs": [
+      "what-a-town-says"
+    ],
+    "tasks": [
+      12969
+    ]
   }
 }
