@@ -1,0 +1,191 @@
+using System.Numerics;
+using Rusty.Engine;
+using RustyWorlds.Developing;
+
+namespace RustyWorlds.Walking;
+
+/// <param name="Room">How far walkers like to keep from each other's bodies where there is space, in metres. In a press they touch.</param>
+/// <param name="Acceleration">How fast they gain and lose speed, in metres a second each second: 2 for somebody strolling, 20 and more for a creature in a fight.</param>
+/// <param name="Narrows">The part of its radius one takes that turns sideways in a press: .6 for a person, 1 for a beast with no shoulders to turn.</param>
+public sealed record WalkCrowdTuning(float Room = .1f, float Acceleration = 30f, float Narrows = 1f);
+
+/// <summary>
+/// Everyone who walks on a grid, walked together by the Engine's crowd (<see cref="ICrowdService"/>): they go round one another, pass
+/// a door in turn and shove by one who stands in their way. A <see cref="Wayfinder"/> with these in its rules says where each is going, and
+/// hands out the steps the crowd has for them.
+/// </summary>
+/// <remarks>
+/// <para>
+/// In every step of the game each walker asks its <see cref="Wayfinder"/> for a step, or for one while it rests, and the game puts it where that
+/// says. Then the game calls <see cref="Step"/> once, which thinks of where everyone goes next. So a walker sets off a step after it
+/// first asks.
+/// </para>
+/// <para>
+/// To ask moves nobody. One that asks and isn't put there, because it is striking or has been thrown, is taken to be where it stands, and one that
+/// doesn't ask at all holds its ground. The others go round both.
+/// </para>
+/// </remarks>
+/// <param name="crowds">The Engine's crowds.</param>
+/// <param name="session">Where they walk.</param>
+/// <param name="about">Everyone whose body counts, a player among them: the game's own list over its live actors, read when the crowd steps.</param>
+/// <param name="tuning">How they walk.</param>
+public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IReadOnlyList<Walker> about, WalkCrowdTuning tuning) : IDisposable
+{
+    private static readonly Part timedAs = new("walking together");
+
+    /// <summary>How near where it was told to go a walker counts as having gone there, in metres: games keep places more or less exactly.</summary>
+    private const float There = .002f;
+
+    /// <summary>How near its goal one is there, and how far the goal moves before the crowd hears of it, in metres and as a share of the way to it.</summary>
+    private const float Within = .05f, Moved = .1f, MovedShare = .05f;
+
+    /// <summary>One moved this far in a step by its game was put somewhere else, and isn't on its way, in metres.</summary>
+    private const float SetDown = 1f;
+
+    /// <summary>Below this a walker turns to where it is going and not to where it is shoved, in metres a second.</summary>
+    private const float Turns = .25f;
+
+    private readonly Dictionary<ulong, One> ones = [];
+    private readonly Crowd crowd = crowds.Create(session, CrowdStepping.Product);
+    private CrowdBody[] bodies = new CrowdBody[16];
+    private CrowdGoal[] goals = new CrowdGoal[16];
+    private CrowdPlace[] places = new CrowdPlace[16];
+    private CrowdWalker[] walkers = new CrowdWalker[16];
+    private ulong[] gone = new ulong[16];
+    private ulong steps, grid;
+
+    private enum Asked { Nothing, Rest, Way }
+
+    private sealed class One
+    {
+        /// <summary>As the Engine has them.</summary>
+        internal CrowdBody Body;
+        internal CrowdGoal Goal;
+        /// <summary>Where the crowd has it, and how it goes or would like to.</summary>
+        internal Vector3 At, Velocity;
+        internal CrowdState State;
+        /// <summary>Where its feet were when the crowd last stepped, and where it was told to go since.</summary>
+        internal Vector3 Stood, Told;
+        internal Asked Asked;
+        internal Vector3 Wants;
+        internal float Speed;
+        internal ulong Grid, Seen;
+    }
+
+    /// <summary>How somebody in it is getting on; none, it isn't in it.</summary>
+    public CrowdState? StateOf(ulong walker) => ones.TryGetValue(walker, out One? one) && one.Body.Id != 0 ? one.State : null;
+
+    /// <summary>Where the crowd has a walker go on its way.</summary>
+    internal ApartStep Going(in Walker walker, in WalkWay way)
+    {
+        One one = Of(walker);
+        (one.Asked, one.Wants, one.Speed, one.Grid) = (Asked.Way, way.Goal, way.Most / way.Seconds, way.Grid);
+        grid = way.Grid;
+        return Told(walker, one, way.Seconds, way.Goal);
+    }
+
+    /// <summary>Where the crowd has one go that stays about where it is: it makes way for who cannot get by, and comes back.</summary>
+    internal ApartStep Resting(in Walker walker, float seconds, Vector3 faces)
+    {
+        One one = Of(walker);
+        one.Asked = Asked.Rest;
+        return Told(walker, one, seconds, faces);
+    }
+
+    private One Of(in Walker walker)
+    {
+        if (ones.TryGetValue(walker.Id, out One? one)) return one;
+        one = new One { At = walker.Feet, Stood = walker.Feet, Told = walker.Feet, Grid = grid, Speed = 1f };
+        ones.Add(walker.Id, one);
+        return one;
+    }
+
+    private static ApartStep Told(in Walker walker, One one, float seconds, Vector3 faces)
+    {
+        // The crowd has gone on already with one it moves. One that didn't follow, or was moved by its game since, goes as it would like to from where it is.
+        one.Told = one.Body.Mover == CrowdMover.Crowd && one.Body.Id != 0 && Vector3.DistanceSquared(walker.Feet, one.Stood) <= There * There
+            ? one.At : walker.Feet + (one.Velocity with { Y = 0f }) * seconds;
+        bool goes = Bodies.Planar(one.Velocity) > Turns;
+        return new(one.Told, Facing.Yaw(goes ? one.Velocity : faces - walker.Feet, walker.Yaw), Held: Vector3.DistanceSquared(one.Told, walker.Feet) <= .0001f * .0001f);
+    }
+
+    /// <summary>Walks everyone on, once in each step of the game, after everyone has asked and been put where it was told.</summary>
+    /// <param name="seconds">How long the step is.</param>
+    public void Step(float seconds)
+    {
+        if (!float.IsFinite(seconds) || seconds <= 0f) throw new ArgumentOutOfRangeException(nameof(seconds));
+        using Timing timing = timedAs.Time();
+        // Nobody has walked yet, so no grid is known to stand on.
+        if (ones.Count == 0) return;
+        steps++;
+        int changed = 0, sent = 0, put = 0, left = 0;
+        for (int i = 0; i < about.Count; i++)
+        {
+            Walker walker = about[i];
+            if (walker.Down) continue;
+            One one = Of(walker);
+            one.Seen = steps;
+            Vector3 went = walker.Feet - one.Stood;
+            bool follows = one.Asked != Asked.Nothing && Vector3.DistanceSquared(walker.Feet, one.Told) <= There * There;
+            // Put back, thrown or only slower than it was told, it is still on its way; one that hasn't moved at all isn't.
+            CrowdMover mover = one.Asked == Asked.Nothing ? CrowdMover.Product
+                : follows || Vector3.DistanceSquared(walker.Feet, one.Stood) > There * There ? CrowdMover.Crowd : CrowdMover.Steered;
+            CrowdBody body = new CrowdBody(walker.Id, walker.Feet, walker.Yaw) with
+            {
+                Radius = walker.Body.Radius, Height = walker.Body.Height, Speed = one.Speed, Room = tuning.Room, Narrows = tuning.Narrows,
+                Acceleration = tuning.Acceleration, GridId = one.Grid, Mover = mover,
+            };
+            bool isNew = one.Body.Id == 0;
+            if (isNew || Differs(body, one.Body)) Add(ref bodies, ref changed, one.Body = body);
+            if (!isNew && (mover != CrowdMover.Crowd || Vector3.DistanceSquared(walker.Feet, one.At) > There * There))
+                Add(ref places, ref put, new CrowdPlace(walker.Id, walker.Feet, went.Length() > SetDown ? Vector3.Zero : AtMost(went / seconds, MathF.Max(one.Speed, Bodies.Planar(one.Velocity)), mover), walker.Yaw));
+            CrowdGoal goal = one.Asked == Asked.Way ? CrowdGoal.Go(walker.Id, one.Wants, Within) : CrowdGoal.Stand(walker.Id);
+            if (isNew || goal.Aim != one.Goal.Aim || goal.Aim == CrowdAim.Go
+                && Vector3.Distance(goal.Point, one.Goal.Point) > MathF.Min(Moved, MovedShare * Vector3.Distance(walker.Feet, goal.Point))) Add(ref goals, ref sent, one.Goal = goal);
+            (one.Stood, one.Asked) = (walker.Feet, Asked.Nothing);
+        }
+        foreach ((ulong id, One one) in ones)
+            if (one.Seen != steps) Add(ref gone, ref left, id);
+        for (int i = 0; i < left; i++) ones.Remove(gone[i]);
+        if (changed > 0 || left > 0) crowds.SetBodies(new CrowdBodiesRequest(crowd, bodies.AsMemory(0, changed), gone.AsMemory(0, left)));
+        if (sent > 0) crowds.SetGoals(crowd, goals.AsMemory(0, sent));
+        if (put > 0) crowds.Place(new CrowdPlacesRequest(crowd, places.AsMemory(0, put)));
+        crowds.Step(crowd, seconds);
+        ReadOnlyMemory<CrowdWalker> read = crowds.ReadWalkers(crowd, walkers);
+        // A list too long for its room came in memory of its own, and that is the room from now on.
+        if (read.Length > walkers.Length) walkers = new CrowdWalker[read.Length * 2];
+        foreach (ref readonly CrowdWalker walker in read.Span)
+            if (ones.TryGetValue(walker.Id, out One? one)) (one.At, one.Velocity, one.State) = (walker.Position, walker.Velocity, walker.State);
+    }
+
+    private static bool Differs(in CrowdBody one, in CrowdBody other) => one.Mover != other.Mover || one.GridId != other.GridId || one.Radius != other.Radius
+        || one.Height != other.Height || MathF.Abs(one.Speed - other.Speed) > .001f;
+
+    /// <summary>How fast one that its game moved goes. One on its way is slowed to what it can walk, so that it doesn't slide on after a throw; a player goes as fast as it goes.</summary>
+    private static Vector3 AtMost(Vector3 velocity, float speed, CrowdMover mover) =>
+        mover != CrowdMover.Product && velocity.Length() is var fast && fast > speed ? velocity * (speed / fast) : velocity;
+
+    private static void Add<T>(ref T[] list, ref int count, in T item)
+    {
+        if (count == list.Length) Array.Resize(ref list, count * 2);
+        list[count++] = item;
+    }
+
+    /// <summary>Forgets a walker that is gone.</summary>
+    public void Forget(ulong walker)
+    {
+        if (ones.TryGetValue(walker, out One? one)) one.Asked = Asked.Nothing;
+    }
+
+    /// <summary>The world's origin has moved, and everyone with it. The Engine moves its own along.</summary>
+    public void MoveOrigin(Vector3 by)
+    {
+        foreach (One one in ones.Values)
+        {
+            (one.At, one.Stood, one.Told, one.Wants) = (one.At + by, one.Stood + by, one.Told + by, one.Wants + by);
+            one.Goal = one.Goal with { Point = one.Goal.Point + by };
+        }
+    }
+
+    public void Dispose() => crowd.Dispose();
+}

@@ -122,6 +122,12 @@ public sealed record WalkRules
     public IKeepApart? KeepApart { get; init; }
 
     /// <summary>
+    /// The Engine's crowd that everyone on foot walks in, instead of <see cref="KeepApart"/>, which then is for flyers alone; none, each
+    /// goes along its own route.
+    /// </summary>
+    public WalkCrowd? Crowd { get; init; }
+
+    /// <summary>
     /// Where a walker off the grid, or whose goal is off it, is stood in for; not for a goal that is a mere spot
     /// (<see cref="WalkRequest.ToSpot"/>). A game whose walkers go after anyone wants one: someone right against a wall can stand
     /// where the grid has no cell. None, a walker off the grid goes straight, and one whose goal is off it stays where it is.
@@ -265,6 +271,20 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             return new(WalkKind.Stay, walker.Feet, walker.Yaw, NavigationPathOutcome.Reached, null);
         WalkStep step = Placed(WalkKind.Walk, walker, request, walker.Feet with { Y = under }, walker.Yaw, NavigationPathOutcome.Reached, null);
         return rules.MayStep is null || rules.MayStep(walker, step.Feet) ? step : step with { Kind = WalkKind.Stay, Feet = walker.Feet };
+    }
+
+    /// <summary>
+    /// A step of a walker that isn't going anywhere, in a crowd (<see cref="WalkRules.Crowd"/>): it makes way for one who cannot get by, and
+    /// comes back. One that asks for none holds its ground, as does everyone without a crowd.
+    /// </summary>
+    /// <param name="walker">Who rests.</param>
+    /// <param name="faces">What it looks at while it stands.</param>
+    /// <param name="seconds">How long the step is.</param>
+    public WalkStep Rest(in Walker walker, Vector3 faces, float seconds)
+    {
+        if (walker.Down || rules.Crowd is not WalkCrowd crowd) return new(WalkKind.Stay, walker.Feet, Facing.Yaw(faces - walker.Feet, walker.Yaw), NavigationPathOutcome.Reached, null);
+        ApartStep rests = crowd.Resting(walker, seconds, faces);
+        return new(rests.Held ? WalkKind.Stay : WalkKind.Walk, rests.Floor, rests.Yaw, NavigationPathOutcome.Reached, null);
     }
 
     private WalkStep Chosen(in Walker walker, in WalkRequest request)
@@ -523,6 +543,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         legs.Remove(walker);
         crossings.Forget(walker);
         rules.KeepApart?.Forget(walker);
+        rules.Crowd?.Forget(walker);
         rules.Footing?.Forget(walker);
     }
 
@@ -534,6 +555,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     {
         ForgetPlaces();
         rules.KeepApart?.MoveOrigin(by);
+        rules.Crowd?.MoveOrigin(by);
     }
 
     /// <summary>Forgets every way and every wait kept for a walker, as when the ground they were found on has gone.</summary>
@@ -552,6 +574,11 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     private WalkStep Onward(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 waypoint, Vector3 direct, Vector3 goal, ulong grid, NavigationPathOutcome route)
     {
         Vector3 next = waypoint;
+        if (rules.Crowd is WalkCrowd crowd && request.Height is null)
+        {
+            ApartStep going = crowd.Going(walker, new(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step));
+            return Placed(going.Held ? WalkKind.Stay : WalkKind.Walk, walker, request, going.Floor, going.Yaw, route, grid) with { Waypoint = next };
+        }
         bool aside = direct != waypoint;
         if (walker.Body.WalksIn is not null) waypoint = PastDoors(walker.Body, request, floor, waypoint, goal, grid);
         else
