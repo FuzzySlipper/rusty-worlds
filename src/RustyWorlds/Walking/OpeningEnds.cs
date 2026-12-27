@@ -123,12 +123,16 @@ internal sealed class OpeningEnds(Wayfinder ways)
             one.End = null;
             if (Both(walker, target, Along(target.Feet, walker.Feet, MathF.Max(line, far - .1f), 0f), MathF.Max(line, far - .1f), gait.Grids) is var (left, right))
             {
-                Vector3 near = Bodies.Planar(left - walker.Feet) <= Bodies.Planar(right - walker.Feet) ? left : right;
-                if (!Taken(walker, one, near)) one.End = near;
+                (Vector3 near, Vector3 other) = Bodies.Planar(left - walker.Feet) <= Bodies.Planar(right - walker.Feet) ? (left, right) : (right, left);
+                one.End = Leads(walker, one, near) ? near : Leads(walker, one, other) ? other : null;
             }
         }
         // It is found once, and it goes all the way there: from half way the opening looks narrower.
-        return one.End is Vector3 end && Bodies.Planar(end - walker.Feet) > Spare ? end : null;
+        if (one.End is not Vector3 end || Bodies.Planar(end - walker.Feet) <= Spare) return null;
+        if (Leads(walker, one, end)) return end;
+        // Somebody has come in its way: it strikes from where it stands, and soon looks again.
+        (one.End, one.Next) = (null, gait.Step + Again);
+        return null;
     }
 
     /// <summary>One that neither strikes nor closes in has no end.</summary>
@@ -153,6 +157,9 @@ internal sealed class OpeningEnds(Wayfinder ways)
         (one.Feet, one.Step, one.Strikes) = (walker.Feet, step, strikes);
         return one;
     }
+
+    /// <summary>Whether a walker can step to a place: nobody has it, and nobody stands in the way.</summary>
+    private bool Leads(in Walker walker, One its, Vector3 place) => !Taken(walker, its, place) && ways.Rules.Crowd!.Frees(walker, place);
 
     /// <summary>Whether somebody strikes from a place, or is nearer to it on its way there.</summary>
     private bool Taken(in Walker walker, One its, Vector3 place)

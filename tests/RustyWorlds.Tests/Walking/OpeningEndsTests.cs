@@ -31,6 +31,16 @@ public sealed class OpeningEndsTests
     });
 
     [Fact]
+    public void One_that_strikes_steps_to_the_end_that_nobody_waits_beside() => Bed.Run(Doorway(1.6f), bed =>
+    {
+        // The first strikes a little to the left, and the second waits close by on that side.
+        Fight fight = new(bed, new(0, 0, 1.6f), new Vector3(-.12f, 0, -.25f), new Vector3(-.85f, 0, -.6f));
+        int both = 0;
+        for (int step = 0; step < 480; step++) if (fight.Step() == 2 && step >= 240) both++;
+        Assert.True(both > 200, $"Both struck in {both} of 240 steps: {fight.Figures.Where()}");
+    });
+
+    [Fact]
     public void In_the_open_nobody_steps_aside() => Bed.Run([], bed =>
     {
         Fight fight = new(bed, new(0, 0, 0), [new Vector3(0, 0, -4)]);
