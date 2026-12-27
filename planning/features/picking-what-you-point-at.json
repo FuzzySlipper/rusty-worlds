@@ -39,6 +39,7 @@
     "tasks": [
       12476
     ],
+    "release": "0.1.7-dev",
     "reason": "Dagger has one list of what can be pointed at, and in Wandering boats and dungeons each have a rule of their own. Choosing among them, reach and sight stay with the Engine.",
     "startFrom": "dagger",
     "needs": [

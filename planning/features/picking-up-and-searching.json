@@ -38,6 +38,7 @@
     "tasks": [
       12476
     ],
+    "release": "0.1.8-dev",
     "reason": "Wandering plans stores and caches that can be opened, and Dagger does all of it today. Whether a find comes to you by itself is a choice each game makes.",
     "startFrom": "dagger",
     "needs": [

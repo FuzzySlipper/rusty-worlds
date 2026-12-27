@@ -39,6 +39,7 @@
     "tasks": [
       12476
     ],
+    "release": "0.1.8-dev",
     "reason": "Open, shut, locked and forced are the same few states in any game, and walkers already treat a shut door the same way. Wandering plans doors that open. Dagger's odds and magic locks stay in Dagger.",
     "startFrom": "dagger",
     "needs": [
