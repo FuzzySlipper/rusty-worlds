@@ -141,6 +141,30 @@ public sealed class RecoveryTests
         }
     });
 
+    /// <summary>The ground goes on beyond the box a grid is made for, and no route does.</summary>
+    [Theory]
+    [InlineData(.5)]
+    [InlineData(.8)]
+    [InlineData(1)]
+    public void Nobody_is_stood_in_for_beyond_the_box_of_a_grid(double cell) => Bed.Run([], bed =>
+    {
+        Vector3 min = new(-3.3f, -1, -3.3f), max = new(3.3f, 3, 3.3f);
+        WalkGrid grid = bed.Grid(1, min, max, cell);
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+        int found = 0;
+        for (float x = -5; x <= 5; x += .35f)
+            for (float z = -5; z <= 5; z += .35f)
+                if (grid.StandIn(new(x, 0, z), new(4, 1)) is Vector3 stands)
+                {
+                    found++;
+                    Assert.True(ground.Admits(1, stands), $"For {x}, {z} that is {stands}.");
+                }
+        Assert.True(found > 400, $"Only {found} were stood in for.");
+        // It holds the whole of a cell its box ends in, and offers that.
+        Vector3 last = grid.Middle(grid.ColumnAt(max).X, 0, 0);
+        Assert.Equal(last, grid.StandIn(last, new(1, 1)));
+    });
+
     /// <summary>A grid is made for one body, and may be walked by a wider or a taller one.</summary>
     [Theory]
     [InlineData(.4f, null, 1.8f)]

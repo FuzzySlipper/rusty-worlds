@@ -64,8 +64,8 @@ public sealed class GridCells
     internal Vector3? Past(Vector3 from, Vector3 way) => grid.Past(this, from, way);
 
     /// <summary>The columns the grid covers: the first, and the one past the last.</summary>
-    public (long X, long Z) First => grid.ColumnAt(grid.Min);
-    public (long X, long Z) End => ((long)Math.Ceiling(grid.Max.X / grid.Config.CellSize), (long)Math.Ceiling(grid.Max.Z / grid.Config.CellSize));
+    public (long X, long Z) First => grid.First;
+    public (long X, long Z) End => grid.End;
 
     /// <summary>The column a point stands in, and the middle of a column on the ground plane.</summary>
     public (long X, long Z) ColumnAt(Vector3 point) => grid.ColumnAt(point);
@@ -334,6 +334,10 @@ public sealed class WalkGrid
 
     public (long X, long Z) ColumnAt(Vector3 point) => ((long)Math.Floor(point.X / Config.CellSize), (long)Math.Floor(point.Z / Config.CellSize));
 
+    /// <summary>The first column of the grid's box, and the one after its last. It holds the whole of a cell the box ends in.</summary>
+    internal (long X, long Z) First => ColumnAt(Min);
+    internal (long X, long Z) End => ((long)Math.Ceiling(Max.X / Config.CellSize), (long)Math.Ceiling(Max.Z / Config.CellSize));
+
     /// <summary>The middle of a column at a height.</summary>
     public Vector3 Middle(long x, long z, float height) => new((float)((x + .5) * Config.CellSize), height, (float)((z + .5) * Config.CellSize));
 
@@ -373,8 +377,8 @@ public sealed class WalkGrid
     }
 
     /// <summary>
-    /// The nearest ground to a point that nothing blocks and the game accepts, or none. Candidates are offered nearest
-    /// first, until one is accepted.
+    /// The nearest ground to a point that nothing blocks and the game accepts, or none. Candidates are all on the grid, and are
+    /// offered nearest first, until one is accepted.
     /// </summary>
     public Vector3? StandIn(Vector3 near, in StandInSearch search, Func<Vector3, bool>? accepts = null) =>
         StandIn(near, search, accepts, static (accepts, at) => accepts is null || accepts(at));
@@ -444,9 +448,10 @@ public sealed class WalkGrid
         if (!spare.TryPop(out List<(float Distance, Vector3 At)>? found)) found = [];
         found.Clear();
         if (!Usable) return found;
-        (long X, long Z) middle = ColumnAt(near);
-        for (long z = middle.Z - search.Rings; z <= middle.Z + search.Rings; z++)
-            for (long x = middle.X - search.Rings; x <= middle.X + search.Rings; x++)
+        // The Engine tells of the ground beyond the box too, where no route goes.
+        (long X, long Z) middle = ColumnAt(near), first = First, end = End;
+        for (long z = Math.Max(first.Z, middle.Z - search.Rings); z < end.Z && z <= middle.Z + search.Rings; z++)
+            for (long x = Math.Max(first.X, middle.X - search.Rings); x < end.X && x <= middle.X + search.Rings; x++)
                 foreach (GridSupport support in Column(x, z))
                 {
                     if (MathF.Abs(support.StandingY - near.Y) > search.Level || Blocks(support.Cell)) continue;
